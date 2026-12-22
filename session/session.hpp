@@ -1,0 +1,534 @@
+#pragma once
+
+// The living session: one Loom host that stays up for the makers who come and go. It holds many
+// pieces at once, each a zengine game built as a weave library and shown in a window of its own;
+// guests named in its guests file reach it through its door and speak to its desk; and what they
+// load runs once the person has allowed it, or, in developer mode, at once, saying so each time.
+
+#include "approvals.hpp"
+#include "living.hpp"
+#include "weaves.hpp"
+
+#include <held.hpp>
+#include <screen.hpp>
+#include <shelf.hpp>
+#include <sounder.hpp>
+
+#include <space.hpp>
+#include <store.hpp>
+#include <mail.hpp>
+#include <zen/bridge/server.hpp>
+#include <zen/host/authority.hpp>
+#include <zen/host/reactor.hpp>
+#include <zen/kernel/kernel.hpp>
+
+#include <deque>
+#include <filesystem>
+#include <map>
+#include <memory>
+#include <optional>
+#include <set>
+#include <string>
+#include <vector>
+
+namespace living {
+
+namespace fs = std::filesystem;
+class Session;
+
+/// The session's word to its desk that a piece has taken a step, so that what waits on it can be
+/// answered. Said only by the session's conductor.
+struct Stepped {
+  std::string piece;
+  std::int64_t step = 0;
+  ZENGINE_SHAPE(Stepped, "living.Stepped", 1, ZEN_FIELDS(piece, step));
+};
+
+/// The mail's word to itself, said behind a letter's Kept and then behind each thing that brings:
+/// the ask for the letter, the letter handed, and Taken. When it has come round for each, whoever
+/// heard of letter `n` has said what came of it.
+struct Settle {
+  std::int64_t n = 0, rounds = 3; ///< `rounds` still to go
+  ZENGINE_SHAPE(Settle, "living.mail.Settle", 1, ZEN_FIELDS(n, rounds));
+};
+
+/// The session's word to its desk that the person answered about `name` (a piece's or weave's
+/// name, "core" or "seed"), so that the guests waiting on it can be told. Said only by the
+/// session's conductor, and the desk takes it from no one else. It decides nothing: the decision
+/// was made in the person's dialog and recorded before this is said.
+struct Answered {
+  std::string name;
+  bool ok = false;
+  std::string words;
+  ZENGINE_SHAPE(Answered, "living.Answered", 1, ZEN_FIELDS(name, ok, words));
+};
+
+/// A load, reload or hand-over held until the person decides on its build (approvals.cpp).
+struct Request {
+  enum class Kind { Piece, Weave, Reload, Core };
+  int id = 0;
+  Kind kind = Kind::Piece;
+  std::string name;     ///< the piece's or weave's name in the session; "core" for a hand-over
+  std::string artifact; ///< the name its standing decision is kept under
+  std::string owner;    ///< whose library it is: the guest whose "rebuilds" would cover it
+  std::string asker;    ///< who asked this time
+  std::string file, build, pinned, at;
+  bool rebuild = false; ///< of one allowed before, as `pinned`
+  msg::Load load;
+  msg::LoadWeave weave;
+  std::string reload_path;
+  int question = 0;        ///< the question shown or queued; 0 when none is
+  std::string asked_build; ///< the build that question is about
+};
+
+/// "Allow its rebuilds until": any build of `artifact` that `owner` loads, until then.
+struct Rebuilds {
+  std::string artifact, owner, until_text, note;
+  std::int64_t until = 0; ///< seconds since 1970
+};
+
+/// How often something loaded brought the session down lately, and with which build of its library.
+struct Crashes {
+  int n = 0;
+  std::int64_t at = 0; ///< seconds since 1970, of the last
+  std::string build;
+};
+
+/// One piece in the session.
+struct Piece {
+  std::string name, owner; ///< `owner`: whose library it runs, who loaded or last reloaded it from there
+  fs::path file, assets_folder;
+  fs::path running; ///< the copy that is loaded
+  fs::file_time_type stamp{};
+  std::uintmax_t size = 0;
+  bool watch = false, changing = false;
+  loom::WeaveId id;
+  std::unique_ptr<zen::Assets> assets;
+  std::unique_ptr<zen::Screen> screen;
+  std::unique_ptr<zen::Shelf> shelf;
+  std::unique_ptr<zen::Sounder> sounder;
+  std::int64_t step = 0;
+  double gathered = 0;
+  std::int64_t steps_taken = 0; ///< how many times it was told to move, however far each went
+  std::deque<std::vector<zen::msg::InputEvent>> later; ///< what a guest did, one step's worth each
+  bool paused = false, fresh = true;
+  std::string trouble;
+  bool to_pick_up = false; ///< what it kept is given back once its Begin has been heard
+  Crashes crashes;
+};
+
+/// One weave with no window, at a role of its own: a service the pieces ask.
+struct Service {
+  std::string name, role, owner;
+  fs::path file, running;
+  fs::file_time_type stamp{};
+  std::uintmax_t size = 0;
+  bool watch = false, changing = false;
+  loom::WeaveId id;
+  Crashes crashes;
+};
+
+/// What the session does for its weaves, at `living.weaves` (stand_ins.cpp; weaves.hpp says the
+/// shapes): stand-ins for one that speaks for others, and its state put down when it asks.
+class Weaves : public loom::WeaveBase<
+                   Weaves, zen::msg::Held,
+                   loom::Accept<weaves::KeepMe, weaves::Stand, weaves::Leave>,
+                   loom::Emit<weaves::Begins, weaves::Beat, weaves::Stood, weaves::Heard>> {
+public:
+  explicit Weaves(Session* s) : _s(s) {}
+  void on(const weaves::KeepMe& m, loom::Mail& mail);
+  void on(const weaves::Stand& m, loom::Mail& mail);
+  void on(const weaves::Leave& m, loom::Mail& mail);
+
+private:
+  Session* _s;
+};
+
+/// The storage broker, at `living.store`: a private space for each piece, weave and guest, told by
+/// who sends, kept under <home>/store (store.cpp; core/store says the shapes).
+class Store : public loom::WeaveBase<Store, zen::msg::Held,
+                                     loom::Accept<store::Put, store::Get, store::Drop, store::Keys>,
+                                     loom::Emit<store::Kept, store::Got, store::KeyList>> {
+public:
+  explicit Store(Session* s) : _s(s) {}
+  void on(const store::Put& m, loom::Mail& mail);
+  void on(const store::Get& m, loom::Mail& mail);
+  void on(const store::Drop& m, loom::Mail& mail);
+  void on(const store::Keys& m, loom::Mail& mail);
+
+private:
+  Session* _s;
+};
+
+/// The session's mail, at `living.mail` (mail.cpp; core/mail says the shapes and keeps the letters
+/// under <home>/mail): letters between guests, pieces and weaves, told who wrote them by who sent.
+class Mail : public loom::WeaveBase<
+                 Mail, zen::msg::Held,
+                 loom::Accept<mail::Post, mail::Take, mail::Unread, mail::Hand, mail::Taken,
+                              Settle>,
+                 loom::Emit<mail::Posted, mail::Letters, mail::Kept, mail::Handed, Settle>> {
+public:
+  explicit Mail(Session* s) : _s(s) {}
+  void on(const mail::Post& m, loom::Mail& mail);
+  void on(const mail::Take& m, loom::Mail& mail);
+  void on(const mail::Unread& m, loom::Mail& mail);
+  void on(const mail::Hand& m, loom::Mail& mail);
+  void on(const mail::Taken& m, loom::Mail& mail);
+  void on(const Settle& m, loom::Mail& mail);
+
+private:
+  /// A letter kept, its writer not yet told: those who hear of it say first who they brought it to.
+  struct Telling {
+    std::int64_t tag = 0;
+    std::string from, to;
+    std::vector<mail::Taken> taken;
+    loom::DeferredAnswer answer; ///< a guest's; a piece or weave hears a reply, at `reply_to`
+    loom::WeaveId reply_to;
+    std::uint64_t correlation = 0;
+  };
+  mail::Posted told(std::int64_t n, const Telling& t) const;
+  Session* _s;
+  std::map<std::int64_t, Telling> _telling; ///< by the letter's number
+};
+
+/// The one lock over the shared session, at `living.lock` (turns.cpp; living.hpp says the
+/// shapes): held by the guest that took it, freed when its time runs out or its holder has gone.
+class Turns : public loom::WeaveBase<Turns, zen::msg::Held,
+                                     loom::Accept<turns::Take, turns::Give, turns::Look>,
+                                     loom::Emit<turns::Lock>> {
+public:
+  explicit Turns(Session* s) : _s(s) {}
+  void on(const turns::Take& m, loom::Mail& mail);
+  void on(const turns::Give& m, loom::Mail& mail);
+  void on(const turns::Look& m, loom::Mail& mail);
+
+private:
+  Session* _s;
+};
+
+/// Hears what the pieces tell the one that keeps time, and tells them when to move.
+class Conductor : public loom::WeaveBase<
+                      Conductor, zen::msg::Held,
+                      loom::Accept<zen::msg::Note, zen::msg::Quit, zen::msg::Drive>,
+                      loom::Emit<zen::msg::Begin, zen::msg::Step, zen::msg::Recall, zen::msg::Closing,
+                                 zen::msg::ShowBoxes, zen::msg::AssetsChanged, Stepped>> {
+public:
+  explicit Conductor(Session* s) : _s(s) {}
+  void on(const zen::msg::Note& m, loom::Mail& mail);
+  void on(const zen::msg::Quit& m, loom::Mail& mail);
+  void on(const zen::msg::Drive& m, loom::Mail& mail);
+
+private:
+  Session* _s;
+};
+
+/// Takes each piece's pictures to its own window.
+class Windows : public loom::WeaveBase<Windows, zen::msg::Held,
+                                       loom::Accept<zen::msg::Picture, zen::msg::WindowWish, zen::msg::WindowWays, zen::msg::Copy>> {
+public:
+  explicit Windows(Session* s) : _s(s) {}
+  void on(const zen::msg::Picture& m, loom::Mail& mail);
+  void on(const zen::msg::WindowWish& m, loom::Mail& mail);
+  void on(const zen::msg::WindowWays& m, loom::Mail& mail);
+  void on(const zen::msg::Copy& m, loom::Mail& mail);
+
+private:
+  Session* _s;
+};
+
+/// Keeps each piece's saves in a folder of its own.
+class Shelves : public loom::WeaveBase<Shelves, zen::msg::Held,
+                                       loom::Accept<zen::msg::Save, zen::msg::DropSave, zen::msg::Remember>,
+                                       loom::Emit<zen::msg::Note>> {
+public:
+  explicit Shelves(Session* s) : _s(s) {}
+  void on(const zen::msg::Remember& m, loom::Mail& mail);
+  void on(const zen::msg::Save& m, loom::Mail& mail);
+  void on(const zen::msg::DropSave& m, loom::Mail& mail);
+
+private:
+  Session* _s;
+};
+
+/// Plays each piece's sounds, from its own files.
+class Sounds : public loom::WeaveBase<Sounds, zen::msg::Held, loom::Accept<zen::msg::PlaySound, zen::msg::StopSound>> {
+public:
+  explicit Sounds(Session* s) : _s(s) {}
+  void on(const zen::msg::PlaySound& m, loom::Mail& mail);
+  void on(const zen::msg::StopSound& m, loom::Mail& mail);
+
+private:
+  Session* _s;
+};
+
+/// The guests' door into the session: every ask a guest makes lands here.
+class Desk : public loom::WeaveBase<
+                 Desk, zen::msg::Held,
+                 loom::Accept<msg::Load, msg::Reload, msg::Unload, msg::LoadWeave, msg::UnloadWeave, msg::Do, msg::Drive, msg::TakePicture,
+                              msg::Read, msg::ReadNotes, msg::AskStatus, msg::Keep, msg::Shutdown,
+                              msg::HandOver, Stepped,
+                              msg::LookApprovals, msg::AskSeed, msg::AwaitApproval, Answered>,
+                 loom::Emit<msg::Done, msg::Pictured, msg::Words, msg::Word, msg::Notes, msg::Note,
+                            msg::Status, msg::PieceStatus, loom::Result, loom::Refused, zen::msg::Begin,
+                            zen::msg::Recall, zen::msg::Step, zen::msg::Drive>> {
+public:
+  explicit Desk(Session* s) : _s(s) {}
+  void on(const msg::Load& m, loom::Mail& mail);
+  void on(const msg::Reload& m, loom::Mail& mail);
+  void on(const msg::Unload& m, loom::Mail& mail);
+  void on(const msg::LoadWeave& m, loom::Mail& mail);
+  void on(const msg::UnloadWeave& m, loom::Mail& mail);
+  void on(const msg::Do& m, loom::Mail& mail);
+  void on(const msg::Drive& m, loom::Mail& mail);
+  void on(const msg::TakePicture& m, loom::Mail& mail);
+  void on(const msg::Read& m, loom::Mail& mail);
+  void on(const msg::ReadNotes& m, loom::Mail& mail);
+  void on(const msg::AskStatus& m, loom::Mail& mail);
+  void on(const msg::Keep& m, loom::Mail& mail);
+  void on(const msg::Shutdown& m, loom::Mail& mail);
+  void on(const msg::HandOver& m, loom::Mail& mail);
+  void on(const Stepped& m, loom::Mail& mail);
+  void on(const msg::LookApprovals& m, loom::Mail& mail);
+  void on(const msg::AskSeed& m, loom::Mail& mail);
+  void on(const msg::AwaitApproval& m, loom::Mail& mail);
+  void on(const Answered& m, loom::Mail& mail);
+
+private:
+  struct Waiting {
+    std::string piece;
+    std::int64_t step = 0;
+    loom::DeferredAnswer answer;
+  };
+  Session* _s;
+  std::vector<Waiting> _waiting;
+  std::vector<std::pair<std::string, loom::DeferredAnswer>> _awaiting; ///< the person's answers
+};
+
+/// A piece or weave that is remembered and does not run: its library was not there, the session did not
+/// take it, or it brought the session down. It stays in pieces.json until it is loaded or unloaded.
+struct Absent {
+  bool weave = false;
+  std::string owner, why;
+  msg::Load load;          ///< of a piece; of a weave, its name, path and watch
+  std::string role;        ///< of a weave
+  fs::file_time_type stamp{};
+  std::uintmax_t size = 0; ///< of its library when it was last looked at; 0 when it was not there
+  bool changing = false;
+  Crashes crashes;
+};
+
+/// The process that listens on this port of this machine already; 0 when none does.
+unsigned long who_listens(std::uint16_t port);
+
+class Session {
+public:
+  struct Options {
+    fs::path home;          ///< where the session keeps everything
+    bool headless = false;  ///< windows nobody sees, for a test
+    bool sound = false;
+    bool developer = false; ///< what a guest loads runs without asking the person
+    /// The test seam (approvals.hpp): answers read from this file instead of a dialog. Honoured
+    /// only headless, in a home no keeper keeps; empty in every other start.
+    fs::path approvals_answers;
+    int listen = 7766;      ///< the door's port in a guests file this start writes
+    double after = 0;       ///< end after this many seconds, for a test; 0 runs until told
+    bool alone = false;     ///< bring nothing back: the keeper asks it when the session goes down again and again
+  };
+
+  /// What `run` returns when it was asked to give way to a new core (`next_core`).
+  static constexpr int handing_over = 75;
+
+  explicit Session(Options options);
+  ~Session();
+  /// Run until quit. What to exit with.
+  int run();
+
+  // ---- for the session's own participants, inside a delivery ----
+
+  Piece* piece_of(loom::WeaveId id);
+  Piece* piece_named(const std::string& name);
+  /// Write it down: in the session's log, and, when `heard`, in the notes a guest reads.
+  void note(const std::string& piece, std::string words, bool trouble, bool heard = true);
+  std::string who(loom::WeaveId sender) const;
+
+  /// Load, reload or take out a piece. The words say what happened; false when it did not.
+  bool load(const msg::Load& m, const std::string& owner, loom::Mail* mail, std::string* words);
+  bool reload(const std::string& name, const std::string& path, loom::Mail* mail,
+              std::string* words, const std::string& asker = {});
+  bool unload(const std::string& name, std::string* words);
+  /// Load, reload or take out a weave with no window.
+  bool load_weave(const msg::LoadWeave& m, const std::string& owner, std::string* words);
+  bool reload_weave(Service& w, const std::string& path, std::string* words,
+                    const std::string& asker = {});
+  bool unload_weave(const std::string& name, std::string* words);
+  Service* weave_named(const std::string& name);
+  /// Whether `name` is here now: a guest connected, or a piece or weave loaded.
+  bool here(const std::string& name) const;
+  /// Whether `name` reads mail here: a guest the guests file names, or one here now.
+  bool reads(const std::string& name) const;
+  /// The step at which what was put in reaches the piece.
+  std::int64_t give(Piece& p, const std::vector<std::string>& doing, std::string* trouble);
+  bool picture(Piece& p, msg::Pictured* out, std::string* trouble);
+  msg::Status status() const;
+  msg::Notes notes_since(const std::string& piece, std::int64_t since) const;
+  int keep_all();
+  void drive(Piece& p, const std::string& what);
+  void quit() { _quit = true; }
+
+  // ---- approvals (approvals.cpp): with developer mode off, the person decides what runs ----
+  loom::WeaveId conductor_id() const { return _conductor_id; }
+  /// The requests waiting and the decisions kept, in lines.
+  std::string approvals_list() const;
+  /// Ask the person to allow everything running now; false, with why, when it cannot be asked.
+  bool ask_seed(const std::string& asker, std::string* words);
+  /// Whether the person's answer about `name` is still to come.
+  bool awaiting(const std::string& name) const;
+  /// What is decided about `name`, in words.
+  std::string decision_of(const std::string& name) const;
+  /// Whether a hand-over to `core` may go ahead now; when not, it is held, or denied, as `words`
+  /// say.
+  /// Whether the core at `core` may take over: allowed by the person, or developer mode. Then `kept`
+  /// is the session's own copy of just those bytes, which is what the launcher is given.
+  bool may_hand_over(const fs::path& core, const std::string& asker, fs::path* kept, std::string* words);
+
+  // ---- the storage broker (store.cpp) ----
+  /// Whose space a sender's asks reach: its kind (pieces, weaves, guests) and name, and how its
+  /// writes are signed. False for a sender the session does not know.
+  bool space_of(loom::WeaveId sender, std::string* kind, std::string* name, std::string* writer);
+  const store::Spaces& spaces() const { return _spaces; }
+  mail::PostOffice& post_office() { return _post; }
+
+  // ---- what it does for its weaves (stand_ins.cpp) ----
+  /// Tell a weave that its code begins under this session, its stand-ins gone until it asks again.
+  void weave_begins(const Service& w);
+  /// Each turn: time gone by, published about ten times a second.
+  void beat(double seconds);
+  /// Put one weave's state down now.
+  void keep_weave(loom::WeaveId id);
+  /// A stand-in for `weave`, or its own one there made again; false, with why, when it cannot be.
+  bool stand(loom::WeaveId weave, const weaves::Stand& m, std::string* words);
+  /// The weave's stand-in at `as` goes, or every one it has when `as` is empty.
+  void leave(loom::WeaveId weave, const std::string& as);
+  /// The role `id` stands at, when it is a stand-in of `weave`'s; else empty.
+  std::string stand_in_at(loom::WeaveId weave, loom::WeaveId id) const;
+  /// Whether a weave may be put at `role`: no one holds it, and it is not a piece's.
+  bool role_free(const std::string& role) const;
+
+  /// Frees the lock when its time has run out, or when it was taken while connected and no
+  /// connection of its holder's has been seen for 15 s (turns.cpp).
+  void lock_turn(double seconds);
+  turns::Lock lock_take(const std::string& who, const turns::Take& m);
+  turns::Lock lock_give(const std::string& who, std::int64_t tag);
+  turns::Lock lock_look(std::int64_t tag);
+  /// Ask that the session end its turn and give way to the core at `core`.
+  void hand_over_to(fs::path core) { _next_core = std::move(core), _quit = true; }
+  const fs::path& next_core() const { return _next_core; }
+
+private:
+  void begin(Piece& p, loom::Mail* mail);
+  void step(Piece& p, int times);
+  fs::path copy_of(const std::string& name, const fs::path& file);
+  bool put_down(Piece& p);
+  void pick_up_waiting();
+  void remember_pieces();
+  void bring_back_pieces();
+  /// Why nothing may be called `name` here, or empty: it is taken, or a guest's. Names that differ in
+  /// case alone are one: Windows makes no difference between them.
+  std::string name_taken(const std::string& name) const;
+  Absent* absent_named(const std::string& name);
+  bool drop_absent(const std::string& name);
+  /// Load one that does not run from where it is remembered to be.
+  bool load_absent(const std::string& name, loom::Mail* mail, std::string* words);
+  /// Which piece or weave brought the last session down, as the launcher wrote down; its name or empty.
+  std::string brought_down(bool* weave);
+  /// The person allowed a new build that could not be loaded: the one before it, which they had
+  /// allowed too, is the one allowed again.
+  void allow_again(const std::string& artifact, const fs::path& running);
+  bool keep_core(const fs::path& core, const std::string& build, fs::path* kept, std::string* words);
+  void look_for_new_code();
+  void open_door();
+  void say_policy_notes();
+  /// The store's policy, and what the session adds to it: a build under a "rebuilds until" is
+  /// pinned before it is judged, an approved piece may say what its decision says, and a load
+  /// refused for want of a decision is marked so that it is held (`_undecided`).
+  loom::AdmissionPolicy approvals_policy();
+  /// Whether developer mode lets this in without asking the person; said when it does.
+  bool let_in(const loom::AdmissionRequest& req);
+  /// Hold a load the policy refused for want of a decision, and ask the person. Always false: the
+  /// words say that it waits.
+  bool hold(Request r, std::string* words);
+  void ask_person(Request& r);
+  /// Each turn: what the person answered is recorded, and what waited on it is tried again.
+  void approvals_turn();
+  void read_rebuilds();
+  void write_rebuilds();
+  /// The held request for `name` (a piece's or weave's name, or "core"), or none.
+  Request* request_named(const std::string& name);
+  bool drop_request(const std::string& name, Request::Kind kind);
+  void unmount(Piece& p);
+  template <class M>
+  void tell(loom::WeaveId to, const M& m) {
+    _bus.send(to, loom::Message(loom::to_value(m), _conductor_id));
+  }
+  void drain();
+
+  Options _options;
+  loom::Switchboard _bus;
+  loom::host::AuthorityStore _store;
+  std::unique_ptr<loom::Kernel> _kernel;
+  loom::host::Reactor _wait;
+  std::unique_ptr<loom::BridgeServer> _door;
+  loom::WeaveId _conductor_id, _desk_id, _weaves_id;
+  std::vector<std::unique_ptr<Piece>> _pieces;
+  std::vector<std::unique_ptr<Service>> _weaves;
+  std::vector<Absent> _absent;
+  std::deque<msg::Note> _notes;
+  std::int64_t _next_note = 1;
+  std::size_t _policy_notes_said = 0;
+  std::map<std::string, std::string> _guests; ///< name to credential, from the guests file
+  std::uint16_t _port = 0;
+  std::string _started, _core_started;
+  int _copies = 0, _pictures = 0;
+  bool _quit = false, _bringing_back = false;
+  living::Held _held;
+  std::unique_ptr<Asker> _asker;
+  std::vector<Request> _requests;
+  std::vector<Rebuilds> _rebuilds;
+  int _next_request = 1, _next_question = 1;
+  /// Set by the policy when a load it refused waits on a decision: which, and about what build.
+  struct Undecided {
+    std::string artifact, build, pinned;
+    bool rebuild = false;
+  };
+  std::optional<Undecided> _undecided;
+  std::string _asking_owner; ///< whose load the policy is asked about now
+  std::set<std::string> _let_in; ///< by developer mode, and not yet asked what they may say
+  struct Seed {
+    int question = 0;
+    std::string asker;
+    struct Row {
+      std::string artifact, name, build;
+    };
+    std::vector<Row> rows; ///< what the person was shown, by its build
+  };
+  std::optional<Seed> _seed;
+  /// What each question not answered yet is about, though its request be gone.
+  struct Asked {
+    std::string artifact, name, build;
+  };
+  std::map<int, Asked> _asked;
+  fs::path _next_core;                 ///< set when a hand-over was asked
+  store::Spaces _spaces;
+  mail::PostOffice _post;
+  /// A stand-in on the bus: its role, whose it is, and itself.
+  struct StandInRow {
+    std::string as;
+    loom::WeaveId weave, id;
+  };
+  std::vector<StandInRow> _stand_ins;
+  double _beat_waited = 0; ///< seconds since the last beat was published
+  double _lock_looked = 0;  ///< seconds since the lock was last looked at by its turn
+  double _holder_unseen = 0; ///< seconds the lock's holder has had no connection, when it matters
+};
+
+} // namespace living

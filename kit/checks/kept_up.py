@@ -1,0 +1,157 @@
+"""What keeps the session up, and the one command that sets it up: a piece that brings the session down
+does not do it for ever, a new program that cannot be put in place stops nothing, a denied core never
+runs, and a home that is somebody else's is left alone. Run it after changing kit/keeper/keeper.py,
+weaveros.py, or what the launcher does when something crashes:
+
+    python kit/checks/kept_up.py [--port 7786]
+
+It prints each check and ends with how many held; the exit code is 0 only when all did. The homes are
+made under %TEMP% and left there for a look afterwards. Its keepers end with it.
+"""
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+from trial import PIECE, PROGRAM, REPO, Check, Trial, build_of, until
+
+KEEPER = os.path.join(REPO, "kit", "keeper", "keeper.py")
+BUILT = os.path.dirname(PROGRAM)
+
+
+def run(script, *args):
+    r = subprocess.run([sys.executable, "-B", script, *args], capture_output=True, text=True, encoding="utf-8")
+    return r.returncode, r.stdout + r.stderr
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    p.add_argument("--port", default="7786")
+    a = p.parse_args()
+    c = Check()
+    s = Trial(a.port, "kept-up")
+    print("home: " + s.home)
+    home = ["--home", s.home]
+
+    def pid():
+        try:
+            return json.loads(s.read("door.json"))["pid"]
+        except (ValueError, KeyError):
+            return ""
+
+    def keeper():
+        return subprocess.Popen([sys.executable, "-B", KEEPER, "run", *home], stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL)
+
+    keeping = None
+    try:
+        # ---- a home of somebody else's, and names ----
+        theirs = tempfile.mkdtemp(prefix="weaveros-theirs-")
+        os.makedirs(os.path.join(theirs, "program"))
+        with open(os.path.join(theirs, "program", "mine.txt"), "w") as f:
+            f.write("mine")
+        code, said = run(KEEPER, "install", "--home", theirs, "--from", BUILT)
+        c.that("`install` leaves a folder that is no home alone", code == 1 and
+               os.listdir(os.path.join(theirs, "program")) == ["mine.txt"], said)
+        code, said = run(os.path.join(REPO, "weaveros.py"), "--home", os.path.join(theirs, "none"), "stop")
+        c.that("`stop` where there is no home says so", code == 0 and "nothing runs there" in said, said)
+        code, said = run(os.path.join(REPO, "weaveros.py"), *home, "add", "Ada")
+        c.that("`add` takes no name that differs from another's in case alone", code == 1 and "ada is a guest" in said, said)
+
+        # ---- a piece that brings the session down ----
+        run(KEEPER, "install", *home, "--from", BUILT)
+        s.write("session.args", "--headless\n--developer\n")
+        keeping = keeper()
+        until(lambda: pid(), 20)
+        faulty = s.lib(PIECE, "faulty.dll")
+        s.guest("load", "good", s.lib(PIECE, "good.dll"))
+        s.guest("load", "faulty", faulty, "--watch")
+        for n in (1, 2):
+            before = pid()
+            s.guest("do", "faulty", "press:X")
+            c.that("brought down (%d), the session is started again" % n,
+                   until(lambda: pid() not in ("", before) and s.runs("good"), 30), s.read("keeper.log")[-400:])
+        said = s.guest("status")
+        c.that("the piece that did it twice is left out, and named", not s.runs("faulty")
+               and "brought the session down twice" in said, said)
+        with open(faulty, "ab") as f:
+            f.write(b"another build")
+        c.that("until its code is another", until(lambda: s.runs("faulty"), 10), s.guest("status"))
+
+        # ---- a new program, and the folder it goes to in use ----
+        run(KEEPER, "install", *home, "--from", BUILT)
+        inside = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"],
+                                  cwd=os.path.join(s.home, "program"))
+        before = pid()
+        s.guest("shutdown", "for the new program")
+        c.that("a new program that cannot be put in place stops nothing", until(lambda: pid() not in ("", before), 40)
+               and "could not be put in place" in s.read("keeper.log"), s.read("keeper.log")[-500:])
+        inside.kill()
+        inside.wait()
+        before = pid()
+        s.guest("shutdown", "again")
+        c.that("and is at the next start", until(lambda: pid() not in ("", before), 30)
+               and "a new session program is in place" in s.read("keeper.log"), s.read("keeper.log")[-500:])
+
+        # ---- `core` puts nothing where a start would run it ----
+        code, said = run(KEEPER, "core", *home, "--from", BUILT)
+        c.that("a core to be asked about is not the program that starts next",
+               code == 0 and build_of(said.strip()) == build_of(os.path.join(BUILT, "living-core.dll"))
+               and not os.path.exists(os.path.join(s.home, "next")), said)
+
+        # ---- down again and again, with nobody to blame ----
+        run(KEEPER, "stop", *home)
+        s.guest("shutdown", "for the last part")
+        keeping.wait(timeout=20)
+        c.that("asked to stop, the keeper ends with the session", keeping.returncode == 0, s.read("keeper.log")[-300:])
+        os.remove(os.path.join(s.home, "keeper.stop"))
+        sys.path.insert(0, os.path.dirname(KEEPER))
+        import keeper as k
+        k.pause = lambda home, seconds: None  # no waits between the starts
+        program = os.path.join(s.home, "program", "living-session.exe")
+        shutil.copyfile(program, program + ".whole")
+        starts = []
+
+        class Down:
+            """A session that goes down as soon as it is started, five times, then ends as if asked."""
+            pid = 0
+
+            def __init__(self, cmd, **_):
+                starts.append(cmd)
+
+        class Process:
+            def __init__(self, pid):
+                self.pid = pid
+
+            def wait(self):
+                if len(starts) >= 6:
+                    s.write("keeper.stop", "")
+                    return 0
+                return 0xC0000409
+
+        popen, real = subprocess.Popen, k.Process
+        subprocess.Popen, k.Process, k.running_session = Down, Process, lambda home: None
+        try:
+            k.run(s.home)
+        finally:
+            subprocess.Popen, k.Process = popen, real
+        c.that("four times down running, it is started with nothing in it",
+               ["--alone" in cmd for cmd in starts] == [False] * 4 + [True] * 2, starts)
+        keeping = None
+    finally:
+        if keeping is not None and keeping.poll() is None:
+            run(KEEPER, "stop", *home)
+            s.guest("shutdown", "the check is done")
+            try:
+                keeping.wait(timeout=20)
+            except subprocess.TimeoutExpired:
+                keeping.kill()
+    return c.done()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

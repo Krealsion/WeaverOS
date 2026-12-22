@@ -1,0 +1,1476 @@
+#include "session.hpp"
+
+#include <zengine/bitmap.hpp>
+#include <zengine/input.hpp>
+#include <zengine/kept.hpp>
+
+#include <zen/bridge/channel.hpp>
+
+#include <zen/content_id.hpp>
+
+#include <algorithm>
+#include <charconv>
+#include <chrono>
+#include <cstdio>
+#include <ctime>
+#include <format>
+#include <fstream>
+#include <iterator>
+#include <random>
+#include <set>
+#include <cstdlib>
+#include <stdexcept>
+
+#if defined(_WIN32)
+#include <process.h>
+#define LIVING_PID _getpid()
+#else
+#include <unistd.h>
+#define LIVING_PID getpid()
+#endif
+
+namespace living {
+
+namespace {
+// Held's words begin with the piece's or weave's name, which a note already carries.
+std::string without_name(const std::string& words, const std::string& name) {
+  return words.starts_with(name + ": ") ? words.substr(name.size() + 2) : words;
+}
+
+constexpr double dt = 1.0 / 60;
+constexpr std::size_t most_notes = 2000, most_pictures = 200;
+constexpr const char* piece_role_prefix = "living.piece.";
+
+double now_ms() { return double(SDL_GetTicksNS()) / 1e6; }
+
+std::string utf8(const fs::path& p) {
+  const std::u8string s = p.u8string();
+  return {s.begin(), s.end()};
+}
+fs::path path_of(const std::string& s) { return fs::path(std::u8string(s.begin(), s.end())); }
+
+std::string local_time() {
+  const std::time_t t = std::time(nullptr);
+  std::tm tm{};
+#if defined(_WIN32)
+  localtime_s(&tm, &t);
+#else
+  localtime_r(&t, &tm);
+#endif
+  char out[32];
+  std::strftime(out, sizeof out, "%Y-%m-%d %H:%M:%S", &tm);
+  return out;
+}
+
+std::optional<std::string> read_file(const fs::path& p) {
+  std::ifstream in(p, std::ios::binary);
+  if (!in) return std::nullopt;
+  return std::string(std::istreambuf_iterator<char>(in), {});
+}
+
+/// Written beside and moved into place, so that a reader never finds half of it.
+bool write_file(const fs::path& p, const std::string& bytes) {
+  const fs::path tmp = p.string() + ".tmp";
+  {
+    std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
+    out.write(bytes.data(), std::streamsize(bytes.size()));
+    if (!out) return false;
+  }
+  std::error_code e;
+  fs::rename(tmp, p, e);
+  return !e;
+}
+
+bool good_name(const std::string& name) {
+  if (name.empty() || name.size() > 64) return false;
+  return std::all_of(name.begin(), name.end(), [](char c) {
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_';
+  });
+}
+
+/// A role a guest may name for a weave. It is shown to the person, so it is words that cannot pass for
+/// anything else.
+bool good_role(const std::string& role) {
+  return !role.empty() && role.size() <= 100 && std::all_of(role.begin(), role.end(), [](char c) {
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '.' || c == '-' || c == '_';
+  });
+}
+
+bool same_name(const std::string& a, const std::string& b) {
+  const auto low = [](char c) { return c >= 'A' && c <= 'Z' ? char(c + 32) : c; };
+  return a.size() == b.size() && std::equal(a.begin(), a.end(), b.begin(), [&](char x, char y) { return low(x) == low(y); });
+}
+
+/// Words as the log takes them: a line break goes on set in, so that no one's words pass for a line of
+/// the session's own, and no other control character is kept.
+std::string as_said(const std::string& words) {
+  std::string out;
+  for (const char c : words) {
+    if (c == '\n') out += "\n    ";
+    else if (c == '\t') out += ' ';
+    else if (std::uint8_t(c) >= 32 && c != 127) out += c;
+  }
+  return out;
+}
+
+constexpr std::int64_t lately = 60 * 60; ///< seconds within which a second crash of the same code counts
+std::int64_t seconds_now() { return std::int64_t(std::time(nullptr)); }
+
+template <class W>
+W* mount(loom::Switchboard& bus, const char* role, loom::WeaveId* id, Session* s) {
+  auto weave = std::make_unique<W>(s);
+  W* raw = weave.get();
+  // The session's own wiring: trusted native composition, so it may say anything to anyone.
+  *id = bus.register_weave(std::move(weave), loom::Grant{}.allow_any(), std::string(role));
+  raw->zen_set_self(*id);
+  return raw;
+}
+
+zen::msg::InputEvent event(zen::Event::Kind kind, std::int64_t which = 0, zen::Vector2 at = {}, std::string text = {}) {
+  return {std::int64_t(kind), which, at.x, at.y, std::move(text)};
+}
+
+} // namespace
+
+// ---- the session's own participants ----
+
+void Conductor::on(const zen::msg::Note& m, loom::Mail& mail) {
+  Piece* p = _s->piece_of(mail.sender());
+  std::string kind, name, writer;
+  const bool known = _s->space_of(mail.sender(), &kind, &name, &writer);
+  _s->note(known ? name : "", m.words, m.trouble);
+  if (p && m.trouble) p->trouble = m.words;
+}
+
+void Conductor::on(const zen::msg::Quit&, loom::Mail& mail) {
+  // A piece cannot end the session that others are working in. It is paused, and says so.
+  if (Piece* p = _s->piece_of(mail.sender())) {
+    p->paused = true;
+    _s->note(p->name, "asked to quit, and is paused instead: the session goes on for the others", false);
+  }
+}
+
+void Conductor::on(const zen::msg::Drive& m, loom::Mail& mail) {
+  if (Piece* p = _s->piece_of(mail.sender())) _s->drive(*p, m.what);
+}
+
+void Windows::on(const zen::msg::Picture& m, loom::Mail& mail) {
+  if (Piece* p = _s->piece_of(mail.sender())) p->screen->on(m, mail);
+}
+void Windows::on(const zen::msg::WindowWish& m, loom::Mail& mail) {
+  Piece* p = _s->piece_of(mail.sender());
+  if (!p) return;
+  try {
+    p->screen->on(m, mail);
+  } catch (const std::exception& e) {
+    _s->note(p->name, std::string("its window could not be made: ") + e.what(), true);
+  }
+}
+void Windows::on(const zen::msg::WindowWays& m, loom::Mail& mail) {
+  if (Piece* p = _s->piece_of(mail.sender())) p->screen->on(m, mail);
+}
+void Windows::on(const zen::msg::Copy& m, loom::Mail& mail) {
+  if (Piece* p = _s->piece_of(mail.sender())) p->screen->on(m, mail);
+}
+
+void Shelves::on(const zen::msg::Save& m, loom::Mail& mail) {
+  if (Piece* p = _s->piece_of(mail.sender())) p->shelf->on(m, mail);
+}
+void Shelves::on(const zen::msg::Remember& m, loom::Mail& mail) {
+  if (Piece* p = _s->piece_of(mail.sender())) p->shelf->on(m, mail);
+}
+void Shelves::on(const zen::msg::DropSave& m, loom::Mail& mail) {
+  if (Piece* p = _s->piece_of(mail.sender())) p->shelf->on(m, mail);
+}
+
+void Sounds::on(const zen::msg::PlaySound& m, loom::Mail& mail) {
+  if (Piece* p = _s->piece_of(mail.sender())) p->sounder->on(m, mail);
+}
+void Sounds::on(const zen::msg::StopSound& m, loom::Mail& mail) {
+  if (Piece* p = _s->piece_of(mail.sender())) p->sounder->on(m, mail);
+}
+
+// ---- the desk ----
+
+void Desk::on(const msg::Load& m, loom::Mail& mail) {
+  std::string words;
+  if (_s->load(m, _s->who(mail.sender()), &mail, &words)) (void)mail.answer(loom::Result{words});
+  else (void)mail.answer(loom::Refused{words});
+}
+
+void Desk::on(const msg::Reload& m, loom::Mail& mail) {
+  std::string words;
+  if (_s->reload(m.name, m.path, &mail, &words, _s->who(mail.sender())))
+    (void)mail.answer(loom::Result{words});
+  else (void)mail.answer(loom::Refused{words});
+}
+
+void Desk::on(const msg::Unload& m, loom::Mail& mail) {
+  std::string words;
+  if (_s->unload(m.name, &words)) (void)mail.answer(loom::Result{words});
+  else (void)mail.answer(loom::Refused{words});
+}
+
+void Desk::on(const msg::LoadWeave& m, loom::Mail& mail) {
+  std::string words;
+  if (_s->load_weave(m, _s->who(mail.sender()), &words)) (void)mail.answer(loom::Result{words});
+  else (void)mail.answer(loom::Refused{words});
+}
+
+void Desk::on(const msg::UnloadWeave& m, loom::Mail& mail) {
+  std::string words;
+  if (_s->unload_weave(m.name, &words)) (void)mail.answer(loom::Result{words});
+  else (void)mail.answer(loom::Refused{words});
+}
+
+void Desk::on(const msg::Do& m, loom::Mail& mail) {
+  Piece* p = _s->piece_named(m.piece);
+  if (!p) return (void)mail.answer(loom::Refused{"there is no piece called '" + m.piece + "'"});
+  std::string trouble;
+  const std::int64_t at = _s->give(*p, m.doing, &trouble);
+  if (!trouble.empty()) return (void)mail.answer(loom::Refused{trouble});
+  if (p->paused || p->screen->hidden()) {
+    // Nothing moves it now; the answer says when it will have seen them, counted from here.
+    return (void)mail.answer(msg::Done{p->name, p->step + 1});
+  }
+  _waiting.push_back({p->name, at, mail.defer_answer()});
+}
+
+void Desk::on(const Stepped& m, loom::Mail& mail) {
+  Piece* p = _s->piece_named(m.piece);
+  for (auto it = _waiting.begin(); it != _waiting.end();) {
+    if (it->piece == m.piece && it->step <= m.step) {
+      (void)loom::answer_deferred(it->answer, mail, msg::Done{m.piece, p ? p->step : 0});
+      it = _waiting.erase(it);
+    } else {
+      ++it;
+    }
+  }
+}
+
+void Desk::on(const msg::Drive& m, loom::Mail& mail) {
+  Piece* p = _s->piece_named(m.piece);
+  if (!p) return (void)mail.answer(loom::Refused{"there is no piece called '" + m.piece + "'"});
+  static const std::set<std::string> known{"pause", "play", "again", "show", "step"};
+  if (!known.contains(m.what))
+    return (void)mail.answer(loom::Refused{"'" + m.what + "' is not pause, play, again, show or step"});
+  _s->drive(*p, m.what);
+  (void)mail.answer(loom::Result{m.piece + ": " + m.what});
+}
+
+void Desk::on(const msg::TakePicture& m, loom::Mail& mail) {
+  Piece* p = _s->piece_named(m.piece);
+  if (!p) return (void)mail.answer(loom::Refused{"there is no piece called '" + m.piece + "'"});
+  msg::Pictured out;
+  std::string trouble;
+  if (_s->picture(*p, &out, &trouble)) (void)mail.answer(out);
+  else (void)mail.answer(loom::Refused{trouble});
+}
+
+void Desk::on(const msg::Read& m, loom::Mail& mail) {
+  Piece* p = _s->piece_named(m.piece);
+  if (!p) return (void)mail.answer(loom::Refused{"there is no piece called '" + m.piece + "'"});
+  msg::Words out;
+  out.piece = p->name;
+  out.step = p->step;
+  for (const zen::Mark& mark : p->screen->game.marks) {
+    if (mark.kind != zen::Mark::Kind::Text) continue;
+    const zen::Rectangle r = mark.covers();
+    out.words.push_back({mark.text, r.x, r.y, r.width, r.height});
+  }
+  (void)mail.answer(out);
+}
+
+void Desk::on(const msg::ReadNotes& m, loom::Mail& mail) { (void)mail.answer(_s->notes_since(m.piece, m.since)); }
+
+void Desk::on(const msg::AskStatus&, loom::Mail& mail) { (void)mail.answer(_s->status()); }
+
+void Desk::on(const msg::Keep&, loom::Mail& mail) {
+  const int n = _s->keep_all();
+  (void)mail.answer(loom::Result{std::format("{} piece(s) put down", n)});
+}
+
+void Desk::on(const msg::HandOver& m, loom::Mail& mail) {
+  const fs::path core = path_of(m.core);
+  std::error_code bad;
+  if (!fs::is_regular_file(core, bad))
+    return (void)mail.answer(loom::Refused{"there is no session core at " + m.core});
+  const std::string by = _s->who(mail.sender());
+  _s->note("", "asked by " + by + " to give way to the core at " + m.core +
+                   (m.why.empty() ? std::string() : ": " + m.why), false);
+  // A new core runs the session itself, so the person decides on its build.
+  std::string words;
+  fs::path kept;
+  if (!_s->may_hand_over(fs::absolute(core), by, &kept, &words))
+    return (void)mail.answer(loom::Refused{words});
+  _s->hand_over_to(kept);
+  (void)mail.answer(loom::Result{"after this turn the new core takes the session over, and every piece and weave comes back in it with what it kept"});
+}
+
+void Desk::on(const msg::Shutdown& m, loom::Mail& mail) {
+  const std::string by = _s->who(mail.sender());
+  _s->note("", "asked to end by " + by + (m.why.empty() ? std::string(", saying nothing of why") : ": " + m.why), false);
+  _s->quit();
+  (void)mail.answer(loom::Result{"the session ends after this turn; what each piece keeps is put down first"});
+}
+
+// ---- the session ----
+
+Session::Session(Options options)
+    : _options(std::move(options)), _wait(_bus), _held(_options.home / "held"),
+      _spaces(_options.home / "store"), _post(_options.home / "mail") {
+  // The process's start, which the launcher keeps for every core it runs; this core's own start.
+  const char* since = std::getenv("LIVING_SESSION_SINCE");
+  _core_started = local_time();
+  _started = since != nullptr && *since != 0 ? since : _core_started;
+  for (const char* sub : {"running", "held", "saves", "pictures"}) fs::create_directories(_options.home / sub);
+  // What earlier runs left loaded: nothing holds those copies now.
+  std::error_code ignored;
+  for (const auto& old : fs::directory_iterator(_options.home / "running", ignored))
+    if (const std::string name = utf8(old.path().filename()); name.starts_with("piece-") || name.starts_with("weave-"))
+      fs::remove(old.path(), ignored);
+
+  note("", std::format("the session starts (pid {}), at home in {}", LIVING_PID, utf8(_options.home)), false);
+
+  std::string error;
+  if (!_store.open(utf8(_options.home / "loom-authority.json"), &error)) throw std::runtime_error(error);
+  if (_options.developer) {
+    note("", "DEVELOPER MODE IS ON: a piece with no decision, or rebuilt since one, is let in without "
+             "asking and may say anything; each is noted as it comes in", false);
+  } else {
+    note("", "developer mode is off: a piece, weave or core with no decision, or rebuilt since "
+             "one, waits for the person, who is asked in a dialog of the session's own", false);
+  }
+  // The test seam answers in place of the person, so it is for a test session alone: one with no
+  // windows anyone sees, in a home no keeper keeps.
+  if (!_options.approvals_answers.empty()) {
+    if (!_options.headless || fs::exists(_options.home / "keeper.json"))
+      throw std::runtime_error("--approvals-answer-file is for a headless test session in a home "
+                               "of its own; this start is not one");
+    note("", "TEST SESSION: the person's answers are read from " +
+                 utf8(_options.approvals_answers) + ", not asked in a dialog", true);
+  }
+  _asker = std::make_unique<Asker>(_options.approvals_answers);
+  read_rebuilds();
+
+  _wait.watch_own([this] {
+    loom::host::WaitSet set = _door ? _door->wait_set() : loom::host::WaitSet{};
+#if defined(_WIN32)
+    set.messages = true;
+#endif
+    return set;
+  });
+
+  loom::WeaveId id;
+  mount<Conductor>(_bus, zen::role::conductor, &_conductor_id, this);
+  mount<Windows>(_bus, zen::role::screen, &id, this);
+  mount<Shelves>(_bus, zen::role::shelf, &id, this);
+  mount<Sounds>(_bus, zen::role::sound, &id, this);
+  mount<Desk>(_bus, desk_role, &_desk_id, this);
+  mount<Store>(_bus, store::role, &id, this);
+  mount<Mail>(_bus, mail::role, &id, this);
+  mount<Turns>(_bus, turns::role, &id, this);
+  mount<Weaves>(_bus, weaves::role, &_weaves_id, this);
+  _kernel = std::make_unique<loom::Kernel>(_bus, approvals_policy());
+
+  if (!_post.trouble().empty()) note("", _post.trouble(), true);
+  open_door();
+  bring_back_pieces();
+}
+
+Session::~Session() {
+  _asker.reset(); // a question still open is closed unanswered
+  for (auto& p : _pieces) unmount(*p);
+  _pieces.clear();
+  for (auto& w : _weaves) {
+    (void)_held.put_down(_bus, w->id, w->name);
+    _kernel->unload("weave." + w->name);
+  }
+  _weaves.clear();
+  _door.reset();
+}
+
+void Session::note(const std::string& piece, std::string words, bool trouble, bool heard) {
+  words = as_said(words);
+  const std::string at = local_time();
+  const std::string line = std::format("{} {}{}{}\n", at, trouble ? "TROUBLE " : "",
+                                       piece.empty() ? "" : "[" + piece + "] ", words);
+  std::fputs(line.c_str(), trouble ? stderr : stdout);
+  std::fflush(trouble ? stderr : stdout);
+  std::ofstream(_options.home / "session.log", std::ios::binary | std::ios::app) << line;
+  if (!heard) return; // the log's alone
+  _notes.push_back(msg::Note{_next_note++, piece, std::move(words), at, trouble});
+  while (_notes.size() > most_notes) _notes.pop_front();
+}
+
+void Session::say_policy_notes() {
+  const auto& all = _store.notes();
+  for (; _policy_notes_said < all.size(); ++_policy_notes_said) note("", all[_policy_notes_said], false);
+}
+
+std::string Session::who(loom::WeaveId sender) const {
+  for (const auto& p : _pieces)
+    if (p->id == sender) return "the piece " + p->name;
+  for (const auto& w : _weaves)
+    if (w->id == sender) return "the weave " + w->name;
+  if (_door) {
+    for (const loom::Connection& c : _door->connections())
+      if (c.session == sender) return c.established_name;
+  }
+  return "the session";
+}
+
+Piece* Session::piece_of(loom::WeaveId id) {
+  for (auto& p : _pieces)
+    if (p->id == id) return p.get();
+  return nullptr;
+}
+
+Piece* Session::piece_named(const std::string& name) {
+  for (auto& p : _pieces)
+    if (p->name == name) return p.get();
+  return nullptr;
+}
+
+// ---- the door ----
+
+void Session::open_door() {
+  const fs::path file = _options.home / "guests.json";
+  zen::Kept guests;
+  if (auto bytes = read_file(file)) {
+    auto read = zen::Kept::from_text(*bytes);
+    if (!read || !read->find("guests") || !read->find("guests")->list())
+      throw std::runtime_error(utf8(file) + " is not a guests file: it wants {\"listen\": \"7766\", \"guests\": [{\"name\": ..., \"credential\": ...}]}");
+    guests = std::move(*read);
+  } else {
+    // Who may come is for the person to say: the file names no one, and says how to add one.
+    const std::string how = "a guest is one row of `guests`: {\"name\": \"<its name>\", "
+                            "\"credential\": \"<a secret only it knows>\"}; the session reads "
+                            "this file when it starts";
+    guests["listen"] = std::to_string(_options.listen);
+    guests["how"] = how;
+    guests["guests"] = zen::Kept(zen::Kept::List{});
+    if (!write_file(file, guests.to_text())) throw std::runtime_error("could not write " + utf8(file));
+    note("", "wrote " + utf8(file) + ", which names no guest yet, so no one can come in; " + how,
+         false);
+  }
+  for (const zen::Kept& row : *guests.find("guests")->list()) {
+    const zen::Kept* n = row.find("name");
+    const zen::Kept* c = row.find("credential");
+    if (!n || !c || !n->as_text() || !c->as_text() || c->as_text()->empty()) continue;
+    const std::string& name = *n->as_text();
+    const auto twin = std::ranges::find_if(_guests, [&](const auto& g) { return same_name(g.first, name); });
+    if (!good_name(name) || twin != _guests.end())
+      note("", "guest '" + name + "' in guests.json is passed over: " +
+                   (good_name(name) ? "'" + twin->first + "' is a guest already, and names that differ in case alone are one"
+                                    : std::string("a name is letters, digits, - and _")), true);
+    else _guests[name] = *c->as_text();
+  }
+  const zen::Kept* listen = guests.find("listen");
+  std::int64_t port = 7766;
+  if (listen) {
+    port = 0;
+    if (const auto whole = listen->as_whole()) port = *whole;
+    else if (const std::string* text = listen->as_text())
+      (void)std::from_chars(text->data(), text->data() + text->size(), port);
+  }
+  if (port < 1 || port > 65535) throw std::runtime_error(utf8(file) + ": \"listen\" is a port, a number from 1 to 65535");
+  _port = std::uint16_t(port);
+
+  std::string error;
+  if (!loom::bridge_net_init(&error)) throw std::runtime_error(error);
+  if (const unsigned long other = who_listens(_port))
+    throw std::runtime_error(std::format("the door could not open on 127.0.0.1:{}: the process {} listens there already. Is "
+                                         "another session up? \"listen\" in {} names the port",
+                                         _port, other, utf8(file)));
+  const loom::socket_t listener = loom::bridge_listen_tcp(_port, &error);
+  if (listener == loom::kInvalidSocket)
+    throw std::runtime_error(std::format("the door could not open on 127.0.0.1:{} ({}): is another session up?", _port, error));
+  _door = std::make_unique<loom::BridgeServer>(_bus, listener, [this](const loom::ConnectionRequest& asked) {
+    // A guest's Loom host speaks Loom's own encoding. A program that is not written in C++, a
+    // Python script say, adds "+compat" to the name it gives and speaks Zen's JSON envelope.
+    loom::ConnectionRequest r = asked;
+    const bool compat = r.claimed_name.ends_with("+compat");
+    if (compat) r.claimed_name.resize(r.claimed_name.size() - 7);
+    const auto row = _guests.find(r.claimed_name);
+    if (row == _guests.end()) {
+      note("", "refused a guest who said it was '" + r.claimed_name + "': the guests file names no one so", true);
+      return loom::ConnectionVerdict::refuse("this session knows no guest called '" + r.claimed_name + "'");
+    }
+    if (row->second != r.credential) {
+      note("", "refused '" + r.claimed_name + "': its credential is not the one in the guests file", true);
+      return loom::ConnectionVerdict::refuse("that is not '" + r.claimed_name + "''s credential");
+    }
+    loom::ConnectionAdmitted a;
+    a.grant = loom::Grant{}.allow_any(); // a guest the session knows by name is one of its makers
+    a.established_name = r.claimed_name;
+    if (compat) a.encoding = loom::PayloadEncoding::Compat;
+    note("", "admitted guest '" + r.claimed_name + (compat ? "' (speaking JSON)" : "'") + ": it may say anything here", false, false);
+    return loom::ConnectionVerdict::admit(std::move(a));
+  });
+  note("", std::format("the door is open on 127.0.0.1:{} for {} guest(s) named in guests.json", _port, _guests.size()), false);
+  write_file(_options.home / "door.json",
+             std::format("{{\n  \"listen\": \"127.0.0.1:{}\",\n  \"pid\": \"{}\",\n  \"started\": \"{}\"\n}}\n", _port,
+                         LIVING_PID, _started));
+}
+
+// ---- pieces ----
+
+fs::path Session::copy_of(const std::string& name, const fs::path& file) {
+  fs::path to;
+  do to = _options.home / "running" / std::format("piece-{}-{}{}", name, ++_copies, utf8(file.extension()));
+  while (fs::exists(to));
+  fs::copy_file(file, to, fs::copy_options::overwrite_existing);
+  return to;
+}
+
+std::string Session::name_taken(const std::string& name) const {
+  for (const auto& p : _pieces)
+    if (same_name(p->name, name)) return "there is already a piece called '" + p->name + "'; reload it, or unload it first";
+  for (const auto& w : _weaves)
+    if (same_name(w->name, name)) return "there is already a weave called '" + w->name + "'; reload it, or unload it first";
+  // The mail and the lock know who asks by the name alone, so nothing loaded goes by a guest's.
+  for (const auto& [guest, credential] : _guests)
+    if (same_name(guest, name)) return "'" + guest + "' is a guest's name, so nothing else is called that";
+  return {};
+}
+
+Absent* Session::absent_named(const std::string& name) {
+  for (Absent& a : _absent)
+    if (a.load.name == name) return &a;
+  return nullptr;
+}
+
+bool Session::drop_absent(const std::string& name) {
+  return std::erase_if(_absent, [&](const Absent& a) { return same_name(a.load.name, name); }) > 0;
+}
+
+bool Session::load_absent(const std::string& name, loom::Mail* mail, std::string* words) {
+  const Absent a = *absent_named(name); // copied: it goes when it is loaded
+  const bool ok = a.weave ? load_weave({a.load.name, a.load.path, a.role, a.load.watch}, a.owner, words)
+                          : load(a.load, a.owner, mail, words);
+  if (!ok && request_named(name)) drop_absent(name); // it waits for the person now, and is remembered so
+  return ok;
+}
+
+void Session::allow_again(const std::string& artifact, const fs::path& running) {
+  const loom::host::AuthorityRule* now = _store.find(artifact);
+  const std::string build = loom::file_content_id_or_empty(utf8(running));
+  if (now == nullptr || !now->may_run || build.empty() || now->content_id == build) return;
+  loom::host::AuthorityRule before = *now;
+  before.content_id = build;
+  before.note = "the build before one that was allowed and could not be loaded; it had been allowed itself";
+  std::string why;
+  if (!_store.put(before, &why)) note("", artifact + ": the build before could not be allowed again: " + why, true);
+}
+
+void Session::begin(Piece& p, loom::Mail* mail) {
+  // A piece hears the Begin of the Zengine it was built with, and nothing at all of another.
+  if (!_kernel->accepts(p.id, zen::msg::Begin::zen_name, zen::msg::Begin::zen_version))
+    return note(p.name, "it was built with another Zengine than this session's, so it cannot begin; build it again", true);
+  zen::msg::Begin b;
+  b.assets = utf8(p.assets_folder);
+  b.seed = std::int64_t(std::random_device{}());
+  b.saves = p.shelf->all();
+  b.remembered = p.shelf->remembered();
+  b.being_made = true;
+  if (mail) (void)mail->send(p.id, b);
+  else tell(p.id, b);
+  p.fresh = true;
+}
+
+bool Session::load(const msg::Load& m, const std::string& owner, loom::Mail* mail, std::string* words) {
+  if (!good_name(m.name)) return *words = "a piece's name is letters, digits, - and _, not '" + m.name + "'", false;
+  if (*words = name_taken(m.name); !words->empty()) return false;
+  const fs::path file = path_of(m.path);
+  std::error_code bad;
+  if (!fs::is_regular_file(file, bad)) return *words = "there is no library at " + m.path, false;
+
+  auto p = std::make_unique<Piece>();
+  p->name = m.name;
+  p->owner = owner;
+  p->file = fs::absolute(file);
+  p->assets_folder = m.assets.empty() ? p->file.parent_path() / "assets" : fs::absolute(path_of(m.assets));
+  p->watch = m.watch;
+  p->stamp = fs::last_write_time(p->file, bad);
+  p->size = fs::file_size(p->file, bad);
+  p->assets = std::make_unique<zen::Assets>(p->assets_folder);
+  p->screen = std::make_unique<zen::Screen>(zen::Screen::Options{_options.headless, 0, 0, true}, p->assets.get());
+  p->shelf = std::make_unique<zen::Shelf>(_options.home / "saves" / Held::file_name(m.name));
+  p->sounder = std::make_unique<zen::Sounder>(p->assets.get(), !_options.sound || _options.headless);
+  _asking_owner = owner;
+  _undecided.reset();
+  try {
+    p->running = copy_of(p->name, p->file);
+  } catch (const fs::filesystem_error& e) {
+    return *words = std::string("its library could not be copied to be loaded: ") + e.what(), false;
+  }
+  const loom::LoadResult r = _kernel->load(m.name, utf8(p->running), piece_role_prefix + m.name);
+  say_policy_notes();
+  if (!r.ok) {
+    fs::remove(p->running, bad);
+    if (_undecided && _undecided->artifact == m.name) {
+      Request held;
+      held.kind = Request::Kind::Piece;
+      held.name = held.artifact = m.name;
+      held.owner = owner;
+      held.file = utf8(p->file);
+      held.load = m;
+      held.load.path = utf8(p->file);
+      held.load.assets = utf8(p->assets_folder);
+      return hold(std::move(held), words);
+    }
+    note(m.name, "could not be loaded: " + r.error, true);
+    return *words = "it could not be loaded: " + r.error, false;
+  }
+  drop_request(m.name, Request::Kind::Piece);
+  drop_absent(m.name);
+  p->id = r.id;
+  p->screen->game.from = r.id;
+  // What it kept when it was last put down (core/held) comes back once its Begin is heard.
+  p->to_pick_up = fs::exists(_held.file_of(m.name), bad);
+  Piece& piece = *p;
+  _pieces.push_back(std::move(p));
+  begin(piece, mail);
+  const std::string picked = piece.to_pick_up ? "; what it kept is given back as it begins" : "";
+  if (!_bringing_back) remember_pieces();
+  *words = std::format("'{}' is loaded from {}{}", piece.name, utf8(piece.file), picked);
+  note(piece.name, std::format("loaded for {} from {}{}", owner, utf8(piece.file), picked), false);
+  return true;
+}
+
+bool Session::reload(const std::string& name, const std::string& path, loom::Mail* mail,
+                     std::string* words, const std::string& asker) {
+  Piece* p = piece_named(name);
+  if (!p) {
+    if (Service* w = weave_named(name)) return reload_weave(*w, path, words, asker);
+    if (path.empty() && absent_named(name)) return load_absent(name, mail, words);
+    return *words = "there is no piece or weave called '" + name + "'", false;
+  }
+  std::error_code bad;
+  if (!path.empty() && !fs::is_regular_file(path_of(path), bad)) return *words = "there is no library at " + path, false;
+  // From another file it is another's library: whoever asks for it, not whoever loaded the piece, is
+  // who the person's "rebuilds" is about, and whose the piece is from then on.
+  const fs::path file = path.empty() ? p->file : fs::absolute(path_of(path));
+  const bool other = file != p->file;
+  const std::string owner = other && !asker.empty() ? asker : p->owner;
+  const fs::path before = p->running;
+  fs::path fresh;
+  try {
+    fresh = copy_of(name, file);
+  } catch (const fs::filesystem_error& e) {
+    return *words = std::string("the new library could not be copied: ") + e.what(), false;
+  }
+  if (!other) {
+    p->stamp = fs::last_write_time(file, bad);
+    p->size = fs::file_size(file, bad);
+  }
+  const double from = now_ms();
+  _asking_owner = owner;
+  _undecided.reset();
+  const loom::ReloadResult r = _kernel->reload_from(name, utf8(fresh));
+  say_policy_notes();
+  if (!r.reloaded && _undecided && _undecided->artifact == name) {
+    // The new code waits for the person; the old goes on meanwhile, as it was.
+    fs::remove(fresh, bad);
+    Request held;
+    held.kind = Request::Kind::Reload;
+    held.name = held.artifact = name;
+    held.owner = owner;
+    held.asker = asker;
+    held.file = utf8(file);
+    held.reload_path = other ? utf8(file) : std::string();
+    return hold(std::move(held), words);
+  }
+  if (!r.reloaded) {
+    // Loom puts new code behind a weave in place only when both hear the same messages. A piece
+    // that now hears others comes back as another weave, and what it keeps goes over by hand.
+    const zen::msg::Held held = zen::held_by(_bus, p->id);
+    _kernel->unload(name);
+    const std::string role = piece_role_prefix + name;
+    loom::LoadResult l = _kernel->load(name, utf8(fresh), role);
+    say_policy_notes();
+    std::string failed;
+    if (!l.ok) {
+      failed = l.error.empty() ? r.error : l.error;
+      allow_again(name, before);
+      _asking_owner = p->owner;
+      l = _kernel->load(name, utf8(before), role);
+      say_policy_notes();
+      if (!l.ok) {
+        note(name, "neither the new code nor the old could be loaded: " + l.error + "; the piece is gone", true);
+        fs::remove(fresh, bad);
+        _absent.push_back({false, p->owner, "neither its new code nor the old could be loaded",
+                           {name, utf8(p->file), utf8(p->assets_folder), p->watch}, {}, p->stamp, p->size});
+        unmount(*p);
+        std::erase_if(_pieces, [&](const auto& each) { return each.get() == p; });
+        remember_pieces();
+        return *words = "neither the new code nor the old could be loaded: " + failed, false;
+      }
+      fs::remove(fresh, bad);
+      fresh = before;
+    }
+    p->id = l.id;
+    p->screen->game.from = l.id;
+    begin(*p, mail);
+    const zen::msg::Recall recall{held.kept};
+    if (mail) (void)mail->send(p->id, recall);
+    else tell(p->id, recall);
+    if (!failed.empty()) {
+      p->running = fresh;
+      p->trouble = "the new code could not be loaded: " + failed;
+      note(name, p->trouble + "; the old code goes on", true);
+      return *words = p->trouble + "; the old code goes on", false;
+    }
+  } else {
+    begin(*p, mail); // it keeps its place, and is told again what it does not carry with it
+  }
+  p->running = fresh;
+  p->trouble.clear();
+  const bool told = std::exchange(p->crashes, {}).n != 0 || other;
+  if (other) {
+    p->file = file, p->owner = owner;
+    p->stamp = fs::last_write_time(file, bad), p->size = fs::file_size(file, bad);
+  }
+  drop_request(name, Request::Kind::Reload);
+  if (told) remember_pieces(); // from now on it is loaded from there, after a restart too
+  if (before != fresh) fs::remove(before, bad);
+  *words = std::format("new code is running in '{}' ({:.0f} ms{})", name, now_ms() - from,
+                       r.reloaded ? ", in place" : ", as a new weave with what it kept");
+  note(name, *words, false);
+  return true;
+}
+
+void Session::unmount(Piece& p) {
+  if (p.id.valid()) {
+    put_down(p);
+    _kernel->unload(p.name);
+    p.id = {};
+  }
+  p.sounder.reset();
+  p.screen.reset(); // its window closes with it
+  std::error_code bad;
+  fs::remove(p.running, bad);
+}
+
+bool Session::unload(const std::string& name, std::string* words) {
+  Piece* p = piece_named(name);
+  if (!p && drop_request(name, Request::Kind::Piece)) {
+    remember_pieces();
+    return *words = "'" + name + "' was waiting for the person's decision, and waits no more", true;
+  }
+  if (Absent* a = absent_named(name); !p && a && !a->weave) {
+    drop_absent(name);
+    remember_pieces();
+    return *words = "'" + name + "' did not run, and is not brought back any more; what it kept stays", true;
+  }
+  if (!p) return *words = "there is no piece called '" + name + "'", false;
+  drop_request(name, Request::Kind::Reload);
+  unmount(*p);
+  std::erase_if(_pieces, [&](const auto& each) { return each.get() == p; });
+  remember_pieces();
+  *words = "'" + name + "' is unloaded; what it kept is put down, and comes back when a piece of that name is loaded";
+  note(name, "unloaded; what it kept is put down", false);
+  return true;
+}
+
+// ---- weaves with no window ----
+
+Service* Session::weave_named(const std::string& name) {
+  for (auto& w : _weaves)
+    if (w->name == name) return w.get();
+  return nullptr;
+}
+
+// The session's own roles are held from its start, so what is held says which a weave may not take.
+bool Session::role_free(const std::string& role) const {
+  return !role.empty() && !role.starts_with(piece_role_prefix) && !_bus.role_holder(role).valid();
+}
+
+bool Session::load_weave(const msg::LoadWeave& m, const std::string& owner, std::string* words) {
+  if (!good_name(m.name)) return *words = "a weave's name is letters, digits, - and _, not '" + m.name + "'", false;
+  if (*words = name_taken(m.name); !words->empty()) return false;
+  if (!good_role(m.role)) return *words = "a role is at most 100 letters, digits, `.`, - and _", false;
+  for (const auto& w : _weaves)
+    if (w->role == m.role) return *words = "the weave '" + w->name + "' holds the role '" + m.role + "' already", false;
+  if (!role_free(m.role))
+    return *words = "the role '" + m.role + "' is the session's own, a piece's or held", false;
+  const fs::path file = path_of(m.path);
+  std::error_code bad;
+  if (!fs::is_regular_file(file, bad)) return *words = "there is no library at " + m.path, false;
+
+  auto w = std::make_unique<Service>();
+  w->name = m.name, w->role = m.role, w->owner = owner, w->watch = m.watch;
+  w->file = fs::absolute(file);
+  w->stamp = fs::last_write_time(w->file, bad);
+  w->size = fs::file_size(w->file, bad);
+  _asking_owner = owner;
+  _undecided.reset();
+  do w->running = _options.home / "running" / std::format("weave-{}-{}{}", m.name, ++_copies, utf8(w->file.extension()));
+  while (fs::exists(w->running));
+  try {
+    fs::copy_file(w->file, w->running, fs::copy_options::overwrite_existing);
+  } catch (const fs::filesystem_error& e) {
+    return *words = std::string("its library could not be copied to be loaded: ") + e.what(), false;
+  }
+  const loom::LoadResult r = _kernel->load("weave." + m.name, utf8(w->running), m.role);
+  say_policy_notes();
+  if (!r.ok) {
+    fs::remove(w->running, bad);
+    if (_undecided && _undecided->artifact == "weave." + m.name) {
+      Request held;
+      held.kind = Request::Kind::Weave;
+      held.name = m.name;
+      held.artifact = "weave." + m.name;
+      held.owner = owner;
+      held.file = utf8(w->file);
+      held.weave = m;
+      held.weave.path = utf8(w->file);
+      return hold(std::move(held), words);
+    }
+    note(m.name, "could not be loaded: " + r.error, true);
+    return *words = "it could not be loaded: " + r.error, false;
+  }
+  drop_request(m.name, Request::Kind::Weave);
+  drop_absent(m.name);
+  w->id = r.id;
+  const Held::PickUp up = _held.pick_up(_bus, w->id, w->name, w->running); // its library may upgrade an older shape
+  note(m.name, without_name(up.words, m.name), up.was == Held::PickUp::Was::Refused || up.was == Held::PickUp::Was::Failed);
+  _weaves.push_back(std::move(w));
+  weave_begins(*_weaves.back());
+  if (!_bringing_back) remember_pieces();
+  *words = std::format("the weave '{}' is loaded at '{}' from {}; {}", m.name, m.role, m.path, without_name(up.words, m.name));
+  note(m.name, std::format("a weave, loaded for {} at '{}' from {}", owner, m.role, m.path), false);
+  return true;
+}
+
+bool Session::reload_weave(Service& w, const std::string& path, std::string* words,
+                           const std::string& asker) {
+  std::error_code bad;
+  if (!path.empty() && !fs::is_regular_file(path_of(path), bad)) return *words = "there is no library at " + path, false;
+  const fs::path file = path.empty() ? w.file : fs::absolute(path_of(path)); // as for a piece, in `reload`
+  const bool other = file != w.file;
+  const std::string owner = other && !asker.empty() ? asker : w.owner;
+  const auto taken = [&] {
+    const bool told = std::exchange(w.crashes, {}).n != 0 || other;
+    if (other) {
+      w.file = file, w.owner = owner;
+      w.stamp = fs::last_write_time(file, bad), w.size = fs::file_size(file, bad);
+    }
+    if (told) remember_pieces(); // from now on it is loaded from there, after a restart too
+  };
+  const fs::path before = w.running;
+  fs::path fresh;
+  do fresh = _options.home / "running" / std::format("weave-{}-{}{}", w.name, ++_copies, utf8(file.extension()));
+  while (fs::exists(fresh));
+  try {
+    fs::copy_file(file, fresh, fs::copy_options::overwrite_existing);
+  } catch (const fs::filesystem_error& e) {
+    return *words = std::string("the new library could not be copied: ") + e.what(), false;
+  }
+  if (!other) {
+    w.stamp = fs::last_write_time(file, bad);
+    w.size = fs::file_size(file, bad);
+  }
+  const std::string kernel_name = "weave." + w.name;
+  _asking_owner = owner;
+  _undecided.reset();
+  const loom::ReloadResult r = _kernel->reload_from(kernel_name, utf8(fresh));
+  say_policy_notes();
+  if (!r.reloaded && _undecided && _undecided->artifact == kernel_name) {
+    fs::remove(fresh, bad);
+    Request held;
+    held.kind = Request::Kind::Reload;
+    held.name = w.name;
+    held.artifact = kernel_name;
+    held.owner = owner;
+    held.asker = asker;
+    held.file = utf8(file);
+    held.reload_path = other ? utf8(file) : std::string();
+    return hold(std::move(held), words);
+  }
+  if (r.reloaded) drop_request(w.name, Request::Kind::Reload);
+  if (r.reloaded) {
+    w.running = fresh;
+    fs::remove(before, bad);
+    weave_begins(w);
+    taken();
+    *words = std::format("new code is running in the weave '{}', in place", w.name);
+    note(w.name, *words, false);
+    return true;
+  }
+  // Its state or what it hears changed: it comes back as a new weave, given what it kept through
+  // the gate, which refuses a state of another shape and sets it aside.
+  leave(w.id, "");
+  (void)_held.put_down(_bus, w.id, w.name);
+  _kernel->unload(kernel_name);
+  loom::LoadResult l = _kernel->load(kernel_name, utf8(fresh), w.role);
+  say_policy_notes();
+  if (!l.ok) {
+    const std::string failed = l.error.empty() ? r.error : l.error;
+    fs::remove(fresh, bad);
+    allow_again(kernel_name, before);
+    _asking_owner = w.owner;
+    l = _kernel->load(kernel_name, utf8(before), w.role);
+    say_policy_notes();
+    if (l.ok) {
+      w.id = l.id;
+      (void)_held.pick_up(_bus, w.id, w.name, before);
+      weave_begins(w);
+      note(w.name, "the new code could not be loaded: " + failed + "; the old code goes on", true);
+      return *words = "the new code could not be loaded: " + failed + "; the old code goes on", false;
+    }
+    note(w.name, "neither the new code nor the old could be loaded; the weave is gone: " + l.error, true);
+    _absent.push_back({true, w.owner, "neither its new code nor the old could be loaded",
+                       {w.name, utf8(w.file), {}, w.watch}, w.role, w.stamp, w.size});
+    std::erase_if(_weaves, [&](const auto& each) { return each.get() == &w; });
+    remember_pieces();
+    return *words = "neither the new code nor the old could be loaded: " + failed, false;
+  }
+  w.id = l.id;
+  drop_request(w.name, Request::Kind::Reload);
+  const Held::PickUp up = _held.pick_up(_bus, w.id, w.name, fresh); // the new library may upgrade the old shape
+  weave_begins(w);
+  w.running = fresh;
+  fs::remove(before, bad);
+  taken();
+  *words = std::format("new code is running in the weave '{}', as a new weave; {}", w.name, up.words);
+  note(w.name, *words, up.was == Held::PickUp::Was::Refused);
+  return true;
+}
+
+bool Session::unload_weave(const std::string& name, std::string* words) {
+  Service* w = weave_named(name);
+  if (!w && drop_request(name, Request::Kind::Weave)) {
+    remember_pieces();
+    return *words = "the weave '" + name + "' was waiting for the person's decision; no more",
+           true;
+  }
+  if (Absent* a = absent_named(name); !w && a && a->weave) {
+    drop_absent(name);
+    remember_pieces();
+    return *words = "the weave '" + name + "' did not run, and is not brought back any more; what it kept stays", true;
+  }
+  if (!w) return *words = "there is no weave called '" + name + "'", false;
+  drop_request(name, Request::Kind::Reload);
+  leave(w->id, "");
+  const Held::PutDown down = _held.put_down(_bus, w->id, w->name);
+  _kernel->unload("weave." + w->name);
+  std::error_code bad;
+  fs::remove(w->running, bad);
+  std::erase_if(_weaves, [&](const auto& each) { return each.get() == w; });
+  remember_pieces();
+  *words = "the weave '" + name + "' is unloaded; " + without_name(down.words, name);
+  note(name, *words, down.was == Held::PutDown::Was::Failed);
+  return true;
+}
+
+// ---- what is kept across a restart ----
+
+namespace {
+using Held = living::Held;
+} // namespace
+
+bool Session::put_down(Piece& p) {
+  // Not before it has picked up what it kept: its fresh start would be written over that.
+  if (!p.id.valid() || p.to_pick_up) return false;
+  const Held::PutDown done = _held.put_down(_bus, p.id, p.name);
+  if (done.was == Held::PutDown::Was::Failed) note(p.name, without_name(done.words, p.name), true);
+  return done.was == Held::PutDown::Was::Written;
+}
+
+void Session::pick_up_waiting() {
+  for (auto& p : _pieces) {
+    if (!std::exchange(p->to_pick_up, false)) continue;
+    const Held::PickUp got = _held.pick_up(_bus, p->id, p->name);
+    note(p->name, without_name(got.words, p->name), got.was == Held::PickUp::Was::Refused || got.was == Held::PickUp::Was::Failed);
+    p->fresh = true;
+  }
+}
+
+int Session::keep_all() {
+  int n = 0;
+  for (auto& p : _pieces) n += put_down(*p) ? 1 : 0;
+  for (auto& w : _weaves) {
+    const Held::PutDown down = _held.put_down(_bus, w->id, w->name);
+    if (down.was == Held::PutDown::Was::Written) ++n;
+    if (down.was == Held::PutDown::Was::Failed) note(w->name, without_name(down.words, w->name), true);
+  }
+  return n;
+}
+
+void Session::remember_pieces() {
+  zen::Kept::List pieces, weaves;
+  const auto add = [&](bool weave, const std::string& name, const std::string& path, const std::string& assets,
+                       const std::string& role, const std::string& owner, bool watch, const Crashes& crashes) {
+    zen::Kept row(zen::Kept::Map{});
+    row["name"] = name, row["path"] = path, row["owner"] = owner, row["watch"] = watch;
+    if (weave) row["role"] = role;
+    else row["assets"] = assets;
+    if (crashes.n) row["crashes"] = crashes.n, row["crashed_at"] = crashes.at, row["crashed_build"] = crashes.build;
+    (weave ? weaves : pieces).push_back(std::move(row));
+  };
+  for (const auto& p : _pieces)
+    add(false, p->name, utf8(p->file), utf8(p->assets_folder), {}, p->owner, p->watch, p->crashes);
+  for (const auto& w : _weaves) add(true, w->name, utf8(w->file), {}, w->role, w->owner, w->watch, w->crashes);
+  // What waits for the person is remembered as loaded, so that it is asked about again after a
+  // restart and not forgotten; and what did not run this time is tried again the next.
+  for (const Request& r : _requests) {
+    if (r.kind == Request::Kind::Piece) add(false, r.load.name, r.load.path, r.load.assets, {}, r.owner, r.load.watch, {});
+    if (r.kind == Request::Kind::Weave) add(true, r.weave.name, r.weave.path, {}, r.weave.role, r.owner, r.weave.watch, {});
+  }
+  for (const Absent& a : _absent)
+    if (!request_named(a.load.name)) add(a.weave, a.load.name, a.load.path, a.load.assets, a.role, a.owner, a.load.watch, a.crashes);
+  zen::Kept all(zen::Kept::Map{});
+  all["pieces"] = zen::Kept(std::move(pieces));
+  all["weaves"] = zen::Kept(std::move(weaves));
+  if (!write_file(_options.home / "pieces.json", all.to_text())) note("", "pieces.json could not be written", true);
+}
+
+std::string Session::brought_down(bool* weave) {
+  const fs::path file = _options.home / "crashed";
+  const auto said = read_file(file); // the copy that ran: `piece-<name>-<n>.dll` or `weave-<name>-<n>.dll`
+  std::error_code bad;
+  fs::remove(file, bad);
+  if (!said) return {};
+  std::string stem = utf8(path_of(*said).stem());
+  *weave = stem.starts_with("weave-");
+  if (!*weave && !stem.starts_with("piece-")) return {};
+  stem = stem.substr(6);
+  const auto dash = stem.rfind('-');
+  return dash == std::string::npos ? std::string() : stem.substr(0, dash);
+}
+
+void Session::bring_back_pieces() {
+  bool weave_did = false;
+  const std::string culprit = brought_down(&weave_did);
+  const auto bytes = read_file(_options.home / "pieces.json");
+  if (!bytes) return;
+  const auto all = zen::Kept::from_text(*bytes);
+  const zen::Kept* rows = all ? all->find("pieces") : nullptr;
+  if (!rows || !rows->list()) return note("", "pieces.json is not a list of pieces, so none was brought back", true);
+  _bringing_back = true;
+  int back = 0, lost = 0;
+  const auto bring = [&](const zen::Kept& row, bool weave) {
+    const auto text = [&](const char* key) {
+      const zen::Kept* k = row.find(key);
+      return k && k->as_text() ? *k->as_text() : std::string{};
+    };
+    const auto whole = [&](const char* key) {
+      const zen::Kept* k = row.find(key);
+      return k ? k->as_whole().value_or(0) : std::int64_t(0);
+    };
+    const zen::Kept* watch = row.find("watch");
+    Absent a{weave, text("owner"), {}, {text("name"), text("path"), text("assets"), watch && watch->as_bool().value_or(false)}, text("role")};
+    // Twice within an hour with the same code, and it is not brought back until its code is another.
+    Crashes crashes{int(whole("crashes")), whole("crashed_at"), text("crashed_build")};
+    const std::string build = loom::file_content_id_or_empty(a.load.path);
+    if (crashes.build != build || (crashes.n < 2 && seconds_now() - crashes.at > lately)) crashes = {};
+    if (a.load.name == culprit && weave == weave_did) {
+      crashes = {crashes.n + 1, seconds_now(), build};
+      note(culprit, "it brought the session down", true);
+    }
+    std::string words;
+    if (_options.alone) words = "the session went down again and again, so it was started with nothing in it";
+    else if (crashes.n >= 2) words = "it brought the session down twice within an hour, and waits for other code";
+    else if (weave ? load_weave({a.load.name, a.load.path, a.role, a.load.watch}, a.owner, &words)
+                   : load(a.load, a.owner, nullptr, &words)) {
+      if (Piece* p = weave ? nullptr : piece_named(a.load.name)) p->crashes = crashes;
+      if (Service* w = weave ? weave_named(a.load.name) : nullptr) w->crashes = crashes;
+      ++back;
+      return;
+    }
+    if (request_named(a.load.name)) return; // it waits for the person
+    ++lost;
+    note(a.load.name, "was not brought back: " + words + ". It is remembered: `reload` tries it again, `unload` forgets it", true);
+    std::error_code bad;
+    a.why = words, a.crashes = crashes;
+    a.stamp = fs::last_write_time(path_of(a.load.path), bad);
+    a.size = bad ? 0 : fs::file_size(path_of(a.load.path), bad);
+    _absent.push_back(std::move(a));
+  };
+  // The weaves first: the pieces may ask them for something as soon as they begin.
+  if (const zen::Kept* weaves = all->find("weaves"); weaves && weaves->list())
+    for (const zen::Kept& row : *weaves->list()) bring(row, true);
+  for (const zen::Kept& row : *rows->list()) bring(row, false);
+  _bringing_back = false;
+  drain();
+  pick_up_waiting();
+  drain();
+  note("", std::format("brought back {} weave(s) and piece(s){}", back, lost ? std::format(", and {} could not be", lost) : ""), lost > 0);
+  remember_pieces();
+}
+
+// ---- what a guest does ----
+
+std::int64_t Session::give(Piece& p, const std::vector<std::string>& doing, std::string* trouble) {
+  using Kind = zen::Event::Kind;
+  std::vector<std::vector<zen::msg::InputEvent>> batches;
+  for (const std::string& each : doing) {
+    const std::size_t colon = each.find(':');
+    const std::string what = each.substr(0, colon), with = colon == std::string::npos ? "" : each.substr(colon + 1);
+    const auto key = [&]() -> std::int64_t {
+      const zen::Key k = zen::key_named(with);
+      if (k == zen::Key::None) *trouble = "there is no key called '" + with + "'";
+      return std::int64_t(k);
+    };
+    const auto point = [&]() -> std::optional<zen::Vector2> {
+      const std::size_t comma = with.find(',');
+      if (comma == std::string::npos || with.find_first_not_of("0123456789.,-") != std::string::npos) return std::nullopt;
+      try {
+        return zen::Vector2{std::stod(with.substr(0, comma)), std::stod(with.substr(comma + 1))};
+      } catch (const std::exception&) {
+        return std::nullopt;
+      }
+    };
+    if (what == "press") {
+      const std::int64_t k = key();
+      batches.push_back({event(Kind::KeyDown, k)});
+      batches.push_back({event(Kind::KeyUp, k)});
+    } else if (what == "hold") {
+      batches.push_back({event(Kind::KeyDown, key())});
+    } else if (what == "release") {
+      batches.push_back({event(Kind::KeyUp, key())});
+    } else if (what == "type") {
+      batches.push_back({event(Kind::Typed, 0, {}, with)});
+    } else if (what == "wheel") {
+      double by = 0;
+      try {
+        by = std::stod(with);
+      } catch (const std::exception&) {
+        *trouble = "wheel wants a number, not '" + with + "'";
+      }
+      batches.push_back({event(Kind::Wheel, 0, {0, by})});
+    } else if (what == "move" && point()) {
+      batches.push_back({event(Kind::MouseMove, 0, *point())});
+    } else if (what == "down" && point()) { // with `move:` and `up:`, a drag
+      batches.push_back({event(Kind::MouseMove, 0, *point()), event(Kind::MouseDown, 0, *point())});
+    } else if (what == "up" && point()) {
+      batches.push_back({event(Kind::MouseMove, 0, *point()), event(Kind::MouseUp, 0, *point())});
+    } else if ((what == "right-down" || what == "right-up" || what == "right-click") && point()) {
+      const std::int64_t right = std::int64_t(zen::Mouse::Right);
+      if (what != "right-up")
+        batches.push_back({event(Kind::MouseMove, 0, *point()), event(Kind::MouseDown, right, *point())});
+      if (what != "right-down")
+        batches.push_back({event(Kind::MouseMove, 0, *point()), event(Kind::MouseUp, right, *point())});
+    } else if (what == "click") {
+      std::optional<zen::Vector2> at = point();
+      if (!at) {
+        for (const zen::Mark& m : p.screen->game.marks) {
+          if (m.kind == zen::Mark::Kind::Text && m.text.find(with) != std::string::npos) {
+            at = m.covers().center();
+            break;
+          }
+        }
+        if (!at) *trouble = "nothing on " + p.name + "'s screen says '" + with + "' to click on";
+      }
+      if (at) {
+        batches.push_back({event(Kind::MouseMove, 0, *at), event(Kind::MouseDown, 0, *at)});
+        batches.push_back({event(Kind::MouseUp, 0, *at)});
+      }
+    } else {
+      *trouble = "'" + each + "' is not press:, hold:, release:, type:, click:, move:, down:, up:, right-down:, "
+                 "right-up:, right-click: or wheel:";
+    }
+    if (!trouble->empty()) return 0;
+  }
+  for (auto& b : batches) p.later.push_back(std::move(b));
+  return p.steps_taken + std::int64_t(p.later.size());
+}
+
+void Session::step(Piece& p, int times) {
+  zen::msg::Step s;
+  s.dt = dt;
+  s.times = times;
+  s.width = p.screen->game.size.x;
+  s.height = p.screen->game.size.y;
+  if (p.fresh && times > 0) {
+    // After new code, what is held down is no longer what the piece thinks.
+    s.events.push_back(event(zen::Event::Kind::Unfocused));
+    p.fresh = false;
+  }
+  s.events.insert(s.events.end(), p.screen->game.events.begin(), p.screen->game.events.end());
+  p.screen->game.events.clear();
+  if (times > 0 && !p.later.empty()) {
+    s.events.insert(s.events.end(), p.later.front().begin(), p.later.front().end());
+    p.later.pop_front();
+  }
+  if (times > 0) {
+    p.step += times;
+    ++p.steps_taken;
+  } else {
+    s.events.clear();
+  }
+  s.number = p.step;
+  tell(p.id, s);
+  if (times > 0) tell(_desk_id, Stepped{p.name, p.steps_taken});
+}
+
+void Session::drive(Piece& p, const std::string& what) {
+  if (what == "pause") p.paused = true;
+  else if (what == "play") p.paused = false;
+  else if (what == "show") p.screen->reveal();
+  else if (what == "step") p.paused = true, step(p, 1);
+  else if (what == "again") {
+    tell(p.id, zen::msg::Recall{zen::as_bytes(zen::Kept(zen::Kept::Map{}).to_bytes())});
+    p.paused = false;
+    p.fresh = true;
+  }
+}
+
+bool Session::picture(Piece& p, msg::Pictured* out, std::string* trouble) {
+  if (p.screen->game.picture.ink.empty()) return *trouble = "'" + p.name + "' has drawn nothing yet", false;
+  zen::Bitmap bm;
+  try {
+    p.screen->show({}, &bm);
+  } catch (const std::exception& e) {
+    return *trouble = std::string("it could not be drawn: ") + e.what(), false;
+  }
+  if (bm.width <= 0) return *trouble = "'" + p.name + "' has no window to take a picture of", false;
+  const fs::path folder = _options.home / "pictures";
+  const fs::path file = folder / std::format("{}-{}-{}.png", p.name, p.step, ++_pictures);
+  if (!write_file(file, zen::write_png(bm))) return *trouble = "the picture could not be written to " + utf8(file), false;
+  // The oldest go, so that a day of pictures does not fill the disk.
+  std::vector<fs::directory_entry> all;
+  std::error_code bad;
+  for (const auto& e : fs::directory_iterator(folder, bad)) {
+    // Only what it wrote itself: `<piece>-<step>-<n>.png`.
+    const std::string stem = utf8(e.path().stem());
+    const auto n = stem.rfind('-'), of = n == std::string::npos || n == 0 ? n : stem.rfind('-', n - 1);
+    if (of != std::string::npos && of > 0 && e.path().extension() == ".png" &&
+        stem.find_first_not_of("0123456789-", of) == std::string::npos)
+      all.push_back(e);
+  }
+  if (all.size() > most_pictures) {
+    std::sort(all.begin(), all.end(), [](const auto& a, const auto& b) { return a.last_write_time() < b.last_write_time(); });
+    for (std::size_t i = 0; i + most_pictures < all.size(); ++i) fs::remove(all[i].path(), bad);
+  }
+  *out = {p.name, utf8(file), p.step, bm.width, bm.height};
+  return true;
+}
+
+msg::Status Session::status() const {
+  msg::Status s;
+  s.home = utf8(_options.home);
+  s.started = _started;
+  const char* core = std::getenv("LIVING_SESSION_CORE");
+  s.loom = std::format("in the core {}, running since {}", core != nullptr ? core : "of its own", _core_started);
+  s.pid = LIVING_PID;
+  s.developer = _options.developer;
+  for (const auto& w : _weaves)
+    s.weaves.push_back(std::format("{} at {}, {}'s{}", w->name, w->role, w->owner, w->watch ? ", watched" : ""));
+  for (const auto& p : _pieces) {
+    s.pieces.push_back({p->name, p->owner, utf8(p->file), utf8(p->assets_folder), p->step, p->paused,
+                        p->screen->game.picture.rests, p->watch, !p->screen->hidden(), p->trouble});
+  }
+  for (const Absent& a : _absent) {
+    if (a.weave) s.weaves.push_back(std::format("{} at {}, {}'s, NOT RUNNING: {}", a.load.name, a.role, a.owner, a.why));
+    else s.pieces.push_back({a.load.name, a.owner, a.load.path, a.load.assets, 0, false, false, a.load.watch, false, "not running: " + a.why});
+  }
+  if (_door) {
+    for (const loom::Connection& c : _door->connections())
+      if (c.state == loom::ConnectionState::Admitted) s.guests.push_back(c.established_name);
+  }
+  return s;
+}
+
+msg::Notes Session::notes_since(const std::string& piece, std::int64_t since) const {
+  msg::Notes out;
+  out.next = _next_note;
+  for (const msg::Note& n : _notes) {
+    if (n.n < since) continue;
+    if (!piece.empty() && n.piece != piece) continue;
+    out.notes.push_back(n);
+    if (out.notes.size() >= 200) {
+      out.next = n.n + 1;
+      break;
+    }
+  }
+  return out;
+}
+
+// ---- running ----
+
+void Session::drain() {
+  try {
+    _bus.drain_until_idle();
+  } catch (const std::exception& e) {
+    note("", std::string("a participant threw, and the session goes on: ") + e.what(), true);
+  } catch (...) {
+    note("", "a participant threw something that is no exception, and the session goes on", true);
+  }
+}
+
+void Session::look_for_new_code() {
+  for (std::size_t i = 0; i < _weaves.size(); ++i) {
+    Service& w = *_weaves[i];
+    if (!w.watch) continue;
+    std::error_code bad;
+    const auto stamp = fs::last_write_time(w.file, bad);
+    const auto size = bad ? 0 : fs::file_size(w.file, bad);
+    if (bad || size == 0 || (stamp == w.stamp && size == w.size)) {
+      w.changing = false;
+      continue;
+    }
+    if (std::exchange(w.changing, true)) {
+      std::string words;
+      w.changing = false;
+      (void)reload_weave(w, "", &words); // may take the weave out, so nothing after it uses `w`
+      drain();
+      break;
+    }
+  }
+  for (std::size_t i = 0; i < _pieces.size(); ++i) {
+    Piece& p = *_pieces[i];
+    if (!p.watch) continue;
+    std::error_code bad;
+    const auto stamp = fs::last_write_time(p.file, bad);
+    const auto size = bad ? 0 : fs::file_size(p.file, bad);
+    if (bad || size == 0 || (stamp == p.stamp && size == p.size)) {
+      p.changing = false;
+      continue;
+    }
+    // Seen changed twice before it is taken, so that a library still being written is left be.
+    if (std::exchange(p.changing, true)) {
+      std::string words;
+      p.changing = false;
+      (void)reload(std::string(p.name), "", nullptr, &words); // may take the piece out, so nothing after it uses `p`
+      drain();
+      break;
+    }
+  }
+  // What did not come back, and is watched, is tried once its library is there again or is another.
+  for (std::size_t i = 0; i < _absent.size(); ++i) {
+    Absent& a = _absent[i];
+    if (!a.load.watch) continue;
+    std::error_code bad;
+    const auto stamp = fs::last_write_time(path_of(a.load.path), bad);
+    const auto size = bad ? 0 : fs::file_size(path_of(a.load.path), bad);
+    if (bad || size == 0 || (stamp == a.stamp && size == a.size)) {
+      a.changing = false;
+      continue;
+    }
+    if (std::exchange(a.changing, true)) {
+      a.changing = false, a.stamp = stamp, a.size = size;
+      const std::string name = a.load.name;
+      std::string words;
+      if (!load_absent(name, nullptr, &words)) note(name, words, true);
+      drain();
+      break;
+    }
+  }
+}
+
+int Session::run() {
+  double last = now_ms(), last_look = 0, last_keep = now_ms(), played = 0;
+  std::set<std::string> guests_seen;
+  // Connections not yet admitted, by number: since when, and whether it has been said.
+  std::map<std::uint64_t, std::pair<double, bool>> unadmitted;
+  while (!_quit) {
+    SDL_Event e;
+    while (SDL_PollEvent(&e)) {
+      for (auto& p : _pieces)
+        if (p->screen->take(e)) break;
+    }
+    _door->service();
+    drain();
+
+    const double now = now_ms(), gone = now - std::exchange(last, now);
+    played += gone / 1000;
+    if (now - last_look > 250) look_for_new_code(), last_look = now;
+    beat(gone / 1000);
+    lock_turn(gone / 1000);
+    approvals_turn();
+
+    bool moving = false;
+    for (auto& each : _pieces) {
+      Piece& p = *each;
+      p.gathered += gone;
+      const double step_ms = dt * 1000;
+      if (std::abs(p.gathered - step_ms) < step_ms * 0.25) p.gathered = step_ms;
+      int times = int(p.gathered / step_ms);
+      p.gathered -= times * step_ms;
+      if (times > 6) times = 1, p.gathered = 0;
+      const bool still = p.screen->game.picture.rests && p.screen->game.events.empty() && p.later.empty() && !p.fresh;
+      if (p.paused || p.screen->hidden()) {
+        p.screen->game.events.clear();
+        p.gathered = 0;
+      } else if (!still) {
+        moving = true;
+        if (times > 0) step(p, times);
+      } else {
+        p.gathered = 0;
+      }
+    }
+    drain();
+    // A piece loaded in this turn has heard its Begin by now: it is given what it kept.
+    pick_up_waiting();
+    say_policy_notes();
+
+    for (auto& p : _pieces) {
+      if (p->screen->changed() && !p->screen->hidden()) {
+        try {
+          p->screen->show({});
+        } catch (const std::exception& ex) {
+          note(p->name, std::string("its window could not be drawn: ") + ex.what(), true);
+        }
+      }
+    }
+
+    // Who came and who went.
+    std::set<std::string> guests_now;
+    for (const loom::Connection& c : _door->connections())
+      if (c.state == loom::ConnectionState::Admitted) guests_now.insert(c.established_name);
+    for (const std::string& g : guests_seen)
+      if (!guests_now.contains(g)) note("", "guest '" + g + "' left", false, false);
+    guests_seen = std::move(guests_now);
+    // A connection that is neither let in nor refused within two seconds is said, once: a guest
+    // waits on it, and this says which end it waits on.
+    std::map<std::uint64_t, std::pair<double, bool>> still;
+    for (const loom::Connection& c : _door->connections()) {
+      if (c.state != loom::ConnectionState::AwaitingHello &&
+          c.state != loom::ConnectionState::AwaitingDecision)
+        continue;
+      auto [since, said] = unadmitted.contains(c.connection) ? unadmitted[c.connection]
+                                                              : std::pair{now, false};
+      if (!said && now - since > 2000) {
+        said = true;
+        const char* where = c.state == loom::ConnectionState::AwaitingHello
+                                ? "still without its Hello"
+                                : "still undecided";
+        const std::string who = c.claimed_name.empty() ? "no name" : c.claimed_name;
+        note("", std::format("door: connection {} from {} is {} after {:.1f} s ({}); a guest "
+                             "waits on it",
+                             c.connection, c.peer, where, (now - since) / 1000, who),
+             true);
+      }
+      still[c.connection] = {since, said};
+    }
+    unadmitted = std::move(still);
+
+    if (now - last_keep > 15000) {
+      keep_all();
+      last_keep = now;
+    }
+    if (_options.after > 0 && played >= _options.after) break;
+
+    (void)_wait.after_turn(moving ? 1 : 100);
+    drain();
+  }
+
+  for (auto& p : _pieces) tell(p->id, zen::msg::Closing{});
+  drain();
+  const int kept = keep_all();
+  const bool handing = !_next_core.empty();
+  note("", std::format("{}; {} piece(s) put down",
+                       handing ? "this core gives way to " + utf8(_next_core) : std::string("the session ends"), kept),
+       false);
+  // What was last answered goes out before the door closes: a shutdown's own answer among it.
+  for (int i = 0; i < 10; ++i) {
+    _door->service();
+    SDL_Delay(20);
+  }
+  return handing ? handing_over : 0;
+}
+
+} // namespace living

@@ -1,0 +1,132 @@
+"""test_house: the MCP's lines for the Loom's own files (talk write, report, log, missing), on a
+checkout and a session home made here, with a remote called `shared` of its own (no session needed).
+
+    python kit/mcp/test_house.py
+"""
+
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.dont_write_bytecode = True
+sys.path.insert(0, HERE)
+
+import agent  # noqa: E402
+
+REPORT = """# ada's report
+
+**Where I am**
+
+Doing now: the docs line.
+
+## What I built
+
+- the lock.
+"""
+
+
+def git(cwd, *args):
+    return subprocess.run(["git", "-C", cwd] + list(args), capture_output=True, text=True,
+                          check=True).stdout.strip()
+
+
+def main():
+    root = tempfile.mkdtemp(prefix="house-check-")
+    origin, checkout, shared = (os.path.join(root, n) for n in ("origin.git", "ada", "session"))
+    held = failed = 0
+
+    def check(what, ok, said=""):
+        nonlocal held, failed
+        print(("ok      " if ok else "FAILED  ") + what + ("" if ok else "\n        " +
+                                                          str(said).replace("\n", "\n        ")))
+        held, failed = held + bool(ok), failed + (not ok)
+
+    try:
+        subprocess.run(["git", "init", "-q", "--bare", "-b", "main", origin], check=True)
+        subprocess.run(["git", "clone", "-q", "-o", "shared", origin, checkout], check=True, capture_output=True)
+        os.makedirs(os.path.join(checkout, "talk"))
+        os.makedirs(os.path.join(checkout, "reports"))
+        os.makedirs(shared)
+        for rel, text in (("reports/ada.md", REPORT), ("talk/README.md", "# talk\n"),
+                          ("code.txt", "one\n")):
+            with open(os.path.join(checkout, rel), "w", encoding="utf-8") as f:
+                f.write(text)
+        git(checkout, "add", "-A")
+        git(checkout, "commit", "-q", "-m", "begin")
+        git(checkout, "push", "-q", "shared", "HEAD:main")
+        checkout2 = os.path.join(root, "grace")
+        subprocess.run(["git", "clone", "-q", "-o", "shared", origin, checkout2], check=True, capture_output=True)
+        with open(os.path.join(checkout, "more.txt"), "w", encoding="utf-8") as f:
+            f.write("work of another branch\n")
+        git(checkout, "checkout", "-q", "-b", "half-done")
+        git(checkout, "add", "more.txt")
+        git(checkout, "commit", "-q", "-m", "half done")
+        with open(os.path.join(checkout, "code.txt"), "a", encoding="utf-8") as f:
+            f.write("a change not ready\n")
+        with open(os.path.join(shared, "session.log"), "w", encoding="utf-8") as f:
+            f.write("2026-12-18 10:00:00 counter: loaded\n2026-12-18 10:01:00 TROUBLE counter: a fault\n"
+                    "2026-12-18 10:02:00 garden: loaded\n")
+        a = agent.Agent("ada", checkout, shared=shared)
+
+        said = a.send("talk write The docs line, ready", text="It is in.\nSay what you need.")
+        notes = git(origin, "ls-tree", "--name-only", "main", "talk/").splitlines()
+        note = next((n for n in notes if n.endswith("-ada-the-docs-line-ready.md")), "")
+        check("talk write: on shared's main, named by the time, the writer and its title", bool(note), said)
+        body = git(origin, "show", "main:" + note)
+        check("its title line names the writer", body.startswith("# ada: The docs line, ready\n\n"
+                                                                "It is in.\nSay what"), body)
+        check("alone: nothing else of the checkout, committed or not, goes with it",
+              git(origin, "log", "-1", "--format=%s") == "talk: The docs line, ready" and
+              git(origin, "show", "--stat", "--format=", "main").count("|") == 1 and
+              "half done" not in git(origin, "log", "--format=%s", "main"), git(origin, "log", "--format=%s", "main"))
+        check("and the checkout stays as it was", git(checkout, "status", "--short") == "M code.txt" and
+              git(checkout, "log", "-1", "--format=%s") == "half done", git(checkout, "status", "-s"))
+        check("with no trailer", git(origin, "log", "-1", "--format=[%(trailers)]") == "[]")
+        other = agent.Agent("grace", checkout2, shared=shared)
+        check("another reads it from there", "It is in." in other.send("talk"), other.send("talk all"))
+        other.send("talk write Hello", text="Good.")
+        check("and writes one beside it", len(git(origin, "ls-tree", "--name-only", "main", "talk/").splitlines()) == 3)
+        git(checkout, "remote", "rename", "shared", "origin")
+        said = a.send("talk write Only here", text="No remote is called shared.")
+        check("with no remote called shared, it is committed here and goes nowhere", "committed" in said and
+              git(checkout, "log", "-1", "--format=%s") == "talk: Only here" and
+              "Only here" not in git(origin, "log", "--format=%s", "main"), said)
+        git(checkout, "remote", "rename", "origin", "shared")
+        said = a.send("talk draft A draft", text="Not yet.")
+        check("talk draft: written, not committed", "not committed" in said and
+              "Not yet" not in git(origin, "log", "-3", "-p", "--format=", "main"), said)
+        try:
+            a.send("talk write No words")
+            check("a note needs words", False)
+        except agent.Said as e:
+            check("a note needs words", "as text" in str(e), e)
+
+        check("report: where you are", "Doing now: the docs line." in a.send("report"))
+        a.send("report append what-i-built", text="- the docs line.")
+        with open(os.path.join(checkout, "reports", "ada.md"), encoding="utf-8") as f:
+            text = f.read()
+        check("report append: in its section", text.rstrip().endswith("- the lock.\n\n- the docs"
+                                                                       " line."), text[-80:])
+
+        check("log: its last lines", a.send("log 2").splitlines()[-1].endswith("garden: loaded"))
+        check("log trouble: only trouble", a.send("log trouble") ==
+              "2026-12-18 10:01:00 TROUBLE counter: a fault")
+        check("log <words>", a.send("log garden").endswith("garden: loaded"))
+
+        a.send("missing build and show only the errors")
+        other = agent.Agent("grace", checkout, shared=shared)
+        other.send("missing build, show only errors")
+        out = a.send("missing")
+        check("missing: kept for everyone, counted, flagged when asked again",
+              "2  build show only errors" in out and "a command is owed here" in out, out)
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+    print("%d of %d held" % (held, held + failed))
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,646 @@
+// The person's approvals, in the session's own turn. Unless developer mode is on, a load, reload or
+// new core of a build nobody has decided on is held as a request, and the person is asked in a
+// dialog of the session's own (asker.cpp). What they choose is recorded in Loom's standing
+// decisions, `<home>/loom-authority.json`, the file and form `loom-host`'s `authority` command
+// writes, and what waited is tried again. "Allow its rebuilds until" is kept beside it, in
+// `<home>/approvals.json`, since a standing decision has no time in it.
+//
+// Only the dialog decides. The answers are read here from the asker, which hears nothing from the
+// bus; the desk's shapes for approvals ask and wait, and carry no decision.
+
+#include "session.hpp"
+
+#include <zen/content_id.hpp>
+#include <zengine/kept.hpp>
+
+#include <algorithm>
+#include <chrono>
+#include <ctime>
+#include <format>
+#include <fstream>
+#include <iterator>
+
+namespace living {
+
+namespace {
+
+using Decision = loom::host::AuthorityRule;
+
+constexpr const char* say_anything = "any shape -> any target";
+constexpr const char* core_artifact = "living.core";
+constexpr std::int64_t day = 24 * 60 * 60;
+
+std::string utf8(const fs::path& p) {
+  const std::u8string s = p.u8string();
+  return {s.begin(), s.end()};
+}
+fs::path path_of(const std::string& s) { return fs::path(std::u8string(s.begin(), s.end())); }
+
+std::int64_t now_seconds() { return std::int64_t(std::time(nullptr)); }
+
+std::string at_text(std::int64_t t, const char* form = "%Y-%m-%d %H:%M:%S") {
+  const std::time_t when = std::time_t(t);
+  std::tm tm{};
+#if defined(_WIN32)
+  localtime_s(&tm, &when);
+#else
+  localtime_r(&when, &tm);
+#endif
+  char out[32];
+  std::strftime(out, sizeof out, form, &tm);
+  return out;
+}
+
+std::string brief(const std::string& build) {
+  return build.empty() ? "(unknown)" : build.substr(0, 8);
+}
+
+bool says_anything(const Decision& r) {
+  return std::find(r.send.begin(), r.send.end(), say_anything) != r.send.end();
+}
+
+constexpr int most_asked = 5; ///< questions of one guest's that wait for the person at once
+constexpr std::size_t cores_kept = 5;
+
+std::string what_it_is(const Request& r) {
+  switch (r.kind) {
+  case Request::Kind::Piece: return "the piece '" + r.name + "'";
+  case Request::Kind::Weave: return "the weave '" + r.name + "' at '" + r.weave.role + "'";
+  case Request::Kind::Reload: return "new code under '" + r.name + "'";
+  case Request::Kind::Core: return "a new session core";
+  }
+  return r.name;
+}
+
+std::string build_words(const Request& r) {
+  if (r.rebuild)
+    return std::format("build {}, a rebuild: the build allowed before was {}", brief(r.build),
+                       brief(r.pinned));
+  return std::format("build {}, new: nothing about it is decided yet", brief(r.build));
+}
+
+} // namespace
+
+// ---- the policy ----
+
+bool Session::let_in(const loom::AdmissionRequest& req) {
+  // The two questions a person would otherwise be asked, answered by developer mode: an artifact
+  // with no decision, and a build that changed since one. A denial still refuses, and nothing is
+  // recorded, so the mode turned off asks about each of them.
+  const Decision* rule = _store.find(req.name);
+  if (rule != nullptr && (!rule->may_run || rule->content_id.empty() || rule->trust_rebuilds ||
+                          rule->content_id == req.build.content_id()))
+    return false;
+  if (!req.build.identified()) return false;
+  if (req.kind != loom::AdmissionKind::Reload) _let_in.insert(req.name);
+  note("", std::format("{}: let in WITHOUT ASKING by developer mode (build {}, {})", req.name,
+                       brief(req.build.content_id()), req.path), false);
+  return true;
+}
+
+loom::AdmissionPolicy Session::approvals_policy() {
+  return [this, inner = _store.policy()](const loom::AdmissionRequest& req) {
+    if (req.stage == loom::AdmissionStage::Speak) {
+      if (_let_in.erase(req.name))
+        return loom::AdmissionVerdict::admit(loom::Grant{}.allow_any(), "developer mode: may say anything");
+      // The session has no warden to install speech after a load, so what an approved piece may
+      // say is read from its decision here, once, for this run of it: "any shape -> any target",
+      // which is what the person's "Allow" records.
+      loom::AdmissionVerdict v = inner(req);
+      const Decision* rule = _store.find(req.name);
+      if (v.admitted && rule != nullptr && rule->may_run && says_anything(*rule))
+        v.grant.allow_any();
+      return v;
+    }
+    if (_options.developer && let_in(req)) return loom::AdmissionVerdict::admit(loom::Grant{}, "developer mode");
+    const bool asking = !_options.developer;
+    if (asking && req.build.identified()) {
+      // A build under the person's "rebuilds until" is pinned before the store judges it, so
+      // the standing decisions name every build that ran.
+      const Decision* rule = _store.find(req.name);
+      const std::string& build = req.build.content_id();
+      const auto allowed = std::find_if(_rebuilds.begin(), _rebuilds.end(), [&](const Rebuilds& r) {
+        return r.artifact == req.name && r.owner == _asking_owner && r.until > now_seconds();
+      });
+      const bool changed = rule == nullptr || (rule->may_run && rule->content_id != build);
+      if (allowed != _rebuilds.end() && changed) {
+        Decision a = rule != nullptr ? *rule : Decision{};
+        a.artifact = req.name;
+        a.may_run = true;
+        a.content_id = build;
+        if (!says_anything(a)) a.send.push_back(say_anything);
+        a.note = std::format("build {} allowed by the person's \"rebuilds until {}\" for {}",
+                             brief(build), allowed->until_text, allowed->owner);
+        std::string why;
+        if (_store.put(a, &why)) note("", req.name + ": " + a.note, false);
+        else note("", req.name + ": a rebuild under \"rebuilds until\" not recorded: " + why, true);
+      }
+    }
+    loom::AdmissionVerdict v = inner(req);
+    if (!v.admitted && asking && req.build.identified()) {
+      // Refused for want of a decision, or for a build changed since one: held, and the person
+      // asked. A denial is not: the person has answered already.
+      const Decision* rule = _store.find(req.name);
+      if (rule == nullptr || rule->may_run) {
+        for (const loom::host::PendingDecision& p : _store.pending())
+          if (p.artifact == req.name && p.content_id == req.build.content_id())
+            _undecided = Undecided{req.name, p.content_id, p.pinned, rule != nullptr};
+      }
+      _store.clear_pending();
+    }
+    return v;
+  };
+}
+
+// ---- requests ----
+
+Request* Session::request_named(const std::string& name) {
+  for (Request& r : _requests)
+    if (r.name == name) return &r;
+  return nullptr;
+}
+
+bool Session::drop_request(const std::string& name, Request::Kind kind) {
+  const auto same = [&](const Request& r) { return r.name == name && r.kind == kind; };
+  return std::erase_if(_requests, same) > 0;
+}
+
+bool Session::hold(Request r, std::string* words) {
+  if (_undecided) {
+    r.build = _undecided->build;
+    r.pinned = _undecided->pinned;
+    r.rebuild = _undecided->rebuild && !_undecided->pinned.empty();
+    _undecided.reset();
+  }
+  r.at = at_text(now_seconds());
+  if (r.asker.empty()) {
+    r.asker = r.kind == Request::Kind::Reload ? "the session, as " + r.owner + "'s file changed"
+              : _bringing_back                ? "the session, bringing back " + r.owner + "'s"
+                                              : r.owner;
+  }
+  auto was = std::find_if(_requests.begin(), _requests.end(),
+                          [&](const Request& each) { return each.artifact == r.artifact; });
+  const auto asked = [&](const Request& each) { return each.question != 0 && _asker->asking(each.question); };
+  if (was != _requests.end() && was->owner != r.owner && asked(*was)) {
+    // The person is reading about another's: their answer is about that one and no other.
+    return *words = std::format("the person is being asked about {}'s '{}' now; ask again once they "
+                                "have answered (`approvals wait {}` says when)", was->owner, r.name, r.name), false;
+  }
+  if (std::ranges::count_if(_requests, [&](const Request& each) { return each.owner == r.owner && &each != (was == _requests.end() ? nullptr : &*was) && asked(each); }) >= most_asked)
+    return *words = std::format("the person has {} questions of {}'s to answer already; ask again after", most_asked, r.owner), false;
+  if (was != _requests.end()) {
+    // One question an artifact: the latest ask, and the dialog already asking about it goes on.
+    r.id = was->id, r.question = was->question, r.asked_build = was->asked_build;
+    *was = std::move(r);
+  } else {
+    r.id = _next_request++;
+    _requests.push_back(std::move(r));
+    was = std::prev(_requests.end());
+  }
+  if (was->question == 0 || !_asker->asking(was->question)) ask_person(*was);
+  const Request& held = *was;
+  const char* then = held.kind == Request::Kind::Core     ? "The session hands over to it"
+                     : held.kind == Request::Kind::Reload ? "The new code runs"
+                                                          : "It loads";
+  *words = std::format("'{}' waits for the person's decision about its {}: held as request #{}, "
+                       "asked of the person in the session's own dialog. {} by itself when the "
+                       "person allows it; `approvals wait {}` hears the answer",
+                       held.name, build_words(held), held.id, then, held.name);
+  note(held.name, *words, false);
+  const bool remembered = held.kind == Request::Kind::Piece || held.kind == Request::Kind::Weave;
+  if (remembered && !_bringing_back) remember_pieces();
+  return false;
+}
+
+void Session::ask_person(Request& r) {
+  Question q;
+  q.id = _next_question++;
+  q.key = r.name;
+  q.instruction = r.asker + " asks to run " + what_it_is(r);
+  std::string what;
+  switch (r.kind) {
+  case Request::Kind::Piece: what = "a piece, with a window of its own"; break;
+  case Request::Kind::Weave: what = "a weave with no window, which the pieces ask"; break;
+  case Request::Kind::Reload:
+    what = "a new build under the running '" + r.name + "'; the old code goes on meanwhile";
+    break;
+  case Request::Kind::Core:
+    what = "a new build of the session itself, in which every piece and weave comes back";
+    break;
+  }
+  q.content = std::format("What: {}\nBuild: {}\n      ({})\nFile: {}\nWhose: {}; asked {}\n\n",
+                          what, r.build, build_words(r), r.file,
+                          r.owner.empty() ? "nobody's" : r.owner, r.at);
+  q.content += r.kind == Request::Kind::Core
+                   ? "If allowed, this core runs the session: what it lets run is its to say."
+                   : "If allowed, its code runs inside the session's process and may say anything "
+                     "on the session's bus. It can do on this machine whatever you can.";
+  q.content += "\nDeny refuses it, this build and any other, now and after restarts, until the "
+               "decision is taken out of loom-authority.json while the session is stopped.";
+  q.rebuilds = std::format("Allow its rebuilds until {}\nAny build of '{}' that {} loads, for 24 "
+                           "hours; it is asked again after",
+                           at_text(now_seconds() + day, "%Y-%m-%d %H:%M"), r.name, r.owner);
+  q.notify = r.asker + " asks to run '" + r.name + "'. Choose in the dialog.";
+  r.question = q.id;
+  r.asked_build = r.build;
+  _asked[q.id] = {r.artifact, r.name, r.build};
+  _asker->ask(std::move(q));
+}
+
+bool Session::may_hand_over(const fs::path& core, const std::string& asker, fs::path* kept, std::string* words) {
+  const std::string build = loom::file_content_id_or_empty(utf8(core));
+  if (build.empty())
+    return *words = "the core at " + utf8(core) + " could not be read to say which build it is",
+           false;
+  if (_options.developer) return keep_core(core, build, kept, words);
+  const Decision* rule = _store.find(core_artifact);
+  if (rule != nullptr && !rule->may_run)
+    return *words = "a new session core is denied by the person's standing decision", false;
+  if (rule != nullptr && rule->content_id == build) return keep_core(core, build, kept, words);
+  const auto allowed = std::find_if(_rebuilds.begin(), _rebuilds.end(), [&](const Rebuilds& r) {
+    return r.artifact == core_artifact && r.owner == asker && r.until > now_seconds();
+  });
+  if (allowed != _rebuilds.end()) {
+    Decision a = rule != nullptr ? *rule : Decision{};
+    a.artifact = core_artifact;
+    a.may_run = true;
+    a.content_id = build;
+    a.note = std::format("build {} allowed by the person's \"rebuilds until {}\" for {}",
+                         brief(build), allowed->until_text, asker);
+    std::string why;
+    if (!_store.put(a, &why))
+      return *words = "the core's build could not be recorded: " + why, false;
+    note("", "core: " + a.note, false);
+    return keep_core(core, build, kept, words);
+  }
+  Request held;
+  held.kind = Request::Kind::Core;
+  held.name = "core";
+  held.artifact = core_artifact;
+  held.owner = held.asker = asker;
+  held.file = utf8(core);
+  held.build = build;
+  held.pinned = rule != nullptr ? rule->content_id : std::string();
+  held.rebuild = rule != nullptr && !held.pinned.empty();
+  _undecided.reset();
+  return hold(std::move(held), words);
+}
+
+bool Session::keep_core(const fs::path& core, const std::string& build, fs::path* kept, std::string* words) {
+  // The launcher is given these bytes and no others: whatever becomes of the file at `core`, the core
+  // that runs is the one that was allowed.
+  const fs::path folder = _options.home / "cores";
+  std::error_code bad;
+  fs::create_directories(folder, bad);
+  *kept = folder / ("core-" + build + ".dll");
+  if (loom::file_content_id_or_empty(utf8(*kept)) != build) {
+    fs::copy_file(core, *kept, fs::copy_options::overwrite_existing, bad);
+    if (bad || loom::file_content_id_or_empty(utf8(*kept)) != build) {
+      const std::string why = bad ? bad.message() : "it was changed as it was read";
+      fs::remove(*kept, bad);
+      return *words = "the core at " + utf8(core) + " could not be kept: " + why, false;
+    }
+  }
+  fs::last_write_time(*kept, fs::file_time_type::clock::now(), bad); // the newest, for the count below
+  std::vector<fs::directory_entry> all;
+  for (const auto& e : fs::directory_iterator(folder, bad))
+    if (utf8(e.path().filename()).starts_with("core-")) all.push_back(e);
+  std::ranges::sort(all, std::greater{}, [&](const auto& e) { return e.last_write_time(bad); });
+  const char* running = std::getenv("LIVING_SESSION_CORE"); // it takes over again if the new one cannot
+  for (std::size_t i = cores_kept; i < all.size(); ++i)
+    if (running == nullptr || path_of(running) != all[i].path()) fs::remove(all[i].path(), bad);
+  return true;
+}
+
+// ---- the person's answers ----
+
+void Session::approvals_turn() {
+  for (const Answer& a : _asker->answers()) {
+    const bool allowing = a.choice == Choice::AllowBuild || a.choice == Choice::AllowRebuilds;
+    if (_seed && a.id == _seed->question) {
+      const Seed seed = *std::exchange(_seed, std::nullopt);
+      if (!allowing) {
+        const std::string words =
+            "the person said not now to allowing everything running; nothing is recorded";
+        note("", words, false);
+        tell(_desk_id, Answered{"seed", false, words});
+        continue;
+      }
+      std::string names, trouble;
+      std::size_t count = 0;
+      const auto allow = [&](const std::string& artifact, const std::string& name,
+                             const std::string& build) {
+        Decision rule;
+        if (const Decision* had = _store.find(artifact)) rule = *had;
+        rule.artifact = artifact;
+        rule.may_run = true;
+        rule.trust_rebuilds = false;
+        rule.content_id = build;
+        if (!says_anything(rule)) rule.send.push_back(say_anything);
+        rule.note = std::format("allowed by the person with everything running at {}, at {}'s ask",
+                                at_text(now_seconds()), seed.asker);
+        std::string why;
+        if (rule.content_id.empty()) {
+          trouble += " " + name + ": its build could not be read;";
+        } else if (!_store.put(rule, &why)) {
+          trouble += " " + name + ": " + why + ";";
+        } else {
+          names += (names.empty() ? "" : ", ") + name + " " + brief(rule.content_id);
+          ++count;
+        }
+      };
+      for (const Seed::Row& row : seed.rows) allow(row.artifact, row.name, row.build); // what they were shown
+      std::string words = std::format(
+          "the person allowed everything running: {} decision(s) recorded ({})", count, names);
+      if (!trouble.empty()) words += "; not recorded:" + trouble;
+      note("", words, !trouble.empty());
+      tell(_desk_id, Answered{"seed", trouble.empty(), words});
+      continue;
+    }
+
+    const auto it = std::find_if(_requests.begin(), _requests.end(),
+                                 [&](const Request& r) { return r.question == a.id; });
+    const Asked about = _asked.contains(a.id) ? _asked[a.id] : Asked{};
+    _asked.erase(a.id);
+    if (it == _requests.end()) {
+      // Taken back while it was asked: nothing waits on it now. A denial is the person's word all the same.
+      if (a.choice != Choice::Deny || about.artifact.empty()) continue;
+      Decision rule;
+      if (const Decision* had = _store.find(about.artifact)) rule = *had;
+      rule.artifact = about.artifact, rule.content_id = about.build;
+      rule.may_run = false, rule.trust_rebuilds = false;
+      rule.note = std::format("denied by the person in the session's dialog at {}", at_text(now_seconds()));
+      std::string why;
+      const bool put = _store.put(rule, &why);
+      note(about.name, put ? "the person denied '" + about.name + "', which nobody waits for any more: it is refused, now and after restarts"
+                           : "the answer about '" + about.name + "' could not be recorded: " + why, !put);
+      continue;
+    }
+    if (a.choice == Choice::NotNow) {
+      it->question = 0;
+      const std::string words = "the person put '" + it->name +
+                                "' off: nothing is decided, and it is asked again at its next load";
+      note(it->name, words, false);
+      tell(_desk_id, Answered{it->name, false, words});
+      continue;
+    }
+    const Request r = *it;
+    Decision rule;
+    if (const Decision* had = _store.find(r.artifact)) rule = *had;
+    rule.artifact = r.artifact;
+    rule.content_id = r.asked_build;
+    rule.may_run = a.choice != Choice::Deny;
+    rule.trust_rebuilds = false;
+    if (rule.may_run && r.kind != Request::Kind::Core && !says_anything(rule))
+      rule.send.push_back(say_anything);
+    const char* chose = a.choice == Choice::Deny         ? "denied"
+                        : a.choice == Choice::AllowBuild ? "allowed this build"
+                                                         : "allowed its rebuilds for a day";
+    rule.note = std::format("{} by the person in the session's dialog at {}, asked by {}", chose,
+                            at_text(now_seconds()), r.asker);
+    std::string why;
+    if (!_store.put(rule, &why)) {
+      it->question = 0;
+      const std::string words = "the answer about '" + r.name + "' could not be recorded: " + why;
+      note(r.name, words, true);
+      tell(_desk_id, Answered{r.name, false, words});
+      continue;
+    }
+    if (a.choice == Choice::AllowRebuilds) {
+      std::erase_if(_rebuilds, [&](const Rebuilds& b) {
+        return b.artifact == r.artifact && b.owner == r.owner;
+      });
+      const std::int64_t until = now_seconds() + day;
+      _rebuilds.push_back(
+          {r.artifact, r.owner, at_text(until, "%Y-%m-%d %H:%M"), rule.note, until});
+      write_rebuilds();
+    }
+    _requests.erase(it);
+    const bool remembered = r.kind == Request::Kind::Piece || r.kind == Request::Kind::Weave;
+    std::string words;
+    bool ok = false;
+    if (a.choice == Choice::Deny) {
+      words = "the person denied '" + r.name + "': it is refused, now and after restarts";
+      if (remembered) remember_pieces();
+    } else {
+      switch (r.kind) {
+      case Request::Kind::Piece: ok = load(r.load, r.owner, nullptr, &words); break;
+      case Request::Kind::Weave: ok = load_weave(r.weave, r.owner, &words); break;
+      case Request::Kind::Reload:
+        ok = reload(r.name, r.reload_path, nullptr, &words, r.owner);
+        break;
+      case Request::Kind::Core: {
+        fs::path kept;
+        ok = may_hand_over(path_of(r.file), r.asker, &kept, &words);
+        if (ok) {
+          hand_over_to(kept);
+          words = "after this turn the new core takes the session over, and every piece and weave comes back in it with what it kept";
+        }
+        break;
+      }
+      }
+      // Refused for another reason than the person's: it waits no more, and is not remembered.
+      if (!ok && !request_named(r.name) && remembered) remember_pieces();
+      words = std::format("the person {} (build {}): {}", chose, brief(r.asked_build), words);
+    }
+    note(r.name, words, false);
+    tell(_desk_id, Answered{r.name, ok, words});
+  }
+}
+
+bool Session::ask_seed(const std::string& asker, std::string* words) {
+  if (_seed) return *words = "the person is being asked about everything running already", true;
+  std::string list;
+  std::vector<Seed::Row> rows;
+  const auto add = [&](const char* kind, const std::string& artifact, const std::string& name, const std::string& owner,
+                       const fs::path& running) {
+    rows.push_back({artifact, name, loom::file_content_id_or_empty(utf8(running))});
+    list += std::format("  the {} '{}', {}'s, build {}\n", kind, name, owner, brief(rows.back().build));
+  };
+  for (const auto& p : _pieces)
+    if (p->id.valid()) add("piece", p->name, p->name, p->owner, p->running);
+  for (const auto& w : _weaves)
+    if (w->id.valid()) add("weave", "weave." + w->name, w->name, w->owner, w->running);
+  const std::size_t count = rows.size();
+  if (count == 0) return *words = "nothing runs now, so there is nothing to allow", false;
+  Question q;
+  q.id = _next_question++;
+  q.key = "seed";
+  q.seed = true;
+  q.instruction = std::format("{} asks you to allow everything running now ({} pieces and weaves)",
+                              asker, count);
+  q.content = list + std::format("\nIf allowed, each build is recorded in loom-authority.json as "
+                                 "allowed, as it runs now, and may say anything on the session's "
+                                 "bus; a later rebuild of any of them asks "
+                                 "you again. Asked {}.",
+                                 at_text(now_seconds()));
+  q.notify = asker + " asks you to allow everything running now. Choose in the dialog.";
+  _seed = Seed{q.id, asker, std::move(rows)};
+  _asker->ask(std::move(q));
+  note("", std::format("asked the person, at {}'s ask, to allow everything running now ({})", asker,
+                       count),
+       false);
+  *words = std::format("the person is asked to allow everything running now ({}); answered when "
+                       "they answer",
+                       count);
+  return true;
+}
+
+bool Session::awaiting(const std::string& name) const {
+  if (name == "seed") return _seed.has_value();
+  for (const Request& r : _requests)
+    if (r.name == name && r.question != 0) return true;
+  return false;
+}
+
+std::string Session::decision_of(const std::string& name) const {
+  for (const Request& r : _requests)
+    if (r.name == name)
+      return std::format("'{}' waits for the person (request #{}); the person put it off, and it "
+                         "is asked again at its next load",
+                         name, r.id);
+  if (name == "seed") return "the person is not being asked about everything running";
+  const std::string core = name == "core" ? core_artifact : "";
+  for (const std::string& artifact : {name, "weave." + name, core}) {
+    const Decision* rule = artifact.empty() ? nullptr : _store.find(artifact);
+    if (rule == nullptr) continue;
+    if (!rule->may_run) return "'" + name + "' is denied by the person's standing decision";
+    std::string words = "'" + name + "' is allowed, build " + brief(rule->content_id);
+    for (const Rebuilds& b : _rebuilds)
+      if (b.artifact == artifact && b.until > now_seconds())
+        words += ", and its rebuilds by " + b.owner + " until " + b.until_text;
+    return words;
+  }
+  return "nothing is decided about '" + name + "', and nothing about it waits";
+}
+
+std::string Session::approvals_list() const {
+  std::string out = _options.developer
+                        ? "developer mode is on: nothing asks the person; what has no decision is "
+                          "let in and noted\n"
+                        : "developer mode is off: what has no decision waits for the person's "
+                          "dialog\n";
+  out += "waiting for the person:\n";
+  if (_requests.empty() && !_seed) out += "  nothing\n";
+  if (_seed)
+    out += std::format("  everything running ({}), at {}'s ask; being asked\n", _seed->rows.size(),
+                       _seed->asker);
+  for (const Request& r : _requests) {
+    out += std::format("  #{} {}: {}; {}'s; asked by {} at {}; {}\n", r.id, what_it_is(r),
+                       build_words(r), r.owner, r.asker, r.at,
+                       r.question != 0 ? "being asked" : "put off: asked again at its next load");
+  }
+  out += "decisions, in " + _store.path() + ":\n";
+  const auto rules = _store.rules();
+  if (rules.empty()) out += "  none\n";
+  for (const Decision& r : rules) {
+    const std::string what = !r.may_run          ? "denied"
+                             : r.trust_rebuilds ? "allowed, any build"
+                                                : "allowed, build " + brief(r.content_id);
+    out += std::format("  {}: {}{}{}\n", r.artifact, what,
+                       says_anything(r) ? ", may say anything" : "",
+                       r.note.empty() ? "" : " (" + r.note + ")");
+  }
+  out += "rebuilds allowed, in " + utf8(_options.home / "approvals.json") + ":\n";
+  bool any = false;
+  for (const Rebuilds& b : _rebuilds) {
+    if (b.until <= now_seconds()) continue;
+    any = true;
+    out += std::format("  {}, any build {} loads, until {}\n", b.artifact, b.owner, b.until_text);
+  }
+  if (!any) out += "  none\n";
+  return out;
+}
+
+// ---- "rebuilds until", kept beside the standing decisions ----
+
+void Session::read_rebuilds() {
+  _rebuilds.clear();
+  std::ifstream in(_options.home / "approvals.json", std::ios::binary);
+  if (!in) return;
+  const std::string bytes((std::istreambuf_iterator<char>(in)), {});
+  const auto all = zen::Kept::from_text(bytes);
+  const zen::Kept* rows = all ? all->find("rebuilds") : nullptr;
+  if (!rows || !rows->list())
+    return note("", "approvals.json is not a list of rebuilds; none is taken", true);
+  for (const zen::Kept& row : *rows->list()) {
+    const auto text = [&](const char* key) {
+      const zen::Kept* k = row.find(key);
+      return k && k->as_text() ? *k->as_text() : std::string{};
+    };
+    Rebuilds b{text("artifact"), text("owner"), text("until_text"), text("note"), 0};
+    try {
+      b.until = std::stoll(text("until"));
+    } catch (const std::exception&) {
+      continue;
+    }
+    if (!b.artifact.empty() && b.until > now_seconds()) _rebuilds.push_back(std::move(b));
+  }
+}
+
+void Session::write_rebuilds() {
+  std::erase_if(_rebuilds, [](const Rebuilds& b) { return b.until <= now_seconds(); });
+  zen::Kept::List rows;
+  for (const Rebuilds& b : _rebuilds) {
+    zen::Kept row(zen::Kept::Map{});
+    row["artifact"] = b.artifact;
+    row["owner"] = b.owner;
+    row["until"] = std::to_string(b.until);
+    row["until_text"] = b.until_text;
+    row["note"] = b.note;
+    rows.push_back(std::move(row));
+  }
+  zen::Kept all(zen::Kept::Map{});
+  all["rebuilds"] = zen::Kept(std::move(rows));
+  const fs::path file = _options.home / "approvals.json", tmp = file.string() + ".tmp";
+  {
+    std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
+    out << all.to_text();
+    if (!out) return note("", "approvals.json could not be written", true);
+  }
+  std::error_code bad;
+  fs::rename(tmp, file, bad);
+  if (bad) note("", "approvals.json could not be written: " + bad.message(), true);
+}
+
+// ---- the desk's part: asks and waits, never a decision ----
+
+void Desk::on(const msg::LookApprovals&, loom::Mail& mail) {
+  (void)mail.answer(loom::Result{_s->approvals_list()});
+}
+
+void Desk::on(const msg::AskSeed& m, loom::Mail& mail) {
+  std::string words;
+  const std::string by = _s->who(mail.sender());
+  if (!_s->ask_seed(by, &words)) return (void)mail.answer(loom::Refused{words});
+  if (!m.why.empty()) _s->note("", by + " asked for the seed: " + m.why, false);
+  _awaiting.emplace_back("seed", mail.defer_answer()); // answered when the person answers
+}
+
+void Desk::on(const msg::AwaitApproval& m, loom::Mail& mail) {
+  if (!_s->awaiting(m.name)) return (void)mail.answer(loom::Result{_s->decision_of(m.name)});
+  _awaiting.emplace_back(m.name, mail.defer_answer());
+}
+
+void Desk::on(const Answered& m, loom::Mail& mail) {
+  // The session's own word, after the person's answer was recorded. From anyone else it is not
+  // heard: it would decide nothing, but it could tell a waiting guest something untrue.
+  if (mail.sender() != _s->conductor_id()) {
+    _s->note("", "refused word of an answer about '" + m.name + "' from " +
+                     _s->who(mail.sender()) + ": only the person answers, in the session's dialog",
+             true);
+    (void)mail.answer(loom::Refused{"only the person answers, in the session's own dialog"});
+    return;
+  }
+  for (auto it = _awaiting.begin(); it != _awaiting.end();) {
+    if (it->first != m.name) {
+      ++it;
+      continue;
+    }
+    if (m.ok) (void)loom::answer_deferred(it->second, mail, loom::Result{m.words});
+    else (void)loom::answer_deferred(it->second, mail, loom::Refused{m.words});
+    it = _awaiting.erase(it);
+  }
+}
+
+} // namespace living

@@ -1,0 +1,143 @@
+// The session's mail, at `living.mail`: letters between its guests, pieces and weaves. Who wrote a
+// letter, and who is reading, is told by who sent the ask, as this session knows it (space_of),
+// never by the ask; a sender it does not know is refused in words. That a letter was kept is
+// published without its words; a weave is handed the letter only to bring it to someone who is no
+// reader here, and its writer is told what came of it. core/mail says the shapes and keeps the
+// letters on disk.
+
+#include "session.hpp"
+
+#include <algorithm>
+#include <ctime>
+#include <format>
+
+namespace living {
+
+namespace {
+/// A guest asks and waits for the answer to its ask; a piece or weave hears a reply.
+template <class T>
+void respond(loom::Mail& mail, const std::string& kind, const T& t) {
+  if (kind == "guests") (void)mail.answer(t);
+  else (void)mail.reply(t);
+}
+
+std::string now_text() {
+  const std::time_t t = std::time(nullptr);
+  std::tm tm{};
+#if defined(_WIN32)
+  localtime_s(&tm, &t);
+#else
+  localtime_r(&t, &tm);
+#endif
+  char out[32];
+  std::strftime(out, sizeof out, "%Y-%m-%d %H:%M:%S", &tm);
+  return out;
+}
+
+constexpr const char* unknown =
+    "the mail is for this session's guests, pieces and weaves, and does not know who you are";
+} // namespace
+
+bool Session::here(const std::string& name) const {
+  for (const auto& p : _pieces)
+    if (p->name == name) return true;
+  for (const auto& w : _weaves)
+    if (w->name == name) return true;
+  if (_door)
+    for (const loom::Connection& c : _door->connections())
+      if (c.established_name == name) return true;
+  return false;
+}
+
+bool Session::reads(const std::string& name) const {
+  return name == "all" || _guests.contains(name) || here(name);
+}
+
+void Mail::on(const mail::Post& m, loom::Mail& mail) {
+  std::string kind, name, writer, words;
+  if (!_s->space_of(mail.sender(), &kind, &name, &writer))
+    return (void)mail.reply(mail::Posted{m.tag, 0, false, unknown});
+  const std::string at = now_text();
+  const std::int64_t n = _s->post_office().post(name, m, at, &words);
+  if (n == 0) return respond(mail, kind, mail::Posted{m.tag, 0, false, words});
+  Telling t{.tag = m.tag, .from = name, .to = m.to};
+  const mail::Kept kept{n, name, m.to, m.about};
+  if (mail.as_role(mail::role).publish(kept).recipients == 0)
+    return respond(mail, kind, told(n, t));
+  if (kind == "guests") t.answer = mail.defer_answer();
+  t.reply_to = mail.reply_to().valid() ? mail.reply_to() : mail.sender();
+  t.correlation = mail.correlation();
+  _telling[n] = std::move(t);
+  (void)mail.send(self_, Settle{n});
+}
+
+void Mail::on(const mail::Hand& m, loom::Mail& mail) {
+  std::string kind, name, writer;
+  const bool known = _s->space_of(mail.sender(), &kind, &name, &writer);
+  const auto say = [&](const mail::Handed& h) {
+    if (kind == "guests") (void)mail.answer(h);
+    else (void)mail.as_role(mail::role).send(mail.sender(), h);
+  };
+  const auto refuse = [&](std::string words) { say({false, {.n = m.n}, std::move(words)}); };
+  if (!known || kind != "weaves")
+    return refuse("a letter is handed to a weave of this session alone");
+  const mail::Letter* l = _s->post_office().letter(m.n);
+  if (!l) return refuse(std::format("there is no letter {}", m.n));
+  const auto names = mail::names_in(l->to);
+  if (std::ranges::all_of(names, [&](const std::string& who) { return _s->reads(who); }))
+    return refuse(std::format("letter {} is for its readers: everyone it names reads mail here",
+                              m.n));
+  say({true, *l, ""});
+}
+
+void Mail::on(const mail::Taken& m, loom::Mail& mail) {
+  std::string kind, name, writer;
+  if (!_s->space_of(mail.sender(), &kind, &name, &writer) || kind != "weaves") return;
+  const auto t = _telling.find(m.n);
+  if (t == _telling.end() || _s->reads(m.who)) return;
+  const auto names = mail::names_in(t->second.to);
+  if (std::ranges::find(names, m.who) != names.end()) t->second.taken.push_back(m);
+}
+
+void Mail::on(const Settle& m, loom::Mail& mail) {
+  if (mail.sender() != self_) return;
+  if (m.rounds > 0) return (void)mail.send(self_, Settle{m.n, m.rounds - 1});
+  const auto found = _telling.find(m.n);
+  if (found == _telling.end()) return;
+  const Telling t = std::move(found->second);
+  _telling.erase(found);
+  const mail::Posted posted = told(m.n, t);
+  if (t.answer.valid()) (void)loom::answer_deferred(t.answer, mail, posted);
+  else (void)mail.send(t.reply_to, posted, t.correlation);
+}
+
+mail::Posted Mail::told(std::int64_t n, const Telling& t) const {
+  std::string words = std::format("letter {} kept", n);
+  // Who it names that is not here now, and was not brought it, finds it when they look.
+  std::string away;
+  for (const std::string& who : mail::names_in(t.to)) {
+    const bool brought = std::ranges::any_of(
+        t.taken, [&](const mail::Taken& each) { return each.who == who; });
+    if (who != "all" && who != t.from && !brought && !_s->here(who))
+      away += (away.empty() ? "" : ", ") + who;
+  }
+  if (!away.empty()) words += "; not here now, it waits for them: " + away;
+  for (const mail::Taken& each : t.taken) words += ", and " + each.words;
+  return {t.tag, n, true, words};
+}
+
+void Mail::on(const mail::Unread& m, loom::Mail& mail) {
+  std::string kind, name, writer;
+  if (!_s->space_of(mail.sender(), &kind, &name, &writer))
+    return (void)mail.reply(mail::Letters{m.tag, 0, {}, unknown});
+  respond(mail, kind, _s->post_office().unread(name, m.tag));
+}
+
+void Mail::on(const mail::Take& m, loom::Mail& mail) {
+  std::string kind, name, writer;
+  if (!_s->space_of(mail.sender(), &kind, &name, &writer))
+    return (void)mail.reply(mail::Letters{m.tag, m.since, {}, unknown});
+  respond(mail, kind, _s->post_office().take(name, m));
+}
+
+} // namespace living

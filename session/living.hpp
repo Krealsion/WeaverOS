@@ -1,0 +1,253 @@
+#pragma once
+
+// What a guest says to the living session, and what the session answers. Every ask goes to the
+// role `living.desk`; every answer is one of these, or `zen.Result` with words, or `zen.Refused`
+// with the reason. A guest's own host knows these shapes by booting `living-words`, a weave that
+// declares them all and does nothing else.
+
+#include <zengine/messages.hpp>
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace living {
+
+inline constexpr const char* desk_role = "living.desk";
+
+namespace msg {
+
+/// Load a piece: a zengine game built as a weave library (`zen_add_game`'s `<name>-code`), shown in
+/// a window of its own. The session loads a copy, so the build is free to write the next one.
+struct Load {
+  std::string name;   ///< the piece's name in the session; one piece per name
+  std::string path;   ///< the library as it is built
+  std::string assets; ///< the folder its files are in; empty: `assets` beside the library
+  bool watch = false; ///< reload by itself whenever the library at `path` changes
+  ZENGINE_SHAPE(Load, "living.Load", 1, ZEN_FIELDS(name, path, assets, watch));
+};
+
+/// Put new code under a running piece; what it keeps goes on. An empty path takes the file it was
+/// loaded from again.
+struct Reload {
+  std::string name, path;
+  ZENGINE_SHAPE(Reload, "living.Reload", 1, ZEN_FIELDS(name, path));
+};
+
+/// Take a piece out, its state put down first so that a later load can pick it up.
+struct Unload {
+  std::string name;
+  ZENGINE_SHAPE(Unload, "living.Unload", 1, ZEN_FIELDS(name));
+};
+
+/// Load a weave with no window at the role it names: a service the pieces ask by message, such as
+/// the agenda at `living.agenda`. It is remembered and brought back after a restart before the
+/// pieces, and what it keeps is put down and picked up as a piece's is (`core/held`). `Reload` and
+/// `watch` work for it by its name as for a piece.
+struct LoadWeave {
+  std::string name; ///< its name in the session; one weave or piece per name
+  std::string path; ///< the library as it is built
+  std::string role; ///< where the pieces reach it, such as "living.agenda"
+  bool watch = false;
+  ZENGINE_SHAPE(LoadWeave, "living.LoadWeave", 1, ZEN_FIELDS(name, path, role, watch));
+};
+
+/// Take a weave out, what it keeps put down first, so that a later load of that name picks it up.
+struct UnloadWeave {
+  std::string name;
+  ZENGINE_SHAPE(UnloadWeave, "living.UnloadWeave", 1, ZEN_FIELDS(name));
+};
+
+/// What the player does to a piece, each as `--do` says it without the time: `press:Space`,
+/// `hold:Left`, `release:Left`, `type:words`, `click:words on the screen`, `click:x,y`,
+/// `move:x,y`, `down:x,y` and `up:x,y` (the mouse; together, a drag), `wheel:1`. Answered with the
+/// step at which the piece sees them.
+struct Do {
+  std::string piece;
+  std::vector<std::string> doing;
+  ZENGINE_SHAPE(Do, "living.Do", 1, ZEN_FIELDS(piece, doing));
+};
+
+/// The step at which what was done reaches the piece; a picture whose step is at least this one
+/// shows what came of it.
+struct Done {
+  std::string piece;
+  std::int64_t step = 0;
+  ZENGINE_SHAPE(Done, "living.Done", 1, ZEN_FIELDS(piece, step));
+};
+
+/// "pause", "play", "again" (start the piece over), "show" (bring its window back) or "step".
+struct Drive {
+  std::string piece, what;
+  ZENGINE_SHAPE(Drive, "living.Drive", 1, ZEN_FIELDS(piece, what));
+};
+
+/// Take a picture of a piece's window as it is now.
+struct TakePicture {
+  std::string piece;
+  ZENGINE_SHAPE(TakePicture, "living.TakePicture", 1, ZEN_FIELDS(piece));
+};
+
+/// Where the picture was written, as PNG, and which step of the piece it shows.
+struct Pictured {
+  std::string piece, file;
+  std::int64_t step = 0, width = 0, height = 0;
+  ZENGINE_SHAPE(Pictured, "living.Pictured", 1, ZEN_FIELDS(piece, file, step, width, height));
+};
+
+/// Read the words on a piece's window.
+struct Read {
+  std::string piece;
+  ZENGINE_SHAPE(Read, "living.Read", 1, ZEN_FIELDS(piece));
+};
+
+/// One run of words, and where it is in the piece's own pixels.
+struct Word {
+  std::string text;
+  double x = 0, y = 0, width = 0, height = 0;
+  ZENGINE_SHAPE(Word, "living.Word", 1, ZEN_FIELDS(text, x, y, width, height));
+};
+
+struct Words {
+  std::string piece;
+  std::int64_t step = 0;
+  std::vector<Word> words;
+  ZENGINE_SHAPE(Words, "living.Words", 1, ZEN_FIELDS(piece, step, words));
+};
+
+/// What was said since note `since`: by a piece (its notes, what it threw, a build or load that
+/// failed) or, with no piece, by the session itself.
+struct ReadNotes {
+  std::string piece; ///< empty: every piece's and the session's
+  std::int64_t since = 0;
+  ZENGINE_SHAPE(ReadNotes, "living.ReadNotes", 1, ZEN_FIELDS(piece, since));
+};
+
+struct Note {
+  std::int64_t n = 0;
+  std::string piece, words, at; ///< `at` is the session's local time
+  bool trouble = false;
+  ZENGINE_SHAPE(Note, "living.Note", 1, ZEN_FIELDS(n, piece, words, at, trouble));
+};
+
+struct Notes {
+  std::int64_t next = 0; ///< ask again with this as `since` for what is newer
+  std::vector<Note> notes;
+  ZENGINE_SHAPE(Notes, "living.Notes", 1, ZEN_FIELDS(next, notes));
+};
+
+struct AskStatus {
+  ZENGINE_SHAPE(AskStatus, "living.AskStatus", 1);
+};
+
+struct PieceStatus {
+  std::string name, owner, file, assets;
+  std::int64_t step = 0;
+  bool paused = false, rests = false, watched = false, shown = true;
+  std::string trouble; ///< the last thing that went wrong with it, while it stands
+  ZENGINE_SHAPE(PieceStatus, "living.PieceStatus", 1,
+                ZEN_FIELDS(name, owner, file, assets, step, paused, rests, watched, shown, trouble));
+};
+
+struct Status {
+  std::string home, started, loom;
+  std::int64_t pid = 0;
+  bool developer = false;
+  std::vector<PieceStatus> pieces;
+  std::vector<std::string> guests; ///< those connected now
+  std::vector<std::string> weaves; ///< each weave with no window: "agenda at agenda.store, ada's, watched"
+  ZENGINE_SHAPE(Status, "living.Status", 2, ZEN_FIELDS(home, started, loom, pid, developer, pieces, guests, weaves));
+};
+
+/// End the session: every piece's state is put down, and the keeper starts it again. Say why; it is
+/// written down, and a restart costs everyone working in it.
+struct Shutdown {
+  std::string why;
+  ZENGINE_SHAPE(Shutdown, "living.Shutdown", 1, ZEN_FIELDS(why));
+};
+
+/// Give way to a new session core in this same process: what every piece and weave keeps is put
+/// down, the core at `core` (a `living-core` library) is loaded in this one's place, and each of
+/// them comes back in it with what it kept, as after a restart. Guests connect again. Say why.
+struct HandOver {
+  std::string why, core;
+  ZENGINE_SHAPE(HandOver, "living.HandOver", 1, ZEN_FIELDS(why, core));
+};
+
+/// Put every piece's state down now, as a restart would.
+struct Keep {
+  ZENGINE_SHAPE(Keep, "living.Keep", 1);
+};
+
+// ---- approvals: a guest asks and waits; only the person decides, in the session's own dialog ----
+//
+// Unless developer mode is on (`--developer`), a load, reload or new core the person has not
+// decided on is held and the person asked; the guest is answered at once that it waits. None of
+// these shapes carries a decision, and the desk takes none from a guest.
+
+/// The requests waiting for the person, and the decisions kept. Answered by `zen.Result`.
+struct LookApprovals {
+  ZENGINE_SHAPE(LookApprovals, "living.LookApprovals", 1);
+};
+
+/// Ask that the person be shown "allow everything running now?", so that turning developer mode
+/// off asks nothing about what runs already. Answered when the person answers, or refused when
+/// they say not now; the asker cannot answer it.
+struct AskSeed {
+  std::string why;
+  ZENGINE_SHAPE(AskSeed, "living.AskSeed", 1, ZEN_FIELDS(why));
+};
+
+/// Wait for the person's answer about the piece or weave `name` ("core" for a hand-over, "seed"
+/// for the seed). Answered when they answer; at once with its decision when nothing waits.
+struct AwaitApproval {
+  std::string name;
+  ZENGINE_SHAPE(AwaitApproval, "living.AwaitApproval", 1, ZEN_FIELDS(name));
+};
+
+} // namespace msg
+
+/// The one lock over the shared session (merge, shared build, load into the session), held by the
+/// session at `living.lock` (session/turns.cpp). Who holds it is told by who asked, as the session
+/// knows its guests; only its holder gives it back; it frees itself when its time runs out, and,
+/// taken `while_connected`, when no connection of its holder's has been seen for 15 s. It is kept
+/// in `<home>/lock.json` and written down in `<home>/lock.log`, in `kit/lock.py`'s words, which
+/// speaks to it while the session is up.
+namespace turns {
+
+inline constexpr const char* role = "living.lock";
+
+/// Take the lock, or, held already by the asker, start its time again. `minutes`: 0 for 20, at
+/// most 120. `take_over`: take one held by another that has no time of its own and is older than
+/// 30 minutes (one taken by the file alone, while the session was down). Answered by Lock.
+struct Take {
+  std::string why;
+  std::int64_t minutes = 0;
+  bool while_connected = false, take_over = false;
+  std::int64_t tag = 0;
+  ZENGINE_SHAPE(Take, "living.lock.Take", 1,
+                ZEN_FIELDS(why, minutes, while_connected, take_over, tag));
+};
+
+/// Give the lock back; only its holder can. Answered by Lock.
+struct Give {
+  std::int64_t tag = 0;
+  ZENGINE_SHAPE(Give, "living.lock.Give", 1, ZEN_FIELDS(tag));
+};
+
+/// Who holds the lock. Answered by Lock.
+struct Look {
+  std::int64_t tag = 0;
+  ZENGINE_SHAPE(Look, "living.lock.Look", 1, ZEN_FIELDS(tag));
+};
+
+/// The lock as it is after the ask: `ok` whether what was asked was done; `who` empty when free.
+struct Lock {
+  std::int64_t tag = 0;
+  bool ok = false;
+  std::string who, since, why, until, words;
+  ZENGINE_SHAPE(Lock, "living.lock.Lock", 1, ZEN_FIELDS(tag, ok, who, since, why, until, words));
+};
+
+} // namespace turns
+} // namespace living

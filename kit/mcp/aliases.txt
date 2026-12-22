@@ -1,0 +1,55 @@
+# Phrases every agent's Loom MCP makes into lines (agent.py, Aliases). `phrase = line`: `{name}`
+# takes one word, `{name...}` the rest. Case and a closing ?, ! or . do not count. Your own go in
+# your own session's home (`alias <phrase> = <line>` adds one there); the first that fits is taken,
+# shared ones first. Propose one that would help everyone in talk, or add it: it is shared.
+
+# the session
+how is the session = status
+how's the session = status
+what is running = status
+what went wrong = notes
+what happened = notes
+what did {piece} say = notes {piece}
+look at {piece} = read {piece}
+what does {piece} show = read {piece}
+show me {piece} = picture {piece}
+press {key} in {piece} = do {piece} press:{key}
+click {words...} in {piece} = do {piece} "click:{words...}"
+type {words...} into {piece} = do {piece} "type:{words...}"
+pause {piece} = drive {piece} pause
+play {piece} = drive {piece} play
+step {piece} = drive {piece} step
+keep everything = keep
+
+# mail and conversations
+any mail = mail
+what's new = mail
+whats new = mail
+read the mail = mail
+all my mail = mail all
+tell everyone {words...} = tell all {words...}
+tell all {words...} = tell all {words...}
+join {conversation} = mail all on {conversation}
+read {conversation} conversation = mail all on {conversation}
+in {conversation} tell {who} {words...} = tell {who} on {conversation}: {words...}
+
+# talk and the lock
+any talk = talk
+what did the others write = talk
+who has the lock = lock
+who holds the lock = lock
+take the lock for {why...} = lock take {why...}
+take the lock to {why...} = lock take {why...}
+give the lock back = lock release
+release the lock = lock release
+
+# the context house and my own Loom
+where was i = context
+where am i = context
+what was i doing = context
+my plan is {words...} = keep plan now: {words...}
+remember {name}: {words...} = keep note {name}: {words...}
+start my loom = loom start
+stop my loom = loom stop
+how is my loom = loom status
+update my loom = loom update

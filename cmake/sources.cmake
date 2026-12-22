@@ -1,0 +1,56 @@
+# Where Loom and Zengine come from, as weaveros.json says:
+#
+#   "from": "fetch"   "repo" is cloned at "ref" into the build folder (the default)
+#   "from": "path"    the source in the folder "path" is used as it stands
+#
+# weaveros.local.json beside it, which Git leaves alone, says the same for this machine only, and
+# wins for what it names.
+include(FetchContent)
+
+function(weaveros_said name key out)
+  set(said "")
+  foreach(file weaveros.local.json weaveros.json)
+    if(NOT said AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${file}")
+      set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/${file}")
+      file(READ "${CMAKE_CURRENT_SOURCE_DIR}/${file}" text)
+      string(JSON whole ERROR_VARIABLE bad TYPE "${text}")
+      if(bad)
+        message(FATAL_ERROR "${file} is not JSON: ${bad}")
+      endif()
+      string(JSON from ERROR_VARIABLE none GET "${text}" "${name}" from)
+      if(NOT none) # this file speaks of it, so the other is not asked
+        string(JSON said ERROR_VARIABLE none GET "${text}" "${name}" "${key}")
+        if(none)
+          message(FATAL_ERROR "${file} says \"${name}\" comes from \"${from}\", and not its \"${key}\".")
+        endif()
+      endif()
+    endif()
+  endforeach()
+  if(NOT said)
+    message(FATAL_ERROR "weaveros.json does not say where \"${name}\" comes from.")
+  endif()
+  set(${out} "${said}" PARENT_SCOPE)
+endfunction()
+
+function(weaveros_source name out)
+  weaveros_said(${name} from from)
+  if(from STREQUAL "path")
+    weaveros_said(${name} path folder)
+    cmake_path(ABSOLUTE_PATH folder BASE_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}" NORMALIZE)
+    if(NOT EXISTS "${folder}/CMakeLists.txt")
+      message(FATAL_ERROR "There is no ${name} at ${folder}, where weaveros.json says it is.")
+    endif()
+    message(STATUS "${name}: ${folder}")
+  elseif(from STREQUAL "fetch")
+    weaveros_said(${name} repo repo)
+    weaveros_said(${name} ref ref)
+    # SOURCE_SUBDIR names a folder it does not have, so that this only fetches.
+    FetchContent_Declare(weaveros-${name} GIT_REPOSITORY "${repo}" GIT_TAG "${ref}" SOURCE_SUBDIR fetched-only)
+    message(STATUS "${name}: ${ref}, from ${repo}")
+    FetchContent_MakeAvailable(weaveros-${name})
+    FetchContent_GetProperties(weaveros-${name} SOURCE_DIR folder)
+  else()
+    message(FATAL_ERROR "weaveros.json: \"from\" is \"fetch\" or \"path\", not \"${from}\".")
+  endif()
+  set(${out} "${folder}" PARENT_SCOPE)
+endfunction()

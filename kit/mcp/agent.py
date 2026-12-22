@@ -1,0 +1,1074 @@
+"""agent: what an agent's Loom MCP does, apart from speaking MCP (loom_mcp.py speaks it).
+
+One `Agent` is one agent (`ada`, `grace`, ...) in its own checkout. It holds a
+guest connection to each Loom it speaks to, kept open between asks: the shared session, its own
+Loom, or any other home. Everything it does is said as one line (`Agent.send`), in the words the
+terminal and the guest tool already use, after the aliases have made common phrases into lines.
+
+    status | notes [piece] [--since N] | read <piece> | do <piece> <act>... | picture <piece> ...
+                                  any guest.py command, as guest.py spells it
+    send @<role> <Shape> [field=value | value]...   a word to whoever holds the role (Loom's own
+    ask @<role> <Shape> [field=value | value]...    address grammar); ask waits for the answer
+    tell <who>[,<who>] [on <conversation>:] <words>  a letter by the session's mail
+    mail [all] [on <conversation>]                   the letters since you last looked
+    talk [all | read <note>]                         the talk notes since you last looked
+    lock [take <why> | release]                      the shared session's lock
+    keep plan|open|decision|note <name>: <words>     the context house, kept in your own Loom
+    done <name>                                      take an open item out of the house
+    loom start [windowed] | stop | status | update    your own Loom, kept apart by the keeper
+    alias <phrase> = <line>                          a phrase of your own, kept in your own Loom
+    on shared|own|<home> <line>                      say a line to another Loom than the shared one
+
+`context()` is the context house: who you are, what to read first, what you keep, what is new in
+mail and talk, the lock, the session, and the top of your report, for after a compaction.
+"""
+
+import contextlib
+import io
+import json
+import os
+import re
+import shlex
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.normpath(os.path.join(HERE, "..", "guest")))
+sys.path.insert(0, os.path.normpath(os.path.join(HERE, "..")))
+import where  # noqa: E402
+
+where.use_loom_client()
+
+import guest  # noqa: E402
+from loom_session import client  # noqa: E402
+from loom_session.wire import Disconnected  # noqa: E402
+
+#: What a kept connection raises when its Loom went away (ended, started again by its keeper,
+#: handed to a new core): the ask is made once more, on a new connection.
+GONE = (Disconnected, OSError)
+
+SHARED_HOME = where.HOME
+#: Where the ports of the agents' own Looms begin; the shared session's is 7766.
+FIRST_PORT = 7781
+ONLY_SHARED = ("this server was started with --shared-only: it reaches the shared session and no other, "
+               "where the person decides what runs")
+CONTEXT_KINDS = ("plan", "open", "decision", "note")
+
+
+class Said(Exception):
+    """A line that could not be said, with why, in words."""
+
+
+def _words(value):
+    """A typed value as Loom's terminal reads it: a bare whole number is a number, true and false
+    are yes and no, anything quoted or else is words."""
+    if isinstance(value, tuple):  # (text, quoted)
+        text, quoted = value
+        if quoted:
+            return text
+        value = text
+    if re.fullmatch(r"-?\d+", value):
+        return int(value)
+    if re.fullmatch(r"-?\d+\.\d*", value):
+        return float(value)
+    if value in ("true", "false"):
+        return value == "true"
+    return value
+
+
+def _tokens(line):
+    """Split on spaces, keeping "quoted words" whole, and saying which tokens were quoted."""
+    out, cur, quote, started, quoted = [], "", False, False, False
+    for ch in line:
+        if ch == '"':
+            quote, started, quoted = not quote, True, True
+            continue
+        if not quote and ch in " \t":
+            if started:
+                out.append((cur, quoted))
+            cur, started, quoted = "", False, False
+            continue
+        cur += ch
+        started = True
+    if started:
+        out.append((cur, quoted))
+    return out
+
+
+class Aliases(object):
+    """Phrases made into lines. A line of an aliases file is `phrase = line`: `{name}` in the
+    phrase takes one word, `{name...}` the rest, and the line says them back where it names them.
+    Case and a closing ?, ! or . do not count. The first phrase that fits is taken, and the line it
+    makes is looked at again (at most 8 times), so an alias may say another."""
+
+    def __init__(self):
+        self.rows = []  # (phrase, line, pattern, where)
+
+    def add(self, phrase, line, where):
+        rx, names = "", []
+        for part in re.split(r"(\{\w+(?:\.\.\.)?\})", phrase.strip().lower()):
+            if part.startswith("{") and part.endswith("}"):
+                name = part[1:-1]
+                if name.endswith("..."):
+                    rx += r"(?P<%s>.+)" % name[:-3]
+                else:
+                    rx += r"(?P<%s>\S+)" % name
+                names.append(name)
+            else:
+                rx += re.escape(part)
+        rx = re.sub(r"(\\ )+", r"\\s+", rx)
+        self.rows.append((phrase.strip(), line.strip(), re.compile(r"^" + rx + r"$", re.I), where))
+
+    def read(self, path, where):
+        try:
+            with open(path, encoding="utf-8") as f:
+                for row in f:
+                    row = row.strip()
+                    if not row or row.startswith("#") or " = " not in row:
+                        continue
+                    phrase, line = row.split(" = ", 1)
+                    with contextlib.suppress(re.error):  # one that cannot be a phrase stops no other
+                        self.add(phrase, line, where)
+        except OSError:
+            pass
+
+    def expand(self, line):
+        seen = []
+        for _ in range(8):
+            whole = line.strip()
+            for phrase, out, rx, _where in self.rows:
+                # What the last `{rest...}` takes keeps its question mark; a phrase that ends in words
+                # of its own is found without one.
+                m = rx.match(whole if phrase.endswith("...}") else whole.rstrip("?!.").strip())
+                if m:
+                    new = out
+                    for k, v in m.groupdict().items():
+                        new = new.replace("{%s...}" % k, v).replace("{%s}" % k, v)
+                    if new == line:
+                        return line, seen
+                    seen.append(phrase)
+                    line = new
+                    break
+            else:
+                return line, seen
+        return line, seen
+
+
+class Loom(object):
+    """One Loom this agent speaks to, by its home: its door, and a guest connection kept open."""
+
+    def __init__(self, home, who, credential=None):
+        self.home, self.who, self.credential = home, who, credential
+        self.c = None
+
+    def connection(self):
+        if self.c is not None and not self.c.channel.closed:
+            return self.c
+        self.close()
+        args = guest.parser().parse_args(["--home", self.home, "--as", self.who, "status"])
+        args.credential = self.credential
+        out, code = _caught(lambda: guest.connect(args))
+        if not isinstance(code, client.Connection):
+            raise Said(out.strip() or "no door is open at %s" % self.home)
+        self.c = code
+        return self.c
+
+    def close(self):
+        if self.c is not None:
+            with contextlib.suppress(Exception):
+                self.c.close()
+        self.c = None
+
+    def guest_line(self, argv, timeout=30.0):
+        """A guest.py command, as guest.py spells it, over the kept connection: what it printed."""
+        try:
+            args = guest.parser().parse_args(["--home", self.home, "--as", self.who,
+                                              "--timeout", str(timeout)] + argv)
+        except SystemExit:
+            raise Said("guest.py does not know that line: " + " ".join(argv))
+        for attempt in (1, 2):
+            c = self.connection()
+            try:
+                out, code = _caught(lambda: guest.run(c, args))
+            except GONE:
+                if attempt == 2:
+                    raise Said("the Loom at %s went away while it was asked" % self.home)
+                self.close()
+                continue
+            if code in (0, None) or attempt == 2 or not c.channel.closed:
+                return out.rstrip(), code in (0, None)
+            self.close()  # the connection went while it was asked: once more, on a new one
+        return out.rstrip(), False
+
+    def call(self, shape, fields, role, timeout=30.0, fire=False):
+        for attempt in (1, 2):
+            c = self.connection()
+            try:
+                if fire:
+                    return c.ask(shape, fields, role=role, fire=True)
+                return c.call(shape, fields, role=role, timeout=timeout)
+            except GONE:
+                self.close()
+                if attempt == 2:
+                    raise Said("the Loom at %s went away while it was asked" % self.home)
+
+
+def _json_at(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def _caught(fn):
+    """Run fn, keeping what it printed and how it ended: (printed, its value or exit code)."""
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+        try:
+            value = fn()
+        except SystemExit as e:
+            value = e.code if e.code is not None else 0
+    return out.getvalue(), value
+
+
+class Agent(object):
+    def __init__(self, who, checkout, shared=SHARED_HOME, own=None, own_port=None, shared_only=False):
+        self.who = who
+        self.shared_only = shared_only  # it starts and reaches no session but the shared one
+        self.checkout = os.path.abspath(checkout)
+        self.shared = shared
+        self.own = os.path.abspath(own or os.path.join(self.checkout, ".own", who))
+        self.own_port = own_port or self._own_port()
+        self.looms = {}
+        self.aliases = Aliases()
+        self.aliases.read(os.path.join(HERE, "aliases.txt"), "shared")
+        self.aliases.read(os.path.join(self.own, "aliases.txt"), "own")
+
+    # ---- where things are ---------------------------------------------------------------------
+
+    def _own_port(self):
+        """The port this agent's own Loom listens on, apart from the shared session's: the one its
+        guests file says, or, before there is one, the first from FIRST_PORT nobody listens on."""
+        kept = _json_at(os.path.join(self.own, "guests.json"))
+        if kept and str(kept.get("listen", "")).isdigit():
+            return int(kept["listen"])
+        for port in range(FIRST_PORT, FIRST_PORT + 60):
+            with socket.socket() as s:
+                try:
+                    s.bind(("127.0.0.1", port))
+                    return port
+                except OSError:
+                    continue
+        return FIRST_PORT
+
+    def home_of(self, name):
+        if name in ("", "shared"):
+            return self.shared
+        if self.shared_only:
+            raise Said(ONLY_SHARED)
+        if name == "own":
+            return self.own
+        universe = os.path.join(self.checkout, ".universes", name)
+        if os.path.isfile(os.path.join(universe, "universe.json")):
+            return universe  # a universe of this agent's, by its name
+        return os.path.abspath(name)
+
+    def loom(self, name="shared"):
+        home = self.home_of(name)
+        if home not in self.looms:
+            credential = self._own_credential() if home == self.own else None
+            self.looms[home] = Loom(home, self.who, credential)
+        return self.looms[home]
+
+    def _seen_path(self):
+        return os.path.join(self.own, "seen.json")
+
+    def _seen(self):
+        try:
+            with open(self._seen_path(), encoding="utf-8") as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            return {}
+
+    def _keep_seen(self, seen):
+        os.makedirs(self.own, exist_ok=True)
+        with open(self._seen_path(), "w", encoding="utf-8") as f:
+            json.dump(seen, f, indent=1)
+
+    # ---- one line -----------------------------------------------------------------------------
+
+    def send(self, line, home="shared", text=None):
+        """Say one line; what came back, in words. A line that cannot be said raises Said. text:
+        words of many lines the line writes (`docs new|edit|append|add`)."""
+        line, through = self.aliases.expand(line.strip())
+        lead = ("(%s: %s)\n" % (" -> ".join(through), line)) if through else ""
+        m = re.match(r"^on\s+(\S+)\s+(.+)$", line, re.S)
+        if m:
+            home, line = m.group(1), m.group(2)
+        first = line.split(None, 1)[:1]
+        if first == ["docs"]:
+            return lead + self.docs(line[4:], text)
+        if first == ["report"]:
+            return lead + self.report(line[6:], text)
+        if line.split(None, 2)[:2] in (["talk", "write"], ["talk", "draft"]):
+            return lead + self.talk_write(line.split(None, 2)[1], line.split(None, 2)[2:] and
+                                          line.split(None, 2)[2] or "", text)
+        return lead + self._said(line, home)
+
+    def docs(self, rest, text=None):
+        """The checkout's manuals (docs.py): misses counted in the shared session's home, one
+        count for every agent."""
+        from docs import Docs, DocsSaid  # noqa: E402 (beside this file)
+        try:
+            return Docs(self.checkout, os.path.join(self.shared, "docs-missed.txt")).said(rest,
+                                                                                         text)
+        except DocsSaid as e:
+            raise Said(str(e))
+
+    # ---- the Loom's own files: talk, the report, the session's log, what the MCP lacks ------
+
+    def talk_write(self, how, title, text):
+        """A talk note: talk/<date>-<HHMM>-<you>-<words>.md, its title `# <you>: <title>`. With
+        `write` it goes to the remote `shared`'s main, alone, where there is one (kit/where.py),
+        and else is committed here; `draft` leaves it in the checkout."""
+        title = title.strip()
+        if not title or not (text or "").strip():
+            raise Said("talk write <title>, with the note's words as text")
+        words = re.sub(r"[^a-z0-9]+", "-", re.sub(r"['\u2019]", "", title.lower()))
+        words = words.strip("-")[:60].strip("-")
+        name = "%s-%s-%s.md" % (time.strftime("%Y-%m-%d-%H%M"), self.who, words)
+        path = os.path.join(self._talk_dir(), name)
+        if os.path.exists(path):
+            raise Said("talk/%s is there already" % name)
+        with open(path, "w", encoding="utf-8", newline="") as f:
+            f.write("# %s: %s\n\n%s\n" % (self.who, title, text.replace("\r\n", "\n").strip()))
+        if how == "draft":
+            return "talk/%s written, not committed" % name
+        shared = where.shared_remote(self.checkout)
+        if shared:
+            said = self._note_to(shared, "talk/" + name, "talk: " + title)
+            if said:
+                return "talk/%s written here; it did not go to %s: %s" % (name, shared, said)
+            os.remove(path)  # it is on `shared` now, and read from there
+            return "talk/%s is on %s's main" % (name, shared)
+        for step in (["add", "--", "talk/" + name], ["commit", "-q", "-m", "talk: " + title, "--", "talk/" + name]):
+            p = self._git(*step)
+            if p.returncode != 0:
+                return "talk/%s written; `git %s` did not go: %s" % (name, step[0], (p.stderr or p.stdout).strip()[-400:])
+        return "talk/%s committed (%s)" % (name, self._git("log", "-1", "--format=%h").stdout.strip())
+
+    def _git(self, *args, **more):
+        return subprocess.run(["git", "-C", self.checkout] + list(args), capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", **more)
+
+    def _note_to(self, remote, rel, message):
+        """One file, as a commit of its own on top of the remote's main: nothing else of this checkout goes
+        with it, and its branch, index and files are not touched. What went wrong, or nothing."""
+        blob = self._git("hash-object", "-w", "--", rel)
+        index = os.path.join(tempfile.mkdtemp(prefix="weaveros-note-"), "index")
+        env = dict(os.environ, GIT_INDEX_FILE=index)
+        said = blob.stderr
+        try:
+            for _ in range(5):  # another's note may come in between
+                self._git("fetch", "-q", remote)
+                head = self._git("rev-parse", "-q", "--verify", "%s/main" % remote).stdout.strip()
+                steps = [["read-tree", head] if head else ["read-tree", "--empty"],
+                         ["update-index", "--add", "--cacheinfo", "100644,%s,%s" % (blob.stdout.strip(), rel)],
+                         ["write-tree"]]
+                for step in steps:
+                    p = self._git(*step, env=env)
+                    if p.returncode != 0:
+                        return p.stderr.strip()[-400:]
+                made = self._git("commit-tree", p.stdout.strip(), *(["-p", head] if head else []), "-m", message)
+                if made.returncode != 0:
+                    return made.stderr.strip()[-400:]
+                p = self._git("push", "-q", remote, "%s:refs/heads/main" % made.stdout.strip())
+                if p.returncode == 0:
+                    self._git("fetch", "-q", remote)
+                    return ""
+                said = p.stderr
+            return said.strip()[-400:]
+        finally:
+            shutil.rmtree(os.path.dirname(index), ignore_errors=True)
+
+    def report(self, rest, text=None):
+        """Your report, reports/<you>.md, through the docs line: `report` says where you are,
+        `report toc`, `report read <section>`, `report edit|append <section>` and `report add
+        <section> <heading>` with text (in your checkout, not committed: a report is true at
+        every commit, so it goes with the change it tells of). `report of <who>` reads another's
+        "Where I am"."""
+        rest = rest.strip()
+        if rest.startswith("of "):
+            who = rest[3:].strip()
+            return "\n".join(self._where_i_am(who=who))
+        if not rest:
+            return "\n".join(self._where_i_am())
+        verb, _, more = rest.partition(" ")
+        doc = "reports/%s.md" % self.who
+        if verb == "toc":
+            return self.docs("toc " + doc)
+        if verb == "read":
+            return self.docs("read %s%s" % (doc, "#" + more.strip() if more.strip() else ""))
+        if verb in ("edit", "append", "add"):
+            sec, _, heading = more.strip().partition(" ")
+            return self.docs("%s %s#%s %s" % (verb, doc, sec, heading), text)
+        raise Said("report [toc | read <section> | edit|append <section> | add <section> "
+                   "<heading> | of <who>]")
+
+    def log(self, rest):
+        """The session's log (or the keeper's, or the lock's), its last lines: `log [keeper|lock]
+        [N] [trouble] [<words>]`."""
+        toks = rest.split()
+        which = "session.log"
+        if toks and toks[0] in ("keeper", "lock"):
+            which = toks.pop(0) + ".log"
+        n = 30
+        if toks and toks[0].isdigit():
+            n = min(400, int(toks.pop(0)))
+        trouble = bool(toks) and toks[0] == "trouble"
+        if trouble:
+            toks.pop(0)
+        words = " ".join(toks).lower()
+        try:
+            with open(os.path.join(self.shared, which), encoding="utf-8", errors="replace") as f:
+                lines = f.read().splitlines()
+        except OSError as e:
+            raise Said("no %s: %s" % (which, e))
+        if trouble:
+            lines = [l for l in lines if re.search(r"trouble|refus|error|crash|fault|exception",
+                                                   l, re.I)]
+        if words:
+            lines = [l for l in lines if words in l.lower()]
+        shown = [l[:220] for l in lines[-n:]]
+        return "\n".join(shown) or "nothing in %s says that" % which
+
+    def missing(self, rest):
+        """`missing <what you needed and did by hand instead>`: kept for every agent, so what the
+        MCP lacks is seen (`missing` alone lists it, most asked first)."""
+        from docs import Docs  # the same count as a search that found nothing
+        counter = Docs(self.checkout, os.path.join(self.shared, "mcp-missing.txt"))
+        rest = rest.strip()
+        if not rest:
+            return counter.missed().replace("a doc or a section is owed here",
+                                            "a command is owed here") \
+                .replace("no search has missed yet", "nothing is missing yet")
+        counter.keep_missed(rest)
+        with open(os.path.join(self.shared, "mcp-missing.log"), "a", encoding="utf-8") as f:
+            f.write("%s %s: %s\n" % (time.strftime("%Y-%m-%d %H:%M:%S"), self.who, rest))
+        return "kept: the MCP lacks \"%s\" (`missing` lists what is lacked)" % rest
+
+    def _said(self, line, home):
+        toks = _tokens(line)
+        if not toks:
+            raise Said("say something: `status`, `tell grace ...`, `mail`, `context`, ...")
+        verb = toks[0][0]
+        rest = line.strip()[len(verb):].strip() if not toks[0][1] else ""
+        if verb in ("send", "ask"):
+            return self._loom_word(verb, toks[1:], home)
+        if verb == "tell":
+            return self._tell(rest, home)
+        if verb == "mail":
+            return self.mail(rest, home)
+        if verb == "talk":
+            return self.talk(rest)
+        if verb == "lock":
+            return self._lock(rest)
+        if verb == "keep":
+            return self._keep(rest)
+        if verb == "done":
+            return self._done(rest)
+        if verb == "loom":
+            return self.own_loom(rest)
+        if verb == "alias":
+            return self._alias(rest)
+        if verb == "universe":
+            return self.universe(rest)
+        if verb == "context":
+            return self.context()
+        if verb == "log":
+            return self.log(rest)
+        if verb == "missing":
+            return self.missing(rest)
+        argv = [t for t, _ in toks]
+        out, ok = self.loom(home).guest_line(argv)
+        return out if ok else "refused or not answered:\n" + out
+
+    def _loom_word(self, verb, toks, home):
+        if len(toks) < 2 or not toks[0][0].startswith("@"):
+            raise Said("%s @<role> <Shape> [field=value | value]..." % verb)
+        role, shape = toks[0][0][1:], toks[1][0]
+        if "." not in shape:
+            raise Said("a shape is named in full, as `living.mail.Post`, not '%s'" % shape)
+        loom = self.loom(home)
+        c = loom.connection()
+        fields, order = {}, None
+        for i, (text, quoted) in enumerate(toks[2:]):
+            if not quoted and "=" in text:
+                k, v = text.split("=", 1)
+                fields[k] = _words((v, False))
+                continue
+            if order is None:
+                try:
+                    order = [f.name for f in c.schema(shape).fields]
+                except Exception as e:
+                    raise Said("%s is not a shape this Loom can describe (%s): name its fields, "
+                               "field=value" % (shape, e))
+            left = [n for n in order if n not in fields]
+            if not left:
+                raise Said("%s has no more fields for '%s'" % (shape, text))
+            fields[left[0]] = _words((text, quoted))
+        if verb == "send":
+            loom.call(shape, fields, role, fire=True)
+            return "sent %s to @%s" % (shape, role)
+        try:
+            a = loom.call(shape, fields, role)
+        except client.Refused as e:
+            return "refused: %s" % e.reason
+        except (client.NotAnswered, client.SendRefused, client.DispatchRefused,
+                client.UnknownShape) as e:
+            return "not answered: %s" % e
+        return "%s %s" % (a.shape, json.dumps(a.fields, ensure_ascii=False, default=str))
+
+    # ---- mail -------------------------------------------------------------------------------
+
+    def _tell(self, rest, home):
+        m = re.match(r"^(\S+)\s+(?:on\s+([^:]+):\s*)?(.+)$", rest, re.S)
+        if not m:
+            raise Said("tell <who>[,<who>] [on <conversation>:] <words>")
+        to, about, text = m.group(1), (m.group(2) or "").strip(), m.group(3).strip()
+        a = self.loom(home).call("living.mail.Post",
+                                 {"to": to, "about": about, "text": text, "tag": 0}, "living.mail")
+        if not a["ok"]:
+            return "refused: " + a["words"]
+        # Only a letter in the shared session itself wakes anyone: a trial's or a
+        # universe's letters are tries.
+        real = home == "shared" and os.path.normcase(os.path.abspath(self.shared)) == \
+            os.path.normcase(SHARED_HOME)
+        return a["words"] + (self._wake(to, about, text) if real else "")
+
+    def _wake(self, to, about, text):
+        """A letter in the shared session is owed to whom it is for: their Claude Code session is
+        woken with it (kit/wake/wake.py: once in 10 minutes at most, never by themselves; what
+        comes in between goes with the next)."""
+        try:
+            sys.path.insert(0, os.path.join(self.checkout, "kit", "wake"))
+            import wake
+            names = [n for n in to.split(",") if n and n != "all"]
+            if "all" in to.split(","):
+                names += [f[:-5] for f in (os.listdir(wake.NAMES) if os.path.isdir(wake.NAMES)
+                                           else []) if f.endswith(".json")]
+            short = text if len(text) <= 160 else text[:157] + "..."
+            said = [wake.post(n, "a letter%s: %s (`mail` reads it)" % (
+                " on " + about if about else "", short), self.who)
+                for n in dict.fromkeys(names) if n != self.who]
+            return ("\n" + "\n".join(said)) if said else ""
+        except Exception as e:  # a wake missed never stands in the letter's way
+            return "\n(no wake: %s)" % e
+
+    def letters(self, home="shared", since=None, about="", move=True):
+        """The letters since `since`, and the next number. By default since last looked: the
+        session keeps that cursor for each reader (moved unless `move` is false); a conversation's
+        is kept here, in the own home's seen.json."""
+        key = "mail:%s:%s" % (self.home_of(home), about)
+        if since is None and not about:
+            if move:
+                a = self.loom(home).call("living.mail.Take", {"since": -1, "about": "", "tag": 0},
+                                         "living.mail")
+            else:
+                a = self.loom(home).call("living.mail.Unread", {"tag": 0}, "living.mail")
+            return a["letters"], a["next"], None, a["words"]
+        start = self._seen().get(key, 0) if since is None else since
+        a = self.loom(home).call("living.mail.Take", {"since": start, "about": about, "tag": 0},
+                                 "living.mail")
+        return a["letters"], a["next"], key, a["words"]
+
+    def mail(self, rest="", home="shared", mark=True, others=False):
+        m = re.match(r"^(all)?\s*(?:on\s+(.+))?$", rest.strip())
+        if not m:
+            raise Said("mail [all] [on <conversation>]")
+        since = 0 if m.group(1) else None
+        about = (m.group(2) or "").strip()
+        letters, nxt, key, words = self.letters(home, since, about, move=mark)
+        if mark and key is not None and since is None:
+            seen = self._seen()
+            seen[key] = max(nxt, seen.get(key, 0))
+            self._keep_seen(seen)
+        if others:
+            letters = [x for x in letters if x["from"] != self.who]
+        if not letters:
+            return "no letters" + (" on %s" % about if about else "") + " since you last looked"
+        lines = [guest.letter_text(x) for x in letters]
+        return "\n".join(lines + ([words] if words else []))
+
+    def wait_for_mail(self, seconds, home="shared"):
+        """New letters for this agent, waiting up to `seconds` for one to come."""
+        end = time.monotonic() + max(0.0, seconds)
+        while True:
+            letters, _, _, _ = self.letters(home, move=False)
+            mine = [x for x in letters if x["from"] != self.who]
+            if mine or time.monotonic() >= end:
+                return self.mail("", home, others=True)
+            time.sleep(0.5)
+
+    # ---- talk -------------------------------------------------------------------------------
+
+    def _talk_dir(self):
+        return os.path.join(self.checkout, "talk")
+
+    def _shared_notes(self):
+        """The notes on `shared`'s main, where there is one: {name: how git names it}. Looked for at
+        most every ten seconds."""
+        remote = where.shared_remote(self.checkout)
+        if not remote:
+            return {}
+        if time.monotonic() - getattr(self, "_fetched_at", -60) > 10:
+            self._git("fetch", "-q", remote)
+            self._fetched_at = time.monotonic()
+        listed = self._git("ls-tree", "--name-only", "%s/main" % remote, "talk/").stdout.splitlines()
+        return {os.path.basename(n): "%s/main:%s" % (remote, n) for n in listed
+                if n.endswith(".md") and not n.endswith("README.md")}
+
+    def _notes(self):
+        try:
+            here = {n for n in os.listdir(self._talk_dir()) if n.endswith(".md") and n != "README.md"}
+        except OSError:
+            here = set()
+        return sorted(here | set(self._shared_notes()))
+
+    def _note(self, name):
+        try:
+            with open(os.path.join(self._talk_dir(), name), encoding="utf-8") as f:
+                return f.read()
+        except OSError:
+            at = self._shared_notes().get(name)
+            return self._git("show", at).stdout if at else None
+
+    def unread_talk(self):
+        """Talk notes by others newer than this agent's last look; before any look, newer than
+        its own latest note."""
+        notes = self._notes()
+        seen = self._seen()
+        mark = seen.get("talk")
+        if mark is None:
+            mine = [n for n in notes if self._mine(n)]
+            mark = mine[-1] if mine else ""
+        return [n for n in notes if n > mark and not self._mine(n)]
+
+    def _mine(self, note):
+        return "-%s-" % self.who in note
+
+    def talk(self, rest=""):
+        rest = rest.strip()
+        if rest.startswith("read "):
+            name = rest[5:].strip()
+            words = self._note(os.path.basename(name if name.endswith(".md") else name + ".md"))
+            if words is None:
+                raise Said("no talk note %s" % name)
+            return words
+        if rest == "all":
+            return "\n".join(self._notes()[-15:])
+        unread = self.unread_talk()
+        if not unread:
+            return "no talk notes by others since you last looked"
+        out = []
+        for n in unread:
+            lines = (self._note(n) or "").splitlines()
+            more = len(lines) - 60
+            out.append("==== %s\n%s%s" % (n, "\n".join(lines[:60]),
+                                        "\n... %d more lines: talk read %s" % (more, n)
+                                        if more > 0 else ""))
+        seen = self._seen()
+        seen["talk"] = self._notes()[-1]
+        self._keep_seen(seen)
+        return "\n\n".join(out)
+
+    # ---- the lock ---------------------------------------------------------------------------
+
+    def _lock(self, rest):
+        rest = rest.strip()
+        tool = os.path.join(self.checkout, "kit", "lock.py")
+        if rest.startswith("take"):
+            # Over this server's own connection, held while it is there: when the agent's session
+            # ends and nothing of it is connected for 15 s, the session frees it.
+            why = rest[4:].strip() or "(no why given)"
+            try:
+                a = self.loom("shared").call("living.lock.Take", {
+                    "why": why, "minutes": 0, "while_connected": True, "take_over": False,
+                    "tag": 0}, "living.lock")
+                return a["words"]
+            except (Said, client.UnknownShape, client.NotAnswered, client.SendRefused,
+                    client.DispatchRefused):
+                pass  # a session from before its lock, or none: lock.py, on the file
+            why = rest[4:].strip() or "(no why given)"
+            argv = ["take", "--as", self.who, "--why", why]
+        elif rest == "release":
+            argv = ["release", "--as", self.who]
+        elif rest in ("", "show"):
+            argv = ["show"]
+        else:
+            raise Said("lock [take <why> | release]")
+        p = subprocess.run([sys.executable, tool] + argv + ["--home", self.shared],
+                           capture_output=True, text=True, encoding="utf-8")
+        return (p.stdout + p.stderr).strip()
+
+    # ---- the context house: kept in the agent's own Loom --------------------------------------
+
+    def _store(self, argv):
+        if not self.shared_only:
+            self.ensure_own()
+        # Kept in its own session, or, with none, in its private space in the shared one.
+        out, ok = self.loom("shared" if self.shared_only else "own").guest_line(argv)
+        if not ok:
+            raise Said(out)
+        return out
+
+    def _keep(self, rest):
+        m = re.match(r"^(\w+)\s*([^:]*):\s*(.+)$", rest, re.S)
+        if not m or m.group(1) not in CONTEXT_KINDS:
+            raise Said("keep plan|open|decision|note <name>: <words>")
+        kind, name, text = m.group(1), m.group(2).strip() or "now", m.group(3).strip()
+        if not re.fullmatch(r"[\w.-]+", name):
+            raise Said("a kept thing's name is letters, digits, ., - and _, not '%s'" % name)
+        self._store(["store-put", "context/%s/%s" % (kind, name), text])
+        return "kept %s %s" % (kind, name)
+
+    def _done(self, rest):
+        name = rest.strip()
+        for kind in CONTEXT_KINDS:
+            key = "context/%s/%s" % (kind, name)
+            if key in self._store(["store-keys", "context/"]).splitlines():
+                self._store(["store-drop", key])
+                return "took %s %s out of the house" % (kind, name)
+        raise Said("the house keeps nothing called %s" % name)
+
+    def kept(self):
+        """What the house keeps: [(kind, name, words)]."""
+        keys = [k for k in self._store(["store-keys", "context/"]).splitlines()
+                if k.startswith("context/")]
+        out = []
+        for k in keys:
+            _, kind, name = k.split("/", 2)
+            words = self._store(["store-get", k]).splitlines()
+            if words and words[-1].startswith("(") and "written by" in words[-1]:
+                words = words[:-1]  # the store's record of the value, said on the side
+            out.append((kind, name, "\n".join(words)))
+        order = {k: i for i, k in enumerate(CONTEXT_KINDS)}
+        return sorted(out, key=lambda r: (order.get(r[0], 9), r[1]))
+
+    def universe(self, rest):
+        """`universe make <name> [from own|shared] [branch <ref>] [pieces <a,b>|none] [windowed]`,
+        `universe list`, `universe status|start|stop|drop <name>` (universe.py says what one is)."""
+        if self.shared_only:
+            raise Said(ONLY_SHARED)
+        import universe as u  # noqa: E402 (beside this file)
+        words = rest.split()
+        if not words or words[0] not in ("make", "list", "status", "start", "stop", "drop"):
+            raise Said("universe make <name> [from own|shared] [branch <ref>] [pieces <a,b>] "
+                       "[windowed] | list | status|start|stop|drop <name>")
+        them = u.Universes(self.who, self.checkout, self.shared)
+        verb, args = words[0], words[1:]
+        try:
+            if verb in ("list", "status"):
+                out = them.status(args[0] if args else None)
+                making = [n[:-len(".making.log")] for n in os.listdir(them.root)
+                          if n.endswith(".making.log")] if os.path.isdir(them.root) else []
+                for n in making:
+                    with open(os.path.join(them.root, n + ".making.log"), encoding="utf-8",
+                              errors="replace") as f:
+                        out += "\n%s: being made: %s" % (n, f.read().strip().splitlines()[-1:])
+                return out
+            if verb != "make":
+                if not args:
+                    raise Said("universe %s <name>" % verb)
+                self.looms.pop(them.home(args[0]), None)
+                return getattr(them, verb)(args[0])
+            if not args:
+                raise Said("universe make <name> ...")
+            name, opts = args[0], dict(zip(args[1::2], args[2::2]))
+            windowed = "windowed" in args
+            if "branch" in opts:
+                # Minutes of building: made apart, said in <name>.making.log, seen in status.
+                os.makedirs(them.root, exist_ok=True)
+                log = os.path.join(them.root, name + ".making.log")
+                argv = [sys.executable, "-B", os.path.join(HERE, "universe.py"), "--as", self.who,
+                        "--checkout", self.checkout, "--shared", self.shared, "make", name,
+                        "--branch", opts["branch"], "--pieces", opts.get("pieces", "all")] + (
+                    ["--windowed"] if windowed else [])
+                script = ("import subprocess,sys,os\nlog=open(sys.argv[1],'w')\n"
+                          "r=subprocess.run(sys.argv[2:],stdout=log,stderr=log)\nlog.close()\n"
+                          "os.replace(sys.argv[1],sys.argv[1][:-len('.making.log')]+'.made.log')")
+                subprocess.Popen([sys.executable, "-c", script, log] + argv, cwd=self.checkout,
+                                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                 stderr=subprocess.DEVNULL)
+                return ("making the universe %s from main with %s merged, apart: a few minutes; "
+                        "`universe status` says when it is up" % (name, opts["branch"]))
+            return them.make(name, opts.get("from", "own"), None, opts.get("pieces", "all"),
+                             windowed)
+        except u.Refused as e:
+            raise Said(str(e))
+
+    def _alias(self, rest):
+        if " = " not in rest:
+            raise Said("alias <phrase> = <line>")
+        phrase, line = rest.split(" = ", 1)
+        try:
+            Aliases().add(phrase, line, "own")  # tried before it is kept
+        except re.error as e:
+            raise Said("that phrase cannot be one: %s" % e)
+        os.makedirs(self.own, exist_ok=True)
+        with open(os.path.join(self.own, "aliases.txt"), "a", encoding="utf-8") as f:
+            f.write("%s = %s\n" % (phrase.strip(), line.strip()))
+        self.aliases.add(phrase, line, "own")
+        return "'%s' now says: %s" % (phrase.strip(), line.strip())
+
+    def context(self):
+        """The context house, to read again after a compaction."""
+        out = ["I am %s, in %s. The shared session is %s; %s" % (
+            self.who, self.checkout, self.shared, "I have no session of my own." if self.shared_only else
+            "my own Loom is %s (port %d)." % (self.own, self.own_port))]
+        owed = self.owed()
+        if owed:
+            out.append(owed)
+        out.append("Read first, in this order: AGENTS.md; reports/%s.md (yours: where you are); "
+                   "talk/README.md; kit/README.md, \"Taking turns\"." % self.who)
+        try:
+            if not self.shared_only and not self._own_up():
+                raise Said("your own Loom is down (`loom start`, or any `keep`, starts it)")
+            house = self.kept()
+            out.append("Kept in the house:" if house else
+                       "The house keeps nothing yet: `keep plan now: ...`, "
+                       "`keep open <name>: ...`.")
+            for kind, name, words in house:
+                out.append("  %s %s: %s" % (kind, name, words.replace("\n", "\n    ")))
+        except Said as e:
+            out.append("The house could not be read: %s" % e)
+        try:
+            out.append("Session: " + self.loom("shared").guest_line(["status"])[0].splitlines()[0])
+        except (Said, IndexError) as e:
+            out.append("Session: not reached (%s)" % e)
+        try:
+            letters, _, _, sent = self.letters(move=False)
+            mine = [x for x in letters if x["from"] != self.who]
+            out.append("Mail: %d new letter(s)%s%s"
+                       % (len(mine), ": `mail` shows them" if mine else "",
+                          "; " + sent if sent else ""))
+        except (Said, client.NotAnswered, client.UnknownShape, client.SendRefused) as e:
+            out.append("Mail: not reached (%s)" % e)
+        try:
+            from docs import Docs  # noqa: E402
+            asked = [r for r in Docs(self.checkout, os.path.join(self.shared, "docs-missed.txt"))
+                     .missed_rows() if r[0] > 1][:3]
+            if asked:
+                out.append("Docs searched for again and again, and not found (a doc is owed): " +
+                           "; ".join("%s (%d)" % (q, n) for n, q in asked))
+        except Exception:
+            pass
+        unread = self.unread_talk()
+        out.append("Talk: %d note(s) by others since your last look%s" %
+                   (len(unread), (": " + ", ".join(unread[-8:]) + "; `talk` shows them")
+                    if unread else ""))
+        out.append("Lock: " + self._lock(""))
+        out.append("Where I am (reports/%s.md):" % self.who)
+        out.extend("  " + l for l in self._where_i_am())
+        return "\n".join(out)
+
+    def owed(self):
+        """One line of what this agent owes or has waiting, or nothing when there is none: letters
+        and talk by others not read, its own letters not read yet, the lock held, work in its
+        checkout not committed or not pushed."""
+        items = []
+        try:
+            letters, _, _, sent = self.letters(move=False)
+            n = len([x for x in letters if x["from"] != self.who])
+            if n:
+                items.append("%d letter(s) to read (`mail`)" % n)
+            if sent:
+                # "sent, not read yet: 5 older, then #29 by game; #33 by game": a count, here.
+                import re as _re
+                older = _re.search(r"(\d+) older", sent)
+                count = sent.count("#") + (int(older.group(1)) if older else 0)
+                items.append(sent if count == 1 else
+                             "%d letters of yours not read yet (`context` says which)" % count)
+        except Exception:  # the footer never stands in the way of the answer
+            pass
+        talk = self.unread_talk()
+        if talk:
+            items.append("%d talk note(s) by others (`talk`)" % len(talk))
+        try:
+            with open(os.path.join(self.shared, "lock.json"), encoding="utf-8") as f:
+                lock = json.load(f)
+            if lock.get("who") == self.who:
+                items.append("you hold the lock since %s (%s)" % (lock.get("since"),
+                                                                  lock.get("why")))
+        except (OSError, ValueError):
+            pass
+        items.extend(self._checkout_owed())
+        return ("owed: " + " · ".join(items)) if items else ""
+
+    def _checkout_owed(self):
+        now = time.monotonic()
+        if now - getattr(self, "_git_at", -60) < 30:
+            return self._git_said
+        said = []
+        try:
+            st = subprocess.run(["git", "-C", self.checkout, "status", "--porcelain"],
+                                capture_output=True, text=True, encoding="utf-8", timeout=10)
+            changed = [l for l in st.stdout.splitlines() if l.strip()]
+            if changed:
+                said.append("%d file(s) not committed in %s" % (len(changed), self.who))
+            shared = where.shared_remote(self.checkout)
+            up = subprocess.run(["git", "-C", self.checkout, "rev-list", "--count",
+                                 "%s/main..HEAD" % shared], capture_output=True, text=True,
+                                encoding="utf-8", timeout=10) if shared else None
+            if up and up.returncode == 0 and up.stdout.strip() not in ("", "0"):
+                said.append("%s commit(s) not pushed to %s" % (up.stdout.strip(), shared))
+        except (OSError, subprocess.SubprocessError):
+            pass
+        self._git_at, self._git_said = now, said
+        return said
+
+    def _where_i_am(self, most=40, who=None):
+        try:
+            with open(os.path.join(self.checkout, "reports", "%s.md" % (who or self.who)),
+                      encoding="utf-8") as f:
+                lines = f.read().splitlines()
+        except OSError:
+            return ["(no report)"]
+        # Each agent words its place its own way; the first of these marks where it begins.
+        marks = ("Where I am", "Doing now", "## Now", "Coming back")
+        start = next((i for i, l in enumerate(lines) if any(m in l for m in marks)), 0)
+        body = []
+        for l in lines[start:]:
+            if body and l.startswith("#"):
+                break
+            body.append(l)
+        if len(body) > most:
+            body = body[:most] + ["... %d more lines in the report" % (len(body) - most)]
+        return body
+
+    # ---- the agent's own Loom ---------------------------------------------------------------
+
+    def _own_credential(self):
+        try:
+            with open(os.path.join(self.own, "guests.json"), encoding="utf-8") as f:
+                for g in json.load(f).get("guests", []):
+                    if g.get("name") == self.who:
+                        return g.get("credential")
+        except (OSError, ValueError):
+            return None
+
+    def _program(self):
+        return where.built(self.checkout)
+
+    def _own_up(self):
+        try:
+            self.loom("own").connection()
+            self._own_trouble = ""
+            return True
+        except Said as e:
+            self._own_trouble = str(e)
+            return False
+
+    def ensure_own(self, headless=True):
+        if self._own_up():
+            return "up"
+        return self._start_own(headless)
+
+    def _keeper(self, *argv):
+        """The keeper (kit/keeper/keeper.py), from the own home's copy once it is installed: what it
+        said, and whether it was content."""
+        script = os.path.join(self.own, "keeper.py")
+        if not os.path.isfile(script) or argv[0] == "install":
+            script = os.path.join(self.checkout, "kit", "keeper", "keeper.py")
+        p = subprocess.run([sys.executable, "-B", script] + list(argv) + ["--home", self.own],
+                           capture_output=True, text=True, encoding="utf-8")
+        return (p.stdout + p.stderr).strip(), p.returncode == 0
+
+    def _start_own(self, headless):
+        """The agent's own Loom, kept by the keeper: started apart from this server, its harness and
+        the app it runs under (through WMI, as the shared session's keeper is), and started again
+        whenever it ends, until `loom stop`."""
+        os.makedirs(self.own, exist_ok=True)
+        guests = os.path.join(self.own, "guests.json")
+        if not os.path.exists(guests):
+            # Its own guests file, before its first start: its own port, and this agent alone.
+            with open(guests, "w", encoding="utf-8") as f:
+                json.dump({"listen": str(self.own_port),
+                           "guests": [{"name": self.who, "credential": os.urandom(16).hex()}]},
+                          f, indent=2)
+        built = self._program()
+        if not os.path.isfile(os.path.join(self.own, "keeper.py")):
+            # The program and the keeper, copied into the home: the checkout's builds go on while
+            # it runs, and the keeper runs from the home's own copy.
+            if not os.path.exists(os.path.join(built, "living-session.exe")):
+                raise Said("no session program built at %s: build the session first" % built)
+            said, ok = self._keeper("install", "--from", built)
+            if not ok:
+                raise Said("the keeper could not install your own Loom: " + said)
+        with open(os.path.join(self.own, "session.args"), "w", encoding="utf-8") as f:
+            # Its own work in progress, seen by no one else: nothing asks the person here.
+            f.write("--developer\n" + ("--headless\n" if headless else ""))
+        said, ok = self._keeper("start")
+        if not ok:
+            raise Said("the keeper could not start your own Loom apart: " + said)
+        self.loom("own").credential = self._own_credential()
+        end = time.monotonic() + 30
+        refused = 0
+        while time.monotonic() < end:
+            time.sleep(0.4)
+            door = os.path.join(self.own, "door.json")
+            if os.path.exists(door):
+                if self._own_up():
+                    pid = (_json_at(door) or {}).get("pid", "?")
+                    return ("kept by the keeper, apart from this session (pid %s) at "
+                            "127.0.0.1:%d" % (pid, self.own_port))
+                refused += 1
+                if refused >= 3:  # its door is open, and it will not let this agent in
+                    raise Said("your own Loom is up but its door does not let you in (%s): its "
+                               "program, copied from %s, may be older than this checkout's "
+                               "session; rebuild the session, `loom stop`, take its home's "
+                               "program/ and keeper.py away, and start it again"
+                               % (self._own_trouble.strip(), built))
+        raise Said("your own Loom did not open its door within 30 s: see %s and session.out"
+                   % os.path.join(self.own, "keeper.log"))
+
+    def own_loom(self, rest):
+        if self.shared_only:
+            raise Said(ONLY_SHARED)
+        rest = rest.strip()
+        if rest in ("", "status"):
+            kept = self._keeper("status")[0] if os.path.isfile(
+                os.path.join(self.own, "keeper.py")) else "keeper: not installed"
+            if not self._own_up():
+                return "your own Loom is down (`loom start` starts it)\n" + kept
+            return self.loom("own").guest_line(["status"])[0] + "\n" + kept
+        if rest.startswith("start"):
+            return "your own Loom: " + self.ensure_own("windowed" not in rest)
+        if rest == "stop":
+            # The keeper first, so it does not start it again; then the Loom, by its desk.
+            kept = self._keeper("stop")[0] if os.path.isfile(
+                os.path.join(self.own, "keeper.py")) else ""
+            if not self._own_up():
+                return "your own Loom is down already" + ("; " + kept if kept else "")
+            out, _ = self.loom("own").guest_line(["shutdown", "%s's MCP: loom stop" % self.who])
+            self.loom("own").close()
+            return out + ("\n" + kept if kept else "")
+        if rest == "update":
+            # The checkout's newest core, handed to the running Loom: no restart, nothing lost.
+            core = os.path.join(self._program(), "living-core.dll")
+            cores = os.path.join(self.own, "cores")
+            os.makedirs(cores, exist_ok=True)
+            copy = os.path.join(cores, "core-%s.dll" % time.strftime("%Y%m%d-%H%M%S"))
+            shutil.copyfile(core, copy)
+            self.ensure_own()
+            out, ok = self.loom("own").guest_line(["hand-over", copy, "%s's MCP: loom update"
+                                                   % self.who])
+            self.loom("own").close()
+            return out
+        raise Said("loom [start [windowed] | stop | status | update]")

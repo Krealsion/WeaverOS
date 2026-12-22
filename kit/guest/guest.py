@@ -1,0 +1,321 @@
+"""guest: one ask of a session's desk, from a program of your own, in Python.
+
+Each command connects to the session's door as the guest you name, asks the desk one thing,
+prints the answer and leaves. The words are the session's own (`session/living.hpp`).
+
+    python guest.py [--home <session home>] --as ada status
+    python guest.py ... load field <path to field.dll> [--assets <folder>] [--watch]
+    python guest.py ... reload field [<path>]
+    python guest.py ... unload field
+    python guest.py ... load-weave agenda <path to agenda.dll> agenda.store [--watch]
+    python guest.py ... unload-weave agenda
+    python guest.py ... do field click:300,250 press:Space "type:some words"
+    python guest.py ... drive field pause|play|again|show|step
+    python guest.py ... picture field [<copy to.png>]
+    python guest.py ... read field
+    python guest.py ... notes [field] [--since N]
+    python guest.py ... keep
+    python guest.py ... post grace,alan "the build is green" [--about <conversation>]
+    python guest.py ... mail [--since N] [--about <conversation>]
+    python guest.py ... shutdown "<why: it is written down, and it costs everyone>"
+    python guest.py ... approvals list | seed-running ["<why>"] | wait <name>
+
+A load, reload or new core the person has not decided on waits for them (unless the session runs in
+developer mode):
+the session asks in a dialog of its own, and only that dialog decides. `approvals list` shows what
+waits and what is decided; `approvals wait <name>` waits for the person's answer (give --timeout);
+`approvals seed-running` asks the person to allow everything running now, before developer mode
+goes. A guest asks and waits; it cannot answer.
+
+<session home> holds `door.json`, which the session writes when its door opens, and `guests.json`,
+which names the guests and their credentials. `--credential` gives yours instead of reading it from
+there. `GUEST_HOME` and `GUEST_AS` stand for `--home` and `--as`.
+
+It needs Loom's `loom_session` Python package, which `kit/where.py` finds. Exit codes: 0 answered,
+1 refused or not answered (the reason is printed), 2 the command line, 3 no door, or not admitted.
+"""
+
+import argparse
+import json
+import os
+import shutil
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.normpath(os.path.join(HERE, "..")))
+import where  # noqa: E402
+
+where.use_loom_client()
+
+from loom_session import client  # noqa: E402
+from loom_session.wire import Disconnected  # noqa: E402
+
+DESK = "living.desk"
+ADMIT_SECONDS = 2.5  # how long one connection waits to be let in
+ADMIT_TRIES = 4      # connections made before the door is said not to admit
+
+def connect(args):
+    home = args.home or os.environ.get("GUEST_HOME") or where.HOME
+    name = args.who or os.environ.get("GUEST_AS")
+    if not name:
+        print("guest: say who you are (--as or GUEST_AS)",
+              file=sys.stderr)
+        sys.exit(2)
+    try:
+        with open(os.path.join(home, "door.json"), encoding="utf-8") as f:
+            door = json.load(f)
+        endpoint = door.get("listen") or door["endpoint"]
+    except (OSError, ValueError, KeyError) as e:
+        print("guest: no door is open at %s (%s)" % (home, e), file=sys.stderr)
+        sys.exit(3)
+    credential = args.credential
+    if credential is None:
+        try:
+            with open(os.path.join(home, "guests.json"), encoding="utf-8") as f:
+                for g in json.load(f).get("guests", []):
+                    if g.get("name") == name:
+                        credential = g.get("credential")
+        except (OSError, ValueError):
+            pass
+    if not credential:
+        print("guest: no credential for '%s'; give one with --credential" % name, file=sys.stderr)
+        sys.exit(3)
+    # The session's door hears a program that speaks JSON by the "+compat" on its name. A door
+    # answers in a few milliseconds; now and then one connection hears nothing back, while a new
+    # one is let in at once. So a connection is given ADMIT_SECONDS, and a silent one is let go
+    # and another made, a few times, rather than one waited on for ten seconds.
+    last = None
+    for attempt in range(1, ADMIT_TRIES + 1):
+        try:
+            c = client.Connection(endpoint, credential, claimed=name + "+compat",
+                                  admit_timeout=ADMIT_SECONDS)
+            if attempt > 1:
+                print("guest: admitted on try %d; before it: %s" % (attempt, last), file=sys.stderr)
+            return c
+        except client.Denied as e:
+            last = str(e)
+            if "within" not in last:
+                break  # refused outright: asking again changes nothing
+        except (Disconnected, OSError) as e:
+            last = str(e) or "it closed the connection"
+    print("guest: the door at %s did not admit '%s': %s" % (endpoint, name, last), file=sys.stderr)
+    sys.exit(3)
+
+
+def ask(c, shape, fields, timeout):
+    try:
+        return c.call(shape, fields, role=DESK, timeout=timeout)
+    except client.Refused as e:
+        print("refused: %s" % e.reason, file=sys.stderr)
+        sys.exit(1)
+    except (client.NotAnswered, client.SendRefused, client.DispatchRefused, client.UnknownShape) as e:
+        print("not answered: %s" % e, file=sys.stderr)
+        sys.exit(1)
+
+
+def said(a):
+    """A zen.Result's words, or the answer as it came."""
+    return a["value"] if a.shape == "zen.Result" else repr(a)
+
+
+def parser():
+    p = argparse.ArgumentParser(prog="guest", description=__doc__.splitlines()[0])
+    p.add_argument("--home")
+    p.add_argument("--as", dest="who")
+    p.add_argument("--credential")
+    p.add_argument("--timeout", type=float, default=30.0)
+    sub = p.add_subparsers(dest="command", required=True)
+    sub.add_parser("status", help="the session, its pieces and who is connected")
+    ld = sub.add_parser("load", help="load a piece's library into the session")
+    ld.add_argument("name")
+    ld.add_argument("path")
+    ld.add_argument("--assets", default="")
+    ld.add_argument("--watch", action="store_true", help="reload by itself when the library changes")
+    rl = sub.add_parser("reload", help="new code under a running piece; what it keeps goes on")
+    rl.add_argument("name")
+    rl.add_argument("path", nargs="?", default="")
+    ul = sub.add_parser("unload", help="take a piece out, its state put down first")
+    ul.add_argument("name")
+    lw = sub.add_parser("load-weave", help="load a weave with no window at a role of its own, for the pieces to ask")
+    lw.add_argument("name")
+    lw.add_argument("path")
+    lw.add_argument("role")
+    lw.add_argument("--watch", action="store_true", help="reload by itself when the library changes")
+    uw = sub.add_parser("unload-weave", help="take a weave out, what it keeps put down first")
+    uw.add_argument("name")
+    d = sub.add_parser("do", help="press:Space, hold:Left, release:Left, type:words, click:words, click:x,y, move:x,y, "
+                                         "down:x,y, up:x,y, right-click:x,y, right-down:x,y, right-up:x,y, wheel:1")
+    d.add_argument("piece")
+    d.add_argument("doing", nargs="+")
+    dr = sub.add_parser("drive", help="pause, play, again, show or step")
+    dr.add_argument("piece")
+    dr.add_argument("what")
+    pc = sub.add_parser("picture", help="a picture of the piece's window; prints where it is")
+    pc.add_argument("piece")
+    pc.add_argument("copy", nargs="?", help="also copy it here")
+    r = sub.add_parser("read", help="the words on the piece's window")
+    r.add_argument("piece")
+    n = sub.add_parser("notes", help="what a piece, or the whole session, said")
+    n.add_argument("piece", nargs="?", default="")
+    n.add_argument("--since", type=int, default=0)
+    sub.add_parser("keep", help="put every piece's state down now")
+    kp = sub.add_parser("store-put", help="keep a value under a key in your own private space")
+    kp.add_argument("key"), kp.add_argument("value")
+    sub.add_parser("store-get", help="what your own private space keeps under a key").add_argument("key")
+    sub.add_parser("store-keys", help="the keys your own private space keeps").add_argument("prefix", nargs="?", default="")
+    sub.add_parser("store-drop", help="take a key out of your own private space").add_argument("key")
+    po = sub.add_parser("post", help="a letter by the session's mail: to a name, several (a,b), or all")
+    po.add_argument("to")
+    po.add_argument("text", nargs="+")
+    po.add_argument("--about", default="", help="the conversation it is in; anyone may read one whole")
+    ml = sub.add_parser("mail", help="the letters you may read since --since, or a conversation whole")
+    ml.add_argument("--since", type=int, default=0)
+    ml.add_argument("--about", default="")
+    ho = sub.add_parser("hand-over", help="put a new session core in this one's place, in the same process")
+    ho.add_argument("core", help="a living-core.dll, built")
+    ho.add_argument("why")
+    ap = sub.add_parser("approvals",
+                        help="what waits for the person, and what is decided; the seed; a wait")
+    ap.add_argument("what", choices=["list", "seed-running", "wait"])
+    ap.add_argument("name", nargs="?", default="",
+                    help="for wait: the piece's or weave's name, core, or seed; "
+                         "for seed-running: why")
+    sd = sub.add_parser("shutdown", help="end the session; its keeper starts it again")
+    sd.add_argument("why")
+    return p
+
+
+def run(c, args):
+    """Ask what `args` says over the connection `c`, printing the answer; exits as `main` does."""
+    t = args.timeout
+    if args.command == "status":
+        s = ask(c, "living.AskStatus", {}, t)
+        print("session %s, pid %d, since %s (%s), %s" % (s["home"], s["pid"], s["started"], s["loom"],
+                                                   "developer mode" if s["developer"] else "asks a person"))
+        print("guests connected: %s" % (", ".join(s["guests"]) or "none"))
+        for w in s.get("weaves", []):
+            print("  weave %s" % w)
+        for x in s["pieces"]:
+            flags = [f for f, on in (("paused", x["paused"]), ("resting", x["rests"]),
+                                     ("watched", x["watched"]), ("hidden", not x["shown"])) if on]
+            print("  %-14s step %-8d %-8s %s%s" % (x["name"], x["step"], x["owner"], " ".join(flags),
+                                                   ("  TROUBLE: " + x["trouble"]) if x["trouble"] else ""))
+    elif args.command == "load":
+        print(said(ask(c, "living.Load", {"name": args.name, "path": os.path.abspath(args.path),
+                                          "assets": args.assets, "watch": args.watch}, t)))
+    elif args.command == "reload":
+        path = os.path.abspath(args.path) if args.path else ""
+        print(said(ask(c, "living.Reload", {"name": args.name, "path": path}, t)))
+    elif args.command == "unload":
+        print(said(ask(c, "living.Unload", {"name": args.name}, t)))
+    elif args.command == "load-weave":
+        print(said(ask(c, "living.LoadWeave", {"name": args.name, "path": os.path.abspath(args.path),
+                                               "role": args.role, "watch": args.watch}, t)))
+    elif args.command == "unload-weave":
+        print(said(ask(c, "living.UnloadWeave", {"name": args.name}, t)))
+    elif args.command == "do":
+        a = ask(c, "living.Do", {"piece": args.piece, "doing": args.doing}, t)
+        print("done: %s saw it at step %d" % (a["piece"], a["step"]))
+    elif args.command == "drive":
+        print(said(ask(c, "living.Drive", {"piece": args.piece, "what": args.what}, t)))
+    elif args.command == "picture":
+        a = ask(c, "living.TakePicture", {"piece": args.piece}, t)
+        where = a["file"]
+        if args.copy:
+            shutil.copyfile(where, args.copy)
+            where = os.path.abspath(args.copy)
+        print("%s  %dx%d, step %d" % (where, a["width"], a["height"], a["step"]))
+    elif args.command == "read":
+        a = ask(c, "living.Read", {"piece": args.piece}, t)
+        for w in a["words"]:
+            print(w["text"])
+    elif args.command == "notes":
+        a = ask(c, "living.ReadNotes", {"piece": args.piece, "since": args.since}, t)
+        for x in a["notes"]:
+            print("%s %s%s: %s" % (x["at"], "TROUBLE " if x["trouble"] else "", x["piece"] or "session", x["words"]))
+        print("(next: --since %d)" % a["next"])
+    elif args.command == "keep":
+        print(said(ask(c, "living.Keep", {}, t)))
+    elif args.command == "shutdown":
+        print(said(ask(c, "living.Shutdown", {"why": args.why}, t)))
+    elif args.command == "approvals":
+        if args.what == "list":
+            print(said(ask(c, "living.LookApprovals", {}, t)).rstrip())
+        elif args.what == "seed-running":
+            print(said(ask(c, "living.AskSeed", {"why": args.name}, t)))
+        else:
+            if not args.name:
+                print("guest: approvals wait wants a name", file=sys.stderr)
+                sys.exit(2)
+            print(said(ask(c, "living.AwaitApproval", {"name": args.name}, t)))
+    elif args.command in ("store-put", "store-get", "store-keys", "store-drop"):
+        shape, fields = {
+            "store-put": ("living.store.Put", lambda: {"key": args.key, "value": args.value, "shape": "", "tag": 0}),
+            "store-get": ("living.store.Get", lambda: {"key": args.key, "tag": 0}),
+            "store-keys": ("living.store.Keys", lambda: {"prefix": args.prefix, "tag": 0}),
+            "store-drop": ("living.store.Drop", lambda: {"key": args.key, "tag": 0}),
+        }[args.command]
+        try:
+            a = c.call(shape, fields(), role="living.store", timeout=t)
+        except (client.NotAnswered, client.SendRefused, client.DispatchRefused, client.UnknownShape) as e:
+            print("not answered: %s" % e, file=sys.stderr)
+            sys.exit(1)
+        if a.shape == "living.store.Got":
+            print(a["value"] if a["state"] == "found" else "%s %s" % (a["state"], a["words"]))
+            if a["state"] == "found":
+                print("(%s; written by %s at %s)" % (a["shape"] or "no shape", a["writer"], a["at"]), file=sys.stderr)
+        elif a.shape == "living.store.KeyList":
+            print("\n".join(a["keys"]) if a["keys"] else "(none) " + a["words"])
+        else:
+            print(a["words"] if a["ok"] else "refused: " + a["words"])
+            if not a["ok"]:
+                sys.exit(1)
+    elif args.command == "hand-over":
+        print(said(ask(c, "living.HandOver", {"why": args.why, "core": os.path.abspath(args.core)}, t)))
+    elif args.command in ("post", "mail"):
+        if args.command == "post":
+            shape = "living.mail.Post"
+            fields = {"to": args.to, "about": args.about, "text": " ".join(args.text), "tag": 0}
+        else:
+            shape, fields = "living.mail.Take", {"since": args.since, "about": args.about, "tag": 0}
+        try:
+            a = c.call(shape, fields, role="living.mail", timeout=t)
+        except (client.NotAnswered, client.SendRefused, client.DispatchRefused,
+                client.UnknownShape) as e:
+            print("not answered: %s" % e, file=sys.stderr)
+            sys.exit(1)
+        if args.command == "post":
+            print(a["words"] if a["ok"] else "refused: " + a["words"])
+            if not a["ok"]:
+                sys.exit(1)
+        else:
+            for x in a["letters"]:
+                print(letter_text(x))
+            if a["words"]:
+                print(a["words"])
+            print("(next: --since %d)" % a["next"])
+    return 0
+
+
+def letter_text(x):
+    """One letter as a line or more: its number, when, who to whom, its conversation, its words."""
+    about = " on %s" % x["about"] if x["about"] else ""
+    return "#%d %s %s -> %s%s: %s" % (x["n"], x["at"], x["from"], x["to"], about, x["text"])
+
+
+def main(argv=None):
+    args = parser().parse_args(argv)
+    c = connect(args)
+    try:
+        return run(c, args)
+    except (Disconnected, OSError) as e:
+        print("guest: the session closed its door while it was asked (%s); it may be putting a new core in, or "
+              "ending" % (str(e) or type(e).__name__), file=sys.stderr)
+        return 3
+    finally:
+        c.close()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

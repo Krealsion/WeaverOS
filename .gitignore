@@ -1,0 +1,10 @@
+/build*/
+/out/
+/.vs/
+/.vscode/
+/.idea/
+/.own/
+/.universes/
+__pycache__/
+/weaveros.local.json
+/home/

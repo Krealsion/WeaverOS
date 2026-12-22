@@ -1,0 +1,87 @@
+#pragma once
+
+// What the session asks the person, and how it hears the answer (asker.cpp). A question is shown
+// in a dialog of the session's own process, on a thread of its own, one at a time, so that it never
+// holds up the session's turn; the answer is taken from that dialog and from nothing else. No
+// message a guest, piece or weave can send reaches it: the session reads the answers in its own
+// turn (approvals.cpp) and records what was decided in Loom's standing decisions.
+//
+// A test session alone, started headless with `--approvals-answer-file <file>` in a home no keeper
+// keeps, reads the answers from lines in that file instead of showing a dialog (core.cpp says the
+// flag; the session refuses to start with it otherwise).
+
+#include <condition_variable>
+#include <deque>
+#include <filesystem>
+#include <mutex>
+#include <set>
+#include <string>
+#include <thread>
+#include <vector>
+
+namespace living {
+
+/// What the person chose. `NotNow` is a dialog closed without a choice: nothing is decided.
+enum class Choice { NotNow, AllowBuild, AllowRebuilds, Deny };
+
+/// The dialog's buttons, and what each says. A dialog closed, or ended by anything else, decides nothing;
+/// "allow everything running" has no denial, and its last button is "Not now".
+inline constexpr int allow_build = 101, allow_rebuilds = 102, deny = 103;
+inline Choice choice_of(int pressed, bool seed) {
+  if (pressed == allow_build) return Choice::AllowBuild;
+  if (pressed == allow_rebuilds && !seed) return Choice::AllowRebuilds;
+  if (pressed == deny && !seed) return Choice::Deny;
+  return Choice::NotNow;
+}
+
+/// One question for the person.
+struct Question {
+  int id = 0;
+  std::string key;         ///< what an answer file names it by: the artifact, or "seed"
+  std::string instruction; ///< the line in bold: who asks to run what
+  std::string content;     ///< the facts: what it is, its build, its file, who asked and when
+  std::string rebuilds;    ///< the second choice's words; empty: not offered
+  std::string notify;      ///< the notification's line
+  bool seed = false;       ///< "allow everything running now": Allow or Not now
+};
+
+struct Answer {
+  int id = 0;
+  Choice choice = Choice::NotNow;
+};
+
+/// Asks the person, one question at a time, on a thread of its own.
+class Asker {
+public:
+  /// `answer_file` empty: a dialog for each question. Otherwise the test seam: each question is
+  /// written to `<answer_file>.asked` as "<id> <key>", and answered by the first line of the answer
+  /// file not used yet that reads "<id or key> allow|rebuilds|deny|notnow".
+  explicit Asker(std::filesystem::path answer_file);
+  /// A dialog still open is closed unanswered, and the thread is joined.
+  ~Asker();
+  Asker(const Asker&) = delete;
+  Asker& operator=(const Asker&) = delete;
+
+  void ask(Question q);
+  /// What the person answered since the last call, in order.
+  std::vector<Answer> answers();
+  /// Whether `id` is waiting to be shown, or shown now.
+  bool asking(int id);
+
+private:
+  void work();
+  Choice show(const Question& q);
+  Choice from_file(const Question& q);
+
+  std::filesystem::path _answer_file;
+  std::mutex _m;
+  std::condition_variable _cv;
+  std::deque<Question> _queue;
+  std::vector<Answer> _answered;
+  std::set<std::size_t> _used; ///< answer-file lines taken
+  int _showing = 0;
+  bool _stop = false;
+  std::thread _worker; ///< last, so that everything it uses is made before it starts
+};
+
+} // namespace living

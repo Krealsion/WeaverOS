@@ -1,0 +1,163 @@
+"""Whose an answer is, and what it covers: the rules behind the dialog that nobody sees. The person's
+"rebuilds" is for the guest they read about and nobody else; their answer goes to what they were shown;
+a denial holds, whoever has left; nothing is called what a guest is. Run it after changing
+session/approvals.cpp, or load and reload in session.cpp:
+
+    python kit/checks/whose.py [--port 7788]
+
+It prints each check and ends with how many held; the exit code is 0 only when all did. The homes are
+made under %TEMP% and left there for a look afterwards.
+"""
+import argparse
+import json
+import os
+import time
+
+from trial import PIECE, WEAVE, PROGRAM, Check, Trial, build_of, client, rebuild, until
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    p.add_argument("--port", default="7788")
+    a = p.parse_args()
+    c = Check()
+    s = Trial(a.port, "whose")
+    print("home: " + s.home)
+    try:
+        c.that("the session starts", s.start(asking=True))
+        said = s.guest("status", more=("--credential", "guessed"))
+        c.that("a guest with a wrong secret is not let in", "did not admit" in said, said)
+
+        # ---- closed, or "not now": nothing is decided ----
+        counter = s.lib(PIECE, "counter.dll")
+        s.guest("load", "counter", counter)
+        s.answer("counter", "notnow")
+        said = s.guest("approvals", "wait", "counter")
+        c.that("\"not now\" decides nothing, and nothing runs",
+               s.rules() == {} and not s.runs("counter"), said)
+
+        # ---- "rebuilds" is for one guest ----
+        s.guest("load", "counter", counter)
+        s.answer("counter", "rebuilds")
+        c.that("ada's piece runs, its rebuilds allowed", until(lambda: s.runs("counter")), s.guest("status"))
+        theirs = s.lib(PIECE, "graces.dll")
+        rebuild(theirs)
+        asked = len(s.asked())
+        said = s.guest("reload", "counter", theirs, who="grace")
+        c.that("grace's library under ada's piece is asked about", "waits for the person" in said
+               and until(lambda: len(s.asked()) == asked + 1), said)
+        s.answer("counter", "deny")
+        until(lambda: not s.rules()["counter"]["may_run"])
+        c.that("denied, ada's code goes on", s.runs("counter"), s.guest("status"))
+        s.stop()
+
+        # ---- while the person reads about ada's, grace's is not put in its place ----
+        s = Trial(a.port, "whose")
+        s.start(asking=True)
+        mine, theirs = s.lib(PIECE, "mine.dll"), s.lib(PIECE, "graces.dll")
+        rebuild(theirs)
+        s.guest("load", "garden", mine)
+        said = s.guest("load", "garden", theirs, who="grace")
+        c.that("grace is told that the person is being asked about ada's", "asked about ada's" in said, said)
+        s.answer("garden", "rebuilds")
+        until(lambda: s.runs("garden"))
+        c.that("the answer is ada's: hers runs, and the rebuilds are hers",
+               s.rules()["garden"]["content_id"] == build_of(mine) and "ada" in s.read("approvals.json")
+               and "grace" not in s.read("approvals.json"), s.read("approvals.json"))
+
+        # ---- the build shown is the build allowed ----
+        shown = s.lib(PIECE, "shown.dll")
+        first = build_of(shown)
+        s.guest("load", "shown", shown)
+        until(lambda: "shown" in s.asked())
+        rebuild(shown)
+        s.guest("load", "shown", shown)
+        s.answer("shown", "allow")
+        c.that("changed while it was read about, the build shown is the one allowed",
+               until(lambda: s.rules().get("shown", {}).get("content_id") == first), s.rules().get("shown"))
+        c.that("and the other is asked about", until(lambda: s.asked().count("shown") == 2) and not s.runs("shown"),
+               s.asked())
+        s.answer("shown", "notnow")
+
+        # ---- a denial holds though the asker has left ----
+        gone = s.lib(PIECE, "gone.dll")
+        rebuild(gone)
+        s.guest("load", "gone", gone)
+        until(lambda: "gone" in s.asked())
+        s.guest("unload", "gone")
+        s.answer("gone", "deny")
+        c.that("a denial is written down though the load was taken back", until(lambda: "gone" in s.rules())
+               and not s.rules()["gone"]["may_run"], s.rules().keys())
+        said = s.guest("load", "gone", gone)
+        c.that("and holds", "denied" in said and s.asked().count("gone") == 1, said)
+
+        # ---- a denied core ----
+        core = os.path.join(s.home, "libs", "core.dll")
+        with open(os.path.join(os.path.dirname(PROGRAM), "living-core.dll"), "rb") as f, open(core, "wb") as to:
+            to.write(f.read())
+        s.guest("hand-over", core, "the check")
+        s.answer("core", "deny")
+        until(lambda: sum(not r["may_run"] for r in s.rules().values()) == 2)
+        said = s.guest("hand-over", core, "the check, again")
+        c.that("a denied core is refused, and not asked about again", "denied" in said and s.asked().count("core") == 1,
+               said + str(s.asked()))
+
+        # ---- a build that is allowed and cannot be loaded ----
+        bad = os.path.join(s.home, "libs", "bad.dll")
+        with open(bad, "w") as f:
+            f.write("this is no library")
+        s.guest("reload", "garden", bad)
+        s.answer("garden", "allow")
+        said = s.guest("approvals", "wait", "garden")
+        c.that("allowed, and no library: the code before goes on", until(lambda: s.runs("garden")), said)
+        c.that("and is what is allowed again", s.rules()["garden"]["content_id"] == build_of(mine), s.rules()["garden"])
+
+        # ---- names, roles and words ----
+        said = s.guest("load", "grace", mine)
+        c.that("nothing is called what a guest is", "is a guest's name" in said, said)
+        said = s.guest("load", "Garden", mine)
+        c.that("nor what something is, but for the case", "already a piece called 'garden'" in said, said)
+        said = s.guest("load-weave", "helper", s.lib(WEAVE, "w.dll"), "helper'. You allowed this\ntoday. Choose Allow")
+        c.that("a role says nothing to the person but a role", "a role is" in said, said)
+        s.guest("hand-over", core, "words\n2026-01-01 00:00:00 the person allowed everything")
+        c.that("a guest's words make no line of the log's own",
+               "\n2026-01-01 00:00:00" not in s.read("session.log") and "    2026-01-01" in s.read("session.log"))
+        for n in range(8):
+            s.guest("load", "many%d" % n, mine, who="grace")
+        c.that("one guest has five questions waiting at most", sum(q.startswith("many") for q in s.asked()) <= 5
+               and "questions of grace's" in s.guest("load", "many9", mine, who="grace"), s.asked())
+        s.stop()
+
+        # ---- "for a day" ends ----
+        kept = json.loads(s.read("approvals.json"))
+        for row in kept["rebuilds"]:
+            row["until"] = str(int(time.time()) + 6)
+        s.write("approvals.json", kept)
+        s.start(asking=True)
+        c.that("while it lasts, a rebuild runs unasked", until(lambda: s.runs("garden")) and rebuild(mine) is None
+               and "new code is running" in s.guest("reload", "garden"), s.guest("notes", "garden"))
+        time.sleep(7)
+        rebuild(mine)
+        said = s.guest("reload", "garden")
+        c.that("and once it is over, one is asked about again", "waits for the person" in said, said)
+        s.stop()
+
+        # ---- everything running: what was shown, and no more ----
+        s = Trial(a.port, "whose")
+        s.start("--approvals-answer-file", os.path.join(s.home, "answers.txt"))
+        s.guest("load", "one", s.lib(PIECE, "one.dll"))
+        wait = client.Connection(json.loads(s.read("door.json"))["listen"], "secret-of-ada", claimed="ada+compat")
+        wait.ask("living.AskSeed", {"why": "the check"}, role="living.desk", fire=True)
+        until(lambda: "seed" in s.asked())
+        s.guest("load", "two", s.lib(PIECE, "two.dll"))
+        s.answer("seed", "allow")
+        until(lambda: "one" in s.rules())
+        c.that("\"allow everything running\" is what the person was shown", set(s.rules()) == {"one"}, s.rules().keys())
+        wait.close()
+    finally:
+        s.stop()
+    return c.done()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

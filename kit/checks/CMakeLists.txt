@@ -1,0 +1,11 @@
+# What the checks in this folder load into a session of their own.
+living_add_piece(check-piece piece.cpp)
+
+add_library(check-weave SHARED weave.cpp)
+add_library(check-prober SHARED prober.cpp)
+target_include_directories(check-prober PRIVATE "${PROJECT_SOURCE_DIR}/session" "${ZENGINE_DIR}/include")
+foreach(weave check-weave check-prober)
+  target_link_libraries(${weave} PRIVATE loom::core loom::switchboard zengine-warnings)
+  loom_weave_build_contract(${weave})
+  zen_detail_same_runtime(${weave})
+endforeach()

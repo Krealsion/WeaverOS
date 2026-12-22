@@ -1,0 +1,63 @@
+"""where: what the kit's programs need to find on this machine, in one place.
+
+`DATA` is WeaverOS's own folder for this user, `%USERPROFILE%\\.weaveros` (or `WEAVEROS_DATA`): the
+session's home and what the wakes keep are in it, outside every checkout, so that each agent's
+checkout finds the same session. `HOME` is that session's home (or `WEAVEROS_HOME`).
+
+What was built, and Loom's Python client, are where the last configure of this checkout wrote them
+down: `build/where-Release.json`.
+"""
+
+import json
+import os
+import subprocess
+import sys
+
+REPO = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+DATA = os.environ.get("WEAVEROS_DATA") or os.path.join(os.path.expanduser("~"), ".weaveros")
+HOME = os.environ.get("WEAVEROS_HOME") or os.path.join(DATA, "session")
+
+
+def _written(key, repo=REPO):
+    try:
+        with open(os.path.join(repo, "build", "where-Release.json"), encoding="utf-8") as f:
+            return os.path.normpath(json.load(f)[key])
+    except (OSError, ValueError, KeyError):
+        return ""
+
+
+def built(repo=REPO):
+    """The folder with the session's program, as this checkout (or another) builds it."""
+    return _written("session", repo) or os.path.join(repo, "build", "session", "Release")
+
+
+def checks():
+    """The folder with what the checks load."""
+    return _written("checks") or os.path.join(REPO, "build", "kit", "checks", "Release")
+
+
+def use_loom_client():
+    """Let `import loom_session` find Loom's Python client: of the Loom this checkout is built with,
+    or one already on PYTHONPATH."""
+    sys.dont_write_bytecode = True
+    found = _written("loom_python")
+    if found and found not in sys.path:
+        sys.path.insert(0, found)
+    try:
+        import loom_session  # noqa: F401
+    except ImportError:
+        raise SystemExit("Loom's Python client is not found: run `python weaveros.py install` first, "
+                         "which fetches Loom and writes down where it is.")
+
+
+def shared_remote(checkout=REPO):
+    """The remote through which the agents on this machine share their work, `shared` by its name,
+    when this checkout has one; else nothing, and nothing is ever pushed. It is never `origin`: in a
+    clone of WeaverOS that is the public repository."""
+    p = subprocess.run(["git", "-C", checkout, "remote"], capture_output=True, text=True)
+    return "shared" if "shared" in p.stdout.split() else ""
+
+
+def base_branch(checkout=REPO):
+    """What a proposed change is put onto: `shared/main` where there is one, else this `main`."""
+    return shared_remote(checkout) + "/main" if shared_remote(checkout) else "main"

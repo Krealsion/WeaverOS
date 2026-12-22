@@ -1,0 +1,52 @@
+# Contributing
+
+**Code from outside waits for now.** The terms on which WeaverOS takes somebody else's code are not
+set yet, and until they are, no pull request from outside is merged. An issue is welcome today: what
+broke, what was hard to find, what you would want.
+
+WeaverOS works by the same rules as Loom, and
+[Loom's guide](https://github.com/Krealsion/Loom/blob/main/CONTRIBUTING.md) gives the reasons for them.
+
+## Build and test
+
+```powershell
+cmake -S . -B build
+```
+```powershell
+cmake --build build --config Release --parallel
+```
+```powershell
+ctest --test-dir build -C Release --output-on-failure
+```
+
+`ctest` runs the libraries' own small cases and what the dialog's buttons mean, and nothing else. What
+matters most is in the checks, which you run yourself. Each starts a session of its own, in a fresh home
+and with no windows, tries it end to end, and says at its top which files it is for. They can run side by
+side:
+
+| Check | What it tries |
+|---|---|
+| `kit/checks/minimal.py` | a session with nothing in it, set up as a newcomer would |
+| `kit/checks/approvals.py` | that only the person decides what runs |
+| `kit/checks/whose.py` | whose an answer is, and what it covers |
+| `kit/checks/kept.py` | that what is kept stays kept, and a home is one session's |
+| `kit/checks/kept_up.py` | the keeper and `weaveros.py`: a piece that crashes, a program that cannot be put in place |
+| `kit/checks/new_core.py` | a new core put into a running session, and one that cannot be loaded |
+| `kit/checks/stand_ins.py` | that one weave cannot use what is another's |
+| `kit/checks/letters.py`, `lock.py` | the mail and the lock |
+| `kit/mcp/test_docs.py`, `test_house.py`, `kit/wake/test_wake.py` | the harness's parts that need no session |
+
+`kit/mcp/test_mcp.py` and `test_universe.py` want a session of yours to try against; each says which.
+
+To build with a Loom or a Zengine of your own, write `weaveros.local.json` beside `weaveros.json`. Git
+leaves it alone, and it wins for what it names:
+
+```json
+{"zengine": {"from": "path", "path": "../zengine"}}
+```
+
+## What a change shows
+
+A test that failed first and passes now, for a fault; what you ran, at which commit and with which
+compiler, for anything. A message shape that changes gets a new version: a program that hears the old
+one would otherwise hear nothing, and nobody would say so.

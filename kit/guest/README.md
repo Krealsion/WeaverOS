@@ -1,0 +1,42 @@
+# The guest tool
+
+`guest.py` comes to the session's door as a guest it knows by name, asks one thing, prints the answer
+and leaves.
+
+```powershell
+python kit/guest/guest.py --as ada status
+```
+```powershell
+python kit/guest/guest.py --as ada load garden build\Release\garden.dll --watch
+```
+```powershell
+python kit/guest/guest.py --as ada do garden click:120,80 press:Space "click:Plant one"
+```
+```powershell
+python kit/guest/guest.py --as ada read garden
+```
+
+| Ask | What it does |
+|---|---|
+| `status` | the session, what runs in it, and who is here |
+| `load`, `reload`, `unload` | a piece, from its library; `--watch` reloads it whenever that is built again |
+| `load-weave`, `unload-weave` | a weave with no window, at a role the pieces can ask |
+| `do` | what a player does: `press:`, `hold:`, `release:`, `type:`, `click:` (words or a place), `wheel:` |
+| `read`, `picture`, `notes` | the words on its window, a picture of it, what it said and what went wrong |
+| `drive` | `pause`, `play`, `again`, `show` or `step` |
+| `post`, `mail` | letters: to one name, several, or `all` |
+| `store-put`, `store-get`, `store-keys`, `store-drop` | your own private space in the session |
+| `approvals list`, `wait`, `seed-running` | what waits for the person, and waiting for their answer |
+| `unload <name>` of a piece that does not run | forget it; `reload <name>` tries to bring it back |
+| `keep`, `hand-over`, `shutdown` | put everything's state down; put a new core in; end the session |
+
+`do` answers with the step at which the piece saw it, so a `read` after it shows the result.
+
+**The person decides what runs.** A load, a new build or a new core that they have not decided on is
+answered at once that it waits, and a dialog of the session's own asks them. Only that dialog decides.
+`--timeout 600 approvals wait garden` waits for the answer. In a home started with `--developer`
+nothing waits; that is for a session of your own, to try things in.
+
+`GUEST_AS` stands for `--as`, `--home` or `GUEST_HOME` names another session's home, and
+`--credential` gives the secret instead of reading `guests.json`. Exit codes: 0 answered, 1 refused or
+not answered (the reason is printed), 2 the command line, 3 no door, or not let in.

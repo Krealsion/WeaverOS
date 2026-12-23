@@ -72,6 +72,7 @@ private:
   void run(const Resolved& r);
   void look_at_programs(double dt);
   void to_front(int tab); ///< -1: You
+  void to_next(bool back);  ///< You are one of them
   void close_tab(std::size_t tab);
   std::string still_running() const; ///< their names, or nothing
   zen::Rectangle area() const; ///< where a program in front is drawn

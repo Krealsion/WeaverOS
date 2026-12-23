@@ -33,6 +33,7 @@ public:
   /// The text was changed by the person.
   std::function<void()> on_change;
   std::function<void()> on_tab;
+  std::function<void(bool back)> on_ctrl_tab; ///< with Shift: `back`
   std::function<void(int by)> on_older; ///< the line before or after, of those that were entered
   std::string words() const override { return *_text; }
 

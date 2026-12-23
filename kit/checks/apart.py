@@ -50,15 +50,16 @@ class Desktop:
         # A window hears only what a thread of its own desktop sends it.
         self.there = ThreadPoolExecutor(1, initializer=lambda: u.SetThreadDesktop(self.handle))
 
-    def start(self, args, env=None, out=os.devnull):
-        """Start it there; (process handle, pid, thread id)."""
+    def start(self, args, env=None, out=os.devnull, console=False):
+        """Start it there; (process handle, pid, thread id). `console`: with a console of its own, and what it
+        says in that."""
         with open(out, "wb") as f:
             os.set_handle_inheritable(msvcrt.get_osfhandle(f.fileno()), True)
             s, p = _Startup(), _Process()
-            s.cb, s.desktop, s.flags = C.sizeof(_Startup), self.name, 0x100
-            s.o = s.e = msvcrt.get_osfhandle(f.fileno())
+            s.cb, s.desktop, s.flags = C.sizeof(_Startup), self.name, 0 if console else 0x100
+            s.o = s.e = None if console else msvcrt.get_osfhandle(f.fileno())
             block = "\0".join("%s=%s" % kv for kv in {**os.environ, **(env or {})}.items()) + "\0\0"
-            if not k.CreateProcessW(None, C.create_unicode_buffer(subprocess.list2cmdline(args)), None, None, True, 0x400,
+            if not k.CreateProcessW(None, C.create_unicode_buffer(subprocess.list2cmdline(args)), None, None, not console, 0x410 if console else 0x400,
                                     C.create_unicode_buffer(block), None, C.byref(s), C.byref(p)):
                 raise OSError("it could not be started: Windows' error %d" % C.get_last_error())
         return p.process, p.pid, p.tid
@@ -102,9 +103,18 @@ class Seat:
         time.sleep(0.4)  # an Enter in the first moment is not taken
         return self
 
+    def start_program(self):
+        """The same, for a program in a window of its own (`more` begins with --run)."""
+        self.process, self.pid, self.tid = self.desktop.start([self.program, "--silent", *self.more], self.env, self.out)
+        return self.until(lambda: self.window() and self.shows(), 15)
+
+    def resize(self, wide, tall):
+        w = self.window()[0]
+        self.desktop.there.submit(lambda: u.SetWindowPos(W.HWND(w), None, 0, 0, wide, tall, 0x0016)).result()
+
     def window(self):
         for w in self.desktop.windows(self.pid):
-            if w[1] == "WeaverOS":
+            if w[1] == "WeaverOS" or w[1].startswith("WeaverOS: "):
                 return w
         return None
 

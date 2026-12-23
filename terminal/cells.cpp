@@ -307,8 +307,8 @@ void Screen::scroll(int top, int bottom, int by) {
   if (by > 0) {
     if (top == 0 && !_other)
       for (int i = 0; i < n; ++i) {
-        _past.push_back(_shown[std::size_t(i)]);
-        if (_past.size() > kPast) _past.pop_front();
+        _past.push_back(std::move(_shown[std::size_t(i)])), ++_went;
+        if (_past.size() > kPast) _shown[std::size_t(i)] = std::move(_past.front()), _past.pop_front(); // its room is used again
       }
     std::rotate(first, first + n, last);
     std::fill(last - n, last, blank_row());

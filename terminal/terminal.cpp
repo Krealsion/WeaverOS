@@ -139,6 +139,7 @@ Terminal::Terminal() {
     std::string out;
     for (std::size_t i = 0; i < _tabs.size(); ++i)
       if (_tabs[i].shown) out += (out.empty() ? "" : "   ") + std::string(int(i) == _front ? "[" : " ") + _tabs[i].pane->name() + (_tabs[i].pane->ended() ? " (ended)" : "") + (int(i) == _front ? "]" : " ");
+    if (!out.empty() && _front < 0) out += "  \xc2\xb7  Ctrl+Tab";
     return out;
   }).font(mono).name("tabs");
   auto& you = root.add<Layout>().width(fill()).height(fill()).spacing(6).shown_when([this] { return _front < 0; });
@@ -156,6 +157,7 @@ Terminal::Terminal() {
   _line->on_enter = [this] { enter(); };
   _line->on_change = [this] { _offers.clear(), _drafted.clear(); };
   _line->on_tab = [this] { _row.kind == Resolved::Kind::Near ? put_right() : complete(); };
+  _line->on_ctrl_tab = [this](bool back) { to_next(back); };
   _line->on_older = [this](int by) { older(by); };
   _line->focus();
 
@@ -232,14 +234,7 @@ void Terminal::update(double dt) {
   look_at_programs(dt);
 
   const bool ctrl = input.ctrl() && !input.alt();
-  if (!covered && ctrl && input.pressed(Key::Tab)) { // on to the next, You among them
-    std::vector<int> all{-1};
-    for (std::size_t i = 0; i < _tabs.size(); ++i)
-      if (_tabs[i].shown) all.push_back(int(i));
-    const auto at = std::size_t(std::ranges::find(all, _front) - all.begin());
-    to_front(all[(at + (input.shift() ? all.size() - 1 : 1)) % all.size()]);
-    return write_told();
-  }
+  if (!covered && ctrl && input.pressed(Key::Tab)) return to_next(input.shift()), write_told(); // from You it is the line's to say
   if (_front >= 0) { // every other key is the program's
     Tab& tab = _tabs[std::size_t(_front)];
     if (ctrl && input.shift() && input.pressed(Key::W)) return close_tab(std::size_t(_front)), write_told();
@@ -488,6 +483,14 @@ void Terminal::to_front(int tab) {
   _front = tab;
   if (_front >= 0) _tabs[std::size_t(_front)].pane->focus(true);
   else _line->focus();
+}
+
+void Terminal::to_next(bool back) {
+  std::vector<int> all{-1};
+  for (std::size_t i = 0; i < _tabs.size(); ++i)
+    if (_tabs[i].shown) all.push_back(int(i));
+  const auto at = std::size_t(std::ranges::find(all, _front) - all.begin());
+  to_front(all[(at + (back ? all.size() - 1 : 1)) % all.size()]);
 }
 
 void Terminal::close_tab(std::size_t tab) {

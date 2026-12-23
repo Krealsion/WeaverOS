@@ -6,6 +6,7 @@
 #include <zengine/words.hpp>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <format>
 
@@ -61,6 +62,7 @@ std::string Pane::name() const {
   if (words.size() > 1 && (first == "wsl" || first == "python" || first == "cmd"))
     for (i = 1; i < words.size() && (words[i].text.starts_with('-') || words[i].text.starts_with('/')); ++i) {}
   std::string n = i < words.size() ? words[i].text : first;
+  if (first == "cmd") n = n.substr(0, n.find(' ')); // `cmd /c "for ..."`: its first word
   n = n.substr(n.find_last_of("/\\") + 1);
   if (n.size() > 24) n.resize(24), n = detail::whole_text(n);
   return harmless(n);
@@ -81,18 +83,32 @@ void Pane::place(const Rectangle& box, double size) {
 bool Pane::update(double dt) {
   if (!_program || _ended) return false;
   _ran += dt;
-  const std::string now = _program->take();
-  if (!now.empty()) {
-    const std::size_t past = _screen.past().size();
+  // For so long and no longer: under one that never stops, the keys and the picture still have their turn.
+  constexpr auto most = std::chrono::milliseconds(8);
+  const auto began = std::chrono::steady_clock::now();
+  const std::size_t past = _screen.past().size();
+  const std::uint64_t went = _screen.went();
+  bool said = false, more_to_come = false;
+  do {
+    const std::string now = _program->take(16 * 1024);
+    more_to_come = !now.empty();
+    if (now.empty()) break;
+    said = true;
     ready_letters(now);
     _screen.write(now);
-    if (_up > 0) _up = std::min(_screen.past().size(), _up + _screen.past().size() - std::min(past, _screen.past().size())); // what is read stays
     _took_whole |= _screen.whole_screen();
+  } while (std::chrono::steady_clock::now() - began < most);
+  if (more_to_come && _wake) _wake(); // the rest is for the next step, also when nothing else wakes it
+  if (const std::size_t more = std::size_t(_screen.went() - went); more > 0) { // what is read or chosen stays where it is
+    if (_up > 0) _up = std::min(_screen.past().size(), _up + more);
+    const int gone = int(past + more) - int(_screen.past().size());
+    _from.row -= gone, _to.row -= gone;
+    if (std::min(_from.row, _to.row) < 0) _from = _to = {};
   }
   _program->type(_screen.take_answers());
   if (!_program->trouble().empty() && _ran > 0) _screen.write("\r\n" + _program->trouble() + "\r\n");
   _ended = _program->ended();
-  return !now.empty() || _ended;
+  return said || _ended;
 }
 
 void Pane::focus(bool on) {

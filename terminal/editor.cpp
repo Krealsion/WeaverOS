@@ -170,7 +170,11 @@ bool LineEditor::on_keys(const Input& input) {
     else if (!ctrl && on_enter) on_enter();
     return !ctrl; // Ctrl+Enter is the window's
   }
-  if (input.pressed(Key::Tab)) return on_tab ? on_tab(), true : true;
+  if (input.pressed(Key::Tab)) {
+    if (ctrl && on_ctrl_tab) on_ctrl_tab(shift);
+    else if (!ctrl && on_tab) on_tab();
+    return true;
+  }
   if (input.pressed(Key::Escape) || input.pressed(Key::PageUp) || input.pressed(Key::PageDown)) return false;
   if (input.repeated(Key::Left)) move(from != to && !shift ? from : ctrl ? word(*_text, _caret, false) : before(*_text, _caret), shift);
   if (input.repeated(Key::Right)) move(from != to && !shift ? to : ctrl ? word(*_text, _caret, true) : after(*_text, _caret), shift);

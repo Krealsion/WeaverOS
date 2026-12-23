@@ -55,6 +55,7 @@ public:
   const CellRow& row(int y) const { return _shown[std::size_t(y)]; }
   /// The rows that went off the top, the oldest first. None while a program has the whole screen.
   const std::deque<CellRow>& past() const { return _past; }
+  std::uint64_t went() const { return _went; } ///< how many rows ever scrolled off the top
   /// A row's letters, without the spaces at its end.
   static std::string words(const CellRow& row);
   std::string words() const; ///< of all that is shown
@@ -106,6 +107,7 @@ private:
   int _columns, _rows;
   std::vector<CellRow> _shown, _kept; ///< `_kept`: the usual screen, while the other one is shown
   std::deque<CellRow> _past;
+  std::uint64_t _went = 0;
   Cursor _cursor, _saved, _saved_usual;
   Style _style, _saved_style, _saved_usual_style;
   int _top = 0, _bottom = 0;     ///< the rows that scroll, first and last

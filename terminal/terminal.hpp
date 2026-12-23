@@ -66,7 +66,8 @@ private:
   void look_at_errands();
   void ask_by_itself();
   /// Into the person's own log: what they typed, what came of it, and letters to them.
-  void keep_own(const std::string& words);
+  void keep_own(std::string words);
+  void put_down_own();
   /// What came into the log that is followed.
   void follow_on();
   void run_kit(const std::string& what, const std::vector<std::string>& args);
@@ -106,6 +107,7 @@ private:
     std::int64_t next = 0;
   };
   std::optional<Following> _follow;
+  std::deque<std::string> _own_waiting; ///< for that log, until the session is there and has said its shape
   bool _own_refused = false; ///< said once: this person's own log is not kept
   std::uint64_t _letters_ask = 0, _approvals_ask = 0, _follow_ask = 0;
   std::map<std::filesystem::path, std::filesystem::file_time_type> _stamps;

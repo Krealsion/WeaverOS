@@ -19,7 +19,8 @@ cmake --build build --config Release --parallel
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-`ctest` runs the libraries' own small cases and what the dialog's buttons mean, and nothing else. What
+`ctest` runs the libraries' own small cases, what a line typed in the terminal means and what the dialog's
+buttons mean, and nothing else. What
 matters most is in the checks, which you run yourself. Each starts a session of its own, in a fresh home
 and with no windows, tries it end to end, and says at its top which files it is for. They can run side by
 side:
@@ -34,6 +35,7 @@ side:
 | `kit/checks/new_core.py` | a new core put into a running session, and one that cannot be loaded |
 | `kit/checks/stand_ins.py` | that one weave cannot use what is another's |
 | `kit/checks/letters.py`, `lock.py` | the mail and the lock |
+| `kit/checks/terminal.py` | the terminal, in real windows that no screen shows: what a line sends, a preview that changed, the logs, a hold |
 | `kit/mcp/test_docs.py`, `test_house.py`, `kit/wake/test_wake.py` | the harness's parts that need no session |
 
 `kit/mcp/test_mcp.py` and `test_universe.py` want a session of yours to try against; each says which.

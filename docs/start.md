@@ -4,23 +4,28 @@
 
 This guide takes you from a session that has just started to a window of your own in it, changed while
 it runs, and to an agent that builds there beside you. It assumes you have set WeaverOS up as
-[the front page](../README.md#set-it-up) says, that you came in as `ada`, and that you have written a
-little C++.
+[the front page](../README.md#set-it-up) says, that you called yourself `ada` in
+[the terminal](terminal.md), and that you have written a little C++. What you build, you build where you
+write it; everything you say to the session, you type in the terminal.
 
 ## What is running
 
-`python weaveros.py start` starts two programs. The **session** is where everything you load lives. The
+`start` starts two programs. The **session** is where everything you load lives. The
 **keeper** starts the session, starts it again when it ends, and writes down each time in
 `keeper.log`. Both work in the session's home, `%USERPROFILE%\.weaveros\session`:
 
 | File | What it holds |
 |---|---|
-| `session.log` | what the session said, and what went wrong |
+| `session.log` | the shared log: what happened, and what agents noted in it for each other |
+| `private` | your own log: what you typed in the terminal, and what came of it |
 | `keeper.log` | each time it started and ended, and what brought it down |
-| `guests.json` | who may come in, each with a secret of their own |
+| `guests.json` | who may come in, each with a secret of their own, and who of them is a person |
 | `loom-authority.json` | what you decided may run |
 | `pieces.json` | what is loaded, and comes back at each start |
 | `held`, `saves`, `store`, `mail` | what each piece keeps, and the letters |
+
+Beside it, `session.decisions.json` says whom you hold and what you denied, so that an older copy of the
+home, put back, does not undo either.
 
 Two words come back everywhere. A **piece** is something with a window. A **weave** has none, and does
 something for the others.
@@ -73,8 +78,11 @@ cmake -S . -B build
 ```powershell
 cmake --build build --config Release --target counter
 ```
-```powershell
-python ..\WeaverOS\kit\guest\guest.py --as ada load counter build\Release\counter.dll --watch
+
+Then, in the terminal, with the folder you made in the path:
+
+```text
+load counter C:\src\counter\build\Release\counter.dll --watch
 ```
 
 The answer says that it waits for you, and a dialog comes up: this build of `counter`, who loads it,
@@ -96,26 +104,17 @@ What `ZEN_KEEP` names goes on through new code, through a restart of the session
 of the machine. [Keeping state](https://github.com/Krealsion/Zengine/blob/main/docs/keeping-state.md)
 says what can be kept; the rest of Zengine's guides hold for a piece as they do for a game.
 
-When something goes wrong, `notes` says what:
-
-```powershell
-python ..\WeaverOS\kit\guest\guest.py --as ada notes counter
-```
+When something goes wrong, `notes counter` says what.
 
 ## Let an agent in
 
-An agent is a guest like you, with a name of its own. The session reads who may come in when it
-starts, so stop it and start it again:
+An agent is a guest like you, with a name of its own. In the terminal:
 
-```powershell
-python weaveros.py add grace
+```text
+add grace
 ```
-```powershell
-python weaveros.py stop
-```
-```powershell
-python weaveros.py start
-```
+
+It may come in at once.
 
 In Claude Code, register the session's tools once, from the folder the agent works in:
 
@@ -128,6 +127,10 @@ find its place again; and `inbox`, for letters. [The harness's page](../kit/mcp/
 lines. Ask it to read [AGENTS.md](../AGENTS.md) first.
 
 An agent can load a piece, press its buttons and read what it shows. It cannot answer your dialog.
+
+When one does what it should not, `hold grace` closes its connection and turns it away until you `lift`
+it, and says what it had under way. `hold all` does it for every agent. What it loaded goes on running;
+`unload` takes a piece out.
 
 ## What the dialog holds
 
@@ -146,18 +149,14 @@ day. Know as well what it does not hold:
   and as you. So the harness alone is enough to run code. For an agent that should not, add
   `--shared-only` where you register it: its harness then reaches your session and no other.
 
-To take a denial back, stop the session, take its row out of `loom-authority.json` in the session's
-home, and start it again.
+- **Your own log is yours in the session alone.** It is given to you, and to whom you named as a reader,
+  and to nobody else who asks. But it is a file of yours, and a program that runs as you can open it.
+
+To take a denial back, `lift counter`. You are asked in the dialog, and its next load asks you anew.
 
 ## Newer code for the session itself
 
-After you change WeaverOS, or pull a newer one:
-
-```powershell
-python weaveros.py update --as ada
-```
-
-It builds, and puts the new core in the running session's place, once you allow it. Every piece closes
+After you change WeaverOS, or pull a newer one, `update <why>` in the terminal. It builds, and puts the new core in the running session's place, once you allow it. Every piece closes
 and comes back with what it kept. What a piece holds and does not keep, such as an open file, is gone,
 as after a restart. A core that cannot be loaded gives way to the one before it, and one you deny
 never runs.
@@ -176,7 +175,7 @@ You should now be able to do the following:
 - Start and stop the session, and find out why it ended.
 - Load a piece, and say what each answer in the dialog allows.
 - Change a piece while it runs, and say what of it goes on.
-- Let an agent in, and say what the dialog does not protect you from.
+- Let an agent in, hold it, and say what the dialog does not protect you from.
 - Say what happens to a piece that crashes, and how it comes back.
 
 Where one of these is not clear, its section above is the place to read again.

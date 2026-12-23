@@ -35,7 +35,7 @@ u.FindWindowExW.restype, u.FindWindowExW.argtypes = W.HWND, [W.HWND, W.HWND, W.L
 u.SendMessageW.argtypes = [W.HWND, W.UINT, W.WPARAM, C.c_void_p]
 u.SetThreadDesktop.argtypes = [W.HANDLE]
 # SDL's numbers for keys, which are the keyboard's own.
-ENTER, ESCAPE, BACK, TAB, E, L, UP, CTRL, SHIFT = 40, 41, 42, 43, 8, 15, 82, 224, 225
+ENTER, ESCAPE, BACK, TAB, A, E, L, UP, CTRL, SHIFT = 40, 41, 42, 43, 4, 8, 15, 82, 224, 225
 
 
 class _Data(C.Structure):
@@ -155,14 +155,45 @@ class Seat:
         mods = (0x40 if CTRL in with_ else 0) | (1 if SHIFT in with_ else 0)
         for m in with_:
             self.send(2, "%d 1 0 %d" % (m, mods))
+        time.sleep(0.05 if with_ else 0)  # no hand is quicker than a frame
         for i in range(1 + again):
             self.send(2, "%d 1 %d %d" % (code, i > 0, mods))
+        time.sleep(0.05 if with_ else 0)
         for c in ([code] if up else []) + list(reversed(with_)):
             self.send(2, "%d 0 0 0" % c)
 
     def type(self, words):
         self.send(1, words)
         self.until(lambda: self.shows().get("line", "").endswith(words.replace("\r", "")))
+
+    def how_it_is(self):
+        """Whether it lives, moves and is shown, for a check that failed."""
+        def spent():
+            t = [W.FILETIME() for _ in range(4)]
+            k.GetProcessTimes(W.HANDLE(self.process), *map(C.byref, t))
+            return sum(x.dwHighDateTime << 32 | x.dwLowDateTime for x in t[2:]) / 1e7
+        if not getattr(self, "process", None):
+            return "not started"
+        if not self.running():
+            return "it has ended"
+        before = spent()
+        time.sleep(0.3)
+        try:
+            age = "%.1f s ago" % (time.time() - os.path.getmtime(self.told))
+        except OSError:
+            age = "never"
+        with open(self.out, encoding="utf-8", errors="replace") as f:
+            said = f.read().strip()
+        return "shown: %s; it last said something new %s; %.0f%% of a processor%s" % (self.shown(), age, 100 * (spent() - before) / 0.3, "; " + said if said else "")
+
+    def clear(self):
+        """The line emptied: all of it chosen, and taken out."""
+        self.key(A, CTRL)
+        self.key(BACK)
+        self.until(lambda: not self.shows().get("line"))
+
+    def let_in(self):
+        return self.shows().get("standing", "").endswith("\u00b7  connected")
 
     def row(self):
         return self.shows().get("row", "")

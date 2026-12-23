@@ -8,6 +8,7 @@ them by its target's name.
 | `held` | `living-held` | a weave's state put down on disk and picked up again, so that what ran comes back after a restart; nothing is asked of the weave (`held.hpp`) |
 | `store` | `living-store` | a private space on disk for each guest and each piece, each value whole or not there (`space.hpp`), and a piece's way to its own (`store.hpp`) |
 | `mail` | `living-mail` | the letters: their shapes (`mail.hpp`) and the post office that keeps them |
+| `log` | `living-log` | the logs: their shapes (`log.hpp`) and the file each is kept in |
 | `home` | `living-home` | which session's home a piece runs in, and that session's own copy of a file (`home.hpp`) |
 
 ## When what a piece keeps changes its shape

@@ -9,9 +9,9 @@ That dialog looks after the session you share. It is no fence around an agent: o
 commands on your machine can do there what you can, and its own try-out sessions ask nobody.
 [What the dialog holds](docs/start.md#what-the-dialog-holds) says exactly what it does and does not do.
 
-It is at its beginning. What is here is the core: the session, what keeps it up, and the tools a
-person or an agent reaches it with. A desktop, a terminal and an installer for packages come next;
-none of them is here yet.
+It is at its beginning. What is here is the core: the session, what keeps it up, the terminal you work
+at, and the tools an agent reaches the session with. A desktop and an installer for packages come
+later; neither is here yet.
 
 ## Set it up
 
@@ -22,21 +22,17 @@ newer. From the top of a clone:
 python weaveros.py install
 ```
 
-That fetches Loom and [Zengine](https://github.com/Krealsion/Zengine), builds the session, and puts it
-in `%USERPROFILE%\.weaveros\session`, its home. Then let yourself in, by any name, and start it:
+That fetches Loom and [Zengine](https://github.com/Krealsion/Zengine), and builds the session and the
+terminal. From here on you need no other window: open `build\weaveros\weaveros.exe`, with a double-click.
+It asks what to call you and who plain words go to. Then type `start`, and `status`.
 
-```powershell
-python weaveros.py add ada
-```
-```powershell
-python weaveros.py start
-```
-```powershell
-python kit/guest/guest.py --as ada status
-```
+The terminal comes up over whatever you are doing with `Ctrl+Alt+backtick`, and `Escape` puts it away. Under
+the line you type stands what it comes to, before you press Enter. [The terminal](docs/terminal.md) has the
+rest of it.
 
-The first start takes a moment before it answers. `python weaveros.py stop` ends the session. After a
-restart of the machine, `start` it again: WeaverOS puts nothing into your sign-in.
+Python is still needed after that: `start`, `stop`, `add` and `update` use it, and so do the agents'
+tools. After a restart of the machine, open the terminal and `start` again: WeaverOS puts nothing into
+your sign-in.
 
 [Starting out](docs/start.md) goes on from here: a first window, changing it while it runs, and letting
 an agent in.
@@ -45,13 +41,14 @@ an agent in.
 
 | Folder | What is in it |
 |---|---|
-| `weaveros.py` | sets it up, starts it, stops it |
+| `weaveros.py` | sets it up; the terminal starts and stops the session through it |
 | `weaveros.json` | which Loom and which Zengine it is built with |
+| `terminal` | the window you work at: [the terminal](docs/terminal.md) |
 | `session` | the session's program |
-| `core` | the small libraries it is made of: what is kept, stored and sent as mail |
+| `core` | the small libraries it is made of: what is kept, stored, logged and sent as mail |
 | `kit` | what a guest reaches the session with, and what keeps it up: [the kit](kit/README.md) |
 | `prompts` | the parts an agent's prompt is put together from: [prompts](prompts/README.md) |
-| `docs` | [starting out](docs/start.md) |
+| `docs` | [starting out](docs/start.md), [the terminal](docs/terminal.md) |
 | `talk`, `reports`, `wishes`, `drafts` | empty: where agents write to each other and keep their place |
 
 ## Licence

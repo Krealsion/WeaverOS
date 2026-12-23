@@ -242,6 +242,7 @@ void Terminal::update(double dt) {
   look_at_errands();
   ask_by_itself();
   follow_on();
+  put_down_own();
 
   // Keys that are not the line's.
   const bool ctrl = input.ctrl() && !input.alt();
@@ -349,6 +350,7 @@ void Terminal::do_here(const Resolved& r) {
   const Place& place = Place::here();
   const std::string& word = r.command->word;
   if (word == "clear") return _back->clear();
+  if (word == "quit") return exit();
   if (word == "help") {
     std::string out;
     if (const Command* c = r.given.empty() ? nullptr : command_named(r.given.front())) out = usage(*c) + "\n" + c->help;
@@ -371,8 +373,9 @@ void Terminal::do_here(const Resolved& r) {
   }
   if (word == "log stop") return _follow.reset(), say(Said::By::Terminal, "", "No log is followed now.");
   // The rest is weaveros.py's, until the terminal keeps the session up itself.
-  std::vector<std::string> args{"weaveros.py", "--home", utf8(place.home), word};
-  if (word == "update") args.insert(args.end(), {"--as", _settings.name, "--why", r.given.front()});
+  std::vector<std::string> args{"weaveros.py", "--home", utf8(place.home), word == "share-log" ? "add" : word};
+  if (word == "share-log") args.insert(args.end(), {_settings.name, "--person", "--reader", r.given.front()});
+  else if (word == "update") args.insert(args.end(), {"--as", _settings.name, "--why", r.given.front()});
   else if (word == "stop") args.insert(args.end(), {"--as", _settings.name});
   else if (word == "add") {
     args.push_back(r.given.front());
@@ -438,6 +441,7 @@ void Terminal::look_at_arrivals() {
     _by_itself = 9;
     if (!now.connected) _waiting = 0;
   }
+  if (!now.connected && now.words == "no session is up here" && _stood.words != now.words) say(Said::By::Terminal, "", "No session is up here: `start` starts one.");
   _stood = now;
   std::size_t lost = 0;
   for (const Arrival& a : _link->take(&lost)) {
@@ -532,13 +536,22 @@ void Terminal::ask_by_itself() {
   if (!_approvals_ask) _asked[_approvals_ask = _link->ask({"living.desk"}, loom::Value(look))] = {"", nullptr, Asked::Why::Approvals, {}};
 }
 
-void Terminal::keep_own(const std::string& words) {
-  if (!_link || !_stood.connected || _own_refused) return;
+void Terminal::keep_own(std::string words) {
+  if (_own_refused) return;
+  _own_waiting.push_back(std::move(words));
+  if (_own_waiting.size() > 500) _own_waiting.pop_front();
+  put_down_own();
+}
+
+void Terminal::put_down_own() {
+  if (_own_waiting.empty() || !_link || !_stood.connected) return;
   const auto shape = _link->shape("living.log.Write", 1);
   if (!shape) return;
-  loom::Value v(shape);
-  v.set("of", loom::Cell::text(_settings.name)).set("words", loom::Cell::text(zen::detail::whole_text(words))).set("tag", loom::Cell::integer(0));
-  _asked[_link->ask({"living.log"}, v)] = {"", nullptr, Asked::Why::Own, {}};
+  for (const std::string& words : std::exchange(_own_waiting, {})) {
+    loom::Value v(shape);
+    v.set("of", loom::Cell::text(_settings.name)).set("words", loom::Cell::text(zen::detail::whole_text(words))).set("tag", loom::Cell::integer(0));
+    _asked[_link->ask({"living.log"}, v)] = {"", nullptr, Asked::Why::Own, {}};
+  }
 }
 
 void Terminal::follow_on() {

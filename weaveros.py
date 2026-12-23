@@ -59,11 +59,11 @@ def make(*targets):
 
 
 def install(a):
-    if not make("living-session"):
+    if not make("living-session", "weaveros"):
         return 1
     code, _ = python(KEEPER, "install", "--home", a.home, "--from", where.built())
     if code == 0:
-        print("next: python weaveros.py add <your name>, then python weaveros.py start")
+        print("next: open %s" % os.path.join(HERE, "build", "weaveros", "weaveros.exe"))
     return code
 
 

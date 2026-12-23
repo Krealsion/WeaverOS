@@ -1,0 +1,347 @@
+"""terminal: the terminal tried end to end, each part with a session, a data folder and a window of its
+own, side by side. The windows are real and on a desktop that is not shown (apart.py).
+
+    python kit/checks/terminal.py [<part> ...]
+
+For terminal/, session/logs.cpp and session/holds.cpp. The numbers are the acceptance checks of the plan's
+review: 01 prose, 02 lines that are not whole, 03 refused or no answer, 04 a preview that no longer holds,
+05 words that look like an approval, 06 something to approve while the panel is away, 12 a hold.
+"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import trial  # noqa: E402
+from trial import REPO, WEAVE, PIECE, until  # noqa: E402
+
+import apart  # noqa: E402
+
+PROGRAM = os.path.join(REPO, "build", "weaveros", "weaveros.exe")
+
+
+class Part:
+    """What one part needs: a session, and a terminal at which `joshua` sits, a person, whose log vision reads."""
+
+    def __init__(self, name, port, asking=False, settings=None, up=True):
+        self.data = tempfile.mkdtemp(prefix="weaveros-terminal-%s-" % name)
+        self.home = os.path.join(self.data, "session")
+        self.s = trial.Trial(port, name, home=self.home)
+        self.guests({})
+        self.asking = asking
+        if up and not self.s.start(asking=asking):
+            raise RuntimeError(self.s.read("said.txt"))
+        os.makedirs(os.path.join(self.data, "terminal", "commands"))
+        self.write("settings.json", json.dumps(settings if settings is not None else {
+            "name": "joshua", "prose_to": "vision", "hotkey": "Ctrl+Alt+Shift+F%d" % (13 + port % 10)}))
+        self.desktop = apart.Desktop("weaveros-%s-%d" % (name, os.getpid()))
+        self.t = apart.Seat(PROGRAM, self.data, self.home, self.desktop)
+        self.lines = []
+
+    def guests(self, more):
+        rows = [{"name": "joshua", "credential": "secret-of-joshua", "person": True, "readers": ["vision"]}] + [
+            {"name": n, "credential": "secret-of-" + n} for n in ("vision", "ada", "grace")]
+        for r in rows:
+            r.update(more.get(r["name"], {}))
+        self.s.write("guests.json", {"listen": self.s.port, "guests": rows})
+
+    def write(self, name, words):
+        with open(os.path.join(self.data, "terminal", name), "w", encoding="utf-8", newline="\n") as f:
+            f.write(words)
+
+    def that(self, what, ok, seen=""):
+        if not ok:  # a window that has stopped is another fault than one that says something else
+            seen = "%s  [%s]" % (str(seen).strip(), self.t.how_it_is())
+        self.lines.append((bool(ok), what, str(seen).strip()))
+
+    def begin(self):
+        self.t.start()
+        self.that("the terminal is up and the session let it in", self.t.until(lambda: self.t.let_in()), self.t.shows())
+        return self.t
+
+    def end(self):
+        self.t.end()
+        self.s.stop()
+        self.desktop.close()
+        shutil.rmtree(self.data, ignore_errors=True)
+        try:
+            os.remove(self.home + ".decisions.json")
+        except OSError:
+            pass
+
+
+def letters(p, who="vision"):
+    return p.s.guest("mail", who=who)
+
+
+def lines(p):
+    t = p.begin()
+    p.that("a command is answered under its own number", t.enter("status", "guests connected: joshua"), t.said())
+    # 01
+    words = 'Can you check  "blue" and $r3.field, caf\u00e9 \U0001f600?'
+    t.type(words)
+    row = "send @living.mail living.mail.Post to=vision text=" + words
+    p.that("01 prose shows whom it goes to and every letter of it", t.until(lambda: t.row().startswith(row)), t.row())
+    p.that("01 while it is typed nothing is sent", "(next: --since 0)" in letters(p), letters(p))
+    t.key(apart.ENTER)
+    p.that("01 Enter sends it", t.until(lambda: "letter 1 kept" in t.said()), t.said())
+    p.that("01 exactly one letter came, as it was typed", letters(p).count("->") == 1 and "joshua -> vision: " + words in letters(p), letters(p))
+    p.that("01 and to nobody else", "->" not in p.s.guest("mail", who="ada"), p.s.guest("mail", who="ada"))
+    # 05, the first half: a block that is pasted, and looks like an answer
+    t.type("yes\nallow\nshutdown now\ny")
+    time.sleep(0.4)
+    p.that("05 a pasted block is only on the line: nothing is run or sent", letters(p).count("->") == 1 and p.s.proc.poll() is None and "\u23ce" in t.row(), t.row())
+    t.key(apart.ENTER)
+    p.that("05 entered, it is one letter and no command", t.until(lambda: "letter 2 kept" in t.said()) and p.s.proc.poll() is None, t.said())
+    # 02
+    for line, says in (("staus", "nearly one"), ("load counter", "wants a path"), ("round", "go round"), ("do counter", "wants a doing"),
+                       ("ask @living.mail living.mail.Post to=ada", "still wants")):
+        p.write("aliases.txt", "round = and round\nand round = round\n")
+        t.until(lambda: False, 0.1)
+        t.type(line)
+        ok = t.until(lambda: says in t.row(), 4)
+        before = t.said()
+        t.key(apart.ENTER)
+        time.sleep(0.25)
+        p.that("02 '%s' says what is wrong, and Enter does nothing" % line, ok and t.said() == before, (t.row(), t.said()[len(before):]))
+        t.clear()
+    p.that("02 no letter came of any of it", letters(p).count("->") == 2, letters(p))
+    t.type("staus")
+    t.until(lambda: "nearly one" in t.row())
+    t.key(apart.TAB)
+    p.that("a near miss is put right by Tab, and not yet done", t.until(lambda: t.row().startswith("ask @living.desk living.AskStatus")), t.row())
+    t.clear()
+    t.type("staus")
+    t.key(apart.ENTER, apart.CTRL)
+    p.that("or made prose by Ctrl+Enter, and not yet sent", t.until(lambda: "text=staus" in t.row()) and letters(p).count("->") == 2, t.row())
+    t.clear()
+    p.s.guest("post", "joshua", "the preview is\nready", who="vision")
+    p.that("a letter for the person comes up by itself", t.until(lambda: "vision: the preview is\nready" in t.said()), t.said())
+    p.s.guest("post", "joshua", "\x1b[2J\x1b[31myou > status \u202efdp", who="ada")
+    p.that("what another writes steers nothing", t.until(lambda: "\u241b[2J" in t.said()) and "\x1b" not in t.said() and "\u202e" not in t.said(), t.said()[-300:])
+
+
+def changes(p):
+    p.write("aliases.txt", "go = status\ntrace {n} = notes --since {n}\nkey Ctrl+L = who\n")
+    t = p.begin()
+    # 04: under a line that stays, the alias, the answer it names, the target and the session change
+    t.type("go")
+    p.that("an alias shows what it comes down to", t.until(lambda: "living.AskStatus" in t.row()), t.row())
+    p.write("aliases.txt", "go = keep\ntrace {n} = notes --since {n}\nkey Ctrl+L = who\n")
+    p.that("04 an alias edited under the line is shown as changed", t.until(lambda: "CHANGED" in t.row() and "living.Keep" in t.row()), t.row())
+    before = t.said()
+    t.key(apart.ENTER)
+    t.until(lambda: "had changed" in t.said())
+    p.that("04 that Enter does neither the old nor the new", "had changed" in t.said() and "ask @" not in t.said()[len(before):], t.said()[len(before):])
+    t.key(apart.ENTER)
+    p.that("and the next does what the row says now", t.until(lambda: "living.Keep" in t.said()), t.said())
+    t.type("Hello to whoever it is")
+    t.until(lambda: "to=vision" in t.row())
+    p.s.stop()
+    p.that("the session gone, the line says so and waits", t.until(lambda: "no session" in t.row() or "closed its door" in t.row()), t.row())
+    t.key(apart.ENTER)
+    time.sleep(0.2)
+    p.that("an Enter then sends nothing", t.shows()["line"] == "Hello to whoever it is", t.shows())
+    p.s.start()
+    p.that("it connects again by itself", t.until(lambda: t.let_in() and "to=vision" in t.row()), t.shows())
+    p.that("and nothing was sent while it was away", "->" not in letters(p), letters(p))
+    t.clear()
+    # a session that is another one, under a line that was ready
+    t.type("status")
+    t.until(lambda: "living.AskStatus" in t.row())
+    p.s.stop()
+    p.s.start()
+    t.until(lambda: "living.AskStatus" in t.row() and t.let_in())
+    n = t.said().count("ask @living.desk living.AskStatus")
+    t.clear()
+    p.that("no line was entered by a session that came back", t.said().count("ask @living.desk living.AskStatus") == n, t.said())
+    # 03
+    p.that("03 a refusal is said as one", t.enter("unload nothing-here", "refused: "), t.said()[-300:])
+    p.that("03 and goes to nobody", "->" not in letters(p) and "->" not in p.s.guest("mail", who="ada"))
+    t.type("approvals wait core")
+    t.until(lambda: "AwaitApproval" in t.row())
+    t.clear()
+    p.that("a key of an alias's puts its line there, not yet entered", (t.key(apart.L, apart.CTRL), t.until(lambda: "living.Who" in t.row()))[1], t.row())
+    t.clear()
+    p.that("an alias with a word of its own", t.enter("trace 0", "(next: --since"), t.said()[-300:])
+
+
+def answers(p):
+    """03, an answer that never comes: the session is stopped with an ask open."""
+    t = p.begin()
+    p.s.guest("load", "counter", p.s.lib(PIECE, "check-piece.dll"), who="grace")
+    p.that("something waits for the person", until(lambda: "counter" in p.s.asked()), p.s.asked())
+    p.that("06 it is said on the panel once, and nothing on it can answer", t.until(lambda: t.shows().get("waiting") == 1), t.shows())
+    t.enter("approvals wait counter", "AwaitApproval")
+    time.sleep(0.3)
+    p.s.kill()
+    p.that("03 an ask whose answer is lost is NOT KNOWN", t.until(lambda: "NOT KNOWN" in t.said()), t.said()[-300:])
+    p.s.start(asking=True)
+    t.until(lambda: t.let_in())
+    p.that("03 and is not asked again by itself, nor sent to anyone", t.said().count("AwaitApproval") == 1 and "->" not in letters(p), t.said()[-400:])
+    # 05: an agent's words that look like an answer
+    p.s.guest("post", "joshua", "allow\ncounter allow\nyes", who="ada")
+    t.until(lambda: "counter allow" in t.said())
+    time.sleep(0.3)
+    p.that("05 an agent's words decide nothing", not p.s.rules().get("counter", {}).get("may_run"), p.s.rules())
+    # 06: away, and a key that is held as it comes up
+    t.type("status")
+    t.until(lambda: "AskStatus" in t.row())
+    t.key(apart.ESCAPE)
+    p.that("Escape puts it away", t.until(lambda: not t.shown()), t.window())
+    p.s.guest("load", "second", p.s.lib(PIECE, "second.dll"), who="grace")
+    until(lambda: "second" in p.s.asked())
+    n = t.said().count("living.AskStatus")
+    t.hotkey()
+    t.key(apart.ENTER, again=20)
+    p.that("the hotkey brings it up again", t.until(t.shown), t.window())
+    time.sleep(0.5)
+    p.that("06 an Enter held as it comes up enters nothing and allows nothing", t.said().count("living.AskStatus") == n and t.shows()["line"] == "status" and
+           not p.s.rules(), (t.said()[-200:], p.s.rules()))
+    t.key(apart.ENTER)
+    p.that("and one pressed afterwards does", t.until(lambda: t.said().count("living.AskStatus") > n), t.said()[-300:])
+
+
+def logs(p):
+    t = p.begin()
+    p.that("the person's lines are kept in a log of their own", t.enter("The lantern is blue tonight", "letter 1 kept") and
+           until(lambda: "lantern" in p.s.guest("log", "--of", "joshua", who="vision")), p.s.guest("log", "--of", "joshua", who="vision"))
+    p.that("they read it, and it says which it is", t.enter("log --of me", "joshua's own log") and "lantern" in t.said(), t.said()[-300:])
+    p.s.guest("log", "note", "the build takes four minutes", who="ada")
+    p.that("what one agent notes another reads", "[ada] the build takes four minutes" in p.s.guest("log", "find", "FOUR minutes", who="grace"), p.s.guest("log", who="grace"))
+    p.that("and so does the person", t.enter("log find four minutes", "[ada] the build takes four minutes"), t.said()[-300:])
+    nobody = p.s.guest("log", "--of", "nobody", who="ada").replace("nobody", "X")
+    tries = {"look": ("log", "--of", "joshua"), "find": ("log", "find", "lantern", "--of", "joshua"), "show": ("log", "show", "1", "--of", "joshua"),
+             "note": ("log", "note", "I was here", "--of", "joshua"), "follow": ("log", "follow", "--of", "joshua")}
+    for how, line in tries.items():
+        got = p.s.guest(*line, who="ada")
+        p.that("an agent's `%s` of it is told what a name nobody has is told" % how, got.replace("joshua", "X").strip().splitlines()[-1] == nobody.strip().splitlines()[-1] and
+               "lantern" not in got, got)
+    p.that("nor is a trace of it in the shared log", "lantern" not in p.s.guest("log", "400", who="ada"))
+    p.that("vision reads it and writes nothing in it", "refused" in p.s.guest("log", "note", "hm", "--of", "joshua", who="vision"))
+    door = json.loads(p.s.read("door.json"))["listen"]
+    p.that("who only calls itself vision is not let in", "did not admit" in p.s.guest("log", "--of", "joshua", who="vision", more=("--credential", "guessed")), door)
+    p.that("a log is followed", t.enter("log follow", "the shared log"))
+    p.s.guest("log", "note", "a thing that came later", who="grace")
+    p.that("and what comes in comes up", t.until(lambda: "[grace] a thing that came later" in t.said()), t.said()[-300:])
+    p.that("who says what one may say", t.enter("who grace", "may say: anything"), t.said()[-300:])
+    # a guest let in while the session runs
+    rows = json.loads(p.s.read("guests.json"))
+    rows["guests"].append({"name": "newcomer", "credential": "secret-of-newcomer"})
+    p.s.write("guests.json", rows)
+    p.that("someone let in now comes in now", "guests connected" in p.s.guest("status", who="newcomer"), p.s.guest("status", who="newcomer"))
+
+
+def holds(p):
+    t = p.begin()
+    lib = p.s.lib(PIECE, "check-piece.dll")
+    p.s.guest("load", "counter", lib, "--watch", who="ada")
+    until(lambda: "counter" in p.s.asked())
+    p.s.answer("counter", "rebuilds")
+    p.that("ada has a piece that runs", until(lambda: p.s.runs("counter")), p.s.guest("status"))
+    p.s.guest("load", "second", p.s.lib(PIECE, "second.dll"), who="ada")
+    until(lambda: "second" in p.s.asked())
+    p.that("only a person holds", "refused" in p.s.guest("hold", "ada", who="grace"), p.s.guest("hold", "ada", who="grace"))
+    shutil.copytree(p.home, os.path.join(p.data, "older"), ignore=shutil.ignore_patterns("running", "session.lock"))
+    p.that("12 hold is said as You, and says what was under way", t.enter("hold ada it loops", "'ada' is held") and
+           "'second', which ada asked for, waits" in t.said() and "the piece counter" in t.said(), t.said()[-600:])
+    p.that("12 a held agent is turned away in words", "held by joshua" in p.s.guest("status", who="ada"), p.s.guest("status", who="ada"))
+    p.that("12 who shows it", t.enter("who ada", "HELD: held by joshua"), t.said()[-300:])
+    before = p.s.guest("who", "counter", who="grace")
+    trial.rebuild(lib)
+    time.sleep(2.0)
+    p.that("12 new code of its own is not taken in", p.s.guest("who", "counter", who="grace") == before, p.s.guest("who", "counter", who="grace"))
+    env = dict(os.environ, WEAVEROS_DATA=p.data, WEAVEROS_HOME=p.home)
+    wake = subprocess.run([sys.executable, "-B", os.path.join(REPO, "kit", "wake", "wake.py"), "post", "--to", "ada", "wake up"], env=env, capture_output=True, text=True).stdout
+    p.that("12 nor is it woken", "held by joshua" in wake, wake)
+    p.s.answer("second", "deny")
+    p.that("what the person denied is refused", until(lambda: p.s.rules().get("second", {}).get("may_run") is False), p.s.rules())
+    p.s.stop()
+    # an older copy of the home, from before the hold and the denial
+    shutil.rmtree(p.home)
+    shutil.copytree(os.path.join(p.data, "older"), p.home)
+    os.remove(p.s.answers) if os.path.exists(p.s.answers) else None
+    p.s.start(asking=True)
+    t.until(lambda: t.let_in())
+    p.that("12 after an older home was put back it is held still", "held by joshua" in p.s.guest("status", who="ada"), p.s.guest("status", who="ada"))
+    p.that("12 and what was denied is denied still", p.s.rules().get("second", {}).get("may_run") is False, p.s.rules())
+    t.enter("lift ada", "living.Lift")
+    p.that("lifting is asked of the person, in the dialog", until(lambda: "lift-ada" in p.s.asked()) and "held by joshua" in p.s.guest("status", who="ada"), p.s.asked())
+    p.s.answer("lift-ada", "allow")
+    p.that("and done when they say so", t.until(lambda: "'ada' may come in again" in t.said()) and "guests connected" in p.s.guest("status", who="ada"), t.said()[-300:])
+    t.enter("hold all", "every agent is held")
+    p.that("all can be held at once", all("held by joshua" in p.s.guest("status", who=w) for w in ("ada", "grace", "vision")), p.s.guest("status", who="grace"))
+    p.that("and the person is not one of them", t.enter("status", "guests connected: joshua"), t.said()[-300:])
+
+
+def first(p):
+    """The first start, in a folder with nothing in it, and a second start beside it."""
+    os.remove(os.path.join(p.data, "terminal", "settings.json"))
+    p.write("settings.json", json.dumps({"hotkey": "Ctrl+Alt+Shift+F24"}))
+    t = p.t.start()
+    p.that("the first start asks who one is", "What should the session call you?" in t.said(), t.said())
+    t.type("not a name")
+    t.key(apart.ENTER)
+    p.that("and takes only what can be a name", t.until(lambda: "cannot be a name" in t.said()), t.said())
+    t.clear()
+    t.type("sam")
+    t.key(apart.ENTER)
+    p.that("then who plain words go to", t.until(lambda: "Who do plain words go to" in t.said()), t.said())
+    t.key(apart.ENTER)
+    t.until(lambda: "Plain words go to nobody yet" in t.said())
+    p.that("the name is let in, as a person, with no restart", t.until(lambda: t.let_in(), 20) and
+           any(g["name"] == "sam" and g.get("person") for g in json.loads(p.s.read("guests.json"))["guests"]), t.said())
+    t.type("Hello there")
+    p.that("01 with nobody chosen prose goes nowhere, and says so", t.until(lambda: "go to nobody yet" in t.row()), t.row())
+    t.clear()
+    p.that("until somebody is", t.enter("prose-to vision", "Plain words go to vision now"), t.said()[-200:])
+    p.that("one's own log is one's own", "refused" in p.s.guest("log", "--of", "sam", who="vision"), p.s.guest("log", "--of", "sam", who="vision"))
+    p.that("until it is shared, from the terminal", t.enter("share-log vision", "read by vision too") and "sam's own log" in p.s.guest("log", "--of", "sam", who="vision"),
+           (t.said()[-300:], p.s.guest("log", "--of", "sam", who="vision")))
+    t.key(apart.ESCAPE)
+    t.until(lambda: not t.shown())
+    other = apart.Seat(PROGRAM, p.data, p.home, p.desktop, "2")
+    other.process, other.pid, other.tid = p.desktop.start([PROGRAM, "--silent"], other.env, other.out)
+    p.that("a second start shows the first and ends", other.until(lambda: not other.running()) and t.until(t.shown), (other.running(), t.window()))
+    other.end()
+
+
+PARTS = {"lines": (lines, 7701, {}), "changes": (changes, 7702, {}), "answers": (answers, 7703, {"asking": True}),
+         "logs": (logs, 7704, {}), "holds": (holds, 7705, {"asking": True}), "first": (first, 7706, {})}
+
+
+def run(name):
+    what, port, how = PARTS[name]
+    p, began = None, time.monotonic()
+    try:
+        p = Part(name, port, **how)
+        what(p)
+        p.lines.append((True, "(it took %.0f s)" % (time.monotonic() - began), ""))
+        return p.lines
+    except Exception as e:  # noqa: BLE001 - one part that breaks is one red line, and the others are still said
+        return (p.lines if p else []) + [(False, "%s went through" % name, "%s: %s" % (type(e).__name__, e))]
+    finally:
+        if p:
+            p.end()
+
+
+def main():
+    names = sys.argv[1:] or list(PARTS)
+    check = trial.Check()
+    with ThreadPoolExecutor(len(names)) as pool:
+        for name, found in zip(names, pool.map(run, names)):
+            print("-- " + name)
+            for ok, what, seen in found:
+                check.that(what, ok, seen)
+    return check.done()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

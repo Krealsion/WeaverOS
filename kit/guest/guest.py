@@ -16,7 +16,7 @@ prints the answer and leaves. The words are the session's own (`session/living.h
     python guest.py ... notes [field] [--since N]
     python guest.py ... keep
     python guest.py ... post grace,alan "the build is green" [--about <conversation>]
-    python guest.py ... mail [--since N] [--about <conversation>]
+    python guest.py ... mail [--since N] [--about <conversation>] | mail --wait
     python guest.py ... who [<name>]
     python guest.py ... log [<how many>] [--of <person>]
     python guest.py ... log find "<words>" | show <n> | follow | note "<words>"  [--of <person>]
@@ -70,25 +70,26 @@ DESK = "living.desk"
 ADMIT_SECONDS = 2.5  # how long one connection waits to be let in
 ADMIT_TRIES = 4      # connections made before the door is said not to admit
 
-def connect(args):
-    home = args.home or os.environ.get("GUEST_HOME") or where.HOME
-    name = args.who or os.environ.get("GUEST_AS")
-    if not name:
-        print("guest: say who you are (--as or GUEST_AS)",
-              file=sys.stderr)
-        sys.exit(2)
-    credential = args.credential
+class NoWay(Exception):
+    """Why one cannot come in; `code` is what guest.py exits with."""
+
+    def __init__(self, words, code=3):
+        super().__init__(words)
+        self.code = code
+
+
+def way_in(name, home="", credential=None):
+    """(where the door is, the secret, the name as the session writes it), or NoWay."""
+    home = home or where.HOME
     own = where.pass_of(name, home)
     if own:
-        endpoint, credential, name = own["listen"], credential or own["credential"], own["name"]  # as the session writes it
-    else:
-        try:
-            with open(os.path.join(home, "door.json"), encoding="utf-8") as f:
-                door = json.load(f)
-            endpoint = door.get("listen") or door["endpoint"]
-        except (OSError, ValueError, KeyError) as e:
-            print("guest: no door is open at %s (%s)" % (home, e), file=sys.stderr)
-            sys.exit(3)
+        return own["listen"], credential or own["credential"], own["name"]  # as the session writes it
+    try:
+        with open(os.path.join(home, "door.json"), encoding="utf-8") as f:
+            door = json.load(f)
+        endpoint = door.get("listen") or door["endpoint"]
+    except (OSError, ValueError, KeyError) as e:
+        raise NoWay("no door is open at %s (%s)" % (home, e))
     if credential is None:
         try:
             with open(os.path.join(home, "guests.json"), encoding="utf-8") as f:
@@ -96,13 +97,17 @@ def connect(args):
                     if g.get("name") == name:
                         credential = g.get("credential")
                         if not credential and g.get("credential_sha256"):
-                            print("guest: '%s' comes in by its pass alone, from the Windows account that has it" % name, file=sys.stderr)
-                            sys.exit(3)
+                            raise NoWay("'%s' comes in by its pass alone, from the Windows account that has it" % name)
         except (OSError, ValueError):
             pass
     if not credential:
-        print("guest: no credential for '%s'; give one with --credential" % name, file=sys.stderr)
-        sys.exit(3)
+        raise NoWay("no credential for '%s'; give one with --credential" % name)
+    return endpoint, credential, name
+
+
+def come_in(name, home="", credential=None, say=lambda words: None):
+    """A connection as that guest, or NoWay."""
+    endpoint, credential, name = way_in(name, home, credential)
     # The session's door hears a program that speaks JSON by the "+compat" on its name. A door
     # answers in a few milliseconds; now and then one connection hears nothing back, while a new
     # one is let in at once. So a connection is given ADMIT_SECONDS, and a silent one is let go
@@ -113,7 +118,7 @@ def connect(args):
             c = client.Connection(endpoint, credential, claimed=name + "+compat",
                                   admit_timeout=ADMIT_SECONDS)
             if attempt > 1:
-                print("guest: admitted on try %d; before it: %s" % (attempt, last), file=sys.stderr)
+                say("admitted on try %d; before it: %s" % (attempt, last))
             return c
         except client.Denied as e:
             last = str(e)
@@ -121,8 +126,35 @@ def connect(args):
                 break  # refused outright: asking again changes nothing
         except (Disconnected, OSError) as e:
             last = str(e) or "it closed the connection"
-    print("guest: the door at %s did not admit '%s': %s" % (endpoint, name, last), file=sys.stderr)
-    sys.exit(3)
+    raise NoWay("the door at %s did not admit '%s': %s" % (endpoint, name, last))
+
+
+def connect(args):
+    name = args.who or os.environ.get("GUEST_AS")
+    if not name:
+        print("guest: say who you are (--as or GUEST_AS)",
+              file=sys.stderr)
+        sys.exit(2)
+    try:
+        return come_in(name, args.home or os.environ.get("GUEST_HOME") or "", args.credential, lambda words: print("guest: " + words, file=sys.stderr))
+    except NoWay as e:
+        print("guest: %s" % e, file=sys.stderr)
+        sys.exit(e.code)
+
+
+def listen(c, wakes, heard, stop=lambda: False):
+    """Hear of each letter for this guest as it comes, until the connection ends or `stop`: `heard` gets how
+    many waited already, or nothing, and then each Arrived."""
+    a = c.call("living.mail.Listen", {"wakes": wakes, "tag": 0}, role="living.mail", timeout=30)
+    heard(a["unread"], None)
+    while not stop():
+        c.poll(5.0)
+        while c.unsolicited:
+            shape, _, fields = c.decode(c.unsolicited.popleft().payload)
+            if shape == "living.mail.Arrived":
+                heard(0, fields)
+        if c.channel.closed:
+            raise Disconnected("the session closed its door")
 
 
 def ask(c, shape, fields, timeout):
@@ -194,6 +226,8 @@ def parser():
     ml = sub.add_parser("mail", help="the letters you may read since --since, or a conversation whole")
     ml.add_argument("--since", type=int, default=0)
     ml.add_argument("--about", default="")
+    ml.add_argument("--wait", action="store_true", help="wait until there is one that is unread, say it, and end: run in the "
+                                                        "background, it brings its reader back when a letter comes")
     ho = sub.add_parser("hand-over", help="put a new session core in this one's place, in the same process")
     ho.add_argument("core", help="a living-core.dll, built")
     ho.add_argument("why")
@@ -318,6 +352,20 @@ def run(c, args):
                 sys.exit(1)
     elif args.command == "hand-over":
         print(said(ask(c, "living.HandOver", {"why": args.why, "core": os.path.abspath(args.core)}, t)))
+    elif args.command == "mail" and args.wait:
+        class There(Exception):
+            pass
+
+        def heard(waiting, letter):
+            if waiting or letter:
+                raise There
+        try:
+            listen(c, True, heard)
+        except There:
+            pass
+        for x in c.call("living.mail.Take", {"since": -1, "about": "", "tag": 0}, role="living.mail", timeout=t)["letters"]:
+            print(letter_text(x))
+        print("(answer with `post <name> \"<words>\"`: nothing else reaches them. Wait again to hear the next.)")
     elif args.command in ("post", "mail"):
         if args.command == "post":
             shape = "living.mail.Post"

@@ -146,8 +146,8 @@ From then on `--as grace` is enough there, for the guest tool and for the harnes
 secret's fingerprint, which lets nobody in. A second `pass grace` ends the first at once.
 
 The account has to be able to read your clone of WeaverOS and Python. Start its harness with `--shared-only`,
-or with `--checkout` and a clone of its own to write in. A letter does not wake it from your account: it finds
-its letters when it looks, or waits for them with the harness's `inbox`.
+or with `--checkout` and a clone of its own to write in. A letter wakes it there as it does
+[any other](../kit/mcp/README.md#being-woken).
 
 When one does what it should not, `hold grace` closes its connection and turns it away until you `lift`
 it, and says what it had under way. `hold all` does it for every agent. What it loaded goes on running;

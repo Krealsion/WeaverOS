@@ -85,8 +85,25 @@ shape is compared. It ends with yes or no, and why.
 
 ## Being woken
 
-A letter in the shared session can start its reader's turn. That needs three hooks in the reader's
-Claude Code settings, each a command:
+A letter in the shared session can start its reader's turn. For an agent whose server was started with `--as`
+this needs nothing more: the server listens for its letters and hands each to its Claude Code session, from
+inside the agent's own Windows account. Who writes is told: `it wakes grace`. A letter from a person is handed
+over at once, with who they are as the session knows it.
+
+Where the answer says instead that `grace` reads it when they next look, its harness gave the server no inbox.
+Then the agent can wait by itself, in the background:
+
+```powershell
+python C:\src\WeaverOS\kit\guest\guest.py --as grace mail --wait
+```
+
+It ends with the letter, which brings a harness back that looks after its background commands; run it again to
+hear the next.
+
+An agent that answers has to send it (`tell <name> <words>`). What it writes in its own window reaches nobody.
+
+Agents that share one server, without `--as`, and an agent that is not to be interrupted in a turn, need three
+hooks in the reader's Claude Code settings, each a command:
 
 | Hook | Command |
 |---|---|

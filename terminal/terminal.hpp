@@ -131,7 +131,7 @@ private:
   bool _welcome = false; ///< the first questions are still to be asked
   Reader _reader;
   std::uint64_t _reader_ask = 0;
-  bool _tell_reader = false; ///< a letter went: say whether it is read now
+  bool _told_where = false; ///< that an answer comes up here
   struct Todo {
     std::string what;
     std::vector<std::string> args;

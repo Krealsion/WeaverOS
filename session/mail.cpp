@@ -49,6 +49,14 @@ bool Session::here(const std::string& name) const {
   return false;
 }
 
+std::vector<std::pair<loom::WeaveId, std::string>> Session::connected() const {
+  std::vector<std::pair<loom::WeaveId, std::string>> out;
+  if (_door)
+    for (const loom::Connection& c : _door->connections())
+      if (!c.established_name.empty()) out.emplace_back(c.session, c.established_name);
+  return out;
+}
+
 bool Session::reads(const std::string& name) const {
   return name == "all" || _guests.contains(name) || here(name);
 }
@@ -60,6 +68,13 @@ void Mail::on(const mail::Post& m, loom::Mail& mail) {
   const std::string at = now_text();
   const std::int64_t n = _s->post_office().post(name, m, at, &words);
   if (n == 0) return respond(mail, kind, mail::Posted{m.tag, 0, false, words});
+  // Those who listen hear of it now.
+  for (const auto& [id, reader] : _s->connected()) {
+    const auto names = mail::names_in(m.to);
+    const bool theirs = std::ranges::any_of(names, [&](const std::string& who) { return who == reader || who == "all"; });
+    if (theirs && reader != name && _listening.contains(id.value))
+      (void)mail.as_role(mail::role).send(id, mail::Arrived{n, name, m.about, m.text, kind == "guests" && _s->is_person(name)});
+  }
   Telling t{.tag = m.tag, .from = name, .to = m.to};
   const mail::Kept kept{n, name, m.to, m.about};
   if (mail.as_role(mail::role).publish(kept).recipients == 0)
@@ -99,6 +114,16 @@ void Mail::on(const mail::Taken& m, loom::Mail& mail) {
   if (std::ranges::find(names, m.who) != names.end()) t->second.taken.push_back(m);
 }
 
+void Mail::on(const mail::Listen& m, loom::Mail& mail) {
+  std::string kind, name, writer;
+  if (!_s->space_of(mail.sender(), &kind, &name, &writer) || kind != "guests")
+    return (void)mail.reply(mail::Listening{m.tag, 0, false, "letters are told of as they come to guests alone"});
+  const auto here = _s->connected();
+  std::erase_if(_listening, [&](const auto& l) { return std::ranges::none_of(here, [&](const auto& c) { return c.first.value == l.first; }); });
+  _listening[mail.sender().value] = m.wakes;
+  (void)mail.answer(mail::Listening{m.tag, std::int64_t(_s->post_office().unread(name, 0).letters.size()), true, "you hear of each letter for you as it comes"});
+}
+
 void Mail::on(const Settle& m, loom::Mail& mail) {
   if (mail.sender() != self_) return;
   if (m.rounds > 0) return (void)mail.send(self_, Settle{m.n, m.rounds - 1});
@@ -114,13 +139,21 @@ void Mail::on(const Settle& m, loom::Mail& mail) {
 mail::Posted Mail::told(std::int64_t n, const Telling& t) const {
   std::string words = std::format("letter {} kept", n);
   // Who it names that is not here now, and was not brought it, finds it when they look.
-  std::string away;
+  std::string away, asleep, woken;
+  const auto connected = _s->connected();
   for (const std::string& who : mail::names_in(t.to)) {
     const bool brought = std::ranges::any_of(
         t.taken, [&](const mail::Taken& each) { return each.who == who; });
     if (who != "all" && who != t.from && !brought && !_s->here(who))
       away += (away.empty() ? "" : ", ") + who;
+    else if (!brought && std::ranges::any_of(connected, [&](const auto& c) { return c.second == who; }) && who != t.from) {
+      const bool wakes = std::ranges::any_of(connected, [&](const auto& c) { return c.second == who && _listening.contains(c.first.value) && _listening.at(c.first.value); });
+      std::string& among = wakes ? woken : asleep;
+      among += (among.empty() ? "" : ", ") + who;
+    }
   }
+  if (!woken.empty()) words += "; it wakes " + woken;
+  if (!asleep.empty()) words += "; connected, and reads it when they next look: " + asleep;
   if (!away.empty()) words += "; not here now, it waits for them: " + away;
   for (const mail::Taken& each : t.taken) words += ", and " + each.words;
   return {t.tag, n, true, words};

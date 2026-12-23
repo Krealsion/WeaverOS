@@ -103,6 +103,12 @@ def claude_above(pid=None):
     return None
 
 
+def spoken_from():
+    """The process whose session this one is part of: Claude Code's, or, where none is found above it (a
+    shell between them can break the chain) and an inbox was handed down all the same, its own parent."""
+    return claude_above() or (os.getppid() if os.environ.get("CLAUDE_CODE_MESSAGING_SOCKET") else None)
+
+
 def alive(pid):
     return pid in processes()
 
@@ -138,7 +144,7 @@ def register(stdin_text, by="hook"):
     words go into the session)."""
     socket = os.environ.get("CLAUDE_CODE_MESSAGING_SOCKET")
     token = os.environ.get("CLAUDE_CODE_MESSAGING_TOKEN")
-    pid = claude_above()
+    pid = spoken_from()
     try:
         hook = json.loads(stdin_text or "{}")
     except ValueError:
@@ -164,7 +170,7 @@ def register(stdin_text, by="hook"):
 
 def link(who):
     """<who> speaks from the Claude process above this one (the MCP's, on its first call)."""
-    pid = claude_above()
+    pid = spoken_from()
     if not pid:
         return "no Claude Code session above this process"
     _write(os.path.join(NAMES, "%s.json" % who), {"name": who, "pid": pid, "since": now()})

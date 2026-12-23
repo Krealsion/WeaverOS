@@ -185,8 +185,8 @@ private:
 class Mail : public loom::WeaveBase<
                  Mail, zen::msg::Held,
                  loom::Accept<mail::Post, mail::Take, mail::Unread, mail::Hand, mail::Taken,
-                              Settle>,
-                 loom::Emit<mail::Posted, mail::Letters, mail::Kept, mail::Handed, Settle>> {
+                              mail::Listen, Settle>,
+                 loom::Emit<mail::Posted, mail::Letters, mail::Kept, mail::Handed, mail::Listening, mail::Arrived, Settle>> {
 public:
   explicit Mail(Session* s) : _s(s) {}
   void on(const mail::Post& m, loom::Mail& mail);
@@ -194,6 +194,7 @@ public:
   void on(const mail::Unread& m, loom::Mail& mail);
   void on(const mail::Hand& m, loom::Mail& mail);
   void on(const mail::Taken& m, loom::Mail& mail);
+  void on(const mail::Listen& m, loom::Mail& mail);
   void on(const Settle& m, loom::Mail& mail);
 
 private:
@@ -209,6 +210,7 @@ private:
   mail::Posted told(std::int64_t n, const Telling& t) const;
   Session* _s;
   std::map<std::int64_t, Telling> _telling; ///< by the letter's number
+  std::map<std::uint64_t, bool> _listening; ///< by the connection that listens; whether that wakes its reader
 };
 
 /// The one lock over the shared session, at `living.lock` (turns.cpp; living.hpp says the
@@ -403,6 +405,9 @@ public:
   Service* weave_named(const std::string& name);
   /// Whether `name` is here now: a guest connected, or a piece or weave loaded.
   bool here(const std::string& name) const;
+  /// The guests that are connected now: each connection, and whose it is.
+  std::vector<std::pair<loom::WeaveId, std::string>> connected() const;
+  bool is_person(const std::string& name) const { return _guests.contains(name) && _guests.at(name).person; }
   /// Whether `name` reads mail here: a guest the guests file names, or one here now.
   bool reads(const std::string& name) const;
   /// The step at which what was put in reaches the piece.

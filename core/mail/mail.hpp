@@ -71,6 +71,29 @@ struct Unread {
   ZENGINE_SHAPE(Unread, "living.mail.Unread", 1, ZEN_FIELDS(tag));
 };
 
+/// From a guest, on a connection it keeps open: tell it of each letter for it as that comes, by Arrived.
+/// `wakes`: it is read then, and not only when its reader next looks; who writes is told so. Answered by
+/// Listening.
+struct Listen {
+  bool wakes = false;
+  std::int64_t tag = 0;
+  ZENGINE_SHAPE(Listen, "living.mail.Listen", 1, ZEN_FIELDS(wakes, tag));
+};
+struct Listening {
+  std::int64_t tag = 0;
+  std::int64_t unread = 0; ///< how many wait for it already
+  bool ok = false;
+  std::string words;
+  ZENGINE_SHAPE(Listening, "living.mail.Listening", 1, ZEN_FIELDS(tag, unread, ok, words));
+};
+/// To a guest that listens: a letter for it. It is unread until it is taken.
+struct Arrived {
+  std::int64_t n = 0;
+  std::string from, about, text;
+  bool from_person = false; ///< the guests file says that its writer is a person
+  ZENGINE_SHAPE(Arrived, "living.mail.Arrived", 1, ZEN_FIELDS(n, from, about, text, from_person));
+};
+
 /// A letter was kept: published to every weave that hears it. Its words are not in it.
 struct Kept {
   std::int64_t n = 0;

@@ -24,7 +24,7 @@ python kit/guest/guest.py --as ada read garden
 | `do` | what a player does: `press:`, `hold:`, `release:`, `type:`, `click:` (words or a place), `wheel:` |
 | `read`, `picture`, `notes` | the words on its window, a picture of it, what it said and what went wrong |
 | `drive` | `pause`, `play`, `again`, `show` or `step` |
-| `post`, `mail` | letters: to one name, several, or `all` |
+| `post`, `mail` | letters: to one name, several, or `all`; `mail --wait` ends when one comes |
 | `store-put`, `store-get`, `store-keys`, `store-drop` | your own private space in the session |
 | `who [<name>]` | who is here, or what one of them is and may say |
 | `log`, `log find <words>`, `show <n>`, `follow`, `note <words>` | the shared log, which every guest reads and may note in; `--of <person>` is a person's own, for them and its readers |

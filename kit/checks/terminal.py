@@ -336,7 +336,7 @@ def first(p):
     t.key(apart.ENTER)
     p.that("Enter keeps it, and both are let in with no restart", t.until(t.let_in, 20) and t.until(lambda: "newagent" in guests_of(p)) and guests_of(p)["sam"].get("person") and
            not guests_of(p)["newagent"].get("person"), (t.said(), list(guests_of(p))))
-    p.that("a letter to who is not here says so, and where an answer comes", t.enter("Hello there", "newagent is not here now") and "comes up here by itself" in t.said(), t.said()[-300:])
+    p.that("a letter to who is not here says so, and where an answer comes", t.enter("Hello there", "not here now, it waits for them: newagent") and t.until(lambda: "comes up here by itself" in t.said()), t.said()[-300:])
     p.s.guest("post", "sam", "Hello, sam. I am here now.", who="newagent", more=("--credential", guests_of(p)["newagent"]["credential"]))
     p.that("and the answer does", t.until(lambda: "newagent: Hello, sam. I am here now." in t.said()), t.said()[-300:])
     t.enter("prose-to ghost", "Plain words go to ghost now")

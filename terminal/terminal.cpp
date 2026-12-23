@@ -521,8 +521,6 @@ void Terminal::ended(const Arrival& a, const Asked& asked) {
       const loom::Value& v = *c.as_message();
       if (small(v.get("name")->as_text()) == small(_settings.prose_to)) _reader.let_in = true, _reader.here = v.get("here")->as_bool(), _reader.held = !v.get("held")->as_text().empty();
     }
-    if (std::exchange(_tell_reader, false) && _reader.let_in)
-      say(Said::By::Terminal, "", _settings.prose_to + (_reader.held ? " is held, and reads it once you lift that." : _reader.here ? " is here." : " is not here now, and finds it when it next looks.") + " An answer comes up here by itself.");
     return;
   }
   if (asked.why == Asked::Why::Own) {
@@ -551,7 +549,8 @@ void Terminal::ended(const Arrival& a, const Asked& asked) {
     say(Said::By::Session, asked.label, words);
     keep_own(asked.label + ": " + words.substr(0, 4000));
     if (asked.command && asked.command->word == "log follow" && a.value->get("ok")->as_bool()) _follow = {a.value->get("of")->as_text(), a.value->get("next")->as_int()};
-    if (asked.prose) _tell_reader = true, _by_itself = 9; // looked up anew: it may have come or gone
+    // What the mail said is who reads it now, and who when. Where an answer comes is said once.
+    if (asked.prose && !std::exchange(_told_where, true)) say(Said::By::Terminal, "", "An answer comes up here by itself.");
     if (const loom::Cell* ok = a.value->get("ok"); !asked.wake.empty() && ok && ok->is(loom::Kind::Bool) && ok->as_bool() && a.value->schema().name() == "living.mail.Posted")
       for (const std::string& who : asked.wake)
         run_kit("wake", {"kit/wake/wake.py", "post", "--to", who, "--from", _settings.name, "a letter from " + _settings.name + ": `mail` has it"});

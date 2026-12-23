@@ -232,6 +232,13 @@ def logs(p):
     p.s.guest("log", "note", "a thing that came later", who="grace")
     p.that("and what comes in comes up", t.until(lambda: "[grace] a thing that came later" in t.said()), t.said()[-300:])
     p.that("who says what one may say", t.enter("who grace", "may say: anything"), t.said()[-300:])
+    # one set of words, for a person and an agent
+    sys.path.insert(0, os.path.join(REPO, "kit", "guest"))
+    import guest
+    words = next(x for x in guest.parser()._actions if x.dest == "command").choices
+    t.enter("help", "put this away")
+    helped = {line.split(" ")[0] for line in t.said().splitlines()}
+    p.that("the terminal has every word the guest tool has", set(words) <= helped, set(words) - helped)
     # a guest let in while the session runs
     rows = json.loads(p.s.read("guests.json"))
     rows["guests"].append({"name": "newcomer", "credential": "secret-of-newcomer"})

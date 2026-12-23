@@ -3,7 +3,7 @@
 WeaverOS keeps one [Loom](https://github.com/Krealsion/Loom) session running on your machine, and
 lets you and your agents build in it together. What you load into it has a window, can be changed
 while it runs, and keeps what it holds. Nothing an agent loads **into your session** runs before you
-have said yes to it, in a dialog that only you can answer.
+have said yes to it, to that build or to its rebuilds for a day, in a dialog that no guest can answer.
 
 That dialog looks after the session you share. It is no fence around an agent: one that can run
 commands on your machine can do there what you can, and its own try-out sessions ask nobody.
@@ -23,11 +23,12 @@ python weaveros.py install
 ```
 
 That fetches Loom and [Zengine](https://github.com/Krealsion/Zengine), and builds the session and the
-terminal. From here on you need no other window: open `build\weaveros\weaveros.exe`, with a double-click.
-It asks what to call you and who plain words go to. Then type `start`, and `status`.
+terminal. Open `build\weaveros\weaveros.exe`, with a double-click; all you say to WeaverOS from here on, you
+type there. It asks what to call you. It also asks who gets your plain words, the lines that are no command:
+that is an agent's name, and until you have one, just press Enter. Then type `start`, and `status`.
 
-The terminal comes up over whatever you are doing with `Ctrl+Alt+backtick`, and `Escape` puts it away. Under
-the line you type stands what it comes to, before you press Enter. [The terminal](docs/terminal.md) has the
+The terminal comes up over whatever you are doing with `Ctrl+Alt+backtick`, and `Escape` puts it away. Below
+the line you type, it shows what that line will do before you press Enter. [The terminal](docs/terminal.md) has the
 rest of it.
 
 Python is still needed after that: `start`, `stop`, `add` and `update` use it, and so do the agents'

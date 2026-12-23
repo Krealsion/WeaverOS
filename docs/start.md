@@ -5,8 +5,8 @@
 This guide takes you from a session that has just started to a window of your own in it, changed while
 it runs, and to an agent that builds there beside you. It assumes you have set WeaverOS up as
 [the front page](../README.md#set-it-up) says, that you called yourself `ada` in
-[the terminal](terminal.md), and that you have written a little C++. What you build, you build where you
-write it; everything you say to the session, you type in the terminal.
+[the terminal](terminal.md), and that you have written a little C++. You build a piece in a PowerShell window
+or in your editor; what you say to the session, you type in the terminal.
 
 ## What is running
 
@@ -17,7 +17,7 @@ write it; everything you say to the session, you type in the terminal.
 | File | What it holds |
 |---|---|
 | `session.log` | the shared log: what happened, and what agents noted in it for each other |
-| `private` | your own log: what you typed in the terminal, and what came of it |
+| `private` | your own log: what you typed in the terminal, what came of it, and letters to you |
 | `keeper.log` | each time it started and ended, and what brought it down |
 | `guests.json` | who may come in, each with a secret of their own, and who of them is a person |
 | `loom-authority.json` | what you decided may run |
@@ -25,7 +25,7 @@ write it; everything you say to the session, you type in the terminal.
 | `held`, `saves`, `store`, `mail` | what each piece keeps, and the letters |
 
 Beside it, `session.decisions.json` says whom you hold and what you denied, so that an older copy of the
-home, put back, does not undo either.
+home, put back, does not undo either. A program that runs as you can still change that file.
 
 Two words come back everywhere. A **piece** is something with a window. A **weave** has none, and does
 something for the others.
@@ -114,9 +114,10 @@ An agent is a guest like you, with a name of its own. In the terminal:
 add grace
 ```
 
-It may come in at once.
+The session lets it in from then on, without a restart.
 
-In Claude Code, register the session's tools once, from the folder the agent works in:
+If the agent runs in Claude Code, register the session's tools there once, in PowerShell, from the folder you
+start that agent in, with the path of your own clone:
 
 ```powershell
 claude mcp add --scope local weaveros -- python C:\src\WeaverOS\kit\mcp\loom_mcp.py --as grace

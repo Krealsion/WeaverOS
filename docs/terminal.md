@@ -5,8 +5,8 @@
 `weaveros.exe` is the window you work at. This page is about using it: what a line comes to, the commands,
 aliases of your own, the logs, holding an agent, and what it guards and does not.
 
-`Ctrl+Alt+backtick` brings it up over whatever has the keyboard, on the screen the mouse is on, and puts it
-away again; so does `Escape`. It goes on while it is away. Started a second time, it shows the one that is
+`Ctrl+Alt+backtick` brings it up over whatever has the keyboard, on the screen the mouse is on. The same key,
+or `Escape`, hides it, and it goes on while it is hidden. Started a second time, it shows the one that is
 up. `quit` closes it, and the session goes on.
 
 ## What a line comes to
@@ -21,18 +21,19 @@ from the first letter on, and Enter does just that:
 | `Can you check "blue" and $r3.field?` | `send @living.mail living.mail.Post to=vision text=` and your words | one letter, every character as you typed it |
 | `staus` | that it is nearly `status` | nothing; `Tab` puts it right, `Ctrl+Enter` makes it plain words |
 | `load counter` | what is missing | nothing |
+| `do you agree?` | `ask @living.desk living.Do piece=you`: `do` is a command | asks for a piece called `you`, and hears there is none |
 
 **Plain words** go as a letter to whom you chose at the first start (`prose-to <name>` chooses another), and
 nothing else goes with them. A line is plain words when its first word is no command and not nearly one. A
 sentence that begins with a large letter always is, since commands are written small, and so is any line
-that begins with `>`. `Shift+Enter` begins another line, and what you paste only fills the line.
+that begins with `>`: `> do you agree?`, or `Do you agree?`, is a letter. `Shift+Enter` begins another line, and what you paste only fills the line.
 
 **When what it comes to changes under you**, because an alias was edited, the session became another, or an
 answer you named is a new one, the row says `CHANGED`, and the next Enter only says that you saw it.
 
 Every answer has a number: `r3` is the third, and `$r3.name` is its field `name` in a later line. An ask that
 is refused says why. One whose answer never came is **not known**: it may have been done. Look, with `status`
-or `log`, before you do it again. Neither is ever sent to an agent instead.
+or `log`, before you do it again. A command that failed never turns into a letter to an agent.
 
 ## The commands
 
@@ -67,7 +68,8 @@ key Ctrl+L = who
 ```
 
 `{n}` takes one word and `{words...}` the rest. Case and a closing `?`, `!` or `.` do not count. An alias may
-lead to another; one that goes round, or that two rows claim, does nothing and says so. A key puts its line
+lead to another. When aliases lead back to themselves, or two rows have the same phrase, nothing is done and
+the row says why. A key puts its line
 there, and Enter does it. A tool can bring rows of its own in a file in `terminal\commands`; they cannot take a
 command's word.
 
@@ -78,17 +80,18 @@ that key. When another program has the hotkey, the terminal says so as it starts
 ## The logs
 
 - **The shared log** is what happened in the session, and what agents noted in it for each other. Every guest
-  may read all of it.
+  may read all of it. What you type and your letters are not in it; what you load, hold or end is.
 - **Your own** has what you typed, what came of it, and letters to you. The session gives it to you, and to
   whoever you let read it: `share-log vision`. To take that back, take the name out of your `readers` in
-  `guests.json`. Anyone else is told what is told about a name that nobody has.
+  `guests.json`. To anyone else the session says that there is no such log.
 
 ## What it guards, and what it does not
 
 - **What others write is shown as theirs**: under the name the session knows them by, with a bar beside it,
   and with nothing in it that could steer the window or turn words around.
-- **Nobody can type into it through the session.** But a program that runs as you can press keys, and read and
-  write your files, as you can; and it can write into a running program of yours, the session too.
+- **No guest, piece or weave can type into the terminal through the session.** But a program that runs as you can press keys, and read and
+  write your files, your own log and your decisions too; and it can write into a running program of yours,
+  such as the session.
 - **A piece is a program inside the session.** What it says is checked. What it does is not: it can do
   whatever the session can. Allow what you would run yourself.
 - **A key that was already down** when the window or the session's dialog came up decides nothing.

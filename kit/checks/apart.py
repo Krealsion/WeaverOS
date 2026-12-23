@@ -92,6 +92,7 @@ class Seat:
         self.out = os.path.join(data, "terminal-%s.txt" % name)
         self.env = {"WEAVEROS_DATA": data, "WEAVEROS_HOME": home, "WEAVEROS_TERMINAL_TOLD": self.told}
         self.more = list(more)
+        self.process = self.pid = self.tid = None
 
     def start(self):
         if os.path.exists(self.told):
@@ -112,7 +113,7 @@ class Seat:
         return bool(w and w[2])
 
     def running(self):
-        return k.WaitForSingleObject(W.HANDLE(self.process), 0) == 0x102
+        return self.process is not None and k.WaitForSingleObject(W.HANDLE(self.process), 0) == 0x102
 
     def shows(self):
         for _ in range(20):
@@ -172,7 +173,7 @@ class Seat:
             t = [W.FILETIME() for _ in range(4)]
             k.GetProcessTimes(W.HANDLE(self.process), *map(C.byref, t))
             return sum(x.dwHighDateTime << 32 | x.dwLowDateTime for x in t[2:]) / 1e7
-        if not getattr(self, "process", None):
+        if not self.process:
             return "not started"
         if not self.running():
             return "it has ended"

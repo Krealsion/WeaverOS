@@ -35,6 +35,7 @@ side:
 | `kit/checks/new_core.py` | a new core put into a running session, and one that cannot be loaded |
 | `kit/checks/stand_ins.py` | that one weave cannot use what is another's |
 | `kit/checks/letters.py`, `lock.py` | the mail and the lock |
+| `kit/checks/dialog.py` | the session's real dialog, on a desktop that is not shown: Enter decides nothing, and its buttons do |
 | `kit/checks/terminal.py` | the terminal, in real windows that no screen shows: what a line sends, a preview that changed, the logs, a hold |
 | `kit/mcp/test_docs.py`, `test_house.py`, `kit/wake/test_wake.py` | the harness's parts that need no session |
 

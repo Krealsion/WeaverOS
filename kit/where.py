@@ -38,8 +38,8 @@ def pass_of(name, home=""):
     try:
         with open(pass_file(name), encoding="utf-8") as f:
             p = json.load(f)
-        return p if p["name"] == name and p["listen"] and p["credential"] else None
-    except (OSError, ValueError, KeyError, TypeError):
+        return p if p["name"].lower() == name.lower() and p["listen"] and p["credential"] else None
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return None
 
 

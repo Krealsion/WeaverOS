@@ -51,7 +51,7 @@ def ask_session(home, who, shape, fields):
     except LookupError:  # KeyError is one too
         if not own:
             return None
-        endpoint, credential = own["listen"], own["credential"]
+        endpoint, credential, who = own["listen"], own["credential"], own["name"]
     except (OSError, ValueError, StopIteration):
         return None
     where.use_loom_client()

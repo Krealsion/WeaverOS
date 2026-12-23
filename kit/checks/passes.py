@@ -62,6 +62,7 @@ def main():
         said = there("take-pass", file)
         c.that("the other account takes the pass, and is in", "guests connected: vision" in said, said)
         c.that("and it lies in no folder of this one any more", not os.path.exists(file) and os.path.exists(os.path.join(theirs, "passes", "vision.json")))
+        c.that("however it is written", "guests connected: vision" in there("--as", "Vision", "status"), there("--as", "Vision", "status"))
         c.that("from then on its name is enough", "guests connected: vision" in there("--as", "vision", "status"), there("--as", "vision", "status"))
         s.guest("post", "vision", "are you there?", who="joshua")
         c.that("letters reach it", "joshua -> vision: are you there?" in there("--as", "vision", "mail"), there("--as", "vision", "mail"))

@@ -80,7 +80,7 @@ def connect(args):
     credential = args.credential
     own = where.pass_of(name, home)
     if own:
-        endpoint, credential = own["listen"], credential or own["credential"]
+        endpoint, credential, name = own["listen"], credential or own["credential"], own["name"]  # as the session writes it
     else:
         try:
             with open(os.path.join(home, "door.json"), encoding="utf-8") as f:

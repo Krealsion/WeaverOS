@@ -9,7 +9,7 @@ zen_add_test(test-line test_line.cpp)
 target_link_libraries(test-line PRIVATE terminal-line living-mail living-store living-log)
 
 # The program, with its code in it, as zen_add_game's -ship makes one; its main is its own.
-add_executable(weaveros main.cpp terminal.cpp editor.cpp window.cpp errand.cpp)
+add_executable(weaveros main.cpp terminal.cpp welcome.cpp editor.cpp window.cpp errand.cpp)
 target_link_libraries(weaveros PRIVATE terminal-line zengine-player zengine-warnings user32)
 target_compile_definitions(weaveros PRIVATE "WEAVEROS_SOURCE=\"${CMAKE_SOURCE_DIR}\"")
 zen_detail_same_runtime(weaveros)

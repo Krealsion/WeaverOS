@@ -288,30 +288,67 @@ def holds(p):
     p.that("and the person is not one of them", t.enter("status", "guests connected: joshua"), t.said()[-300:])
 
 
+def card(p, says, seconds=6):
+    return p.t.until(lambda: says in p.t.shows().get("card", "") and "(waits)" not in p.t.shows()["card"], seconds)
+
+
+def answer(p, words, says):
+    """Words typed on the card once it takes them, and what it then says of them."""
+    p.t.send(1, words)
+    return p.t.until(lambda: says in p.t.shows().get("card", ""))
+
+
+def guests_of(p):
+    return {g["name"]: g for g in json.loads(p.s.read("guests.json"))["guests"]}
+
+
 def first(p):
-    """The first start, in a folder with nothing in it, and a second start beside it."""
-    os.remove(os.path.join(p.data, "terminal", "settings.json"))
+    """The first start with a session up, by someone who does not look and types a command at once."""
     p.write("settings.json", json.dumps({"hotkey": "Ctrl+Alt+Shift+F24"}))
     t = p.t.start()
-    p.that("the first start asks who one is", "What should the session call you?" in t.said(), t.said())
-    t.type("not a name")
+    p.that("a card asks for a name", t.until(lambda: "What is your name?" in t.shows().get("card", "")), t.shows())
+    t.hotkey()  # it comes up anew, and so does the moment in which it takes nothing
+    time.sleep(0.1)
+    t.send(1, "help")
     t.key(apart.ENTER)
-    p.that("and takes only what can be a name", t.until(lambda: "cannot be a name" in t.said()), t.said())
+    p.that("what is typed before one could have read it is not taken", card(p, "What is your name?") and "help" not in t.shows()["card"] and t.shows()["line"] == "", t.shows())
+    p.that("a command is no name, and it says that it is asking", answer(p, "help", "'help' is a command"), t.shows())
+    t.key(apart.ENTER)
+    time.sleep(0.2)
+    p.that("nor does Enter make it one", "What is your name?" in t.shows()["card"] and not json.load(open(os.path.join(p.data, "terminal", "settings.json"))).get("name"), t.shows())
+    t.empty_card()
+    p.that("a name is, once it is one", answer(p, "sam", "Enter: you are sam"), t.shows())
+    t.key(apart.ENTER)
+    p.that("then which agent, as a card of its own", card(p, "Which agent do you want to talk to?"), t.shows())
+    p.that("not oneself", answer(p, "Sam", "That is you"), t.shows())
+    t.empty_card()
+    answer(p, "newagent", "your sentences go to newagent")
+    t.key(apart.ENTER)
+    p.that("and what was understood is shown before anything is kept", card(p, "You are sam, and you talk to newagent.") and "sam" not in guests_of(p) and "one is started" not in t.shows()["card"], t.shows())
+    t.key(apart.BACK)
+    p.that("Backspace asks again", card(p, "What is your name?"), t.shows())
+    answer(p, "sam", "you are sam")
+    t.key(apart.ENTER)
+    card(p, "Which agent")
+    answer(p, "newagent", "go to newagent")
+    t.key(apart.ENTER)
+    card(p, "You are sam")
+    t.key(apart.ENTER)
+    p.that("Enter keeps it, and both are let in with no restart", t.until(t.let_in, 20) and t.until(lambda: "newagent" in guests_of(p)) and guests_of(p)["sam"].get("person") and
+           not guests_of(p)["newagent"].get("person"), (t.said(), list(guests_of(p))))
+    p.that("a letter to who is not here says so, and where an answer comes", t.enter("Hello there", "newagent is not here now") and "comes up here by itself" in t.said(), t.said()[-300:])
+    p.s.guest("post", "sam", "Hello, sam. I am here now.", who="newagent", more=("--credential", guests_of(p)["newagent"]["credential"]))
+    p.that("and the answer does", t.until(lambda: "newagent: Hello, sam. I am here now." in t.said()), t.said()[-300:])
+    t.enter("prose-to ghost", "Plain words go to ghost now")
+    t.type("Is anybody there?")
+    p.that("01 with nobody of that name let in, prose goes nowhere and says why", t.until(lambda: "no ghost is let in here" in t.row() and "add ghost" in t.row()), t.row())
     t.clear()
-    t.type("sam")
-    t.key(apart.ENTER)
-    p.that("then who plain words go to", t.until(lambda: "Who do plain words go to" in t.said()), t.said())
-    t.key(apart.ENTER)
-    t.until(lambda: "Plain words go to nobody yet" in t.said())
-    p.that("the name is let in, as a person, with no restart", t.until(lambda: t.let_in(), 20) and
-           any(g["name"] == "sam" and g.get("person") for g in json.loads(p.s.read("guests.json"))["guests"]), t.said())
-    t.type("Hello there")
-    p.that("01 with nobody chosen prose goes nowhere, and says so", t.until(lambda: "go to nobody yet" in t.row()), t.row())
-    t.clear()
-    p.that("until somebody is", t.enter("prose-to vision", "Plain words go to vision now"), t.said()[-200:])
+    t.enter("prose-to vision", "Plain words go to vision now")
     p.that("one's own log is one's own", "refused" in p.s.guest("log", "--of", "sam", who="vision"), p.s.guest("log", "--of", "sam", who="vision"))
     p.that("until it is shared, from the terminal", t.enter("share-log vision", "read by vision too") and "sam's own log" in p.s.guest("log", "--of", "sam", who="vision"),
            (t.said()[-300:], p.s.guest("log", "--of", "sam", who="vision")))
+    p.that("one can be called something else", t.enter("call-me samuel", "let you in as samuel") and "sam" not in guests_of(p) and guests_of(p)["samuel"].get("readers") == ["vision"],
+           (t.said()[-300:], guests_of(p)))
     t.key(apart.ESCAPE)
     t.until(lambda: not t.shown())
     other = apart.Seat(PROGRAM, p.data, p.home, p.desktop, "2")
@@ -320,8 +357,40 @@ def first(p):
     other.end()
 
 
+def fresh(p):
+    """The first start of all, as the front page has it: nothing but an install, and no session up. And one
+    whose name was once saved as a command's word."""
+    env = dict(os.environ, WEAVEROS_DATA=p.data, WEAVEROS_HOME=p.home)
+
+    def kit(*args):
+        return subprocess.run([sys.executable, "-B", os.path.join(REPO, "weaveros.py"), *args], env=env, capture_output=True, text=True, timeout=60)
+    keeper = os.path.join(REPO, "kit", "keeper", "keeper.py")
+    subprocess.run([sys.executable, "-B", keeper, "install", "--home", p.home, "--from", os.path.dirname(trial.PROGRAM)], env=env, capture_output=True, timeout=60)
+    os.remove(os.path.join(p.home, "guests.json"))
+    kit("add", "help", "--person")
+    p.write("settings.json", json.dumps({"name": "help", "prose_to": "help", "hotkey": "Ctrl+Alt+Shift+F23"}))
+    t = p.t.start()
+    try:
+        p.that("who was saved as `help` is asked again", card(p, "What is your name?"), t.shows())
+        answer(p, "joshua", "you are joshua")
+        t.key(apart.ENTER)
+        card(p, "Which agent")
+        t.key(apart.ENTER)
+        p.that("with no session up, the card says that one is started", card(p, "You are joshua, and talk to nobody yet.") and "one is started" in t.shows()["card"], t.shows())
+        t.key(apart.ENTER)
+        p.that("and it is, and lets them in", t.until(t.let_in, 30), t.said())
+        p.that("under the new name alone", list(guests_of(p)) == ["joshua"], guests_of(p))
+        t.type("Hello")
+        p.that("01 with nobody chosen prose goes nowhere, and says so", t.until(lambda: "go to nobody yet" in t.row()), t.row())
+        t.clear()
+        p.that("the terminal stops it too", t.enter("stop", "stop: done", 20), t.said()[-300:])
+    finally:
+        kit("stop")
+        until(lambda: "the keeper ends" in p.s.read("keeper.log"), 10)
+
+
 PARTS = {"lines": (lines, 7701, {}), "changes": (changes, 7702, {}), "answers": (answers, 7703, {"asking": True}),
-         "logs": (logs, 7704, {}), "holds": (holds, 7705, {"asking": True}), "first": (first, 7706, {})}
+         "logs": (logs, 7704, {}), "holds": (holds, 7705, {"asking": True}), "first": (first, 7706, {}), "fresh": (fresh, 7708, {"up": False})}
 
 
 def run(name):

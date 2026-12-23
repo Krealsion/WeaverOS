@@ -193,6 +193,12 @@ class Seat:
         self.key(BACK)
         self.until(lambda: not self.shows().get("line"))
 
+    def empty_card(self):
+        """What was typed on the card, taken out."""
+        self.key(A, CTRL)
+        self.key(BACK)
+        time.sleep(0.1)
+
     def let_in(self):
         return self.shows().get("standing", "").endswith("\u00b7  connected")
 

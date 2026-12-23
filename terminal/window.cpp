@@ -44,6 +44,7 @@ struct Panel::Impl {
   std::deque<std::string> typed; ///< by a check; SDL holds on to the letters until they are read
   bool away = false, enter_was_down = false;
   ULONGLONG came_up = 0;
+  int times = 0;
 
   static LRESULT CALLBACK hear(HWND w, UINT m, WPARAM a, LPARAM b) {
     auto* self = reinterpret_cast<Impl*>(::GetWindowLongPtrW(w, GWLP_USERDATA));
@@ -96,7 +97,7 @@ struct Panel::Impl {
     const int tall = (r.bottom - r.top) * 2 / 5;
     ::SetWindowPos(window, HWND_TOPMOST, r.left, r.top, r.right - r.left, tall, SWP_SHOWWINDOW);
     ::SetForegroundWindow(window);
-    away = false, came_up = ::GetTickCount64();
+    away = false, came_up = ::GetTickCount64(), ++times;
     enter_was_down = ::GetAsyncKeyState(VK_RETURN) < 0;
     return true;
   }
@@ -137,6 +138,7 @@ std::string Panel::hotkey(const std::string& keys) {
 }
 bool Panel::show() { return _->show(); }
 bool Panel::to_hide() { return std::exchange(_->away, false); }
+int Panel::times_up() const { return _->times; }
 bool Panel::enter_counts() {
   if (::GetTickCount64() - _->came_up < 300) return false;
   if (_->enter_was_down) _->enter_was_down = ::GetAsyncKeyState(VK_RETURN) < 0;

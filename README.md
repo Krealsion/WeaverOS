@@ -24,8 +24,8 @@ python weaveros.py install
 
 That fetches Loom and [Zengine](https://github.com/Krealsion/Zengine), and builds the session and the
 terminal. Open `build\weaveros\weaveros.exe`, with a double-click; all you say to WeaverOS from here on, you
-type there. It asks what to call you. It also asks who gets your plain words, the lines that are no command:
-that is an agent's name, and until you have one, just press Enter. Then type `start`, and `status`.
+type there. A card asks your name, and which agent gets what you write when it is no command; until you have
+one, just press Enter. Then it starts the session. Type `status`.
 
 The terminal comes up over whatever you are doing with `Ctrl+Alt+backtick`, and `Escape` puts it away. Below
 the line you type, it shows what that line will do before you press Enter. [The terminal](docs/terminal.md) has the

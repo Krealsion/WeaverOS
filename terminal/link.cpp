@@ -346,6 +346,16 @@ Link::~Link() = default;
 std::uint64_t Link::ask(const To& to, const loom::Value& message, double seconds) { return _->post(to, message, true, seconds); }
 std::uint64_t Link::send(const To& to, const loom::Value& message) { return _->post(to, message, false, 30); }
 
+bool Link::session_runs(const std::filesystem::path& home) {
+  // The door's file outlives a session that crashed, so it is the process it names that is looked for.
+  const auto door = read_kept(home / "door.json");
+  const HANDLE process = ::OpenProcess(SYNCHRONIZE, FALSE, DWORD(std::atoi(text_at(door ? &*door : nullptr, "pid").c_str())));
+  if (!process) return false;
+  const bool runs = ::WaitForSingleObject(process, 0) == WAIT_TIMEOUT;
+  ::CloseHandle(process);
+  return runs;
+}
+
 Standing Link::standing() const {
   std::lock_guard lock(_->m);
   return _->standing;

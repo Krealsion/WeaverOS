@@ -103,6 +103,12 @@ def add(a):
     except (OSError, ValueError) as e:
         print("weaveros: %s could not be read: %s" % (file, e), file=sys.stderr)
         return 1
+    if a.was and a.was != a.name and not any(str(g.get("name")).lower() == a.name.lower() for g in guests["guests"]):
+        for g in guests["guests"]:
+            if g.get("name") == a.was:
+                g["name"] = a.name
+                write_guests(a.home, file, guests)
+                print("%s is called %s from now on" % (a.was, a.name))
     there = next((g.get("name") for g in guests["guests"] if str(g.get("name")).lower() == a.name.lower()), None)
     if there == a.name:
         row = next(g for g in guests["guests"] if g.get("name") == a.name)
@@ -210,6 +216,7 @@ def main():
                    help="the door's port, when there is no guests file yet (default: the first free from 7766)")
     s.add_argument("--person", action="store_true",
                    help="not an agent: may hold agents, and has a log of their own (`log --of <name>`)")
+    s.add_argument("--was", default="", help="the name it had until now: that guest is called this from now on")
     s.add_argument("--reader", action="append", default=[], help="who else may read that log; may be given again")
     s = sub.add_parser("update")
     s.add_argument("--as", dest="who", required=True)

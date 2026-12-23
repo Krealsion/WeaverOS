@@ -57,6 +57,7 @@ struct Around {
   std::function<bool(const std::string&, std::uint32_t)> no_such_shape;
   std::function<const loom::Value*(const std::string& label)> answer; ///< "r3"
   std::string prose_to;                                              ///< empty: nobody yet
+  std::string prose_wrong, prose_right; ///< why nobody would read them there, and what would mend it
   std::filesystem::path folder;                                      ///< paths are from here
 };
 

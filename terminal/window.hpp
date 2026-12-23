@@ -33,6 +33,8 @@ public:
   /// Whether Enter is a key pressed for what is on the window: not one that was down already when
   /// the window came up, nor one pressed before a person could have read it.
   bool enter_counts();
+  /// How often it has come up.
+  int times_up() const;
 
 private:
   struct Impl;

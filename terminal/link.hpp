@@ -75,6 +75,9 @@ public:
   /// Send, and hear only whether it was delivered.
   std::uint64_t send(const To& to, const loom::Value& message);
 
+  /// Whether a session runs at this home now, whoever may come in.
+  static bool session_runs(const std::filesystem::path& home);
+
   Standing standing() const;
   /// A shape the session knows, as it describes it: null until it has, or when it knows none such.
   /// The first call for one asks the session. Version 0 is the newest that anything there hears.

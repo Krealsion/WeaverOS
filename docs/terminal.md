@@ -23,8 +23,10 @@ from the first letter on, and Enter does just that:
 | `load counter` | what is missing | nothing |
 | `do you agree?` | `ask @living.desk living.Do piece=you`: `do` is a command | asks for a piece called `you`, and hears there is none |
 
-**Plain words** go as a letter to whom you chose at the first start (`prose-to <name>` chooses another), and
-nothing else goes with them. A line is plain words when its first word is no command and not nearly one. A
+**Plain words** go as a letter to the agent you chose at the first start (`prose-to <name>` chooses another),
+and nothing else goes with them. The terminal says whether that agent is here now. **Its answer comes up by
+itself**, under its name, whenever it is written: there is nothing to open. An agent answers only when it runs
+and has been [let in](start.md#let-an-agent-in); a name that nobody has is refused under the line. A line is plain words when its first word is no command and not nearly one. A
 sentence that begins with a large letter always is, since commands are written small, and so is any line
 that begins with `>`: `> do you agree?`, or `Do you agree?`, is a letter. `Shift+Enter` begins another line, and what you paste only fills the line.
 
@@ -48,7 +50,7 @@ or `log`, before you do it again. A command that failed never turns into a lette
 | `hold <agent> [<why>]`, `hold all` | turn an agent away until you lift it |
 | `lift <name>` | lift a hold, or take back a denial; asked in the session's dialog |
 | `start`, `stop`, `update <why>`, `add <name>` | the session itself, and who may come in |
-| `prose-to <name>`, `share-log <name>` | who plain words go to; who else may read your own log |
+| `prose-to <name>`, `share-log <name>`, `call-me <name>` | who plain words go to; who else may read your own log; another name for you |
 | `send @<role> <Shape> field=value ...`, `ask` the same | a message of your own; `ask` waits for its answer |
 | `clear`, `help`, `quit` | the window |
 

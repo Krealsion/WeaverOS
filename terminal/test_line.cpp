@@ -227,6 +227,10 @@ ZEN_TEST("with no session, or nobody to write to, a line says so and goes nowher
   s.around.prose_to.clear();
   ZEN_CHECK_SAME(s("Hello there").wrong, "plain words go to nobody yet");
   ZEN_CHECK_SAME(s("Hello there").right, "prose-to <name>");
+  s.around.prose_to = "vision", s.around.prose_wrong = "no vision is let in here", s.around.prose_right = "add vision";
+  ZEN_CHECK_SAME(s.row("Hello there"), "no vision is let in here | add vision");
+  ZEN_CHECK(s.sends_nothing("Hello there") && s("status").acts());
+  s.around.prose_wrong.clear();
   s.around.prose_to = "vision";
   s.around.standing = {false, "joshua", "no session is up here", 7};
   for (const char* typed : {"status", "Hello there", "send @living.desk living.Keep"}) {

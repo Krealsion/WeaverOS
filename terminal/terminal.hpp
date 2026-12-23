@@ -47,15 +47,30 @@ public:
   Terminal();
   void update(double dt) override;
 
+  // ---- for the first questions, on their card over it (welcome.hpp) ----
+  /// They were answered: kept, let in, and the session started when none is up.
+  void welcomed(const std::string& name, const std::string& prose_to);
+  /// The agents the guests file lets in.
+  std::vector<std::string> agents() const;
+  bool session_is_up() const { return Link::session_runs(Place::here().home); }
+  bool enter_counts() { return _panel->enter_counts(); }
+  bool to_hide() { return _panel->to_hide(); }
+  int times_up() const { return _panel->times_up(); }
+  std::string card; ///< what the card says, for a check
+
 private:
   /// An ask whose end is waited for.
   struct Asked {
     std::string label;
     const Command* command = nullptr;
-    enum class Why { Person, Letters, Approvals, Own, Follow } why = Why::Person;
+    enum class Why { Person, Letters, Approvals, Own, Follow, Reader } why = Why::Person;
     std::vector<std::string> wake; ///< whom a letter is for
+    bool prose = false;
   };
-  enum class First { None, Name, ProseTo }; ///< a question of the first start, which the line answers
+  /// Whether whom plain words go to could read them.
+  struct Reader {
+    bool known = false, let_in = false, here = false, held = false;
+  };
 
   void enter();
   void begin_link();
@@ -71,6 +86,9 @@ private:
   /// What came into the log that is followed.
   void follow_on();
   void run_kit(const std::string& what, const std::vector<std::string>& args);
+  /// After what the kit is doing now.
+  void then_kit(const std::string& what, std::vector<std::string> args);
+  void set_name(const std::string& name);
   void ended(const Arrival& a, const Asked& asked);
   Resolved resolved();
   void say(Said::By by, std::string who, std::string words);
@@ -78,7 +96,6 @@ private:
   void complete();
   void older(int by);
   void write_told();
-  std::string first_question() const;
 
   Settings _settings;
   Aliases _aliases;
@@ -111,7 +128,15 @@ private:
   bool _own_refused = false; ///< said once: this person's own log is not kept
   std::uint64_t _letters_ask = 0, _approvals_ask = 0, _follow_ask = 0;
   std::map<std::filesystem::path, std::filesystem::file_time_type> _stamps;
-  First _first = First::None;
+  bool _welcome = false; ///< the first questions are still to be asked
+  Reader _reader;
+  std::uint64_t _reader_ask = 0;
+  bool _tell_reader = false; ///< a letter went: say whether it is read now
+  struct Todo {
+    std::string what;
+    std::vector<std::string> args;
+  };
+  std::deque<Todo> _todo; ///< the kit's, one after the other
   std::string _told;
 };
 

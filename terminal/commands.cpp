@@ -193,6 +193,7 @@ const std::vector<Command>& commands() {
       {"update", "build, and put the new core into the running session", "", "", {{"why", What::Rest}}},
       {"add", "let someone into the session, by a name", "", "", {{"name"}}},
       {"prose-to", "who plain words go to", "", "", {{"name"}}},
+      {"call-me", "another name for you", "", "", {{"name"}}},
       {"share-log", "let someone else read your own log", "", "", {{"name"}}},
       {"log stop", "stop following a log", "", "", {}},
       {"clear", "an empty screen", "", "", {}},

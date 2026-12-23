@@ -79,6 +79,7 @@ Resolved prose(Resolved r, const std::string& words, const Around& a) {
   r.prose = true;
   if (trimmed(words).empty()) return wrong(std::move(r), "there are no words after the >");
   if (a.prose_to.empty()) return wrong(std::move(r), "plain words go to nobody yet", "prose-to <name>");
+  if (!a.prose_wrong.empty()) return wrong(std::move(r), a.prose_wrong, a.prose_right);
   if (words.size() > most_text) return wrong(std::move(r), std::format("{} letters are too many for one letter; {} go", words.size(), most_text));
   if (zen::detail::whole_text(words) != words) return wrong(std::move(r), "some of it is no text, and would not arrive as it is");
   const auto shape = shape_for(r, a, "living.mail.Post", 1);
@@ -293,6 +294,10 @@ std::string harmless(const std::string& s, bool lines) {
     else out += char(c);
   }
   return out;
+}
+
+bool good_name(const std::string& s) {
+  return !s.empty() && s.size() <= 64 && s != "all" && std::ranges::all_of(s, [](char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_'; });
 }
 
 bool is_reserved(const std::string& word) {

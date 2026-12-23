@@ -22,6 +22,8 @@ std::string small(std::string s);
 /// Words with nothing left in them that steers, hides or turns around what is beside it: such a letter
 /// is shown as a sign for itself. A new line is one too, unless `lines`.
 std::string harmless(const std::string& s, bool lines = false);
+/// Whether somebody can be called this in a session.
+bool good_name(const std::string& s);
 /// A command's own word, `send` and the like among them.
 bool is_reserved(const std::string& word);
 

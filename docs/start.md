@@ -129,6 +129,26 @@ lines. Ask it to read [AGENTS.md](../AGENTS.md) first.
 
 An agent can load a piece, press its buttons and read what it shows. It cannot answer your dialog.
 
+### An agent with a Windows account of its own
+
+Everything that runs as you can read your files, your own log and the other agents' secrets. An agent whose
+files the others are not to read, or that is not to read yours, runs under another Windows account. It cannot
+read the session's home either, so it comes in by a **pass**. With an account called `grace` on the machine,
+in the terminal:
+
+```text
+pass grace
+```
+
+That makes a new secret in a file that only that account, you and Windows may open, and says the one line to
+run in that account. The line takes the pass into the account's own folder, takes the file away, and tries it.
+From then on `--as grace` is enough there, for the guest tool and for the harness. The session keeps only the
+secret's fingerprint, which lets nobody in. A second `pass grace` ends the first at once.
+
+The account has to be able to read your clone of WeaverOS and Python. Start its harness with `--shared-only`,
+or with `--checkout` and a clone of its own to write in. A letter does not wake it from your account: it finds
+its letters when it looks, or waits for them with the harness's `inbox`.
+
 When one does what it should not, `hold grace` closes its connection and turns it away until you `lift`
 it, and says what it had under way. `hold all` does it for every agent. What it loaded goes on running;
 `unload` takes a piece out.
@@ -142,9 +162,9 @@ day. Know as well what it does not hold:
 - **What you allow can do what you can.** A piece is a program inside the session's own process. Once
   it runs, it can read your files, send what it likes and press buttons for you, this dialog's too, as
   anything you install can. Allow what you would run yourself.
-- **An agent that can run commands on your machine does not need the session.** It could also read the
+- **An agent that can run commands on your machine, as you, does not need the session.** It could also read the
   other guests' secrets in the session's home, or change the files that hold your decisions. Give a
-  shell to an agent you trust with your account.
+  shell to an agent you trust with your account, or [an account of its own](#an-agent-with-a-windows-account-of-its-own).
 - **An agent's own sessions ask nobody.** With the harness, `loom start` and `universe make` start
   sessions of the agent's own to try things in, and what it loads there runs at once, on your machine
   and as you. So the harness alone is enough to run code. For an agent that should not, add

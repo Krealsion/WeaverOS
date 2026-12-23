@@ -243,7 +243,12 @@ class Agent(object):
         self.shared_only = shared_only  # it starts and reaches no session but the shared one
         self.checkout = os.path.abspath(checkout)
         self.shared = shared
-        self.own = os.path.abspath(own or os.path.join(self.checkout, ".own", who))
+        # Come in by a pass, from another Windows account: what it keeps is in this account's own folder,
+        # since the checkout it reads may not be its to write in.
+        by_pass = where.pass_of(who, shared)
+        if by_pass:
+            os.makedirs(shared, exist_ok=True)
+        self.own = os.path.abspath(own or (os.path.join(where.DATA, "own", who) if by_pass else os.path.join(self.checkout, ".own", who)))
         self.own_port = own_port or self._own_port()
         self.looms = {}
         self.aliases = Aliases()
@@ -721,6 +726,8 @@ class Agent(object):
             argv = ["show"]
         else:
             raise Said("lock [take <why> | release]")
+        if argv == ["show"] and where.pass_of(self.who, self.shared):
+            argv += ["--as", self.who]
         p = subprocess.run([sys.executable, tool] + argv + ["--home", self.shared],
                            capture_output=True, text=True, encoding="utf-8")
         return (p.stdout + p.stderr).strip()

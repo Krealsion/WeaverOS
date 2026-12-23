@@ -87,6 +87,54 @@ def write_guests(home, file, guests):
     os.replace(file + ".next", file)
 
 
+def pass_for(a):
+    """A new secret for a guest that runs under a Windows account of its own. The session keeps its
+    fingerprint; the secret itself is in one file, which that account may read and take away."""
+    if os.name != "nt":
+        print("weaveros: a pass is for another Windows account", file=sys.stderr)
+        return 1
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", a.name) or a.name == "all":
+        print("weaveros: a guest's name is letters, digits, - and _ (and not `all`)", file=sys.stderr)
+        return 1
+    account, file = a.account or a.name, os.path.join(a.home, "guests.json")
+    try:
+        with open(file, encoding="utf-8") as f:
+            guests = json.load(f)
+        rows, listen = guests["guests"], str(guests["listen"])
+    except (OSError, ValueError, KeyError) as e:
+        print("weaveros: %s could not be read: %s; `add <your name>` makes it" % (file, e), file=sys.stderr)
+        return 1
+    folder = os.path.join(a.home, "passes")
+    to = os.path.join(folder, a.name + ".json")
+    os.makedirs(folder, exist_ok=True)
+    if os.path.exists(to):
+        os.remove(to)
+    # Closed to everyone else before anything is in it.
+    open(to, "x").close()
+    me = os.environ.get("USERDOMAIN", ".") + "\\" + os.environ["USERNAME"]
+    grants = ["*S-1-5-18:(F)", me + ":(F)"] + ([] if account.lower() == os.environ["USERNAME"].lower() else [account + ":(R,D)"])
+    done = subprocess.run(["icacls", to, "/inheritance:r", "/grant:r", *grants], capture_output=True, text=True)
+    if done.returncode != 0:
+        os.remove(to)
+        print("weaveros: no pass was made: Windows knows no account '%s', or would not give it the file (%s)" %
+              (account, (done.stderr or done.stdout).strip().splitlines()[0]), file=sys.stderr)
+        return 1
+    secret = os.urandom(24).hex()
+    row = next((g for g in rows if str(g.get("name")).lower() == a.name.lower()), None)
+    if row is None:
+        row = {"name": a.name}
+        rows.append(row)
+    row.pop("credential", None)
+    row["credential_sha256"] = hashlib.sha256(secret.encode()).hexdigest()
+    with open(to, "w", encoding="utf-8", newline="\n") as f:
+        json.dump({"name": row["name"], "listen": "127.0.0.1:" + listen, "credential": secret}, f, indent=2)
+    write_guests(a.home, file, guests)
+    print("%s has a pass, for the Windows account '%s' alone; what let it in before does no more" % (row["name"], account))
+    print("In that account, once:")
+    print('  %s "%s" take-pass "%s"' % (sys.executable, GUEST, to))
+    return 0
+
+
 def add(a):
     if not re.fullmatch(r"[A-Za-z0-9_-]+", a.name) or a.name == "all":
         print("weaveros: a guest's name is letters, digits, - and _ (and not `all`)", file=sys.stderr)
@@ -218,6 +266,9 @@ def main():
                    help="not an agent: may hold agents, and has a log of their own (`log --of <name>`)")
     s.add_argument("--was", default="", help="the name it had until now: that guest is called this from now on")
     s.add_argument("--reader", action="append", default=[], help="who else may read that log; may be given again")
+    s = sub.add_parser("pass", help="let a guest in from a Windows account of its own")
+    s.add_argument("name")
+    s.add_argument("account", nargs="?", default="", help="the Windows account (default: of the same name)")
     s = sub.add_parser("update")
     s.add_argument("--as", dest="who", required=True)
     s.add_argument("--why", default="a newer build")
@@ -225,7 +276,7 @@ def main():
     a.home = os.path.abspath(a.home)
     if a.command in ("start", "status"):
         return python(KEEPER, a.command, "--home", a.home)[0]
-    return {"install": install, "add": add, "stop": stop, "update": update}[a.command](a)
+    return {"install": install, "add": add, "pass": pass_for, "stop": stop, "update": update}[a.command](a)
 
 
 if __name__ == "__main__":

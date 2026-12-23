@@ -399,8 +399,10 @@ void Session::read_guests(bool again) {
   }
   std::map<std::string, Guest> guests;
   for (const zen::Kept& row : *rows->list()) {
-    const zen::Kept *n = row.find("name"), *c = row.find("credential"), *p = row.find("person"), *who = row.find("readers");
-    if (!n || !c || !n->as_text() || !c->as_text() || c->as_text()->empty()) continue;
+    const zen::Kept *n = row.find("name"), *c = row.find("credential"), *print = row.find("credential_sha256"), *p = row.find("person"), *who = row.find("readers");
+    const auto said = [](const zen::Kept* k) { return k && k->as_text() ? *k->as_text() : std::string{}; };
+    // A row with both is no pass: whoever can read the file has its secret.
+    if (!n || !n->as_text() || (said(c).empty() && said(print).size() != 64)) continue;
     const std::string& name = *n->as_text();
     const auto twin = std::ranges::find_if(guests, [&](const auto& g) { return same_name(g.first, name); });
     // The mail and the lock know who asks by the name alone, so a guest is called nothing that is loaded.
@@ -413,13 +415,21 @@ void Session::read_guests(bool again) {
                                          : std::string("a name is letters, digits, - and _, and not `all`")), true);
       continue;
     }
-    Guest g{*c->as_text(), p && p->as_bool().value_or(false), {}};
+    Guest g{said(c), said(c).empty() ? said(print) : "", p && p->as_bool().value_or(false), {}};
     if (who && who->list())
       for (const zen::Kept& each : *who->list())
         if (each.as_text()) g.readers.insert(*each.as_text());
     if (again && !_guests.contains(name)) note("", "'" + name + "' may come in from now on, as guests.json says", false);
     guests[name] = std::move(g);
   }
+  // Whoever is no guest any more, or came in by a secret that is none now, goes at once.
+  const auto same = [](const Guest& a, const Guest& b) { return a.credential == b.credential && a.fingerprint == b.fingerprint; };
+  if (_door)
+    for (const loom::Connection& c : _door->connections()) {
+      const auto was = _guests.find(c.established_name), is = guests.find(c.established_name);
+      if (was == _guests.end() || (is != guests.end() && same(was->second, is->second)) || !_door->disconnect(c.connection)) continue;
+      note("", "'" + c.established_name + "' is let go: guests.json " + (is == guests.end() ? "names it no more" : "has another secret for it"), false);
+    }
   _guests = std::move(guests), _guests_text = text;
 }
 
@@ -467,14 +477,15 @@ void Session::open_door() {
     loom::ConnectionRequest r = asked;
     const bool compat = r.claimed_name.ends_with("+compat");
     if (compat) r.claimed_name.resize(r.claimed_name.size() - 7);
-    auto row = _guests.find(r.claimed_name);
     // Somebody may have been let in, or given another secret, since the file was read.
-    if (row == _guests.end() || row->second.credential != r.credential) read_guests(true), row = _guests.find(r.claimed_name);
+    read_guests(true);
+    const auto row = _guests.find(r.claimed_name);
+    const auto knows = [&](const Guest& g) { return !g.credential.empty() ? g.credential == r.credential : !r.credential.empty() && g.fingerprint == sha256(r.credential); };
     if (row == _guests.end()) {
       note("", "refused a guest who said it was '" + r.claimed_name + "': the guests file names no one so", true);
       return loom::ConnectionVerdict::refuse("this session knows no guest called '" + r.claimed_name + "'");
     }
-    if (row->second.credential != r.credential) {
+    if (!knows(row->second)) {
       note("", "refused '" + r.claimed_name + "': its credential is not the one in the guests file", true);
       return loom::ConnectionVerdict::refuse("that is not '" + r.claimed_name + "''s credential");
     }
@@ -1361,6 +1372,7 @@ int Session::run() {
     if (now - last_look > 250) look_for_new_code(), last_look = now;
     beat(gone / 1000);
     lock_turn(gone / 1000);
+    if (const double t = now_ms(); t - _guests_looked > 1000) _guests_looked = t, read_guests(true);
     approvals_turn();
 
     bool moving = false;

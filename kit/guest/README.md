@@ -40,6 +40,9 @@ answered at once that it waits, and a dialog of the session's own asks them. Onl
 `--timeout 600 approvals wait garden` waits for the answer. In a home started with `--developer`
 nothing waits; that is for a session of your own, to try things in.
 
+A guest that runs under another Windows account comes in by a pass: `take-pass <file>` there, once, and then
+`--as` alone ([how](../../docs/start.md#an-agent-with-a-windows-account-of-its-own)).
+
 `GUEST_AS` stands for `--as`, `--home` or `GUEST_HOME` names another session's home, and
 `--credential` gives the secret instead of reading `guests.json`. Exit codes: 0 answered, 1 refused or
 not answered (the reason is printed), 2 the command line, 3 no door, or not let in.

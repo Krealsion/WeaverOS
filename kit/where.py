@@ -24,6 +24,25 @@ def decisions():
     return (os.environ.get("WEAVEROS_HOME") or os.path.join(DATA, "session")) + ".decisions.json"
 
 
+def pass_file(name):
+    """Where this account keeps the pass by which `name` comes into a session of another account
+    (`guest.py take-pass` puts it there)."""
+    return os.path.join(DATA, "passes", "%s.json" % name)
+
+
+def pass_of(name, home=""):
+    """That pass, {"name", "listen", "credential"}, when there is one and `home` is no other session's than
+    this account's own: a home that is named goes before a pass."""
+    if not name or (home and os.path.normcase(os.path.abspath(home)) != os.path.normcase(os.path.abspath(HOME))):
+        return None
+    try:
+        with open(pass_file(name), encoding="utf-8") as f:
+            p = json.load(f)
+        return p if p["name"] == name and p["listen"] and p["credential"] else None
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
 def _written(key, repo=REPO):
     try:
         with open(os.path.join(repo, "build", "where-Release.json"), encoding="utf-8") as f:

@@ -238,7 +238,7 @@ def logs(p):
     words = next(x for x in guest.parser()._actions if x.dest == "command").choices
     t.enter("help", "put this away")
     helped = {line.split(" ")[0] for line in t.said().splitlines()}
-    p.that("the terminal has every word the guest tool has", set(words) <= helped, set(words) - helped)
+    p.that("the terminal has every word the guest tool has", set(words) - {"take-pass"} <= helped, set(words) - helped)  # that one is said in the account the pass is for
     # a guest let in while the session runs
     rows = json.loads(p.s.read("guests.json"))
     rows["guests"].append({"name": "newcomer", "credential": "secret-of-newcomer"})

@@ -22,6 +22,7 @@ prints the answer and leaves. The words are the session's own (`session/living.h
     python guest.py ... log find "<words>" | show <n> | follow | note "<words>"  [--of <person>]
     python guest.py ... hold <agent>|all ["<why>"]
     python guest.py ... lift <name>
+    python guest.py take-pass <file>
     python guest.py ... shutdown "<why: it is written down, and it costs everyone>"
     python guest.py ... approvals list | seed-running ["<why>"] | wait <name>
 
@@ -35,6 +36,10 @@ goes. A guest asks and waits; it cannot answer.
 The shared log is what happened in the session and what its agents noted in it for each other: every guest
 may read all of it. A person's own log is theirs, and its readers' as the guests file names them. Only a
 person holds an agent, and lifting a hold or a denial is asked in the session's own dialog.
+
+A guest that runs under a Windows account of its own cannot read the session's home. It comes in by a pass:
+the person makes one (`pass <name>` in the terminal), and `take-pass <file>`, run in that account, puts it
+into the account's own folder and takes the file away. From then on `--as <name>` finds it.
 
 <session home> holds `door.json`, which the session writes when its door opens, and `guests.json`,
 which names the guests and their credentials. `--credential` gives yours instead of reading it from
@@ -72,20 +77,27 @@ def connect(args):
         print("guest: say who you are (--as or GUEST_AS)",
               file=sys.stderr)
         sys.exit(2)
-    try:
-        with open(os.path.join(home, "door.json"), encoding="utf-8") as f:
-            door = json.load(f)
-        endpoint = door.get("listen") or door["endpoint"]
-    except (OSError, ValueError, KeyError) as e:
-        print("guest: no door is open at %s (%s)" % (home, e), file=sys.stderr)
-        sys.exit(3)
     credential = args.credential
+    own = where.pass_of(name, home)
+    if own:
+        endpoint, credential = own["listen"], credential or own["credential"]
+    else:
+        try:
+            with open(os.path.join(home, "door.json"), encoding="utf-8") as f:
+                door = json.load(f)
+            endpoint = door.get("listen") or door["endpoint"]
+        except (OSError, ValueError, KeyError) as e:
+            print("guest: no door is open at %s (%s)" % (home, e), file=sys.stderr)
+            sys.exit(3)
     if credential is None:
         try:
             with open(os.path.join(home, "guests.json"), encoding="utf-8") as f:
                 for g in json.load(f).get("guests", []):
                     if g.get("name") == name:
                         credential = g.get("credential")
+                        if not credential and g.get("credential_sha256"):
+                            print("guest: '%s' comes in by its pass alone, from the Windows account that has it" % name, file=sys.stderr)
+                            sys.exit(3)
         except (OSError, ValueError):
             pass
     if not credential:
@@ -201,6 +213,7 @@ def parser():
     hd.add_argument("name")
     hd.add_argument("why", nargs="*")
     sub.add_parser("lift", help="lift a hold, or take back a denial: asked in the session's dialog").add_argument("name")
+    sub.add_parser("take-pass", help="put a pass the person made into this account's own folder").add_argument("file")
     sd = sub.add_parser("shutdown", help="end the session; its keeper starts it again")
     sd.add_argument("why")
     return p
@@ -396,8 +409,37 @@ def letter_text(x):
     return "#%d %s %s -> %s%s: %s" % (x["n"], x["at"], x["from"], x["to"], about, x["text"])
 
 
+def take_pass(file):
+    """The pass, moved into this account's own folder and tried. It is taken from where it lay last, so that
+    one that did not arrive is still there."""
+    try:
+        with open(file, encoding="utf-8") as f:
+            p = json.load(f)
+        name = p["name"]
+        if not (name and p["listen"] and p["credential"]) or os.path.basename(name) != name:
+            raise ValueError("it is no pass")
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        print("guest: %s is no pass this account can read (%s)" % (file, e), file=sys.stderr)
+        return 1
+    to = where.pass_file(name)
+    os.makedirs(os.path.dirname(to), exist_ok=True)
+    with open(to + ".next", "w", encoding="utf-8", newline="\n") as f:
+        json.dump(p, f, indent=2)
+    os.replace(to + ".next", to)
+    print("the pass of '%s' is in %s" % (name, to))
+    try:
+        if os.path.normcase(os.path.abspath(file)) != os.path.normcase(os.path.abspath(to)):
+            os.remove(file)
+    except OSError as e:
+        print("guest: %s could not be taken away (%s): take it away yourself, since who reads it comes in as '%s'" % (file, e, name), file=sys.stderr)
+        return 1
+    return main(["--as", name, "status"])
+
+
 def main(argv=None):
     args = parser().parse_args(argv)
+    if args.command == "take-pass":
+        return take_pass(args.file)
     c = connect(args)
     try:
         return run(c, args)

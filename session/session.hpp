@@ -42,7 +42,8 @@ inline constexpr const char* core_artifact = "living.core";
 
 /// Someone the guests file names.
 struct Guest {
-  std::string credential;
+  std::string credential;        ///< its secret, or
+  std::string fingerprint;       ///< the SHA-256 of it, when only the guest itself keeps it
   bool person = false;           ///< not an agent: may hold agents, and has a log of their own
   std::set<std::string> readers; ///< who else may read that log
 };
@@ -352,6 +353,9 @@ struct Absent {
   Crashes crashes;
 };
 
+/// The SHA-256 of these bytes, in small hex digits; empty when Windows would not say.
+std::string sha256(const std::string& bytes);
+
 /// The process that listens on this port of this machine already; 0 when none does.
 unsigned long who_listens(std::uint16_t port);
 
@@ -543,6 +547,7 @@ private:
   std::size_t _policy_notes_said = 0;
   std::map<std::string, Guest> _guests; ///< by name, from the guests file
   std::string _guests_text;             ///< that file, as it was last read
+  double _guests_looked = 0;            ///< when, by the process's clock
   std::unique_ptr<log::Book> _log;      ///< the shared one, <home>/session.log
   std::map<std::string, std::unique_ptr<log::Book>> _own_logs; ///< by whose, <home>/private/
   std::vector<HeldBack> _held_back;

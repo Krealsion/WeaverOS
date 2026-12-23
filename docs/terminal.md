@@ -50,6 +50,7 @@ or `log`, before you do it again. A command that failed never turns into a lette
 | `hold <agent> [<why>]`, `hold all` | turn an agent away until you lift it |
 | `lift <name>` | lift a hold, or take back a denial; asked in the session's dialog |
 | `start`, `stop`, `update <why>`, `add <name>` | the session itself, and who may come in |
+| `pass <name> [<account>]` | let an agent in from [a Windows account of its own](start.md#an-agent-with-a-windows-account-of-its-own) |
 | `prose-to <name>`, `share-log <name>`, `call-me <name>` | who plain words go to; who else may read your own log; another name for you |
 | `send @<role> <Shape> field=value ...`, `ask` the same | a message of your own; `ask` waits for its answer |
 | `clear`, `help`, `quit` | the window |

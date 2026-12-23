@@ -38,14 +38,21 @@ ROLE = "living.lock"
 def ask_session(home, who, shape, fields):
     """The session's answer to a lock ask, as {ok, who, ..., words}; None when it cannot be asked
     (no door, not let in, or a core from before the lock was the session's)."""
+    own = where.pass_of(who, home)
     try:
+        if own:
+            raise LookupError
         with open(os.path.join(home, "door.json"), encoding="utf-8") as f:
             endpoint = json.load(f)["listen"]
         with open(os.path.join(home, "guests.json"), encoding="utf-8") as f:
             # `show` names no one: any guest may look, so the first is as good as another.
             who, credential = next((g["name"], g["credential"]) for g in json.load(f)["guests"]
-                                   if who in ("", None, g.get("name")))
-    except (OSError, ValueError, KeyError, StopIteration):
+                                   if g.get("credential") and who in ("", None, g.get("name")))
+    except LookupError:  # KeyError is one too
+        if not own:
+            return None
+        endpoint, credential = own["listen"], own["credential"]
+    except (OSError, ValueError, StopIteration):
         return None
     where.use_loom_client()
     try:
@@ -173,6 +180,15 @@ def main():
     a = ap.parse_args()
     if a.command in ("take", "release") and not a.who:
         ap.error(f"{a.command} needs --as <you>")
+    if where.pass_of(a.who, a.home):
+        # The session is another account's, and so is the file that holds while it is down: one of this
+        # account's own would say that the lock is had when it is not.
+        shape, fields = {"take": ("living.lock.Take", {"why": a.why, "minutes": int(a.minutes), "while_connected": a.while_connected,
+                                                       "take_over": a.take_over, "tag": 0}),
+                         "release": ("living.lock.Give", {"tag": 0}), "show": ("living.lock.Look", {"tag": 0})}[a.command]
+        said = ask_session(a.home, a.who, shape, fields)
+        print(said["words"] if said else "lock: the session does not answer, so nothing is known of it and nothing was taken")
+        return 0 if said and (said["ok"] or a.command == "show") else 1
     os.makedirs(a.home, exist_ok=True)
     if a.command == "take":
         return take(a.home, a.who, a.why, a.take_over, a.stale, a.minutes, a.while_connected)

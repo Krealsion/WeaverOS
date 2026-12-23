@@ -357,7 +357,10 @@ void Terminal::do_here(const Resolved& r) {
   std::vector<std::string> args{word == "share-log" ? "add" : word};
   if (word == "share-log") args.insert(args.end(), {_settings.name, "--person", "--reader", r.given.front()});
   else if (word == "update") args.insert(args.end(), {"--as", _settings.name, "--why", r.given.front()});
-  else if (word == "stop") args.insert(args.end(), {"--as", _settings.name});
+  else if (word == "pass") {
+    args.push_back(r.given[0]);
+    if (!r.given[1].empty()) args.push_back(r.given[1]);
+  } else if (word == "stop") args.insert(args.end(), {"--as", _settings.name});
   else if (word == "add") {
     args.push_back(r.given.front());
     if (r.given.front() == _settings.name) args.push_back("--person");

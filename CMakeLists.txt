@@ -29,10 +29,15 @@ if(PROJECT_IS_TOP_LEVEL) # a piece's own project takes what is above, and builds
   add_subdirectory(session)
   add_subdirectory(terminal)
   add_subdirectory(kit/checks)
-  # What the kit's programs need to find: Loom's Python client, and what was built.
+  # Loom's Python client beside what is built: an agent of another Windows account may read this clone, and
+  # not the folder Loom comes from.
+  add_custom_target(loom-python ALL COMMENT ""
+    COMMAND "${CMAKE_COMMAND}" -E copy_directory_if_different "${loom_source}/python/loom_session" "${CMAKE_BINARY_DIR}/loom_python/loom_session" VERBATIM)
+  add_dependencies(living-session loom-python)
+  # What the kit's programs need to find: that client, and what was built.
   file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/where-$<CONFIG>.json" CONTENT
 "{
-  \"loom_python\": \"${loom_source}/python\",
+  \"loom_python\": \"${CMAKE_BINARY_DIR}/loom_python\",
   \"session\": \"$<TARGET_FILE_DIR:living-session>\",
   \"checks\": \"$<TARGET_FILE_DIR:check-piece>\"
 }

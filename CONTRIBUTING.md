@@ -36,6 +36,7 @@ side:
 | `kit/checks/stand_ins.py` | that one weave cannot use what is another's |
 | `kit/checks/letters.py`, `lock.py` | the mail and the lock |
 | `kit/checks/dialog.py` | the session's real dialog, on a desktop that is not shown: Enter decides nothing, and its buttons do |
+| `kit/checks/passes.py` | a guest from another Windows account, and that a secret that was changed ends at once |
 | `kit/checks/terminal.py` | the terminal, from its first questions on, in real windows that no screen shows: what a line sends, a preview that changed, the logs, a hold |
 | `kit/mcp/test_docs.py`, `test_house.py`, `kit/wake/test_wake.py` | the harness's parts that need no session |
 

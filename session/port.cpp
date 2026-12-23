@@ -1,4 +1,4 @@
-// Who listens on a port already (session.hpp). Loom's door refuses a port that is taken, but cannot say
+// Two things asked of Windows (session.hpp): the fingerprint of a secret, and who listens on a port already. Loom's door refuses a port that is taken, but cannot say
 // by whom; the session looks first, so that its refusal names the process.
 
 #include "session.hpp"
@@ -6,6 +6,8 @@
 #include <winsock2.h>
 
 #include <iphlpapi.h>
+
+#include <bcrypt.h>
 
 namespace living {
 
@@ -27,6 +29,15 @@ unsigned long who_listens(std::uint16_t port) {
     if (here && ::ntohs(u_short(row.dwLocalPort)) == port) return row.dwOwningPid;
   }
   return 0;
+}
+
+std::string sha256(const std::string& bytes) {
+  UCHAR out[32];
+  auto* in = reinterpret_cast<PUCHAR>(const_cast<char*>(bytes.data()));
+  if (::BCryptHash(BCRYPT_SHA256_ALG_HANDLE, nullptr, 0, in, ULONG(bytes.size()), out, sizeof out) != 0) return {};
+  std::string hex;
+  for (const UCHAR b : out) hex += "0123456789abcdef"[b >> 4], hex += "0123456789abcdef"[b & 15];
+  return hex;
 }
 
 } // namespace living

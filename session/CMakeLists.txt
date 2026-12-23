@@ -10,7 +10,7 @@ target_link_libraries(living-core PRIVATE zengine-player living-held living-stor
                       loom::bridge loom::host-policy
                       zengine-warnings)
 # The person's dialog (asker.cpp): a task dialog, its notification beside the clock.
-target_link_libraries(living-core PRIVATE user32 shell32 iphlpapi ws2_32)
+target_link_libraries(living-core PRIVATE user32 shell32 iphlpapi ws2_32 bcrypt)
 zen_detail_same_runtime(living-core)
 if(MSVC) # getenv is asked on one thread, at the start
   target_compile_definitions(living-core PRIVATE _CRT_SECURE_NO_WARNINGS)

@@ -232,6 +232,11 @@ class Server(object):
                         text = (text or "") + "\n\n" + owed
             except agent.Said as e:
                 text, bad = str(e), True
+            except PermissionError as e:
+                a = self.agent
+                text, bad = "%s is not yours to write in: nothing was written.%s" % (
+                    e.filename or "that folder", " Your notes, your report and the docs you write want a clone of your own: start this server with "
+                    "`--checkout <that clone>`" if a and str(e.filename or "").lower().startswith(a.checkout.lower()) else ""), True
             except Exception as e:  # the tool's trouble is the agent's to read, not a dead server
                 text, bad = "trouble: %s\n%s" % (e, traceback.format_exc(limit=4)), True
             return self.answer(rid, {"content": [{"type": "text", "text": text or "(nothing)"}],
@@ -269,9 +274,10 @@ def main(argv=None):
         checkout = args.checkout or os.path.join(os.path.dirname(here), who)
         if not os.path.isdir(checkout) and args.checkout:
             raise agent.Said("no checkout for %s at %s" % (who, checkout))
-        if not os.path.isdir(checkout):
-            checkout = here
-        return agent.Agent(who, checkout, args.shared, args.own, args.port, args.shared_only)
+        borrowed = not os.path.isdir(checkout)
+        a = agent.Agent(who, here if borrowed else checkout, args.shared, args.own, args.port, args.shared_only)
+        a.borrowed = borrowed
+        return a
 
     out = sys.stdout.buffer
     sys.stdout = sys.stderr  # whatever else prints goes to the log, never into the protocol

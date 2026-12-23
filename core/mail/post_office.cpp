@@ -141,6 +141,7 @@ const Letter* PostOffice::letter(std::int64_t n) const {
 
 Letters PostOffice::unread(const std::string& reader, std::int64_t tag) const {
   Letters out = looked(reader, Take{cursor(reader), "", tag});
+  std::erase_if(out.letters, [&](const Letter& l) { return l.from == reader; }); // it knows what it wrote
   // What it wrote that someone it named has not read yet: past that one's cursor.
   std::vector<std::string> waiting;
   for (const Letter& l : _letters) {

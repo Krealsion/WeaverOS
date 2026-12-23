@@ -241,14 +241,15 @@ class Agent(object):
     def __init__(self, who, checkout, shared=SHARED_HOME, own=None, own_port=None, shared_only=False):
         self.who = who
         self.shared_only = shared_only  # it starts and reaches no session but the shared one
+        self.borrowed = False  # the checkout is the one this file is in, as it has none of its own
         self.checkout = os.path.abspath(checkout)
         self.shared = shared
         # Come in by a pass, from another Windows account: what it keeps is in this account's own folder,
         # since the checkout it reads may not be its to write in.
-        by_pass = where.pass_of(who, shared)
-        if by_pass:
+        self.by_pass = bool(where.pass_of(who, shared))
+        if self.by_pass:
             os.makedirs(shared, exist_ok=True)
-        self.own = os.path.abspath(own or (os.path.join(where.DATA, "own", who) if by_pass else os.path.join(self.checkout, ".own", who)))
+        self.own = os.path.abspath(own or (os.path.join(where.DATA, "own", who) if self.by_pass else os.path.join(self.checkout, ".own", who)))
         self.own_port = own_port or self._own_port()
         self.looms = {}
         self.aliases = Aliases()
@@ -330,11 +331,22 @@ class Agent(object):
         """The checkout's manuals (docs.py): misses counted in the shared session's home, one
         count for every agent."""
         from docs import Docs, DocsSaid  # noqa: E402 (beside this file)
+        docs = Docs(self.checkout, os.path.join(self.shared, "docs-missed.txt"))
+        before = {q for _, q in docs.missed_rows()} if self.by_pass else set()
         try:
-            return Docs(self.checkout, os.path.join(self.shared, "docs-missed.txt")).said(rest,
-                                                                                         text)
+            return docs.said(rest, text)
         except DocsSaid as e:
             raise Said(str(e))
+        finally:
+            # From another account the count is a file nobody else sees: each new miss goes into the log too.
+            for q in {q for _, q in docs.missed_rows()} - before if self.by_pass else ():
+                self._note_shared("missing from the docs: " + q)
+
+    def _note_shared(self, words):
+        """A line in the session's shared log, signed by this agent."""
+        a = self.loom("shared").call("living.log.Write", {"of": "", "words": words, "tag": 0}, "living.log")
+        if not a["ok"]:
+            raise Said("the shared log did not take it: " + a["words"])
 
     # ---- the Loom's own files: talk, the report, the session's log, what the MCP lacks ------
 
@@ -441,6 +453,8 @@ class Agent(object):
         which = "session.log"
         if toks and toks[0] in ("keeper", "lock"):
             which = toks.pop(0) + ".log"
+            if self.by_pass:
+                raise Said("%s is in the session's own folder, which this Windows account cannot read; `log` is the shared one" % which)
         n = 30
         if toks and toks[0].isdigit():
             n = min(400, int(toks.pop(0)))
@@ -448,14 +462,25 @@ class Agent(object):
         if trouble:
             toks.pop(0)
         words = " ".join(toks).lower()
+        bad = re.compile(r"trouble|refus|error|crash|fault|exception", re.I)
+        if which == "session.log":
+            try:
+                a = self.loom("shared").call("living.log.Look", {"of": "", "words": words, "since": -1, "most": 400 if trouble else n, "tag": 0}, "living.log")
+                rows = [guest.entry_text(e) for e in a["entries"]] if a["ok"] else []
+                if trouble:
+                    rows = [l for l in rows if bad.search(l)]
+                return "\n".join(l[:400] for l in rows[-n:]) or "nothing in the shared log says that"
+            except (Said, client.UnknownShape, client.NotAnswered, client.SendRefused, client.DispatchRefused) as e:
+                if self.by_pass:
+                    raise Said("the session does not answer, so its log cannot be asked for: %s" % e)
+                # It is down, or from before it kept a log for asking: its file, then.
         try:
             with open(os.path.join(self.shared, which), encoding="utf-8", errors="replace") as f:
                 lines = f.read().splitlines()
         except OSError as e:
             raise Said("no %s: %s" % (which, e))
         if trouble:
-            lines = [l for l in lines if re.search(r"trouble|refus|error|crash|fault|exception",
-                                                   l, re.I)]
+            lines = [l for l in lines if bad.search(l)]
         if words:
             lines = [l for l in lines if words in l.lower()]
         shown = [l[:220] for l in lines[-n:]]
@@ -464,6 +489,13 @@ class Agent(object):
     def missing(self, rest):
         """`missing <what you needed and did by hand instead>`: kept for every agent, so what the
         MCP lacks is seen (`missing` alone lists it, most asked first)."""
+        if self.by_pass:  # a file of this account's would be seen by nobody else: the shared log is
+            mark = "missing from the MCP: "
+            if rest.strip():
+                self._note_shared(mark + rest.strip())
+                return "kept in the shared log, where everyone sees it: the MCP lacks \"%s\" (`missing` lists what is lacked)" % rest.strip()
+            a = self.loom("shared").call("living.log.Look", {"of": "", "words": mark, "since": -1, "most": 400, "tag": 0}, "living.log")
+            return "\n".join("%s  (%s)" % (e["words"][len(mark):], e["by"]) for e in a["entries"] if e["words"].startswith(mark)) or "nothing is missing yet"
         from docs import Docs  # the same count as a search that found nothing
         counter = Docs(self.checkout, os.path.join(self.shared, "mcp-missing.txt"))
         rest = rest.strip()
@@ -923,7 +955,8 @@ class Agent(object):
                                                                   lock.get("why")))
         except (OSError, ValueError):
             pass
-        items.extend(self._checkout_owed())
+        if os.access(self.checkout, os.W_OK) and not (self.by_pass and self.borrowed):
+            items.extend(self._checkout_owed())  # what lies uncommitted in another's checkout is not this one's to do
         return ("owed: " + " · ".join(items)) if items else ""
 
     def _checkout_owed(self):

@@ -39,6 +39,17 @@ def main():
         r = subprocess.run([sys.executable, "-B", script, *args], env=env, capture_output=True, text=True, encoding="utf-8", timeout=60, input=text)
         return r.stdout + r.stderr
 
+    def mcp(*lines, checkout=None):
+        """What the MCP answers each line, as a harness in that account asks it."""
+        asks = [{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}]
+        for i, line in enumerate(lines):
+            words = {"line": line} if isinstance(line, str) else {"line": line[0], "text": line[1]}
+            asks.append({"jsonrpc": "2.0", "id": i + 2, "method": "tools/call", "params": {"name": "send", "arguments": words}})
+        said = there("--as", "vision", "--shared-only", *(["--checkout", checkout] if checkout else []), script=os.path.join(REPO, "kit", "mcp", "loom_mcp.py"),
+                     text="".join(json.dumps(m) + "\n" for m in asks))
+        answers = {m["id"]: m["result"] for m in map(json.loads, filter(lambda l: l.startswith("{"), said.splitlines()))}
+        return [answers[i + 2]["content"][0]["text"] if i + 2 in answers else "(no answer)" for i in range(len(lines))]
+
     def make(*args):
         r = subprocess.run([sys.executable, "-B", os.path.join(REPO, "weaveros.py"), "--home", s.home, "pass", *args], capture_output=True, text=True, timeout=60)
         return r.returncode, r.stdout + r.stderr
@@ -89,6 +100,27 @@ def main():
         c.that("the MCP comes in the same way", len(answers) == 5 and "guests connected: vision" in answers[2]["content"][0]["text"] and
                not any(answers[i].get("isError") for i in (2, 3, 4, 5)), said[-1500:])
         c.that("and another agent reads what it noted", "[vision] seen from the other account" in s.guest("log", "find", "other account"))
+        # What an agent does as it wakes and works, found by the first one that came in so (2026-12-23).
+        said = mcp("log", "log 5", "log trouble", "log keeper", "missing a way to list the pieces by owner", "missing", "docs search zanzibar teapots", "lock")
+        c.that("`log` is the session's, and not a file of this account's", "[vision] seen from the other account" in said[0] and "admitted guest" in said[0], said[0])
+        c.that("`log 5` is its last five", len([l for l in said[1].splitlines() if l.startswith("#")]) == 5, said[1])
+        c.that("`log trouble` asks the session too", "no session.log" not in said[2] and "refused" in said[2], said[2])
+        c.that("a log only the other account has is said to be that", "session's own folder" in said[3], said[3])
+        shared = s.guest("log", "find", "missing", who="ada")
+        c.that("what it finds missing is counted where everyone sees it", "a way to list the pieces by owner" in shared and "a way to list the pieces by owner" in said[5], (shared, said[5]))
+        c.that("so is what the docs did not say", "zanzibar teapots" in shared, shared)
+        c.that("what lies uncommitted in another's checkout is not said to be its own", not any("not committed" in x for x in said), said)
+        c.that("and the lock is told of", "free" in said[7] or "nobody" in said[7], said[7])
+        closed = tempfile.mkdtemp(prefix="weaveros-closed-checkout-")
+        os.makedirs(os.path.join(closed, "talk"))
+        os.makedirs(os.path.join(closed, "reports"))
+        subprocess.run(["icacls", closed, "/deny", me + ":(OI)(CI)(WD,AD)"], capture_output=True)
+        try:
+            said = mcp(("talk draft a note", "its words"), "report add Here words", checkout=closed)
+        finally:
+            subprocess.run(["icacls", closed, "/remove:d", me], capture_output=True)
+            shutil.rmtree(closed, ignore_errors=True)
+        c.that("a checkout it may not write in is said in words, with what to do", all("Traceback" not in x and "a clone of your own" in x for x in said[:1]), said)
         c.that("nothing of it was written into the clone", not os.path.exists(os.path.join(REPO, ".own", "vision")))
         # Letters as they come. First the way that needs nothing of the harness: a command that waits.
         waits = []
@@ -116,13 +148,29 @@ def main():
             if f.lower() == "python.exe" or f.lower().endswith(".dll"):
                 shutil.copy(os.path.join(base, f), os.path.join(theirs, "claude.exe" if f.lower() == "python.exe" else f))
         run = "import subprocess, sys; subprocess.run([%r, '-B', %r, '--as', 'vision', '--shared-only'])" % (sys.executable, os.path.join(REPO, "kit", "mcp", "loom_mcp.py"))
+        import loom_session.client as client
+        with open(os.path.join(theirs, "passes", "vision.json"), encoding="utf-8") as f:
+            mine = client.Connection("127.0.0.1:" + a.port, json.load(f)["credential"], claimed="vision+compat")
+        for who, words in (("ada", "one"), ("ada", "two"), ("joshua", "three")):
+            s.guest("post", "vision", words, who=who)
+        for n in range(10):  # its own, which are no letters that wait for it
+            mine.call("living.mail.Post", {"to": "joshua", "about": "", "text": "mine %d" % n, "tag": 0}, role="living.mail")
+        mine.close()
+        tries = []
+
+        def listens():
+            tries.append(s.guest("post", "vision", "try", who="ada"))
+            return "it wakes vision" in tries[-1]
         harness = subprocess.Popen([os.path.join(theirs, "claude.exe"), "-c", run], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                    env=dict(env, PYTHONHOME=base, CLAUDE_CODE_MESSAGING_SOCKET=pipe, CLAUDE_CODE_MESSAGING_TOKEN="a-token"))
         try:
-            c.that("an agent's harness listens as soon as it is up", trial.until(lambda: "it wakes vision" in s.guest("post", "vision", "try", who="ada"), 15))
+            c.that("an agent's harness listens as soon as it is up", trial.until(listens, 15), tries[-1:])
             s.guest("post", "vision", "Hello from the person", who="joshua")
             c.that("a person's letter wakes its session at once, in its own account", trial.until(lambda: any("Hello from the person" in g for g in got), 8), got)
             woke = next((g for g in got if "Hello from the person" in g), "")
+            said = next((g for g in got if "came while you were away" in g), "")
+            n = int(said.split(" letter(s) came")[0].split()[-1]) if said else -1
+            c.that("what waited for it is counted without what it wrote itself", 3 <= n <= 3 + len(tries), (n, len(tries)))
             c.that("says who wrote it, as the session knows it, and how to answer", "the person of this session, joshua" in woke and "tell joshua" in woke and '"a-token"' in woke, woke)
         finally:
             harness.stdin.close()
@@ -132,7 +180,6 @@ def main():
                 harness.kill()
             listener.close()
         c.that("once it has gone, a letter waits, and that is said", trial.until(lambda: "not here now" in s.guest("post", "vision", "still there?", who="ada"), 10))
-        import loom_session.client as client
         with open(os.path.join(theirs, "passes", "vision.json"), encoding="utf-8") as f:
             held = client.Connection("127.0.0.1:" + a.port, json.load(f)["credential"], claimed="vision+compat")
         held.poll(0.2)

@@ -130,4 +130,11 @@ ZEN_TEST("a writer is told which of its letters someone it named has not read") 
   ZEN_CHECK_SAME(po.unread("ada", 0).words, std::string("sent, not read yet: #1 by alan"));
   po.take("alan", {-1, "", 0});
   ZEN_CHECK(po.unread("ada", 0).words.empty());
+  // What one wrote oneself is no letter that waits for one.
+  (void)po.take("ada", {.since = -1});
+  std::string said;
+  (void)po.post("ada", {.to = "alan", .text = "mine"}, "now", &said);
+  ZEN_CHECK_SAME(po.unread("ada", 0).letters.size(), std::size_t(0));
+  (void)po.post("alan", {.to = "ada", .text = "yours"}, "now", &said);
+  ZEN_CHECK_SAME(po.unread("ada", 0).letters.size(), std::size_t(1));
 }

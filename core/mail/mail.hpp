@@ -64,7 +64,7 @@ struct Take {
   ZENGINE_SHAPE(Take, "living.mail.Take", 1, ZEN_FIELDS(since, about, tag));
 };
 
-/// What waits for the asker past its cursor, its cursor left where it is; and in `words`, the
+/// What waits for the asker past its cursor, but what it wrote itself, its cursor left where it is; and in `words`, the
 /// letters it wrote that someone it named has not read yet ("#5 by grace"). Answered by Letters.
 struct Unread {
   std::int64_t tag = 0;

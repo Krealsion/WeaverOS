@@ -34,6 +34,9 @@ def git(cwd, *args):
 
 
 def main():
+    # Whose commits they are is this test's to say: an account may have no name set in Git.
+    for who in ("AUTHOR", "COMMITTER"):
+        os.environ["GIT_%s_NAME" % who], os.environ["GIT_%s_EMAIL" % who] = "house check", "house-check@example.invalid"
     root = tempfile.mkdtemp(prefix="house-check-")
     origin, checkout, shared = (os.path.join(root, n) for n in ("origin.git", "ada", "session"))
     held = failed = 0

@@ -4,6 +4,7 @@
 #   cmake --build build --config Release --parallel
 #
 # session/  the session's program: a launcher, and the core it runs
+# keeper/   what keeps it up, and looks after its home
 # core/     small libraries the session is made of, which a piece may use too
 # kit/      what a guest reaches the session with, and what keeps it up (Python, nothing to build)
 cmake_minimum_required(VERSION 4.2) # the first that knows Visual Studio 2026
@@ -26,6 +27,7 @@ foreach(part held home store mail log)
 endforeach()
 include(cmake/LivingPiece.cmake)
 if(PROJECT_IS_TOP_LEVEL) # a piece's own project takes what is above, and builds no session
+  add_subdirectory(keeper)
   add_subdirectory(session)
   add_subdirectory(terminal)
   add_subdirectory(kit/checks)
@@ -39,6 +41,7 @@ if(PROJECT_IS_TOP_LEVEL) # a piece's own project takes what is above, and builds
 "{
   \"loom_python\": \"${CMAKE_BINARY_DIR}/loom_python\",
   \"session\": \"$<TARGET_FILE_DIR:living-session>\",
+  \"keeper\": \"$<TARGET_FILE:weaveros-keeper>\",
   \"checks\": \"$<TARGET_FILE_DIR:check-piece>\"
 }
 ")

@@ -105,7 +105,7 @@ LONG WINAPI on_crash(EXCEPTION_POINTERS* what) {
 bool may_be_home(const fs::path& home) {
   std::error_code bad;
   return !fs::exists(home, bad) || fs::is_empty(home, bad) || fs::exists(home / "guests.json", bad) ||
-         fs::exists(home / "keeper.py", bad);
+         fs::exists(home / "keeper.py", bad) || fs::exists(home / "weaveros-keeper.exe", bad);
 }
 
 } // namespace

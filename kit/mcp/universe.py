@@ -64,7 +64,7 @@ FIRST_PORT = 7850
 #: holds what, what ran and where, or they are the shared session's own program.
 NOT_COPIED = {
     "guests.json", "door.json", "lock.json", "lock.log", "keeper.json", "keeper.lock",
-    "keeper.log", "keeper.py", "keeper.stop", "session.log", "session.out", "session.args",
+    "keeper.log", "keeper.py", "weaveros-keeper.exe", "keeper.stop", "session.log", "session.out", "session.args",
     "program", "program.previous", "next", "cores", "core",
     "running", "pictures", "pieces.json", "session.lock", "crashed",
 }
@@ -269,7 +269,7 @@ class Universes(object):
             except SystemExit:
                 pass
         for n in os.listdir(self.shared):
-            if n in NOT_COPIED or n.startswith(("lock", "keeper")):
+            if n in NOT_COPIED or n.startswith(("lock", "keeper", "weaveros-keeper")):
                 continue
             src, dst = os.path.join(self.shared, n), os.path.join(home, n)
             # A running session writes as it goes: a file half written (beside the one it will
@@ -426,14 +426,10 @@ class Universes(object):
     # ---- running one -----------------------------------------------------------------------
 
     def _keeper(self, verb, home, *more):
-        script = os.path.join(home, "keeper.py")
-        if verb == "install" or not os.path.isfile(script):
-            script = os.path.join(self.checkout, "kit", "keeper", "keeper.py")
-        p = subprocess.run([sys.executable, "-B", script, verb, "--home", home] + list(more),
-                           capture_output=True, text=True, encoding="utf-8")
-        if p.returncode != 0:
-            raise Refused("the keeper (%s): %s" % (verb, (p.stdout + p.stderr).strip()))
-        return (p.stdout + p.stderr).strip()
+        code, said = where.keep(verb, home, *more, repo=self.checkout)
+        if code != 0:
+            raise Refused("the keeper (%s): %s" % (verb, said))
+        return said
 
     def credential(self, name):
         with open(os.path.join(self.home(name), "guests.json"), encoding="utf-8") as f:

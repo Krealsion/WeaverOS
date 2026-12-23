@@ -195,7 +195,7 @@ def main():
             only.ask("initialize", {"protocolVersion": "2025-06-18"})
             refused = [only.tool("send", line=l) for l in ("loom start", "universe make x", "on own status", "status")]
             check("with --shared-only it starts and reaches no other session", [bad for _, bad in refused] ==
-                  [True, True, True, False] and not os.path.exists(os.path.join(CHECKOUT, ".own", "check-mcp-only", "keeper.py")),
+                  [True, True, True, False] and not os.path.exists(os.path.join(CHECKOUT, ".own", "check-mcp-only", "weaveros-keeper.exe")),
                   str(refused))
             text, bad = only.tool("send", line="keep note where: in the shared session")
             text2, _ = only.tool("context")

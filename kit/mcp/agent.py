@@ -1029,14 +1029,10 @@ class Agent(object):
         return self._start_own(headless)
 
     def _keeper(self, *argv):
-        """The keeper (kit/keeper/keeper.py), from the own home's copy once it is installed: what it
-        said, and whether it was content."""
-        script = os.path.join(self.own, "keeper.py")
-        if not os.path.isfile(script) or argv[0] == "install":
-            script = os.path.join(self.checkout, "kit", "keeper", "keeper.py")
-        p = subprocess.run([sys.executable, "-B", script] + list(argv) + ["--home", self.own],
-                           capture_output=True, text=True, encoding="utf-8")
-        return (p.stdout + p.stderr).strip(), p.returncode == 0
+        """The keeper (keeper/), from the own home's copy once it is installed: what it said, and
+        whether it was content."""
+        code, said = where.keep(argv[0], self.own, *argv[1:], repo=self.checkout)
+        return said, code == 0
 
     def _start_own(self, headless):
         """The agent's own Loom, kept by the keeper: started apart from this server, its harness and
@@ -1051,7 +1047,7 @@ class Agent(object):
                            "guests": [{"name": self.who, "credential": os.urandom(16).hex()}]},
                           f, indent=2)
         built = self._program()
-        if not os.path.isfile(os.path.join(self.own, "keeper.py")):
+        if not os.path.isfile(os.path.join(self.own, "weaveros-keeper.exe")):
             # The program and the keeper, copied into the home: the checkout's builds go on while
             # it runs, and the keeper runs from the home's own copy.
             if not os.path.exists(os.path.join(built, "living-session.exe")):
@@ -1081,7 +1077,7 @@ class Agent(object):
                     raise Said("your own Loom is up but its door does not let you in (%s): its "
                                "program, copied from %s, may be older than this checkout's "
                                "session; rebuild the session, `loom stop`, take its home's "
-                               "program/ and keeper.py away, and start it again"
+                               "program/ and weaveros-keeper.exe away, and start it again"
                                % (self._own_trouble.strip(), built))
         raise Said("your own Loom did not open its door within 30 s: see %s and session.out"
                    % os.path.join(self.own, "keeper.log"))
@@ -1092,7 +1088,7 @@ class Agent(object):
         rest = rest.strip()
         if rest in ("", "status"):
             kept = self._keeper("status")[0] if os.path.isfile(
-                os.path.join(self.own, "keeper.py")) else "keeper: not installed"
+                os.path.join(self.own, "weaveros-keeper.exe")) else "keeper: not installed"
             if not self._own_up():
                 return "your own Loom is down (`loom start` starts it)\n" + kept
             return self.loom("own").guest_line(["status"])[0] + "\n" + kept
@@ -1101,7 +1097,7 @@ class Agent(object):
         if rest == "stop":
             # The keeper first, so it does not start it again; then the Loom, by its desk.
             kept = self._keeper("stop")[0] if os.path.isfile(
-                os.path.join(self.own, "keeper.py")) else ""
+                os.path.join(self.own, "weaveros-keeper.exe")) else ""
             if not self._own_up():
                 return "your own Loom is down already" + ("; " + kept if kept else "")
             out, _ = self.loom("own").guest_line(["shutdown", "%s's MCP: loom stop" % self.who])

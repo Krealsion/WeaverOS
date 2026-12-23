@@ -5,7 +5,7 @@ session's home and what the wakes keep are in it, outside every checkout, so tha
 checkout finds the same session. `HOME` is that session's home (or `WEAVEROS_HOME`).
 
 What was built, and Loom's Python client, are where the last configure of this checkout wrote them
-down: `build/where-Release.json`.
+down: `build/where-Release.json`. In a folder that was handed out built (docs/start.md), they are in it.
 """
 
 import json
@@ -51,9 +51,31 @@ def _written(key, repo=REPO):
         return ""
 
 
+def _beside(name, repo=REPO):
+    """That, in a folder that was handed out built: there is nothing to build in it."""
+    here = os.path.join(repo, name)
+    return here if not os.path.exists(os.path.join(repo, "CMakeLists.txt")) and os.path.exists(here) else ""
+
+
 def built(repo=REPO):
     """The folder with the session's program, as this checkout (or another) builds it."""
-    return _written("session", repo) or os.path.join(repo, "build", "session", "Release")
+    return _beside("session", repo) or _written("session", repo) or os.path.join(repo, "build", "session", "Release")
+
+
+def keeper(repo=REPO):
+    """The program that keeps a session up and looks after its home, as this checkout builds it."""
+    return _beside("weaveros-keeper.exe", repo) or _written("keeper", repo) or os.path.join(repo, "build", "weaveros", "weaveros-keeper.exe")
+
+
+def keep(verb, home, *more, repo=REPO):
+    """Have it do something to a home: its exit code, and what it said. A home it is in already is looked
+    after by its own copy, but for putting a newer one there."""
+    own = os.path.join(home, "weaveros-keeper.exe")
+    program = own if verb != "install" and os.path.isfile(own) else keeper(repo)
+    if not os.path.isfile(program):
+        return 1, "there is no %s: build it first, with `python weaveros.py install`" % program
+    r = subprocess.run([program, verb, "--home", home, *more], capture_output=True, text=True, encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL)
+    return r.returncode, (r.stdout + r.stderr).strip()
 
 
 def checks():
@@ -65,7 +87,7 @@ def use_loom_client():
     """Let `import loom_session` find Loom's Python client: of the Loom this checkout is built with,
     or one already on PYTHONPATH."""
     sys.dont_write_bytecode = True
-    found = _written("loom_python")
+    found = _beside("loom_python") or _written("loom_python")
     if found and found not in sys.path:
         sys.path.insert(0, found)
     try:

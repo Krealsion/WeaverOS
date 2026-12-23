@@ -1,0 +1,53 @@
+// How the keeper goes on after each end of the session, and what it says brought it down. That it does so to
+// a real one is tried in kit/checks/kept_up.py.
+#include "keep.hpp"
+
+#include <zengine/rehearsal.hpp>
+
+#include <string>
+
+using keeper::Course;
+
+ZEN_TEST("one that does not get going is waited for longer each time, up to a minute") {
+  Course c;
+  std::string waits;
+  for (int i = 0; i < 8; ++i) waits += std::to_string(int(c.ended(0xC0000005, 1).wait)) + " ";
+  ZEN_CHECK_SAME(waits, std::string("2 4 8 16 32 60 60 60 "));
+  ZEN_CHECK(c.ended(0xC0000005, 500).wait == 0); // it did get going: it is started again at once
+  ZEN_CHECK_SAME(int(c.ended(1, 1).wait), 2);
+}
+
+ZEN_TEST("asked to end is no failure, however soon") {
+  Course c;
+  for (int i = 0; i < 6; ++i) ZEN_CHECK(c.ended(0, 0.5).wait == 0);
+  ZEN_CHECK(!c.alone());
+}
+
+ZEN_TEST("a new program that cannot stay up three times running gives way to the one before") {
+  Course c;
+  c.new_program();
+  ZEN_CHECK(!c.ended(1, 1).put_back && !c.ended(1, 1).put_back && c.ended(1, 1).put_back);
+  c.was_put_back();
+  for (int i = 0; i < 5; ++i) ZEN_CHECK(!c.ended(1, 1).put_back); // there is no other to put back
+  c.new_program(), (void)c.ended(1, 1), (void)c.ended(0, 300); // it did stay up
+  ZEN_CHECK(!c.ended(1, 1).put_back && !c.ended(1, 1).put_back && !c.ended(1, 1).put_back);
+}
+
+ZEN_TEST("four times down running, it is started with nothing in it") {
+  Course c;
+  std::string alone;
+  for (int i = 0; i < 6; ++i) alone += c.alone() ? "alone " : "whole ", (void)c.ended(0xC0000409, 30);
+  ZEN_CHECK_SAME(alone, std::string("whole whole whole whole alone alone "));
+  (void)c.ended(0xC0000409, 3600);
+  ZEN_CHECK(!c.alone());
+}
+
+ZEN_TEST("what brought it down is said in words") {
+  using keeper::brought_down;
+  const std::vector<std::string> asked{"2026-12-23 10:00:00 asked to end by ada: a new program"}, trouble{"2026-12-23 10:00:00 loaded", "2026-12-23 10:00:01 TROUBLE [x] it fell", "2026-12-23 10:00:02 last"};
+  ZEN_CHECK_SAME(brought_down(0, asked), std::string("asked to end by ada: a new program"));
+  ZEN_CHECK_SAME(brought_down(0, {}), std::string("it ended by itself, asked by nobody"));
+  ZEN_CHECK_SAME(brought_down(0xC0000005, trouble), std::string("code 0xc0000005: an access violation; its last trouble: TROUBLE [x] it fell"));
+  ZEN_CHECK(brought_down(1, asked).starts_with("code 1: it was killed"));
+  ZEN_CHECK_SAME(keeper::lasting(93784) + ", " + keeper::lasting(0.4), std::string("1d 2h 3m 4s, 0s"));
+}

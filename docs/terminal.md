@@ -51,6 +51,7 @@ or `log`, before you do it again. A command that failed never turns into a lette
 | `run <program> ...`, `open <program> ...` | [a program](#programs-in-it), in a tab or in a window of its own |
 | `hold <agent> [<why>]`, `hold all` | turn an agent away until you lift it |
 | `root` | [the host's own console](#root), where holds and denials are lifted too |
+| `take <zip>` | put in [a piece that somebody built](start.md#hand-a-piece-to-somebody), once you allow it |
 | `start`, `stop`, `update <why>`, `add <name>` | the session itself, and who may come in. In a clone `update` builds first |
 | `pass <name> [<account>]` | let an agent in from [a Windows account of its own](start.md#an-agent-with-a-windows-account-of-its-own) |
 | `prose-to <name>`, `share-log <name>`, `call-me <name>` | who plain words go to; who else may read your own log; another name for you |

@@ -1,10 +1,10 @@
 #pragma once
 
 // What the terminal has done for the person that takes a while or outlives a line: `start`, `stop`, `add`,
-// `pass`, `update`. Each runs in another process of this same program, with no window (`--chore`), and says
+// `pass`, `update`, `take`. Each runs in another process of this same program, with no window (`--chore`), and says
 // how it goes line by line (errand.hpp). It needs no Python and no compiler.
 //
-//   weaveros --chore start|stop|add|pass|update --home <home> --as <name> ...
+//   weaveros --chore start|stop|add|pass|update|take --home <home> --as <name> ...
 
 #include <string>
 #include <vector>

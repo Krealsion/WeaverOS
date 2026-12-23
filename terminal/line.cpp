@@ -366,6 +366,7 @@ Resolved resolve(const std::string& typed, const Around& a) {
     if (first == "send" || first == "ask") return spoken(std::move(r), line, first == "ask", a);
     const std::string both = words.size() > 1 && !words[1].quoted ? first + " " + words[1].text : "";
     const Command* c = command_named(both);
+    if (first == "load" && words.size() > 2 && small(words[2].text).ends_with(".zip")) return wrong(std::move(r), "`load` wants the piece's library; a .zip is unpacked and loaded by `take`", "take \"" + words[2].text + "\"");
     if (first == "root" && !r.through.empty()) return wrong(std::move(r), "root is opened by its own word, and never by an alias", "root");
     return command(std::move(r), c ? *c : *command_named(first), trimmed(line), words_of(trimmed(line)), a);
   }

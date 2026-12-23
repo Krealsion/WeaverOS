@@ -45,6 +45,12 @@ side:
 
 `kit/mcp/test_mcp.py` and `test_universe.py` want a session of yours to try against; each says which.
 
+`ctest` finds what reads memory that is not its own in a build folder made for that:
+
+```powershell
+cmake -S . -B build-memory -DZENGINE_ASAN=ON
+```
+
 To build with a Loom or a Zengine of your own, write `weaveros.local.json` beside `weaveros.json`. Git
 leaves it alone, and it wins for what it names:
 

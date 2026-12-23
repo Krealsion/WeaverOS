@@ -26,6 +26,8 @@ add_executable(weaveros main.cpp terminal.cpp welcome.cpp pane.cpp program_windo
 target_link_libraries(weaveros PRIVATE terminal-line terminal-cells weaveros-home zengine-player zengine-warnings user32 shell32 ole32)
 zen_detail_same_runtime(weaveros)
 zen_detail_utf8_names(weaveros)
+weaveros_described(weaveros "WeaverOS")
+target_compile_definitions(weaveros PRIVATE "WEAVEROS_VERSION=\"${PROJECT_VERSION}\"")
 set_target_properties(weaveros PROPERTIES
   RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/weaveros/$<0:>"
   PDB_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
@@ -47,6 +49,7 @@ if(WIN32)
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/weaveros/$<0:>"
     PDB_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
   target_compile_definitions(weaveros-root PRIVATE _CRT_SECURE_NO_WARNINGS)
+  weaveros_described(weaveros-root "WeaverOS root")
   if(MSVC)
     target_link_options(weaveros-root PRIVATE /DEPENDENTLOADFLAG:0x800 "/MANIFESTUAC:level='asInvoker' uiAccess='false'")
   endif()

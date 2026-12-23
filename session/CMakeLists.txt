@@ -22,6 +22,7 @@ add_dependencies(living-session living-core)
 zen_detail_same_runtime(living-session)
 zen_detail_copy_sdl(living-session)
 zen_detail_utf8_names(living-session) # a home may be under any name
+weaveros_described(living-session "WeaverOS: the session")
 # The core beside the launcher, where it looks first.
 add_custom_command(TARGET living-session POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:living-core> $<TARGET_FILE_DIR:living-session>)

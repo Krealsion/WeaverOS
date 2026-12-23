@@ -1,5 +1,6 @@
 #include "chore.hpp"
 #include "commands.hpp"
+#include "line_words.hpp"
 #include "link.hpp"
 #include "place.hpp"
 
@@ -8,6 +9,10 @@
 #include <small.hpp>
 
 #include <zen/content_id.hpp>
+
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
 
 #include <chrono>
 #include <cstdio>
@@ -145,6 +150,72 @@ int update(const fs::path& home, const fs::path& from, const std::string& as, co
   return told(keeper::install(home, from)); // allowed, and running: from the next start on it is the program that starts
 }
 
+// ---- a piece that was handed over built ----
+
+/// Unpack a .zip into this folder with the tar that Windows has. What names a place outside of it is not put
+/// there; that nothing was is looked at all the same.
+bool unpack(const fs::path& zip, const fs::path& to, std::string* why) {
+  wchar_t system[MAX_PATH] = {};
+  ::GetSystemDirectoryW(system, MAX_PATH);
+  std::wstring line = L"\"" + std::wstring(system) + L"\\tar.exe\" -xf \"" + zip.wstring() + L"\" -C \"" + to.wstring() + L"\"";
+  STARTUPINFOW how{sizeof how};
+  PROCESS_INFORMATION made{};
+  if (!::CreateProcessW(nullptr, line.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &how, &made)) return *why = std::format("Windows' tar could not be started: error {}", ::GetLastError()), false;
+  DWORD code = 1;
+  const bool done = ::WaitForSingleObject(made.hProcess, 120'000) == WAIT_OBJECT_0;
+  if (done) ::GetExitCodeProcess(made.hProcess, &code);
+  else ::TerminateProcess(made.hProcess, 1);
+  ::CloseHandle(made.hThread), ::CloseHandle(made.hProcess);
+  if (!done || code != 0) return *why = done ? "it is no .zip, or a broken one" : "it took too long to unpack", false;
+  std::error_code bad;
+  std::uintmax_t size = 0;
+  for (const auto& each : fs::recursive_directory_iterator(to, bad)) {
+    if (each.is_symlink(bad) || !(each.is_regular_file(bad) || each.is_directory(bad))) return *why = "it has more in it than files and folders", false;
+    if (each.is_regular_file(bad)) size += each.file_size(bad);
+  }
+  return size < 2ull << 30 || (*why = "it is larger than a piece may be", false);
+}
+
+int take(const fs::path& home, const fs::path& zip, const std::string& as) {
+  std::error_code bad;
+  if (!fs::is_regular_file(zip, bad)) return say("there is no " + utf8(zip)), 1;
+  const fs::path pieces = Place::here().data / "pieces", fresh = pieces / std::format(".new-{}", ::GetCurrentProcessId());
+  fs::remove_all(fresh, bad);
+  fs::create_directories(fresh, bad);
+  struct Gone { // whatever comes of it
+    fs::path what;
+    ~Gone() {
+      std::error_code none;
+      fs::remove_all(what, none);
+    }
+  } gone{fresh};
+  std::string why;
+  if (!unpack(zip, fresh, &why)) return say(utf8(zip.filename()) + " could not be taken: " + why), 1;
+  // One folder, called as the piece is, with its library in it.
+  std::vector<fs::path> in;
+  for (const auto& each : fs::directory_iterator(fresh, bad)) in.push_back(each.path());
+  const std::string name = in.size() == 1 ? utf8(in[0].filename()) : "";
+  if (!good_name(name) || !fs::is_regular_file(in[0] / (name + ".dll"), bad)) return say(utf8(zip.filename()) + " is no built piece: that is one folder, `<name>`, with `<name>.dll` in it"), 1;
+  const fs::path to = pieces / name;
+  fs::remove_all(to, bad);
+  if (!bad) fs::rename(in[0], to, bad);
+  if (bad) return say(utf8(to) + " could not be written: " + bad.message()), 1;
+  say("unpacked into " + utf8(to));
+
+  Talk talk(home, as);
+  if (!talk.let_in(10)) return say("the session is not there to load it (" + talk.why() + "): `start`, and then `load " + name + " \"" + utf8(to / (name + ".dll")) + "\"`"), 1;
+  living::msg::Load load;
+  load.name = name, load.path = utf8(to / (name + ".dll")), load.assets = utf8(to / "assets");
+  Talk::Answer a = talk.ask(living::desk_role, load);
+  if (a.words.find("there is already a piece called '" + name + "'") != std::string::npos) { // a newer one of it
+    living::msg::Reload again;
+    again.name = name, again.path = load.path;
+    a = talk.ask(living::desk_role, again);
+  }
+  say(a.words);
+  return a.ok || a.words.find("waits for the person's decision") != std::string::npos ? 0 : 1;
+}
+
 } // namespace
 
 int chore(const std::vector<std::string>& args) {
@@ -167,9 +238,10 @@ int chore(const std::vector<std::string>& args) {
   if (what == "start") return start(home, place.session);
   if (what == "stop") return stop(home, as);
   if (what == "update") return update(home, place.session, as, why);
+  if (what == "take") return take(home, path_of(guest.name), as);
   if (what == "add") return told(keeper::add(home, guest));
   if (what == "pass") return told(keeper::pass(home, guest.name, account, "python \"" + utf8(place.source / "kit" / "guest" / "guest.py") + "\""));
-  return say("weaveros --chore start|stop|add|pass|update"), 2;
+  return say("weaveros --chore start|stop|add|pass|update|take"), 2;
 }
 
 } // namespace terminal

@@ -21,11 +21,21 @@ weaveros_source(zengine zengine_source)
 # Zengine is built with the Loom above, not with the one it would fetch.
 set(ZENGINE_LOOM_DIR "${loom_source}" CACHE PATH "Where Loom's source is" FORCE)
 add_subdirectory("${zengine_source}" zengine EXCLUDE_FROM_ALL)
+if(ZENGINE_ASAN) # -DZENGINE_ASAN=ON: ctest then finds what reads memory that is not its own, here too
+  zen_check_memory()
+endif()
 
 foreach(part held home store mail log)
   add_subdirectory(core/${part})
 endforeach()
 include(cmake/LivingPiece.cmake)
+# What Windows says a program is, and its version.
+function(weaveros_described target described)
+  if(WIN32)
+    configure_file("${PROJECT_SOURCE_DIR}/cmake/version.rc.in" "${CMAKE_CURRENT_BINARY_DIR}/${target}.rc" @ONLY)
+    target_sources(${target} PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/${target}.rc")
+  endif()
+endfunction()
 if(PROJECT_IS_TOP_LEVEL) # a piece's own project takes what is above, and builds no session
   add_subdirectory(keeper)
   add_subdirectory(session)

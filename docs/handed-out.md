@@ -32,6 +32,13 @@ After you restart your PC, open `weaveros.exe` and type `start`.
 What you make and keep is not in this folder but in `%USERPROFILE%\.weaveros`, so you can take another folder in
 this one's place at any time.
 
+## Put something in it
+
+A piece is something with a window that lives in your session. Somebody who made one gives you a .zip: `take
+"C:\...\counter.zip"` in the terminal unpacks it into your own folder, and the session asks you before it runs. It is a
+program, and can do on your PC what you can, so take one only from somebody you trust. To make one yourself takes a
+compiler: [starting out](docs/start.md).
+
 ## A newer one
 
 Put the newer folder beside this one, `quit` the terminal, and open the newer `weaveros.exe`. Then type `update a

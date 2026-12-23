@@ -346,7 +346,7 @@ void Terminal::do_here(const Resolved& r) {
       for (const Command& each : commands()) out += std::format("{:<{}}  {}\n", usage(each), widest, each.help);
       out += std::format("{:<{}}  {}\n", "send|ask @<role> <Shape> field=value ...", widest, "a message of your own; ask waits for its answer");
       out += "Words that are no command go to " + (_settings.prose_to.empty() ? std::string("nobody yet") : _settings.prose_to) +
-             ". Tab completes, Up brings back a line, Shift+Enter begins another, Ctrl+E shows the row whole, Escape puts this away.";
+             ". Tab completes, Up brings back a line, Shift+Enter begins another, Ctrl+E shows the row whole, Escape puts this away. This is WeaverOS " WEAVEROS_VERSION ".";
     }
     return say(Said::By::Terminal, "", out);
   }
@@ -370,6 +370,7 @@ void Terminal::do_here(const Resolved& r) {
     args.push_back(r.given[0]);
     if (!r.given[1].empty()) args.push_back(r.given[1]);
   } else if (word == "stop") args.insert(args.end(), {"--as", _settings.name});
+  else if (word == "take") args.insert(args.end(), {r.given.front(), "--as", _settings.name});
   else if (word == "add") {
     args.push_back(r.given.front());
     if (r.given.front() == _settings.name) args.push_back("--person");

@@ -152,6 +152,7 @@ const std::vector<Command>& commands() {
       {"status", "the session, its pieces and who is connected", desk, "living.AskStatus", {}, show_status},
       {"load", "load a piece's library into the session", desk, "living.Load",
        {{"name"}, {"path", What::Path}, {"assets", What::Path, "", false, "--assets"}, {"watch", What::Flag, "", false, "--watch"}}},
+      {"take", "put in a piece that was handed to you built, as a .zip: unpacked into your own folder, and loaded once you allow it", "", "", {{"zip", What::Path}}},
       {"reload", "new code under a running piece; what it keeps goes on", desk, "living.Reload",
        {{"name"}, {"path", What::Path, "", false}}},
       {"unload", "take a piece out, its state put down first", desk, "living.Unload", {{"name"}}},

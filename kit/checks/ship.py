@@ -78,6 +78,10 @@ def main():
         t.key(apart.ENTER), card("one is started"), t.key(apart.ENTER)
         c.that("it sets the session up, starts it and is let in", t.until(t.let_in, 30), t.said())
         c.that("the keeper runs from the home, and the session too", {os.path.basename(f) for _, f in ours(home)} == {"weaveros-keeper.exe", "living-session.exe"}, ours(home))
+        c.that("`help` says which version it is", t.enter("help", "This is WeaverOS 0.1.0."), t.said()[-200:])
+        about = subprocess.run(["powershell", "-NoProfile", "-Command", "Get-ChildItem -LiteralPath $env:SHIPPED -Recurse -Filter *.exe | ForEach-Object { '{0}: {1} {2}' -f $_.Name, $_.VersionInfo.FileDescription, $_.VersionInfo.ProductVersion }"],
+                               capture_output=True, text=True, env={**os.environ, "SHIPPED": first}).stdout
+        c.that("and so does each program to Windows", about.count("0.1.0") == 4 and "weaveros-root.exe: WeaverOS root 0.1.0" in about, about)
         c.that("`status` answers", t.enter("status", "guests connected: maria"), t.said()[-300:])
         c.that("a letter goes to the agent", t.enter("Good morning, Vision", "letter 1 kept"), t.said()[-300:])
         t.type("logs")
@@ -96,6 +100,25 @@ def main():
         mods = subprocess.run(["powershell", "-NoProfile", "-Command", "[Console]::OutputEncoding = [Text.Encoding]::UTF8; (Get-Process -Id %d).Modules | ForEach-Object FileName" % t.pid], capture_output=True, text=True, encoding="utf-8").stdout.splitlines()
         strange = [m for m in mods if m.strip() and not os.path.normcase(m).startswith((os.path.normcase(WINDOWS), os.path.normcase(first)))]
         c.that("it takes no library from anywhere but Windows and its own folder", len(mods) > 20 and not strange, strange)
+
+        # A piece that somebody built, as they hand it over.
+        zipped = os.path.join(profile, "Downloads", "check-piece.zip")
+        os.makedirs(os.path.dirname(zipped))
+        shutil.copy(os.path.join(REPO, "build", "pieces", "check-piece.zip"), zipped)
+        c.that("`take` puts a built piece in, from its .zip", t.enter('take "%s"' % zipped, "take: done", 30) and "check-piece" in tool(first, "status"), t.said()[-500:])
+        c.that("which draws", ".png" in tool(first, "picture", "check-piece"), tool(first, "picture", "check-piece"))
+        c.that("and once more, in its own place", t.enter('take "%s"' % zipped, "new code is running", 30), t.said()[-400:])
+        with open(zipped, "wb") as f:
+            f.write(b"no zip at all")
+        c.that("what is no .zip is not taken, and what was there stays", t.enter('take "%s"' % zipped, "it is no .zip, or a broken one", 20) and "check-piece" in tool(first, "status"), t.said()[-300:])
+        import zipfile
+        with zipfile.ZipFile(zipped, "w") as z:
+            z.writestr("../../../outside.txt", "x"), z.writestr("bad/bad.dll", "x")
+        t.enter('take "%s"' % zipped, "take: it ended with", 20)
+        c.that("nor does one put anything outside its folder", not [f for d, _, names in os.walk(top) for f in names if f == "outside.txt"] and not os.path.exists(os.path.join(os.path.dirname(top), "outside.txt")), t.said()[-300:])
+        t.type('load x "%s"' % zipped)
+        c.that("`load` with a .zip says which word does that", t.until(lambda: "unpacked and loaded by `take`" in t.row()), t.row())
+        t.clear()
 
         # A newer one beside it.
         t.enter("quit", "nothing says this", 0.1)

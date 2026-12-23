@@ -1,0 +1,29 @@
+# One built piece as it is handed to somebody (LivingPiece.cmake): a folder with its library, its assets and
+# what it is licensed under, in a .zip that `take` in the terminal puts in.
+set(folder "${TO}/${NAME}")
+file(REMOVE_RECURSE "${folder}")
+file(REMOVE "${TO}/${NAME}.zip")
+file(MAKE_DIRECTORY "${folder}")
+file(COPY_FILE "${LIBRARY}" "${folder}/${NAME}.dll")
+if(IS_DIRECTORY "${ASSETS}")
+  file(COPY "${ASSETS}/" DESTINATION "${folder}/assets")
+endif()
+file(COPY "${LICENCES}/LICENSE" "${LICENCES}/THIRD_PARTY_NOTICES.md" DESTINATION "${folder}/licences")
+if(NOT SOURCE)
+  set(SOURCE "(not said: ask whoever gave you this. The licence below entitles you to it)")
+  message(WARNING "${NAME}: SOURCE in living_add_piece says where its source is, which whoever gets this .zip may ask for")
+endif()
+file(WRITE "${folder}/README.txt" "${NAME}, a piece for WeaverOS ${VERSION}. ${ABOUT}
+
+To put it in, type this in WeaverOS's terminal, with the path of the .zip:
+
+  take \"C:\\...\\${NAME}.zip\"
+
+The session asks you before it runs. It is a program: it can do on your PC whatever you can, so take one only
+from somebody you trust.
+
+It has Zengine and Loom in it, which are under the AGPL-3.0-only: licences\\LICENSE has the text. Its source:
+${SOURCE}
+")
+execute_process(COMMAND "${CMAKE_COMMAND}" -E tar cf "${NAME}.zip" --format=zip "${NAME}" WORKING_DIRECTORY "${TO}" COMMAND_ERROR_IS_FATAL ANY)
+message(STATUS "${TO}/${NAME}.zip")

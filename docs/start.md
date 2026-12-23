@@ -106,6 +106,33 @@ says what can be kept; the rest of Zengine's guides hold for a piece as they do 
 
 When something goes wrong, `notes counter` says what.
 
+## Hand a piece to somebody
+
+Who has WeaverOS need not build what you made. Say in `CMakeLists.txt` what it is and where its source is, which
+the licence of what is in it entitles them to:
+
+```cmake
+living_add_piece(counter counter.cpp ABOUT "It counts." SOURCE "https://github.com/you/counter")
+```
+
+```powershell
+cmake --build build --config Release --target counter-zip
+```
+
+That makes `build\pieces\counter.zip`: the piece, its assets, and what it is licensed under. They type, in their
+terminal:
+
+```text
+take "C:\Users\sam\Downloads\counter.zip"
+```
+
+It is unpacked into their `%USERPROFILE%\.weaveros\pieces`, and the session asks them before it runs, as it asks
+about anything new. A newer one is taken the same way, and goes on with what the one before kept. The piece has to be
+built with the Zengine that their session has: `weaveros.json` in the WeaverOS of that version names it. With another
+it does not begin, and `notes counter` says so.
+
+**A piece is a program.** It can do on their PC what they can, so they should take one only from somebody they trust.
+
 ## Let an agent in
 
 An agent is a guest like you, with a name of its own. In the terminal:
@@ -205,6 +232,7 @@ You should now be able to do the following:
 - Start and stop the session, and find out why it ended.
 - Load a piece, and say what each answer in the dialog allows.
 - Change a piece while it runs, and say what of it goes on.
+- Hand a piece to somebody who builds nothing, and put in one of theirs.
 - Let an agent in, hold it, and say what the dialog does not protect you from.
 - Say what happens to a piece that crashes, and how it comes back.
 

@@ -18,6 +18,7 @@ ProgramWindow::ProgramWindow() {
   rests = true; // the program's thread wakes it
   theme.ground = Color::hex(0x101318);
   const Place& place = Place::here();
+  if (!place.told.empty()) _tried = std::make_unique<Panel>(place.data / std::format("program {}", static_cast<const void*>(this)), L"", true);
   const Found found = find_program(command, place.programs);
   if (found.line.empty()) _wrong = found.wrong + (found.right.empty() ? "" : ". " + found.right);
   else _pane = std::make_unique<Pane>(command, found.line, place.programs, [w = waker()] { w.wake(); });

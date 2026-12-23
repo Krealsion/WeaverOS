@@ -16,6 +16,10 @@ namespace terminal {
 
 inline constexpr const char* mono = "machine:monospace";
 
+/// Have a font for the letters of East Asia, once any of these words has one: Zengine falls back on the
+/// machine's signs and pictures, and not on these, and they are large to keep for who never sees one.
+void ready_letters(std::string_view words);
+
 /// Text broken into lines that fit so many letters, each a piece of it: [from, to).
 std::vector<std::pair<std::size_t, std::size_t>> broken(const std::string& text, std::size_t across);
 

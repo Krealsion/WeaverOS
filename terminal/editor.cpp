@@ -1,10 +1,14 @@
 #include "editor.hpp"
+#include "cells.hpp"
 
 #include <zengine/font.hpp>
 #include <zengine/words.hpp>
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
+#include <fstream>
+#include <iterator>
 
 namespace terminal {
 
@@ -22,6 +26,24 @@ std::size_t after(const std::string& s, std::size_t at) {
   return at;
 }
 std::size_t count(std::string_view s) { return std::size_t(std::ranges::count_if(s, begins)); }
+/// How many cells they take: some letters take two, and some are set on the one before.
+std::size_t cells(std::string_view s) {
+  std::size_t out = 0;
+  for (std::size_t at = 0; at < s.size();) out += std::size_t(cells_of(Font::next_two(s, at).first));
+  return out;
+}
+/// The byte nearest to `x` along the words of [from, to), as the font draws them.
+std::size_t nearest(const std::string& s, std::size_t from, std::size_t to, double x, const Font& font, double size) {
+  std::size_t at = from;
+  double end = 0;
+  while (at < to) {
+    const std::size_t next = after(s, at);
+    const double wide = font.width(std::string_view(s).substr(from, next - from), size) - end;
+    if (x < end + wide / 2) break;
+    end += wide, at = std::min(next, to);
+  }
+  return at;
+}
 /// The byte `letters` letters on from `from`, and no further than `to`.
 std::size_t on_from(const std::string& s, std::size_t from, std::size_t letters, std::size_t to) {
   while (letters-- > 0 && from < to) from = after(s, from);
@@ -40,13 +62,58 @@ std::size_t word(const std::string& s, std::size_t at, bool forward) {
 }
 } // namespace
 
+namespace {
+/// The first font of a collection (.ttc) as one by itself, which is what Zengine reads: its table of
+/// contents put in front, and all it points to moved on by as much.
+std::string first_of(const std::string& all) {
+  const auto at = [&](std::size_t i, int bytes) {
+    std::uint32_t v = 0;
+    for (int b = 0; b < bytes; ++b) v = v << 8 | (i + b < all.size() ? std::uint8_t(all[i + std::size_t(b)]) : 0);
+    return v;
+  };
+  if (!all.starts_with("ttcf")) return all;
+  const std::size_t from = at(12, 4), tables = at(from + 4, 2), head = 12 + tables * 16;
+  if (from + head > all.size()) return {};
+  std::string out = all.substr(from, head);
+  for (std::size_t t = 0; t < tables; ++t) {
+    const std::uint32_t to = at(from + 12 + t * 16 + 8, 4) + std::uint32_t(head);
+    for (int b = 0; b < 4; ++b) out[12 + t * 16 + 8 + std::size_t(b)] = char(to >> (24 - 8 * b));
+  }
+  return out + all;
+}
+} // namespace
+
+void ready_letters(std::string_view words) {
+  static bool ready = false;
+  if (ready) return;
+  for (std::size_t at = 0; at < words.size() && !ready;) {
+    const char32_t c = Font::next_two(words, at).first;
+    ready = (c >= 0x1100 && c < 0x1200) || (c >= 0x2e80 && c < 0xa4d0) || (c >= 0xac00 && c < 0xd7b0) || (c >= 0xf900 && c < 0xfb00) || (c >= 0xff00 && c < 0xfff0) || (c >= 0x20000 && c < 0x40000);
+  }
+  if (!ready) return;
+  char* root = nullptr;
+  std::size_t length = 0;
+  const std::string fonts = std::string(_dupenv_s(&root, &length, "WINDIR") == 0 && root ? root : "C:\\Windows") + "\\Fonts\\";
+  std::free(root);
+  for (const char* file : {"msyh.ttc", "msgothic.ttc", "malgun.ttf"}) { // Chinese, Japanese and Korean
+    std::ifstream in(fonts + file, std::ios::binary);
+    if (in) Font::add_fallback(Font::from_bytes(first_of(std::string(std::istreambuf_iterator<char>(in), {}))));
+  }
+}
+
 std::vector<std::pair<std::size_t, std::size_t>> broken(const std::string& text, std::size_t letters) {
   std::vector<std::pair<std::size_t, std::size_t>> out;
   std::size_t from = 0;
   while (true) {
     const std::size_t end = std::min(text.find('\n', from), text.size());
-    while (count(std::string_view(text).substr(from, end - from)) > letters) {
-      std::size_t cut = on_from(text, from, letters, end);
+    while (cells(std::string_view(text).substr(from, end - from)) > letters) {
+      std::size_t cut = from;
+      for (std::size_t took = 0; cut < end;) {
+        std::size_t next = cut;
+        took += std::size_t(cells_of(Font::next_two(text, next).first));
+        if (took > letters && cut > from) break;
+        cut = next;
+      }
       // Between words where there is a place, so that a word is not cut when it need not be.
       const std::size_t gap = text.rfind(' ', cut);
       if (gap != std::string::npos && gap > from && gap + 1 < end && cut - gap < letters / 2) cut = gap + 1;
@@ -62,6 +129,7 @@ std::vector<std::pair<std::size_t, std::size_t>> broken(const std::string& text,
 // ---- the line ----
 
 void LineEditor::set(std::string words) {
+  ready_letters(words);
   *_text = std::move(words);
   _caret = _anchor = _text->size(), _blink = 0;
 }
@@ -81,6 +149,7 @@ void LineEditor::type(std::string_view words) {
   std::string in;
   for (const char c : words) // a new line is one, however it is written
     if (c != '\r') in += c;
+  ready_letters(in);
   erase_chosen();
   _text->insert(_caret, in);
   _caret = _anchor = _caret + in.size();
@@ -144,7 +213,7 @@ std::size_t LineEditor::at(Vector2 where) const {
   const auto rows = broken(*_text, across(box().width));
   const std::size_t shown = std::min<std::size_t>(rows.size(), 8);
   const auto row = std::size_t(std::clamp((where.y - box().y) / tall(), 0.0, double(shown - 1))) + rows.size() - shown;
-  return on_from(*_text, rows[row].first, std::size_t(std::max(0.0, std::round((where.x - box().x) / letter()))), rows[row].second);
+  return nearest(*_text, rows[row].first, rows[row].second, where.x - box().x, *font(mono), size_now());
 }
 void LineEditor::on_press(Vector2 where) { move(at(where), false); }
 void LineEditor::on_drag(Vector2 where) { move(at(where), true); }
@@ -158,7 +227,7 @@ void LineEditor::draw(Graphics& g) {
   for (std::size_t i = rows.size() > 8 ? rows.size() - 8 : 0, y = 0; i < rows.size(); ++i, ++y) {
     const auto [from, to] = rows[i];
     const Vector2 corner{box().x, box().y + double(y) * h};
-    const auto x_of = [&](std::size_t at) { return corner.x + w * double(count(std::string_view(*_text).substr(from, at - from))); };
+    const auto x_of = [&, from = from](std::size_t at) { return corner.x + font(mono)->width(std::string_view(*_text).substr(from, at - from), size); };
     if (a < b && a <= to && b > from)
       g.fill_rectangle({x_of(std::max(a, from)), corner.y, x_of(std::min(b, to)) - x_of(std::max(a, from)) + (b > to ? w / 2 : 0), h}, theme().accent.faded(0.35));
     g.draw_text(std::string_view(*_text).substr(from, to - from), corner, size, theme().text);
@@ -171,6 +240,7 @@ void LineEditor::draw(Graphics& g) {
 // ---- the scrollback ----
 
 void Scrollback::say(Said said) {
+  ready_letters(said.words);
   if (_all.size() == most) {
     _all.pop_front();
     _laid = 0; // every row is one said earlier now
@@ -207,8 +277,8 @@ Scrollback::Place Scrollback::at(Vector2 where) const {
   if (_rows.empty()) return {};
   const auto row = std::min(_rows.size() - 1, top() + std::size_t(std::max(0.0, (where.y - box().y) / tall())));
   const Row& r = _rows[row];
-  const double x = (where.x - box().x) / letter() - double(who_room);
-  return {row, on_from(_all[r.said].words, r.from, std::size_t(std::max(0.0, std::round(x))), r.to)};
+  const double x = where.x - box().x - letter() * double(who_room);
+  return {row, nearest(_all[r.said].words, r.from, r.to, x, *font(mono), theme().text_size)};
 }
 void Scrollback::on_press(Vector2 where) { _from = _to = at(where); }
 void Scrollback::on_drag(Vector2 where) { _to = at(where); }
@@ -250,7 +320,7 @@ void Scrollback::draw(Graphics& g) {
     const Color c = s.by == Said::By::Trouble ? t.danger : s.by == Said::By::Terminal ? t.faint : t.text;
     if (a != b && i >= a.row && i <= b.row) {
       const std::size_t first = i == a.row ? a.at : r.from, last = i == b.row ? b.at : r.to;
-      const auto x_of = [&](std::size_t at) { return left + w * double(count(std::string_view(s.words).substr(r.from, at - r.from))); };
+      const auto x_of = [&](std::size_t at) { return left + font(mono)->width(std::string_view(s.words).substr(r.from, at - r.from), size); };
       g.fill_rectangle({x_of(first), y, std::max(3.0, x_of(last) - x_of(first)), h}, t.accent.faded(0.35));
     }
     // What another said has a bar beside it, all the way down, that no words can draw.

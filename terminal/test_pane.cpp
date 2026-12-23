@@ -1,0 +1,59 @@
+// A program in its pane: what is typed, pasted and chosen with the mouse, with a real program of Windows'.
+
+#include "pane.hpp"
+
+#include <zengine/rehearsal.hpp>
+
+#include <thread>
+
+using namespace terminal;
+using namespace zen;
+using Kind = Event::Kind;
+
+namespace {
+struct Tried {
+  Pane pane;
+  Input input;
+  explicit Tried(const std::string& command) : pane(command, find_program(command, "C:\\").line, "C:\\", {}) { pane.place({10, 20, 720, 400}, 16); }
+  void does(std::vector<Event> events) { input.step(1.0 / 60, events), pane.hears(input), pane.update(1.0 / 60); }
+  bool until(const std::string& words, int tries = 600) {
+    for (int i = 0; i < tries && pane.said().find(words) == std::string::npos; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(10)), does({});
+    return pane.said().find(words) != std::string::npos;
+  }
+  void key(Key k) { does({{Kind::KeyDown, std::int64_t(k), {}, {}}}), does({{Kind::KeyUp, std::int64_t(k), {}, {}}}); }
+};
+} // namespace
+
+ZEN_TEST("a program hears what is typed and pasted, and what is chosen is copied") {
+  Tried t("cmd /d /q /k prompt $G");
+  ZEN_CHECK(t.until(">"));
+  t.does({{Kind::Typed, 0, {}, "echo one caf\xc3\xa9"}});
+  t.key(Key::Enter);
+  ZEN_CHECK(t.until("one caf\xc3\xa9\n"));
+  t.does({{Kind::Pasted, 0, {}, "echo pas\x1b[2Jted\r\n"}});
+  ZEN_CHECK(t.until("pas[2Jted\n")); // what was pasted is words, its Escape is none
+  // The row that says "one café", from its first letter to its last, with the mouse.
+  int row = -1;
+  for (int y = 0; y < t.pane.screen().rows(); ++y)
+    if (Screen::words(t.pane.screen().row(y)) == "one caf\xc3\xa9") row = y;
+  ZEN_CHECK(row >= 0);
+  const double wide = Font::on_machine("monospace")->advance(U'0', 16), tall = std::ceil(Font::on_machine("monospace")->line_height(16));
+  const auto at = [&](int x) { return Vector2{10 + (x + 0.5) * wide, 20 + (row + 0.5) * tall}; };
+  t.does({{Kind::MouseMove, 0, at(0), {}}, {Kind::MouseDown, 0, at(0), {}}});
+  t.does({{Kind::MouseMove, 0, at(7), {}}});
+  t.does({{Kind::MouseUp, 0, at(7), {}}});
+  t.does({{Kind::KeyDown, std::int64_t(Key::LeftCtrl), {}, {}}, {Kind::KeyDown, std::int64_t(Key::LeftShift), {}, {}}});
+  t.does({{Kind::KeyDown, std::int64_t(Key::C), {}, {}}});
+  ZEN_CHECK_SAME(t.pane.copied(), std::string("one caf\xc3\xa9"));
+  ZEN_CHECK(!t.pane.ended()); // and the program was not told of a Ctrl+C
+}
+
+ZEN_TEST("a program that ends says how, and one that is not there says so") {
+  Tried t("cmd /d /c \"echo said and done & exit 7\"");
+  for (int i = 0; i < 500 && !t.pane.ended(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(10)), t.does({});
+  ZEN_CHECK(t.pane.ended() && *t.pane.ended() == 7 && t.pane.said() == "said and done" && !t.pane.was_used());
+  const Found none = find_program("no-such-program-anywhere -x", "C:\\");
+  ZEN_CHECK(none.line.empty() && none.wrong.find("no-such-program-anywhere") != std::string::npos);
+  ZEN_CHECK(find_program("C:\\Windows", "C:\\").line.empty() && find_program("", "C:\\").line.empty());
+  ZEN_CHECK_SAME(Pane("wsl -e htop -d 5", L"", "C:\\", {}).name() + " " + Pane("python C:\\a\\tool.py x", L"", "C:\\", {}).name(), std::string("htop tool.py"));
+}

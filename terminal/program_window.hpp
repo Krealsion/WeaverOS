@@ -4,6 +4,7 @@
 // process, so what goes wrong with one takes no other down, and it is there when the terminal is not.
 
 #include "pane.hpp"
+#include "window.hpp"
 
 #include <zengine.hpp>
 
@@ -24,6 +25,7 @@ private:
   zen::Rectangle area() const;
   void write_told();
   std::unique_ptr<Pane> _pane;
+  std::unique_ptr<Panel> _tried; ///< for a check alone: it hears the check's keys
   std::string _wrong, _told;
   double _size = 16;
 };

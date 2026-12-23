@@ -84,6 +84,7 @@ bool Pane::update(double dt) {
   const std::string now = _program->take();
   if (!now.empty()) {
     const std::size_t past = _screen.past().size();
+    ready_letters(now);
     _screen.write(now);
     if (_up > 0) _up = std::min(_screen.past().size(), _up + _screen.past().size() - std::min(past, _screen.past().size())); // what is read stays
     _took_whole |= _screen.whole_screen();

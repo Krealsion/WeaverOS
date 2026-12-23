@@ -16,6 +16,7 @@ Found program_of(const std::string& command) {
   if (words.empty() || words[0].text != "logs") return find_program(command, place.programs);
   const std::string name = Settings::read(place.own() / "settings.json").name;
   if (name.empty()) return {{}, "you have no name here yet, and a log is somebody's", "call-me <name>"};
+  if (python().empty()) return {{}, "`logs` is one of the tools that take Python, and there is none here. `log`, `log find` and `log follow` take none", "log"};
   Found found = find_program(std::format("python -B \"{}\" --home \"{}\" --as {}{}", detail::utf8(place.source / "kit" / "log" / "logs.py"), detail::utf8(place.home), name,
                                          command.substr(words[0].end)), place.programs);
   if (found.line.empty()) found.right.clear();

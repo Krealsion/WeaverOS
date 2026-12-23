@@ -362,7 +362,7 @@ void Terminal::do_here(const Resolved& r) {
     return set_name(name);
   }
   if (word == "log stop") return _follow.reset(), say(Said::By::Terminal, "", "No log is followed now.");
-  // The rest is weaveros.py's, until the terminal keeps the session up itself.
+  // The rest is done in another process of this program's (chore.hpp).
   std::vector<std::string> args{word == "share-log" ? "add" : word};
   if (word == "share-log") args.insert(args.end(), {_settings.name, "--person", "--reader", r.given.front()});
   else if (word == "update") args.insert(args.end(), {"--as", _settings.name, "--why", r.given.front()});
@@ -378,7 +378,6 @@ void Terminal::do_here(const Resolved& r) {
 }
 
 void Terminal::then_kit(const std::string& what, std::vector<std::string> args) {
-  args.insert(args.begin(), {"weaveros.py", "--home", utf8(Place::here().home)});
   _todo.push_back({what, std::move(args)});
 }
 
@@ -417,9 +416,27 @@ std::vector<std::string> Terminal::agents() const {
 
 void Terminal::run_kit(const std::string& what, const std::vector<std::string>& args) {
   const Place& place = Place::here();
-  std::wstring line = L"python -B";
-  for (std::size_t i = 0; i < args.size(); ++i) {
-    const std::wstring a = i == 0 ? (place.source / path_of(args[i])).wstring() : path_of(args[i]).wstring();
+  // A clone is built by what is in it, which takes Python and a compiler. All else is this program's own.
+  std::error_code none;
+  const bool builds = what == "update" && fs::exists(place.source / "CMakeLists.txt", none) && !python().empty();
+  if (what == "wake" || builds) {
+    std::vector<std::string> line{"-B", utf8(place.source / path_of(builds ? "weaveros.py" : args[0]))};
+    if (builds) line.insert(line.end(), {"--home", utf8(place.home)});
+    line.insert(line.end(), args.begin() + (builds ? 0 : 1), args.end());
+    return begin_errand(what, python(), line);
+  }
+  std::vector<std::string> line{"--chore"};
+  line.insert(line.end(), args.begin(), args.end());
+  line.insert(line.end(), {"--home", utf8(place.home)});
+  wchar_t me[4096] = {};
+  ::GetModuleFileNameW(nullptr, me, 4096);
+  begin_errand(what, me, line);
+}
+
+void Terminal::begin_errand(const std::string& what, const fs::path& program, const std::vector<std::string>& args) {
+  std::wstring line = L"\"" + program.wstring() + L"\"";
+  for (const std::string& each : args) {
+    const std::wstring a = path_of(each).wstring();
     line += L" \""; // as Windows' own programs take a line apart
     std::size_t slashes = 0;
     for (const wchar_t c : a) {
@@ -430,7 +447,7 @@ void Terminal::run_kit(const std::string& what, const std::vector<std::string>& 
     line.append(slashes, L'\\');
     line += L'"';
   }
-  _errands.push_back(std::make_unique<Errand>(what, line, place.source));
+  _errands.push_back(std::make_unique<Errand>(what, line, Place::here().source));
 }
 
 // ---- programs ----
@@ -661,7 +678,9 @@ void Terminal::ended(const Arrival& a, const Asked& asked) {
     // What the mail said is who reads it now, and who when. Where an answer comes is said once.
     if (asked.prose && !std::exchange(_told_where, true)) say(Said::By::Terminal, "", "An answer comes up here by itself.");
     if (const loom::Cell* ok = a.value->get("ok"); !asked.wake.empty() && ok && ok->is(loom::Kind::Bool) && ok->as_bool() && a.value->schema().name() == "living.mail.Posted")
-      for (const std::string& who : asked.wake)
+      if (python().empty()) {
+        if (!std::exchange(_told_no_python, true)) say(Said::By::Terminal, "", "Nobody is woken from here: that is one of the agents' tools, which take Python, and there is none. The letter waits until they look.");
+      } else for (const std::string& who : asked.wake)
         run_kit("wake", {"kit/wake/wake.py", "post", "--to", who, "--from", _settings.name, "a letter from " + _settings.name + ": `mail` has it"});
     return;
   }

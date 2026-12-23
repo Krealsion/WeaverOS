@@ -2,7 +2,9 @@
 #include "keys.hpp"
 #include "place.hpp"
 
+#include <small.hpp>
 #include <zengine/assets.hpp>
+#include <zengine/kept.hpp>
 
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -236,14 +238,41 @@ const Place& Place::here() {
     p.programs = std::filesystem::path(env(L"USERPROFILE"));
     p.data = data.empty() ? p.programs / ".weaveros" : std::filesystem::path(data);
     p.home = home.empty() ? p.data / "session" : std::filesystem::path(home);
-    p.source = zen::detail::path_of(WEAVEROS_SOURCE);
     p.told = env(L"WEAVEROS_TERMINAL_TOLD");
     wchar_t me[4096] = {};
     ::GetModuleFileNameW(nullptr, me, 4096);
     p.beside = std::filesystem::path(me).parent_path();
+    // Handed out built, all of it is beside this; built here, the build says where the rest is.
+    p.source = p.beside, p.session = p.beside / "session";
+    if (const auto said = living::read_file(p.beside.parent_path() / "where-Release.json"))
+      if (const auto all = zen::Kept::from_text(*said)) {
+        const auto at = [&](const char* name, std::filesystem::path& to) {
+          if (const zen::Kept* v = all->find(name); v && v->as_text()) to = zen::detail::path_of(*v->as_text()).make_preferred();
+        };
+        at("source", p.source), at("session", p.session);
+      }
     return p;
   }();
   return place;
+}
+
+std::filesystem::path python() {
+  static const std::filesystem::path found = []() -> std::filesystem::path {
+    wchar_t at[4096] = {};
+    if (::SearchPathW(nullptr, L"python", L".exe", 4096, at, nullptr) == 0) return {};
+    std::error_code none;
+    if (std::filesystem::path(at).parent_path().filename() != L"WindowsApps" || std::filesystem::file_size(at, none) > 0) return at;
+    // One of the Store's is a name for the real one, or for an offer of it: only running it tells.
+    std::wstring line = L"\"" + std::wstring(at) + L"\" -c \"\"";
+    STARTUPINFOW how{sizeof how};
+    PROCESS_INFORMATION made{};
+    if (!::CreateProcessW(nullptr, line.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &how, &made)) return {};
+    DWORD code = 1;
+    if (::WaitForSingleObject(made.hProcess, 3000) == WAIT_OBJECT_0) ::GetExitCodeProcess(made.hProcess, &code);
+    ::CloseHandle(made.hThread), ::CloseHandle(made.hProcess);
+    return code == 0 ? std::filesystem::path(at) : std::filesystem::path{};
+  }();
+  return found;
 }
 
 bool write_whole(const std::filesystem::path& file, const std::string& text) {

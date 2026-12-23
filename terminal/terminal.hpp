@@ -86,6 +86,7 @@ private:
   /// What came into the log that is followed.
   void follow_on();
   void run_kit(const std::string& what, const std::vector<std::string>& args);
+  void begin_errand(const std::string& what, const std::filesystem::path& program, const std::vector<std::string>& args);
   /// After what the kit is doing now.
   void then_kit(const std::string& what, std::vector<std::string> args);
   void set_name(const std::string& name);
@@ -141,6 +142,7 @@ private:
   bool _welcome = false; ///< the first questions are still to be asked
   Reader _reader;
   std::uint64_t _reader_ask = 0;
+  bool _told_no_python = false;
   bool _told_where = false; ///< that an answer comes up here
   struct Todo {
     std::string what;

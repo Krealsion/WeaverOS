@@ -39,6 +39,7 @@ if(PROJECT_IS_TOP_LEVEL) # a piece's own project takes what is above, and builds
   # What the kit's programs need to find: that client, and what was built.
   file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/where-$<CONFIG>.json" CONTENT
 "{
+  \"source\": \"${CMAKE_SOURCE_DIR}\",
   \"loom_python\": \"${CMAKE_BINARY_DIR}/loom_python\",
   \"session\": \"$<TARGET_FILE_DIR:living-session>\",
   \"keeper\": \"$<TARGET_FILE:weaveros-keeper>\",

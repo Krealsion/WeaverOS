@@ -1,5 +1,6 @@
 // weaveros.exe. One for each data folder: started again, it shows the one that is up and ends.
 
+#include "chore.hpp"
 #include "program_window.hpp"
 #include "terminal.hpp"
 #include "window.hpp"
@@ -12,6 +13,7 @@
 loom::WeaveId zen_mount_game(loom::Switchboard& bus);
 
 int main(int argc, char** argv) {
+  if (argc > 1 && std::string(argv[1]) == "--chore") return terminal::chore({argv + 2, argv + argc}); // with no window (chore.hpp)
   bool alone = true;
   for (int i = 1; i < argc; ++i) {
     // A program in a window of its own (`open`) is a window apart, however many there are.

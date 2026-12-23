@@ -361,8 +361,6 @@ def fresh(p):
 
     def kit(*args):
         return subprocess.run([sys.executable, "-B", os.path.join(REPO, "weaveros.py"), *args], env=env, capture_output=True, text=True, timeout=60)
-    keeper = os.path.join(REPO, "kit", "keeper", "keeper.py")
-    subprocess.run([sys.executable, "-B", keeper, "install", "--home", p.home, "--from", os.path.dirname(trial.PROGRAM)], env=env, capture_output=True, timeout=60)
     os.remove(os.path.join(p.home, "guests.json"))
     kit("add", "help", "--person")
     p.write("settings.json", json.dumps({"name": "help", "prose_to": "help", "hotkey": "Ctrl+Alt+Shift+F23"}))

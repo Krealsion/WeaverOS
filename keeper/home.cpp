@@ -146,10 +146,11 @@ unsigned long started_apart(const std::wstring& line, const std::wstring& folder
   return id;
 }
 
-fs::path own_file() {
+/// The keeper's program: beside whoever asks, or it is itself that.
+fs::path keeper_here() {
   wchar_t me[4096] = {};
   ::GetModuleFileNameW(nullptr, me, 4096);
-  return me;
+  return fs::path(me).parent_path() / own_program;
 }
 
 } // namespace
@@ -211,14 +212,15 @@ Done install(const fs::path& home, const fs::path& from) {
     fs::copy_file(each.path(), into / each.path().filename(), fs::copy_options::overwrite_existing, bad);
     if (bad) return {1, "keeper: " + utf8(each.path()) + " could not be copied into " + utf8(into) + ": " + bad.message()};
   }
-  // This keeper as well, so that it runs from the home. One that runs there now may be renamed, and goes on.
-  if (const fs::path mine = own_file(), its = home / own_program; !fs::equivalent(mine, its, bad)) {
+  // The keeper as well, so that it runs from the home. One that runs there now may be renamed, and goes on.
+  if (const fs::path mine = keeper_here(), its = home / own_program; !fs::equivalent(mine, its, bad)) {
+    if (!fs::is_regular_file(mine, bad)) return {1, "keeper: there is no " + utf8(mine)};
     for (const auto& old : fs::directory_iterator(home, bad))
       if (utf8(old.path().filename()).starts_with("weaveros-keeper.before-")) fs::remove(old.path(), bad);
     fs::remove(its, bad);
     if (fs::exists(its, bad)) fs::rename(its, home / std::format("weaveros-keeper.before-{}.exe", ::GetTickCount64()), bad);
     fs::copy_file(mine, its, fs::copy_options::overwrite_existing, bad);
-    if (bad) return {1, "keeper: it could not copy itself into " + utf8(home) + ": " + bad.message()};
+    if (bad) return {1, "keeper: the keeper could not be copied into " + utf8(home) + ": " + bad.message()};
   }
   return {0, "installed into " + utf8(into) + (first ? "" : "; it is put in place the next time the session starts")};
 }

@@ -1,5 +1,5 @@
-// Who listens on a port already (session.hpp). Loom's door asks Windows for a port in a way that lets
-// two programs have it, and a guest then reaches either, so the session looks before it opens.
+// Who listens on a port already (session.hpp). Loom's door refuses a port that is taken, but cannot say
+// by whom; the session looks first, so that its refusal names the process.
 
 #include "session.hpp"
 

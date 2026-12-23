@@ -108,6 +108,8 @@ def main():
         c.that("`take` puts a built piece in, from its .zip", t.enter('take "%s"' % zipped, "take: done", 30) and "check-piece" in tool(first, "status"), t.said()[-500:])
         c.that("which draws", ".png" in tool(first, "picture", "check-piece"), tool(first, "picture", "check-piece"))
         c.that("and once more, in its own place", t.enter('take "%s"' % zipped, "new code is running", 30), t.said()[-400:])
+        shutil.copy(os.path.join(REPO, "build", "pieces", "boxed-piece.zip"), os.path.join(profile, "Downloads", "boxed-piece.zip"))
+        c.that("and one for the box, which says that it is", t.enter('take "%s"' % os.path.join(profile, "Downloads", "boxed-piece.zip"), "it is boxed", 30) and until(lambda: "piece, boxed" in tool(first, "who", "boxed-piece"), 10), t.said()[-400:])
         with open(zipped, "wb") as f:
             f.write(b"no zip at all")
         c.that("what is no .zip is not taken, and what was there stays", t.enter('take "%s"' % zipped, "it is no .zip, or a broken one", 20) and "check-piece" in tool(first, "status"), t.said()[-300:])

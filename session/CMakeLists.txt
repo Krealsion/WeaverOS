@@ -21,6 +21,10 @@ target_link_libraries(living-session PRIVATE zengine-warnings)
 add_dependencies(living-session living-core)
 zen_detail_same_runtime(living-session)
 zen_detail_copy_sdl(living-session)
+if(MSVC) # what runs a module, opened with the first one that is loaded
+  add_custom_command(TARGET living-session POST_BUILD VERBATIM
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${LOOM_WASMTIME_DIR}/lib/wasmtime.dll" "$<TARGET_FILE_DIR:living-session>")
+endif()
 zen_detail_utf8_names(living-session) # a home may be under any name
 weaveros_described(living-session "WeaverOS: the session")
 # The core beside the launcher, where it looks first.

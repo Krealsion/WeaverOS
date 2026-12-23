@@ -54,7 +54,16 @@ loom::LiveAuthority Session::speech_of(loom::WeaveId id) const {
   if (const std::string artifact = artifact_of(id); !artifact.empty()) {
     const loom::host::AuthorityRule* rule = _store.find(artifact);
     std::string why;
-    if (!rule) return _options.developer ? out.allow_any() : out;
+    if (!rule) {
+      if (!_options.developer) return out;
+      loom::host::AuthorityRule first; // one in the box is held to as little there as anywhere
+      first.may_run = true;
+      for (const auto& p : _pieces)
+        if (p->name == artifact) first.send = first_speech(artifact, p->running);
+      for (const auto& w : _weaves)
+        if ("weave." + w->name == artifact) first.send = first_speech(artifact, w->running);
+      return loom::host::to_live_authority(first, &out, &why) ? out : loom::LiveAuthority::nothing();
+    }
     if (rule->may_run && loom::host::to_live_authority(*rule, &out, &why)) return out;
     return loom::LiveAuthority::nothing();
   }
@@ -119,6 +128,7 @@ std::string Session::may_say(loom::WeaveId id) const {
 
 void Session::watch_refusals() {
   (void)_bus.add_observer([this](const loom::BusEvent& e) {
+    if (e.kind == loom::EventKind::HandlerFailed) return _trapped.push_back(e.target);
     if (e.kind != loom::EventKind::Refused || e.refusal.reason != loom::RefusalReason::CapabilityDenied) return;
     const std::string by = who(e.sender);
     if (by == "the session") return;
@@ -134,6 +144,28 @@ void Session::watch_refusals() {
                                            by, e.schema_name, e.schema_version, to)
                              : std::format("refused {}'s {} v{} to {}: it may say {}", by, e.schema_name, e.schema_version, to, may_say(e.sender)));
   });
+}
+
+void Session::tell_traps() {
+  std::set<std::uint64_t> all;
+  for (const loom::WeaveId id : std::exchange(_trapped, {})) all.insert(id.value);
+  for (const auto& p : _pieces) {
+    if (!p->boxed || !all.contains(p->id.value)) continue;
+    // The box said it where nobody looks; what it says of itself has how often, and whether it goes on.
+    const std::string box = _kernel->containment(p->name);
+    if (box.find("quarantine") != std::string::npos) {
+      constexpr const char* stopped = "it stopped on a fault too often";
+      if (!p->stopped) note(p->name, "it stopped on a fault too often, and is stopped now. What it kept is as it was before. `reload " + p->name + "` begins it anew, and session.out has the fault", true);
+      p->trouble = stopped, p->stopped = p->paused = true;
+      tell(_desk_id, Stepped{p->name, p->step + 1'000'000'000}); // whoever waits for a step of it waits no more
+      continue;
+    }
+    const std::size_t at = box.find("reloads after a trap: ");
+    note(p->name, "it stopped on a fault, and goes on from what it last kept" + (at == std::string::npos ? "" : " (" + box.substr(at + 22, box.find(" spent", at) - at - 22) + " times)") + "; session.out has the fault", true);
+    hand_files(*p); // it was made anew, and has none
+  }
+  for (const auto& w : _weaves)
+    if (w->boxed && all.contains(w->id.value)) note(w->name, "a fault in it: " + _kernel->containment("weave." + w->name), true);
 }
 
 void Session::say_refusals() {

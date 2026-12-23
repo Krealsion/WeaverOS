@@ -2,6 +2,8 @@
 #
 #   "from": "fetch"   "repo" is cloned at "ref" into the build folder (the default)
 #   "from": "path"    the source in the folder "path" is used as it stands
+#   "from": "archive" what somebody else built is downloaded: for each system its "url", and the "sha256" it
+#                     has to have
 #
 # weaveros.local.json beside it, which Git leaves alone, says the same for this machine only, and
 # wins for what it names.
@@ -51,6 +53,33 @@ function(weaveros_source name out)
     FetchContent_GetProperties(weaveros-${name} SOURCE_DIR folder)
   else()
     message(FATAL_ERROR "weaveros.json: \"from\" is \"fetch\" or \"path\", not \"${from}\".")
+  endif()
+  set(${out} "${folder}" PARENT_SCOPE)
+endfunction()
+
+# What is taken as it was built elsewhere: the folder that is in its archive, for this system.
+function(weaveros_archive name out)
+  weaveros_said(${name} from from)
+  if(from STREQUAL "path")
+    weaveros_said(${name} path folder)
+    cmake_path(ABSOLUTE_PATH folder BASE_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}" NORMALIZE)
+    if(NOT IS_DIRECTORY "${folder}")
+      message(FATAL_ERROR "There is no ${name} at ${folder}, where weaveros.json says it is.")
+    endif()
+    message(STATUS "${name}: ${folder}")
+  else()
+    if(WIN32)
+      set(system windows-x64)
+    else()
+      set(system linux-x64)
+    endif()
+    weaveros_said(${name} ${system} said)
+    string(JSON url GET "${said}" url)
+    string(JSON sum GET "${said}" sha256)
+    message(STATUS "${name}: ${url}")
+    FetchContent_Declare(weaveros-${name} URL "${url}" URL_HASH "SHA256=${sum}" SOURCE_SUBDIR fetched-only)
+    FetchContent_MakeAvailable(weaveros-${name})
+    FetchContent_GetProperties(weaveros-${name} SOURCE_DIR folder)
   endif()
   set(${out} "${folder}" PARENT_SCOPE)
 endfunction()

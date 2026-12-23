@@ -39,6 +39,15 @@ inline std::optional<std::string> read_file(const fs::path& p) {
   return std::string(std::istreambuf_iterator<char>(in), {});
 }
 
+/// Whether this file is a WebAssembly module, which runs in Loom's box: it reaches its window and what it is let
+/// say, and no file, no network and no program. All else is native code, and can do what its person can. Told by
+/// its first bytes, as Loom tells it, and never by its name.
+inline bool is_boxed(const fs::path& file) {
+  char first[4] = {};
+  std::ifstream in(file, std::ios::binary);
+  return in.read(first, 4) && first[0] == '\0' && first[1] == 'a' && first[2] == 's' && first[3] == 'm';
+}
+
 /// Written beside and moved into place, so that a reader never finds half of it.
 inline bool write_file(const fs::path& p, const std::string& bytes) {
   const fs::path tmp = p.string() + ".tmp";

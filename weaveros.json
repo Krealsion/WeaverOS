@@ -7,6 +7,17 @@
   "zengine": {
     "from": "fetch",
     "repo": "https://github.com/Krealsion/Zengine.git",
-    "ref": "5efee7f7cbc6ad0de630c34edad0a5ab11611885"
+    "ref": "a6327a87d1a20c237a1a9bc39846ce2e5202a03f"
+  },
+  "wasmtime": {
+    "from": "archive",
+    "windows-x64": {
+      "url": "https://github.com/bytecodealliance/wasmtime/releases/download/v50.0.0/wasmtime-v50.0.0-x86_64-windows-c-api.zip",
+      "sha256": "3c3d04bc910d18fac9f85ad11293aab63ea023fff5021d39be858d4e3b9d058f"
+    },
+    "linux-x64": {
+      "url": "https://github.com/bytecodealliance/wasmtime/releases/download/v50.0.0/wasmtime-v50.0.0-x86_64-linux-c-api.tar.xz",
+      "sha256": "631643d8be5dac2a1abe026528f0ca18a515bce275bcfa7eb9731c9468a592f1"
+    }
   }
 }

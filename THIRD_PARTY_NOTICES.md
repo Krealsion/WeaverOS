@@ -6,6 +6,7 @@ This repository holds WeaverOS alone. The program it builds has these in it as w
 |---|---|---|---|
 | Loom | Copyright (c) 2026 Joshua DeMoss | AGPL-3.0-only | https://github.com/Krealsion/Loom |
 | Zengine | Copyright (c) 2026 Joshua DeMoss | AGPL-3.0-only | https://github.com/Krealsion/Zengine |
+| Wasmtime | Copyright (c) the Bytecode Alliance and its contributors | Apache-2.0 WITH LLVM-exception | https://github.com/bytecodealliance/wasmtime, v50.0.0, taken as it was built there |
 | SDL3 | Copyright (C) 1997-2025 Sam Lantinga | zlib | carried by Zengine, in `third_party/SDL3` |
 | the font Basic | Copyright (c) 2011-2014 Sorkin Type Co | SIL Open Font License 1.1 | carried by Zengine, in `third_party/Basic` |
 

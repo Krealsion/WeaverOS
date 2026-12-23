@@ -18,6 +18,11 @@ enable_testing() # each library's cases, run with ctest from the build folder
 include(cmake/sources.cmake)
 weaveros_source(loom loom_source)
 weaveros_source(zengine zengine_source)
+# A piece that is a WebAssembly module runs in Loom's box, which Wasmtime is: it reaches its window and what it
+# is let say, and no file, no network and no program.
+weaveros_archive(wasmtime wasmtime_folder)
+set(LOOM_ENABLE_WASM ON CACHE BOOL "" FORCE)
+set(LOOM_WASMTIME_DIR "${wasmtime_folder}" CACHE PATH "Where Wasmtime is, as it was built" FORCE)
 # Zengine is built with the Loom above, not with the one it would fetch.
 set(ZENGINE_LOOM_DIR "${loom_source}" CACHE PATH "Where Loom's source is" FORCE)
 add_subdirectory("${zengine_source}" zengine EXCLUDE_FROM_ALL)
@@ -28,6 +33,7 @@ endif()
 foreach(part held home store mail log)
   add_subdirectory(core/${part})
 endforeach()
+set_property(GLOBAL PROPERTY LIVING_LOOM_DIR "${loom_source}")
 include(cmake/LivingPiece.cmake)
 # What Windows says a program is, and its version.
 function(weaveros_described target described)
@@ -49,7 +55,7 @@ if(PROJECT_IS_TOP_LEVEL) # a piece's own project takes what is above, and builds
   # The folder that is handed out (docs/handed-out.md): cmake --build build --config Release --target weaveros-ship
   add_custom_target(weaveros-ship VERBATIM COMMENT ""
     COMMAND "${CMAKE_COMMAND}" "-DFROM=${CMAKE_SOURCE_DIR}" "-DBUILT=${CMAKE_BINARY_DIR}" "-DSESSION=$<TARGET_FILE_DIR:living-session>"
-            "-DTO=${CMAKE_BINARY_DIR}/ship/weaveros" "-DLOOM=${loom_source}" "-DZENGINE=${zengine_source}" "-DVERSION=${PROJECT_VERSION}"
+            "-DTO=${CMAKE_BINARY_DIR}/ship/weaveros" "-DLOOM=${loom_source}" "-DZENGINE=${zengine_source}" "-DWASMTIME=${LOOM_WASMTIME_DIR}" "-DVERSION=${PROJECT_VERSION}"
             -P "${CMAKE_SOURCE_DIR}/cmake/ship.cmake")
   add_dependencies(weaveros-ship weaveros weaveros-keeper living-session loom-python)
   # What the kit's programs need to find: that client, and what was built.

@@ -195,17 +195,24 @@ int take(const fs::path& home, const fs::path& zip, const std::string& as) {
   std::vector<fs::path> in;
   for (const auto& each : fs::directory_iterator(fresh, bad)) in.push_back(each.path());
   const std::string name = in.size() == 1 ? utf8(in[0].filename()) : "";
-  if (!good_name(name) || !fs::is_regular_file(in[0] / (name + ".dll"), bad)) return say(utf8(zip.filename()) + " is no built piece: that is one folder, `<name>`, with `<name>.dll` in it"), 1;
+  // Boxed where it is there: the same file for every system, and it can do no harm to what is the person's.
+  const auto built = [&](const fs::path& folder) {
+    for (const char* ending : {".wasm", ".dll"})
+      if (fs::is_regular_file(folder / (name + ending), bad)) return folder / (name + ending);
+    return fs::path{};
+  };
+  if (!good_name(name) || built(in[0]).empty()) return say(utf8(zip.filename()) + " is no built piece: that is one folder, `<name>`, with `<name>.wasm` in it, or `<name>.dll`"), 1;
   const fs::path to = pieces / name;
   fs::remove_all(to, bad);
   if (!bad) fs::rename(in[0], to, bad);
   if (bad) return say(utf8(to) + " could not be written: " + bad.message()), 1;
-  say("unpacked into " + utf8(to));
+  const fs::path library = built(to);
+  say("unpacked into " + utf8(to) + (living::is_boxed(library) ? "; it is boxed" : "; it is NATIVE, and can do on this PC what you can"));
 
   Talk talk(home, as);
-  if (!talk.let_in(10)) return say("the session is not there to load it (" + talk.why() + "): `start`, and then `load " + name + " \"" + utf8(to / (name + ".dll")) + "\"`"), 1;
+  if (!talk.let_in(10)) return say("the session is not there to load it (" + talk.why() + "): `start`, and then `load " + name + " \"" + utf8(library) + "\"`"), 1;
   living::msg::Load load;
-  load.name = name, load.path = utf8(to / (name + ".dll")), load.assets = utf8(to / "assets");
+  load.name = name, load.path = utf8(library), load.assets = utf8(to / "assets");
   Talk::Answer a = talk.ask(living::desk_role, load);
   if (a.words.find("there is already a piece called '" + name + "'") != std::string::npos) { // a newer one of it
     living::msg::Reload again;

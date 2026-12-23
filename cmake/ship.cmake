@@ -1,4 +1,5 @@
 # cmake -DFROM=<this repository> -DBUILT=<build folder> -DSESSION=<folder> -DTO=<folder> -DLOOM=<source> -DZENGINE=<source>
+#       -DWASMTIME=<as it was built>
 #       -DVERSION=<x.y.z> -P ship.cmake
 #
 # The folder that is handed out: all that runs, in one place, which works where it is put (docs/handed-out.md),
@@ -8,9 +9,12 @@ file(MAKE_DIRECTORY "${TO}/session")
 foreach(each weaveros.exe weaveros-root.exe weaveros-keeper.exe SDL3.dll licences)
   file(COPY "${BUILT}/weaveros/${each}" DESTINATION "${TO}")
 endforeach()
-foreach(each living-session.exe living-core.dll SDL3.dll)
+foreach(each living-session.exe living-core.dll SDL3.dll wasmtime.dll)
   file(COPY "${SESSION}/${each}" DESTINATION "${TO}/session")
 endforeach()
+
+file(MAKE_DIRECTORY "${TO}/licences/third_party/Wasmtime")
+file(COPY "${WASMTIME}/LICENSE" DESTINATION "${TO}/licences/third_party/Wasmtime")
 
 # What an agent comes in with: Python, and nothing of it that is only for trying WeaverOS itself.
 file(COPY "${FROM}/kit" DESTINATION "${TO}" PATTERN "checks" EXCLUDE PATTERN "mutate" EXCLUDE PATTERN "__pycache__" EXCLUDE PATTERN "test_*.py" EXCLUDE)

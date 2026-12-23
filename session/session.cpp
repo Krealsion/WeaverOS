@@ -9,6 +9,8 @@
 
 #include <zen/content_id.hpp>
 
+#include <handed.hpp>
+
 #include <algorithm>
 #include <charconv>
 #include <chrono>
@@ -187,7 +189,8 @@ void Desk::on(const Stepped& m, loom::Mail& mail) {
   Piece* p = _s->piece_named(m.piece);
   for (auto it = _waiting.begin(); it != _waiting.end();) {
     if (it->piece == m.piece && it->step <= m.step) {
-      (void)loom::answer_deferred(it->answer, mail, msg::Done{m.piece, p ? p->step : 0});
+      if (p && p->stopped) (void)loom::answer_deferred(it->answer, mail, loom::Refused{"'" + m.piece + "' is stopped: " + p->trouble + ". `reload " + m.piece + "` begins it anew"});
+      else (void)loom::answer_deferred(it->answer, mail, msg::Done{m.piece, p ? p->step : 0});
       it = _waiting.erase(it);
     } else {
       ++it;
@@ -579,9 +582,19 @@ void Session::begin(Piece& p, loom::Mail* mail) {
   b.saves = p.shelf->all();
   b.remembered = p.shelf->remembered();
   b.being_made = true;
+  hand_files(p);
   if (mail) (void)mail->send(p.id, b);
   else tell(p.id, b);
   p.fresh = true;
+}
+
+void Session::hand_files(Piece& p) {
+  if (!p.boxed || !_kernel->accepts(p.id, zen::msg::Files::zen_name, zen::msg::Files::zen_version)) return;
+  constexpr std::size_t most = 8 * 1024 * 1024; // it holds them in the 64 MB that are its own
+  std::string left_out;
+  const zen::msg::Files files = zen::files_of(p.assets_folder, most, &left_out);
+  if (!left_out.empty()) note(p.name, "its files are more than the 8 MB a boxed piece is handed; it has to do without " + left_out, true);
+  if (!files.files.empty()) tell(p.id, files);
 }
 
 bool Session::load(const msg::Load& m, const std::string& owner, loom::Mail* mail, std::string* words) {
@@ -632,6 +645,7 @@ bool Session::load(const msg::Load& m, const std::string& owner, loom::Mail* mai
   drop_absent(m.name);
   p->id = r.id;
   p->screen->game.from = r.id;
+  p->boxed = is_boxed(p->running);
   // What it kept when it was last put down (core/held) comes back once its Begin is heard.
   p->to_pick_up = fs::exists(_held.file_of(m.name), bad);
   Piece& piece = *p;
@@ -719,6 +733,7 @@ bool Session::reload(const std::string& name, const std::string& path, loom::Mai
     _granted.erase(p->id.value);
     p->id = l.id;
     p->screen->game.from = l.id;
+    p->boxed = is_boxed(fresh);
     regrant(p->id), regrant_guests();
     begin(*p, mail);
     const zen::msg::Recall recall{held.kept};
@@ -731,11 +746,13 @@ bool Session::reload(const std::string& name, const std::string& path, loom::Mai
       return *words = p->trouble + "; the old code goes on", false;
     }
   } else {
+    p->boxed = is_boxed(fresh);
     regrant(p->id); // its decision may be another than the build before had
     begin(*p, mail); // it keeps its place, and is told again what it does not carry with it
   }
   p->running = fresh;
   p->trouble.clear();
+  if (std::exchange(p->stopped, false)) p->paused = false;
   const bool told = std::exchange(p->crashes, {}).n != 0 || other;
   if (other) {
     p->file = file, p->owner = owner;
@@ -844,7 +861,7 @@ bool Session::load_weave(const msg::LoadWeave& m, const std::string& owner, std:
   }
   drop_request(m.name, Request::Kind::Weave);
   drop_absent(m.name);
-  w->id = r.id;
+  w->id = r.id, w->boxed = is_boxed(w->running);
   const Held::PickUp up = _held.pick_up(_bus, w->id, w->name, w->running); // its library may upgrade an older shape
   note(m.name, without_name(up.words, m.name), up.was == Held::PickUp::Was::Refused || up.was == Held::PickUp::Was::Failed);
   _weaves.push_back(std::move(w));
@@ -905,6 +922,7 @@ bool Session::reload_weave(Service& w, const std::string& path, std::string* wor
   if (r.reloaded) {
     w.running = fresh;
     fs::remove(before, bad);
+    w.boxed = is_boxed(w.running);
     regrant(w.id);
     weave_begins(w);
     taken();
@@ -941,7 +959,7 @@ bool Session::reload_weave(Service& w, const std::string& path, std::string* wor
     remember_pieces();
     return *words = "neither the new code nor the old could be loaded: " + failed, false;
   }
-  w.id = l.id;
+  w.id = l.id, w.boxed = is_boxed(fresh);
   regrant(w.id), regrant_guests();
   drop_request(w.name, Request::Kind::Reload);
   const Held::PickUp up = _held.pick_up(_bus, w.id, w.name, fresh); // the new library may upgrade the old shape
@@ -1401,6 +1419,7 @@ int Session::run() {
     approvals_turn();
     root_turn();
     say_refusals();
+    tell_traps();
 
     bool moving = false;
     for (auto& each : _pieces) {

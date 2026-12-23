@@ -114,6 +114,8 @@ struct Request {
   std::string asker;    ///< who asked this time
   std::string file, build, pinned, at;
   bool rebuild = false; ///< of one allowed before, as `pinned`
+  bool boxed = false;   ///< it runs in Loom's box (small.hpp)
+  bool was_boxed = false; ///< what runs under this name now does: a native build in its place can do far more
   msg::Load load;
   msg::LoadWeave weave;
   std::string reload_path;
@@ -125,6 +127,7 @@ struct Request {
 struct Rebuilds {
   std::string artifact, owner, until_text, note;
   std::int64_t until = 0; ///< seconds since 1970
+  bool boxed = false;     ///< it was given to a boxed piece, and is for boxed builds of it alone
 };
 
 /// How often something loaded brought the session down lately, and with which build of its library.
@@ -155,6 +158,8 @@ struct Piece {
   std::string trouble;
   bool to_pick_up = false; ///< what it kept is given back once its Begin has been heard
   Crashes crashes;
+  bool boxed = false;     ///< it runs in Loom's box, and is handed its files, as it can read none
+  bool stopped = false;   ///< it faulted there more often than the box takes, and moves no more until it is reloaded
 };
 
 /// One weave with no window, at a role of its own: a service the pieces ask.
@@ -166,6 +171,7 @@ struct Service {
   bool watch = false, changing = false;
   loom::WeaveId id;
   Crashes crashes;
+  bool boxed = false;
 };
 
 /// What the session does for its weaves, at `living.weaves` (stand_ins.cpp; weaves.hpp says the
@@ -539,6 +545,8 @@ public:
 
 private:
   void begin(Piece& p, loom::Mail* mail);
+  void hand_files(Piece& p); ///< to one in the box
+  void tell_traps();         ///< which of them stopped on a fault, and go on
   void step(Piece& p, int times);
   fs::path copy_of(const std::string& name, const fs::path& file);
   bool put_down(Piece& p);
@@ -594,7 +602,8 @@ private:
   void root_turn();
   std::string artifact_named(const std::string& name) const;
   /// What a build that is allowed for the first time may say: anything, but for what root made of it.
-  std::vector<std::string> first_speech(const std::string& artifact) const;
+  /// One in the box may say what a window is made of, at its first and in developer mode too; `file`: its library.
+  std::vector<std::string> first_speech(const std::string& artifact, const fs::path& file) const;
   void unmount(Piece& p);
   /// The name its standing decision is under: a piece's, a weave's, or for a stand-in its weave's.
   std::string artifact_of(loom::WeaveId id) const;
@@ -656,6 +665,7 @@ private:
     std::string asker;
     struct Row {
       std::string artifact, name, build;
+      fs::path running;
     };
     std::vector<Row> rows; ///< what the person was shown, by its build
   };
@@ -682,6 +692,7 @@ private:
   std::map<std::uint64_t, Granted> _granted;
   std::map<std::string, double> _refused; ///< what was refused whom, and when it was last written down
   std::vector<std::string> _to_note;
+  std::vector<loom::WeaveId> _trapped; ///< a delivery of theirs did not end as it should
   double _beat_waited = 0; ///< seconds since the last beat was published
   double _lock_looked = 0;  ///< seconds since the lock was last looked at by its turn
   double _holder_unseen = 0; ///< seconds the lock's holder has had no connection, when it matters

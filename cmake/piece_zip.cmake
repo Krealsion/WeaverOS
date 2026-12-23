@@ -4,7 +4,12 @@ set(folder "${TO}/${NAME}")
 file(REMOVE_RECURSE "${folder}")
 file(REMOVE "${TO}/${NAME}.zip")
 file(MAKE_DIRECTORY "${folder}")
-file(COPY_FILE "${LIBRARY}" "${folder}/${NAME}.dll")
+if(LIBRARY)
+  file(COPY_FILE "${LIBRARY}" "${folder}/${NAME}.dll")
+endif()
+if(MODULE)
+  file(COPY_FILE "${MODULE}" "${folder}/${NAME}.wasm")
+endif()
 if(IS_DIRECTORY "${ASSETS}")
   file(COPY "${ASSETS}/" DESTINATION "${folder}/assets")
 endif()
@@ -13,14 +18,20 @@ if(NOT SOURCE)
   set(SOURCE "(not said: ask whoever gave you this. The licence below entitles you to it)")
   message(WARNING "${NAME}: SOURCE in living_add_piece says where its source is, which whoever gets this .zip may ask for")
 endif()
+if(MODULE AND NOT LIBRARY)
+  set(WARNS "It is boxed: it has a window and what it keeps, and can read none of your files,
+reach no network and start no program.")
+else()
+  set(WARNS "It is a program: it can do on your PC whatever you can, so take one only
+from somebody you trust.")
+endif()
 file(WRITE "${folder}/README.txt" "${NAME}, a piece for WeaverOS ${VERSION}. ${ABOUT}
 
 To put it in, type this in WeaverOS's terminal, with the path of the .zip:
 
   take \"C:\\...\\${NAME}.zip\"
 
-The session asks you before it runs. It is a program: it can do on your PC whatever you can, so take one only
-from somebody you trust.
+The session asks you before it runs. ${WARNS}
 
 It has Zengine and Loom in it, which are under the AGPL-3.0-only: licences\\LICENSE has the text. Its source:
 ${SOURCE}

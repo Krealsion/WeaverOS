@@ -166,9 +166,9 @@ msg::Someones Session::who_is(const std::string& name) {
     out.all.push_back({n, g.person ? "person" : "agent", "", "", "", guests_may_say, h ? std::format("held by {} since {}{}", h->by, h->at, h->why.empty() ? "" : ": " + h->why) : "", here.contains(n)});
   }
   for (const auto& p : _pieces)
-    if (wanted(p->name)) out.all.push_back({p->name, "piece", p->owner, build(p->running), utf8(p->file), may_say(p->id), "", true});
+    if (wanted(p->name)) out.all.push_back({p->name, p->boxed ? "piece, boxed" : "piece", p->owner, build(p->running), utf8(p->file), may_say(p->id), "", true});
   for (const auto& w : _weaves)
-    if (wanted(w->name)) out.all.push_back({w->name, "weave at " + w->role, w->owner, build(w->running), utf8(w->file), may_say(w->id), "", true});
+    if (wanted(w->name)) out.all.push_back({w->name, (w->boxed ? "weave, boxed, at " : "weave at ") + w->role, w->owner, build(w->running), utf8(w->file), may_say(w->id), "", true});
   for (const Absent& a : _absent)
     if (wanted(a.load.name)) out.all.push_back({a.load.name, a.weave ? "weave" : "piece", a.owner, "", a.load.path, "", "not running: " + a.why, false});
   if (out.all.empty()) out.words = name.empty() ? "nobody is here" : "nobody and nothing is called '" + name + "' here";

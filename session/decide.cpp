@@ -69,9 +69,20 @@ std::string Session::artifact_named(const std::string& name) const {
   return {};
 }
 
-std::vector<std::string> Session::first_speech(const std::string& artifact) const {
-  const auto at = _speech.find(artifact);
-  return at == _speech.end() ? std::vector<std::string>{"any shape -> any target"} : at->second;
+std::vector<std::string> Session::first_speech(const std::string& artifact, const fs::path& file) const {
+  if (const auto at = _speech.find(artifact); at != _speech.end()) return at->second;
+  if (!is_boxed(file)) return {"any shape -> any target"};
+  if (artifact.starts_with("weave.")) return {};
+  // What a window is made of. Not how it stands among the others (WindowWays): one with no frame, on top of
+  // everything, could look like something else.
+  std::vector<std::string> out;
+  const auto may = [&]<class... M>(const char* role) { (out.push_back(std::format("{} v{} -> role {}", M::zen_name, M::zen_version, role)), ...); };
+  using namespace zen::msg;
+  may.operator()<Picture, WindowWish, Copy>(zen::role::screen);
+  may.operator()<PlaySound, StopSound>(zen::role::sound);
+  may.operator()<Save, DropSave, Remember>(zen::role::shelf);
+  may.operator()<Note, Quit>(zen::role::conductor);
+  return out;
 }
 
 bool Session::root_would(What what, const std::string& name, const std::string& rule, std::string* does, std::string* right) const {
@@ -94,9 +105,9 @@ bool Session::root_would(What what, const std::string& name, const std::string& 
     if (denied) return no("'" + name + "' is denied", "lift " + name);
     const auto r = std::ranges::find_if(_requests, [&](const Request& each) { return each.name == name; });
     if (r == _requests.end()) return no("nothing about '" + name + "' waits for you: " + decision_of(name));
-    return *does = std::format("lets '{}' run, {}'s, from {}: build {} and no other; it {} now, and may say {}", name, r->owner, r->file, r->build,
+    return *does = std::format("{}lets '{}' run, {}'s, from {}: build {} and no other; it {} now, and may say {}", r->kind == Request::Kind::Core ? "" : r->boxed ? "BOXED: " : r->was_boxed ? "NATIVE, and it was boxed until now: " : "NATIVE: ", name, r->owner, r->file, r->build,
                                r->kind == Request::Kind::Core ? "takes the session over" : r->kind == Request::Kind::Reload ? "takes the place of the code that runs" : "is loaded",
-                               r->kind == Request::Kind::Core ? "anything" : listed(now ? now->send : first_speech(artifact))), true;
+                               r->kind == Request::Kind::Core ? "anything" : listed(now ? now->send : first_speech(artifact, path_of(r->file)))), true;
   }
   case What::Deny:
     if (denied) return no("'" + name + "' is denied already");
@@ -111,7 +122,12 @@ bool Session::root_would(What what, const std::string& name, const std::string& 
     if (denied) return no("'" + name + "' is denied, and says nothing", "lift " + name);
     if (!now && !runs) return no("'" + name + "' is not decided about yet", "allow " + name);
     // One let in by developer mode has no decision yet: this makes it one, for the build that runs.
-    const std::vector<std::string> has = now ? now->send : first_speech(artifact);
+    fs::path running;
+    for (const auto& p : _pieces)
+      if (p->name == artifact) running = p->running;
+    for (const auto& w : _weaves)
+      if ("weave." + w->name == artifact) running = w->running;
+    const std::vector<std::string> has = now ? now->send : first_speech(artifact, running);
     const bool any = std::ranges::find(has, "any shape -> any target") != has.end();
     const std::string now_and_later = runs ? ", from now on and at each load; it goes on running" : ", from its next load on";
     if (what == What::MayNotSay && rule.empty()) {
@@ -192,11 +208,12 @@ bool Session::root_does(What what, const std::string& name, const std::string& r
     Decision d;
     if (const Decision* had = _store.find(artifact)) d = *had;
     else {
-      d.artifact = artifact, d.may_run = true, d.send = first_speech(artifact);
+      fs::path running;
       for (const auto& p : _pieces)
-        if (p->name == artifact) d.content_id = loom::file_content_id_or_empty(utf8(p->running));
+        if (p->name == artifact) running = p->running;
       for (const auto& w : _weaves)
-        if ("weave." + w->name == artifact) d.content_id = loom::file_content_id_or_empty(utf8(w->running));
+        if ("weave." + w->name == artifact) running = w->running;
+      d.artifact = artifact, d.may_run = true, d.send = first_speech(artifact, running), d.content_id = loom::file_content_id_or_empty(utf8(running));
       if (d.content_id.empty()) return *words = "its build could not be read, so nothing could be recorded about it", false;
     }
     if (what == What::MaySay) d.send.push_back(rule);

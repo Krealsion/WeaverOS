@@ -1,4 +1,8 @@
 #include "window.hpp"
+#include "keys.hpp"
+#include "place.hpp"
+
+#include <zengine/assets.hpp>
 
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -7,6 +11,7 @@
 #include <algorithm>
 #include <cwctype>
 #include <format>
+#include <fstream>
 #include <deque>
 #include <sstream>
 #include <utility>
@@ -16,6 +21,8 @@
 namespace terminal {
 
 namespace {
+bool closing_hides = false;
+Panel* the_panel = nullptr;
 constexpr UINT show_yourself = WM_APP + 1;
 constexpr int the_hotkey = 1;
 
@@ -110,8 +117,12 @@ Panel::Panel(const std::filesystem::path& data, std::wstring title, bool tried) 
   ::RegisterClassW(&c);
   _->ear = ::CreateWindowExW(0, _->name.c_str(), L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, c.hInstance, nullptr);
   if (_->ear) ::SetWindowLongPtrW(_->ear, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(_.get()));
+  the_panel = this;
 }
+void Panel::put_away() { _->away = true; }
+
 Panel::~Panel() {
+  the_panel = nullptr;
   if (_->ear) ::DestroyWindow(_->ear); // its hotkey goes with it
   ::UnregisterClassW(_->name.c_str(), ::GetModuleHandleW(nullptr));
 }
@@ -144,5 +155,68 @@ bool Panel::enter_counts() {
   if (_->enter_was_down) _->enter_was_down = ::GetAsyncKeyState(VK_RETURN) < 0;
   return !_->enter_was_down;
 }
+
+namespace {
+bool SDLCALL change_event(void*, SDL_Event* e) {
+  if (e->type == SDL_EVENT_KEY_DOWN || e->type == SDL_EVENT_KEY_UP) {
+    if (e->key.scancode == SDL_SCANCODE_F1) e->key.scancode = SDL_Scancode(f1_as);
+    if (e->key.scancode == SDL_SCANCODE_F11) e->key.scancode = SDL_Scancode(f11_as);
+    if (e->key.scancode == SDL_SCANCODE_F12) e->key.scancode = SDL_Scancode(f12_as);
+  }
+  if (closing_hides && (e->type == SDL_EVENT_WINDOW_CLOSE_REQUESTED || e->type == SDL_EVENT_QUIT)) {
+    if (the_panel) the_panel->put_away();
+    return false;
+  }
+  return true;
+}
+} // namespace
+
+void take_all_keys(bool panel) {
+  closing_hides = panel;
+  SDL_SetEventFilter(change_event, nullptr);
+}
+
+std::string after_run() {
+  const std::wstring all = ::GetCommandLineW();
+  const std::size_t at = all.find(L"--run");
+  const std::size_t from = at == std::wstring::npos ? at : all.find_first_not_of(L' ', at + 5);
+  return from == std::wstring::npos ? std::string{} : zen::detail::utf8(std::filesystem::path(all.substr(from)));
+}
+
+// ---- where things are ----
+
+const Place& Place::here() {
+  static const Place place = [] {
+    const auto env = [](const wchar_t* name) {
+      wchar_t out[4096];
+      const DWORD n = ::GetEnvironmentVariableW(name, out, 4096);
+      return n > 0 && n < 4096 ? std::wstring(out, n) : std::wstring{};
+    };
+    Place p;
+    const std::wstring data = env(L"WEAVEROS_DATA"), home = env(L"WEAVEROS_HOME");
+    p.programs = std::filesystem::path(env(L"USERPROFILE"));
+    p.data = data.empty() ? p.programs / ".weaveros" : std::filesystem::path(data);
+    p.home = home.empty() ? p.data / "session" : std::filesystem::path(home);
+    p.source = zen::detail::path_of(WEAVEROS_SOURCE);
+    p.told = env(L"WEAVEROS_TERMINAL_TOLD");
+    return p;
+  }();
+  return place;
+}
+
+bool write_whole(const std::filesystem::path& file, const std::string& text) {
+  std::error_code bad;
+  std::filesystem::create_directories(file.parent_path(), bad);
+  const std::filesystem::path next = file.wstring() + L".next";
+  {
+    std::ofstream out(next, std::ios::binary);
+    out << text;
+    if (!out.flush()) return false;
+  }
+  std::filesystem::rename(next, file, bad);
+  return !bad;
+}
+
+void copy_words(const std::string& words) { SDL_SetClipboardText(words.c_str()); }
 
 } // namespace terminal

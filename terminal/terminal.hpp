@@ -8,6 +8,8 @@
 #include "errand.hpp"
 #include "line.hpp"
 #include "link.hpp"
+#include "pane.hpp"
+#include "place.hpp"
 #include "window.hpp"
 
 #include <zengine.hpp>
@@ -20,17 +22,6 @@
 #include <string>
 
 namespace terminal {
-
-/// Where everything is, found once as the program starts.
-struct Place {
-  std::filesystem::path data;   ///< WeaverOS's folder for this person
-  std::filesystem::path home;   ///< the session's
-  std::filesystem::path source; ///< WeaverOS's own, where weaveros.py is
-  std::filesystem::path told;   ///< for a check: what the window shows is written here too
-  static inline bool unseen = false; ///< `--headless`: it has no window, and takes no hotkey
-  static const Place& here();
-  std::filesystem::path own() const { return data / "terminal"; }
-};
 
 /// What the person settled, in <data>/terminal/settings.json.
 struct Settings {
@@ -46,6 +37,7 @@ public:
   static zen::Window window();
   Terminal();
   void update(double dt) override;
+  void draw(zen::Graphics& g) override;
 
   // ---- for the first questions, on their card over it (welcome.hpp) ----
   /// They were answered: kept, let in, and the session started when none is up.
@@ -76,6 +68,13 @@ private:
   void begin_link();
   void do_it(const Resolved& r);
   void do_here(const Resolved& r);
+  // ---- programs, each in a tab ----
+  void run(const Resolved& r);
+  void look_at_programs(double dt);
+  void to_front(int tab); ///< -1: You
+  void close_tab(std::size_t tab);
+  std::string still_running() const; ///< their names, or nothing
+  zen::Rectangle area() const; ///< where a program in front is drawn
   void look_at_files();
   void look_at_arrivals();
   void look_at_errands();
@@ -115,6 +114,16 @@ private:
   std::size_t _in_history = 0;
   int _next_label = 0;
   std::vector<std::unique_ptr<Errand>> _errands;
+  struct Tab {
+    std::unique_ptr<Pane> pane;
+    double age = 0;
+    bool shown = false; ///< it has been in front: one that says something and ends at once never is
+  };
+  std::vector<Tab> _tabs;
+  int _front = -1;
+  zen::Layout* _head = nullptr;
+  std::filesystem::file_time_type _own_stamp{};
+  bool _newer_said = false;
   Standing _stood;
   There _there;
   std::size_t _waiting = 0;

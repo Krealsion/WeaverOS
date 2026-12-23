@@ -1,0 +1,61 @@
+#include "program_window.hpp"
+#include "line_words.hpp"
+#include "place.hpp"
+
+#include <cstdlib>
+#include <format>
+
+namespace terminal {
+
+using namespace zen;
+
+Window ProgramWindow::window() {
+  // The program's words are not the window's name: it says which program was started, and by what.
+  return {.title = "WeaverOS: " + harmless(command), .width = 1000, .height = 640, .scaled = false};
+}
+
+ProgramWindow::ProgramWindow() {
+  rests = true; // the program's thread wakes it
+  theme.ground = Color::hex(0x101318);
+  const Place& place = Place::here();
+  const Found found = find_program(command, place.programs);
+  if (found.line.empty()) _wrong = found.wrong + (found.right.empty() ? "" : ". " + found.right);
+  else _pane = std::make_unique<Pane>(command, found.line, place.programs, [w = waker()] { w.wake(); });
+}
+
+Rectangle ProgramWindow::area() const { return {6, 6, std::max(40.0, width() - 12), std::max(40.0, height() - 34)}; }
+
+void ProgramWindow::update(double dt) {
+  if (_pane) {
+    // Larger and smaller letters, as everywhere.
+    if (input.ctrl() && !input.alt() && !input.shift() && input.wheel().y != 0) _size = std::clamp(_size + input.wheel().y, 8.0, 40.0);
+    _pane->place(area(), _size);
+    if (!_pane->ended()) _pane->hears(input);
+    if (const std::string words = _pane->copied(); !words.empty()) copy_words(words);
+    _pane->update(dt);
+  }
+  if ((!_pane || _pane->ended()) && (input.pressed(Key::Enter) || input.pressed(Key::Escape))) exit();
+  write_told();
+}
+
+void ProgramWindow::draw(Graphics& g) {
+  if (_pane) _pane->draw(g, true);
+  const double y = height() - 23;
+  if (!_pane) g.draw_text(_wrong + ".  Enter closes this.", Rectangle{12, 12, width() - 24, height() - 60}, 18, theme.danger, Align::Start);
+  else if (const auto code = _pane->ended())
+    g.draw_text(std::format("{} has ended with {}.  Enter closes this window.", _pane->name(), std::int64_t(*code)), {10, y}, 15, *code == 0 ? theme.accent : theme.danger);
+  else g.draw_text(std::format("{}   \xc2\xb7   Ctrl+Shift+C copies, Ctrl+V pastes, Shift+PageUp goes back{}", harmless(_pane->command()), _pane->up() ? "   \xc2\xb7   looking back" : ""), {10, y}, 15, theme.faint);
+}
+
+void ProgramWindow::write_told() {
+  if (Place::here().told.empty()) return;
+  Kept all(Kept::Map{});
+  all["screen"] = _pane ? _pane->screen().words() : "", all["wrong"] = _wrong;
+  all["ended"] = _pane && _pane->ended() ? std::int64_t(*_pane->ended()) : std::int64_t(-1);
+  std::string now = all.to_text();
+  if (now != _told && write_whole(Place::here().told, now)) _told = std::move(now);
+}
+
+} // namespace terminal
+
+loom::WeaveId mount_program_window(loom::Switchboard& bus) { return zen::mount_stage<zen::Stage<terminal::ProgramWindow>>(bus, zen::role::game); }

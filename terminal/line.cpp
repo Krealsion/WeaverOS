@@ -345,7 +345,11 @@ Resolved resolve(const std::string& typed, const Around& a) {
     if (trimmed(line).find('\n') != std::string::npos) return wrong(std::move(r), "a command is one line, and this is more", as_prose(typed));
     if (first == "run" || first == "open") {
       if (words.size() < 2) return wrong(std::move(r), "'" + first + "' wants a program", first + " <program> ...");
-      r.kind = Kind::Program, r.own_window = first == "open", r.given = {trimmed(line.substr(words[1].begin))};
+      r.own_window = first == "open", r.given = {trimmed(line.substr(words[1].begin))};
+      if (const Found found = a.find ? a.find(r.given.front()) : Found{zen::detail::path_of(r.given.front()).wstring(), {}, {}}; found.line.empty())
+        return wrong(std::move(r), found.wrong, found.right);
+      else r.start = found.line;
+      r.kind = Kind::Program;
       return r;
     }
     if (open) return wrong(std::move(r), "a quote is opened and not closed", line + "\"");
@@ -369,7 +373,7 @@ Resolved resolve(const std::string& typed, const Around& a) {
 
 bool same(const Resolved& a, const Resolved& b) {
   return a.kind == b.kind && a.typed == b.typed && a.to == b.to && a.session == b.session && a.given == b.given && a.command == b.command &&
-         a.own_window == b.own_window && a.prose == b.prose && a.message.has_value() == b.message.has_value() &&
+         a.own_window == b.own_window && a.start == b.start && a.prose == b.prose && a.message.has_value() == b.message.has_value() &&
          (!a.message || loom::serialize(*a.message) == loom::serialize(*b.message));
 }
 
@@ -379,7 +383,7 @@ Row row_of(const Resolved& r) {
   case Kind::Waiting: return {"", r.wrong};
   case Kind::Near:
   case Kind::Wrong: return {r.wrong, r.right};
-  case Kind::Program: return {(r.own_window ? "opens in a window of its own: " : "runs in a tab: ") + r.given.front(), ""};
+  case Kind::Program: return {(r.own_window ? "opens in a window of its own: " : "runs in a tab: ") + zen::detail::utf8(std::filesystem::path(r.start)), ""};
   case Kind::Local: {
     std::string does = r.command->word;
     for (const std::string& g : r.given)

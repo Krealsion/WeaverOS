@@ -1,6 +1,8 @@
 // weaveros.exe. One for each data folder: started again, it shows the one that is up and ends.
 
+#include "program_window.hpp"
 #include "terminal.hpp"
+#include "window.hpp"
 
 #include <main.hpp>
 
@@ -14,12 +16,16 @@ int main(int argc, char** argv) {
   for (int i = 1; i < argc; ++i) {
     // A program in a window of its own (`open`) is a window apart, however many there are.
     if (std::string(argv[i]) == "--run") {
-      std::fprintf(stderr, "weaveros: --run is not there yet\n");
-      return 1;
+      terminal::ProgramWindow::command = terminal::after_run();
+      terminal::take_all_keys(false);
+      argc = i; // what comes after is the program's
+      argv[argc] = nullptr;
+      return zen::player_main(argc, argv, {"weaveros-program", &mount_program_window, ""});
     }
     if (std::string(argv[i]) == "--headless" || std::string(argv[i]) == "--picture") alone = false;
   }
   terminal::Place::unseen = !alone;
   if (alone && terminal::show_the_other(terminal::Place::here().data)) return 0;
+  terminal::take_all_keys(true);
   return zen::player_main(argc, argv, {"weaveros", &zen_mount_game, ""});
 }

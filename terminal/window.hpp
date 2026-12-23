@@ -14,6 +14,12 @@ namespace terminal {
 /// Tell the terminal of this data folder that is up already to show itself. False when none is.
 bool show_the_other(const std::filesystem::path& data);
 
+/// The words after `--run` on this program's own command line, as they were given.
+std::string after_run();
+/// F1, F11 and F12 are Zengine's player's own; from now on they reach the window's state, under other
+/// numbers (keys.hpp). `panel`: closing the window, by Alt+F4 say, only puts it away.
+void take_all_keys(bool panel);
+
 class Panel {
 public:
   /// `title`: of the window Zengine makes, on this same thread. `tried`: a check drives it, on a
@@ -28,6 +34,7 @@ public:
   std::string hotkey(const std::string& keys);
   /// Over the screen the mouse is on, across its top.
   bool show(); ///< false: there is no window yet
+  void put_away();
   /// The hotkey was pressed while it was in front: it is to be put away, which is Zengine's to do.
   bool to_hide();
   /// Whether Enter is a key pressed for what is on the window: not one that was down already when

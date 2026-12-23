@@ -1,6 +1,7 @@
 #include "terminal.hpp"
 #include "line_words.hpp"
 #include "welcome.hpp"
+#include "program_window.hpp"
 
 #include <algorithm>
 #include <cstdlib>
@@ -35,19 +36,6 @@ std::optional<std::string> read_file(const fs::path& file) {
   std::ifstream in(file, std::ios::binary);
   if (!in) return std::nullopt;
   return std::string(std::istreambuf_iterator<char>(in), {});
-}
-/// Whole or not at all, whatever happens meanwhile.
-bool write_file(const fs::path& file, const std::string& text) {
-  std::error_code bad;
-  fs::create_directories(file.parent_path(), bad);
-  const fs::path next = file.wstring() + L".next";
-  {
-    std::ofstream out(next, std::ios::binary);
-    out << text;
-    if (!out.flush()) return false;
-  }
-  fs::rename(next, file, bad);
-  return !bad;
 }
 std::string one_line(const std::string& s) { return harmless(s); }
 /// Many lines, without the empty ones at the end.
@@ -100,19 +88,6 @@ protected:
 
 // ---- where things are, and what was settled ----
 
-const Place& Place::here() {
-  static const Place place = [] {
-    Place p;
-    const std::wstring data = env(L"WEAVEROS_DATA"), home = env(L"WEAVEROS_HOME"), user = env(L"USERPROFILE");
-    p.data = data.empty() ? fs::path(user) / ".weaveros" : fs::path(data);
-    p.home = home.empty() ? p.data / "session" : fs::path(home);
-    p.source = fs::path(path_of(WEAVEROS_SOURCE));
-    p.told = env(L"WEAVEROS_TERMINAL_TOLD");
-    return p;
-  }();
-  return place;
-}
-
 Settings Settings::read(const fs::path& file) {
   Settings s;
   const auto text = read_file(file);
@@ -131,7 +106,7 @@ std::string Settings::write(const fs::path& file) const {
   Kept all(Kept::Map{});
   all["name"] = name, all["hotkey"] = hotkey;
   if (asked_prose) all["prose_to"] = prose_to;
-  return write_file(file, all.to_text()) ? "" : utf8(file) + " could not be written";
+  return write_whole(file, all.to_text()) ? "" : utf8(file) + " could not be written";
 }
 
 // ---- the window ----
@@ -151,23 +126,32 @@ Terminal::Terminal() {
 
   root.padding({14, 8}).spacing(6);
   auto& head = root.add<Layout>().horizontal().spacing(18).width(fill());
-  head.add<Text>("YOU").font("machine:monospace bold").color(colors::white).name("voice");
+  // Whose the keys are now, in the terminal's own look: no program can draw up here.
+  head.add<Text>([this] { return _front < 0 ? std::string("YOU") : std::string("PROGRAM"); }).font("machine:monospace bold").color([this] { return _front < 0 ? colors::white : theme.accent; }).name("voice");
   head.add<Text>([this] {
     return _stood.connected ? _stood.name + "  \xc2\xb7  connected" : _settings.name + "  \xc2\xb7  " + _stood.words;
   }).faint().font(mono).name("standing");
   head.add<Text>([this] {
     return _waiting == 0 ? std::string{} : std::format("{} {} for your answer, in the session's own dialog", _waiting, _waiting == 1 ? "waits" : "wait");
   }).color(theme.accent).font(mono).name("waiting");
-  _back = &root.add<Scrollback>();
-  root.add<Text>([this] {
+  _head = &head;
+  head.add<Text>([this] {
+    std::string out;
+    for (std::size_t i = 0; i < _tabs.size(); ++i)
+      if (_tabs[i].shown) out += (out.empty() ? "" : "   ") + std::string(int(i) == _front ? "[" : " ") + _tabs[i].pane->name() + (_tabs[i].pane->ended() ? " (ended)" : "") + (int(i) == _front ? "]" : " ");
+    return out;
+  }).font(mono).name("tabs");
+  auto& you = root.add<Layout>().width(fill()).height(fill()).spacing(6).shown_when([this] { return _front < 0; });
+  _back = &you.add<Scrollback>();
+  you.add<Text>([this] {
     std::string out;
     for (const std::string& o : _offers) out += (out.empty() ? "" : "   ") + o;
     return out;
   }).faint().font(mono).shown_when([this] { return !_offers.empty(); }).name("offers");
-  auto& line = root.add<Layout>().horizontal().spacing(10).width(fill()).padding({0, 6});
+  auto& line = you.add<Layout>().horizontal().spacing(10).width(fill()).padding({0, 6});
   line.add<Text>(std::string("you >")).color(theme.accent).font(mono);
   _line = &line.add<LineEditor>(&_text);
-  auto& row = root.add<PreviewRow>();
+  auto& row = you.add<PreviewRow>();
   row.name("row");
   _line->on_enter = [this] { enter(); };
   _line->on_change = [this] { _offers.clear(), _drafted.clear(); };
@@ -191,6 +175,10 @@ Terminal::Terminal() {
     say(Said::By::Trouble, "", wrong + ". \"hotkey\" in " + utf8(place.own() / "settings.json") + " says which it is.");
   // A command's word as a name was meant as the command, by who had not seen that they were asked.
   _welcome = !good_name(_settings.name) || is_reserved(small(_settings.name)) || !_settings.asked_prose;
+  if (wchar_t me[4096]; ::GetModuleFileNameW(nullptr, me, 4096) > 0) {
+    std::error_code none;
+    _own_stamp = fs::last_write_time(me, none);
+  }
   begin_link();
   look_at_files();
 }
@@ -217,6 +205,7 @@ Resolved Terminal::resolved() {
   if (!a.prose_to.empty() && small(a.prose_to) == small(_settings.name)) a.prose_wrong = "plain words go to you yourself, so nobody would answer", a.prose_right = "prose-to <an agent's name>";
   else if (_reader.known && !_reader.let_in) a.prose_wrong = "no " + a.prose_to + " is let in here, so nobody would read it", a.prose_right = "add " + a.prose_to;
   a.folder = Place::here().source;
+  a.find = [](const std::string& command) { return find_program(command, Place::here().programs); };
   if (_link) {
     a.shape = [this](const std::string& n, std::uint32_t v) { return _link->shape(n, v); };
     a.no_such_shape = [this](const std::string& n, std::uint32_t v) { return _link->no_such_shape(n, v); };
@@ -240,9 +229,28 @@ void Terminal::update(double dt) {
   ask_by_itself();
   follow_on();
   put_down_own();
+  look_at_programs(dt);
 
-  // Keys that are not the line's.
   const bool ctrl = input.ctrl() && !input.alt();
+  if (!covered && ctrl && input.pressed(Key::Tab)) { // on to the next, You among them
+    std::vector<int> all{-1};
+    for (std::size_t i = 0; i < _tabs.size(); ++i)
+      if (_tabs[i].shown) all.push_back(int(i));
+    const auto at = std::size_t(std::ranges::find(all, _front) - all.begin());
+    to_front(all[(at + (input.shift() ? all.size() - 1 : 1)) % all.size()]);
+    return write_told();
+  }
+  if (_front >= 0) { // every other key is the program's
+    Tab& tab = _tabs[std::size_t(_front)];
+    if (ctrl && input.shift() && input.pressed(Key::W)) return close_tab(std::size_t(_front)), write_told();
+    if (tab.pane->ended()) {
+      if (input.pressed(Key::Enter) || input.pressed(Key::Escape)) close_tab(std::size_t(_front));
+    } else if (!covered) tab.pane->hears(input);
+    if (_front >= 0)
+      if (const std::string words = tab.pane->copied(); !words.empty()) copy_words(words);
+    return write_told();
+  }
+  // Keys that are not the line's.
   if (input.pressed(Key::Escape)) {
     if (!_offers.empty()) _offers.clear();
     else window_ways.hide = true;
@@ -307,7 +315,7 @@ void Terminal::enter() {
 void Terminal::do_it(const Resolved& r) {
   using Kind = Resolved::Kind;
   say(Said::By::Person, _settings.name, r.typed);
-  if (r.kind == Kind::Program) return say(Said::By::Trouble, "", "programs are not there yet: nothing was started");
+  if (r.kind == Kind::Program) return run(r);
   if (r.kind == Kind::Local) return do_here(r);
   const std::string label = "r" + std::to_string(++_next_label);
   say(Said::By::Terminal, label, row_of(r).does);
@@ -326,7 +334,12 @@ void Terminal::do_here(const Resolved& r) {
   const Place& place = Place::here();
   const std::string& word = r.command->word;
   if (word == "clear") return _back->clear();
-  if (word == "quit") return exit();
+  if (word == "quit") {
+    if (const std::string names = still_running(); !names.empty())
+      return say(Said::By::Trouble, "", "These still run in tabs, and would end with the terminal: " + names + ". `quit now` ends them.");
+    return exit();
+  }
+  if (word == "quit now") return exit();
   if (word == "help") {
     std::string out;
     if (const Command* c = r.given.empty() ? nullptr : command_named(r.given.front())) out = usage(*c) + "\n" + c->help;
@@ -424,7 +437,97 @@ void Terminal::run_kit(const std::string& what, const std::vector<std::string>& 
   _errands.push_back(std::make_unique<Errand>(what, line, place.source));
 }
 
+// ---- programs ----
+
+zen::Rectangle Terminal::area() const { return {8, 34, std::max(40.0, width() - 16), std::max(40.0, height() - 62)}; }
+
+void Terminal::run(const Resolved& r) {
+  const Place& place = Place::here();
+  say(Said::By::Terminal, "", row_of(r).does);
+  keep_own("> " + r.typed + "\n" + row_of(r).does);
+  if (r.own_window) {
+    wchar_t me[4096] = {};
+    ::GetModuleFileNameW(nullptr, me, 4096);
+    std::wstring line = L"\"" + std::wstring(me) + L"\" --silent --run " + path_of(r.given.front()).wstring();
+    STARTUPINFOW how{sizeof how};
+    PROCESS_INFORMATION made{};
+    if (!::CreateProcessW(nullptr, line.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &how, &made))
+      return say(Said::By::Trouble, "", std::format("the window could not be opened: Windows' error {}", ::GetLastError()));
+    ::CloseHandle(made.hThread), ::CloseHandle(made.hProcess);
+    window_ways.hide = !Place::unseen; // it comes up where the terminal was
+    return;
+  }
+  Tab tab{std::make_unique<Pane>(r.given.front(), r.start, place.programs, [w = waker()] { w.wake(); })};
+  tab.pane->place(area(), theme.text_size);
+  _tabs.push_back(std::move(tab));
+}
+
+void Terminal::look_at_programs(double dt) {
+  for (std::size_t i = 0; i < _tabs.size(); ++i) {
+    Tab& tab = _tabs[i];
+    tab.age += dt;
+    tab.pane->place(area(), theme.text_size);
+    tab.pane->update(dt);
+    if (tab.shown) continue;
+    // One that only says something and ends has it said here, as an answer. What takes longer, or takes
+    // the whole screen, comes to the front.
+    if (const auto code = tab.pane->ended(); code && !tab.pane->was_used()) {
+      const std::string name = tab.pane->name(), words = tab.pane->said();
+      if (!words.empty()) say(Said::By::Session, name, words.size() > 200'000 ? words.substr(words.size() - 200'000) : words);
+      if (*code != 0) say(Said::By::Trouble, name, std::format("it ended with {}", std::int64_t(*code)));
+      else if (words.empty()) say(Said::By::Terminal, name, "done; it said nothing");
+      _tabs.erase(_tabs.begin() + std::ptrdiff_t(i));
+      if (_front > int(i)) --_front;
+      --i;
+    } else if (tab.age > 0.7 || tab.pane->was_used()) tab.shown = true, to_front(int(i));
+  }
+}
+
+void Terminal::to_front(int tab) {
+  if (_front >= 0) _tabs[std::size_t(_front)].pane->focus(false);
+  _front = tab;
+  if (_front >= 0) _tabs[std::size_t(_front)].pane->focus(true);
+  else _line->focus();
+}
+
+void Terminal::close_tab(std::size_t tab) {
+  const std::string name = _tabs[tab].pane->name();
+  const auto code = _tabs[tab].pane->ended();
+  if (int(tab) == _front) to_front(-1);
+  _tabs.erase(_tabs.begin() + std::ptrdiff_t(tab));
+  if (_front > int(tab)) --_front;
+  say(Said::By::Terminal, name, code ? std::format("ended with {}", std::int64_t(*code)) : std::string("ended with its tab"));
+}
+
+std::string Terminal::still_running() const {
+  std::string out;
+  for (const Tab& t : _tabs)
+    if (!t.pane->ended()) out += (out.empty() ? "" : ", ") + t.pane->name();
+  return out;
+}
+
+void Terminal::draw(Graphics& g) {
+  if (_front < 0 || _front >= int(_tabs.size())) return;
+  const Pane& pane = *_tabs[std::size_t(_front)].pane;
+  const zen::Rectangle box = area();
+  g.draw_rectangle(box.grown(3), theme.accent.faded(0.6), 1);
+  pane.draw(g, card.empty());
+  const auto fixed = g.font(mono);
+  const auto code = pane.ended();
+  g.draw_text(code ? std::format("{} has ended with {}. Enter closes the tab.", pane.name(), std::int64_t(*code))
+                   : std::format("{}   \xc2\xb7   Ctrl+Tab: the next, and You   \xc2\xb7   Ctrl+Shift+W ends it{}", one_line(pane.command()), pane.up() ? "   \xc2\xb7   looking back" : ""),
+              {box.x, box.bottom() + 6}, 14, code ? theme.accent : theme.faint);
+}
+
 void Terminal::look_at_files() {
+  if (wchar_t me[4096]; !_newer_said && ::GetModuleFileNameW(nullptr, me, 4096) > 0) {
+    std::error_code none;
+    const auto stamp = fs::last_write_time(me, none);
+    if (!none && _own_stamp != fs::file_time_type{} && stamp != _own_stamp) {
+      _newer_said = true;
+      say(Said::By::Terminal, "", "A newer terminal is built. `quit` and open it again to use it.");
+    }
+  }
   const fs::path own = Place::here().own();
   std::map<fs::path, fs::file_time_type> stamps;
   std::error_code none;
@@ -686,9 +789,12 @@ void Terminal::write_told() {
   all["waiting"] = std::int64_t(_waiting);
   all["said"] = _back->words();
   all["card"] = card;
+  all["front"] = _front < 0 ? "" : _tabs[std::size_t(_front)].pane->name();
+  all["screen"] = _front < 0 ? "" : _tabs[std::size_t(_front)].pane->screen().words();
+  all["tabs"] = root.find("tabs")->words();
   std::string now = all.to_text();
   if (now == _told) return;
-  if (write_file(file, now)) _told = std::move(now);
+  if (write_whole(file, now)) _told = std::move(now);
 }
 
 } // namespace terminal

@@ -11,6 +11,7 @@
 #include "aliases.hpp"
 #include "commands.hpp"
 #include "link.hpp"
+#include "program.hpp"
 
 #include <functional>
 #include <memory>
@@ -43,6 +44,7 @@ struct Resolved {
   std::vector<std::string> left;    ///< fields nobody gave, at their default
   bool prose = false;
   bool own_window = false;          ///< a program: `open` and not `run`
+  std::wstring start;               ///< a program: what is started for it, whole
   std::string wrong, right;
 
   /// Whether Enter does something.
@@ -59,6 +61,7 @@ struct Around {
   std::string prose_to;                                              ///< empty: nobody yet
   std::string prose_wrong, prose_right; ///< why nobody would read them there, and what would mend it
   std::filesystem::path folder;                                      ///< paths are from here
+  std::function<Found(const std::string& command)> find;             ///< the program a command names
 };
 
 Resolved resolve(const std::string& typed, const Around& around);

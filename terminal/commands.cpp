@@ -199,6 +199,7 @@ const std::vector<Command>& commands() {
       {"log stop", "stop following a log", "", "", {}},
       {"clear", "an empty screen", "", "", {}},
       {"quit", "close the terminal; the session goes on", "", "", {}},
+      {"quit now", "the same, and what still runs in its tabs ends", "", "", {}},
       {"help", "the commands, or what one of them wants", "", "", {{"command", What::Word, "", false}}},
   };
   return all;

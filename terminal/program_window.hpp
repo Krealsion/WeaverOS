@@ -1,0 +1,33 @@
+#pragma once
+
+// A program in a window of its own: `weaveros.exe --run <command>`, which `open` starts. It is another
+// process, so what goes wrong with one takes no other down, and it is there when the terminal is not.
+
+#include "pane.hpp"
+
+#include <zengine.hpp>
+
+#include <memory>
+#include <string>
+
+namespace terminal {
+
+class ProgramWindow : public zen::GameState {
+public:
+  static inline std::string command; ///< what to run, as it was typed; set before the window is made
+  static zen::Window window();
+  ProgramWindow();
+  void update(double dt) override;
+  void draw(zen::Graphics& g) override;
+
+private:
+  zen::Rectangle area() const;
+  void write_told();
+  std::unique_ptr<Pane> _pane;
+  std::string _wrong, _told;
+  double _size = 16;
+};
+
+} // namespace terminal
+
+loom::WeaveId mount_program_window(loom::Switchboard& bus);

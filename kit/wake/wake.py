@@ -276,8 +276,26 @@ def _pending_path(who):
     return os.path.join(HOME, "pending", "%s.json" % _plain(who))
 
 
+def held_back(who):
+    """Who holds this agent, and since when, or nothing (session/holds.cpp). A held agent is woken by
+    nobody: what is owed to it waits. While that cannot be read, nobody is woken either."""
+    if not os.path.exists(where.decisions()):
+        return ""
+    try:
+        with open(where.decisions(), encoding="utf-8") as f:
+            rows = json.load(f)["held"]
+        for h in rows:
+            if h["name"] == "all" or h["name"].lower() == str(who).lower():
+                return "held by %s since %s" % (h["by"], h["at"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return "%s cannot be read, and says who is held" % where.decisions()
+    return ""
+
+
 def _take_pending(who):
     """What waits for `who`, taken: everything not held."""
+    if held_back(who):
+        return []
     pending = _read(_pending_path(who), []) or []
     if not pending:
         return []
@@ -511,6 +529,8 @@ def deliver_due(who, wait=True):
         os.remove(_due_path(who))
     except OSError:
         pass
+    if held_back(who):
+        return "kept for %s: it is %s" % (who, held_back(who))
     session, why = session_of(who)
     if _fresh_setup(who):
         if session and busy(session["pid"]):
@@ -541,6 +561,8 @@ def deliver_due(who, wait=True):
 
 def _send(to, item, now_=False):
     n = _keep(to, item)
+    if held_back(to):
+        return "kept for %s (%d waiting): it is %s" % (to, n, held_back(to))
     session, why = session_of(to)
     fresh = _fresh_setup(to)
     if not session and not fresh:

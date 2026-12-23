@@ -1,4 +1,5 @@
 #include "session.hpp"
+#include "small.hpp"
 
 #include <zengine/bitmap.hpp>
 #include <zengine/input.hpp>
@@ -43,44 +44,6 @@ constexpr const char* piece_role_prefix = "living.piece.";
 
 double now_ms() { return double(SDL_GetTicksNS()) / 1e6; }
 
-std::string utf8(const fs::path& p) {
-  const std::u8string s = p.u8string();
-  return {s.begin(), s.end()};
-}
-fs::path path_of(const std::string& s) { return fs::path(std::u8string(s.begin(), s.end())); }
-
-std::string local_time() {
-  const std::time_t t = std::time(nullptr);
-  std::tm tm{};
-#if defined(_WIN32)
-  localtime_s(&tm, &t);
-#else
-  localtime_r(&t, &tm);
-#endif
-  char out[32];
-  std::strftime(out, sizeof out, "%Y-%m-%d %H:%M:%S", &tm);
-  return out;
-}
-
-std::optional<std::string> read_file(const fs::path& p) {
-  std::ifstream in(p, std::ios::binary);
-  if (!in) return std::nullopt;
-  return std::string(std::istreambuf_iterator<char>(in), {});
-}
-
-/// Written beside and moved into place, so that a reader never finds half of it.
-bool write_file(const fs::path& p, const std::string& bytes) {
-  const fs::path tmp = p.string() + ".tmp";
-  {
-    std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
-    out.write(bytes.data(), std::streamsize(bytes.size()));
-    if (!out) return false;
-  }
-  std::error_code e;
-  fs::rename(tmp, p, e);
-  return !e;
-}
-
 bool good_name(const std::string& name) {
   if (name.empty() || name.size() > 64) return false;
   return std::all_of(name.begin(), name.end(), [](char c) {
@@ -96,22 +59,7 @@ bool good_role(const std::string& role) {
   });
 }
 
-bool same_name(const std::string& a, const std::string& b) {
-  const auto low = [](char c) { return c >= 'A' && c <= 'Z' ? char(c + 32) : c; };
-  return a.size() == b.size() && std::equal(a.begin(), a.end(), b.begin(), [&](char x, char y) { return low(x) == low(y); });
-}
-
-/// Words as the log takes them: a line break goes on set in, so that no one's words pass for a line of
-/// the session's own, and no other control character is kept.
-std::string as_said(const std::string& words) {
-  std::string out;
-  for (const char c : words) {
-    if (c == '\n') out += "\n    ";
-    else if (c == '\t') out += ' ';
-    else if (std::uint8_t(c) >= 32 && c != 127) out += c;
-  }
-  return out;
-}
+using log::as_said;
 
 constexpr std::int64_t lately = 60 * 60; ///< seconds within which a second crash of the same code counts
 std::int64_t seconds_now() { return std::int64_t(std::time(nullptr)); }
@@ -352,6 +300,7 @@ Session::Session(Options options)
   }
   _asker = std::make_unique<Asker>(_options.approvals_answers);
   read_rebuilds();
+  read_decisions();
 
   _wait.watch_own([this] {
     loom::host::WaitSet set = _door ? _door->wait_set() : loom::host::WaitSet{};
@@ -370,6 +319,7 @@ Session::Session(Options options)
   mount<Store>(_bus, store::role, &id, this);
   mount<Mail>(_bus, mail::role, &id, this);
   mount<Turns>(_bus, turns::role, &id, this);
+  mount<Logs>(_bus, log::role, &id, this);
   mount<Weaves>(_bus, weaves::role, &_weaves_id, this);
   _kernel = std::make_unique<loom::Kernel>(_bus, approvals_policy());
 
@@ -393,11 +343,12 @@ Session::~Session() {
 void Session::note(const std::string& piece, std::string words, bool trouble, bool heard) {
   words = as_said(words);
   const std::string at = local_time();
+  if (!_log) _log = std::make_unique<log::Book>(_options.home / "session.log");
+  (void)_log->write(at, piece, words, trouble);
   const std::string line = std::format("{} {}{}{}\n", at, trouble ? "TROUBLE " : "",
                                        piece.empty() ? "" : "[" + piece + "] ", words);
   std::fputs(line.c_str(), trouble ? stderr : stdout);
   std::fflush(trouble ? stderr : stdout);
-  std::ofstream(_options.home / "session.log", std::ios::binary | std::ios::app) << line;
   if (!heard) return; // the log's alone
   _notes.push_back(msg::Note{_next_note++, piece, std::move(words), at, trouble});
   while (_notes.size() > most_notes) _notes.pop_front();
@@ -434,19 +385,53 @@ Piece* Session::piece_named(const std::string& name) {
 
 // ---- the door ----
 
+void Session::read_guests(bool again) {
+  const fs::path file = _options.home / "guests.json";
+  const std::string text = read_file(file).value_or("");
+  if (again && text == _guests_text) return;
+  const auto all = zen::Kept::from_text(text);
+  const zen::Kept* rows = all ? all->find("guests") : nullptr;
+  if (!rows || !rows->list()) {
+    const std::string why = utf8(file) + " is not a guests file: it wants {\"listen\": \"7766\", \"guests\": [{\"name\": ..., \"credential\": ...}]}";
+    if (!again) throw std::runtime_error(why);
+    _guests_text = text; // said once; whoever was a guest is one still
+    return note("", why + "; the guests are who they were", true);
+  }
+  std::map<std::string, Guest> guests;
+  for (const zen::Kept& row : *rows->list()) {
+    const zen::Kept *n = row.find("name"), *c = row.find("credential"), *p = row.find("person"), *who = row.find("readers");
+    if (!n || !c || !n->as_text() || !c->as_text() || c->as_text()->empty()) continue;
+    const std::string& name = *n->as_text();
+    const auto twin = std::ranges::find_if(guests, [&](const auto& g) { return same_name(g.first, name); });
+    // The mail and the lock know who asks by the name alone, so a guest is called nothing that is loaded.
+    const bool loaded = std::ranges::any_of(_pieces, [&](const auto& x) { return same_name(x->name, name); }) ||
+                        std::ranges::any_of(_weaves, [&](const auto& x) { return same_name(x->name, name); });
+    if (!good_name(name) || name == "all" || twin != guests.end() || loaded) {
+      note("", "guest '" + name + "' in guests.json is passed over: " +
+                   (twin != guests.end() ? "'" + twin->first + "' is a guest already, and names that differ in case alone are one"
+                    : loaded             ? std::string("something that is loaded here is called so")
+                                         : std::string("a name is letters, digits, - and _, and not `all`")), true);
+      continue;
+    }
+    Guest g{*c->as_text(), p && p->as_bool().value_or(false), {}};
+    if (who && who->list())
+      for (const zen::Kept& each : *who->list())
+        if (each.as_text()) g.readers.insert(*each.as_text());
+    if (again && !_guests.contains(name)) note("", "'" + name + "' may come in from now on, as guests.json says", false);
+    guests[name] = std::move(g);
+  }
+  _guests = std::move(guests), _guests_text = text;
+}
+
 void Session::open_door() {
   const fs::path file = _options.home / "guests.json";
-  zen::Kept guests;
-  if (auto bytes = read_file(file)) {
-    auto read = zen::Kept::from_text(*bytes);
-    if (!read || !read->find("guests") || !read->find("guests")->list())
-      throw std::runtime_error(utf8(file) + " is not a guests file: it wants {\"listen\": \"7766\", \"guests\": [{\"name\": ..., \"credential\": ...}]}");
-    guests = std::move(*read);
-  } else {
+  if (!fs::exists(file)) {
     // Who may come is for the person to say: the file names no one, and says how to add one.
     const std::string how = "a guest is one row of `guests`: {\"name\": \"<its name>\", "
-                            "\"credential\": \"<a secret only it knows>\"}; the session reads "
-                            "this file when it starts";
+                            "\"credential\": \"<a secret only it knows>\"}, and for a person also \"person\": true "
+                            "and \"readers\": [\"<who else may read their log>\"]; the session reads "
+                            "this file again when a name it does not know knocks";
+    zen::Kept guests(zen::Kept::Map{});
     guests["listen"] = std::to_string(_options.listen);
     guests["how"] = how;
     guests["guests"] = zen::Kept(zen::Kept::List{});
@@ -454,18 +439,8 @@ void Session::open_door() {
     note("", "wrote " + utf8(file) + ", which names no guest yet, so no one can come in; " + how,
          false);
   }
-  for (const zen::Kept& row : *guests.find("guests")->list()) {
-    const zen::Kept* n = row.find("name");
-    const zen::Kept* c = row.find("credential");
-    if (!n || !c || !n->as_text() || !c->as_text() || c->as_text()->empty()) continue;
-    const std::string& name = *n->as_text();
-    const auto twin = std::ranges::find_if(_guests, [&](const auto& g) { return same_name(g.first, name); });
-    if (!good_name(name) || twin != _guests.end())
-      note("", "guest '" + name + "' in guests.json is passed over: " +
-                   (good_name(name) ? "'" + twin->first + "' is a guest already, and names that differ in case alone are one"
-                                    : std::string("a name is letters, digits, - and _")), true);
-    else _guests[name] = *c->as_text();
-  }
+  read_guests(false);
+  const zen::Kept guests = zen::Kept::from_text(_guests_text).value_or(zen::Kept{});
   const zen::Kept* listen = guests.find("listen");
   std::int64_t port = 7766;
   if (listen) {
@@ -492,14 +467,20 @@ void Session::open_door() {
     loom::ConnectionRequest r = asked;
     const bool compat = r.claimed_name.ends_with("+compat");
     if (compat) r.claimed_name.resize(r.claimed_name.size() - 7);
-    const auto row = _guests.find(r.claimed_name);
+    auto row = _guests.find(r.claimed_name);
+    // Somebody may have been let in, or given another secret, since the file was read.
+    if (row == _guests.end() || row->second.credential != r.credential) read_guests(true), row = _guests.find(r.claimed_name);
     if (row == _guests.end()) {
       note("", "refused a guest who said it was '" + r.claimed_name + "': the guests file names no one so", true);
       return loom::ConnectionVerdict::refuse("this session knows no guest called '" + r.claimed_name + "'");
     }
-    if (row->second != r.credential) {
+    if (row->second.credential != r.credential) {
       note("", "refused '" + r.claimed_name + "': its credential is not the one in the guests file", true);
       return loom::ConnectionVerdict::refuse("that is not '" + r.claimed_name + "''s credential");
+    }
+    if (const HeldBack* h = held_back(r.claimed_name)) {
+      note("", "turned '" + r.claimed_name + "' away: it is held by " + h->by, false, false);
+      return loom::ConnectionVerdict::refuse("you are held by " + h->by + " since " + h->at + (h->why.empty() ? "" : ": " + h->why) + ". Only they lift it; trying again changes nothing");
     }
     loom::ConnectionAdmitted a;
     a.grant = loom::Grant{}.allow_any(); // a guest the session knows by name is one of its makers
@@ -530,7 +511,7 @@ std::string Session::name_taken(const std::string& name) const {
   for (const auto& w : _weaves)
     if (same_name(w->name, name)) return "there is already a weave called '" + w->name + "'; reload it, or unload it first";
   // The mail and the lock know who asks by the name alone, so nothing loaded goes by a guest's.
-  for (const auto& [guest, credential] : _guests)
+  for (const auto& [guest, row] : _guests)
     if (same_name(guest, name)) return "'" + guest + "' is a guest's name, so nothing else is called that";
   return {};
 }
@@ -1304,7 +1285,7 @@ void Session::drain() {
 void Session::look_for_new_code() {
   for (std::size_t i = 0; i < _weaves.size(); ++i) {
     Service& w = *_weaves[i];
-    if (!w.watch) continue;
+    if (!w.watch || held_back(w.owner)) continue;
     std::error_code bad;
     const auto stamp = fs::last_write_time(w.file, bad);
     const auto size = bad ? 0 : fs::file_size(w.file, bad);
@@ -1322,7 +1303,7 @@ void Session::look_for_new_code() {
   }
   for (std::size_t i = 0; i < _pieces.size(); ++i) {
     Piece& p = *_pieces[i];
-    if (!p.watch) continue;
+    if (!p.watch || held_back(p.owner)) continue;
     std::error_code bad;
     const auto stamp = fs::last_write_time(p.file, bad);
     const auto size = bad ? 0 : fs::file_size(p.file, bad);

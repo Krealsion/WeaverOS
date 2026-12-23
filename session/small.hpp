@@ -1,0 +1,61 @@
+#pragma once
+
+// Small things more than one part of the session does.
+
+#include <algorithm>
+#include <ctime>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <optional>
+#include <string>
+
+namespace living {
+
+namespace fs = std::filesystem;
+
+inline std::string utf8(const fs::path& p) {
+  const std::u8string s = p.u8string();
+  return {s.begin(), s.end()};
+}
+inline fs::path path_of(const std::string& s) { return fs::path(std::u8string(s.begin(), s.end())); }
+
+inline std::string local_time() {
+  const std::time_t t = std::time(nullptr);
+  std::tm tm{};
+#if defined(_WIN32)
+  localtime_s(&tm, &t);
+#else
+  localtime_r(&t, &tm);
+#endif
+  char out[32];
+  std::strftime(out, sizeof out, "%Y-%m-%d %H:%M:%S", &tm);
+  return out;
+}
+
+inline std::optional<std::string> read_file(const fs::path& p) {
+  std::ifstream in(p, std::ios::binary);
+  if (!in) return std::nullopt;
+  return std::string(std::istreambuf_iterator<char>(in), {});
+}
+
+/// Written beside and moved into place, so that a reader never finds half of it.
+inline bool write_file(const fs::path& p, const std::string& bytes) {
+  const fs::path tmp = p.string() + ".tmp";
+  {
+    std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
+    out.write(bytes.data(), std::streamsize(bytes.size()));
+    if (!out) return false;
+  }
+  std::error_code e;
+  fs::rename(tmp, p, e);
+  return !e;
+}
+
+/// Whether two names are one: Windows makes no difference between large and small letters in them.
+inline bool same_name(const std::string& a, const std::string& b) {
+  const auto low = [](char c) { return c >= 'A' && c <= 'Z' ? char(c + 32) : c; };
+  return a.size() == b.size() && std::equal(a.begin(), a.end(), b.begin(), [&](char x, char y) { return low(x) == low(y); });
+}
+
+} // namespace living

@@ -11,7 +11,7 @@
 
 namespace terminal {
 
-/// One thing a command wants.
+/// One thing a command wants. `me` as a person's name is the one who types it.
 struct Wants {
   enum class What {
     Word,     ///< one word, or several in quotes
@@ -38,6 +38,8 @@ struct Command {
   std::vector<std::string> (*show)(const loom::Value& answer) = nullptr;
   double seconds = 30;
   std::uint32_t version = 1;
+  /// Fields that this word settles by itself, such as how many entries `log` asks for.
+  std::vector<std::pair<std::string, std::string>> fixed = {};
 };
 
 const std::vector<Command>& commands();

@@ -7,6 +7,7 @@
 #include <fstream>
 #include <iterator>
 #include <set>
+#include <sstream>
 
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -204,7 +205,7 @@ std::string Terminal::first_question() const {
 
 void Terminal::begin_link() {
   _link.reset();
-  _asked.clear(), _letters_ask = _approvals_ask = 0;
+  _asked.clear(), _letters_ask = _approvals_ask = _follow_ask = 0;
   if (_settings.name.empty()) return void(_stood = {false, "", "no name yet", 0});
   _link = std::make_unique<Link>(Link::Setup{Place::here().home, _settings.name, 500, {}});
 }
@@ -240,6 +241,7 @@ void Terminal::update(double dt) {
   look_at_arrivals();
   look_at_errands();
   ask_by_itself();
+  follow_on();
 
   // Keys that are not the line's.
   const bool ctrl = input.ctrl() && !input.alt();
@@ -332,8 +334,15 @@ void Terminal::do_it(const Resolved& r) {
   if (r.kind == Kind::Local) return do_here(r);
   const std::string label = "r" + std::to_string(++_next_label);
   say(Said::By::Terminal, label, row_of(r).does);
+  keep_own("> " + r.typed + "\n" + label + ": " + row_of(r).does);
   const std::uint64_t ask = r.kind == Kind::Ask ? _link->ask(r.to, *r.message, r.seconds) : _link->send(r.to, *r.message);
-  _asked[ask] = {label, r.command, Asked::Why::Person};
+  Asked& it = _asked[ask] = {label, r.command, Asked::Why::Person, {}};
+  // Whom a letter is for is woken for it, as the agents' own `tell` does.
+  if (r.message->schema().name() == "living.mail.Post") {
+    std::stringstream names(r.message->get("to")->as_text());
+    for (std::string n; std::getline(names, n, ',');)
+      if (good_name(trimmed(n)) && trimmed(n) != _settings.name) it.wake.push_back(trimmed(n));
+  }
 }
 
 void Terminal::do_here(const Resolved& r) {
@@ -360,14 +369,25 @@ void Terminal::do_here(const Resolved& r) {
     const std::string wrong = _settings.write(place.own() / "settings.json");
     return wrong.empty() ? say(Said::By::Terminal, "", "Plain words go to " + _settings.prose_to + " now.") : say(Said::By::Trouble, "", wrong);
   }
+  if (word == "log stop") return _follow.reset(), say(Said::By::Terminal, "", "No log is followed now.");
   // The rest is weaveros.py's, until the terminal keeps the session up itself.
-  std::vector<std::wstring> args{L"python", L"-B", (place.source / "weaveros.py").wstring(), L"--home", place.home.wstring(), fs::path(path_of(word)).wstring()};
-  if (word == "update") args.insert(args.end(), {L"--as", fs::path(path_of(_settings.name)).wstring(), L"--"});
-  if (word == "stop") args.insert(args.end(), {L"--as", fs::path(path_of(_settings.name)).wstring()});
-  for (const std::string& g : r.given) args.push_back(fs::path(path_of(g)).wstring());
-  std::wstring line;
-  for (const std::wstring& a : args) { // as Windows' own programs take a line apart
-    line += line.empty() ? L"\"" : L" \"";
+  std::vector<std::string> args{"weaveros.py", "--home", utf8(place.home), word};
+  if (word == "update") args.insert(args.end(), {"--as", _settings.name, "--why", r.given.front()});
+  else if (word == "stop") args.insert(args.end(), {"--as", _settings.name});
+  else if (word == "add") {
+    args.push_back(r.given.front());
+    if (r.given.front() == _settings.name) args.push_back("--person");
+  }
+  say(Said::By::Terminal, "", word + " began; it says here how it goes");
+  run_kit(word, args);
+}
+
+void Terminal::run_kit(const std::string& what, const std::vector<std::string>& args) {
+  const Place& place = Place::here();
+  std::wstring line = L"python -B";
+  for (std::size_t i = 0; i < args.size(); ++i) {
+    const std::wstring a = i == 0 ? (place.source / path_of(args[i])).wstring() : path_of(args[i]).wstring();
+    line += L" \""; // as Windows' own programs take a line apart
     std::size_t slashes = 0;
     for (const wchar_t c : a) {
       if (c == L'"') line.append(slashes + 1, L'\\');
@@ -377,8 +397,7 @@ void Terminal::do_here(const Resolved& r) {
     line.append(slashes, L'\\');
     line += L'"';
   }
-  say(Said::By::Terminal, "", word + " began; it says here how it goes");
-  _errands.push_back(std::make_unique<Errand>(word, line, place.source));
+  _errands.push_back(std::make_unique<Errand>(what, line, place.source));
 }
 
 void Terminal::look_at_files() {
@@ -403,7 +422,7 @@ void Terminal::look_at_errands() {
     for (std::string& l : e->said()) say(Said::By::Session, e->what(), l);
     if (const auto code = e->ended()) {
       if (*code != 0) say(Said::By::Trouble, e->what(), std::format("it ended with {}", *code));
-      else say(Said::By::Terminal, e->what(), "done");
+      else if (e->what() != "wake") say(Said::By::Terminal, e->what(), "done");
       e.reset();
     }
   }
@@ -448,6 +467,7 @@ void Terminal::ended(const Arrival& a, const Asked& asked) {
       if (l.get("from")->as_text() == _settings.name) continue; // one's own is on the screen already
       const std::string about = l.get("about")->as_text();
       say(Said::By::Other, l.get("from")->as_text(), (about.empty() ? "" : "[" + about + "] ") + l.get("text")->as_text());
+      keep_own(l.get("from")->as_text() + " wrote: " + l.get("text")->as_text());
     }
     return;
   }
@@ -461,6 +481,22 @@ void Terminal::ended(const Arrival& a, const Asked& asked) {
     for (std::size_t at = 0; (at = s.find("; being asked\n", at)) != std::string::npos; ++at) ++_waiting;
     return;
   }
+  if (asked.why == Asked::Why::Own) {
+    const loom::Cell* ok = a.value ? a.value->get("ok") : nullptr;
+    if (a.kind == Kind::Answer && ok && !ok->as_bool() && !std::exchange(_own_refused, true))
+      say(Said::By::Trouble, "", "Your own log is not kept: the session does not know '" + _settings.name + "' as a person. `add " + _settings.name + "` says so.");
+    return;
+  }
+  if (asked.why == Asked::Why::Follow) {
+    _follow_ask = 0;
+    if (!_follow || a.kind != Kind::Answer || !a.value->get("ok")->as_bool()) return;
+    _follow->next = a.value->get("next")->as_int();
+    if (a.value->get("entries")->as_list().empty()) return;
+    std::string words;
+    auto lines = asked.command->show(*a.value);
+    for (std::size_t i = 1; i < lines.size(); ++i) words += lines[i] + "\n"; // which log it is was said as it began
+    return say(Said::By::Session, _follow->of.empty() ? "log" : "own log", words);
+  }
   std::string words;
   if (a.kind == Kind::Answer) {
     for (const std::string& l : asked.command && asked.command->show && a.value->schema().name() != "zen.Result" ? asked.command->show(*a.value) : shown(*a.value))
@@ -468,9 +504,16 @@ void Terminal::ended(const Arrival& a, const Asked& asked) {
     _answers.insert_or_assign(asked.label, *a.value);
     _labels.push_back(asked.label);
     if (_labels.size() > most_answers) _answers.erase(_labels.front()), _labels.pop_front();
-    return say(Said::By::Session, asked.label, words);
+    say(Said::By::Session, asked.label, words);
+    keep_own(asked.label + ": " + words.substr(0, 4000));
+    if (asked.command && asked.command->word == "log follow" && a.value->get("ok")->as_bool()) _follow = {a.value->get("of")->as_text(), a.value->get("next")->as_int()};
+    if (const loom::Cell* ok = a.value->get("ok"); !asked.wake.empty() && ok && ok->is(loom::Kind::Bool) && ok->as_bool() && a.value->schema().name() == "living.mail.Posted")
+      for (const std::string& who : asked.wake)
+        run_kit("wake", {"kit/wake/wake.py", "post", "--to", who, "--from", _settings.name, "a letter from " + _settings.name + ": `mail` has it"});
+    return;
   }
   if (a.kind == Kind::Done) return say(Said::By::Terminal, asked.label, a.words);
+  keep_own(asked.label + (a.kind == Kind::Refused ? ": refused: " : ": not known: ") + a.words);
   if (a.kind == Kind::Refused) return say(Said::By::Trouble, asked.label, "refused: " + a.words);
   say(Said::By::Trouble, asked.label, "NOT KNOWN whether it was done: " + a.words + ". See `status` or `log` before doing it again.");
 }
@@ -484,9 +527,30 @@ void Terminal::ask_by_itself() {
   if (!_letters_ask) {
     loom::Value v(take);
     v.set("since", loom::Cell::integer(-1)).set("about", loom::Cell::text("")).set("tag", loom::Cell::integer(0));
-    _asked[_letters_ask = _link->ask({"living.mail"}, v)] = {"", nullptr, Asked::Why::Letters};
+    _asked[_letters_ask = _link->ask({"living.mail"}, v)] = {"", nullptr, Asked::Why::Letters, {}};
   }
-  if (!_approvals_ask) _asked[_approvals_ask = _link->ask({"living.desk"}, loom::Value(look))] = {"", nullptr, Asked::Why::Approvals};
+  if (!_approvals_ask) _asked[_approvals_ask = _link->ask({"living.desk"}, loom::Value(look))] = {"", nullptr, Asked::Why::Approvals, {}};
+}
+
+void Terminal::keep_own(const std::string& words) {
+  if (!_link || !_stood.connected || _own_refused) return;
+  const auto shape = _link->shape("living.log.Write", 1);
+  if (!shape) return;
+  loom::Value v(shape);
+  v.set("of", loom::Cell::text(_settings.name)).set("words", loom::Cell::text(zen::detail::whole_text(words))).set("tag", loom::Cell::integer(0));
+  _asked[_link->ask({"living.log"}, v)] = {"", nullptr, Asked::Why::Own, {}};
+}
+
+void Terminal::follow_on() {
+  _followed += 1.0 / 60;
+  if (!_follow || !_link || !_stood.connected || _follow_ask || _followed < 1) return;
+  const auto shape = _link->shape("living.log.Look", 1);
+  if (!shape) return;
+  _followed = 0;
+  loom::Value v(shape);
+  v.set("of", loom::Cell::text(_follow->of)).set("words", loom::Cell::text("")).set("since", loom::Cell::integer(_follow->next));
+  v.set("most", loom::Cell::integer(200)).set("tag", loom::Cell::integer(0));
+  _asked[_follow_ask = _link->ask({"living.log"}, v)] = {"", command_named("log"), Asked::Why::Follow, {}};
 }
 
 // ---- the line's helpers ----
@@ -498,7 +562,7 @@ void Terminal::put_right() {
 void Terminal::complete() {
   if (_first != First::None) return;
   There t;
-  std::set<std::string> names, roles{"living.desk", "living.mail", "living.store", "living.lock"};
+  std::set<std::string> names, roles{"living.desk", "living.mail", "living.store", "living.lock", "living.log"};
   for (auto label = _labels.rbegin(); label != _labels.rend(); ++label) { // what the last `status` said
     const loom::Value& v = _answers.at(*label);
     if (v.schema().name() != "living.Status") continue;

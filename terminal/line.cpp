@@ -45,7 +45,8 @@ std::string meant(const std::string& word, bool alone, bool addressed, const Ali
     for (const char* w : {"send", "ask"})
       if (one_away(typed, w)) return w; // whom it goes to is there already, so a short word will do
   std::vector<std::string> known;
-  for (const Command& c : commands()) known.push_back(c.word);
+  for (const Command& c : commands())
+    if (c.word.find(' ') == std::string::npos) known.push_back(c.word);
   for (const char* w : own_words) known.emplace_back(w);
   for (const Aliases::Row& r : aliases.rows())
     if (!r.key && std::ranges::none_of(r.words.begin() + 1, r.words.end(), [](const std::string& w) { return w.front() != '{'; }))
@@ -101,6 +102,7 @@ struct Filled {
 };
 Filled fill(const Command& c, const std::string& line, const std::vector<Word>& words, const Around& a) {
   Filled f;
+  const std::size_t from = std::size_t(1 + std::ranges::count(c.word, ' ')); // `log find` is two words
   for (const Wants& w : c.wants) f.given.emplace_back(&w, std::vector<std::string>{});
   const auto put = [&](const Wants& w, std::string value) {
     if (w.what == Wants::What::Path && !value.empty())
@@ -109,6 +111,7 @@ Filled fill(const Command& c, const std::string& line, const std::vector<Word>& 
       const auto got = std::from_chars(value.data(), value.data() + value.size(), n);
       if (got.ec != std::errc{} || got.ptr != value.data() + value.size()) f.wrong = "'" + value + "' is no whole number, which " + w.field + " is";
     }
+    if (w.field == "of" && value == "me") value = a.standing.name;
     std::ranges::find(f.given, &w, [](const auto& g) { return g.first; })->second.push_back(std::move(value));
   };
   const auto next = [&]() -> const Wants* {
@@ -116,7 +119,7 @@ Filled fill(const Command& c, const std::string& line, const std::vector<Word>& 
       if (w->option.empty() && (given.empty() || w->what == Wants::What::Each)) return w;
     return nullptr;
   };
-  for (std::size_t i = 1; i < words.size() && f.wrong.empty(); ++i) {
+  for (std::size_t i = from; i < words.size() && f.wrong.empty(); ++i) {
     const Word& word = words[i];
     if (!word.quoted && word.text.starts_with("--")) {
       const auto w = std::ranges::find(c.wants, word.text, &Wants::option);
@@ -153,6 +156,10 @@ Resolved command(Resolved r, const Command& c, const std::string& line, const st
   if (!shape) return r;
   try {
     loom::Value v(shape);
+    for (const auto& [name, is] : c.fixed) {
+      const loom::Field* field = shape->find(name);
+      if (field) v.set(name, field->type.kind == loom::Kind::Int ? loom::Cell::integer(std::strtoll(is.c_str(), nullptr, 10)) : loom::Cell::text(is));
+    }
     for (auto& [w, given] : f.given) {
       const loom::Field* field = shape->find(w->field);
       if (!field) return wrong(std::move(r), "this session's " + c.shape + " has no " + w->field + ": it is of another version than the terminal");
@@ -338,7 +345,9 @@ Resolved resolve(const std::string& typed, const Around& a) {
     }
     if (open) return wrong(std::move(r), "a quote is opened and not closed", line + "\"");
     if (first == "send" || first == "ask") return spoken(std::move(r), line, first == "ask", a);
-    return command(std::move(r), *command_named(first), trimmed(line), words_of(trimmed(line)), a);
+    const std::string both = words.size() > 1 && !words[1].quoted ? first + " " + words[1].text : "";
+    const Command* c = command_named(both);
+    return command(std::move(r), c ? *c : *command_named(first), trimmed(line), words_of(trimmed(line)), a);
   }
   if (!r.through.empty()) return wrong(std::move(r), "'" + r.through.back() + "' comes down to '" + line + "', which is no command", {});
   // A sentence begins with a large letter, and a command never does.
@@ -403,7 +412,8 @@ std::vector<std::string> completions(const std::string& typed, const Aliases& al
   const auto add = [&](const std::vector<std::string>& more) { may.insert(may.end(), more.begin(), more.end()); };
   if (typed.find_first_not_of(" \t") != std::string::npos && trimmed(typed)[0] == '>') return {};
   if (at == 0) {
-    for (const Command& c : commands()) may.push_back(c.word);
+    for (const Command& c : commands())
+      if (c.word.find(' ') == std::string::npos) may.push_back(c.word);
     for (const char* w : own_words) may.emplace_back(w);
     for (const Aliases::Row& r : aliases.rows())
       if (!r.key) may.push_back(r.phrase.substr(0, r.phrase.find(" {")));
@@ -413,9 +423,14 @@ std::vector<std::string> completions(const std::string& typed, const Aliases& al
     else if (const auto shape = there.shape ? there.shape(words[2].text, 0) : nullptr)
       for (const loom::Field& f : shape->fields())
         if (typed.find(" " + f.name + "=") == std::string::npos) may.push_back(f.name + "=");
-  } else if (const Command* c = command_named(first)) {
+  } else if (const Command* one = command_named(first)) {
+    const Command* two = at > 1 ? command_named(first + " " + words[1].text) : nullptr;
+    const Command* c = two ? two : one;
+    if (at == 1)
+      for (const Command& each : commands())
+        if (each.word.starts_with(first + " ")) may.push_back(each.word.substr(first.size() + 1));
     std::size_t place = 0;
-    for (std::size_t i = 1; i < at; ++i) place += !words[i].text.starts_with("--");
+    for (std::size_t i = two ? 2 : 1; i < at; ++i) place += !words[i].text.starts_with("--");
     std::vector<const Wants*> by_place;
     for (const Wants& w : c->wants)
       if (w.option.empty()) by_place.push_back(&w);

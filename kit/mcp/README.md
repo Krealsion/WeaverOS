@@ -47,7 +47,9 @@ talk [all | read <note>] | talk write <title>    with text: a note, to `shared` 
 lock [take <why> | release]
 keep plan|open|decision|note <name>: <words>     kept for you; done <name> takes one out
 report [toc | read|edit|append <section> | of <who>]
-log [keeper|lock] [N] [trouble] [<words>]
+log [N] [trouble] [<words>] | log find <words> | show <n> | note <words>   [--of <person>]
+log keeper|lock [N] [trouble] [<words>]
+who [<name>]                                     who is here, and what each may say
 docs [list | toc <doc> | read <doc>[#<section>] | search <words> | ...]
 loom start [windowed] | stop | status | update   your own session
 universe make <name> [from own|shared] [branch <ref>] [pieces <a,b>|none] [windowed]

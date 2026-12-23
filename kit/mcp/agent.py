@@ -422,9 +422,17 @@ class Agent(object):
                    "<heading> | of <who>]")
 
     def log(self, rest):
-        """The session's log (or the keeper's, or the lock's), its last lines: `log [keeper|lock]
-        [N] [trouble] [<words>]`."""
+        """The shared log: `log [N] [trouble] [<words>]`, `log find <words>`, `log show <n>`,
+        `log note <words>`, and a person's own with `--of <who>`, for its readers; or the keeper's or
+        the lock's last lines: `log keeper|lock [N] [trouble] [<words>]`. Asked of the session, and
+        read from its file when it is down."""
         toks = rest.split()
+        if toks and (toks[0] in ("find", "show", "note") or "--of" in toks):
+            words = [t for t, _ in _tokens(rest)]
+            out, ok = self.loom("shared").guest_line(["log"] + words)
+            return out if ok else "refused or not answered:\n" + out
+        if toks and toks[0] == "follow":
+            raise Said("`log` again says what is new since; nothing is followed between two calls")
         which = "session.log"
         if toks and toks[0] in ("keeper", "lock"):
             which = toks.pop(0) + ".log"

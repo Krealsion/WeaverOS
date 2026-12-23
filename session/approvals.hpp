@@ -26,6 +26,8 @@ enum class Choice { NotNow, AllowBuild, AllowRebuilds, Deny };
 
 /// The dialog's buttons, and what each says. A dialog closed, or ended by anything else, decides nothing;
 /// "allow everything running" has no denial, and its last button is "Not now".
+/// Enter alone chooses none of them: it puts the question off, since the person may have been pressing
+/// it for something else as the dialog came up.
 inline constexpr int allow_build = 101, allow_rebuilds = 102, deny = 103;
 inline Choice choice_of(int pressed, bool seed) {
   if (pressed == allow_build) return Choice::AllowBuild;
@@ -42,7 +44,8 @@ struct Question {
   std::string content;     ///< the facts: what it is, its build, its file, who asked and when
   std::string rebuilds;    ///< the second choice's words; empty: not offered
   std::string notify;      ///< the notification's line
-  bool seed = false;       ///< "allow everything running now": Allow or Not now
+  bool seed = false;       ///< a question with no denial: yes, or not now
+  std::string allow;       ///< its yes, in words of its own; empty: of "allow everything running"
 };
 
 struct Answer {

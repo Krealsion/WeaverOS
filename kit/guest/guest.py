@@ -17,6 +17,11 @@ prints the answer and leaves. The words are the session's own (`session/living.h
     python guest.py ... keep
     python guest.py ... post grace,alan "the build is green" [--about <conversation>]
     python guest.py ... mail [--since N] [--about <conversation>]
+    python guest.py ... who [<name>]
+    python guest.py ... log [<how many>] [--of <person>]
+    python guest.py ... log find "<words>" | show <n> | follow | note "<words>"  [--of <person>]
+    python guest.py ... hold <agent>|all ["<why>"]
+    python guest.py ... lift <name>
     python guest.py ... shutdown "<why: it is written down, and it costs everyone>"
     python guest.py ... approvals list | seed-running ["<why>"] | wait <name>
 
@@ -26,6 +31,10 @@ the session asks in a dialog of its own, and only that dialog decides. `approval
 waits and what is decided; `approvals wait <name>` waits for the person's answer (give --timeout);
 `approvals seed-running` asks the person to allow everything running now, before developer mode
 goes. A guest asks and waits; it cannot answer.
+
+The shared log is what happened in the session and what its agents noted in it for each other: every guest
+may read all of it. A person's own log is theirs, and its readers' as the guests file names them. Only a
+person holds an agent, and lifting a hold or a denial is asked in the session's own dialog.
 
 <session home> holds `door.json`, which the session writes when its door opens, and `guests.json`,
 which names the guests and their credentials. `--credential` gives yours instead of reading it from
@@ -40,6 +49,7 @@ import json
 import os
 import shutil
 import sys
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.dont_write_bytecode = True
@@ -181,6 +191,16 @@ def parser():
     ap.add_argument("name", nargs="?", default="",
                     help="for wait: the piece's or weave's name, core, or seed; "
                          "for seed-running: why")
+    wh = sub.add_parser("who", help="who is here: guests, pieces and weaves; or what one of them is, and what it may say")
+    wh.add_argument("name", nargs="?", default="")
+    lg = sub.add_parser("log", help="the shared log's last entries, or: find <words>, show <n>, follow, note <words>")
+    lg.add_argument("what", nargs="*")
+    lg.add_argument("--of", default="", help="a person's own log, for them and its readers")
+    lg.add_argument("--since", type=int, default=-1, help="the entries after this number")
+    hd = sub.add_parser("hold", help="a person's word: turn an agent away, or all of them, until it is lifted")
+    hd.add_argument("name")
+    hd.add_argument("why", nargs="*")
+    sub.add_parser("lift", help="lift a hold, or take back a denial: asked in the session's dialog").add_argument("name")
     sd = sub.add_parser("shutdown", help="end the session; its keeper starts it again")
     sd.add_argument("why")
     return p
@@ -239,6 +259,18 @@ def run(c, args):
         print(said(ask(c, "living.Keep", {}, t)))
     elif args.command == "shutdown":
         print(said(ask(c, "living.Shutdown", {"why": args.why}, t)))
+    elif args.command == "who":
+        a = ask(c, "living.Who", {"name": args.name}, t)
+        for x in a["all"]:
+            print(someone_text(x, bool(args.name)))
+        if a["words"]:
+            print(a["words"])
+    elif args.command == "hold":
+        print(said(ask(c, "living.Hold", {"name": args.name, "why": " ".join(args.why)}, t)))
+    elif args.command == "lift":
+        print(said(ask(c, "living.Lift", {"name": args.name}, max(t, 900.0))))
+    elif args.command == "log":
+        return read_log(c, args, t)
     elif args.command == "approvals":
         if args.what == "list":
             print(said(ask(c, "living.LookApprovals", {}, t)).rstrip())
@@ -295,6 +327,66 @@ def run(c, args):
             if a["words"]:
                 print(a["words"])
             print("(next: --since %d)" % a["next"])
+    return 0
+
+
+def someone_text(x, whole):
+    """One of those who are here, as a line; `whole`: with all that is known of it."""
+    line = "%-14s %-8s %s%s" % (x["name"], x["kind"], ("%s's " % x["owner"]) if x["owner"] else "", "" if x["here"] else "(not here now)")
+    if x["held"]:
+        line += "  HELD: " + x["held"]
+    if whole:
+        line += "".join("\n  %s: %s" % (k, x[f]) for k, f in (("may say", "says"), ("build", "build"), ("from", "file")) if x[f])
+    return line.rstrip()
+
+
+def entry_text(e):
+    return "#%d %s %s%s%s" % (e["n"], e["at"], "TROUBLE " if e["trouble"] else "", "[%s] " % e["by"] if e["by"] else "", e["words"])
+
+
+def read_log(c, args, t):
+    """`log ...`: which log it is comes first, so that nobody takes one for the other."""
+    what, rest = (args.what or [""])[0], " ".join(args.what[1:])
+    most = 30
+    if what.isdigit():
+        most, what = int(what), ""
+    if what not in ("", "find", "show", "follow", "note"):
+        print("guest: log [<how many>] | find <words> | show <n> | follow | note <words>", file=sys.stderr)
+        return 2
+    if (what in ("find", "note") and not rest) or (what == "show" and not rest.isdigit()):
+        print("guest: log %s wants %s" % (what, "a number" if what == "show" else "words"), file=sys.stderr)
+        return 2
+
+    def of_log(shape, fields):
+        try:
+            a = c.call(shape, dict(fields, of=args.of, tag=0), role="living.log", timeout=t)
+        except (client.Refused, client.NotAnswered, client.SendRefused, client.DispatchRefused, client.UnknownShape) as e:
+            print("not answered: %s" % e, file=sys.stderr)
+            sys.exit(1)
+        if not a["ok"]:
+            print("refused: " + a["words"])
+            sys.exit(1)
+        return a
+    if what == "note":
+        print("kept: " + entry_text(of_log("living.log.Write", {"words": rest})["entries"][0]))
+        return 0
+    print("(%s)" % ("the shared log" if not args.of else "%s's own log" % args.of))
+    if what == "show":
+        a = of_log("living.log.Show", {"n": int(rest)})
+    else:
+        a = of_log("living.log.Look", {"words": rest if what == "find" else "", "since": args.since, "most": most})
+    for e in a["entries"]:
+        print(entry_text(e))
+    if not a["entries"]:
+        print("(nothing)")
+    while what == "follow":
+        sys.stdout.flush()
+        time.sleep(1.0)
+        a = of_log("living.log.Look", {"words": "", "since": a["next"], "most": 100})
+        for e in a["entries"]:
+            print(entry_text(e))
+    if what != "show":
+        print("(next: --since %d)" % a["next"])
     return 0
 
 

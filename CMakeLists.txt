@@ -21,7 +21,7 @@ weaveros_source(zengine zengine_source)
 set(ZENGINE_LOOM_DIR "${loom_source}" CACHE PATH "Where Loom's source is" FORCE)
 add_subdirectory("${zengine_source}" zengine EXCLUDE_FROM_ALL)
 
-foreach(part held home store mail)
+foreach(part held home store mail log)
   add_subdirectory(core/${part})
 endforeach()
 include(cmake/LivingPiece.cmake)

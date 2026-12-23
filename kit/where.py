@@ -18,6 +18,12 @@ DATA = os.environ.get("WEAVEROS_DATA") or os.path.join(os.path.expanduser("~"), 
 HOME = os.environ.get("WEAVEROS_HOME") or os.path.join(DATA, "session")
 
 
+def decisions():
+    """The file that says whom a person holds and what they denied: beside the session's home and not in
+    it, so that no older copy of the home undoes it."""
+    return (os.environ.get("WEAVEROS_HOME") or os.path.join(DATA, "session")) + ".decisions.json"
+
+
 def _written(key, repo=REPO):
     try:
         with open(os.path.join(repo, "build", "where-Release.json"), encoding="utf-8") as f:

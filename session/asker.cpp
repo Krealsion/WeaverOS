@@ -158,18 +158,19 @@ Choice Asker::show(const Question& q) {
   const TaskDialogFn dialog = task_dialog();
   if (dialog == nullptr) {
     // No task dialog here: a message box, which has no third choice.
-    const std::wstring choices = q.seed ? L"\n\nYes: allow them.  No or Cancel: not now."
+    const std::wstring choices = q.seed ? L"\n\nYes: do it.  No or Cancel: not now."
                                         : L"\n\nYes: allow this build.  No: deny.  Cancel: later.";
     const std::wstring text = instruction + L"\n\n" + content + choices;
     const int got = ::MessageBoxW(nullptr, text.c_str(), title.c_str(),
-                                  MB_YESNOCANCEL | MB_ICONQUESTION | MB_TOPMOST | MB_SETFOREGROUND);
+                                  MB_YESNOCANCEL | MB_DEFBUTTON3 | MB_ICONQUESTION | MB_TOPMOST | MB_SETFOREGROUND);
     if (got == IDYES) return Choice::AllowBuild;
     if (got == IDNO && !q.seed) return Choice::Deny;
     return Choice::NotNow;
   }
   std::vector<TASKDIALOG_BUTTON> buttons;
   const std::wstring allow =
-      q.seed ? L"Allow them\nEach build that runs now, as it is; a rebuild asks again"
+      !q.allow.empty() ? wide(q.allow)
+      : q.seed ? L"Allow them\nEach build that runs now, as it is; a rebuild asks again"
              : L"Allow this build\nThis build only: a rebuild asks again";
   const std::wstring rebuilds = wide(q.rebuilds);
   const std::wstring no =
@@ -193,7 +194,8 @@ Choice Asker::show(const Question& q) {
   config.pszContent = content.c_str();
   config.cButtons = UINT(buttons.size());
   config.pButtons = buttons.data();
-  config.nDefaultButton = deny;
+  config.dwCommonButtons = TDCBF_CANCEL_BUTTON;
+  config.nDefaultButton = IDCANCEL; // decides nothing (approvals.hpp)
   config.pfCallback = on_dialog;
   config.lpCallbackData = reinterpret_cast<LONG_PTR>(&shown);
   int pressed = 0;

@@ -79,6 +79,14 @@ def free_port(first=7766):
     return first
 
 
+def write_guests(home, file, guests):
+    os.makedirs(home, exist_ok=True)
+    with open(file + ".next", "w", encoding="utf-8", newline="\n") as f:
+        json.dump(guests, f, indent=2)
+        f.write("\n")
+    os.replace(file + ".next", file)
+
+
 def add(a):
     if not re.fullmatch(r"[A-Za-z0-9_-]+", a.name) or a.name == "all":
         print("weaveros: a guest's name is letters, digits, - and _ (and not `all`)", file=sys.stderr)
@@ -97,18 +105,27 @@ def add(a):
         return 1
     there = next((g.get("name") for g in guests["guests"] if str(g.get("name")).lower() == a.name.lower()), None)
     if there == a.name:
-        print("%s is a guest already" % a.name)
+        row = next(g for g in guests["guests"] if g.get("name") == a.name)
+        more = {"person": True} if a.person else {}
+        if a.reader:
+            more["readers"] = sorted(set(row.get("readers", [])) | set(a.reader))
+        if all(row.get(k) == v for k, v in more.items()):
+            print("%s is a guest already" % a.name)
+            return 0
+        row.update(more)
+        write_guests(a.home, file, guests)
+        print("%s is %sa guest already%s" % (a.name, "now a person here, and was " if a.person else "",
+                                             "; their log is read by %s too" % ", ".join(row["readers"]) if row.get("readers") else ""))
         return 0
     if there is not None:
         print("weaveros: %s is a guest already, and names that differ in case alone are one" % there, file=sys.stderr)
         return 1
-    guests["guests"].append({"name": a.name, "credential": os.urandom(16).hex()})
-    os.makedirs(a.home, exist_ok=True)
-    with open(file + ".next", "w", encoding="utf-8", newline="\n") as f:
-        json.dump(guests, f, indent=2)
-        f.write("\n")
-    os.replace(file + ".next", file)
-    print("%s may come in, by the credential in %s; the session reads that file when it starts" % (a.name, file))
+    row = {"name": a.name, "credential": os.urandom(16).hex()}
+    if a.person:
+        row.update(person=True, readers=sorted(set(a.reader)))
+    guests["guests"].append(row)
+    write_guests(a.home, file, guests)
+    print("%s may come in, by the credential in %s, at once if the session is up" % (a.name, file))
     return 0
 
 
@@ -191,6 +208,9 @@ def main():
     s.add_argument("name")
     s.add_argument("--listen", type=int, default=0,
                    help="the door's port, when there is no guests file yet (default: the first free from 7766)")
+    s.add_argument("--person", action="store_true",
+                   help="not an agent: may hold agents, and has a log of their own (`log --of <name>`)")
+    s.add_argument("--reader", action="append", default=[], help="who else may read that log; may be given again")
     s = sub.add_parser("update")
     s.add_argument("--as", dest="who", required=True)
     s.add_argument("--why", default="a newer build")

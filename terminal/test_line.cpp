@@ -6,6 +6,7 @@
 
 #include "../session/living.hpp"
 
+#include <log.hpp>
 #include <mail.hpp>
 #include <store.hpp>
 #include <zengine/rehearsal.hpp>
@@ -27,7 +28,7 @@ struct Set {
     using namespace living;
     know<msg::AskStatus, msg::Load, msg::Reload, msg::Unload, msg::LoadWeave, msg::UnloadWeave, msg::Do, msg::Drive, msg::TakePicture,
          msg::Read, msg::ReadNotes, msg::Keep, msg::HandOver, msg::Shutdown, mail::Post, mail::Take, store::Put, store::Get, store::Keys,
-         store::Drop, msg::LookApprovals, msg::AskSeed, msg::AwaitApproval>();
+         store::Drop, msg::LookApprovals, msg::AskSeed, msg::AwaitApproval, msg::Who, msg::Hold, msg::Lift, log::Look, log::Show, log::Write>();
     around.aliases = &aliases;
     around.standing = {true, "joshua", "", 7};
     around.prose_to = "vision";
@@ -69,7 +70,7 @@ ZEN_TEST("every command that asks the session fits the shape the session has") {
     if (c.shape.empty()) continue;
     std::string line = c.word;
     for (const Wants& w : c.wants)
-      if (w.option.empty()) line += w.what == Wants::What::Path ? " a.dll" : " words";
+      if (w.option.empty()) line += w.what == Wants::What::Path ? " a.dll" : w.what == Wants::What::Number ? " 7" : " words";
     const Resolved r = s(line);
     ZEN_CHECK_SAME(c.word + ": " + r.wrong, c.word + ": ");
     ZEN_CHECK(r.kind == Kind::Ask && r.message && r.to.role == c.role && r.session == 7);
@@ -88,6 +89,11 @@ ZEN_TEST("a command shows the message it is, with what was not given said apart"
   ZEN_CHECK_SAME(s.row("post ada,grace the \"green\" one  is up"),
                  "ask @living.mail living.mail.Post to=ada,grace text=\"the \"green\" one  is up\" | not given: about, tag (0)");
   ZEN_CHECK_SAME(s.row("notes --since 12"), "ask @living.desk living.ReadNotes since=12 | not given: piece");
+  ZEN_CHECK_SAME(s.row("log"), "ask @living.log living.log.Look words=\"\" since=-1 | not given: of, most (30), tag (0)");
+  ZEN_CHECK_SAME(s.row("log find it broke --of me"), "ask @living.log living.log.Look words=\"it broke --of me\" since=-1 most=100 | not given: of, tag (0)");
+  ZEN_CHECK_SAME(s.row("log find --of me it broke"), "ask @living.log living.log.Look of=joshua words=\"it broke\" since=-1 most=100 | not given: tag (0)");
+  ZEN_CHECK_SAME(s.row("log show 12"), "ask @living.log living.log.Show n=12 | not given: of, tag (0)");
+  ZEN_CHECK_SAME(s.row("hold grace it loops"), "ask @living.desk living.Hold name=grace why=\"it loops\"");
   ZEN_CHECK_SAME(s.row("add grace"), "add grace | let someone into the session, by a name");
   ZEN_CHECK_SAME(s.row("run htop -d 5"), "runs in a tab: htop -d 5");
   ZEN_CHECK_SAME(s.row("open htop"), "opens in a window of its own: htop");
@@ -242,7 +248,7 @@ ZEN_TEST("completion offers what may stand there") {
               [](const std::string& begun) { return std::vector<std::string>{begun + "lib.dll"}; }};
   const auto c = [&](const char* typed) { return completions(typed, s.aliases, there); };
   using V = std::vector<std::string>;
-  ZEN_CHECK(c("sta") == (V{"start", "status"}) && c("li") == V{"lights"} && c("read c") == (V{"counter", "calendar"}));
+  ZEN_CHECK(c("sta") == (V{"start", "status"}) && c("li") == (V{"lift", "lights"}) && c("log f") == (V{"find", "follow"}) && c("log show") == V{} && c("read c") == (V{"counter", "calendar"}));
   ZEN_CHECK(c("send @living.d") == V{"@living.desk"} && c("ask @living.mail living.m") == V{"living.mail.Post"});
   ZEN_CHECK(c("ask @living.mail living.mail.Post to=ada t") == (V{"tag=", "text="}));
   ZEN_CHECK(c("load counter bu") == V{"bulib.dll"} && c("load counter x --w") == V{"--watch"} && c("> sta").empty() && c("Hello sta").empty());

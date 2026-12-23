@@ -6,7 +6,7 @@ target_link_libraries(terminal-line PUBLIC zengine loom::terminal loom::bridge P
 zen_detail_same_runtime(terminal-line)
 
 zen_add_test(test-line test_line.cpp)
-target_link_libraries(test-line PRIVATE terminal-line living-mail living-store)
+target_link_libraries(test-line PRIVATE terminal-line living-mail living-store living-log)
 
 # The program, with its code in it, as zen_add_game's -ship makes one; its main is its own.
 add_executable(weaveros main.cpp terminal.cpp editor.cpp window.cpp errand.cpp)

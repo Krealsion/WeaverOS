@@ -166,6 +166,38 @@ struct Shutdown {
   ZENGINE_SHAPE(Shutdown, "living.Shutdown", 1, ZEN_FIELDS(why));
 };
 
+/// Who is here: guests, pieces and weaves, or the one of this name. Answered by Someones.
+struct Who {
+  std::string name;
+  ZENGINE_SHAPE(Who, "living.Who", 1, ZEN_FIELDS(name));
+};
+struct Someone {
+  std::string name, kind; ///< "person", "agent", "piece", "weave at <role>"
+  std::string owner, build, file;
+  std::string says;       ///< what it may say on the bus
+  std::string held;       ///< by whom and why, when it is
+  bool here = false;
+  ZENGINE_SHAPE(Someone, "living.Someone", 1, ZEN_FIELDS(name, kind, owner, build, file, says, held, here));
+};
+struct Someones {
+  std::vector<Someone> all;
+  std::string words;
+  ZENGINE_SHAPE(Someones, "living.Someones", 1, ZEN_FIELDS(all, words));
+};
+
+/// Hold an agent, or "all": its connections are closed and it is turned away until the hold is lifted.
+/// Only a person of the session may. Answered with what was under way.
+struct Hold {
+  std::string name, why;
+  ZENGINE_SHAPE(Hold, "living.Hold", 1, ZEN_FIELDS(name, why));
+};
+/// Lift a hold, or take back a denial: the person is asked, in the session's own dialog, and this is
+/// answered when they answer.
+struct Lift {
+  std::string name;
+  ZENGINE_SHAPE(Lift, "living.Lift", 1, ZEN_FIELDS(name));
+};
+
 /// Give way to a new session core in this same process: what every piece and weave keeps is put
 /// down, the core at `core` (a `living-core` library) is loaded in this one's place, and each of
 /// them comes back in it with what it kept, as after a restart. Guests connect again. Say why.

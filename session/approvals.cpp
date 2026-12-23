@@ -27,7 +27,6 @@ namespace {
 using Decision = loom::host::AuthorityRule;
 
 constexpr const char* say_anything = "any shape -> any target";
-constexpr const char* core_artifact = "living.core";
 constexpr std::int64_t day = 24 * 60 * 60;
 
 std::string utf8(const fs::path& p) {
@@ -235,8 +234,8 @@ void Session::ask_person(Request& r) {
                    ? "If allowed, this core runs the session: what it lets run is its to say."
                    : "If allowed, its code runs inside the session's process and may say anything "
                      "on the session's bus. It can do on this machine whatever you can.";
-  q.content += "\nDeny refuses it, this build and any other, now and after restarts, until the "
-               "decision is taken out of loom-authority.json while the session is stopped.";
+  q.content += "\nDeny refuses it, this build and any other, now and after restarts, until you lift it: "
+               "`lift " + r.name + "`.";
   q.rebuilds = std::format("Allow its rebuilds until {}\nAny build of '{}' that {} loads, for 24 "
                            "hours; it is asked again after",
                            at_text(now_seconds() + day, "%Y-%m-%d %H:%M"), r.name, r.owner);
@@ -358,6 +357,12 @@ void Session::approvals_turn() {
       continue;
     }
 
+    if (const auto l = _lifts.find(a.id); l != _lifts.end()) {
+      const Lifting lifting = l->second;
+      _lifts.erase(l);
+      lifted(lifting, a.choice == Choice::AllowBuild);
+      continue;
+    }
     const auto it = std::find_if(_requests.begin(), _requests.end(),
                                  [&](const Request& r) { return r.question == a.id; });
     const Asked about = _asked.contains(a.id) ? _asked[a.id] : Asked{};
@@ -372,6 +377,8 @@ void Session::approvals_turn() {
       rule.note = std::format("denied by the person in the session's dialog at {}", at_text(now_seconds()));
       std::string why;
       const bool put = _store.put(rule, &why);
+      _denied[rule.artifact] = at_text(now_seconds());
+      (void)write_decisions(&why);
       note(about.name, put ? "the person denied '" + about.name + "', which nobody waits for any more: it is refused, now and after restarts"
                            : "the answer about '" + about.name + "' could not be recorded: " + why, !put);
       continue;
@@ -406,6 +413,9 @@ void Session::approvals_turn() {
       tell(_desk_id, Answered{r.name, false, words});
       continue;
     }
+    // Kept beside the home too: no older copy of it takes a denial back.
+    if (a.choice == Choice::Deny) _denied[r.artifact] = at_text(now_seconds());
+    if (a.choice == Choice::Deny || _denied.erase(r.artifact) > 0) (void)write_decisions(&why);
     if (a.choice == Choice::AllowRebuilds) {
       std::erase_if(_rebuilds, [&](const Rebuilds& b) {
         return b.artifact == r.artifact && b.owner == r.owner;

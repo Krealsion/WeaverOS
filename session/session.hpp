@@ -16,6 +16,7 @@
 
 #include <space.hpp>
 #include <store.hpp>
+#include <log.hpp>
 #include <mail.hpp>
 #include <zen/bridge/server.hpp>
 #include <zen/host/authority.hpp>
@@ -35,6 +36,24 @@ namespace living {
 
 namespace fs = std::filesystem;
 class Session;
+
+/// The name the session's own core is decided about under.
+inline constexpr const char* core_artifact = "living.core";
+
+/// Someone the guests file names.
+struct Guest {
+  std::string credential;
+  bool person = false;           ///< not an agent: may hold agents, and has a log of their own
+  std::set<std::string> readers; ///< who else may read that log
+};
+/// An agent that a person holds; "all" is every one.
+struct HeldBack {
+  std::string name, by, why, at;
+};
+/// A hold or a denial the person is being asked to lift.
+struct Lifting {
+  std::string name, artifact; ///< `artifact` empty: a hold
+};
 
 /// The session's word to its desk that a piece has taken a step, so that what waits on it can be
 /// answered. Said only by the session's conductor.
@@ -206,6 +225,18 @@ private:
   Session* _s;
 };
 
+/// The session's logs, at `living.log` (logs.cpp; core/log says the shapes, and who may read which).
+class Logs : public loom::WeaveBase<Logs, zen::msg::Held, loom::Accept<log::Look, log::Show, log::Write>, loom::Emit<log::Entries>> {
+public:
+  explicit Logs(Session* s) : _s(s) {}
+  void on(const log::Look& m, loom::Mail& mail);
+  void on(const log::Show& m, loom::Mail& mail);
+  void on(const log::Write& m, loom::Mail& mail);
+
+private:
+  Session* _s;
+};
+
 /// Hears what the pieces tell the one that keeps time, and tells them when to move.
 class Conductor : public loom::WeaveBase<
                       Conductor, zen::msg::Held,
@@ -267,9 +298,10 @@ class Desk : public loom::WeaveBase<
                  loom::Accept<msg::Load, msg::Reload, msg::Unload, msg::LoadWeave, msg::UnloadWeave, msg::Do, msg::Drive, msg::TakePicture,
                               msg::Read, msg::ReadNotes, msg::AskStatus, msg::Keep, msg::Shutdown,
                               msg::HandOver, Stepped,
-                              msg::LookApprovals, msg::AskSeed, msg::AwaitApproval, Answered>,
+                              msg::LookApprovals, msg::AskSeed, msg::AwaitApproval, Answered,
+                              msg::Who, msg::Hold, msg::Lift>,
                  loom::Emit<msg::Done, msg::Pictured, msg::Words, msg::Word, msg::Notes, msg::Note,
-                            msg::Status, msg::PieceStatus, loom::Result, loom::Refused, zen::msg::Begin,
+                            msg::Status, msg::PieceStatus, msg::Someones, loom::Result, loom::Refused, zen::msg::Begin,
                             zen::msg::Recall, zen::msg::Step, zen::msg::Drive>> {
 public:
   explicit Desk(Session* s) : _s(s) {}
@@ -292,6 +324,9 @@ public:
   void on(const msg::AskSeed& m, loom::Mail& mail);
   void on(const msg::AwaitApproval& m, loom::Mail& mail);
   void on(const Answered& m, loom::Mail& mail);
+  void on(const msg::Who& m, loom::Mail& mail);
+  void on(const msg::Hold& m, loom::Mail& mail);
+  void on(const msg::Lift& m, loom::Mail& mail);
 
 private:
   struct Waiting {
@@ -391,6 +426,19 @@ public:
   /// is the session's own copy of just those bytes, which is what the launcher is given.
   bool may_hand_over(const fs::path& core, const std::string& asker, fs::path* kept, std::string* words);
 
+  // ---- the logs (logs.cpp), and what a person holds (holds.cpp) ----
+  /// The log `of` names, when the sender may read it, or write in it; else null, and why. Also the
+  /// sender's kind and name.
+  log::Book* log_for(loom::WeaveId sender, const std::string& of, bool write, std::string* kind, std::string* by, std::string* words);
+  /// Whether the sender is a person, as the guests file says; and their name.
+  bool person(loom::WeaveId sender, std::string* name);
+  bool hold_back(const std::string& name, const std::string& by, const std::string& why, std::string* words);
+  bool ask_lift(const std::string& name, const std::string& by, std::string* words);
+  /// The hold this name is under, or null.
+  const HeldBack* held_back(const std::string& name) const;
+  /// One of this name, or everyone who is here.
+  msg::Someones who_is(const std::string& name);
+
   // ---- the storage broker (store.cpp) ----
   /// Whose space a sender's asks reach: its kind (pieces, weaves, guests) and name, and how its
   /// writes are signed. False for a sender the session does not know.
@@ -447,6 +495,14 @@ private:
   bool keep_core(const fs::path& core, const std::string& build, fs::path* kept, std::string* words);
   void look_for_new_code();
   void open_door();
+  /// The guests file, read. `again`: only when it is another than it was, and one that cannot be read
+  /// then changes nothing.
+  void read_guests(bool again);
+  fs::path decisions_file() const;
+  void read_decisions();
+  bool write_decisions(std::string* words);
+  std::string under_way(const std::string& name) const;
+  void lifted(const Lifting& l, bool yes);
   void say_policy_notes();
   /// The store's policy, and what the session adds to it: a build under a "rebuilds until" is
   /// pinned before it is judged, an approved piece may say what its decision says, and a load
@@ -485,7 +541,13 @@ private:
   std::deque<msg::Note> _notes;
   std::int64_t _next_note = 1;
   std::size_t _policy_notes_said = 0;
-  std::map<std::string, std::string> _guests; ///< name to credential, from the guests file
+  std::map<std::string, Guest> _guests; ///< by name, from the guests file
+  std::string _guests_text;             ///< that file, as it was last read
+  std::unique_ptr<log::Book> _log;      ///< the shared one, <home>/session.log
+  std::map<std::string, std::unique_ptr<log::Book>> _own_logs; ///< by whose, <home>/private/
+  std::vector<HeldBack> _held_back;
+  std::map<std::string, std::string> _denied; ///< what the person denied, by artifact, and when
+  std::map<int, Lifting> _lifts;              ///< by the question they are asked with
   std::uint16_t _port = 0;
   std::string _started, _core_started;
   int _copies = 0, _pictures = 0;

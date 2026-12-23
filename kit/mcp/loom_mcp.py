@@ -56,7 +56,7 @@ TOOLS = [
             "committed). A doc is its path or enough of its end; a section its slug from toc. "
             "The Loom's own files: `talk write <title>` with the note as `text` (committed "
             "alone; `talk draft` only writes it), `report [toc | read|edit|append <section>"
-            " | of <who>]`, `log [keeper|lock] [N] [trouble] [<words>]`. And `missing <what you "
+            " | of <who>]`, `log [N] [trouble] [<words>]`, `log find <words>`, `log note <words>`, `who [<name>]`. And `missing <what you "
             "needed>` whenever you had to go around this tool for the Loom's own files or "
             "tools: it is counted for everyone, so the command is made."),
         "inputSchema": {

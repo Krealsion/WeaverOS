@@ -95,6 +95,36 @@ Lines show_letters(const loom::Value& v) {
   return out;
 }
 Lines show_said(const loom::Value& v) { return lines_of((yes(v, "ok") ? "" : "refused: ") + text(v, "words")); }
+Lines show_people(const loom::Value& v) {
+  Lines out;
+  const auto& all = list(v, "all");
+  for (const loom::Cell& c : all) {
+    const loom::Value& p = *c.as_message();
+    const std::string owner = text(p, "owner"), held = text(p, "held");
+    out.push_back(std::format("{:<14} {}{}{}{}", text(p, "name"), text(p, "kind"), owner.empty() ? "" : ", " + owner + "'s", yes(p, "here") ? "" : ", not here now",
+                              held.empty() ? "" : "  HELD: " + held));
+    if (all.size() > 1) continue;
+    for (const auto& [field, says] : {std::pair{"says", "may say"}, {"build", "build"}, {"file", "from"}})
+      if (const std::string t = text(p, field); !t.empty()) out.push_back(std::string("  ") + says + ": " + t);
+  }
+  if (const std::string words = text(v, "words"); !words.empty()) out.push_back(words);
+  return out;
+}
+Lines show_log(const loom::Value& v) {
+  if (!yes(v, "ok")) return lines_of("refused: " + text(v, "words"));
+  const std::string of = text(v, "of");
+  Lines out{of.empty() ? "(the shared log, which every agent reads)" : "(" + of + "'s own log)"};
+  for (const loom::Cell& c : list(v, "entries")) {
+    const loom::Value& e = *c.as_message();
+    const std::string by = text(e, "by");
+    Lines words = lines_of(text(e, "words"));
+    words.front() = std::format("#{} {} {}{}{}", whole(e, "n"), text(e, "at"), yes(e, "trouble") ? "TROUBLE " : "", by.empty() ? "" : "[" + by + "] ", words.front());
+    out.insert(out.end(), words.begin(), words.end());
+  }
+  if (out.size() == 1) out.push_back("(nothing)");
+  return out;
+}
+
 Lines show_got(const loom::Value& v) {
   if (text(v, "state") != "found") return {text(v, "state") + " " + text(v, "words")};
   Lines out = lines_of(text(v, "value"));
@@ -108,7 +138,8 @@ Lines show_keys(const loom::Value& v) {
 }
 
 const Wants tag{"tag", What::Number, "0", false, "--tag"};
-constexpr const char *desk = "living.desk", *mail = "living.mail", *store = "living.store";
+const Wants of{"of", What::Word, "", false, "--of"};
+constexpr const char *desk = "living.desk", *mail = "living.mail", *store = "living.store", *logs = "living.log";
 
 } // namespace
 
@@ -140,6 +171,19 @@ const std::vector<Command>& commands() {
       {"store-get", "what your own private space keeps under a key", store, "living.store.Get", {{"key"}, tag}, show_got},
       {"store-keys", "the keys your own private space keeps", store, "living.store.Keys", {{"prefix", What::Word, "", false}, tag}, show_keys},
       {"store-drop", "take a key out of your own private space", store, "living.store.Drop", {{"key"}, tag}, show_said},
+      {"who", "who is here, or what one of them is and may say", desk, "living.Who", {{"name", What::Word, "", false}}, show_people},
+      {"log", "the last of the shared log; `--of me` is your own, which vision or whom you named reads too", logs, "living.log.Look",
+       {{"most", What::Number, "30", false}, of, tag}, show_log, 30, 1, {{"words", ""}, {"since", "-1"}}},
+      {"log find", "what a log says with these words in it", logs, "living.log.Look", {of, tag, {"words", What::Rest}}, show_log, 30, 1, {{"since", "-1"}, {"most", "100"}}},
+      {"log show", "one entry, by its number", logs, "living.log.Show", {{"n", What::Number}, of, tag}, show_log},
+      {"log follow", "what comes into a log, as it comes; `log stop` ends it", logs, "living.log.Look", {of, tag}, show_log, 30, 1, {{"words", ""}, {"since", "-1"}, {"most", "5"}}},
+      {"log note", "put a line into the shared log, for every agent", logs, "living.log.Write", {{"words", What::Rest}}, show_log, 30, 1, {{"of", ""}, {"tag", "0"}}},
+      {"hold", "turn an agent away, or `all` of them, until you lift it", desk, "living.Hold", {{"name"}, {"why", What::Rest, "", false}}},
+      {"lift", "lift a hold, or take back a denial; asked in the session's own dialog", desk, "living.Lift", {{"name"}}, nullptr, 900},
+      {"approvals", "what waits for you, and what is decided", desk, "living.LookApprovals", {}},
+      {"approvals list", "the same", desk, "living.LookApprovals", {}},
+      {"approvals wait", "say when you have answered about one", desk, "living.AwaitApproval", {{"name"}}, nullptr, 900},
+      {"approvals seed-running", "be asked to allow everything that runs now", desk, "living.AskSeed", {{"why", What::Rest, "", false}}, nullptr, 900},
       {"hand-over", "put a new session core in this one's place", desk, "living.HandOver", {{"core", What::Path}, {"why", What::Rest}}, nullptr, 120},
       {"shutdown", "end the session; its keeper starts it again", desk, "living.Shutdown", {{"why", What::Rest}}},
 
@@ -149,6 +193,7 @@ const std::vector<Command>& commands() {
       {"update", "build, and put the new core into the running session", "", "", {{"why", What::Rest}}},
       {"add", "let someone into the session, by a name", "", "", {{"name"}}},
       {"prose-to", "who plain words go to", "", "", {{"name"}}},
+      {"log stop", "stop following a log", "", "", {}},
       {"clear", "an empty screen", "", "", {}},
       {"help", "the commands, or what one of them wants", "", "", {{"command", What::Word, "", false}}},
   };

@@ -34,7 +34,8 @@ public:
   static constexpr unsigned high = 0x3000, medium = 0x2000;
 
   /// `least`: the level asked of the other end. `wake` is called on a thread of this object's.
-  RootPipe(unsigned least, std::function<void()> wake);
+  /// `name`: for a test; a session's has letters nobody can guess in it.
+  RootPipe(unsigned least, std::function<void()> wake, std::string name = {});
   ~RootPipe(); ///< the other end finds it closed
   RootPipe(const RootPipe&) = delete;
   RootPipe& operator=(const RootPipe&) = delete;

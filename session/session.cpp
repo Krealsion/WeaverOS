@@ -731,6 +731,7 @@ bool Session::reload(const std::string& name, const std::string& path, loom::Mai
       return *words = p->trouble + "; the old code goes on", false;
     }
   } else {
+    regrant(p->id); // its decision may be another than the build before had
     begin(*p, mail); // it keeps its place, and is told again what it does not carry with it
   }
   p->running = fresh;
@@ -904,6 +905,7 @@ bool Session::reload_weave(Service& w, const std::string& path, std::string* wor
   if (r.reloaded) {
     w.running = fresh;
     fs::remove(before, bad);
+    regrant(w.id);
     weave_begins(w);
     taken();
     *words = std::format("new code is running in the weave '{}', in place", w.name);

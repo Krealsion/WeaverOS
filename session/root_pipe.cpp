@@ -196,19 +196,19 @@ struct RootPipe::Impl {
   }
 };
 
-RootPipe::RootPipe(unsigned least, std::function<void()> wake) : _(std::make_unique<Impl>()) {
+RootPipe::RootPipe(unsigned least, std::function<void()> wake, std::string name) : _(std::make_unique<Impl>()) {
   Impl& p = *_;
   p.least = least, p.wake = std::move(wake);
   {
     Handle own;
     if (::OpenProcessToken(::GetCurrentProcess(), TOKEN_QUERY, &own.h)) p.us = user_of(own);
   }
-  const std::string random = unguessed(24, "abcdefghijklmnopqrstuvwxyz0123456789");
-  if (p.us.empty() || random.empty()) {
+  if (name.empty()) name = unguessed(24, "abcdefghijklmnopqrstuvwxyz0123456789");
+  if (p.us.empty() || name.empty()) {
     p.trouble = "Windows would not say who runs this session, or gave no random letters";
     return;
   }
-  const std::string name = "\\\\.\\pipe\\weaveros-root-" + random;
+  name = "\\\\.\\pipe\\weaveros-root-" + name;
   const std::wstring list = L"D:P(A;;GA;;;" + p.us + L")(A;;GA;;;BA)";
   SECURITY_ATTRIBUTES who{sizeof who, nullptr, FALSE};
   if (!::ConvertStringSecurityDescriptorToSecurityDescriptorW(list.c_str(), SDDL_REVISION_1, &who.lpSecurityDescriptor, nullptr))

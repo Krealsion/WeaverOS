@@ -15,6 +15,8 @@ import trial  # noqa: E402
 from trial import PIECE, PROGRAM, until  # noqa: E402
 
 import apart  # noqa: E402
+import root  # noqa: E402
+import guest  # noqa: E402
 
 CLICK = 0x0400 + 102  # TDM_CLICK_BUTTON
 ALLOW, DENY = 101, 103  # approvals.hpp
@@ -28,7 +30,7 @@ def main():
     s = trial.Trial(a.port, "dialog", guests=("joshua", "ada"))
     s.write("guests.json", {"listen": a.port, "guests": [{"name": "joshua", "credential": "secret-of-joshua", "person": True},
                                                          {"name": "ada", "credential": "secret-of-ada"}]})
-    process, pid, _ = desk.start([PROGRAM, "--home", s.home], out=os.path.join(s.home, "said.txt"))
+    process, pid, _ = desk.start([PROGRAM, "--home", s.home, "--headless", "--root-level", "medium"], out=os.path.join(s.home, "said.txt"))
 
     def dialog():
         """The dialog that is up, or nothing."""
@@ -53,28 +55,23 @@ def main():
         c.that("its next load asks again", asks())
         post(CLICK, DENY)
         c.that("Deny denies", until(lambda: s.rules().get("counter", {}).get("may_run") is False), s.rules())
-        lift = s.guest("lift", "counter", who="ada")
-        c.that("an agent cannot ask for it back", "refused" in lift and dialog() is None, lift)
-        import threading
-        said = []
-        asking = threading.Thread(target=lambda: said.append(s.guest("lift", "counter", who="joshua")))
-        asking.start()
-        c.that("the person can, and is asked in the dialog", asks())
-        post(0x100, 0x0D, 1 | 0x1C << 16)
-        asking.join(15)
-        c.that("where Enter takes nothing back either", s.rules().get("counter", {}).get("may_run") is False and "nothing was lifted" in "".join(said), said)
-        asking = threading.Thread(target=lambda: said.append(s.guest("lift", "counter", who="joshua")))
-        asking.start()
+        lift = [s.guest("lift", "counter", who=w) for w in ("ada", "joshua")]
+        c.that("nobody takes that back by asking for it: it is root's", all("refused: lifting is root's" in x for x in lift) and dialog() is None and s.rules()["counter"]["may_run"] is False, lift)
+        # Decided as root while the dialog asks the same: the dialog goes, and has decided nothing.
+        s.guest("load", "second", s.lib(PIECE, "second.dll"))
+        asks()
+        w = root.Window(guest.come_in("joshua", s.home).call("living.OpenRoot", {}, role="living.desk", timeout=10)["pipe"])
+        w.until(lambda: w.letters)
+        said = w.do("allow second", "is loaded")
+        c.that("what root allows runs", "is loaded" in said and s.runs("second"), said)
+        c.that("and the dialog that asked the same goes by itself", until(lambda: dialog() is None, 4))
+        w.close()
+        s.guest("load", "third", s.lib(PIECE, "third.dll"))
         asks()
         post(CLICK, ALLOW)
-        asking.join(15)
-        c.that("its first button does", "taken back" in said[-1] and "counter" not in s.rules(), said)
-        s.guest("load", "counter", os.path.join(s.home, "libs", "check-piece.dll"))
-        asks()
-        post(CLICK, ALLOW)
-        c.that("and what is allowed then runs", until(lambda: s.runs("counter")), s.guest("status"))
+        c.that("the dialog's first button allows", until(lambda: s.runs("third")), s.guest("status"))
     finally:
-        s.guest("shutdown", "the check is done with this run")
+        s.guest("shutdown", "the check is done with this run", who="joshua")
         if apart.k.WaitForSingleObject(apart.W.HANDLE(process), 10000) != 0:
             apart.k.TerminateProcess(apart.W.HANDLE(process), 0)
             apart.k.WaitForSingleObject(apart.W.HANDLE(process), 5000)

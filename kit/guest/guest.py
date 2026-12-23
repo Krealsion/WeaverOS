@@ -35,7 +35,7 @@ goes. A guest asks and waits; it cannot answer.
 
 The shared log is what happened in the session and what its agents noted in it for each other: every guest
 may read all of it. A person's own log is theirs, and its readers' as the guests file names them. Only a
-person holds an agent, and lifting a hold or a denial is asked in the session's own dialog.
+person holds an agent, and lifting a hold or a denial is root's: `root` in the terminal opens that.
 
 A guest that runs under a Windows account of its own cannot read the session's home. It comes in by a pass:
 the person makes one (`pass <name>` in the terminal), and `take-pass <file>`, run in that account, puts it
@@ -246,7 +246,7 @@ def parser():
     hd = sub.add_parser("hold", help="a person's word: turn an agent away, or all of them, until it is lifted")
     hd.add_argument("name")
     hd.add_argument("why", nargs="*")
-    sub.add_parser("lift", help="lift a hold, or take back a denial: asked in the session's dialog").add_argument("name")
+    sub.add_parser("lift", help="says how a person lifts a hold or a denial: as root").add_argument("name")
     sub.add_parser("take-pass", help="put a pass the person made into this account's own folder").add_argument("file")
     sd = sub.add_parser("shutdown", help="end the session; its keeper starts it again")
     sd.add_argument("why")

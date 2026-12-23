@@ -3,7 +3,7 @@
 ## Summary
 
 `weaveros.exe` is the window you work at. This page is about using it: what a line comes to, the commands,
-programs in it, aliases of your own, the logs, holding an agent, and what it guards and does not.
+programs in it, root, aliases of your own, the logs, and what it guards and does not.
 
 `Ctrl+Alt+backtick` brings it up over whatever has the keyboard, on the screen the mouse is on. The same key,
 or `Escape`, hides it, and it goes on while it is hidden. Started a second time, it shows the one that is
@@ -45,12 +45,12 @@ or `log`, before you do it again. A command that failed never turns into a lette
 | Command | What it does |
 |---|---|
 | `who`, `who <name>` | who is here; what one of them is, and what it may say |
-| `log`, `log find <words>`, `log show <n>`, `log follow` | the shared log; with `--of me` before the words, your own |
+| `log`, `log find <words>`, `log show <n>`, `log follow` | the shared log; with `--of me` before the words your own, with `--of root` what was done as root |
 | `log note <words>` | a line in the shared log, for every agent |
 | `logs`, `logs <words>`, `open logs` | [the logs](#the-logs), to look through and follow, in a tab or in a window |
 | `run <program> ...`, `open <program> ...` | [a program](#programs-in-it), in a tab or in a window of its own |
 | `hold <agent> [<why>]`, `hold all` | turn an agent away until you lift it |
-| `lift <name>` | lift a hold, or take back a denial; asked in the session's dialog |
+| `root` | [the host's own console](#root), where holds and denials are lifted too |
 | `start`, `stop`, `update <why>`, `add <name>` | the session itself, and who may come in |
 | `pass <name> [<account>]` | let an agent in from [a Windows account of its own](start.md#an-agent-with-a-windows-account-of-its-own) |
 | `prose-to <name>`, `share-log <name>`, `call-me <name>` | who plain words go to; who else may read your own log; another name for you |
@@ -91,6 +91,42 @@ open goes on as it was and says so; `quit` and open it again to have the new one
 A program is no guest of the session. It speaks to it only as any other program does, by a guest's name and
 secret.
 
+## Root
+
+As **You** you are a guest of the session, and may say what a guest may. `root` opens a second voice, the
+host's own: it decides what may run and what each piece may say, lifts holds and denials, says things as the
+host, and watches the bus. Only a person of the session is given it.
+
+Windows asks you first, each time, whether `weaveros-root.exe` may make changes; its publisher is unknown, as it
+is not signed. Then a red window lies over the terminal. **It shows the four letters that the terminal shows.** Say
+no to Windows when you did not type `root`, and press `Escape` in a red window with other letters.
+
+What a line will do stands under it, and Enter does it, once. If it comes to something else meanwhile, the row
+says `CHANGED`, and the next Enter only says that you saw it.
+
+| Line | What it does |
+|---|---|
+| `who`, `who <name>` | who is here; what one of them may say, by which rule, since when |
+| `approvals` | what waits for you, and what you decided |
+| `allow <name>` | lets what waits run: that build and no other. The dialog that asks the same goes |
+| `deny <name>` | it may not run, now and after restarts. What runs of it is taken out, what it keeps put down first |
+| `lift <name>` | lifts a hold, or takes back a denial; its next load asks you |
+| `revoke <name> [<rule>]` | it may not say this any more, or nothing at all. It goes on running |
+| `allow <name> <rule>` | it may say this too |
+| `watch [<name>]`, `watch off` | who says what to whom on the bus; never the words |
+| `send @<role> <Shape> field=value ...`, `ask` the same | a message as the host, who may say anything |
+| `why <n>` | what became of message `n` |
+| `close` | closes root |
+
+A rule is written as `zengine.Picture v1 -> role zengine.screen`, `Tick v1 -> any target`, or `any shape -> any
+target`, which is what a piece has once you allow it. A piece needs some of its words to be of use: one that
+may not say `zengine.Picture` draws nothing new. What you take back is taken back at once, and stays so after
+restarts, for its rebuilds, and when an older copy of the session's home is put back.
+
+Root closes with `Escape`, when the terminal is put away, when the screen is locked, when the session goes or
+takes a new core, and after 15 minutes without a line. Everything done in it is in `log --of root`, tries that
+were turned away too. A message's words are not: only how many letters they had.
+
 ## Aliases
 
 `terminal\aliases.txt` in `%USERPROFILE%\.weaveros` is yours, one row each, and read again when you save it:
@@ -103,7 +139,7 @@ key Ctrl+L = who
 ```
 
 `{n}` takes one word and `{words...}` the rest. Case and a closing `?`, `!` or `.` do not count. An alias may
-lead to another. When aliases lead back to themselves, or two rows have the same phrase, nothing is done and
+lead to another, and none leads to root. When aliases lead back to themselves, or two rows have the same phrase, nothing is done and
 the row says why. A key puts its line
 there, and Enter does it. A tool can bring rows of its own in a file in `terminal\commands`; they cannot take a
 command's word.
@@ -115,8 +151,8 @@ that key. When another program has the hotkey, the terminal says so as it starts
 ## The logs
 
 `logs` opens them in a tab, `open logs` in a window, and `logs lock` shows the entries with that word in them.
-The bar on top always says whose log it is: blue is the shared one, yellow is your own, and `Tab` goes from one to
-the other. `Enter` opens an entry whole, `/` finds words or `#12`, `n` writes a line, and `f` follows what comes.
+The bar on top always says whose log it is: blue is the shared one, yellow is your own, red is root's, and `Tab`
+goes from one to the next. `Enter` opens an entry whole, `/` finds words or `#12`, `n` writes a line, and `f` follows what comes.
 When more comes at once than anybody could read, one row says what was passed over, and `Enter` on it goes there.
 The same in any terminal of Windows': `python kit/log/logs.py --as <name>`.
 
@@ -126,8 +162,17 @@ The same in any terminal of Windows': `python kit/log/logs.py --as <name>`.
   whoever you let read it: `share-log vision`. To take that back, take the name out of your `readers` in
   `guests.json`. To anyone else the session says that there is no such log.
 
+- **Root's** has what was asked and done as root, and who was turned away. The persons of the session read it, and
+  whom they let read their own.
+
 ## What it guards, and what it does not
 
+- **Nobody reaches root from inside**: no guest, piece or program in a tab, no alias, and no script that presses
+  keys, as Windows lets no program type into a window that has higher rights. The session takes root's lines from
+  one pipe, after it has seen that the other end has such rights.
+- **Root does not stop a program that runs as you and sets out to write into the session.** Windows lets it, and
+  the bus and every rule live in the session. Give an agent that runs such programs [an account of its
+  own](start.md#an-agent-with-a-windows-account-of-its-own).
 - **What others write is shown as theirs**: under the name the session knows them by, with a bar beside it,
   and with nothing in it that could steer the window or turn words around.
 - **What a program writes in its tab stays in its frame**: it cannot draw over the top row, put words on your
@@ -149,5 +194,6 @@ You should now be able to do the following:
 - Run a program in a tab or in a window, and get back to your own line.
 - Make an alias, and a key for it.
 - Find something again in the shared log, and in your own.
+- Open root, see that it is the one you opened, and take a word back from a running piece.
 - Hold an agent, and lift it.
 - Say what a program that runs as you could still do.

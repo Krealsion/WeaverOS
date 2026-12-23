@@ -3,8 +3,8 @@
     python kit/log/logs.py --as <name> [--home <a session's>] [--of <name>]... [<words to find> | #<number>]
 
 `logs` in WeaverOS's own terminal is this, in a tab, and `open logs` in a window of its own. The bar on top
-says whose log it is, always: the shared one, which every agent reads, or a person's own. Tab goes from one
-to the other, and the screen is empty before anything of the other is asked for. The keys are in the last row.
+says whose log it is, always: the shared one, which every agent reads, a person's own, or root's. Tab goes from one
+to the next, and the screen is empty before anything of the other is asked for. The keys are in the last row.
 
 It holds KEEP entries at most. When more comes in at once than anybody could read, what was passed over is one
 row that says so, and Enter on it goes there. For a program, `guest.py log` says the same as plain lines.
@@ -209,7 +209,7 @@ class Logs:
     def __init__(self, name, home, others, words):
         self.events = queue.Queue()
         self.reader = Reader(name, home, self.events.put)
-        self.of = [""] + (others or [name])
+        self.of = [""] + (others or [name, "root"])
         self.typing, self.typed = None, ""   # "find" or "note", and what is typed of it
         self.said, self.keys, self.keys_since = "", "", 0.0
         self.looked, self.size, self.drawn, self.over = 0.0, None, None, False
@@ -361,10 +361,11 @@ class Logs:
     def draw(self):
         width, height = self.size
         v, body = self.view, max(height - 4, 1)
-        own = " %s'S OWN LOG   read by its owner, and by whoever they named" % v.of.upper() if v.of else " THE SHARED LOG   every agent here reads it"
+        own = (" ROOT'S LOG   what was asked and done as root; the session's persons read it, and whom they named" if v.of == "root" else
+               " %s'S OWN LOG   read by its owner, and by whoever they named" % v.of.upper() if v.of else " THE SHARED LOG   every agent here reads it")
         how = "following " if v.follow else "%d newer; f follows " % (v.newest - v.last()) if v.newest > v.last() and not v.words else "not following "
         top = cut(own, width - len(how) - 1)
-        rows = ["\x1b[%sm%s%s%s" % ("30;103" if v.of else "1;97;44", top, " " * (width - len(how) - sum(map(wide, top))), how),
+        rows = ["\x1b[%sm%s%s%s" % ("1;97;41" if v.of == "root" else "30;103" if v.of else "1;97;44", top, " " * (width - len(how) - sum(map(wide, top))), how),
                 "\x1b[90m" + cut(" with \u201c%s\u201d in them; Escape shows all" % plain(v.words) if v.words else " #%d is the last" % v.newest if v.newest else "", width)]
         if v.wrong:
             rows += ["", "  " + cut(plain(v.wrong), width - 2)]
@@ -383,7 +384,7 @@ class Logs:
                 tail = tail[1:]
             rows = rows[:height - 1] + ["\x1b[1m" + asks + "\x1b[m" + tail]
         else:
-            keys = "Up/Down scrolls   Left/Right: the one before, after   Escape: back to all" if v.open is not None else "Enter opens   / finds   f follows   n writes a line   %sq quits" % ("Tab: %s   " % ("the shared log" if v.of else "your own") if len(self.of) > 1 else "")
+            keys = "Up/Down scrolls   Left/Right: the one before, after   Escape: back to all" if v.open is not None else "Enter opens   / finds   f follows   n writes a line   %sq quits" % ("Tab: %s   " % {"": "the shared log", "root": "root's"}.get(self.of[(self.of.index(v.of) + 1) % len(self.of)], "a person's own") if len(self.of) > 1 else "")
             rows = rows[:height - 1] + [("\x1b[93m " + plain(self.said) if self.said else "\x1b[90m " + cut(keys, width - 2))]
         now = "".join("\x1b[%d;1H\x1b[m%s\x1b[K" % (i + 1, r) for i, r in enumerate(rows)) + "\x1b[m" + ("\x1b[?25h" if self.typing else "\x1b[?25l")
         if self.typing:

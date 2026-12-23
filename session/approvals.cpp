@@ -393,8 +393,7 @@ void Session::approvals_turn() {
   }
 }
 
-bool Session::decide(const Request& about, Choice choice, const std::string& how, const std::string& build, std::string* words) {
-  const Request r = about;
+bool Session::decide(Request r, Choice choice, const std::string& how, std::string build, std::string* words) {
   const auto waiting = [&] { return std::ranges::find_if(_requests, [&](const Request& each) { return each.id == r.id; }); };
   _asked.erase(r.question);
   Decision rule;

@@ -176,7 +176,7 @@ const std::vector<Command>& commands() {
       {"store-keys", "the keys your own private space keeps", store, "living.store.Keys", {{"prefix", What::Word, "", false}, tag}, show_keys},
       {"store-drop", "take a key out of your own private space", store, "living.store.Drop", {{"key"}, tag}, show_said},
       {"who", "who is here, or what one of them is and may say", desk, "living.Who", {{"name", What::Word, "", false}}, show_people},
-      {"log", "the last of the shared log; `--of me` is your own, which vision or whom you named reads too", logs, "living.log.Look",
+      {"log", "the last of the shared log; `--of me` is your own, `--of root` what was done as root", logs, "living.log.Look",
        {{"most", What::Number, "30", false}, of, tag}, show_log, 30, 1, {{"words", ""}, {"since", "-1"}}},
       {"log find", "what a log says with these words in it", logs, "living.log.Look", {of, tag, {"words", What::Rest}}, show_log, 30, 1, {{"since", "-1"}, {"most", "100"}}},
       {"log show", "one entry, by its number", logs, "living.log.Show", {{"n", What::Number}, of, tag}, show_log},

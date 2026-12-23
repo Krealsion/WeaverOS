@@ -27,3 +27,6 @@ add_custom_command(TARGET living-session POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:living-core> $<TARGET_FILE_DIR:living-session>)
 
 zen_add_test(test-dialog test_dialog.cpp)
+
+zen_add_test(test-root-pipe test_root_pipe.cpp root_pipe.cpp)
+target_link_libraries(test-root-pipe PRIVATE advapi32 bcrypt)

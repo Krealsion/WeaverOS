@@ -589,7 +589,8 @@ private:
   bool request_waits(const std::string& name) const;
   /// The person decided about what waits: recorded, and what waited is tried or refused. `how`: "by the
   /// person in the session's dialog at ...". `build`: the one they were shown.
-  bool decide(const Request& r, Choice choice, const std::string& how, const std::string& build, std::string* words);
+  /// Both are copies: what waits is taken out as it is decided.
+  bool decide(Request r, Choice choice, const std::string& how, std::string build, std::string* words);
   void root_turn();
   std::string artifact_named(const std::string& name) const;
   /// What a build that is allowed for the first time may say: anything, but for what root made of it.

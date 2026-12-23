@@ -192,7 +192,9 @@ def stop(a):
     code, _ = python(KEEPER, "stop", "--home", a.home)
     try:
         with open(os.path.join(a.home, "guests.json"), encoding="utf-8") as f:
-            names = [g["name"] for g in json.load(f)["guests"]]
+            guests = json.load(f)["guests"]
+        # Where the file names a person, only they end the session.
+        names = [g["name"] for g in sorted(guests, key=lambda g: not g.get("person"))]
     except (OSError, ValueError, KeyError, TypeError):
         names = []
     who = a.who or (names[0] if names else "")

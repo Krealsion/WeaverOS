@@ -98,11 +98,16 @@ class Trial:
 
     def stop(self):
         if self.proc and self.proc.poll() is None:
-            self.guest("shutdown", "the check is done with this run")
+            self.guest("shutdown", "the check is done with this run", who=self.person())
             try:
                 self.proc.wait(timeout=15)
             except subprocess.TimeoutExpired:
                 self.kill()
+
+    def person(self):
+        """Who may end it: a person, where the guests file names one."""
+        rows = json.loads(self.read("guests.json"))["guests"]
+        return next((g["name"] for g in rows if g.get("person")), rows[0]["name"])
 
     def kill(self):
         self.proc.kill()

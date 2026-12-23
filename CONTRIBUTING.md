@@ -35,7 +35,8 @@ side:
 | `kit/checks/new_core.py` | a new core put into a running session, and one that cannot be loaded |
 | `kit/checks/stand_ins.py` | that one weave cannot use what is another's |
 | `kit/checks/letters.py`, `lock.py` | the mail and the lock |
-| `kit/checks/dialog.py` | the session's real dialog, on a desktop that is not shown: Enter decides nothing, and its buttons do |
+| `kit/checks/dialog.py` | the session's real dialog, on a desktop that is not shown: Enter decides nothing, its buttons do, and it goes when root decides |
+| `kit/checks/root.py` | root: who is let in, what a line does before and after Enter, what each may say, and every way it closes. `root_by_hand.py` is the same with Windows' own prompt, for a person to do |
 | `kit/checks/passes.py` | a guest from another Windows account, and that a secret that was changed ends at once |
 | `kit/checks/terminal.py` | the terminal, from its first questions on, in real windows that no screen shows: what a line sends, a preview that changed, the logs, a hold |
 | `kit/checks/programs.py` | text programs in its tabs and windows, and `logs`; the same screens compared with a real console of Windows', letter for letter. What is Linux's needs WSL with `htop`, `vim`, `less` and `nano` |

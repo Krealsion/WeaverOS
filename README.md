@@ -3,7 +3,8 @@
 WeaverOS keeps one [Loom](https://github.com/Krealsion/Loom) session running on your machine, and
 lets you and your agents build in it together. What you load into it has a window, can be changed
 while it runs, and keeps what it holds. Nothing an agent loads **into your session** runs before you
-have said yes to it, to that build or to its rebuilds for a day, in a dialog that no guest can answer.
+have said yes to it, to that build or to its rebuilds for a day, in a dialog that no guest can answer,
+or as root, behind Windows' own prompt.
 
 That dialog looks after the session you share. It is no fence around an agent: one that can run
 commands on your machine can do there what you can, and its own try-out sessions ask nobody.

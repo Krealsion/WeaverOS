@@ -60,7 +60,9 @@ Root::~Root() {
 }
 
 void Root::log(const std::string& facts, bool trouble) { _s->root_log().write(local_time(), "root", living::log::as_said(facts), trouble); }
-void Root::say(const char* kind, const std::string& words) { _pipe.say(std::string("say ") + kind + "\n" + words); }
+void Root::say(const char* kind, const std::string& words) {
+  _pipe.say(std::string("say ") + kind + "\n" + words.substr(0, words.find_last_not_of('\n') + 1));
+}
 
 void Root::close(const std::string& why) {
   if (_closing) return;

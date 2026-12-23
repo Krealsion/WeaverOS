@@ -238,6 +238,8 @@ def the_logs(p):
     own = [x for x in seen if "JOSHUA'S OWN LOG" in x]
     p.that("Tab goes to their own, which says so", own and "lantern" in own[-1] and "THE SHARED LOG" not in own[-1], shows())
     p.that("nothing of the shared one stays on the screen", not any("flood" in x for x in own), len(own))
+    t.key(apart.TAB)
+    p.that("and Tab again to root's, which says so too", front(t, "ROOT'S LOG") and "lantern" not in shows(), shows())
     seen.clear()
     t.key(apart.TAB)
     t.until(lambda: seen.append(shows()) or "flood 1999" in shows())

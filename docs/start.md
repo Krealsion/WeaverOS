@@ -149,8 +149,8 @@ The account has to be able to read your clone of WeaverOS and Python. Start its 
 or with `--checkout` and a clone of its own to write in. A letter wakes it there as it does
 [any other](../kit/mcp/README.md#being-woken).
 
-When one does what it should not, `hold grace` closes its connection and turns it away until you `lift`
-it, and says what it had under way. `hold all` does it for every agent. What it loaded goes on running;
+When one does what it should not, `hold grace` closes its connection and turns it away until you
+lift it [as root](terminal.md#root), and says what it had under way. `hold all` does it for every agent. What it loaded goes on running;
 `unload` takes a piece out.
 
 ## What the dialog holds
@@ -173,7 +173,15 @@ day. Know as well what it does not hold:
 - **Your own log is yours in the session alone.** It is given to you, and to whom you named as a reader,
   and to nobody else who asks. But it is a file of yours, and a program that runs as you can open it.
 
-To take a denial back, `lift counter`. You are asked in the dialog, and its next load asks you anew.
+To take a denial back, type `root`, say yes to Windows, and then `lift counter`: its next load asks you anew. There you
+also take back what a piece may say, while it runs: [root](terminal.md#root).
+
+## What each may say
+
+What a piece or weave may say on the session's bus is in your decision about it: anything, once you allow it, until
+root narrows that. A guest speaks to the session's desk, mail, log, lock and store, and to what is loaded, each at
+its role; the rest of the bus is root's. Where `guests.json` names a person, only a person holds an agent or ends
+the session. `who <name>` says what one may say, and what is refused is in the shared log with the rule.
 
 ## Newer code for the session itself
 

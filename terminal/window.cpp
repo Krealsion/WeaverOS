@@ -8,10 +8,15 @@
 #define NOMINMAX
 #include <windows.h>
 
+#include <objbase.h>
+#include <shellapi.h>
+
 #include <algorithm>
 #include <cwctype>
 #include <format>
 #include <fstream>
+#include <mutex>
+#include <thread>
 #include <deque>
 #include <sstream>
 #include <utility>
@@ -45,6 +50,12 @@ bool show_the_other(const std::filesystem::path& data) {
 }
 
 struct Panel::Impl {
+  /// What came of starting root's window; its own, as Windows' prompt may outlast this one.
+  struct Rooting {
+    std::mutex m;
+    std::string wrong;
+  };
+  std::shared_ptr<Rooting> root = std::make_shared<Rooting>();
   std::wstring name, title;
   HWND ear = nullptr, window = nullptr;
   bool tried = false;
@@ -93,7 +104,13 @@ struct Panel::Impl {
     return window;
   }
   bool in_front() { return the_window() && ::IsWindowVisible(window) && ::GetForegroundWindow() == window; }
-  void toggle() { in_front() ? void(away = true) : void(show()); }
+  /// Root's window lies over this one, and goes with it.
+  static bool root_in_front() {
+    wchar_t what[40] = {};
+    const HWND w = ::GetForegroundWindow();
+    return w && ::GetClassNameW(w, what, 40) > 0 && std::wstring(what) == L"weaveros-root";
+  }
+  void toggle() { in_front() || root_in_front() ? void(away = true) : void(show()); }
   bool show() {
     if (!the_window()) return false;
     POINT mouse{};
@@ -150,6 +167,28 @@ std::string Panel::hotkey(const std::string& keys) {
 bool Panel::show() { return _->show(); }
 bool Panel::to_hide() { return std::exchange(_->away, false); }
 int Panel::times_up() const { return _->times; }
+std::string Panel::root_trouble() {
+  std::lock_guard lock(_->root->m);
+  return std::exchange(_->root->wrong, {});
+}
+
+void Panel::open_root(const std::filesystem::path& beside, const std::string& pipe, std::int64_t session) {
+  // With no prompt when a check drives it: that window has no more rights than the check, and a session as a
+  // person's own is turns it away.
+  const HWND over = _->the_window();
+  std::wstring args = L"--pipe " + std::wstring(pipe.begin(), pipe.end()) + L" --session " + std::to_wstring(session) + L" --over " + std::to_wstring(reinterpret_cast<std::uintptr_t>(over));
+  if (_->tried) args += L" --told \"" + Place::here().told.wstring() + L".root\"";
+  std::thread([args, over, ask = !_->tried, file = (beside / L"weaveros-root.exe").wstring(), root = _->root] {
+    (void)::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+    SHELLEXECUTEINFOW how{sizeof how};
+    how.fMask = SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI, how.hwnd = over, how.lpVerb = ask ? L"runas" : L"open", how.lpFile = file.c_str(), how.lpParameters = args.c_str(), how.nShow = SW_SHOWNORMAL;
+    if (::ShellExecuteExW(&how)) return;
+    const DWORD bad = ::GetLastError();
+    std::lock_guard lock(root->m);
+    root->wrong = bad == ERROR_CANCELLED ? "Root was not opened: Windows was told no." : "Root's window could not be started: Windows' error " + std::to_string(bad);
+  }).detach();
+}
+
 bool Panel::enter_counts() {
   if (::GetTickCount64() - _->came_up < 300) return false;
   if (_->enter_was_down) _->enter_was_down = ::GetAsyncKeyState(VK_RETURN) < 0;
@@ -199,6 +238,9 @@ const Place& Place::here() {
     p.home = home.empty() ? p.data / "session" : std::filesystem::path(home);
     p.source = zen::detail::path_of(WEAVEROS_SOURCE);
     p.told = env(L"WEAVEROS_TERMINAL_TOLD");
+    wchar_t me[4096] = {};
+    ::GetModuleFileNameW(nullptr, me, 4096);
+    p.beside = std::filesystem::path(me).parent_path();
     return p;
   }();
   return place;

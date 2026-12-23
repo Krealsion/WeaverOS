@@ -66,6 +66,7 @@ TaskDialogFn task_dialog() {
 struct Shown {
   const Question* q = nullptr;
   const bool* stop = nullptr;
+  const int* dropped = nullptr;
   std::mutex* m = nullptr;
   NOTIFYICONDATAW icon{};
   bool notified = false;
@@ -93,9 +94,9 @@ HRESULT CALLBACK on_dialog(HWND hwnd, UINT what, WPARAM, LPARAM, LONG_PTR data) 
   } else if (what == TDN_DESTROYED) {
     if (shown->notified) ::Shell_NotifyIconW(NIM_DELETE, &shown->icon), shown->notified = false;
   } else if (what == TDN_TIMER) {
-    // The session is ending or handing over: the dialog closes, and nothing is decided.
+    // The session is ending or handing over, or it was decided as root: the dialog closes, and nothing is decided.
     std::lock_guard lock(*shown->m);
-    if (*shown->stop) ::PostMessageW(hwnd, WM_CLOSE, 0, 0);
+    if (*shown->stop || *shown->dropped == shown->q->id) ::PostMessageW(hwnd, WM_CLOSE, 0, 0);
   }
   return S_OK;
 }
@@ -135,6 +136,12 @@ bool Asker::asking(int id) {
   return false;
 }
 
+void Asker::drop(int id) {
+  std::lock_guard lock(_m);
+  std::erase_if(_queue, [&](const Question& q) { return q.id == id; });
+  if (_showing == id) _dropped = id;
+}
+
 void Asker::work() {
   std::unique_lock lock(_m);
   for (;;) {
@@ -148,6 +155,7 @@ void Asker::work() {
     lock.lock();
     _showing = 0;
     if (_stop) return; // closed by the session's end: not an answer
+    if (_dropped == q.id) continue;
     _answered.push_back({q.id, c});
   }
 }
@@ -175,7 +183,7 @@ Choice Asker::show(const Question& q) {
   const std::wstring rebuilds = wide(q.rebuilds);
   const std::wstring no =
       q.seed ? L"Not now\nNothing is recorded"
-             : L"Deny\nRefused now and after restarts, until you take the decision out";
+             : L"Deny\nRefused now and after restarts, until you lift it as root";
   buttons.push_back({allow_build, allow.c_str()});
   if (!q.seed && !rebuilds.empty()) buttons.push_back({allow_rebuilds, rebuilds.c_str()});
   buttons.push_back({deny, no.c_str()});
@@ -183,6 +191,7 @@ Choice Asker::show(const Question& q) {
   Shown shown;
   shown.q = &q;
   shown.stop = &_stop;
+  shown.dropped = &_dropped;
   shown.m = &_m;
   TASKDIALOGCONFIG config{};
   config.cbSize = sizeof config;
@@ -211,7 +220,7 @@ Choice Asker::from_file(const Question& q) {
   for (;;) {
     {
       std::lock_guard lock(_m);
-      if (_stop) return Choice::NotNow;
+      if (_stop || _dropped == q.id) return Choice::NotNow;
     }
     std::ifstream in(_answer_file, std::ios::binary);
     std::string line;

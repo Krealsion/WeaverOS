@@ -4,13 +4,13 @@
 # Loom, which a running session can hand everything to a new build of (core_api.h).
 
 add_library(living-core SHARED core.cpp core_api.h session.cpp store.cpp mail.cpp
-            turns.cpp stand_ins.cpp port.cpp logs.cpp holds.cpp small.hpp session.hpp living.hpp weaves.hpp approvals.cpp
+            turns.cpp stand_ins.cpp speech.cpp root.cpp root.hpp root_pipe.cpp root_pipe.hpp decide.cpp port.cpp logs.cpp holds.cpp small.hpp session.hpp living.hpp weaves.hpp approvals.cpp
             asker.cpp approvals.hpp)
 target_link_libraries(living-core PRIVATE zengine-player living-held living-store living-mail living-log
-                      loom::bridge loom::host-policy
+                      loom::bridge loom::host-policy loom::console terminal-line
                       zengine-warnings)
 # The person's dialog (asker.cpp): a task dialog, its notification beside the clock.
-target_link_libraries(living-core PRIVATE user32 shell32 iphlpapi ws2_32 bcrypt)
+target_link_libraries(living-core PRIVATE user32 shell32 iphlpapi ws2_32 bcrypt advapi32)
 zen_detail_same_runtime(living-core)
 if(MSVC) # getenv is asked on one thread, at the start
   target_compile_definitions(living-core PRIVATE _CRT_SECURE_NO_WARNINGS)

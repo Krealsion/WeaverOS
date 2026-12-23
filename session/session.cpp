@@ -40,7 +40,6 @@ std::string without_name(const std::string& words, const std::string& name) {
 
 constexpr double dt = 1.0 / 60;
 constexpr std::size_t most_notes = 2000, most_pictures = 200;
-constexpr const char* piece_role_prefix = "living.piece.";
 
 double now_ms() { return double(SDL_GetTicksNS()) / 1e6; }
 
@@ -257,6 +256,8 @@ void Desk::on(const msg::HandOver& m, loom::Mail& mail) {
 
 void Desk::on(const msg::Shutdown& m, loom::Mail& mail) {
   const std::string by = _s->who(mail.sender());
+  if (!_s->may_end(mail.sender()))
+    return (void)mail.answer(loom::Refused{"only a person of this session ends it: a guest with \"person\": true in guests.json. Ask them, with `post`"});
   _s->note("", "asked to end by " + by + (m.why.empty() ? std::string(", saying nothing of why") : ": " + m.why), false);
   _s->quit();
   (void)mail.answer(loom::Result{"the session ends after this turn; what each piece keeps is put down first"});
@@ -291,10 +292,13 @@ Session::Session(Options options)
   }
   // The test seam answers in place of the person, so it is for a test session alone: one with no
   // windows anyone sees, in a home no keeper keeps.
-  if (!_options.approvals_answers.empty()) {
+  if (!_options.approvals_answers.empty() || _options.root_least || _options.root_idle > 0) {
     if (!_options.headless || fs::exists(_options.home / "keeper.json"))
-      throw std::runtime_error("--approvals-answer-file is for a headless test session in a home "
-                               "of its own; this start is not one");
+      throw std::runtime_error("--approvals-answer-file, --root-level and --root-seconds are for a headless test session in "
+                               "a home of its own; this start is not one");
+  }
+  if (_options.root_least && _options.root_least < RootPipe::high) note("", "TEST SESSION: root's door lets in what runs at Medium integrity too", true);
+  if (!_options.approvals_answers.empty()) {
     note("", "TEST SESSION: the person's answers are read from " +
                  utf8(_options.approvals_answers) + ", not asked in a dialog", true);
   }
@@ -307,6 +311,7 @@ Session::Session(Options options)
 #if defined(_WIN32)
     set.messages = true;
 #endif
+    if (_root_wake) set.handles.push_back(_root_wake->handle());
     return set;
   });
 
@@ -321,6 +326,8 @@ Session::Session(Options options)
   mount<Turns>(_bus, turns::role, &id, this);
   mount<Logs>(_bus, log::role, &id, this);
   mount<Weaves>(_bus, weaves::role, &_weaves_id, this);
+  mount<Warden>(_bus, "", &_warden_id, this);
+  watch_refusals();
   _kernel = std::make_unique<loom::Kernel>(_bus, approvals_policy());
 
   if (!_post.trouble().empty()) note("", _post.trouble(), true);
@@ -329,6 +336,7 @@ Session::Session(Options options)
 }
 
 Session::~Session() {
+  _root.reset();
   _asker.reset(); // a question still open is closed unanswered
   for (auto& p : _pieces) unmount(*p);
   _pieces.clear();
@@ -368,6 +376,7 @@ std::string Session::who(loom::WeaveId sender) const {
     for (const loom::Connection& c : _door->connections())
       if (c.session == sender) return c.established_name;
   }
+  if (_root && _root->speaks(sender)) return _root->by() + ", as root";
   return "the session";
 }
 
@@ -408,11 +417,11 @@ void Session::read_guests(bool again) {
     // The mail and the lock know who asks by the name alone, so a guest is called nothing that is loaded.
     const bool loaded = std::ranges::any_of(_pieces, [&](const auto& x) { return same_name(x->name, name); }) ||
                         std::ranges::any_of(_weaves, [&](const auto& x) { return same_name(x->name, name); });
-    if (!good_name(name) || name == "all" || twin != guests.end() || loaded) {
+    if (!good_name(name) || name == "all" || name == "root" || twin != guests.end() || loaded) {
       note("", "guest '" + name + "' in guests.json is passed over: " +
                    (twin != guests.end() ? "'" + twin->first + "' is a guest already, and names that differ in case alone are one"
                     : loaded             ? std::string("something that is loaded here is called so")
-                                         : std::string("a name is letters, digits, - and _, and not `all`")), true);
+                                         : std::string("a name is letters, digits, - and _, and not `all` or `root`")), true);
       continue;
     }
     Guest g{said(c), said(c).empty() ? said(print) : "", p && p->as_bool().value_or(false), {}};
@@ -494,11 +503,15 @@ void Session::open_door() {
       return loom::ConnectionVerdict::refuse("you are held by " + h->by + " since " + h->at + (h->why.empty() ? "" : ": " + h->why) + ". Only they lift it; trying again changes nothing");
     }
     loom::ConnectionAdmitted a;
-    a.grant = loom::Grant{}.allow_any(); // a guest the session knows by name is one of its makers
+    a.grant = guests_grant(); // and, once it is in, what the loaded ones hear (speech.cpp)
     a.established_name = r.claimed_name;
     if (compat) a.encoding = loom::PayloadEncoding::Compat;
-    note("", "admitted guest '" + r.claimed_name + (compat ? "' (speaking JSON)" : "'") + ": it may say anything here", false, false);
+    note("", "admitted guest '" + r.claimed_name + (compat ? "' (speaking JSON)" : "'") + " as a guest", false, false);
     return loom::ConnectionVerdict::admit(std::move(a));
+  });
+  _door->on_connection([this](const loom::Connection& c) {
+    if (c.state == loom::ConnectionState::Admitted) regrant(c.session); // before anything it says is heard
+    else if (c.state == loom::ConnectionState::Closed) _granted.erase(c.session.value);
   });
   note("", std::format("the door is open on 127.0.0.1:{} for {} guest(s) named in guests.json", _port, _guests.size()), false);
   write_file(_options.home / "door.json",
@@ -623,6 +636,7 @@ bool Session::load(const msg::Load& m, const std::string& owner, loom::Mail* mai
   p->to_pick_up = fs::exists(_held.file_of(m.name), bad);
   Piece& piece = *p;
   _pieces.push_back(std::move(p));
+  regrant(piece.id), regrant_guests();
   begin(piece, mail);
   const std::string picked = piece.to_pick_up ? "; what it kept is given back as it begins" : "";
   if (!_bringing_back) remember_pieces();
@@ -702,8 +716,10 @@ bool Session::reload(const std::string& name, const std::string& path, loom::Mai
       fs::remove(fresh, bad);
       fresh = before;
     }
+    _granted.erase(p->id.value);
     p->id = l.id;
     p->screen->game.from = l.id;
+    regrant(p->id), regrant_guests();
     begin(*p, mail);
     const zen::msg::Recall recall{held.kept};
     if (mail) (void)mail->send(p->id, recall);
@@ -737,7 +753,9 @@ void Session::unmount(Piece& p) {
   if (p.id.valid()) {
     put_down(p);
     _kernel->unload(p.name);
+    _granted.erase(p.id.value);
     p.id = {};
+    regrant_guests();
   }
   p.sounder.reset();
   p.screen.reset(); // its window closes with it
@@ -829,6 +847,7 @@ bool Session::load_weave(const msg::LoadWeave& m, const std::string& owner, std:
   const Held::PickUp up = _held.pick_up(_bus, w->id, w->name, w->running); // its library may upgrade an older shape
   note(m.name, without_name(up.words, m.name), up.was == Held::PickUp::Was::Refused || up.was == Held::PickUp::Was::Failed);
   _weaves.push_back(std::move(w));
+  regrant(_weaves.back()->id), regrant_guests();
   weave_begins(*_weaves.back());
   if (!_bringing_back) remember_pieces();
   *words = std::format("the weave '{}' is loaded at '{}' from {}; {}", m.name, m.role, m.path, without_name(up.words, m.name));
@@ -907,6 +926,7 @@ bool Session::reload_weave(Service& w, const std::string& path, std::string* wor
     say_policy_notes();
     if (l.ok) {
       w.id = l.id;
+      regrant(w.id), regrant_guests();
       (void)_held.pick_up(_bus, w.id, w.name, before);
       weave_begins(w);
       note(w.name, "the new code could not be loaded: " + failed + "; the old code goes on", true);
@@ -920,6 +940,7 @@ bool Session::reload_weave(Service& w, const std::string& path, std::string* wor
     return *words = "neither the new code nor the old could be loaded: " + failed, false;
   }
   w.id = l.id;
+  regrant(w.id), regrant_guests();
   drop_request(w.name, Request::Kind::Reload);
   const Held::PickUp up = _held.pick_up(_bus, w.id, w.name, fresh); // the new library may upgrade the old shape
   weave_begins(w);
@@ -950,7 +971,9 @@ bool Session::unload_weave(const std::string& name, std::string* words) {
   _kernel->unload("weave." + w->name);
   std::error_code bad;
   fs::remove(w->running, bad);
+  _granted.erase(w->id.value);
   std::erase_if(_weaves, [&](const auto& each) { return each.get() == w; });
+  regrant_guests();
   remember_pieces();
   *words = "the weave '" + name + "' is unloaded; " + without_name(down.words, name);
   note(name, *words, down.was == Held::PutDown::Was::Failed);
@@ -1374,6 +1397,8 @@ int Session::run() {
     lock_turn(gone / 1000);
     if (const double t = now_ms(); t - _guests_looked > 1000) _guests_looked = t, read_guests(true);
     approvals_turn();
+    root_turn();
+    say_refusals();
 
     bool moving = false;
     for (auto& each : _pieces) {

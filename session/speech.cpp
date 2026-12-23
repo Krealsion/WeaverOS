@@ -1,0 +1,143 @@
+// What each may say on the session's bus. A piece or weave: what its standing decision says
+// (`<home>/loom-authority.json`), or anything, when developer mode let it in with no decision. Its
+// stand-ins: what it may. A guest: whatever the session's five desks hear, and whatever is loaded hears;
+// the rest of the bus is root's (root.cpp).
+//
+// Nothing of it is fixed as something is mounted. It is installed right behind the mounting, before
+// anything there has been told a thing, and again whenever it changes, so that root takes a word back from
+// what is running. The bus decides by it at every delivery.
+
+#include "session.hpp"
+#include "small.hpp"
+
+#include <zen/host/grant_wiring.hpp>
+#include <zen/weaver/weaver.hpp>
+
+#include <algorithm>
+#include <format>
+
+namespace living {
+
+namespace {
+constexpr const char* guests_roles[] = {desk_role, mail::role, log::role, turns::role, store::role};
+/// The session's word to itself, said at its own desk; from anyone else the desk refuses it.
+bool own_word(const loom::Schema& s) { return s.name() == Stepped::zen_name || s.name() == Answered::zen_name; }
+
+loom::LiveAuthority everything() {
+  loom::LiveAuthority all;
+  all.allow_any().allow_observe_any();
+  return all;
+}
+} // namespace
+
+void Warden::on(const Regrant& m, loom::Mail& mail) {
+  if (mail.sender() != _s->conductor_id()) return;
+  const loom::WeaveId id{std::uint64_t(m.id)};
+  const loom::GrantChange change = mail.delegate_authority(_s->administers(id), _s->speech_of(id));
+  _s->granted(id, change);
+}
+
+loom::GrantAuthority Session::administers(loom::WeaveId id) { return loom::host_grant_authority(_bus, id, everything()); }
+
+std::string Session::artifact_of(loom::WeaveId id) const {
+  for (const auto& p : _pieces)
+    if (p->id == id) return p->name;
+  for (const auto& w : _weaves)
+    if (w->id == id) return "weave." + w->name;
+  for (const StandInRow& r : _stand_ins)
+    if (r.id == id) return artifact_of(r.weave);
+  return {};
+}
+
+loom::LiveAuthority Session::speech_of(loom::WeaveId id) const {
+  loom::LiveAuthority out;
+  if (const std::string artifact = artifact_of(id); !artifact.empty()) {
+    const loom::host::AuthorityRule* rule = _store.find(artifact);
+    std::string why;
+    if (!rule) return _options.developer ? out.allow_any() : out;
+    if (rule->may_run && loom::host::to_live_authority(*rule, &out, &why)) return out;
+    return loom::LiveAuthority::nothing();
+  }
+  // A guest: what the loaded ones hear, at the roles they stand at.
+  const auto hears = [&](loom::WeaveId who, const std::string& role) {
+    for (const auto& shape : _bus.accepted_schemas(who)) out.allow_to_role(shape->name(), shape->version(), role);
+  };
+  for (const auto& p : _pieces) hears(p->id, piece_role_prefix + p->name);
+  for (const auto& w : _weaves) hears(w->id, w->role);
+  for (const StandInRow& r : _stand_ins) hears(r.id, r.as);
+  return out;
+}
+
+loom::Grant Session::guests_grant() const {
+  loom::Grant out;
+  for (const char* role : guests_roles)
+    for (const auto& shape : _bus.accepted_schemas(_bus.role_holder(role)))
+      if (!own_word(*shape)) out.allow_to_role(shape->name(), shape->version(), role);
+  return out;
+}
+
+void Session::regrant(loom::WeaveId id) {
+  if (id.valid()) tell(_warden_id, Regrant{std::int64_t(id.value)});
+}
+
+void Session::regrant(const std::string& artifact) {
+  for (const auto& p : _pieces)
+    if (p->name == artifact) regrant(p->id);
+  for (const auto& w : _weaves)
+    if ("weave." + w->name == artifact) {
+      regrant(w->id);
+      for (const StandInRow& r : _stand_ins)
+        if (r.weave == w->id) regrant(r.id);
+    }
+}
+
+void Session::regrant_guests() {
+  if (!_door) return;
+  for (const loom::Connection& c : _door->connections())
+    if (c.state == loom::ConnectionState::Admitted) regrant(c.session);
+}
+
+void Session::granted(loom::WeaveId id, const loom::GrantChange& change) {
+  if (change.outcome == loom::GrantOutcome::NoSuchSubject) return void(_granted.erase(id.value)); // it went meanwhile
+  if (change.outcome != loom::GrantOutcome::Installed)
+    return note("", std::format("what {} may say could not be installed: {}; it may say nothing it could not before", who(id), loom::name_of(change.outcome)), true);
+  // From what the bus took, and not from what was asked of it.
+  std::vector<std::string> rules = loom::render_authority(change.installed);
+  Granted& now = _granted[id.value];
+  if (now.since.empty() || now.rules != rules) now = {std::move(rules), local_time()};
+}
+
+std::string Session::may_say(loom::WeaveId id) const {
+  const auto at = _granted.find(id.value);
+  if (at == _granted.end() || at->second.rules.empty()) return "nothing";
+  std::string out;
+  for (const std::string& r : at->second.rules) out += (out.empty() ? "" : "; ") + r;
+  const std::string artifact = artifact_of(id);
+  const loom::host::AuthorityRule* rule = artifact.empty() ? nullptr : _store.find(artifact);
+  return std::format("{} (since {}{})", out, at->second.since, artifact.empty() ? "" : rule == nullptr ? ", by developer mode" : rule->note.empty() ? "" : ": " + rule->note);
+}
+
+void Session::watch_refusals() {
+  (void)_bus.add_observer([this](const loom::BusEvent& e) {
+    if (e.kind != loom::EventKind::Refused || e.refusal.reason != loom::RefusalReason::CapabilityDenied) return;
+    const std::string by = who(e.sender);
+    if (by == "the session") return;
+    const bool guest = artifact_of(e.sender).empty();
+    const std::string to = !e.addressed_role.empty() ? "'" + e.addressed_role + "'" : e.target.valid() ? who(e.target) : "everyone";
+    const std::string what = by + "\n" + e.schema_name + "\n" + to;
+    const double now = double(std::time(nullptr));
+    if (const auto was = _refused.find(what); was != _refused.end() && now - was->second < 60) return; // one that goes on trying fills no log
+    if (_refused.size() > 500) _refused.clear();
+    _refused[what] = now;
+    // Not from here into the log at once: this is told inside the delivery that was refused.
+    _to_note.push_back(guest ? std::format("refused {}'s {} v{} to {}: a guest speaks to the session's desk, mail, log, lock and store, and to what is loaded, each at its role; the rest is root's",
+                                           by, e.schema_name, e.schema_version, to)
+                             : std::format("refused {}'s {} v{} to {}: it may say {}", by, e.schema_name, e.schema_version, to, may_say(e.sender)));
+  });
+}
+
+void Session::say_refusals() {
+  for (const std::string& words : std::exchange(_to_note, {})) note("", words, false);
+}
+
+} // namespace living

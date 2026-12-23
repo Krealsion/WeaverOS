@@ -70,6 +70,8 @@ public:
   std::vector<Answer> answers();
   /// Whether `id` is waiting to be shown, or shown now.
   bool asking(int id);
+  /// It is decided another way: `id` is not asked any more, and its dialog is closed unanswered.
+  void drop(int id);
 
 private:
   void work();
@@ -82,7 +84,7 @@ private:
   std::deque<Question> _queue;
   std::vector<Answer> _answered;
   std::set<std::size_t> _used; ///< answer-file lines taken
-  int _showing = 0;
+  int _showing = 0, _dropped = 0; ///< `_dropped`: shown, and to be closed
   bool _stop = false;
   std::thread _worker; ///< last, so that everything it uses is made before it starts
 };

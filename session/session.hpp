@@ -7,6 +7,7 @@
 
 #include "approvals.hpp"
 #include "living.hpp"
+#include "root.hpp"
 #include "weaves.hpp"
 
 #include <held.hpp>
@@ -37,6 +38,9 @@ namespace living {
 namespace fs = std::filesystem;
 class Session;
 
+/// A piece stands at this and its name.
+inline constexpr const char* piece_role_prefix = "living.piece.";
+
 /// The name the session's own core is decided about under.
 inline constexpr const char* core_artifact = "living.core";
 
@@ -51,9 +55,19 @@ struct Guest {
 struct HeldBack {
   std::string name, by, why, at;
 };
-/// A hold or a denial the person is being asked to lift.
-struct Lifting {
-  std::string name, artifact; ///< `artifact` empty: a hold
+/// Ends the session's wait from another thread.
+class Wake {
+public:
+  Wake();
+  ~Wake();
+  Wake(const Wake&) = delete;
+  Wake& operator=(const Wake&) = delete;
+  void raise();
+  void lower();
+  std::int64_t handle() const { return std::int64_t(reinterpret_cast<std::intptr_t>(_h)); }
+
+private:
+  void* _h = nullptr;
 };
 
 /// The session's word to its desk that a piece has taken a step, so that what waits on it can be
@@ -81,6 +95,12 @@ struct Answered {
   bool ok = false;
   std::string words;
   ZENGINE_SHAPE(Answered, "living.Answered", 1, ZEN_FIELDS(name, ok, words));
+};
+
+/// The session's word to its warden: install anew what this one may say (speech.cpp).
+struct Regrant {
+  std::int64_t id = 0;
+  ZENGINE_SHAPE(Regrant, "living.Regrant", 1, ZEN_FIELDS(id));
 };
 
 /// A load, reload or hand-over held until the person decides on its build (approvals.cpp).
@@ -240,6 +260,17 @@ private:
   Session* _s;
 };
 
+/// Installs what each may say on the bus, which is done from inside a delivery (speech.cpp). It hears
+/// the session alone, and decides nothing.
+class Warden : public loom::WeaveBase<Warden, zen::msg::Held, loom::Accept<Regrant>, loom::Emit<>> {
+public:
+  explicit Warden(Session* s) : _s(s) {}
+  void on(const Regrant& m, loom::Mail& mail);
+
+private:
+  Session* _s;
+};
+
 /// Hears what the pieces tell the one that keeps time, and tells them when to move.
 class Conductor : public loom::WeaveBase<
                       Conductor, zen::msg::Held,
@@ -302,9 +333,9 @@ class Desk : public loom::WeaveBase<
                               msg::Read, msg::ReadNotes, msg::AskStatus, msg::Keep, msg::Shutdown,
                               msg::HandOver, Stepped,
                               msg::LookApprovals, msg::AskSeed, msg::AwaitApproval, Answered,
-                              msg::Who, msg::Hold, msg::Lift>,
+                              msg::Who, msg::Hold, msg::Lift, msg::OpenRoot>,
                  loom::Emit<msg::Done, msg::Pictured, msg::Words, msg::Word, msg::Notes, msg::Note,
-                            msg::Status, msg::PieceStatus, msg::Someones, loom::Result, loom::Refused, zen::msg::Begin,
+                            msg::Status, msg::PieceStatus, msg::Someones, msg::RootOpens, loom::Result, loom::Refused, zen::msg::Begin,
                             zen::msg::Recall, zen::msg::Step, zen::msg::Drive>> {
 public:
   explicit Desk(Session* s) : _s(s) {}
@@ -330,6 +361,7 @@ public:
   void on(const msg::Who& m, loom::Mail& mail);
   void on(const msg::Hold& m, loom::Mail& mail);
   void on(const msg::Lift& m, loom::Mail& mail);
+  void on(const msg::OpenRoot& m, loom::Mail& mail);
 
 private:
   struct Waiting {
@@ -371,6 +403,8 @@ public:
     /// The test seam (approvals.hpp): answers read from this file instead of a dialog. Honoured
     /// only headless, in a home no keeper keeps; empty in every other start.
     fs::path approvals_answers;
+    unsigned root_least = 0; ///< for a test session alone, as above: the level root's door asks for
+    double root_idle = 0;    ///< and the seconds root stays open without a line
     int listen = 7766;      ///< the door's port in a guests file this start writes
     double after = 0;       ///< end after this many seconds, for a test; 0 runs until told
     bool alone = false;     ///< bring nothing back: the keeper asks it when the session goes down again and again
@@ -441,12 +475,34 @@ public:
   log::Book* log_for(loom::WeaveId sender, const std::string& of, bool write, std::string* kind, std::string* by, std::string* words);
   /// Whether the sender is a person, as the guests file says; and their name.
   bool person(loom::WeaveId sender, std::string* name);
+  /// Whether the sender may end the session: a person; or anyone, where the guests file names no person.
+  bool may_end(loom::WeaveId sender);
   bool hold_back(const std::string& name, const std::string& by, const std::string& why, std::string* words);
-  bool ask_lift(const std::string& name, const std::string& by, std::string* words);
   /// The hold this name is under, or null.
   const HeldBack* held_back(const std::string& name) const;
   /// One of this name, or everyone who is here.
   msg::Someones who_is(const std::string& name);
+
+  // ---- what each may say (speech.cpp) ----
+  /// What this piece, weave, stand-in or guest may say now, but for what a guest may from the start.
+  loom::LiveAuthority speech_of(loom::WeaveId id) const;
+  loom::GrantAuthority administers(loom::WeaveId id);
+  /// What came of installing it.
+  void granted(loom::WeaveId id, const loom::GrantChange& change);
+  /// In words: the rules the bus goes by, since when and why.
+  std::string may_say(loom::WeaveId id) const;
+
+  // ---- root (root.cpp), and what is decided there (decide.cpp) ----
+  bool open_root(loom::WeaveId sender, msg::RootOpens* out, std::string* words);
+  /// What root's line would do, in words; false when it can do nothing, and then why, and what would.
+  bool root_would(RootLine::What what, const std::string& name, const std::string& rule, std::string* does, std::string* right) const;
+  bool root_does(RootLine::What what, const std::string& name, const std::string& rule, const std::string& by, std::string* words);
+  log::Book& root_log();
+  loom::Switchboard& bus() { return _bus; }
+  std::string where() const; ///< the home, in words
+  /// Whoever goes by this name on the bus, or stands at this role.
+  loom::WeaveId named(const std::string& name) const;
+  std::string who_at(loom::WeaveId id) const; ///< `who`, and for a part of the session its role
 
   // ---- the storage broker (store.cpp) ----
   /// Whose space a sender's asks reach: its kind (pieces, weaves, guests) and name, and how its
@@ -511,7 +567,6 @@ private:
   void read_decisions();
   bool write_decisions(std::string* words);
   std::string under_way(const std::string& name) const;
-  void lifted(const Lifting& l, bool yes);
   void say_policy_notes();
   /// The store's policy, and what the session adds to it: a build under a "rebuilds until" is
   /// pinned before it is judged, an approved piece may say what its decision says, and a load
@@ -523,6 +578,7 @@ private:
   /// words say that it waits.
   bool hold(Request r, std::string* words);
   void ask_person(Request& r);
+  std::string bus_words(const Request& r) const; ///< what it may say, once allowed
   /// Each turn: what the person answered is recorded, and what waited on it is tried again.
   void approvals_turn();
   void read_rebuilds();
@@ -530,7 +586,23 @@ private:
   /// The held request for `name` (a piece's or weave's name, or "core"), or none.
   Request* request_named(const std::string& name);
   bool drop_request(const std::string& name, Request::Kind kind);
+  bool request_waits(const std::string& name) const;
+  /// The person decided about what waits: recorded, and what waited is tried or refused. `how`: "by the
+  /// person in the session's dialog at ...". `build`: the one they were shown.
+  bool decide(const Request& r, Choice choice, const std::string& how, const std::string& build, std::string* words);
+  void root_turn();
+  std::string artifact_named(const std::string& name) const;
+  /// What a build that is allowed for the first time may say: anything, but for what root made of it.
+  std::vector<std::string> first_speech(const std::string& artifact) const;
   void unmount(Piece& p);
+  /// The name its standing decision is under: a piece's, a weave's, or for a stand-in its weave's.
+  std::string artifact_of(loom::WeaveId id) const;
+  void regrant(loom::WeaveId id);
+  void regrant(const std::string& artifact); ///< whatever runs of it now, its stand-ins too
+  void regrant_guests();                     ///< something was loaded, or went
+  loom::Grant guests_grant() const;          ///< what a guest may say from the start
+  void watch_refusals();
+  void say_refusals();
   template <class M>
   void tell(loom::WeaveId to, const M& m) {
     _bus.send(to, loom::Message(loom::to_value(m), _conductor_id));
@@ -543,7 +615,7 @@ private:
   std::unique_ptr<loom::Kernel> _kernel;
   loom::host::Reactor _wait;
   std::unique_ptr<loom::BridgeServer> _door;
-  loom::WeaveId _conductor_id, _desk_id, _weaves_id;
+  loom::WeaveId _conductor_id, _desk_id, _weaves_id, _warden_id;
   std::vector<std::unique_ptr<Piece>> _pieces;
   std::vector<std::unique_ptr<Service>> _weaves;
   std::vector<Absent> _absent;
@@ -557,7 +629,10 @@ private:
   std::map<std::string, std::unique_ptr<log::Book>> _own_logs; ///< by whose, <home>/private/
   std::vector<HeldBack> _held_back;
   std::map<std::string, std::string> _denied; ///< what the person denied, by artifact, and when
-  std::map<int, Lifting> _lifts;              ///< by the question they are asked with
+  std::map<std::string, std::vector<std::string>> _speech; ///< what each may say, where root set it, by artifact
+  std::unique_ptr<log::Book> _root_log;       ///< <home>/private/root.log
+  std::unique_ptr<Wake> _root_wake;
+  std::unique_ptr<Root> _root;
   std::uint16_t _port = 0;
   std::string _started, _core_started;
   int _copies = 0, _pictures = 0;
@@ -598,6 +673,14 @@ private:
     loom::WeaveId weave, id;
   };
   std::vector<StandInRow> _stand_ins;
+  /// What the bus took of what each may say, by its number, and since when it is so.
+  struct Granted {
+    std::vector<std::string> rules;
+    std::string since;
+  };
+  std::map<std::uint64_t, Granted> _granted;
+  std::map<std::string, double> _refused; ///< what was refused whom, and when it was last written down
+  std::vector<std::string> _to_note;
   double _beat_waited = 0; ///< seconds since the last beat was published
   double _lock_looked = 0;  ///< seconds since the lock was last looked at by its turn
   double _holder_unseen = 0; ///< seconds the lock's holder has had no connection, when it matters

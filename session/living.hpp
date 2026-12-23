@@ -191,11 +191,23 @@ struct Hold {
   std::string name, why;
   ZENGINE_SHAPE(Hold, "living.Hold", 1, ZEN_FIELDS(name, why));
 };
-/// Lift a hold, or take back a denial: the person is asked, in the session's own dialog, and this is
-/// answered when they answer.
+/// Lift a hold, or take back a denial. That is root's, so this is refused, and says how.
 struct Lift {
   std::string name;
   ZENGINE_SHAPE(Lift, "living.Lift", 1, ZEN_FIELDS(name));
+};
+
+/// Make a way into root for the person who asks (session/root.cpp): a pipe, which is there for two
+/// minutes, and which only a window that Windows' own prompt let through gets in by. Nobody who is no
+/// person of the session is given one.
+struct OpenRoot {
+  ZENGINE_SHAPE(OpenRoot, "living.OpenRoot", 1);
+};
+struct RootOpens {
+  std::string pipe;
+  std::string letters; ///< four, which root's window shows too: one that shows others is not this
+  std::int64_t process = 0; ///< the session's, whose pipe it has to be
+  ZENGINE_SHAPE(RootOpens, "living.RootOpens", 1, ZEN_FIELDS(pipe, letters, process));
 };
 
 /// Give way to a new session core in this same process: what every piece and weave keeps is put

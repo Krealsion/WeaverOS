@@ -22,6 +22,11 @@ log::Book* Session::log_for(loom::WeaveId sender, const std::string& of, bool wr
   if (of.empty()) return _log.get();
   // Who reads a person's log is in the guests file, and may have been written there since.
   read_guests(true);
+  if (of == "root" && !write && *kind == "guests") {
+    const auto me = _guests.find(*by);
+    const bool reads = (me != _guests.end() && me->second.person) || std::ranges::any_of(_guests, [&](const auto& p) { return p.second.person && p.second.readers.contains(*by); });
+    if (reads) return &root_log();
+  }
   const auto g = _guests.find(of);
   const bool theirs = *kind == "guests" && *by == of;
   if (g != _guests.end() && g->second.person && *kind == "guests" && (theirs || (!write && g->second.readers.contains(*by)))) {

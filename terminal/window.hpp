@@ -40,6 +40,11 @@ public:
   /// Whether Enter is a key pressed for what is on the window: not one that was down already when
   /// the window came up, nor one pressed before a person could have read it.
   bool enter_counts();
+  /// Have Windows start root's window (weaveros-root.exe, in `beside`) with higher rights, over this one.
+  /// Its prompt waits for the person, and nothing here waits for it.
+  void open_root(const std::filesystem::path& beside, const std::string& pipe, std::int64_t session);
+  /// Why root's window did not come, said once.
+  std::string root_trouble();
   /// How often it has come up.
   int times_up() const;
 

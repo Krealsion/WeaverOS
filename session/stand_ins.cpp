@@ -177,12 +177,12 @@ bool Session::stand(loom::WeaveId weave, const weaves::Stand& m, std::string* wo
   if (!role_free(m.as))
     return *words = "the role '" + m.as + "' is a piece's or held", false;
   try {
-    // It may say what its weave may: anything. The session lets a weave say anything or nothing
-    // (approvals.cpp), and one that may say nothing cannot ask for a stand-in.
+    // It may say what its weave may (speech.cpp), which is installed before the weave hears that it stands.
     const loom::WeaveId id = _bus.register_weave(
         std::make_unique<StandIn>(this, weave, m.as, std::move(hears), std::move(says), m.answers),
-        loom::Grant{}.allow_any(), m.as);
+        loom::Grant{}, m.as);
     _stand_ins.push_back({m.as, weave, id});
+    regrant(id), regrant_guests();
   } catch (const std::exception& e) {
     return *words = e.what(), false;
   }
@@ -193,6 +193,7 @@ void Session::leave(loom::WeaveId weave, const std::string& as) {
   std::erase_if(_stand_ins, [&](const StandInRow& r) {
     if (r.weave != weave || (!as.empty() && r.as != as)) return false;
     (void)_bus.unregister_weave(r.id);
+    _granted.erase(r.id.value);
     return true;
   });
 }

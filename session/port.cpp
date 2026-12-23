@@ -31,6 +31,11 @@ unsigned long who_listens(std::uint16_t port) {
   return 0;
 }
 
+Wake::Wake() : _h(::CreateEventW(nullptr, TRUE, FALSE, nullptr)) {}
+Wake::~Wake() { ::CloseHandle(_h); }
+void Wake::raise() { ::SetEvent(_h); }
+void Wake::lower() { ::ResetEvent(_h); }
+
 std::string sha256(const std::string& bytes) {
   UCHAR out[32];
   auto* in = reinterpret_cast<PUCHAR>(const_cast<char*>(bytes.data()));

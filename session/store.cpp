@@ -23,6 +23,11 @@ bool Session::space_of(loom::WeaveId sender, std::string* kind, std::string* nam
       return true;
     }
   }
+  if (_root && _root->speaks(sender)) { // the person whose root it is
+    *kind = "guests", *name = _root->by();
+    *writer = _root->by() + " as root";
+    return true;
+  }
   if (_door) {
     for (const loom::Connection& c : _door->connections()) {
       if (c.session == sender && !c.established_name.empty()) {

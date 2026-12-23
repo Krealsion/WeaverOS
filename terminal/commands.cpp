@@ -125,6 +125,10 @@ Lines show_log(const loom::Value& v) {
   return out;
 }
 
+Lines show_root(const loom::Value& v) {
+  return {"ROOT " + text(v, "letters") + ": Windows asks now whether weaveros-root.exe may make changes. The red window that comes then shows these four letters. If it shows others, or Windows asks when you did not, say no."};
+}
+
 Lines show_got(const loom::Value& v) {
   if (text(v, "state") != "found") return {text(v, "state") + " " + text(v, "words")};
   Lines out = lines_of(text(v, "value"));
@@ -182,7 +186,8 @@ const std::vector<Command>& commands() {
       {"run", "a text program, in a tab of this window", "", "", {{"program", What::Rest}}},
       {"open", "the same in a window of its own, which goes on without this one", "", "", {{"program", What::Rest}}},
       {"hold", "turn an agent away, or `all` of them, until you lift it", desk, "living.Hold", {{"name"}, {"why", What::Rest, "", false}}},
-      {"lift", "lift a hold, or take back a denial; asked in the session's own dialog", desk, "living.Lift", {{"name"}}, nullptr, 900},
+      {"lift", "root's: lifts a hold or a denial; type `root` first", desk, "living.Lift", {{"name"}}},
+      {"root", "the host's own console, for what is to be allowed, denied, lifted or watched; Windows asks you first", desk, "living.OpenRoot", {}, show_root},
       {"approvals", "what waits for you, and what is decided", desk, "living.LookApprovals", {}},
       {"approvals list", "the same", desk, "living.LookApprovals", {}},
       {"approvals wait", "say when you have answered about one", desk, "living.AwaitApproval", {{"name"}}, nullptr, 900},

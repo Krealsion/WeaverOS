@@ -232,6 +232,7 @@ void Terminal::update(double dt) {
   follow_on();
   put_down_own();
   look_at_programs(dt);
+  if (const std::string wrong = _panel->root_trouble(); !wrong.empty()) say(Said::By::Trouble, "", wrong);
 
   const bool ctrl = input.ctrl() && !input.alt();
   if (!covered && ctrl && input.pressed(Key::Tab)) return to_next(input.shift()), write_told(); // from You it is the line's to say
@@ -654,6 +655,8 @@ void Terminal::ended(const Arrival& a, const Asked& asked) {
     if (_labels.size() > most_answers) _answers.erase(_labels.front()), _labels.pop_front();
     say(Said::By::Session, asked.label, words);
     keep_own(asked.label + ": " + words.substr(0, 4000));
+    if (a.value->schema().name() == "living.RootOpens" && asked.command && asked.command->word == "root")
+      _panel->open_root(Place::here().beside, a.value->get("pipe")->as_text(), a.value->get("process")->as_int());
     if (asked.command && asked.command->word == "log follow" && a.value->get("ok")->as_bool()) _follow = {a.value->get("of")->as_text(), a.value->get("next")->as_int()};
     // What the mail said is who reads it now, and who when. Where an answer comes is said once.
     if (asked.prose && !std::exchange(_told_where, true)) say(Said::By::Terminal, "", "An answer comes up here by itself.");

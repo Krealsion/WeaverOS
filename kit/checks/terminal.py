@@ -231,7 +231,7 @@ def logs(p):
     p.that("a log is followed", t.enter("log follow", "the shared log"))
     p.s.guest("log", "note", "a thing that came later", who="grace")
     p.that("and what comes in comes up", t.until(lambda: "[grace] a thing that came later" in t.said()), t.said()[-300:])
-    p.that("who says what one may say", t.enter("who grace", "may say: anything"), t.said()[-300:])
+    p.that("who says what one may say", t.enter("who grace", "whatever is loaded hears"), t.said()[-300:])
     # one set of words, for a person and an agent
     sys.path.insert(0, os.path.join(REPO, "kit", "guest"))
     import guest

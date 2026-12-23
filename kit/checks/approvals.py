@@ -242,7 +242,7 @@ def main():
         print("        (what the guests' tries got: %s)" % "; ".join(t[:90] for t in tries))
         out = waiting.communicate(timeout=15)[0]
         c.that("a guest's word of an answer is refused; a waiting guest is not told it was allowed",
-               "only the person answers" in tries[0] and "allowed, says a guest" not in out
+               "CapabilityDenied" in tries[0] and "allowed, says a guest" not in out
                and "me too" not in out, str(tries) + " / " + out)
         c.that("no shape a guest sends decides: hello2 has no decision and is not running",
                "hello2" not in s.rules() and "hello2" not in s.running()

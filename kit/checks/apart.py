@@ -34,6 +34,24 @@ u.CloseDesktop.argtypes = [W.HANDLE]
 u.FindWindowExW.restype, u.FindWindowExW.argtypes = W.HWND, [W.HWND, W.HWND, W.LPCWSTR, W.LPCWSTR]
 u.SendMessageW.argtypes = [W.HWND, W.UINT, W.WPARAM, C.c_void_p]
 u.SetThreadDesktop.argtypes = [W.HANDLE]
+a = C.WinDLL("advapi32", use_last_error=True)
+
+
+class _Security(C.Structure):
+    _fields_ = [("size", W.DWORD), ("sd", C.c_void_p), ("inherit", W.BOOL)]
+
+
+class _Label(C.Structure):
+    _fields_ = [("sid", C.c_void_p), ("attributes", W.DWORD)]
+
+
+k.GetCurrentProcess.restype = W.HANDLE
+a.OpenProcessToken.argtypes = [W.HANDLE, W.DWORD, C.POINTER(W.HANDLE)]
+a.DuplicateTokenEx.argtypes = [W.HANDLE, W.DWORD, C.c_void_p, C.c_int, C.c_int, C.POINTER(W.HANDLE)]
+a.SetTokenInformation.argtypes = [W.HANDLE, C.c_int, C.c_void_p, W.DWORD]
+a.CreateProcessAsUserW.argtypes = [W.HANDLE, W.LPCWSTR, W.LPWSTR, C.c_void_p, C.c_void_p, W.BOOL, W.DWORD, C.c_void_p, W.LPCWSTR, C.c_void_p, C.c_void_p]
+a.ConvertStringSecurityDescriptorToSecurityDescriptorW.argtypes = [W.LPCWSTR, W.DWORD, C.POINTER(C.c_void_p), C.c_void_p]
+a.ConvertStringSidToSidW.argtypes = [W.LPCWSTR, C.POINTER(C.c_void_p)]
 # SDL's numbers for keys, which are the keyboard's own.
 ENTER, ESCAPE, BACK, TAB, A, E, L, UP, CTRL, SHIFT = 40, 41, 42, 43, 4, 8, 15, 82, 224, 225
 
@@ -43,8 +61,14 @@ class _Data(C.Structure):
 
 
 class Desktop:
-    def __init__(self, name):
-        self.name, self.handle = name, u.CreateDesktopW(name, None, None, 0, 0x01FF, None)
+    def __init__(self, name, for_low=False):
+        """`for_low`: a program at Low integrity gets onto it too, as it does onto a person's own."""
+        may = None
+        if for_low:
+            sd = C.c_void_p()
+            a.ConvertStringSecurityDescriptorToSecurityDescriptorW("D:(A;;GA;;;WD)S:(ML;;NW;;;LW)", 1, C.byref(sd), None)
+            may = C.byref(_Security(C.sizeof(_Security), sd, False))
+        self.name, self.handle = name, u.CreateDesktopW(name, None, None, 0, 0x10000000 if for_low else 0x01FF, may)
         if not self.handle:
             raise OSError("no desktop could be made: Windows' error %d" % C.get_last_error())
         # A window hears only what a thread of its own desktop sends it.
@@ -63,6 +87,20 @@ class Desktop:
                                     C.create_unicode_buffer(block), None, C.byref(s), C.byref(p)):
                 raise OSError("it could not be started: Windows' error %d" % C.get_last_error())
         return p.process, p.pid, p.tid
+
+    def start_low(self, args):
+        """The same at Low integrity: what a program with fewer rights than another can do to it."""
+        t, d, sid = W.HANDLE(), W.HANDLE(), C.c_void_p()
+        a.OpenProcessToken(k.GetCurrentProcess(), 0xF01FF, C.byref(t))
+        a.DuplicateTokenEx(t, 0xF01FF, None, 2, 1, C.byref(d))
+        a.ConvertStringSidToSidW("S-1-16-4096", C.byref(sid))
+        label = _Label(sid, 0x20)
+        s, p = _Startup(), _Process()
+        s.cb, s.desktop = C.sizeof(_Startup), self.name
+        if not (a.SetTokenInformation(d, 25, C.byref(label), C.sizeof(label)) and
+                a.CreateProcessAsUserW(d, None, C.create_unicode_buffer(subprocess.list2cmdline(args)), None, None, False, 0x08000000, None, None, C.byref(s), C.byref(p))):
+            raise OSError("it could not be started at Low: Windows' error %d" % C.get_last_error())
+        return p.process, p.pid
 
     def windows(self, pid):
         """(handle, title, shown, its rectangle) of each window of the process."""

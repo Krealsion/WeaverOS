@@ -356,6 +356,7 @@ Resolved resolve(const std::string& typed, const Around& a) {
     if (first == "send" || first == "ask") return spoken(std::move(r), line, first == "ask", a);
     const std::string both = words.size() > 1 && !words[1].quoted ? first + " " + words[1].text : "";
     const Command* c = command_named(both);
+    if (first == "root" && !r.through.empty()) return wrong(std::move(r), "root is opened by its own word, and never by an alias", "root");
     return command(std::move(r), c ? *c : *command_named(first), trimmed(line), words_of(trimmed(line)), a);
   }
   if (!r.through.empty()) return wrong(std::move(r), "'" + r.through.back() + "' comes down to '" + line + "', which is no command", {});
@@ -405,6 +406,7 @@ Row row_of(const Resolved& r) {
     else if (const loom::Cell* c = v.at(i)) out.does += " " + name + "=" + as_typed(*c);
   }
   out.does += last;
+  if (r.command && r.command->word == "root") out.faint = "Windows asks you first; then root's own red window comes up over this one";
   return out;
 }
 

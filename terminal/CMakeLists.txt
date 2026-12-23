@@ -3,6 +3,7 @@
 # What a line means, with no window and no session in it, so that a test reaches all of it.
 add_library(terminal-line STATIC aliases.cpp commands.cpp line.cpp link.cpp program.cpp)
 target_link_libraries(terminal-line PUBLIC zengine loom::terminal loom::bridge PRIVATE zengine-warnings)
+target_include_directories(terminal-line PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 zen_detail_same_runtime(terminal-line)
 
 # The screen a program sees, with no program and no window in it.
@@ -22,7 +23,7 @@ zen_add_test(test-pane test_pane.cpp pane.cpp editor.cpp)
 target_link_libraries(test-pane PRIVATE terminal-line terminal-cells)
 
 add_executable(weaveros main.cpp terminal.cpp welcome.cpp pane.cpp program_window.cpp editor.cpp window.cpp errand.cpp)
-target_link_libraries(weaveros PRIVATE terminal-line terminal-cells zengine-player zengine-warnings user32)
+target_link_libraries(weaveros PRIVATE terminal-line terminal-cells zengine-player zengine-warnings user32 shell32 ole32)
 target_compile_definitions(weaveros PRIVATE "WEAVEROS_SOURCE=\"${CMAKE_SOURCE_DIR}\"")
 zen_detail_same_runtime(weaveros)
 zen_detail_utf8_names(weaveros)
@@ -36,6 +37,22 @@ if(MSVC) # a window, and no console behind it
 endif()
 zen_detail_copy_sdl(weaveros)
 zen_detail_copy_licences(weaveros)
+
+# Root's window (root_window.cpp). It alone runs with higher rights, so nothing of ours or anybody's is
+# loaded into it: its C++ library is in it, and Windows looks for its libraries in System32 and nowhere else.
+if(WIN32)
+  add_executable(weaveros-root WIN32 root_window.cpp)
+  target_link_libraries(weaveros-root PRIVATE zengine-warnings user32 gdi32 advapi32 wtsapi32)
+  set_target_properties(weaveros-root PROPERTIES CXX_STANDARD 23 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF
+    MSVC_RUNTIME_LIBRARY MultiThreaded
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/weaveros/$<0:>"
+    PDB_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+  target_compile_definitions(weaveros-root PRIVATE _CRT_SECURE_NO_WARNINGS)
+  if(MSVC)
+    target_link_options(weaveros-root PRIVATE /DEPENDENTLOADFLAG:0x800 "/MANIFESTUAC:level='asInvoker' uiAccess='false'")
+  endif()
+  add_dependencies(weaveros weaveros-root)
+endif()
 
 # What kit/checks/programs.py runs programs with, as the terminal does.
 add_executable(try-program try_program.cpp)

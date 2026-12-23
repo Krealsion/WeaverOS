@@ -28,7 +28,7 @@ struct Set {
     using namespace living;
     know<msg::AskStatus, msg::Load, msg::Reload, msg::Unload, msg::LoadWeave, msg::UnloadWeave, msg::Do, msg::Drive, msg::TakePicture,
          msg::Read, msg::ReadNotes, msg::Keep, msg::HandOver, msg::Shutdown, mail::Post, mail::Take, store::Put, store::Get, store::Keys,
-         store::Drop, msg::LookApprovals, msg::AskSeed, msg::AwaitApproval, msg::Who, msg::Hold, msg::Lift, log::Look, log::Show, log::Write>();
+         store::Drop, msg::LookApprovals, msg::AskSeed, msg::AwaitApproval, msg::Who, msg::Hold, msg::Lift, msg::OpenRoot, log::Look, log::Show, log::Write>();
     around.aliases = &aliases;
     around.standing = {true, "joshua", "", 7};
     around.prose_to = "vision";
@@ -243,6 +243,14 @@ ZEN_TEST("with no session, or nobody to write to, a line says so and goes nowher
 ZEN_TEST("words that could not arrive as they are typed are not sent") {
   Set s;
   ZEN_CHECK(s.sends_nothing("Not text: \xff\xfe") && s.sends_nothing("Too long: " + std::string(70'000, 'x')));
+}
+
+ZEN_TEST("root is opened by its own word alone") {
+  Set s;
+  s.aliases.add("admin = root\n", "aliases.txt", false);
+  ZEN_CHECK(s("root").kind == Kind::Ask && s.row("root").find("Windows asks you first") != std::string::npos);
+  ZEN_CHECK_SAME(s.row("admin"), std::string("root is opened by its own word, and never by an alias | root"));
+  ZEN_CHECK(!s("admin").acts());
 }
 
 ZEN_TEST("completion offers what may stand there") {

@@ -4,8 +4,8 @@
 //
 // A held agent's connections are closed and it is turned away at the door, in words; it is not woken
 // (kit/wake), and new code it writes under a watched piece of its own is left alone. Only a person
-// holds: a guest that the guests file says is one. Lifting is asked in the session's own dialog,
-// since it gives something back.
+// holds: a guest that the guests file says is one. Lifting gives something back, so it is root's
+// (decide.cpp). What root took from anybody's speech is kept here as well.
 
 #include "session.hpp"
 #include "small.hpp"
@@ -16,6 +16,7 @@
 namespace living {
 
 namespace {
+constexpr const char* guests_may_say = "whatever the session's desk, mail, log, lock and store hear, and whatever is loaded hears";
 std::string text_at(const zen::Kept& row, const char* name) {
   const zen::Kept* v = row.find(name);
   return v && v->as_text() ? *v->as_text() : std::string{};
@@ -37,6 +38,21 @@ void Session::read_decisions() {
     for (const zen::Kept& row : *rows->list()) _held_back.push_back({text_at(row, "name"), text_at(row, "by"), text_at(row, "why"), text_at(row, "at")});
   if (const zen::Kept* rows = all->find("denied"); rows && rows->map())
     for (const auto& [artifact, at] : *rows->map()) _denied[artifact] = at.as_text() ? *at.as_text() : "";
+  if (const zen::Kept* rows = all->find("speech"); rows && rows->map())
+    for (const auto& [artifact, rules] : *rows->map()) {
+      std::vector<std::string> send;
+      if (rules.list())
+        for (const zen::Kept& r : *rules.list())
+          if (r.as_text()) send.push_back(*r.as_text());
+      _speech[artifact] = send;
+      const loom::host::AuthorityRule* now = _store.find(artifact);
+      if (!now || now->send == send) continue;
+      loom::host::AuthorityRule rule = *now;
+      rule.send = send, rule.note = "what it may say is as root set it, as " + utf8(decisions_file().filename()) + " says";
+      std::string why;
+      if (!_store.put(rule, &why)) throw std::runtime_error("what '" + artifact + "' may say could not be put back: " + why);
+      note("", "loom-authority.json let '" + artifact + "' say something else than root did: it is as root set it", true);
+    }
   for (const HeldBack& h : _held_back) note("", "held by " + h.by + " since " + h.at + ": " + h.name, false);
   for (const auto& [artifact, at] : _denied) {
     const loom::host::AuthorityRule* now = _store.find(artifact);
@@ -47,7 +63,7 @@ void Session::read_decisions() {
     rule.note = "denied by the person at " + at + ", as " + utf8(decisions_file().filename()) + " says";
     std::string why;
     if (!_store.put(rule, &why)) throw std::runtime_error("the denial of '" + artifact + "' could not be put back: " + why);
-    note("", "loom-authority.json did not say that '" + artifact + "' is denied, as it was at " + at + ": it is denied again. `lift " + artifact + "` takes that back", true);
+    note("", "loom-authority.json did not say that '" + artifact + "' is denied, as it was at " + at + ": it is denied again. As root, `lift " + artifact + "` takes that back", true);
   }
 }
 
@@ -59,7 +75,13 @@ bool Session::write_decisions(std::string* words) {
     held.push(std::move(row));
   }
   for (const auto& [artifact, at] : _denied) denied[artifact] = at;
-  all["held"] = std::move(held), all["denied"] = std::move(denied);
+  zen::Kept speech(zen::Kept::Map{});
+  for (const auto& [artifact, rules] : _speech) {
+    zen::Kept row(zen::Kept::List{});
+    for (const std::string& r : rules) row.push(r);
+    speech[artifact] = std::move(row);
+  }
+  all["held"] = std::move(held), all["denied"] = std::move(denied), all["speech"] = std::move(speech);
   if (write_file(decisions_file(), all.to_text())) return true;
   *words = utf8(decisions_file()) + " could not be written, so it would not last";
   note("", *words, true);
@@ -79,6 +101,11 @@ bool Session::person(loom::WeaveId sender, std::string* name) {
   read_guests(true);
   const auto g = _guests.find(*name);
   return g != _guests.end() && g->second.person;
+}
+
+bool Session::may_end(loom::WeaveId sender) {
+  std::string name;
+  return person(sender, &name) || std::ranges::none_of(_guests, [](const auto& g) { return g.second.person; });
 }
 
 std::string Session::under_way(const std::string& name) const {
@@ -121,60 +148,6 @@ bool Session::hold_back(const std::string& name, const std::string& by, const st
   return true;
 }
 
-void Desk::on(const msg::Lift& m, loom::Mail& mail) {
-  std::string by, words;
-  if (!_s->person(mail.sender(), &by))
-    return (void)mail.answer(loom::Refused{"only a person of this session lifts what a person decided"});
-  if (!_s->ask_lift(m.name, by, &words)) return (void)mail.answer(loom::Refused{words});
-  _awaiting.emplace_back("lift " + m.name, mail.defer_answer()); // answered when the person answers
-}
-
-bool Session::ask_lift(const std::string& name, const std::string& by, std::string* words) {
-  const auto held = std::ranges::find_if(_held_back, [&](const HeldBack& h) { return same_name(h.name, name); });
-  std::string artifact;
-  for (const std::string& a : {name, "weave." + name, std::string(name == "core" ? core_artifact : "")})
-    if (artifact.empty() && !a.empty()) {
-      const loom::host::AuthorityRule* rule = _store.find(a);
-      if (_denied.contains(a) || (rule && !rule->may_run)) artifact = a;
-    }
-  if (held == _held_back.end() && artifact.empty()) return *words = "'" + name + "' is neither held nor denied", false;
-  if (std::ranges::any_of(_lifts, [&](const auto& l) { return l.second.name == name; })) return *words = "you are being asked about '" + name + "' already", false;
-  Question q;
-  q.id = _next_question++;
-  q.key = "lift-" + name;
-  q.seed = true; // yes, or not now: there is no denying it
-  if (held != _held_back.end()) {
-    q.instruction = name == "all" ? "Let every agent back in?" : "Let '" + name + "' back in?";
-    q.content = std::format("Held by {} since {}{}.\n\nIt may then connect, be woken, and do what it could before.", held->by, held->at, held->why.empty() ? "" : ": " + held->why);
-    q.allow = "Lift the hold\nIt may come in from now on";
-  } else {
-    q.instruction = "Take back your denial of '" + name + "'?";
-    q.content = "It then waits for your decision again, as anything new does: nothing is allowed by this.";
-    q.allow = "Take it back\nIts next load asks you";
-  }
-  q.notify = by + " asks to lift '" + name + "'. Choose in the dialog.";
-  _lifts[q.id] = {name, held != _held_back.end() ? "" : artifact};
-  _asker->ask(std::move(q));
-  return true;
-}
-
-void Session::lifted(const Lifting& l, bool yes) {
-  std::string words;
-  bool ok = yes;
-  if (!yes) words = "nothing was lifted: '" + l.name + "' is as it was";
-  else if (l.artifact.empty()) {
-    std::erase_if(_held_back, [&](const HeldBack& h) { return same_name(h.name, l.name); });
-    ok = write_decisions(&words);
-    if (ok) words = l.name == "all" ? "every agent may come in again, but for those held by name" : "'" + l.name + "' may come in again";
-  } else {
-    _denied.erase(l.artifact);
-    ok = write_decisions(&words) && (!_store.find(l.artifact) || _store.forget(l.artifact, &words));
-    if (ok) words = "the denial of '" + l.name + "' is taken back: its next load asks you";
-  }
-  note("", (yes ? "the person lifted '" + l.name + "': " : "") + words, yes && !ok);
-  tell(_desk_id, Answered{"lift " + l.name, ok, words});
-}
-
 // ---- who ----
 
 void Desk::on(const msg::Who& m, loom::Mail& mail) { (void)mail.answer(_s->who_is(m.name)); }
@@ -190,12 +163,12 @@ msg::Someones Session::who_is(const std::string& name) {
   for (const auto& [n, g] : _guests) {
     if (!wanted(n) || (name.empty() && !here.contains(n) && !held_back(n))) continue;
     const HeldBack* h = held_back(n);
-    out.all.push_back({n, g.person ? "person" : "agent", "", "", "", "anything", h ? std::format("held by {} since {}{}", h->by, h->at, h->why.empty() ? "" : ": " + h->why) : "", here.contains(n)});
+    out.all.push_back({n, g.person ? "person" : "agent", "", "", "", guests_may_say, h ? std::format("held by {} since {}{}", h->by, h->at, h->why.empty() ? "" : ": " + h->why) : "", here.contains(n)});
   }
   for (const auto& p : _pieces)
-    if (wanted(p->name)) out.all.push_back({p->name, "piece", p->owner, build(p->running), utf8(p->file), "anything", "", true});
+    if (wanted(p->name)) out.all.push_back({p->name, "piece", p->owner, build(p->running), utf8(p->file), may_say(p->id), "", true});
   for (const auto& w : _weaves)
-    if (wanted(w->name)) out.all.push_back({w->name, "weave at " + w->role, w->owner, build(w->running), utf8(w->file), "anything", "", true});
+    if (wanted(w->name)) out.all.push_back({w->name, "weave at " + w->role, w->owner, build(w->running), utf8(w->file), may_say(w->id), "", true});
   for (const Absent& a : _absent)
     if (wanted(a.load.name)) out.all.push_back({a.load.name, a.weave ? "weave" : "piece", a.owner, "", a.load.path, "", "not running: " + a.why, false});
   if (out.all.empty()) out.words = name.empty() ? "nobody is here" : "nobody and nothing is called '" + name + "' here";

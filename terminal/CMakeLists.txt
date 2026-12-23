@@ -29,6 +29,8 @@ zen_detail_utf8_names(weaveros)
 set_target_properties(weaveros PROPERTIES
   RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/weaveros/$<0:>"
   PDB_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+add_custom_command(TARGET weaveros PRE_LINK VERBATIM
+  COMMAND "${CMAKE_COMMAND}" "-DPROGRAM=$<TARGET_FILE:weaveros>" -P "${CMAKE_CURRENT_SOURCE_DIR}/aside.cmake")
 if(MSVC) # a window, and no console behind it
   target_link_options(weaveros PRIVATE /SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup)
 endif()

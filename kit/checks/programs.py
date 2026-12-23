@@ -196,9 +196,14 @@ def newer(p):
     shutil.copytree(os.path.dirname(PROGRAM), folder, ignore=shutil.ignore_patterns("weaveros.*.exe", "licences"))
     p.t.program = os.path.join(folder, "weaveros.exe")
     t = p.begin()
-    os.rename(p.t.program, os.path.join(folder, "weaveros.before.exe"))
-    shutil.copyfile(PROGRAM, p.t.program)
+    aside = ["cmake", "-DPROGRAM=" + p.t.program.replace("\\", "/"), "-P", os.path.join(REPO, "terminal", "aside.cmake")]
+    for _ in range(2):  # built twice while it runs
+        subprocess.run(aside, capture_output=True)
+        shutil.copyfile(PROGRAM, p.t.program)
+        time.sleep(1.1)
     os.utime(p.t.program)
+    left = [f for f in os.listdir(folder) if ".before-" in f]
+    p.that("it is put aside, and only the one that runs is kept", len(left) == 1, left)
     p.that("a newer terminal is told of, and this one goes on", t.until(lambda: "A newer terminal is built" in t.said()) and t.enter("status", "guests connected"), t.said()[-200:])
 
 

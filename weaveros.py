@@ -3,7 +3,8 @@
     python weaveros.py install             fetch Loom and Zengine, build the session, put it in place
     python weaveros.py start | stop | status
     python weaveros.py add <name>          let a guest in: a person or an agent, by a name
-    python weaveros.py update --as <name>  build again, and put the new core into the running session
+    python weaveros.py update --as <name>  build again, and put the new core into the running session; a
+                                           terminal that is open goes on, and says that a newer one is built
 
 `install` takes Loom and Zengine from where `weaveros.json` says, builds in `build/`, and copies the
 program to the session's home. That is `%USERPROFILE%\\.weaveros\\session` (`--home`, or
@@ -220,7 +221,7 @@ def update(a):
         return 1
     mine = "you hold it already" not in said  # a lock held before is given back by its taker
     try:
-        if not make("living-session"):
+        if not make("living-session", "weaveros"):
             return 1
         code, core = python(KEEPER, "core", *home, "--from", where.built(), quiet=True)
         if code != 0:

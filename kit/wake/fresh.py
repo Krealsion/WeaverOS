@@ -7,11 +7,14 @@ long conversation. Used by wake.py for an agent that has a fresh setup and no se
 An agent's setup is `~/.weaveros/wake/agents/<who>.json`:
 
     {"fresh": true,
-     "claude": "<path to claude.exe>",
+     "claude": "<path to claude.exe>",      may be left out
      "checkout": "<the agent's checkout>",
      "state": "reports/<who>-state.md",
      "seat": "<who>",                       the prompt composed by kit/prompts/compose.py
      "most_minutes": 30}
+
+Without `claude`, or when what it names is gone, the newest claude.exe that Claude's desktop app keeps
+is taken, or the one on the PATH: the app deletes its older ones as it updates.
 
 The session runs in the checkout, with the seat's prompt appended to Claude Code's own, WeaverOS's
 MCP, and these tools only: reading the checkout and no other folder, editing its state file and its
@@ -28,8 +31,11 @@ is logged whole (stream-json) in `~/.weaveros/wake/runs/`.
 
 import argparse
 import datetime
+import glob
 import json
 import os
+import re
+import shutil
 import subprocess
 import sys
 
@@ -48,13 +54,28 @@ NO_WINDOW = 0x08000000
 BUILT_IN = ["Read", "Grep", "Glob", "Edit", "Write", "Bash"]
 
 
+def find_claude(named=None):
+    """The claude.exe that is named, while it is there; else the newest of the desktop app's own, else the
+    one on the PATH; else None. Never claude.cmd: what a wake says would pass through a shell."""
+    if named and os.path.isfile(named):
+        return named
+    found = glob.glob(os.path.join(glob.escape(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")), "Claude-Data", "*", "claude-code", "*", "*", "claude.exe"))
+
+    def version(path):
+        return [int(n) for n in re.findall(r"\d+", path.replace("\\", "/").split("/")[-3])]
+    return max(found, key=version) if found else shutil.which("claude.exe")
+
+
 def setup_of(who):
     try:
         with open(os.path.join(HOME, "agents", "%s.json" % who), encoding="utf-8") as f:
             s = json.load(f)
     except (OSError, ValueError):
         return None
-    return s if s.get("fresh") else None
+    if not s.get("fresh"):
+        return None
+    s["named"], s["claude"] = s.get("claude"), find_claude(s.get("claude"))
+    return s
 
 
 def tools(s):
@@ -230,11 +251,12 @@ def check(who):
     s = setup_of(who)
     if not s:
         return "no fresh setup at %s" % os.path.join(HOME, "agents", "%s.json" % who), False
-    missing = [k for k in ("claude", "checkout", "state") if not s.get(k)]
+    missing = [k for k in ("checkout", "state") if not s.get(k)]
     if missing:
         return "the setup lacks %s" % ", ".join(missing), False
-    if not os.path.exists(s["claude"]):
-        return "no claude.exe at %s" % s["claude"], False
+    if not s["claude"]:
+        return "no claude.exe %s, and none was found elsewhere; name one as \"claude\" in the setup" % (
+            "at %s" % s["named"] if s["named"] else "is named"), False
     r = subprocess.run([s["claude"], "auth", "status"], capture_output=True, text=True,
                        timeout=60, creationflags=NO_WINDOW if os.name == "nt" else 0)
     try:
@@ -244,7 +266,7 @@ def check(who):
     if not signed:
         return ("claude.exe is not signed in for standalone use: the user signs in once with "
                 "`\"%s\" auth login`" % s["claude"]), False
-    return "ready: %s wakes fresh in %s, from %s" % (who, s["checkout"], s["state"]), True
+    return "ready: %s wakes fresh in %s, from %s, with %s" % (who, s["checkout"], s["state"], s["claude"]), True
 
 
 def main(argv=None):

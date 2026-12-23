@@ -50,6 +50,27 @@ def main():
               "a commit's words", all(a.endswith(")") and ("*" not in a or a == "Bash(git commit -m:*)") for a in shell)
               and not any(w in " ".join(shell) for w in ("fetch", "rebase", "diff", "push")), shell)
         check("and it reads its checkout alone", "Read(./**)" in allow and "Read" not in allow, allow)
+        # Claude's desktop app deletes its older copies as it updates: what a setup names goes stale.
+        import fresh
+        app, there, path = os.path.join(home, "app"), os.environ.get("LOCALAPPDATA", ""), os.environ["PATH"]
+        exes = [os.path.join(app, "Claude-Data", "one", "claude-code", v, "ab12", "claude.exe") for v in ("2.1.99", "2.1.355", "2.1.100")]
+        for exe in exes:
+            os.makedirs(os.path.dirname(exe))
+            open(exe, "w").close()
+        gone = exes[0] + ".gone"
+        fresh.HOME, setup = home, os.path.join(home, "agents", "hopper.json")
+        wake._write(setup, {"fresh": True, "claude": gone, "checkout": home, "state": "s.md"})
+        try:
+            os.environ["LOCALAPPDATA"] = app
+            check("a claude.exe that is named and there is taken", fresh.find_claude(exes[0]) == exes[0], fresh.find_claude(exes[0]))
+            check("one that is gone, or not named, gives way to the newest there is",
+                  fresh.setup_of("hopper")["claude"] == fresh.find_claude() == exes[1], fresh.setup_of("hopper"))
+            os.environ["LOCALAPPDATA"], os.environ["PATH"] = os.path.join(home, "no-app"), home
+            said, ok = fresh.check("hopper")
+            check("and with none at all it says which was named", not ok and gone in said and "none was found" in said, said)
+        finally:
+            os.environ["LOCALAPPDATA"], os.environ["PATH"] = there, path
+            os.remove(setup)
         said = wake.post("grace", "hello", "ada")
         check("a name never linked is not woken, and its words are kept",
               "has not spoken" in said and not delivered and len(waiting("grace")) == 1, said)

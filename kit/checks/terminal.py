@@ -221,7 +221,7 @@ def logs(p):
     tries = {"look": ("log", "--of", "joshua"), "find": ("log", "find", "lantern", "--of", "joshua"), "show": ("log", "show", "1", "--of", "joshua"),
              "note": ("log", "note", "I was here", "--of", "joshua"), "follow": ("log", "follow", "--of", "joshua")}
     for how, line in tries.items():
-        got = p.s.guest(*line, who="ada")
+        got = p.s.guest(*line, who="ada", seconds=5)
         p.that("an agent's `%s` of it is told what a name nobody has is told" % how, got.replace("joshua", "X").strip().splitlines()[-1] == nobody.strip().splitlines()[-1] and
                "lantern" not in got, got)
     p.that("nor is a trace of it in the shared log", "lantern" not in p.s.guest("log", "400", who="ada"))

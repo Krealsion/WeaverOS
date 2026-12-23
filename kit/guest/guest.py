@@ -370,11 +370,11 @@ def read_log(c, args, t):
     if what == "note":
         print("kept: " + entry_text(of_log("living.log.Write", {"words": rest})["entries"][0]))
         return 0
-    print("(%s)" % ("the shared log" if not args.of else "%s's own log" % args.of))
     if what == "show":
         a = of_log("living.log.Show", {"n": int(rest)})
     else:
         a = of_log("living.log.Look", {"words": rest if what == "find" else "", "since": args.since, "most": most})
+    print("(%s)" % ("the shared log" if not args.of else "%s's own log" % args.of))
     for e in a["entries"]:
         print(entry_text(e))
     if not a["entries"]:

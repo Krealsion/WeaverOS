@@ -108,9 +108,15 @@ class Trial:
         self.proc.kill()
         self.proc.wait()
 
-    def guest(self, *args, who="ada", more=()):
-        r = subprocess.run([sys.executable, "-B", GUEST, "--home", self.home, "--as", who, *more, *args],
-                           capture_output=True, text=True, encoding="utf-8")
+    def guest(self, *args, who="ada", more=(), seconds=120):
+        """What the guest tool said. One that goes on for longer is ended, and that is said: a check that
+        waits for ever is no red one."""
+        try:
+            r = subprocess.run([sys.executable, "-B", GUEST, "--home", self.home, "--as", who, *more, *args],
+                               capture_output=True, text=True, encoding="utf-8", timeout=seconds)
+        except subprocess.TimeoutExpired as e:
+            said = e.stdout or ""
+            return (said if isinstance(said, str) else said.decode("utf-8", "replace")) + "\n(it went on for %d s, and was ended)" % seconds
         return r.stdout + r.stderr
 
     def asked(self):

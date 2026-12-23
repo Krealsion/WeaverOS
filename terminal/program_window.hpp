@@ -4,6 +4,7 @@
 // process, so what goes wrong with one takes no other down, and it is there when the terminal is not.
 
 #include "pane.hpp"
+#include "program.hpp"
 #include "window.hpp"
 
 #include <zengine.hpp>
@@ -12,6 +13,9 @@
 #include <string>
 
 namespace terminal {
+
+/// What a command starts: one of WeaverOS's own programs by its word (`logs`), or what Windows finds.
+Found program_of(const std::string& command);
 
 class ProgramWindow : public zen::GameState {
 public:

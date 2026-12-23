@@ -1,6 +1,7 @@
 #include "program_window.hpp"
 #include "line_words.hpp"
 #include "place.hpp"
+#include "terminal.hpp"
 
 #include <cstdlib>
 #include <format>
@@ -8,6 +9,18 @@
 namespace terminal {
 
 using namespace zen;
+
+Found program_of(const std::string& command) {
+  const Place& place = Place::here();
+  const std::vector<Word> words = words_of(command);
+  if (words.empty() || words[0].text != "logs") return find_program(command, place.programs);
+  const std::string name = Settings::read(place.own() / "settings.json").name;
+  if (name.empty()) return {{}, "you have no name here yet, and a log is somebody's", "call-me <name>"};
+  Found found = find_program(std::format("python -B \"{}\" --home \"{}\" --as {}{}", detail::utf8(place.source / "kit" / "log" / "logs.py"), detail::utf8(place.home), name,
+                                         command.substr(words[0].end)), place.programs);
+  if (found.line.empty()) found.right.clear();
+  return found;
+}
 
 Window ProgramWindow::window() {
   // The program's words are not the window's name: it says which program was started, and by what.
@@ -19,7 +32,7 @@ ProgramWindow::ProgramWindow() {
   theme.ground = Color::hex(0x101318);
   const Place& place = Place::here();
   if (!place.told.empty()) _tried = std::make_unique<Panel>(place.data / std::format("program {}", static_cast<const void*>(this)), L"", true);
-  const Found found = find_program(command, place.programs);
+  const Found found = program_of(command);
   if (found.line.empty()) _wrong = found.wrong + (found.right.empty() ? "" : ". " + found.right);
   else _pane = std::make_unique<Pane>(command, found.line, place.programs, [w = waker()] { w.wake(); });
 }

@@ -207,7 +207,7 @@ Resolved Terminal::resolved() {
   if (!a.prose_to.empty() && small(a.prose_to) == small(_settings.name)) a.prose_wrong = "plain words go to you yourself, so nobody would answer", a.prose_right = "prose-to <an agent's name>";
   else if (_reader.known && !_reader.let_in) a.prose_wrong = "no " + a.prose_to + " is let in here, so nobody would read it", a.prose_right = "add " + a.prose_to;
   a.folder = Place::here().source;
-  a.find = [](const std::string& command) { return find_program(command, Place::here().programs); };
+  a.find = program_of;
   if (_link) {
     a.shape = [this](const std::string& n, std::uint32_t v) { return _link->shape(n, v); };
     a.no_such_shape = [this](const std::string& n, std::uint32_t v) { return _link->no_such_shape(n, v); };

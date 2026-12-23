@@ -15,7 +15,7 @@ namespace terminal {
 
 namespace {
 using Kind = Resolved::Kind;
-constexpr const char* own_words[] = {"send", "ask", "run", "open"};
+constexpr const char* own_words[] = {"send", "ask"};
 /// A letter longer than this is a file's work.
 constexpr std::size_t most_text = 64 * 1024;
 constexpr std::size_t most_aliases = 16;
@@ -343,9 +343,9 @@ Resolved resolve(const std::string& typed, const Around& a) {
   const std::string first = words.front().quoted ? "" : words.front().text;
   if (is_reserved(first)) {
     if (trimmed(line).find('\n') != std::string::npos) return wrong(std::move(r), "a command is one line, and this is more", as_prose(typed));
-    if (first == "run" || first == "open") {
-      if (words.size() < 2) return wrong(std::move(r), "'" + first + "' wants a program", first + " <program> ...");
-      r.own_window = first == "open", r.given = {trimmed(line.substr(words[1].begin))};
+    if (first == "run" || first == "open" || first == "logs") { // `logs` is one of WeaverOS's own
+      if (words.size() < 2 && first != "logs") return wrong(std::move(r), "'" + first + "' wants a program", first + " <program> ...");
+      r.own_window = first == "open", r.given = {trimmed(line.substr(first == "logs" ? 0 : words[1].begin))};
       if (const Found found = a.find ? a.find(r.given.front()) : Found{zen::detail::path_of(r.given.front()).wstring(), {}, {}}; found.line.empty())
         return wrong(std::move(r), found.wrong, found.right);
       else r.start = found.line;

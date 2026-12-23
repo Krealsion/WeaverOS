@@ -24,7 +24,7 @@ from trial import REPO, until  # noqa: E402
 
 TRY = os.path.join(REPO, "build", "terminal", "Release", "try-program.exe")
 LINUX = subprocess.run(["wsl", "-e", "sh", "-c", "command -v htop vim less"], capture_output=True).returncode == 0 if shutil.which("wsl") else False
-F10 = 67
+F10, HOME, END = 67, 74, 77
 
 
 def pids(name):
@@ -190,6 +190,74 @@ def children(p):
     p.that("the program, and its child", until(lambda: not pids("child of " + os.path.basename(p.data)), 8), (process, pids("child of " + os.path.basename(p.data))))
 
 
+def the_logs(p):
+    """`logs`: the shared log and the person's own, looked through, followed, searched, flooded."""
+    sys.path.insert(0, os.path.join(REPO, "kit", "guest"))
+    import guest
+    t = p.begin()
+    shows = lambda: t.shows().get("screen", "")  # noqa: E731
+    ada = guest.come_in("ada", p.home)
+
+    def write(words):
+        return ada.call("living.log.Write", {"of": "", "words": words, "tag": 0}, role="living.log", timeout=20)["entries"][0]["n"]
+    t.enter("The lantern is blue tonight", "letter 1 kept")
+    n = write("the report\nits second line\nand \x1b[31mits last")
+    t.type("logs")
+    p.that("`logs` says what it starts", t.until(lambda: "runs in a tab: " in t.row() and "logs.py" in t.row() and "--as joshua" in t.row()), t.row())
+    t.key(ENTER)
+    p.that("it opens on the shared log, and says so", front(t, "THE SHARED LOG") and front(t, "ada: the report  (+2 lines)"), shows())
+    write("said while it is open")
+    p.that("it follows", front(t, "ada: said while it is open", 5), shows())
+    t.key(apart.UP), time.sleep(0.15), t.key(apart.UP), time.sleep(0.15), t.key(ENTER)
+    p.that("one entry is opened whole", front(t, "its second line") and "#%d " % n in shows() and "by ada" in shows() and "while it is open" not in shows(), shows())
+    t.key(ESC)
+    front(t, "said while it is open")
+    t.send(1, "/"), t.send(1, "SECOND line"), t.key(ENTER)
+    p.that("words are found, whatever their case", t.until(lambda: "ada: the report" in shows() and "while it is open" not in shows() and "with \u201cSECOND line\u201d" in shows()), shows())
+    t.key(ESC)
+    front(t, "said while it is open")
+    t.send(1, "n"), t.send(1, "a line of my own"), t.key(ENTER)
+    p.that("a line is written into it", front(t, "joshua: a line of my own", 5), shows())
+    # A flood: 2000 while nobody could read them.
+    at = write("before the flood")
+    front(t, "before the flood")
+    for i in range(2000):
+        last = write("flood %d" % i)
+    p.that("in a flood what is passed over is said", front(t, "passed over, more than could be read", 6) or front(t, "flood 1999", 1), shows()[-500:])
+    p.that("and the last of it is there", front(t, "#%d" % last) and front(t, "ada: flood 1999"), shows()[-300:])
+    t.key(HOME)
+    p.that("the first entry is reached", front(t, "    #1 "), shows()[:400])
+    t.send(1, "/"), t.send(1, "#%d" % (at + 1200)), t.key(ENTER)
+    p.that("and one by its number", front(t, "flood 1199") and "by ada" in shows(), shows())
+    t.key(ESC), t.key(END)
+    front(t, "flood 1999")
+    # Another log: nothing of this one stays, not even for a moment.
+    seen = []
+    t.key(apart.TAB)
+    t.until(lambda: seen.append(shows()) or "lantern" in shows())
+    own = [x for x in seen if "JOSHUA'S OWN LOG" in x]
+    p.that("Tab goes to their own, which says so", own and "lantern" in own[-1] and "THE SHARED LOG" not in own[-1], shows())
+    p.that("nothing of the shared one stays on the screen", not any("flood" in x for x in own), len(own))
+    seen.clear()
+    t.key(apart.TAB)
+    t.until(lambda: seen.append(shows()) or "flood 1999" in shows())
+    shared = [x for x in seen if "THE SHARED LOG" in x]
+    p.that("nor of their own on the shared one", shared and not any("lantern" in x for x in shared), len(shared))
+    p.s.stop()
+    p.that("it says that the session is away", front(t, "is not there now", 8) or front(t, "no door is open", 4), shows())
+    p.s.start()
+    p.that("and goes on when it is back", front(t, "flood 1999", 15), shows())
+    t.send(1, "q")
+    p.that("q ends it", t.until(lambda: "(ended)" in t.shows()["tabs"] or not t.shows()["front"]), t.shows()["tabs"])
+    t.key(ENTER)
+    t.until(lambda: not t.shows()["front"])
+    script = os.path.join(REPO, "kit", "log", "logs.py")
+    t.type('run python -B "%s" --home "%s" --as ada --of joshua' % (script, p.home))
+    t.until(lambda: "runs in a tab" in t.row()), t.key(ENTER), front(t, "THE SHARED LOG"), t.key(apart.TAB)
+    p.that("another's log is not there for an agent", front(t, "there is no log of 'joshua' for you here") and "lantern" not in shows(), shows())
+    t.send(1, "q")
+
+
 def newer(p):
     """A terminal built while one runs: it goes on, and says so."""
     folder = os.path.join(p.data, "program")
@@ -256,7 +324,7 @@ def alike(p):
 
 
 PARTS = {"windows": (windows_ones, 7731, {}), "window": (own_window, 7733, {}), "flood": (flood, 7734, {}), "children": (children, 7735, {}),
-         "newer": (newer, 7736, {}), "alike": (alike, 7737, {"up": False})}
+         "logs": (the_logs, 7738, {}), "newer": (newer, 7736, {}), "alike": (alike, 7737, {"up": False})}
 if LINUX:
     PARTS["linux"] = (linux_ones, 7732, {})
 

@@ -1,0 +1,46 @@
+# cmake -DFROM=<this repository> -DBUILT=<build folder> -DSESSION=<folder> -DTO=<folder> -DLOOM=<source> -DZENGINE=<source>
+#       -DVERSION=<x.y.z> -P ship.cmake
+#
+# The folder that is handed out: all that runs, in one place, which works where it is put (docs/handed-out.md),
+# and the same as a .zip beside it.
+file(REMOVE_RECURSE "${TO}")
+file(MAKE_DIRECTORY "${TO}/session")
+foreach(each weaveros.exe weaveros-root.exe weaveros-keeper.exe SDL3.dll licences)
+  file(COPY "${BUILT}/weaveros/${each}" DESTINATION "${TO}")
+endforeach()
+foreach(each living-session.exe living-core.dll SDL3.dll)
+  file(COPY "${SESSION}/${each}" DESTINATION "${TO}/session")
+endforeach()
+
+# What an agent comes in with: Python, and nothing of it that is only for trying WeaverOS itself.
+file(COPY "${FROM}/kit" DESTINATION "${TO}" PATTERN "checks" EXCLUDE PATTERN "mutate" EXCLUDE PATTERN "__pycache__" EXCLUDE PATTERN "test_*.py" EXCLUDE)
+file(COPY "${FROM}/prompts" "${BUILT}/loom_python" DESTINATION "${TO}" PATTERN "__pycache__" EXCLUDE)
+file(COPY "${FROM}/docs" DESTINATION "${TO}" PATTERN "handed-out.md" EXCLUDE)
+file(COPY "${FROM}/AGENTS.md" "${FROM}/LICENSE" "${FROM}/THIRD_PARTY_NOTICES.md" DESTINATION "${TO}")
+file(COPY_FILE "${FROM}/docs/handed-out.md" "${TO}/README.md")
+
+# Where its source is: which the licence asks for, and whoever has the folder may want.
+set(source "This is WeaverOS ${VERSION}, for Windows on x64. Its source, all of it under the AGPL-3.0-only (LICENSE):\n\n")
+foreach(each IN ITEMS "WeaverOS|${FROM}" "Zengine|${ZENGINE}" "Loom|${LOOM}")
+  string(REPLACE "|" ";" each "${each}")
+  list(GET each 0 name)
+  list(GET each 1 where)
+  execute_process(COMMAND git -C "${where}" rev-parse HEAD OUTPUT_VARIABLE commit OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+  execute_process(COMMAND git -C "${where}" status --porcelain --untracked-files=no OUTPUT_VARIABLE changed ERROR_QUIET)
+  if(NOT commit)
+    set(commit "(not known)")
+  endif()
+  if(changed)
+    string(APPEND commit "  WITH CHANGES THAT ARE NOT IN IT: this folder is not to be handed out")
+    message(WARNING "${name} at ${where} has changes that are not committed")
+  endif()
+  string(APPEND source "  ${name}\n    https://github.com/Krealsion/${name}\n    commit ${commit}\n\n")
+endforeach()
+string(APPEND source "What else is in it, and under what licence: THIRD_PARTY_NOTICES.md.\n")
+file(WRITE "${TO}/SOURCE.txt" "${source}")
+
+cmake_path(GET TO PARENT_PATH beside)
+cmake_path(GET TO FILENAME name)
+file(REMOVE "${beside}/weaveros-${VERSION}-windows-x64.zip")
+execute_process(COMMAND "${CMAKE_COMMAND}" -E tar cf "weaveros-${VERSION}-windows-x64.zip" --format=zip "${name}" WORKING_DIRECTORY "${beside}" COMMAND_ERROR_IS_FATAL ANY)
+message(STATUS "${TO}, and weaveros-${VERSION}-windows-x64.zip beside it")

@@ -112,8 +112,12 @@ int update(const fs::path& home, const fs::path& from, const std::string& as, co
   }
   Talk talk(home, as);
   if (!talk.let_in(10)) return say("the session did not let '" + as + "' in: " + talk.why()), 1;
-  const auto runs = [&] { return talk.ask(living::desk_role, living::msg::AskStatus{}).words.find("core-" + build) != std::string::npos; };
-  if (runs()) return say("this build runs already"), told(keeper::install(home, from));
+  // Its status names the core it runs: one it was handed by its build, and one it was started with by its file.
+  const auto runs = [&] {
+    const std::string status = talk.ask(living::desk_role, living::msg::AskStatus{}).words;
+    return status.find("core-" + build) != std::string::npos || (status.find(utf8(home / "program" / "living-core.dll")) != std::string::npos && core_of(home / "program") == build);
+  };
+  if (runs()) return say("this build runs already"), core_of(home / "program") == build ? 0 : told(keeper::install(home, from));
 
   living::turns::Take take;
   take.why = "update: " + why;

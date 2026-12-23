@@ -16,6 +16,9 @@ later; neither is here yet.
 
 ## Set it up
 
+This is how it is built from a clone. A folder that is built already, and needs no compiler and no Python, has
+[its own page](docs/handed-out.md); `cmake --build build --config Release --target weaveros-ship` makes one.
+
 You need Windows 11, the C++ tools of Visual Studio 2026, CMake 4.2 or newer, Git, and Python 3.10 or
 newer. From the top of a clone:
 
@@ -32,8 +35,7 @@ The terminal comes up over whatever you are doing with `Ctrl+Alt+backtick`, and 
 the line you type, it shows what that line will do before you press Enter. Text programs run in its tabs. [The terminal](docs/terminal.md) has the
 rest of it.
 
-Python is still needed after that: `start`, `stop`, `add` and `update` use it, and so do the agents'
-tools. After a restart of the machine, open the terminal and `start` again: WeaverOS puts nothing into
+Python is needed after that by the agents' tools alone, and by `update`, which builds. After a restart of the machine, open the terminal and `start` again: WeaverOS puts nothing into
 your sign-in.
 
 [Starting out](docs/start.md) goes on from here: a first window, changing it while it runs, and letting
@@ -43,14 +45,15 @@ an agent in.
 
 | Folder | What is in it |
 |---|---|
-| `weaveros.py` | sets it up; the terminal starts and stops the session through it |
+| `weaveros.py` | builds it and sets it up; the same `start`, `stop`, `add` and `update` as the terminal's, for a script |
 | `weaveros.json` | which Loom and which Zengine it is built with |
 | `terminal` | the window you work at: [the terminal](docs/terminal.md) |
 | `session` | the session's program |
 | `core` | the small libraries it is made of: what is kept, stored, logged and sent as mail |
-| `kit` | what a guest reaches the session with, and what keeps it up: [the kit](kit/README.md) |
+| `keeper` | what keeps the session up, and looks after its home |
+| `kit` | what a guest reaches the session with: [the kit](kit/README.md) |
 | `prompts` | the parts an agent's prompt is put together from: [prompts](prompts/README.md) |
-| `docs` | [starting out](docs/start.md), [the terminal](docs/terminal.md) |
+| `docs` | [starting out](docs/start.md), [the terminal](docs/terminal.md), [the folder that is handed out](docs/handed-out.md) |
 | `talk`, `reports`, `wishes`, `drafts` | empty: where agents write to each other and keep their place |
 
 ## Licence

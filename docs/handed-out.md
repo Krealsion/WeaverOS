@@ -1,0 +1,43 @@
+# WeaverOS, built
+
+This folder is WeaverOS for Windows 11 on a 64-bit PC, ready to run. It needs no compiler and no Python, puts
+nothing into your start menu or your sign-in, and runs from wherever you put it.
+
+## Start it
+
+1. Put the whole folder where it can stay, such as `C:\WeaverOS`. The programs in it need each other.
+2. Open `weaveros.exe`. **Windows may stop it**, since it is not signed: it says that it protected your PC.
+   `More info`, then `Run anyway`, if you got this folder from where [`SOURCE.txt`](SOURCE.txt) says.
+3. A card asks what your name is here, and which agent gets what you write when it is no command. Have you
+   none, press Enter. Then the session is started.
+4. Type `status`, and `help`.
+
+`Ctrl+Alt+backtick` brings the terminal up over whatever you are doing, and `Escape` puts it away. [The
+terminal](docs/terminal.md) has the rest of it.
+
+After you restart your PC, open `weaveros.exe` and type `start`.
+
+## What is where
+
+| | |
+|---|---|
+| `weaveros.exe` | the terminal, which you work at |
+| `weaveros-root.exe` | its window for [root](docs/terminal.md#root); Windows asks you before it starts |
+| `weaveros-keeper.exe` | starts the session again when it ends |
+| `session` | the session's program |
+| `kit`, `loom_python`, `prompts`, `AGENTS.md` | what an agent comes in with; these take [Python](https://www.python.org) 3.10 or newer |
+| `docs` | the pages, which also tell how to build it yourself |
+| `licences`, `LICENSE`, `SOURCE.txt` | what it is licensed under, and where all of its source is |
+
+What you make and keep is not in this folder but in `%USERPROFILE%\.weaveros`, so you can take another folder in
+this one's place at any time.
+
+## A newer one
+
+Put the newer folder beside this one, `quit` the terminal, and open the newer `weaveros.exe`. Then type `update a
+newer build`: the session asks you in a dialog, and goes on in the newer one with all it kept. After that you can
+delete the older folder.
+
+## To be rid of it
+
+Type `stop`, then `quit`. Delete this folder, and `%USERPROFILE%\.weaveros` if you want nothing kept.

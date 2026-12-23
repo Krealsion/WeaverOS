@@ -51,7 +51,7 @@ or `log`, before you do it again. A command that failed never turns into a lette
 | `run <program> ...`, `open <program> ...` | [a program](#programs-in-it), in a tab or in a window of its own |
 | `hold <agent> [<why>]`, `hold all` | turn an agent away until you lift it |
 | `root` | [the host's own console](#root), where holds and denials are lifted too |
-| `start`, `stop`, `update <why>`, `add <name>` | the session itself, and who may come in |
+| `start`, `stop`, `update <why>`, `add <name>` | the session itself, and who may come in. In a clone `update` builds first |
 | `pass <name> [<account>]` | let an agent in from [a Windows account of its own](start.md#an-agent-with-a-windows-account-of-its-own) |
 | `prose-to <name>`, `share-log <name>`, `call-me <name>` | who plain words go to; who else may read your own log; another name for you |
 | `send @<role> <Shape> field=value ...`, `ask` the same | a message of your own; `ask` waits for its answer |
@@ -154,7 +154,8 @@ that key. When another program has the hotkey, the terminal says so as it starts
 The bar on top always says whose log it is: blue is the shared one, yellow is your own, red is root's, and `Tab`
 goes from one to the next. `Enter` opens an entry whole, `/` finds words or `#12`, `n` writes a line, and `f` follows what comes.
 When more comes at once than anybody could read, one row says what was passed over, and `Enter` on it goes there.
-The same in any terminal of Windows': `python kit/log/logs.py --as <name>`.
+The same in any terminal of Windows': `python kit/log/logs.py --as <name>`. This one takes Python; `log` and its
+words do not.
 
 - **The shared log** is what happened in the session, and what agents noted in it for each other. Every guest
   may read all of it. What you type and your letters are not in it; what you load, hold or end is.

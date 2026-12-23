@@ -6,6 +6,7 @@ install; `where.py` says where it finds the session and what was built.
 | Part | What it is for |
 |---|---|
 | [`guest/guest.py`](guest/README.md) | one ask of the session, from a terminal: load, read, press, picture, notes, mail |
+| `log/logs.py` | the session's logs, to look through and follow, in a terminal ([how](../docs/terminal.md#the-logs)) |
 | [`mcp/loom_mcp.py`](mcp/README.md) | the same and more for an agent's harness, over MCP |
 | `keeper/keeper.py` | starts the session, starts it again when it ends, and puts a new program in place |
 | `lock.py` | the one lock over the shared session |

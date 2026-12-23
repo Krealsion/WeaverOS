@@ -28,7 +28,7 @@ type there. A card asks your name, and which agent gets what you write when it i
 one, just press Enter. Then it starts the session. Type `status`.
 
 The terminal comes up over whatever you are doing with `Ctrl+Alt+backtick`, and `Escape` puts it away. Below
-the line you type, it shows what that line will do before you press Enter. [The terminal](docs/terminal.md) has the
+the line you type, it shows what that line will do before you press Enter. Text programs run in its tabs. [The terminal](docs/terminal.md) has the
 rest of it.
 
 Python is still needed after that: `start`, `stop`, `add` and `update` use it, and so do the agents'

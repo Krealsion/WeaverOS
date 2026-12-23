@@ -38,7 +38,8 @@ side:
 | `kit/checks/dialog.py` | the session's real dialog, on a desktop that is not shown: Enter decides nothing, and its buttons do |
 | `kit/checks/passes.py` | a guest from another Windows account, and that a secret that was changed ends at once |
 | `kit/checks/terminal.py` | the terminal, from its first questions on, in real windows that no screen shows: what a line sends, a preview that changed, the logs, a hold |
-| `kit/mcp/test_docs.py`, `test_house.py`, `kit/wake/test_wake.py` | the harness's parts that need no session |
+| `kit/checks/programs.py` | text programs in its tabs and windows, and `logs`; the same screens compared with a real console of Windows', letter for letter. What is Linux's needs WSL with `htop`, `vim`, `less` and `nano` |
+| `kit/mcp/test_docs.py`, `test_house.py`, `kit/wake/test_wake.py`, `kit/log/test_logs.py` | the parts that need no session |
 
 `kit/mcp/test_mcp.py` and `test_universe.py` want a session of yours to try against; each says which.
 

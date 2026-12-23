@@ -364,7 +364,7 @@ class Logs:
         own = " %s'S OWN LOG   read by its owner, and by whoever they named" % v.of.upper() if v.of else " THE SHARED LOG   every agent here reads it"
         how = "following " if v.follow else "%d newer; f follows " % (v.newest - v.last()) if v.newest > v.last() and not v.words else "not following "
         top = cut(own, width - len(how) - 1)
-        rows = ["\x1b[1;%sm%s%s%s" % ("30;103" if v.of else "97;44", top, " " * (width - len(how) - sum(map(wide, top))), how),
+        rows = ["\x1b[%sm%s%s%s" % ("30;103" if v.of else "1;97;44", top, " " * (width - len(how) - sum(map(wide, top))), how),
                 "\x1b[90m" + cut(" with \u201c%s\u201d in them; Escape shows all" % plain(v.words) if v.words else " #%d is the last" % v.newest if v.newest else "", width)]
         if v.wrong:
             rows += ["", "  " + cut(plain(v.wrong), width - 2)]
@@ -374,7 +374,7 @@ class Logs:
         elif not v.all:
             rows += ["", "  reading\u2026" if v.asked and not v.newest else "  nothing" + (" with these words" if v.words else " yet")]
         else:
-            rows += [("\x1b[7m" if chosen else "") + ("\x1b[91m" if trouble else "") + line for line, chosen, trouble in v.rows(width, body)]
+            rows += [("\x1b[7m" if chosen else "") + ("\x1b[91m" if trouble else "") + line + " " * (chosen and width - sum(map(wide, line))) for line, chosen, trouble in v.rows(width, body)]
         rows += [""] * (height - 1 - len(rows))
         if self.typing:
             asks = " find: " if self.typing == "find" else " into %s: " % ("%s's own log" % v.of if v.of else "the shared log, for every agent")

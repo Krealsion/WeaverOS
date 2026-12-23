@@ -177,7 +177,8 @@ To take a denial back, `lift counter`. You are asked in the dialog, and its next
 
 ## Newer code for the session itself
 
-After you change WeaverOS, or pull a newer one, `update <why>` in the terminal. It builds, and puts the new core in the running session's place, once you allow it. Every piece closes
+After you change WeaverOS, or pull a newer one, `update <why>` in the terminal. It builds, and puts the new core in the running session's place, once you allow it. A new terminal is built too:
+the one that is open goes on, and says when to open it again. Every piece closes
 and comes back with what it kept. What a piece holds and does not keep, such as an open file, is gone,
 as after a restart. A core that cannot be loaded gives way to the one before it, and one you deny
 never runs.

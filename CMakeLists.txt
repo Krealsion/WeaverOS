@@ -27,6 +27,7 @@ endforeach()
 include(cmake/LivingPiece.cmake)
 if(PROJECT_IS_TOP_LEVEL) # a piece's own project takes what is above, and builds no session
   add_subdirectory(session)
+  add_subdirectory(terminal)
   add_subdirectory(kit/checks)
   # What the kit's programs need to find: Loom's Python client, and what was built.
   file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/where-$<CONFIG>.json" CONTENT

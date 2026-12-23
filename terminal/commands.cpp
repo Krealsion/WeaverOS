@@ -1,0 +1,225 @@
+#include "commands.hpp"
+
+#include <algorithm>
+#include <charconv>
+#include <format>
+
+namespace terminal {
+
+namespace {
+
+using What = Wants::What;
+using Lines = std::vector<std::string>;
+
+std::string text(const loom::Value& v, const char* field) {
+  const loom::Cell* c = v.get(field);
+  return c && c->is(loom::Kind::Text) ? c->as_text() : std::string{};
+}
+std::int64_t whole(const loom::Value& v, const char* field) {
+  const loom::Cell* c = v.get(field);
+  return c && c->is(loom::Kind::Int) ? c->as_int() : 0;
+}
+bool yes(const loom::Value& v, const char* field) {
+  const loom::Cell* c = v.get(field);
+  return c && c->is(loom::Kind::Bool) && c->as_bool();
+}
+const loom::Cell::Array& list(const loom::Value& v, const char* field) {
+  static const loom::Cell::Array none;
+  const loom::Cell* c = v.get(field);
+  return c && c->is(loom::Kind::List) ? c->as_list() : none;
+}
+Lines lines_of(const std::string& words) {
+  Lines out;
+  for (std::size_t at = 0; at <= words.size();) {
+    const std::size_t end = std::min(words.find('\n', at), words.size());
+    out.push_back(words.substr(at, end - at));
+    at = end + 1;
+  }
+  while (out.size() > 1 && out.back().empty()) out.pop_back();
+  return out;
+}
+std::string joined(const loom::Cell::Array& texts) {
+  std::string out;
+  for (const loom::Cell& c : texts) out += (out.empty() ? "" : ", ") + c.as_text();
+  return out;
+}
+
+Lines show_status(const loom::Value& v) {
+  Lines out{std::format("session {}, process {}, since {} ({}), {}", text(v, "home"), whole(v, "pid"), text(v, "started"),
+                        text(v, "loom"), yes(v, "developer") ? "developer mode" : "asks a person")};
+  const std::string guests = joined(list(v, "guests"));
+  out.push_back("guests connected: " + (guests.empty() ? "none" : guests));
+  for (const loom::Cell& w : list(v, "weaves")) out.push_back("  weave " + w.as_text());
+  for (const loom::Cell& c : list(v, "pieces")) {
+    const loom::Value& p = *c.as_message();
+    std::string how;
+    for (const auto& [is, word] : {std::pair{yes(p, "paused"), " paused"}, {yes(p, "rests"), " resting"},
+                                   {yes(p, "watched"), " watched"}, {!yes(p, "shown"), " hidden"}})
+      if (is) how += word;
+    out.push_back(std::format("  {}  step {}, {}'s{}", text(p, "name"), whole(p, "step"), text(p, "owner"), how));
+    if (const std::string trouble = text(p, "trouble"); !trouble.empty()) out.push_back("    TROUBLE: " + trouble);
+  }
+  return out;
+}
+Lines show_done(const loom::Value& v) { return {std::format("done: {} saw it at step {}", text(v, "piece"), whole(v, "step"))}; }
+Lines show_picture(const loom::Value& v) {
+  return {std::format("{}  {}x{}, step {}", text(v, "file"), whole(v, "width"), whole(v, "height"), whole(v, "step"))};
+}
+Lines show_words(const loom::Value& v) {
+  Lines out;
+  for (const loom::Cell& c : list(v, "words")) out.push_back(text(*c.as_message(), "text"));
+  return out.empty() ? Lines{"(no words on its window)"} : out;
+}
+Lines show_notes(const loom::Value& v) {
+  Lines out;
+  for (const loom::Cell& c : list(v, "notes")) {
+    const loom::Value& n = *c.as_message();
+    const std::string piece = text(n, "piece");
+    out.push_back(std::format("{} {}{}: {}", text(n, "at"), yes(n, "trouble") ? "TROUBLE " : "", piece.empty() ? "session" : piece, text(n, "words")));
+  }
+  out.push_back(std::format("(next: --since {})", whole(v, "next")));
+  return out;
+}
+Lines show_letters(const loom::Value& v) {
+  Lines out;
+  for (const loom::Cell& c : list(v, "letters")) {
+    const loom::Value& l = *c.as_message();
+    const std::string about = text(l, "about");
+    Lines words = lines_of(text(l, "text"));
+    words.front() = std::format("#{} {} {} -> {}{}: {}", whole(l, "n"), text(l, "at"), text(l, "from"), text(l, "to"),
+                                about.empty() ? "" : " on " + about, words.front());
+    out.insert(out.end(), words.begin(), words.end());
+  }
+  if (const std::string words = text(v, "words"); !words.empty()) out.push_back(words);
+  if (out.empty()) out.push_back("no letters");
+  return out;
+}
+Lines show_said(const loom::Value& v) { return lines_of((yes(v, "ok") ? "" : "refused: ") + text(v, "words")); }
+Lines show_got(const loom::Value& v) {
+  if (text(v, "state") != "found") return {text(v, "state") + " " + text(v, "words")};
+  Lines out = lines_of(text(v, "value"));
+  out.push_back(std::format("({}; written by {} at {})", text(v, "shape").empty() ? "no shape" : text(v, "shape"), text(v, "writer"), text(v, "at")));
+  return out;
+}
+Lines show_keys(const loom::Value& v) {
+  Lines out;
+  for (const loom::Cell& c : list(v, "keys")) out.push_back(c.as_text());
+  return out.empty() ? Lines{"(none) " + text(v, "words")} : out;
+}
+
+const Wants tag{"tag", What::Number, "0", false, "--tag"};
+constexpr const char *desk = "living.desk", *mail = "living.mail", *store = "living.store";
+
+} // namespace
+
+const std::vector<Command>& commands() {
+  static const std::vector<Command> all{
+      {"status", "the session, its pieces and who is connected", desk, "living.AskStatus", {}, show_status},
+      {"load", "load a piece's library into the session", desk, "living.Load",
+       {{"name"}, {"path", What::Path}, {"assets", What::Path, "", false, "--assets"}, {"watch", What::Flag, "", false, "--watch"}}},
+      {"reload", "new code under a running piece; what it keeps goes on", desk, "living.Reload",
+       {{"name"}, {"path", What::Path, "", false}}},
+      {"unload", "take a piece out, its state put down first", desk, "living.Unload", {{"name"}}},
+      {"load-weave", "load a weave with no window at a role of its own", desk, "living.LoadWeave",
+       {{"name"}, {"path", What::Path}, {"role"}, {"watch", What::Flag, "", false, "--watch"}}},
+      {"unload-weave", "take a weave out, what it keeps put down first", desk, "living.UnloadWeave", {{"name"}}},
+      {"do", "press:Space, hold:Left, type:words, click:words, click:x,y and the like, in a piece", desk, "living.Do",
+       {{"piece"}, {"doing", What::Each}}, show_done},
+      {"drive", "pause, play, again, show or step a piece", desk, "living.Drive", {{"piece"}, {"what"}}},
+      {"picture", "a picture of a piece's window; says where it is", desk, "living.TakePicture", {{"piece"}}, show_picture},
+      {"read", "the words on a piece's window", desk, "living.Read", {{"piece"}}, show_words},
+      {"notes", "what a piece, or the whole session, said", desk, "living.ReadNotes",
+       {{"piece", What::Word, "", false}, {"since", What::Number, "0", false, "--since"}}, show_notes},
+      {"keep", "put every piece's state down now", desk, "living.Keep", {}},
+      {"post", "a letter: to a name, several (a,b), or all", mail, "living.mail.Post",
+       {{"to"}, {"about", What::Word, "", false, "--about"}, tag, {"text", What::Rest}}, show_said},
+      {"mail", "the letters you may read, or a conversation whole", mail, "living.mail.Take",
+       {{"since", What::Number, "0", false, "--since"}, {"about", What::Word, "", false, "--about"}, tag}, show_letters},
+      {"store-put", "keep a value under a key in your own private space", store, "living.store.Put",
+       {{"key"}, {"shape", What::Word, "", false, "--shape"}, tag, {"value", What::Rest}}, show_said},
+      {"store-get", "what your own private space keeps under a key", store, "living.store.Get", {{"key"}, tag}, show_got},
+      {"store-keys", "the keys your own private space keeps", store, "living.store.Keys", {{"prefix", What::Word, "", false}, tag}, show_keys},
+      {"store-drop", "take a key out of your own private space", store, "living.store.Drop", {{"key"}, tag}, show_said},
+      {"hand-over", "put a new session core in this one's place", desk, "living.HandOver", {{"core", What::Path}, {"why", What::Rest}}, nullptr, 120},
+      {"shutdown", "end the session; its keeper starts it again", desk, "living.Shutdown", {{"why", What::Rest}}},
+
+      // What needs no session, done here or by weaveros.py.
+      {"start", "start the session, and its keeper", "", "", {}},
+      {"stop", "end the session and its keeper", "", "", {}},
+      {"update", "build, and put the new core into the running session", "", "", {{"why", What::Rest}}},
+      {"add", "let someone into the session, by a name", "", "", {{"name"}}},
+      {"prose-to", "who plain words go to", "", "", {{"name"}}},
+      {"clear", "an empty screen", "", "", {}},
+      {"help", "the commands, or what one of them wants", "", "", {{"command", What::Word, "", false}}},
+  };
+  return all;
+}
+
+const Command* command_named(const std::string& word) {
+  const auto& all = commands();
+  const auto at = std::ranges::find(all, word, &Command::word);
+  return at == all.end() ? nullptr : &*at;
+}
+
+std::string usage(const Command& c) {
+  std::string out = c.word;
+  for (const Wants& w : c.wants) {
+    if (w.option == "--tag") continue; // for programs, which tell answers apart by it
+    const std::string value = w.what == What::Flag ? "" : "<" + w.field + ">" + (w.what == What::Each ? "..." : "");
+    std::string one = w.option.empty() ? value : w.option + (value.empty() ? "" : " " + value);
+    out += " " + (w.must ? one : "[" + one + "]");
+  }
+  return out;
+}
+
+std::string as_typed(const loom::Cell& c) {
+  switch (c.kind()) {
+  case loom::Kind::Int: return std::to_string(c.as_int());
+  case loom::Kind::Float: {
+    std::string s = std::format("{}", c.as_float());
+    return s.find_first_of(".en") == std::string::npos ? s + ".0" : s;
+  }
+  case loom::Kind::Bool: return c.as_bool() ? "true" : "false";
+  case loom::Kind::Text: {
+    const std::string& s = c.as_text();
+    const bool plain = !s.empty() && s.find_first_of(" \t\n\"$=") == std::string::npos && s != "true" && s != "false" &&
+                       !std::isdigit(std::uint8_t(s[0])) && s[0] != '-';
+    return plain ? s : "\"" + s + "\"";
+  }
+  case loom::Kind::Bytes: return std::format("({} bytes)", c.as_bytes().size());
+  case loom::Kind::List: {
+    std::string out = "[";
+    for (const loom::Cell& each : c.as_list()) out += (out.size() > 1 ? " " : "") + as_typed(each);
+    return out + "]";
+  }
+  default: {
+    const loom::Value& v = *c.as_message();
+    std::string out = v.schema().name() + "{";
+    for (std::size_t i = 0; i < v.field_count(); ++i)
+      if (const loom::Cell* each = v.at(i)) out += (out.back() == '{' ? "" : " ") + v.schema().fields()[i].name + "=" + as_typed(*each);
+    return out + "}";
+  }
+  }
+}
+
+std::vector<std::string> shown(const loom::Value& v) {
+  // A Result's words are what it is for.
+  if (v.schema().name() == "zen.Result") return lines_of(text(v, "value"));
+  Lines out{v.schema().name()};
+  for (std::size_t i = 0; i < v.field_count(); ++i) {
+    const loom::Cell* c = v.at(i);
+    const std::string& name = v.schema().fields()[i].name;
+    if (!c) continue;
+    if (c->is(loom::Kind::List) && !c->as_list().empty()) {
+      out.push_back("  " + name + ":");
+      for (const loom::Cell& each : c->as_list()) out.push_back("    " + as_typed(each));
+    } else {
+      Lines words = c->is(loom::Kind::Text) ? lines_of(c->as_text()) : Lines{as_typed(*c)};
+      words.front() = "  " + name + ": " + words.front();
+      out.insert(out.end(), words.begin(), words.end());
+    }
+  }
+  return out;
+}
+
+} // namespace terminal

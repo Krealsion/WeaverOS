@@ -1,0 +1,249 @@
+// What a line means: every command against the session's own shapes, prose exactly as it was typed,
+// and each way a line can be wrong, which sends nothing.
+
+#include "line.hpp"
+#include "line_words.hpp"
+
+#include "../session/living.hpp"
+
+#include <mail.hpp>
+#include <store.hpp>
+#include <zengine/rehearsal.hpp>
+
+#include <map>
+
+using namespace terminal;
+using Kind = Resolved::Kind;
+
+namespace {
+
+/// A session as the line sees one: its shapes, and an answer or two that were kept.
+struct Set {
+  Aliases aliases;
+  std::map<std::string, std::shared_ptr<const loom::Schema>> shapes;
+  std::map<std::string, loom::Value> answers;
+  Around around;
+  Set() {
+    using namespace living;
+    know<msg::AskStatus, msg::Load, msg::Reload, msg::Unload, msg::LoadWeave, msg::UnloadWeave, msg::Do, msg::Drive, msg::TakePicture,
+         msg::Read, msg::ReadNotes, msg::Keep, msg::HandOver, msg::Shutdown, mail::Post, mail::Take, store::Put, store::Get, store::Keys,
+         store::Drop, msg::LookApprovals, msg::AskSeed, msg::AwaitApproval>();
+    around.aliases = &aliases;
+    around.standing = {true, "joshua", "", 7};
+    around.prose_to = "vision";
+    around.folder = "C:\\work";
+    around.shape = [this](const std::string& n, std::uint32_t) {
+      const auto at = shapes.find(n);
+      return at == shapes.end() ? nullptr : at->second;
+    };
+    around.no_such_shape = [](const std::string& n, std::uint32_t) { return n == "no.Such"; };
+    around.answer = [this](const std::string& label) {
+      const auto at = answers.find(label);
+      return at == answers.end() ? nullptr : &at->second;
+    };
+  }
+  template <class... T>
+  void know() { ((shapes[T::zen_name] = loom::schema_of<T>()), ...); }
+  Resolved operator()(const std::string& line) { return resolve(line, around); }
+  std::string row(const std::string& line) {
+    const Row r = row_of((*this)(line));
+    return r.does + (r.faint.empty() ? "" : " | " + r.faint);
+  }
+  /// The words of the letter this line sends, or why it sends none.
+  std::string letter(const std::string& line) {
+    const Resolved r = (*this)(line);
+    if (r.kind != Kind::Ask || !r.prose) return "(no letter: " + row(line) + ")";
+    return r.message->get("to")->as_text() + ": " + r.message->get("text")->as_text();
+  }
+  bool sends_nothing(const std::string& line) {
+    const Resolved r = (*this)(line);
+    return !r.acts() && !r.message;
+  }
+};
+
+} // namespace
+
+ZEN_TEST("every command that asks the session fits the shape the session has") {
+  Set s;
+  for (const Command& c : commands()) {
+    if (c.shape.empty()) continue;
+    std::string line = c.word;
+    for (const Wants& w : c.wants)
+      if (w.option.empty()) line += w.what == Wants::What::Path ? " a.dll" : " words";
+    const Resolved r = s(line);
+    ZEN_CHECK_SAME(c.word + ": " + r.wrong, c.word + ": ");
+    ZEN_CHECK(r.kind == Kind::Ask && r.message && r.to.role == c.role && r.session == 7);
+    if (r.message) ZEN_CHECK_SAME(r.message->schema().name(), c.shape);
+  }
+}
+
+ZEN_TEST("a command shows the message it is, with what was not given said apart") {
+  Set s;
+  ZEN_CHECK_SAME(s.row("status"), "ask @living.desk living.AskStatus");
+  ZEN_CHECK_SAME(s.row("load counter build\\counter.dll"),
+                 "ask @living.desk living.Load name=counter path=C:\\work\\build\\counter.dll | not given: assets, watch (false)");
+  ZEN_CHECK_SAME(s.row("load counter C:/x/c.dll --watch"),
+                 "ask @living.desk living.Load name=counter path=C:\\x\\c.dll watch=true | not given: assets");
+  ZEN_CHECK_SAME(s.row("do field press:Space \"type:some words\""), "ask @living.desk living.Do piece=field doing=[press:Space \"type:some words\"]");
+  ZEN_CHECK_SAME(s.row("post ada,grace the \"green\" one  is up"),
+                 "ask @living.mail living.mail.Post to=ada,grace text=\"the \"green\" one  is up\" | not given: about, tag (0)");
+  ZEN_CHECK_SAME(s.row("notes --since 12"), "ask @living.desk living.ReadNotes since=12 | not given: piece");
+  ZEN_CHECK_SAME(s.row("add grace"), "add grace | let someone into the session, by a name");
+  ZEN_CHECK_SAME(s.row("run htop -d 5"), "runs in a tab: htop -d 5");
+  ZEN_CHECK_SAME(s.row("open htop"), "opens in a window of its own: htop");
+}
+
+ZEN_TEST("prose is one letter, every character as it was typed") {
+  Set s;
+  for (const char* words : {"Can you check \"blue\" and $r3.field?", "two  spaces   and a tab\tstay", "  so do these at the ends  ",
+                            "caf\xc3\xa9, \xe6\x97\xa5\xe6\x9c\xac, \xf0\x9f\x98\x80", "a line\nstatus\nshutdown now\n",
+                            "Read this for me, please", "Do you think so?", "why?", "no", "C:\\new\\table is where it is", "one \" quote",
+                            "Shutdown is what I fear", "it says allow, y, yes and Enter"})
+    ZEN_CHECK_SAME(s.letter(words), std::string("vision: ") + words);
+  ZEN_CHECK_SAME(s.row("How is \"it\" going?"), "send @living.mail living.mail.Post to=vision text=How is \"it\" going? | not given: about, tag (0)");
+  ZEN_CHECK_SAME(s.letter("> status"), "vision: status");
+  ZEN_CHECK_SAME(s.letter(">status"), "vision: status");
+  ZEN_CHECK_SAME(s.letter(as_prose("do it now")), "vision: do it now");
+  ZEN_CHECK_SAME(s.letter(as_prose("  as it  stands ")), "vision:   as it  stands ");
+}
+
+ZEN_TEST("a line that is nearly a command is asked about, and goes nowhere") {
+  Set s;
+  s.aliases.add("logs = notes\n", "aliases.txt", false);
+  for (const auto& [typed, right] : {std::pair{"staus", "status"}, {"stauts", "status"}, {"sttatus", "status"}, {"laod counter x.dll", "load counter x.dll"},
+                                     {"Status", "status"}, {"shutdwon it is late", "shutdown it is late"}, {"rnu htop", "run htop"},
+                                     {"lgos", "logs"}, {"snd @living.desk living.Keep", "send @living.desk living.Keep"}}) {
+    const Resolved r = s(typed);
+    ZEN_CHECK_SAME(r.right, right);
+    ZEN_CHECK(r.kind == Kind::Near && s.sends_nothing(typed));
+  }
+}
+
+ZEN_TEST("a command that is not whole sends nothing, and never becomes prose") {
+  Set s;
+  for (const auto& [typed, wrong] : {std::pair{"load", "'load' wants a name"}, {"load counter", "'load' wants a path"},
+                                     {"load a b c", "'load' has no place for 'c'"}, {"load a b --wach", "'load' has no --wach"},
+                                     {"notes --since soon", "'soon' is no whole number, which since is"}, {"notes --since", "--since wants a since after it"},
+                                     {"post ada", "'post' wants a text"}, {"post ada \"not closed", "a quote is opened and not closed"},
+                                     {"status\nshutdown now", "a command is one line, and this is more"},
+                                     {"run", "'run' wants a program"}, {">  ", "there are no words after the >"}}) {
+    ZEN_CHECK_SAME(s(typed).wrong, wrong);
+    ZEN_CHECK(s.sends_nothing(typed));
+  }
+  ZEN_CHECK(!s("do you think it is right?").prose); // a command all the same, and it says what it does
+  ZEN_CHECK(s("").kind == Kind::Nothing && s(" \n ").kind == Kind::Nothing);
+}
+
+ZEN_TEST("send and ask are Loom's own grammar, and say what is still wanted") {
+  Set s;
+  loom::Value kept(loom::schema_of<living::msg::Unload>());
+  kept.set("name", loom::Cell::text("counter"));
+  s.answers.emplace("r3", kept);
+  ZEN_CHECK_SAME(s.row("send @living.desk living.Keep"), "send @living.desk living.Keep");
+  ZEN_CHECK_SAME(s.row("ask @living.desk living.Unload name=$r3.name"), "ask @living.desk living.Unload name=counter");
+  ZEN_CHECK_SAME(s.row("ask #12 living.Unload v1 counter"), "ask #12 living.Unload name=counter");
+  ZEN_CHECK_SAME(s.row("send * living.Keep"), "send * living.Keep");
+  ZEN_CHECK(s("send @living.desk living.Keep").kind == Kind::Send && s("ask @living.desk living.Keep").kind == Kind::Ask);
+  const Resolved r = s("ask @living.mail living.mail.Post to=ada");
+  ZEN_CHECK_SAME(r.wrong, "living.mail.Post still wants about (Text), text (Text), tag (Int)");
+  ZEN_CHECK_SAME(r.right, "ask @living.mail living.mail.Post to=ada about= text= tag=");
+  for (const char* typed : {"send", "send desk living.Keep", "send @living.desk", "send @living.desk no.Such", "ask @living.desk living.Unload name=$r9.name",
+                            "ask @living.desk living.Unload name=$r3.nothing", "ask @living.desk living.Unload wrong=1", "ask * living.Keep",
+                            "ask @living.desk living.Unload name=\"a"})
+    ZEN_CHECK(s.sends_nothing(typed) && s(typed).kind == Kind::Wrong && !s(typed).wrong.empty());
+  ZEN_CHECK(s("send @living.desk not.Known").kind == Kind::Waiting); // it was asked for
+}
+
+ZEN_TEST("an alias comes down to what it is in the end, with or without words of its own") {
+  Set s;
+  s.aliases.add("# mine\n"
+                "ls = status\n"
+                "how is the session = ls\n"
+                "trace {id} = notes --since {id}\n"
+                "tell {who} {words...} = post {who} {words...}\n"
+                "type {words...} into = do field \"type:{words...}\"\n"
+                "write {words...} = do field \"type:{words...}\"\n"
+                "kt {rest...} = run launch tail {rest...}\n"
+                "Morning = > Good morning, \"Vision\"\n"
+                "note {words...} = > Note: {words...}\n"
+                "key Ctrl+L = clear\n",
+                "aliases.txt", false);
+  ZEN_CHECK_SAME(s.row("ls"), "ask @living.desk living.AskStatus");
+  ZEN_CHECK_SAME(s.row("How is the session?"), "ask @living.desk living.AskStatus");
+  ZEN_CHECK_SAME(s.row("trace 42"), "ask @living.desk living.ReadNotes since=42 | not given: piece");
+  ZEN_CHECK_SAME(s.row("tell ada is it \"up\"?"), "ask @living.mail living.mail.Post to=ada text=\"is it \"up\"?\" | not given: about, tag (0)");
+  ZEN_CHECK_SAME(s.row("write some words"), "ask @living.desk living.Do piece=field doing=[\"type:some words\"]");
+  ZEN_CHECK_SAME(s.row("kt"), "runs in a tab: launch tail");
+  ZEN_CHECK_SAME(s.row("kt 2 --raw"), "runs in a tab: launch tail 2 --raw");
+  ZEN_CHECK_SAME(s.letter("morning"), "vision: Good morning, \"Vision\"");
+  ZEN_CHECK_SAME(s.letter("note a \"quoted\" word and $r1.x"), "vision: Note: a \"quoted\" word and $r1.x");
+  ZEN_CHECK_SAME(s("write a \" quote").wrong, "a quote cannot go through 'write {words...}'");
+  ZEN_CHECK(s.aliases.for_key("ctrl+l") && s.aliases.for_key("ctrl+l")->line == "clear");
+  ZEN_CHECK_SAME(s.aliases.complaints().size(), std::size_t(1)); // {words...} in the middle
+}
+
+ZEN_TEST("aliases that go round, end in nothing or are claimed twice do nothing") {
+  Set s;
+  s.aliases.add("a one = b one\nb one = a one\nme = me\ndeep = nothing at all\ntwice {x} = status\n", "mine.txt", false);
+  s.aliases.add("twice {y} = keep\nstatus = shutdown now\nsend it = keep\n", "tool.txt", true);
+  ZEN_CHECK_SAME(s("a one").wrong, "these aliases go round and end in nothing: a one, then b one, then a one");
+  ZEN_CHECK_SAME(s("me").wrong, "these aliases go round and end in nothing: me, then me");
+  ZEN_CHECK_SAME(s("deep").wrong, "'deep' comes down to 'nothing at all', which is no command");
+  ZEN_CHECK_SAME(s("twice 1").wrong, "'twice {x}' is an alias of mine.txt and of tool.txt: one of them has to go");
+  for (const char* typed : {"a one", "me", "deep", "twice 1"}) ZEN_CHECK(s.sends_nothing(typed));
+  ZEN_CHECK_SAME(s.row("status"), "ask @living.desk living.AskStatus"); // a tool cannot take a command's word
+  ZEN_CHECK_SAME(s.aliases.complaints().size(), std::size_t(2));
+}
+
+ZEN_TEST("what Enter would do is the same only while everything it leans on is") {
+  Set s;
+  loom::Value kept(loom::schema_of<living::msg::Unload>());
+  kept.set("name", loom::Cell::text("one"));
+  s.answers.emplace("r1", kept);
+  s.aliases.add("go = status\n", "aliases.txt", false);
+  const std::string by_answer = "ask @living.desk living.Unload name=$r1.name";
+  const Resolved alias = s("go"), answer = s(by_answer), prose = s("Hello there");
+  ZEN_CHECK(same(alias, s("go")) && same(answer, s(by_answer)) && same(prose, s("Hello there")));
+  kept.set("name", loom::Cell::text("two"));
+  s.answers.insert_or_assign("r1", kept);
+  ZEN_CHECK(!same(answer, s(by_answer)));
+  s.aliases = {};
+  s.aliases.add("go = shutdown now\n", "aliases.txt", false);
+  ZEN_CHECK(!same(alias, s("go")));
+  s.around.prose_to = "ada";
+  ZEN_CHECK(!same(prose, s("Hello there")));
+  s.around.prose_to = "vision", s.around.standing.session = 8;
+  ZEN_CHECK(!same(prose, s("Hello there"))); // another session, though all else is alike
+}
+
+ZEN_TEST("with no session, or nobody to write to, a line says so and goes nowhere") {
+  Set s;
+  s.around.prose_to.clear();
+  ZEN_CHECK_SAME(s("Hello there").wrong, "plain words go to nobody yet");
+  ZEN_CHECK_SAME(s("Hello there").right, "prose-to <name>");
+  s.around.prose_to = "vision";
+  s.around.standing = {false, "joshua", "no session is up here", 7};
+  for (const char* typed : {"status", "Hello there", "send @living.desk living.Keep"}) {
+    ZEN_CHECK_SAME(s(typed).wrong, "no session is up here");
+    ZEN_CHECK(s.sends_nothing(typed));
+  }
+  ZEN_CHECK(s("start").kind == Kind::Local); // what brings one up needs none
+}
+
+ZEN_TEST("words that could not arrive as they are typed are not sent") {
+  Set s;
+  ZEN_CHECK(s.sends_nothing("Not text: \xff\xfe") && s.sends_nothing("Too long: " + std::string(70'000, 'x')));
+}
+
+ZEN_TEST("completion offers what may stand there") {
+  Set s;
+  s.aliases.add("lights = status\n", "aliases.txt", false);
+  There there{{"counter", "calendar", "ada"}, {"living.desk", "living.mail"}, {"living.Keep", "living.mail.Post"}, s.around.shape,
+              [](const std::string& begun) { return std::vector<std::string>{begun + "lib.dll"}; }};
+  const auto c = [&](const char* typed) { return completions(typed, s.aliases, there); };
+  using V = std::vector<std::string>;
+  ZEN_CHECK(c("sta") == (V{"start", "status"}) && c("li") == V{"lights"} && c("read c") == (V{"counter", "calendar"}));
+  ZEN_CHECK(c("send @living.d") == V{"@living.desk"} && c("ask @living.mail living.m") == V{"living.mail.Post"});
+  ZEN_CHECK(c("ask @living.mail living.mail.Post to=ada t") == (V{"tag=", "text="}));
+  ZEN_CHECK(c("load counter bu") == V{"bulib.dll"} && c("load counter x --w") == V{"--watch"} && c("> sta").empty() && c("Hello sta").empty());
+}

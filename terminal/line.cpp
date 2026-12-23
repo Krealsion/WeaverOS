@@ -1,0 +1,423 @@
+#include "line.hpp"
+#include "line_words.hpp"
+
+#include <zen/serialize.hpp>
+#include <zen/terminal/composer.hpp>
+#include <zen/terminal/input_lex.hpp>
+#include <zengine/assets.hpp>
+#include <zengine/words.hpp>
+
+#include <algorithm>
+#include <charconv>
+#include <format>
+
+namespace terminal {
+
+namespace {
+using Kind = Resolved::Kind;
+constexpr const char* own_words[] = {"send", "ask", "run", "open"};
+/// A letter longer than this is a file's work.
+constexpr std::size_t most_text = 64 * 1024;
+constexpr std::size_t most_aliases = 16;
+
+bool space(char c) { return c == ' ' || c == '\t' || c == '\n' || c == '\r'; }
+
+Resolved wrong(Resolved r, std::string why, std::string right = {}) {
+  r.kind = Kind::Wrong, r.wrong = std::move(why), r.right = std::move(right);
+  r.message.reset();
+  return r;
+}
+
+/// One letter too many, too few or another, or two that changed places.
+bool one_away(const std::string& a, const std::string& b) {
+  if (a.size() > b.size()) return one_away(b, a);
+  if (b.size() - a.size() > 1 || a == b) return false;
+  const std::size_t from = std::size_t(std::ranges::mismatch(a, b).in1 - a.begin());
+  if (a.size() < b.size()) return a.substr(from) == b.substr(from + 1);
+  if (a.substr(from + 1) == b.substr(from + 1)) return true;
+  return from + 1 < a.size() && a[from] == b[from + 1] && a[from + 1] == b[from] && a.substr(from + 2) == b.substr(from + 2);
+}
+
+/// The command's or alias's word this one was likely meant as, or nothing.
+std::string meant(const std::string& word, bool alone, bool addressed, const Aliases& aliases) {
+  const std::string typed = small(word);
+  if (addressed)
+    for (const char* w : {"send", "ask"})
+      if (one_away(typed, w)) return w; // whom it goes to is there already, so a short word will do
+  std::vector<std::string> known;
+  for (const Command& c : commands()) known.push_back(c.word);
+  for (const char* w : own_words) known.emplace_back(w);
+  for (const Aliases::Row& r : aliases.rows())
+    if (!r.key && std::ranges::none_of(r.words.begin() + 1, r.words.end(), [](const std::string& w) { return w.front() != '{'; }))
+      known.push_back(r.words.front());
+  if (alone && typed != word && std::ranges::find(known, typed) != known.end()) return typed;
+  for (const std::string& k : known) {
+    if (!one_away(typed, k)) continue;
+    // Short words are near many others: no, do; why, who. Only two letters that changed places count.
+    std::string a = typed, b = k;
+    std::ranges::sort(a), std::ranges::sort(b);
+    if ((typed.size() >= 4 && k.size() >= 4) || a == b) return k;
+  }
+  return {};
+}
+
+/// What the session knows by this name, or why nothing can be made of it: `r` is then Waiting or Wrong.
+std::shared_ptr<const loom::Schema> shape_for(Resolved& r, const Around& a, const std::string& name, std::uint32_t version) {
+  if (!a.standing.connected) {
+    r = wrong(std::move(r), a.standing.words.empty() ? "no session is up here" : a.standing.words);
+    return nullptr;
+  }
+  auto s = a.shape ? a.shape(name, version) : nullptr;
+  if (s) return s;
+  if (a.no_such_shape && a.no_such_shape(name, version)) r = wrong(std::move(r), "the session knows no shape " + name);
+  else r.kind = Kind::Waiting, r.wrong = "asking the session what " + name + " is";
+  return nullptr;
+}
+
+Resolved prose(Resolved r, const std::string& words, const Around& a) {
+  r.prose = true;
+  if (trimmed(words).empty()) return wrong(std::move(r), "there are no words after the >");
+  if (a.prose_to.empty()) return wrong(std::move(r), "plain words go to nobody yet", "prose-to <name>");
+  if (words.size() > most_text) return wrong(std::move(r), std::format("{} letters are too many for one letter; {} go", words.size(), most_text));
+  if (zen::detail::whole_text(words) != words) return wrong(std::move(r), "some of it is no text, and would not arrive as it is");
+  const auto shape = shape_for(r, a, "living.mail.Post", 1);
+  if (!shape) return r;
+  try {
+    loom::Value v(shape);
+    v.set("to", loom::Cell::text(a.prose_to)).set("about", loom::Cell::text("")).set("text", loom::Cell::text(words)).set("tag", loom::Cell::integer(0));
+    r.message = std::move(v);
+  } catch (const std::exception& e) {
+    return wrong(std::move(r), std::string("this session's letters are of another kind: ") + e.what());
+  }
+  r.kind = Kind::Ask, r.to = {"living.mail"}, r.session = a.standing.session;
+  r.command = command_named("post"), r.left = {"about", "tag"};
+  return r;
+}
+
+/// The words after a command's, each put where the command wants it.
+struct Filled {
+  std::vector<std::pair<const Wants*, std::vector<std::string>>> given; ///< in the command's order; empty: left out
+  std::string wrong;
+};
+Filled fill(const Command& c, const std::string& line, const std::vector<Word>& words, const Around& a) {
+  Filled f;
+  for (const Wants& w : c.wants) f.given.emplace_back(&w, std::vector<std::string>{});
+  const auto put = [&](const Wants& w, std::string value) {
+    if (w.what == Wants::What::Path && !value.empty())
+      value = zen::detail::utf8((a.folder / zen::detail::path_of(value)).lexically_normal());
+    if (std::int64_t n = 0; w.what == Wants::What::Number) {
+      const auto got = std::from_chars(value.data(), value.data() + value.size(), n);
+      if (got.ec != std::errc{} || got.ptr != value.data() + value.size()) f.wrong = "'" + value + "' is no whole number, which " + w.field + " is";
+    }
+    std::ranges::find(f.given, &w, [](const auto& g) { return g.first; })->second.push_back(std::move(value));
+  };
+  const auto next = [&]() -> const Wants* {
+    for (const auto& [w, given] : f.given)
+      if (w->option.empty() && (given.empty() || w->what == Wants::What::Each)) return w;
+    return nullptr;
+  };
+  for (std::size_t i = 1; i < words.size() && f.wrong.empty(); ++i) {
+    const Word& word = words[i];
+    if (!word.quoted && word.text.starts_with("--")) {
+      const auto w = std::ranges::find(c.wants, word.text, &Wants::option);
+      if (w == c.wants.end()) f.wrong = "'" + c.word + "' has no " + word.text;
+      else if (w->what == Wants::What::Flag) put(*w, "true");
+      else if (i + 1 == words.size()) f.wrong = word.text + " wants a " + w->field + " after it";
+      else put(*w, words[++i].text);
+      continue;
+    }
+    const Wants* w = next();
+    if (!w) f.wrong = "'" + c.word + "' has no place for '" + word.text + "'";
+    else if (w->what == Wants::What::Rest) {
+      // As it was typed, but for quotes around the whole of it.
+      put(*w, i + 1 == words.size() && word.quoted ? word.text : trimmed(line.substr(word.begin)));
+      break;
+    } else put(*w, word.text);
+  }
+  if (f.wrong.empty())
+    for (const auto& [w, given] : f.given)
+      if (w->must && given.empty() && f.wrong.empty()) f.wrong = "'" + c.word + "' wants a " + w->field;
+  return f;
+}
+
+Resolved command(Resolved r, const Command& c, const std::string& line, const std::vector<Word>& words, const Around& a) {
+  Filled f = fill(c, line, words, a);
+  if (!f.wrong.empty()) return wrong(std::move(r), f.wrong, usage(c));
+  r.command = &c, r.seconds = c.seconds;
+  if (c.shape.empty()) {
+    r.kind = Kind::Local;
+    for (auto& [w, given] : f.given) r.given.push_back(given.empty() ? w->given : given.front());
+    return r;
+  }
+  const auto shape = shape_for(r, a, c.shape, c.version);
+  if (!shape) return r;
+  try {
+    loom::Value v(shape);
+    for (auto& [w, given] : f.given) {
+      const loom::Field* field = shape->find(w->field);
+      if (!field) return wrong(std::move(r), "this session's " + c.shape + " has no " + w->field + ": it is of another version than the terminal");
+      if (given.empty()) r.left.push_back(w->field);
+      const std::string one = given.empty() ? w->given : given.front();
+      if (field->type.kind == loom::Kind::List) {
+        loom::Cell::Array all;
+        for (std::string& each : given) all.push_back(loom::Cell::text(std::move(each)));
+        v.set(w->field, loom::Cell::list(std::move(all)));
+      } else if (field->type.kind == loom::Kind::Bool) v.set(w->field, loom::Cell::boolean(one == "true"));
+      else if (field->type.kind == loom::Kind::Int) v.set(w->field, loom::Cell::integer(std::strtoll(one.c_str(), nullptr, 10)));
+      else v.set(w->field, loom::Cell::text(one));
+    }
+    for (const loom::Field& field : shape->fields())
+      if (field.required && !v.has(field.name))
+        return wrong(std::move(r), "this session's " + c.shape + " wants a " + field.name + " too: it is of another version than the terminal");
+    r.message = std::move(v);
+  } catch (const std::exception& e) {
+    return wrong(std::move(r), e.what(), usage(c));
+  }
+  r.kind = Kind::Ask, r.to = {c.role}, r.session = a.standing.session;
+  return r;
+}
+
+/// `send @role Shape field=value ...`, in Loom's own grammar.
+Resolved spoken(Resolved r, const std::string& line, bool waits, const Around& a) {
+  const std::string verb = waits ? "ask" : "send", form = verb + " @<role> <Shape> field=value ...";
+  const std::vector<loom::Token> tokens = loom::tokenize(line);
+  if (tokens.size() < 2) return wrong(std::move(r), "'" + verb + "' wants to know whom: @a.role, #a-weave's-number, or * for all", form);
+  loom::Address address = loom::Address::to_all();
+  if (!loom::parse_address(tokens[1].text, address))
+    return wrong(std::move(r), "'" + tokens[1].text + "' is nobody: @a.role, #a-weave's-number, or * for all", form);
+  if (tokens[1].text == "*") r.to = {.all = true};
+  else if (tokens[1].text[0] == '@') r.to = {tokens[1].text.substr(1)};
+  else r.to = {.weave = std::strtoull(tokens[1].text.c_str() + 1, nullptr, 10)};
+  if (waits && r.to.all) return wrong(std::move(r), "all are told, and nobody answers for all: send it, or ask one", "send" + line.substr(line.find("ask") + 3));
+  if (tokens.size() < 3) return wrong(std::move(r), "'" + verb + "' wants a shape after whom", form);
+  const std::string name = tokens[2].text;
+  std::size_t from = 3;
+  std::uint32_t version = 0;
+  if (tokens.size() > 3 && !tokens[3].quoted && tokens[3].text.size() > 1 && tokens[3].text[0] == 'v' &&
+      std::ranges::all_of(tokens[3].text.substr(1), [](char c) { return c >= '0' && c <= '9'; }))
+    version = std::uint32_t(std::strtoul(tokens[3].text.c_str() + 1, nullptr, 10)), ++from;
+  if (!shape_for(r, a, name, version)) return r;
+
+  struct Source final : loom::ComposeSource {
+    const Around& a;
+    explicit Source(const Around& around) : a(around) {}
+    std::shared_ptr<const loom::Schema> resolve_schema(std::string_view n, std::uint32_t v) const override { return a.shape(std::string(n), v); }
+    std::optional<loom::Cell> resolve_ref(const loom::Ref& ref, std::string* error) const override {
+      const loom::Value* v = a.answer ? a.answer(ref.label) : nullptr;
+      const loom::Cell* c = v ? v->get(ref.field) : nullptr;
+      if (!c && error) *error = v ? "$" + ref.label + " has no " + ref.field : "there is no answer $" + ref.label + " here";
+      return c ? std::optional(*c) : std::nullopt;
+    }
+  } source(a);
+  std::vector<loom::Arg> args;
+  for (std::size_t i = from; i < tokens.size(); ++i) args.push_back(loom::lex_arg(tokens[i]));
+  const loom::Composition made = loom::compose_message(source, name, version, args);
+  if (made.status == loom::Composition::Status::Error) return wrong(std::move(r), made.error);
+  if (made.status == loom::Composition::Status::NeedsInput) {
+    std::string wants, right = line;
+    for (const loom::FieldDesc& f : made.open_fields) {
+      wants += (wants.empty() ? "" : ", ") + f.name + " (" + f.type + ")";
+      right += " " + f.name + "=";
+    }
+    std::string why = name + " still wants " + wants;
+    for (const std::string& u : made.unplaced) why += "; " + u + " fits more than one of its fields: say field=value";
+    return wrong(std::move(r), why, right);
+  }
+  try {
+    r.message = loom::assemble(made);
+  } catch (const std::exception& e) {
+    return wrong(std::move(r), e.what());
+  }
+  for (const loom::Field& f : made.schema->fields())
+    if (!r.message->has(f.name)) r.left.push_back(f.name);
+  r.kind = waits ? Kind::Ask : Kind::Send, r.session = a.standing.session;
+  return r;
+}
+
+std::string said_to(const To& to) { return to.all ? "*" : !to.role.empty() ? "@" + to.role : "#" + std::to_string(to.weave); }
+
+} // namespace
+
+// ---- words ----
+
+std::vector<Word> words_of(const std::string& line, bool* open) {
+  std::vector<Word> out;
+  Word now;
+  bool started = false, in_quote = false;
+  for (std::size_t i = 0; i < line.size(); ++i) {
+    if (!in_quote && space(line[i])) {
+      if (started) now.end = i, out.push_back(std::exchange(now, {})), started = false;
+      continue;
+    }
+    if (!started) started = true, now.begin = i;
+    if (line[i] == '"') in_quote = !in_quote, now.quoted = true;
+    else now.text += line[i];
+  }
+  if (started) now.end = line.size(), out.push_back(std::move(now));
+  if (open) *open = in_quote;
+  return out;
+}
+
+std::string trimmed(const std::string& s) {
+  const auto from = std::ranges::find_if_not(s, space);
+  const auto to = std::find_if_not(s.rbegin(), std::make_reverse_iterator(from), space).base();
+  return {from, to};
+}
+
+std::string small(std::string s) {
+  for (char& c : s)
+    if (c >= 'A' && c <= 'Z') c = char(c - 'A' + 'a');
+  return s;
+}
+
+bool is_reserved(const std::string& word) {
+  return command_named(word) || std::ranges::find(own_words, word, [](const char* w) { return std::string(w); }) != std::end(own_words);
+}
+
+// ---- a line ----
+
+Resolved resolve(const std::string& typed, const Around& a) {
+  static const Aliases none;
+  const Aliases& aliases = a.aliases ? *a.aliases : none;
+  Resolved r;
+  r.typed = typed;
+  std::string line = typed;
+  std::vector<const Aliases::Row*> through;
+  while (true) {
+    const std::size_t first = std::size_t(std::ranges::find_if_not(line, space) - line.begin());
+    if (first == line.size()) return through.empty() ? r : wrong(std::move(r), "'" + r.through.back() + "' comes down to nothing");
+    if (line[first] == '>') {
+      const std::size_t from = first + 1;
+      return prose(std::move(r), line.substr(from + (from < line.size() && line[from] == ' ')), a);
+    }
+    const auto fit = aliases.fit(line);
+    if (!fit) break;
+    r.through.push_back(fit->row->phrase);
+    if (!fit->others.empty()) {
+      std::string both = "'" + fit->row->phrase + "' is an alias of " + fit->row->from;
+      for (const Aliases::Row* other : fit->others) both += " and of " + other->from;
+      return wrong(std::move(r), both + ": one of them has to go");
+    }
+    if (!fit->wrong.empty()) return wrong(std::move(r), fit->wrong);
+    if (std::ranges::find(through, fit->row) != through.end() || through.size() == most_aliases) {
+      std::string round;
+      for (const std::string& each : r.through) round += (round.empty() ? "" : ", then ") + each;
+      return wrong(std::move(r), "these aliases go round and end in nothing: " + round);
+    }
+    through.push_back(fit->row);
+    line = fit->line;
+  }
+
+  bool open = false;
+  const std::vector<Word> words = words_of(line, &open);
+  const std::string first = words.front().quoted ? "" : words.front().text;
+  if (is_reserved(first)) {
+    if (trimmed(line).find('\n') != std::string::npos) return wrong(std::move(r), "a command is one line, and this is more", as_prose(typed));
+    if (first == "run" || first == "open") {
+      if (words.size() < 2) return wrong(std::move(r), "'" + first + "' wants a program", first + " <program> ...");
+      r.kind = Kind::Program, r.own_window = first == "open", r.given = {trimmed(line.substr(words[1].begin))};
+      return r;
+    }
+    if (open) return wrong(std::move(r), "a quote is opened and not closed", line + "\"");
+    if (first == "send" || first == "ask") return spoken(std::move(r), line, first == "ask", a);
+    return command(std::move(r), *command_named(first), trimmed(line), words_of(trimmed(line)), a);
+  }
+  if (!r.through.empty()) return wrong(std::move(r), "'" + r.through.back() + "' comes down to '" + line + "', which is no command", {});
+  // A sentence begins with a large letter, and a command never does.
+  const bool sentence = words.size() > 1 && !first.empty() && first[0] >= 'A' && first[0] <= 'Z';
+  if (!first.empty() && !sentence) {
+    if (const std::string word = meant(first, words.size() == 1, words.size() > 1 && words[1].text.starts_with('@'), aliases); !word.empty()) {
+      r = wrong(std::move(r), "'" + first + "' is no command, and nearly one", word + line.substr(words.front().end));
+      r.kind = Kind::Near;
+      return r;
+    }
+  }
+  return prose(std::move(r), typed, a);
+}
+
+bool same(const Resolved& a, const Resolved& b) {
+  return a.kind == b.kind && a.typed == b.typed && a.to == b.to && a.session == b.session && a.given == b.given && a.command == b.command &&
+         a.own_window == b.own_window && a.prose == b.prose && a.message.has_value() == b.message.has_value() &&
+         (!a.message || loom::serialize(*a.message) == loom::serialize(*b.message));
+}
+
+Row row_of(const Resolved& r) {
+  switch (r.kind) {
+  case Kind::Nothing: return {};
+  case Kind::Waiting: return {"", r.wrong};
+  case Kind::Near:
+  case Kind::Wrong: return {r.wrong, r.right};
+  case Kind::Program: return {(r.own_window ? "opens in a window of its own: " : "runs in a tab: ") + r.given.front(), ""};
+  case Kind::Local: {
+    std::string does = r.command->word;
+    for (const std::string& g : r.given)
+      if (!g.empty()) does += " " + g;
+    return {does, r.command->help};
+  }
+  default: break;
+  }
+  const loom::Value& v = *r.message;
+  Row out{(r.kind == Kind::Ask && !r.prose ? "ask " : "send ") + said_to(r.to) + " " + v.schema().name(), ""};
+  if (v.schema().version() != 1) out.does += std::format(" v{}", v.schema().version());
+  std::string last;
+  for (std::size_t i = 0; i < v.field_count(); ++i) {
+    const std::string& name = v.schema().fields()[i].name;
+    if (std::ranges::find(r.left, name) != r.left.end()) {
+      out.faint += (out.faint.empty() ? "not given: " : ", ") + name;
+      if (const loom::Cell* c = v.at(i); c && as_typed(*c) != "\"\"") out.faint += " (" + as_typed(*c) + ")";
+    } else if (r.prose && name == "text") last = " text=" + v.at(i)->as_text(); // as it was typed, and last
+    else if (const loom::Cell* c = v.at(i)) out.does += " " + name + "=" + as_typed(*c);
+  }
+  out.does += last;
+  return out;
+}
+
+std::string as_prose(const std::string& typed) { return "> " + typed; }
+
+// ---- completion ----
+
+std::vector<std::string> completions(const std::string& typed, const Aliases& aliases, const There& there) {
+  const std::vector<Word> words = words_of(typed);
+  const bool fresh = typed.empty() || space(typed.back());
+  const std::size_t at = words.size() - (fresh ? 0 : 1); // the word that is being typed
+  const std::string begun = fresh ? "" : words.back().text;
+  std::vector<std::string> may;
+  const auto add = [&](const std::vector<std::string>& more) { may.insert(may.end(), more.begin(), more.end()); };
+  if (typed.find_first_not_of(" \t") != std::string::npos && trimmed(typed)[0] == '>') return {};
+  if (at == 0) {
+    for (const Command& c : commands()) may.push_back(c.word);
+    for (const char* w : own_words) may.emplace_back(w);
+    for (const Aliases::Row& r : aliases.rows())
+      if (!r.key) may.push_back(r.phrase.substr(0, r.phrase.find(" {")));
+  } else if (const std::string& first = words[0].text; first == "send" || first == "ask") {
+    if (at == 1) for (const std::string& role : there.roles) may.push_back("@" + role);
+    else if (at == 2) add(there.shapes);
+    else if (const auto shape = there.shape ? there.shape(words[2].text, 0) : nullptr)
+      for (const loom::Field& f : shape->fields())
+        if (typed.find(" " + f.name + "=") == std::string::npos) may.push_back(f.name + "=");
+  } else if (const Command* c = command_named(first)) {
+    std::size_t place = 0;
+    for (std::size_t i = 1; i < at; ++i) place += !words[i].text.starts_with("--");
+    std::vector<const Wants*> by_place;
+    for (const Wants& w : c->wants)
+      if (w.option.empty()) by_place.push_back(&w);
+    if (begun.starts_with("--")) {
+      for (const Wants& w : c->wants)
+        if (!w.option.empty() && w.option != "--tag") may.push_back(w.option);
+    } else if (place < by_place.size()) {
+      const Wants& w = *by_place[place];
+      if (w.what == Wants::What::Path && there.files) add(there.files(begun));
+      else if (w.field == "name" || w.field == "piece" || w.field == "to") add(there.names);
+      else if (w.field == "role") add(there.roles);
+      else if (w.field == "command")
+        for (const Command& each : commands()) may.push_back(each.word);
+    }
+  }
+  std::vector<std::string> out;
+  for (std::string& m : may)
+    if (m.size() > begun.size() && small(m).starts_with(small(begun)) && std::ranges::find(out, m) == out.end()) out.push_back(std::move(m));
+  std::ranges::stable_sort(out, {}, [](const std::string& s) { return s.size(); });
+  return out;
+}
+
+} // namespace terminal

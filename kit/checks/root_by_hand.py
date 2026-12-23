@@ -22,12 +22,29 @@ from trial import PIECE, until  # noqa: E402
 
 u, k = C.WinDLL("user32", use_last_error=True), C.WinDLL("kernel32", use_last_error=True)
 u.FindWindowW.restype = u.GetForegroundWindow.restype = W.HWND
+u.IsWindowVisible.argtypes = [W.HWND]
+u.GetWindowThreadProcessId.argtypes = [W.HWND, C.c_void_p]
+EACH = C.WINFUNCTYPE(W.BOOL, W.HWND, W.LPARAM)
 u.PostMessageW.argtypes = [W.HWND, W.UINT, W.WPARAM, W.LPARAM]
 u.SendMessageTimeoutW.argtypes = [W.HWND, W.UINT, W.WPARAM, C.c_wchar_p, W.UINT, W.UINT, C.c_void_p]
 
 
 class Key(C.Structure):
     _fields_ = [("kind", W.DWORD), ("_pad", W.DWORD), ("vk", W.WORD), ("scan", W.WORD), ("flags", W.DWORD), ("time", W.DWORD), ("extra", C.c_void_p), ("_rest", C.c_byte * 8)]
+
+
+def in_sight(process):
+    """Whether this process has a window on the screen: a terminal of the person's own is another's."""
+    seen = []
+
+    def each(w, _):
+        pid = W.DWORD()
+        u.GetWindowThreadProcessId(w, C.byref(pid))
+        if pid.value == process and u.IsWindowVisible(w):
+            seen.append(w)
+        return True
+    u.EnumWindows(EACH(each), 0)
+    return bool(seen)
 
 
 def tries(w):
@@ -58,7 +75,7 @@ def main():
         found.append("%s  %s%s" % ("held  " if ok else "FAILED", what, "" if ok else "   (saw: %s)" % seen))
         print(found[-1], flush=True)
     print("A dark terminal comes down from the top of your screen. In it, type\n\n    root\n\nand press Enter, and say yes to Windows. In the red window that comes, wait three seconds; then type\n\n"
-          "    allow counter\n\nand press Enter, and then press Escape. Escape puts the dark one away too.\n", flush=True)
+          "    allow counter\n\nand press Enter, and then press Escape: the red window goes and the dark one stays. In that, type\n\n    quit\n\nand press Enter.\n", flush=True)
     p = root.Part("hand", 7748, asking=True, more=())
     t = None
     try:
@@ -82,7 +99,13 @@ def main():
         until(lambda: "NOT done" in p.log() or "done: " in p.log(), 90)
         that("your own typing did, and root allowed what you said", "done: lets 'counter' run" in p.log() and until(lambda: p.s.runs("counter"), 5), p.log())
         that("your Escape closed it", until(lambda: "closed: Escape was pressed" in p.log(), 60) and until(lambda: not window(), 3), p.log())
-        that("and nothing else was entered in it", p.log().count("done: ") == 1, p.log())
+        dark = lambda: in_sight(t.pid)  # noqa: E731
+        end = time.monotonic() + 1.5
+        while time.monotonic() < end and dark():
+            time.sleep(0.05)
+        that("and the terminal under it stayed", dark() or t.poll() is not None)
+        that("nothing else was entered in it", p.log().count("done: ") == 1, p.log())
+        that("`quit` closed the terminal", until(lambda: t.poll() is not None, 90))
     finally:
         if t:
             t.kill()

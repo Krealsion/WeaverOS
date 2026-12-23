@@ -55,7 +55,7 @@ or `log`, before you do it again. A command that failed never turns into a lette
 | `pass <name> [<account>]` | let an agent in from [a Windows account of its own](start.md#an-agent-with-a-windows-account-of-its-own) |
 | `prose-to <name>`, `share-log <name>`, `call-me <name>` | who plain words go to; who else may read your own log; another name for you |
 | `send @<role> <Shape> field=value ...`, `ask` the same | a message of your own; `ask` waits for its answer |
-| `clear`, `help`, `quit`, `quit now` | the window; `quit` ends nothing that still runs in a tab, and names it, and `quit now` ends that too |
+| `clear`, `help`, `quit`, `quit now` | the window. `exit` and `close` are `quit` too, here and in root, `cls` is `clear`, and `?` is `help`; `quit` ends nothing that still runs in a tab, and names it, and `quit now` ends that too |
 
 `Tab` completes commands, names, roles, shapes and files. `Up` brings back a line you entered. `PageUp` and
 the wheel go back, words can be chosen with the mouse and copied with `Ctrl+C`, and `Ctrl+E` shows a long row
@@ -116,14 +116,14 @@ says `CHANGED`, and the next Enter only says that you saw it.
 | `watch [<name>]`, `watch off` | who says what to whom on the bus; never the words |
 | `send @<role> <Shape> field=value ...`, `ask` the same | a message as the host, who may say anything |
 | `why <n>` | what became of message `n` |
-| `close` | closes root |
+| `quit` | closes root, and leaves the terminal |
 
 A rule is written as `zengine.Picture v1 -> role zengine.screen`, `Tick v1 -> any target`, or `any shape -> any
 target`, which is what a piece has once you allow it. A piece needs some of its words to be of use: one that
 may not say `zengine.Picture` draws nothing new. What you take back is taken back at once, and stays so after
 restarts, for its rebuilds, and when an older copy of the session's home is put back.
 
-Root closes with `Escape`, when the terminal is put away, when the screen is locked, when the session goes or
+Root closes with `Escape`, which leaves the terminal where it is; when the terminal is put away, when the screen is locked, when the session goes or
 takes a new core, and after 15 minutes without a line. Everything done in it is in `log --of root`, tries that
 were turned away too. A message's words are not: only how many letters they had.
 

@@ -21,6 +21,10 @@ std::string trimmed(const std::string& s);
 std::string small(std::string s);
 /// Words with nothing left in them that steers, hides or turns around what is beside it: such a letter
 /// is shown as a sign for itself. A new line is one too, unless `lines`.
+/// The one word there is here for what goes by several names elsewhere: `exit` and `close` are `quit`, `cls`
+/// is `clear`, `?` is `help`. The whole line, or it is left as it is: "close the door" is somebody's words.
+/// The same in the terminal and in root.
+std::string usual(const std::string& line);
 std::string harmless(const std::string& s, bool lines = false);
 /// Whether somebody can be called this in a session.
 bool good_name(const std::string& s);

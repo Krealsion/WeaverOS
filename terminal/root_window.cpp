@@ -87,6 +87,8 @@ struct {
   wstring does, left;
 
   bool was_down[256] = {};
+  bool escaping = false;  ///< Escape is down; it closes this as it comes up
+  ULONGLONG leaving = 0;  ///< the session has closed root: this goes once no key is down
   ULONGLONG up_at = 0;
   FILE* told = nullptr;
   wstring told_file;
@@ -144,7 +146,7 @@ void take(const string& message) {
     return ask();
   }
   if (head.starts_with("say ")) return add(head.substr(4), wide(body));
-  if (head.starts_with("bye")) return void(DestroyWindow(g.window));
+  if (head.starts_with("bye")) return void(g.leaving = GetTickCount64());
   if (head.starts_with("row ")) {
     const std::size_t a = head.find(' ', 4), b = head.find(' ', a + 1);
     if (a == string::npos || b == string::npos) return;
@@ -191,7 +193,7 @@ void enter() {
 void key(WPARAM k) {
   const bool ctrl = GetKeyState(VK_CONTROL) < 0 && GetKeyState(VK_MENU) >= 0;
   switch (k) {
-  case VK_ESCAPE: return close("Escape was pressed");
+  case VK_ESCAPE: return void(g.escaping = true);
   case VK_RETURN: return enter();
   case VK_BACK:
     if (g.caret > 0) {
@@ -350,11 +352,19 @@ LRESULT CALLBACK on(HWND w, UINT m, WPARAM a, LPARAM b) {
     if (a == VK_RETURN && (b & (1 << 30))) return 0;
     key(a);
     break;
+  case WM_KEYUP:
+    // Not as it goes down: the terminal is in front the moment this is gone, and a key that is still down
+    // then would be the terminal's, which Escape puts away. It closes this and nothing else.
+    if (a == VK_ESCAPE && g.escaping) return close("Escape was pressed"), 0;
+    return 0;
+  case WM_KILLFOCUS: g.escaping = false; break;
   case WM_CHAR:
     if (a >= 32 && a != 127) insert(wstring(1, wchar_t(a)));
     break;
   case WM_MOUSEWHEEL: g.back = std::clamp(g.back + (GET_WHEEL_DELTA_WPARAM(a) > 0 ? 2 : -2), 0, std::max(0, int(g.entries.size()) - 1)); break;
   case WM_TIMER:
+    // The same for the Enter that closed root: it is let go of first, or a second is waited for that.
+    if (g.leaving && ((GetAsyncKeyState(VK_RETURN) >= 0 && GetAsyncKeyState(VK_ESCAPE) >= 0) || GetTickCount64() - g.leaving > 1000)) return DestroyWindow(w), 0;
     if (g.over && (!IsWindow(g.over) || !IsWindowVisible(g.over) || IsIconic(g.over))) return close("the terminal was put away"), 0;
     lie_over();
     return write_told(), 0;
@@ -370,7 +380,7 @@ LRESULT CALLBACK on(HWND w, UINT m, WPARAM a, LPARAM b) {
       if (!IsWindow(w)) return 0;
     }
     if (cut && g.letters.empty()) g.trouble = L"The session would not let this in. `log --of root` in the terminal says why.";
-    else if (cut) return DestroyWindow(w), 0;
+    else if (cut && !g.leaving) g.leaving = GetTickCount64();
     break;
   }
   case WM_WTSSESSION_CHANGE:

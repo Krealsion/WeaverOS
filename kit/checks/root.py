@@ -258,8 +258,10 @@ def acts(p):
     p.that("root.log has what was done, by whom", "done: denies 'counter'" in log and "done: lifts the hold on 'grace'" in log and "message 2: sent living.mail.Post v1 to=(6 letters)" in log, log)
     p.that("and never the words of a letter", "nobody else should read" not in log and "nobody else should read" not in p.s.guest("log", "400"), log)
     p.that("nor are root's lines in the shared log", "deny counter" not in p.s.guest("log", "400"))
-    w.do("close", "x", 1)
-    p.that("`close` closes it", w.bye is not None and "joshua closed it" in w.bye, w.bye)
+    rows = {w.line(word)[2] for word in ("quit", "exit", "close")}
+    p.that("`quit`, `exit` and `close` are one", rows == {"closes root; the terminal stays"}, rows)
+    w.do("exit", "x", 1)
+    p.that("and close it", w.bye is not None and "joshua closed it" in w.bye, w.bye)
     p.that("and nothing in it is heard after", not w.write("enter 1") or not w.until(lambda: w.said, 1.2), w.said)
 
 
@@ -464,8 +466,12 @@ def window(p):
         if os.path.exists(answer):
             os.remove(answer)
         p.that("a script with fewer rights finds it and reaches nothing in it", said.startswith("(True") and "True)" not in said[6:] and r.there() and r.shows() == before, said)
-        r.key(0x1B)
+        r.post(0x100, 0x1B, 1)
+        time.sleep(0.4)
+        p.that("Escape does nothing while it is down, as the terminal under this would get the rest of it", r.there() and t.shown())
+        r.post(0x101, 0x1B, 0xC0000001)
         p.that("Escape closes it", until(lambda: not r.there(), 4) and until(lambda: "closed: Escape was pressed" in p.log(), 3), p.log()[-300:])
+        time.sleep(0.5)
         p.that("and the terminal is there still", t.running() and t.shown(), t.window())
         opened()
         t.key(apart.ESCAPE)

@@ -245,6 +245,18 @@ ZEN_TEST("words that could not arrive as they are typed are not sent") {
   ZEN_CHECK(s.sends_nothing("Not text: \xff\xfe") && s.sends_nothing("Too long: " + std::string(70'000, 'x')));
 }
 
+ZEN_TEST("what goes by several names elsewhere is one command here") {
+  Set s;
+  for (const char* word : {"quit", "exit", "close", "Exit", " close "}) {
+    ZEN_CHECK_SAME(row_of(s(word)).does, std::string("quit"));
+    ZEN_CHECK(s(word).kind == Kind::Local);
+  }
+  ZEN_CHECK_SAME(row_of(s("exit now")).does + ", " + row_of(s("cls")).does + ", " + row_of(s("?")).does, std::string("quit now, clear, help"));
+  ZEN_CHECK_SAME(s.letter("close the door, please"), std::string("vision: close the door, please"));
+  s.aliases.add("close = status\n", "aliases.txt", false);
+  ZEN_CHECK_SAME(s(std::string("close")).command->word, std::string("status")); // one's own alias goes before
+}
+
 ZEN_TEST("root is opened by its own word alone") {
   Set s;
   s.aliases.add("admin = root\n", "aliases.txt", false);

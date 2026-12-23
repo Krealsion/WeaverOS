@@ -31,7 +31,7 @@ constexpr const char* help =
     "watch [<name>], watch off   what is said on the bus, and by whom to whom; never its words\n"
     "send @<role> <Shape> field=value ...    as the host, who may say anything; ask waits for the answer\n"
     "why <n>                  what became of message n\n"
-    "close                    close root, as Escape does";
+    "quit                     close root, as Escape does; the terminal stays. `exit` and `close` are the same word";
 
 double now_s() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
@@ -139,7 +139,7 @@ void Root::enter(const std::string& id) {
 
 RootLine Root::meant(const std::string& typed) const {
   using terminal::trimmed;
-  const std::string line = trimmed(typed);
+  const std::string line = trimmed(terminal::usual(typed)); // `exit` and `close` are `quit` here too
   if (line.empty()) return {};
   if (line.find('\n') != std::string::npos) return wrong("root takes one line at a time");
   const std::vector<terminal::Word> words = terminal::words_of(line);
@@ -147,7 +147,7 @@ RootLine Root::meant(const std::string& typed) const {
   const std::string rest = words.size() > 2 ? trimmed(line.substr(words[2].begin)) : "";
   const auto alone = [&] { return words.size() == 1; };
   if (first == "help" && alone()) return plain(What::Help, "says what root understands");
-  if (first == "close" && alone()) return plain(What::Close, "closes root");
+  if (first == "quit" && alone()) return plain(What::Close, "closes root; the terminal stays");
   if (first == "approvals" && alone()) return plain(What::Approvals, "says what waits for you, and what you decided");
   if (first == "who" && words.size() < 3) return plain(What::Who, name.empty() ? "says who is here" : "says what '" + name + "' is and may say", name);
   if (first == "why") {

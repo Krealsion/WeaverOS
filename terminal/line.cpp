@@ -300,6 +300,13 @@ bool good_name(const std::string& s) {
   return !s.empty() && s.size() <= 64 && s != "all" && std::ranges::all_of(s, [](char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_'; });
 }
 
+std::string usual(const std::string& line) {
+  static const std::pair<const char*, const char*> same[] = {{"exit", "quit"}, {"close", "quit"}, {"exit now", "quit now"}, {"close now", "quit now"}, {"cls", "clear"}, {"?", "help"}};
+  for (const auto& [other, ours] : same)
+    if (small(trimmed(line)) == other) return ours;
+  return line;
+}
+
 bool is_reserved(const std::string& word) {
   return command_named(word) || std::ranges::find(own_words, word, [](const char* w) { return std::string(w); }) != std::end(own_words);
 }
@@ -321,7 +328,10 @@ Resolved resolve(const std::string& typed, const Around& a) {
       return prose(std::move(r), line.substr(from + (from < line.size() && line[from] == ' ')), a);
     }
     const auto fit = aliases.fit(line);
-    if (!fit) break;
+    if (!fit) {
+      if (const std::string word = usual(line); word != line) r.through.push_back(trimmed(line)), line = word;
+      break;
+    }
     r.through.push_back(fit->row->phrase);
     if (!fit->others.empty()) {
       std::string both = "'" + fit->row->phrase + "' is an alias of " + fit->row->from;

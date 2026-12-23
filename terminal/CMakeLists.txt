@@ -7,3 +7,18 @@ zen_detail_same_runtime(terminal-line)
 
 zen_add_test(test-line test_line.cpp)
 target_link_libraries(test-line PRIVATE terminal-line living-mail living-store)
+
+# The program, with its code in it, as zen_add_game's -ship makes one; its main is its own.
+add_executable(weaveros main.cpp terminal.cpp editor.cpp window.cpp errand.cpp)
+target_link_libraries(weaveros PRIVATE terminal-line zengine-player zengine-warnings user32)
+target_compile_definitions(weaveros PRIVATE "WEAVEROS_SOURCE=\"${CMAKE_SOURCE_DIR}\"")
+zen_detail_same_runtime(weaveros)
+zen_detail_utf8_names(weaveros)
+set_target_properties(weaveros PROPERTIES
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/weaveros/$<0:>"
+  PDB_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+if(MSVC) # a window, and no console behind it
+  target_link_options(weaveros PRIVATE /SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup)
+endif()
+zen_detail_copy_sdl(weaveros)
+zen_detail_copy_licences(weaveros)

@@ -1,0 +1,121 @@
+#pragma once
+
+// The two parts of the terminal's window that Zengine has none of: the line, which holds what is
+// typed or pasted as it is, several lines too, and the scrollback, whose words can be chosen and
+// copied across lines. Both are in a font whose letters are all as wide.
+
+#include <zengine/ui/components.hpp>
+#include <zengine/ui/interface.hpp>
+
+#include <deque>
+#include <functional>
+#include <string>
+#include <vector>
+
+namespace terminal {
+
+inline constexpr const char* mono = "machine:monospace";
+
+/// Text broken into lines that fit so many letters, each a piece of it: [from, to).
+std::vector<std::pair<std::size_t, std::size_t>> broken(const std::string& text, std::size_t across);
+
+class LineEditor : public zen::Component {
+public:
+  explicit LineEditor(std::string* text) : _text(text) { width(zen::fill()); }
+  void set(std::string words);
+  std::size_t caret() const { return _caret; }
+  /// Enter went down, and was not already down when the window came up.
+  std::function<void()> on_enter;
+  /// The text was changed by the person.
+  std::function<void()> on_change;
+  std::function<void()> on_tab;
+  std::function<void(int by)> on_older; ///< the line before or after, of those that were entered
+  std::string words() const override { return *_text; }
+
+protected:
+  double fit_width(double widest) override { return widest; }
+  double fit_height(double width) override;
+  void update(double dt) override { _blink += dt; }
+  void draw(zen::Graphics& g) override;
+  void on_press(zen::Vector2 at) override;
+  void on_drag(zen::Vector2 at) override;
+  bool on_keys(const zen::Input& input) override;
+  bool covers() const override { return true; }
+  bool takes_focus() const override { return true; }
+  bool focus_on_click() const override { return true; }
+  bool takes_words() const override { return true; }
+  zen::Cursor cursor(zen::Vector2) const override { return zen::Cursor::Words; }
+
+private:
+  double size_now() const { return theme().text_size; }
+  double letter() const { return font(mono)->advance(U'0', size_now()); }
+  double tall() const { return font(mono)->line_height(size_now()); }
+  std::size_t across(double width) const { return std::size_t(std::max(8.0, width / letter())); }
+  std::size_t at(zen::Vector2 where) const;
+  void type(std::string_view words);
+  void erase_chosen();
+  void move(std::size_t to, bool choosing);
+  void changed();
+
+  std::string* _text;
+  std::size_t _caret = 0, _anchor = 0;
+  double _blink = 0;
+};
+
+/// One thing said: by the terminal, or by somebody else, whose words are shown as theirs.
+struct Said {
+  enum class By { Terminal, Person, Session, Other, Trouble };
+  By by = By::Terminal;
+  std::string who;   ///< in the margin
+  std::string words; ///< may be many lines; no letter in it steers anything
+};
+
+class Scrollback : public zen::Component {
+public:
+  Scrollback() { size(zen::fill(), zen::fill()); }
+  void say(Said said);
+  void clear();
+  const std::deque<Said>& all() const { return _all; }
+  void page(int by); ///< up is less than 0
+  std::string chosen() const;
+  void copy_chosen() { ui()->copy(chosen()); }
+  std::size_t most = 5000; ///< things said, the oldest let go of first
+  std::string words() const override;
+
+protected:
+  double fit_width(double widest) override { return widest; }
+  double fit_height(double) override { return 100; }
+  void draw(zen::Graphics& g) override;
+  void on_press(zen::Vector2 at) override;
+  void on_drag(zen::Vector2 at) override;
+  bool on_wheel(zen::Vector2 by) override;
+  bool on_keys(const zen::Input& input) override;
+  bool covers() const override { return true; }
+  bool takes_focus() const override { return true; }
+  bool focus_on_click() const override { return false; } // the line keeps the keyboard
+  zen::Cursor cursor(zen::Vector2) const override { return zen::Cursor::Words; }
+
+private:
+  struct Row {
+    std::size_t said, from, to;
+    bool first;
+  };
+  struct Place { ///< a row, and a byte in it
+    std::size_t row = 0, at = 0;
+    auto operator<=>(const Place&) const = default;
+  };
+  void lay_rows();
+  Place at(zen::Vector2 where) const;
+  double letter() const { return font(mono)->advance(U'0', theme().text_size); }
+  double tall() const { return font(mono)->line_height(theme().text_size); }
+  std::size_t in_view() const { return std::size_t(std::max(1.0, box().height / tall())); }
+  std::size_t top() const { return _rows.size() > in_view() + _up ? _rows.size() - in_view() - _up : 0; }
+
+  std::deque<Said> _all;
+  std::vector<Row> _rows;
+  std::size_t _laid = 0, _across = 0;
+  std::size_t _up = 0; ///< rows up from the end
+  Place _from, _to;
+};
+
+} // namespace terminal

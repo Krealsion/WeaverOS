@@ -1,0 +1,189 @@
+"""A program's real window on a Windows desktop of its own, which is never shown: nobody sees it, and it
+is typed into by messages of ours. What the terminal shows is read from the file it
+writes when `WEAVEROS_TERMINAL_TOLD` names one; only then does it take keys sent to it, since on a desktop
+that is not shown no window ever has the keyboard."""
+import ctypes as C
+import ctypes.wintypes as W
+import json
+import msvcrt
+import os
+import subprocess
+import time
+from concurrent.futures import ThreadPoolExecutor
+
+u = C.WinDLL("user32", use_last_error=True)
+k = C.WinDLL("kernel32", use_last_error=True)
+
+
+class _Startup(C.Structure):
+    _fields_ = [("cb", W.DWORD), ("_r", W.LPWSTR), ("desktop", W.LPWSTR), ("title", W.LPWSTR)] + [
+        (n, W.DWORD) for n in ("x", "y", "xs", "ys", "xc", "yc", "fill", "flags")] + [
+        ("show", W.WORD), ("_r2", W.WORD), ("_r3", C.c_void_p), ("i", W.HANDLE), ("o", W.HANDLE), ("e", W.HANDLE)]
+
+
+class _Process(C.Structure):
+    _fields_ = [("process", W.HANDLE), ("thread", W.HANDLE), ("pid", W.DWORD), ("tid", W.DWORD)]
+
+
+_EACH = C.WINFUNCTYPE(W.BOOL, W.HWND, W.LPARAM)
+u.CreateDesktopW.restype = W.HANDLE
+u.CreateDesktopW.argtypes = [W.LPCWSTR, C.c_void_p, C.c_void_p, W.DWORD, W.DWORD, C.c_void_p]
+u.EnumDesktopWindows.argtypes = [W.HANDLE, _EACH, W.LPARAM]
+u.PostMessageW.argtypes = [W.HWND, W.UINT, W.WPARAM, W.LPARAM]
+u.CloseDesktop.argtypes = [W.HANDLE]
+u.FindWindowExW.restype, u.FindWindowExW.argtypes = W.HWND, [W.HWND, W.HWND, W.LPCWSTR, W.LPCWSTR]
+u.SendMessageW.argtypes = [W.HWND, W.UINT, W.WPARAM, C.c_void_p]
+u.SetThreadDesktop.argtypes = [W.HANDLE]
+# SDL's numbers for keys, which are the keyboard's own.
+ENTER, ESCAPE, BACK, TAB, E, L, UP, CTRL, SHIFT = 40, 41, 42, 43, 8, 15, 82, 224, 225
+
+
+class _Data(C.Structure):
+    _fields_ = [("what", C.c_void_p), ("size", W.DWORD), ("at", C.c_char_p)]
+
+
+class Desktop:
+    def __init__(self, name):
+        self.name, self.handle = name, u.CreateDesktopW(name, None, None, 0, 0x01FF, None)
+        if not self.handle:
+            raise OSError("no desktop could be made: Windows' error %d" % C.get_last_error())
+        # A window hears only what a thread of its own desktop sends it.
+        self.there = ThreadPoolExecutor(1, initializer=lambda: u.SetThreadDesktop(self.handle))
+
+    def start(self, args, env=None, out=os.devnull):
+        """Start it there; (process handle, pid, thread id)."""
+        with open(out, "wb") as f:
+            os.set_handle_inheritable(msvcrt.get_osfhandle(f.fileno()), True)
+            s, p = _Startup(), _Process()
+            s.cb, s.desktop, s.flags = C.sizeof(_Startup), self.name, 0x100
+            s.o = s.e = msvcrt.get_osfhandle(f.fileno())
+            block = "\0".join("%s=%s" % kv for kv in {**os.environ, **(env or {})}.items()) + "\0\0"
+            if not k.CreateProcessW(None, C.create_unicode_buffer(subprocess.list2cmdline(args)), None, None, True, 0x400,
+                                    C.create_unicode_buffer(block), None, C.byref(s), C.byref(p)):
+                raise OSError("it could not be started: Windows' error %d" % C.get_last_error())
+        return p.process, p.pid, p.tid
+
+    def windows(self, pid):
+        """(handle, title, shown, its rectangle) of each window of the process."""
+        found = []
+
+        def each(w, _):
+            owner, title, box = W.DWORD(), C.create_unicode_buffer(200), W.RECT()
+            u.GetWindowThreadProcessId(w, C.byref(owner))
+            if owner.value == pid:
+                u.GetWindowTextW(w, title, 200)
+                u.GetWindowRect(w, C.byref(box))
+                found.append((w, title.value, bool(u.IsWindowVisible(w)), (box.left, box.top, box.right, box.bottom)))
+            return True
+        u.EnumDesktopWindows(self.handle, _EACH(each), 0)
+        return found
+
+    def close(self):
+        self.there.shutdown()
+        u.CloseDesktop(self.handle)
+
+
+class Seat:
+    """One terminal, in a data folder and with a session's home of its own."""
+
+    def __init__(self, program, data, home, desktop, name="1", more=()):
+        self.program, self.data, self.home, self.desktop = program, data, home, desktop
+        self.told = os.path.join(data, "told-%s.json" % name)
+        self.out = os.path.join(data, "terminal-%s.txt" % name)
+        self.env = {"WEAVEROS_DATA": data, "WEAVEROS_HOME": home, "WEAVEROS_TERMINAL_TOLD": self.told}
+        self.more = list(more)
+
+    def start(self):
+        if os.path.exists(self.told):
+            os.remove(self.told)
+        self.process, self.pid, self.tid = self.desktop.start([self.program, "--silent", *self.more], self.env, self.out)
+        self.until(lambda: self.window() and self.shows(), 15)
+        time.sleep(0.4)  # an Enter in the first moment is not taken
+        return self
+
+    def window(self):
+        for w in self.desktop.windows(self.pid):
+            if w[1] == "WeaverOS":
+                return w
+        return None
+
+    def shown(self):
+        w = self.window()
+        return bool(w and w[2])
+
+    def running(self):
+        return k.WaitForSingleObject(W.HANDLE(self.process), 0) == 0x102
+
+    def shows(self):
+        for _ in range(20):
+            try:
+                with open(self.told, encoding="utf-8") as f:
+                    return json.load(f)
+            except (OSError, ValueError):
+                time.sleep(0.01)
+        return {}
+
+    def until(self, test, seconds=8):
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            if test():
+                return True
+            time.sleep(0.03)
+        return bool(test())
+
+    def ear(self):
+        """The window that is never shown and hears the hotkey, a second start, and us."""
+        def find():
+            w = None
+            while True:
+                w = u.FindWindowExW(W.HWND(-3), w, None, None)
+                if not w:
+                    return None
+                owner, name = W.DWORD(), C.create_unicode_buffer(100)
+                u.GetWindowThreadProcessId(w, C.byref(owner))
+                u.GetClassNameW(w, name, 100)
+                if owner.value == self.pid and name.value.startswith("WeaverOS terminal"):
+                    return w
+        return self.desktop.there.submit(find).result()
+
+    def send(self, what, words):
+        w, data = self.ear(), words.encode("utf-8")
+        self.desktop.there.submit(lambda: u.SendMessageW(w, 0x4A, 0, C.byref(_Data(what, len(data), data)))).result()
+
+    def key(self, code, *with_, again=0, up=True):
+        """A key down and up, with others held; `again`: it repeats so often, as one that is held does."""
+        mods = (0x40 if CTRL in with_ else 0) | (1 if SHIFT in with_ else 0)
+        for m in with_:
+            self.send(2, "%d 1 0 %d" % (m, mods))
+        for i in range(1 + again):
+            self.send(2, "%d 1 %d %d" % (code, i > 0, mods))
+        for c in ([code] if up else []) + list(reversed(with_)):
+            self.send(2, "%d 0 0 0" % c)
+
+    def type(self, words):
+        self.send(1, words)
+        self.until(lambda: self.shows().get("line", "").endswith(words.replace("\r", "")))
+
+    def row(self):
+        return self.shows().get("row", "")
+
+    def said(self):
+        return self.shows().get("said", "")
+
+    def enter(self, words, sees=None, seconds=10):
+        """Type a line and enter it once the row says something of it; whether `sees` then came up after it."""
+        before = len(self.said())
+        self.type(words)
+        self.until(lambda: self.row() and "asking the session" not in self.row())
+        self.key(ENTER)
+        return self.until(lambda: (sees or words.split("\n")[0]) in self.said()[before:], seconds)
+
+    def hotkey(self):
+        """As Windows says that the hotkey was pressed."""
+        w = self.ear()
+        self.desktop.there.submit(lambda: u.PostMessageW(w, 0x312, 1, 0)).result()
+
+    def end(self):
+        if self.running():
+            k.TerminateProcess(W.HANDLE(self.process), 0)
+            k.WaitForSingleObject(W.HANDLE(self.process), 5000)

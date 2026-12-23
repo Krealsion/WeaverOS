@@ -270,6 +270,24 @@ std::string small(std::string s) {
   return s;
 }
 
+std::string harmless(const std::string& s, bool lines) {
+  std::string out;
+  for (std::size_t i = 0; i < s.size(); ++i) {
+    const auto c = std::uint8_t(s[i]);
+    const auto next = [&](std::size_t n) { return i + n < s.size() ? std::uint8_t(s[i + n]) : std::uint8_t(0); };
+    if (c == '\n') out += lines ? "\n" : "\xe2\x8f\x8e "; // the sign of the key
+    else if (c == '\t') out += "    ";
+    else if (c < 0x20) out += "\xe2\x90", out += char(0x80 + c); // U+2400 and on: a picture of each
+    else if (c == 0x7f) out += "\xe2\x90\xa1";
+    else if (c == 0xc2 && next(1) >= 0x80 && next(1) < 0xa0) out += std::format("<{:02X}>", next(1)), ++i; // the same, once more
+    else if (c == 0xe2 && ((next(1) == 0x80 && (next(2) >= 0xaa && next(2) <= 0xae || next(2) >= 0x8b && next(2) <= 0x8f || next(2) == 0xa8 || next(2) == 0xa9)) ||
+                           (next(1) == 0x81 && next(2) >= 0xa0 && next(2) <= 0xaf)))
+      out += std::format("<{:X}>", 0x2000 + (next(1) - 0x80) * 64 + (next(2) - 0x80)), i += 2; // turned around, or not seen at all
+    else out += char(c);
+  }
+  return out;
+}
+
 bool is_reserved(const std::string& word) {
   return command_named(word) || std::ranges::find(own_words, word, [](const char* w) { return std::string(w); }) != std::end(own_words);
 }

@@ -1,0 +1,575 @@
+#include "terminal.hpp"
+#include "line_words.hpp"
+
+#include <algorithm>
+#include <cstdlib>
+#include <format>
+#include <fstream>
+#include <iterator>
+#include <set>
+
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+
+namespace terminal {
+
+using namespace zen;
+namespace fs = std::filesystem;
+using zen::detail::path_of;
+using zen::detail::utf8;
+
+namespace {
+
+constexpr const char* title = "WeaverOS";
+constexpr std::size_t most_answers = 200, most_history = 1000;
+
+std::wstring env(const wchar_t* name) {
+  wchar_t out[4096];
+  const DWORD n = ::GetEnvironmentVariableW(name, out, 4096);
+  return n > 0 && n < 4096 ? std::wstring(out, n) : std::wstring{};
+}
+std::optional<std::string> read_file(const fs::path& file) {
+  std::ifstream in(file, std::ios::binary);
+  if (!in) return std::nullopt;
+  return std::string(std::istreambuf_iterator<char>(in), {});
+}
+/// Whole or not at all, whatever happens meanwhile.
+bool write_file(const fs::path& file, const std::string& text) {
+  std::error_code bad;
+  fs::create_directories(file.parent_path(), bad);
+  const fs::path next = file.wstring() + L".next";
+  {
+    std::ofstream out(next, std::ios::binary);
+    out << text;
+    if (!out.flush()) return false;
+  }
+  fs::rename(next, file, bad);
+  return !bad;
+}
+std::string one_line(const std::string& s) { return harmless(s); }
+/// Many lines, without the empty ones at the end.
+std::string many_lines(const std::string& s) {
+  std::string out;
+  for (std::size_t i = 0; i < s.size(); ++i)
+    if (s[i] != '\r' || i + 1 == s.size() || s[i + 1] != '\n') out += s[i];
+  while (!out.empty() && out.back() == '\n') out.pop_back();
+  return harmless(out, true);
+}
+bool good_name(const std::string& s) {
+  return !s.empty() && s != "all" && std::ranges::all_of(s, [](char c) { return std::isalnum(std::uint8_t(c)) || c == '-' || c == '_'; });
+}
+
+/// The row under the line. It is the terminal's own: nobody's words are drawn as it.
+class PreviewRow : public Component {
+public:
+  std::string does, faint;
+  Color color = colors::white;
+  bool whole = false;
+  PreviewRow() { width(fill()); }
+  std::string words() const override { return does + (faint.empty() ? "" : "  " + faint); }
+
+protected:
+  double letter() const { return font(mono)->advance(U'0', theme().text_size); }
+  double fit_width(double widest) override { return widest; }
+  double fit_height(double width) override {
+    const double h = font(mono)->line_height(theme().text_size);
+    return whole ? h * double(std::min<std::size_t>(12, broken(words(), std::size_t(std::max(8.0, width / letter()))).size())) : h;
+  }
+  void draw(Graphics& g) override {
+    const auto only = g.clipped(box());
+    const auto fixed = g.font(mono);
+    const double size = theme().text_size, h = font(mono)->line_height(size), w = letter();
+    const auto across = std::size_t(std::max(8.0, box().width / w));
+    if (whole) {
+      const std::string all = words();
+      double y = box().y;
+      for (const auto& [from, to] : broken(all, across)) g.draw_text(std::string_view(all).substr(from, to - from), {box().x, y}, size, color), y += h;
+      return;
+    }
+    const auto rows = broken(does, across - 1);
+    const std::string first = does.substr(0, rows.front().second);
+    const bool cut = rows.size() > 1;
+    g.draw_text(first, box().position(), size, color);
+    const double end = box().x + font(mono)->width(first, size);
+    if (cut) g.draw_text("\xe2\x80\xa6 Ctrl+E shows it whole", {std::min(end, box().right() - w * 24), box().y}, size, theme().accent);
+    else g.draw_text(faint, {end + w * 2, box().y}, size, theme().faint);
+  }
+};
+
+} // namespace
+
+// ---- where things are, and what was settled ----
+
+const Place& Place::here() {
+  static const Place place = [] {
+    Place p;
+    const std::wstring data = env(L"WEAVEROS_DATA"), home = env(L"WEAVEROS_HOME"), user = env(L"USERPROFILE");
+    p.data = data.empty() ? fs::path(user) / ".weaveros" : fs::path(data);
+    p.home = home.empty() ? p.data / "session" : fs::path(home);
+    p.source = fs::path(path_of(WEAVEROS_SOURCE));
+    p.told = env(L"WEAVEROS_TERMINAL_TOLD");
+    return p;
+  }();
+  return place;
+}
+
+Settings Settings::read(const fs::path& file) {
+  Settings s;
+  const auto text = read_file(file);
+  if (!text) return s;
+  const auto all = Kept::from_text(*text);
+  if (!all || !all->map()) return s.wrong = utf8(file) + " cannot be read; it is left as it is", s;
+  const auto take = [&](const char* name, std::string& to) {
+    if (const Kept* v = all->find(name); v && v->as_text()) to = *v->as_text();
+  };
+  take("name", s.name), take("prose_to", s.prose_to), take("hotkey", s.hotkey);
+  s.asked_prose = all->find("prose_to") != nullptr;
+  return s;
+}
+std::string Settings::write(const fs::path& file) const {
+  if (!wrong.empty()) return wrong;
+  Kept all(Kept::Map{});
+  all["name"] = name, all["hotkey"] = hotkey;
+  if (asked_prose) all["prose_to"] = prose_to;
+  return write_file(file, all.to_text()) ? "" : utf8(file) + " could not be written";
+}
+
+// ---- the window ----
+
+Window Terminal::window() {
+  const int w = ::GetSystemMetrics(SM_CXSCREEN), h = ::GetSystemMetrics(SM_CYSCREEN);
+  return {.title = title, .width = std::max(640, w), .height = std::max(300, h * 2 / 5), .scaled = false};
+}
+
+Terminal::Terminal() {
+  const Place& place = Place::here();
+  theme.text_size = 16;
+  theme.ground = Color::hex(0x101318);
+  window_ways.frameless = window_ways.on_top = true;
+  _settings = Settings::read(place.own() / "settings.json");
+  _panel = std::make_unique<Panel>(place.data, L"WeaverOS", !place.told.empty());
+
+  root.padding({14, 8}).spacing(6);
+  auto& head = root.add<Layout>().horizontal().spacing(18).width(fill());
+  head.add<Text>("YOU").font("machine:monospace bold").color(colors::white).name("voice");
+  head.add<Text>([this] {
+    return _stood.connected ? _stood.name + "  \xc2\xb7  connected" : _settings.name + "  \xc2\xb7  " + _stood.words;
+  }).faint().font(mono).name("standing");
+  head.add<Text>([this] {
+    return _waiting == 0 ? std::string{} : std::format("{} {} for your answer, in the session's own dialog", _waiting, _waiting == 1 ? "waits" : "wait");
+  }).color(theme.accent).font(mono).name("waiting");
+  _back = &root.add<Scrollback>();
+  root.add<Text>([this] {
+    std::string out;
+    for (const std::string& o : _offers) out += (out.empty() ? "" : "   ") + o;
+    return out;
+  }).faint().font(mono).shown_when([this] { return !_offers.empty(); }).name("offers");
+  auto& line = root.add<Layout>().horizontal().spacing(10).width(fill()).padding({0, 6});
+  line.add<Text>([this] { return _first == First::None ? std::string("you >") : std::string("  ? >"); }).color(theme.accent).font(mono);
+  _line = &line.add<LineEditor>(&_text);
+  auto& row = root.add<PreviewRow>();
+  row.name("row");
+  _line->on_enter = [this] { enter(); };
+  _line->on_change = [this] { _offers.clear(), _drafted.clear(); };
+  _line->on_tab = [this] { _row.kind == Resolved::Kind::Near ? put_right() : complete(); };
+  _line->on_older = [this](int by) { older(by); };
+  _line->focus();
+
+  if (const auto lines = read_file(place.own() / "history.txt")) {
+    for (std::size_t at = 0; at < lines->size();) {
+      const std::size_t end = std::min(lines->find('\n', at), lines->size());
+      std::string l = lines->substr(at, end - at);
+      for (std::size_t i = 0; (i = l.find("\\n", i)) != std::string::npos; ++i) l.replace(i, 2, "\n");
+      if (!l.empty()) _history.push_back(std::move(l));
+      at = end + 1;
+    }
+    while (_history.size() > most_history) _history.pop_front();
+  }
+  _in_history = _history.size();
+  if (!_settings.wrong.empty()) say(Said::By::Trouble, "", _settings.wrong);
+  if (const std::string wrong = Place::unseen ? "" : _panel->hotkey(_settings.hotkey); !wrong.empty())
+    say(Said::By::Trouble, "", wrong + ". \"hotkey\" in " + utf8(place.own() / "settings.json") + " says which it is.");
+  if (_settings.name.empty()) _first = First::Name;
+  else if (!_settings.asked_prose) _first = First::ProseTo;
+  if (_first != First::None) say(Said::By::Terminal, "", first_question());
+  begin_link();
+  look_at_files();
+}
+
+std::string Terminal::first_question() const {
+  return _first == First::Name ? "What should the session call you? A name of letters, digits, - and _."
+                               : "Who do plain words go to, when a line is no command? A name, or Enter for nobody yet.";
+}
+
+void Terminal::begin_link() {
+  _link.reset();
+  _asked.clear(), _letters_ask = _approvals_ask = 0;
+  if (_settings.name.empty()) return void(_stood = {false, "", "no name yet", 0});
+  _link = std::make_unique<Link>(Link::Setup{Place::here().home, _settings.name, 500, {}});
+}
+
+void Terminal::say(Said::By by, std::string who, std::string words) {
+  _back->say({by, one_line(who), many_lines(words)});
+}
+
+// ---- each update ----
+
+Resolved Terminal::resolved() {
+  Around a;
+  a.aliases = &_aliases;
+  a.standing = _stood;
+  a.prose_to = _settings.prose_to;
+  a.folder = Place::here().source;
+  if (_link) {
+    a.shape = [this](const std::string& n, std::uint32_t v) { return _link->shape(n, v); };
+    a.no_such_shape = [this](const std::string& n, std::uint32_t v) { return _link->no_such_shape(n, v); };
+  }
+  a.answer = [this](const std::string& label) {
+    const auto at = _answers.find(label);
+    return at == _answers.end() ? nullptr : &at->second;
+  };
+  return resolve(_text, a);
+}
+
+void Terminal::update(double dt) {
+  if (_updates < 3 && ++_updates == 3) _panel->show(); // its window is made by now, and has lost its frame
+  if (_panel->to_hide()) window_ways.hide = true;
+  _looked += dt, _by_itself += dt;
+  if (_looked > 0.5) _looked = 0, look_at_files();
+  look_at_arrivals();
+  look_at_errands();
+  ask_by_itself();
+
+  // Keys that are not the line's.
+  const bool ctrl = input.ctrl() && !input.alt();
+  if (input.pressed(Key::Escape)) {
+    if (!_offers.empty()) _offers.clear();
+    else window_ways.hide = true;
+  }
+  if (input.pressed(Key::PageUp)) _back->page(-1);
+  if (input.pressed(Key::PageDown)) _back->page(1);
+  if (ctrl && (input.pressed(Key::Enter) || input.pressed(Key::PadEnter)) && _first == First::None && !_text.empty() && !_row.prose)
+    _line->set(as_prose(_text)); // and the row says so, before any Enter
+  if (ctrl && input.pressed(Key::E)) _whole = !_whole;
+  if (ctrl && input.pressed(Key::C) && !_back->chosen().empty()) _back->copy_chosen();
+  Key which = Key::None;
+  if (ctrl && input.any_pressed(&which) && which != Key::None) {
+    const std::string name = std::string("Ctrl+") + (input.shift() ? "Shift+" : "") + name_of(which);
+    if (const Aliases::Row* r = _aliases.for_key(name); r && _first == First::None) _line->set(r->line), _drafted.clear(); // shown as any line is, and Enter does it
+  }
+
+  Resolved now = _first == First::None ? resolved() : Resolved{};
+  if (now.typed != _row.typed) _changed = false;
+  else if (_row.acts() && !same(now, _row)) _changed = true;
+  _row = std::move(now);
+
+  PreviewRow& row = static_cast<PreviewRow&>(*root.find("row"));
+  const Row said = row_of(_row);
+  using Kind = Resolved::Kind;
+  row.whole = _whole;
+  row.does = one_line(said.does), row.faint = one_line(said.faint);
+  row.color = _row.kind == Kind::Wrong ? theme.danger : _row.kind == Kind::Near ? theme.accent : theme.text;
+  if (_row.kind == Kind::Near) row.does += ". Tab: " + one_line(_row.right), row.faint = "Ctrl+Enter: send it as plain words";
+  else if (_row.kind == Kind::Wrong && !_row.right.empty()) row.faint = one_line(_row.right);
+  if (_changed) row.does = "CHANGED, look again: " + row.does, row.color = theme.accent;
+  if (!_row.through.empty() && _row.acts()) row.faint = "by '" + one_line(_row.through.front()) + "'" + (row.faint.empty() ? "" : "; " + row.faint);
+  if (_first != First::None) row.does = _first == First::Name ? "Enter: this is who I am" : "Enter: plain words go there", row.faint.clear(), row.color = theme.faint;
+  write_told();
+}
+
+void Terminal::enter() {
+  // A key that was down as the window came up decides nothing that is on it.
+  if (!_panel->enter_counts()) return;
+  const Place& place = Place::here();
+  if (_first == First::Name) {
+    const std::string name = trimmed(_text);
+    if (!good_name(name)) return say(Said::By::Trouble, "", "'" + name + "' cannot be a name here: letters, digits, - and _, and not `all`");
+    _settings.name = name;
+    if (const std::string wrong = _settings.write(place.own() / "settings.json"); !wrong.empty()) say(Said::By::Trouble, "", wrong);
+    _line->set("");
+    do_here({.kind = Resolved::Kind::Local, .command = command_named("add"), .given = {name}});
+    _first = _settings.asked_prose ? First::None : First::ProseTo;
+    if (_first != First::None) say(Said::By::Terminal, "", first_question());
+    return begin_link();
+  }
+  if (_first == First::ProseTo) {
+    const std::string to = trimmed(_text);
+    if (!to.empty() && !good_name(to)) return say(Said::By::Trouble, "", "'" + to + "' cannot be a name here");
+    _settings.prose_to = to, _settings.asked_prose = true, _first = First::None;
+    if (const std::string wrong = _settings.write(place.own() / "settings.json"); !wrong.empty()) say(Said::By::Trouble, "", wrong);
+    _line->set("");
+    return say(Said::By::Terminal, "", to.empty() ? "Plain words go to nobody yet; `prose-to <name>` says to whom. `help` lists the commands."
+                                                  : "Plain words go to " + to + ". `help` lists the commands.");
+  }
+  // Only what the row showed is done. If it is something else by now, this Enter was for what it was.
+  const Resolved now = resolved();
+  if (_changed || !same(now, _row)) {
+    _row = now, _changed = false;
+    if (_row.acts()) say(Said::By::Terminal, "", "Nothing was sent: what the line comes to had changed. The row under it says what it is now.");
+    return;
+  }
+  if (!_row.acts()) return;
+  const Resolved r = _row;
+  if (_history.empty() || _history.back() != r.typed) {
+    _history.push_back(r.typed);
+    if (_history.size() > most_history) _history.pop_front();
+    std::string kept = r.typed;
+    for (std::size_t i = 0; (i = kept.find('\n', i)) != std::string::npos; i += 2) kept.replace(i, 1, "\\n");
+    std::error_code bad;
+    fs::create_directories(place.own(), bad);
+    std::ofstream(place.own() / "history.txt", std::ios::binary | std::ios::app) << kept << "\n";
+  }
+  _in_history = _history.size();
+  _line->set(""), _offers.clear(), _whole = false;
+  do_it(r);
+}
+
+void Terminal::do_it(const Resolved& r) {
+  using Kind = Resolved::Kind;
+  say(Said::By::Person, _settings.name, r.typed);
+  if (r.kind == Kind::Program) return say(Said::By::Trouble, "", "programs are not there yet: nothing was started");
+  if (r.kind == Kind::Local) return do_here(r);
+  const std::string label = "r" + std::to_string(++_next_label);
+  say(Said::By::Terminal, label, row_of(r).does);
+  const std::uint64_t ask = r.kind == Kind::Ask ? _link->ask(r.to, *r.message, r.seconds) : _link->send(r.to, *r.message);
+  _asked[ask] = {label, r.command, Asked::Why::Person};
+}
+
+void Terminal::do_here(const Resolved& r) {
+  const Place& place = Place::here();
+  const std::string& word = r.command->word;
+  if (word == "clear") return _back->clear();
+  if (word == "help") {
+    std::string out;
+    if (const Command* c = r.given.empty() ? nullptr : command_named(r.given.front())) out = usage(*c) + "\n" + c->help;
+    else {
+      std::size_t widest = 0;
+      for (const Command& each : commands()) widest = std::max(widest, usage(each).size());
+      widest = std::min<std::size_t>(widest, 60);
+      for (const Command& each : commands()) out += std::format("{:<{}}  {}\n", usage(each), widest, each.help);
+      out += std::format("{:<{}}  {}\n", "send|ask @<role> <Shape> field=value ...", widest, "a message of your own; ask waits for its answer");
+      out += "Words that are no command go to " + (_settings.prose_to.empty() ? std::string("nobody yet") : _settings.prose_to) +
+             ". Tab completes, Up brings back a line, Shift+Enter begins another, Ctrl+E shows the row whole, Escape puts this away.";
+    }
+    return say(Said::By::Terminal, "", out);
+  }
+  if (word == "prose-to") {
+    if (!good_name(r.given.front())) return say(Said::By::Trouble, "", "'" + r.given.front() + "' cannot be a name here");
+    _settings.prose_to = r.given.front(), _settings.asked_prose = true;
+    const std::string wrong = _settings.write(place.own() / "settings.json");
+    return wrong.empty() ? say(Said::By::Terminal, "", "Plain words go to " + _settings.prose_to + " now.") : say(Said::By::Trouble, "", wrong);
+  }
+  // The rest is weaveros.py's, until the terminal keeps the session up itself.
+  std::vector<std::wstring> args{L"python", L"-B", (place.source / "weaveros.py").wstring(), L"--home", place.home.wstring(), fs::path(path_of(word)).wstring()};
+  if (word == "update") args.insert(args.end(), {L"--as", fs::path(path_of(_settings.name)).wstring(), L"--"});
+  if (word == "stop") args.insert(args.end(), {L"--as", fs::path(path_of(_settings.name)).wstring()});
+  for (const std::string& g : r.given) args.push_back(fs::path(path_of(g)).wstring());
+  std::wstring line;
+  for (const std::wstring& a : args) { // as Windows' own programs take a line apart
+    line += line.empty() ? L"\"" : L" \"";
+    std::size_t slashes = 0;
+    for (const wchar_t c : a) {
+      if (c == L'"') line.append(slashes + 1, L'\\');
+      slashes = c == L'\\' ? slashes + 1 : 0;
+      line += c;
+    }
+    line.append(slashes, L'\\');
+    line += L'"';
+  }
+  say(Said::By::Terminal, "", word + " began; it says here how it goes");
+  _errands.push_back(std::make_unique<Errand>(word, line, place.source));
+}
+
+void Terminal::look_at_files() {
+  const fs::path own = Place::here().own();
+  std::map<fs::path, fs::file_time_type> stamps;
+  std::error_code none;
+  const auto stamp = [&](const fs::path& f) {
+    const auto t = fs::last_write_time(f, none);
+    if (!none) stamps[f] = t;
+  };
+  stamp(own / "aliases.txt");
+  for (const auto& each : fs::directory_iterator(own / "commands", none)) stamp(each.path());
+  if (stamps == _stamps && !_stamps.empty()) return;
+  if (stamps.empty() && _stamps.empty() && _aliases.rows().empty()) return;
+  _stamps = std::move(stamps);
+  _aliases = Aliases::read(own / "aliases.txt", own / "commands");
+  for (const std::string& c : _aliases.complaints()) say(Said::By::Trouble, "aliases", c);
+}
+
+void Terminal::look_at_errands() {
+  for (auto& e : _errands) {
+    for (std::string& l : e->said()) say(Said::By::Session, e->what(), l);
+    if (const auto code = e->ended()) {
+      if (*code != 0) say(Said::By::Trouble, e->what(), std::format("it ended with {}", *code));
+      else say(Said::By::Terminal, e->what(), "done");
+      e.reset();
+    }
+  }
+  std::erase(_errands, nullptr);
+}
+
+void Terminal::look_at_arrivals() {
+  if (!_link) return;
+  const Standing now = _link->standing();
+  if (now.connected != _stood.connected || now.session != _stood.session) {
+    if (now.connected) say(Said::By::Terminal, "", "the session let you in as " + now.name);
+    else if (_stood.connected) say(Said::By::Trouble, "", now.words);
+    _by_itself = 9;
+    if (!now.connected) _waiting = 0;
+  }
+  _stood = now;
+  std::size_t lost = 0;
+  for (const Arrival& a : _link->take(&lost)) {
+    const auto asked = _asked.find(a.ask);
+    if (a.kind != Arrival::Kind::Word) {
+      if (asked == _asked.end()) continue;
+      const Asked it = asked->second;
+      _asked.erase(asked);
+      ended(a, it);
+    } else if (a.value) {
+      std::string words;
+      for (const std::string& l : shown(*a.value)) words += l + "\n";
+      say(Said::By::Other, a.as_role.empty() ? "#" + std::to_string(a.sender) : a.as_role, words);
+    }
+  }
+  if (lost > 0) say(Said::By::Trouble, "", std::format("{} messages came while this was away and there was no room for them", lost));
+}
+
+void Terminal::ended(const Arrival& a, const Asked& asked) {
+  using Kind = Arrival::Kind;
+  if (asked.why == Asked::Why::Letters) {
+    _letters_ask = 0;
+    const loom::Cell* all = a.value ? a.value->get("letters") : nullptr;
+    if (a.kind != Kind::Answer || !all) return;
+    for (const loom::Cell& c : all->as_list()) {
+      const loom::Value& l = *c.as_message();
+      if (l.get("from")->as_text() == _settings.name) continue; // one's own is on the screen already
+      const std::string about = l.get("about")->as_text();
+      say(Said::By::Other, l.get("from")->as_text(), (about.empty() ? "" : "[" + about + "] ") + l.get("text")->as_text());
+    }
+    return;
+  }
+  if (asked.why == Asked::Why::Approvals) {
+    _approvals_ask = 0;
+    const loom::Cell* words = a.value ? a.value->get("value") : nullptr;
+    if (a.kind != Kind::Answer || !words || !words->is(loom::Kind::Text)) return;
+    // Its list says those being asked, one a row.
+    const std::string& s = words->as_text();
+    _waiting = 0;
+    for (std::size_t at = 0; (at = s.find("; being asked\n", at)) != std::string::npos; ++at) ++_waiting;
+    return;
+  }
+  std::string words;
+  if (a.kind == Kind::Answer) {
+    for (const std::string& l : asked.command && asked.command->show && a.value->schema().name() != "zen.Result" ? asked.command->show(*a.value) : shown(*a.value))
+      words += l + "\n";
+    _answers.insert_or_assign(asked.label, *a.value);
+    _labels.push_back(asked.label);
+    if (_labels.size() > most_answers) _answers.erase(_labels.front()), _labels.pop_front();
+    return say(Said::By::Session, asked.label, words);
+  }
+  if (a.kind == Kind::Done) return say(Said::By::Terminal, asked.label, a.words);
+  if (a.kind == Kind::Refused) return say(Said::By::Trouble, asked.label, "refused: " + a.words);
+  say(Said::By::Trouble, asked.label, "NOT KNOWN whether it was done: " + a.words + ". See `status` or `log` before doing it again.");
+}
+
+void Terminal::ask_by_itself() {
+  // Letters for the person come up by themselves, and so does that something waits for them.
+  if (!_link || !_stood.connected || _by_itself < 3) return;
+  const auto take = _link->shape("living.mail.Take", 1), look = _link->shape("living.LookApprovals", 1);
+  if (!take || !look) return;
+  _by_itself = 0;
+  if (!_letters_ask) {
+    loom::Value v(take);
+    v.set("since", loom::Cell::integer(-1)).set("about", loom::Cell::text("")).set("tag", loom::Cell::integer(0));
+    _asked[_letters_ask = _link->ask({"living.mail"}, v)] = {"", nullptr, Asked::Why::Letters};
+  }
+  if (!_approvals_ask) _asked[_approvals_ask = _link->ask({"living.desk"}, loom::Value(look))] = {"", nullptr, Asked::Why::Approvals};
+}
+
+// ---- the line's helpers ----
+
+void Terminal::put_right() {
+  if (!_row.right.empty()) _line->set(_row.right);
+}
+
+void Terminal::complete() {
+  if (_first != First::None) return;
+  There t;
+  std::set<std::string> names, roles{"living.desk", "living.mail", "living.store", "living.lock"};
+  for (auto label = _labels.rbegin(); label != _labels.rend(); ++label) { // what the last `status` said
+    const loom::Value& v = _answers.at(*label);
+    if (v.schema().name() != "living.Status") continue;
+    for (const loom::Cell& p : v.get("pieces")->as_list()) names.insert(p.as_message()->get("name")->as_text());
+    for (const loom::Cell& g : v.get("guests")->as_list()) names.insert(g.as_text());
+    for (const loom::Cell& w : v.get("weaves")->as_list()) {
+      const std::string& s = w.as_text();
+      names.insert(s.substr(0, s.find(" at ")));
+      if (const std::size_t at = s.find(" at "); at != std::string::npos) roles.insert(s.substr(at + 4, s.find(',', at) - at - 4));
+    }
+    break;
+  }
+  t.names.assign(names.begin(), names.end()), t.roles.assign(roles.begin(), roles.end());
+  if (_link) {
+    for (const auto& [name, versions] : _link->heard()) t.shapes.push_back(name);
+    t.shape = [this](const std::string& n, std::uint32_t v) { return _link->shape(n, v); };
+  }
+  t.files = [](const std::string& begun) {
+    std::vector<std::string> out;
+    const fs::path whole = Place::here().source / path_of(begun), folder = begun.ends_with('/') || begun.ends_with('\\') ? whole : whole.parent_path();
+    const std::string kept = begun.substr(0, begun.find_last_of("/\\") == std::string::npos ? 0 : begun.find_last_of("/\\") + 1);
+    std::error_code none;
+    for (const auto& each : fs::directory_iterator(folder, none)) {
+      out.push_back(kept + utf8(each.path().filename()) + (each.is_directory(none) ? "\\" : ""));
+      if (out.size() == 500) break;
+    }
+    return out;
+  };
+  const std::vector<std::string> all = completions(_text, _aliases, t);
+  _offers.clear();
+  if (all.empty()) return;
+  // As far as they agree is put in; what they are is shown.
+  std::string agreed = all.front();
+  for (const std::string& a : all)
+    agreed.resize(std::size_t(std::ranges::mismatch(agreed, a, [](char x, char y) { return small(std::string(1, x)) == small(std::string(1, y)); }).in1 - agreed.begin()));
+  const auto words = words_of(_text);
+  const bool fresh = _text.empty() || _text.back() == ' ';
+  if (!fresh && agreed.size() > words.back().text.size()) {
+    const bool quoted = agreed.find(' ') != std::string::npos;
+    _line->set(_text.substr(0, words.back().begin) + (quoted ? "\"" + agreed + "\"" : agreed) +
+               (all.size() == 1 && !agreed.ends_with('=') && !agreed.ends_with('\\') ? " " : ""));
+  }
+  if (all.size() > 1) _offers.assign(all.begin(), all.begin() + std::ptrdiff_t(std::min<std::size_t>(all.size(), 12)));
+}
+
+void Terminal::older(int by) {
+  if (_history.empty() || (by > 0 && _in_history >= _history.size())) return;
+  if (_in_history == _history.size()) _drafted = _text;
+  const auto to = std::clamp<std::ptrdiff_t>(std::ptrdiff_t(_in_history) + by, 0, std::ptrdiff_t(_history.size()));
+  _in_history = std::size_t(to);
+  const std::string draft = _drafted;
+  _line->set(_in_history == _history.size() ? draft : _history[_in_history]);
+  _drafted = draft;
+}
+
+/// For a check: the row, the head and all that was said, each time any of it is another.
+void Terminal::write_told() {
+  const fs::path& file = Place::here().told;
+  if (file.empty()) return;
+  Kept all(Kept::Map{});
+  all["row"] = root.find("row")->words();
+  all["line"] = _text;
+  all["standing"] = root.find("standing")->words();
+  all["waiting"] = std::int64_t(_waiting);
+  all["said"] = _back->words();
+  std::string now = all.to_text();
+  if (now == _told) return;
+  if (write_file(file, now)) _told = std::move(now);
+}
+
+} // namespace terminal
+
+using terminal::Terminal;
+ZEN_GAME(Terminal)

@@ -1,0 +1,42 @@
+#pragma once
+
+// What the terminal asks of Windows beyond Zengine: to come up over the screen the person is on by
+// a key pressed anywhere, to go away again, and to be one program however often it is started. A
+// small window that is never shown hears all three, so it works while the real one is put away.
+
+#include <filesystem>
+#include <functional>
+#include <memory>
+#include <string>
+
+namespace terminal {
+
+/// Tell the terminal of this data folder that is up already to show itself. False when none is.
+bool show_the_other(const std::filesystem::path& data);
+
+class Panel {
+public:
+  /// `title`: of the window Zengine makes, on this same thread. `tried`: a check drives it, on a
+  /// desktop where no window ever has the keyboard, so keys are taken from the check instead
+  /// (kit/checks/apart.py). A terminal at which a person works is never started so.
+  Panel(const std::filesystem::path& data, std::wstring title, bool tried);
+  ~Panel();
+  Panel(const Panel&) = delete;
+  Panel& operator=(const Panel&) = delete;
+
+  /// "Ctrl+Alt+Space". What is wrong with it, or nothing.
+  std::string hotkey(const std::string& keys);
+  /// Over the screen the mouse is on, across its top.
+  bool show(); ///< false: there is no window yet
+  /// The hotkey was pressed while it was in front: it is to be put away, which is Zengine's to do.
+  bool to_hide();
+  /// Whether Enter is a key pressed for what is on the window: not one that was down already when
+  /// the window came up, nor one pressed before a person could have read it.
+  bool enter_counts();
+
+private:
+  struct Impl;
+  std::unique_ptr<Impl> _;
+};
+
+} // namespace terminal

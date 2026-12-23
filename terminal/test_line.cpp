@@ -247,3 +247,11 @@ ZEN_TEST("completion offers what may stand there") {
   ZEN_CHECK(c("ask @living.mail living.mail.Post to=ada t") == (V{"tag=", "text="}));
   ZEN_CHECK(c("load counter bu") == V{"bulib.dll"} && c("load counter x --w") == V{"--watch"} && c("> sta").empty() && c("Hello sta").empty());
 }
+
+ZEN_TEST("no words steer, hide or turn around what stands beside them") {
+  ZEN_CHECK_SAME(harmless("C:\\new\\table caf\xc3\xa9 \xf0\x9f\x98\x80"), "C:\\new\\table caf\xc3\xa9 \xf0\x9f\x98\x80");
+  ZEN_CHECK_SAME(harmless("\x1b[2J\x07\x7f"), "\xe2\x90\x9b[2J\xe2\x90\x87\xe2\x90\xa1");
+  ZEN_CHECK_SAME(harmless("a\xe2\x80\xae" "b\xe2\x81\xa6" "c\xe2\x80\x8b" "d\xc2\x9b"), "a<202E>b<2066>c<200B>d<9B>");
+  ZEN_CHECK_SAME(harmless("one\ntwo"), "one\xe2\x8f\x8e two");
+  ZEN_CHECK_SAME(harmless("one\ntwo\r", true), "one\ntwo\xe2\x90\x8d");
+}

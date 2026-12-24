@@ -17,6 +17,8 @@
 #include <zengine.hpp>
 
 #include <chrono>
+#include <places.hpp>
+
 #include <deque>
 #include <filesystem>
 #include <map>
@@ -36,6 +38,9 @@ struct Settings {
   static Settings read(const std::filesystem::path& file);
   std::string write(const std::filesystem::path& file) const; ///< what went wrong, or nothing
 };
+
+/// Where applications are to be had: the list that comes with WeaverOS, and the person's own.
+std::vector<living::places::Place> places_known();
 
 class Terminal : public zen::GameState {
   struct Tab;
@@ -60,10 +65,9 @@ public:
   bool is_new() const { return _new; } ///< the first questions were answered just now
   bool has_it(const std::string& name) const;
   /// Put it in, or open it when it is in: the line for that is entered as soon as the session is there.
-  /// Why it cannot be had now, in calm words, or nothing: then it is on its way.
-  std::string have(const struct ToHave& one);
-  /// The same, from its repository.
-  std::string fetch(const ToHave& one);
+  void have(const struct ToHave& one);
+  bool is_under_way() const { return !_goes_for.empty(); } ///< until it is open, or is not to be
+  const std::string& why_not() const { return _why_not; }  ///< it is not to be; nothing when it opened
   std::string card; ///< what the card says, for a check
 
 private:
@@ -243,6 +247,8 @@ private:
   bool _begin = true;     ///< the session is to be started when none runs, once: as this is opened
   std::string _wants;     ///< a line that waits for the session
   std::string _goes_for;  ///< when this one opens, the terminal makes room
+  std::string _why_not;   ///< it did not
+  bool _room = false;     ///< it did: this is to be put away
   Reader _reader;
   std::uint64_t _reader_ask = 0;
   std::vector<std::pair<std::string, std::string>> _awaited; ///< what waits for the person since they loaded it: its answer's label, and its name

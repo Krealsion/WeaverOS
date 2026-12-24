@@ -3,9 +3,9 @@
 #include "terminal.hpp"
 #include "window.hpp"
 
+#include <places.hpp>
 #include <small.hpp>
 #include <zengine/assets.hpp>
-#include <zengine/kept.hpp>
 
 #include <algorithm>
 #include <format>
@@ -26,19 +26,9 @@ std::vector<ToHave> what_there_is(const fs::path& source) {
   // Beside the program where it was handed out, and with what is built in a clone.
   for (const fs::path& zip : {source / "pieces" / "first-steps.zip", source / "build" / "pieces" / "first-steps.zip"})
     if (out.empty() && fs::is_regular_file(zip, none)) out.push_back({"first-steps", "Grow a plant", "The way in: eight small things to do, and you know how WeaverOS works.", picture("first-steps"), zip, {}});
-  const auto text = living::read_file(folder / "places.json");
-  const auto places = text ? Kept::from_text(*text) : std::nullopt;
-  const Kept* all = places ? places->find("all") : nullptr;
-  if (all && all->list())
-    for (const Kept& row : *all->list()) {
-      const auto at = [&](const char* key) {
-        const Kept* v = row.find(key);
-        return v && v->as_text() ? *v->as_text() : std::string{};
-      };
-      const std::string name = at("name"), title = at("title");
-      if (!good_name(name) || at("repo").empty() || std::ranges::any_of(out, [&](const ToHave& each) { return each.name == name; })) continue;
-      out.push_back({name, title.empty() ? name : title, at("is"), picture(name), {}, at("repo")});
-    }
+  for (const living::places::Place& each : places_known())
+    if (std::ranges::none_of(out, [&](const ToHave& one) { return one.name == each.name; }))
+      out.push_back({each.name, each.title.empty() ? each.name : each.title, each.is, picture(each.name), {}, living::places::shown(each.repo)});
   return out;
 }
 
@@ -79,20 +69,20 @@ Shelf::Shelf() {
     if (!t || _all.empty()) return std::string{};
     const ToHave& one = _all[std::size_t(_at)];
     const std::string away = " This window goes away then: Ctrl+Alt and the key left of the 1 bring it back.";
+    if (_waits) return one.zip.empty() ? std::string("One moment: it is looked for.") : std::string("One moment. Say yes in the window that asks you.");
     if (!_why.empty()) return _why;
     if (t->has_it(one.name)) return "Enter opens it." + away;
-    if (one.zip.empty()) return "Enter fetches it from " + one.repo + ". WeaverOS asks you before it runs.";
+    if (one.zip.empty()) return "Enter looks for it at " + one.from + ". WeaverOS asks you before it runs.";
     return "Enter puts it in: WeaverOS asks you once whether it may run, and it opens." + away;
   }).text_size(15 * k).name("answer");
-  card.add<Text>("Arrows or the mouse choose. Escape: not now, and `get` shows this again.").text_size(13.5 * k).faint();
+  card.add<Text>("Arrows or the mouse choose. Escape: not now, and `begin` shows this again.").text_size(13.5 * k).faint();
 }
 
 void Shelf::choose(int which) {
   Terminal* t = below<Terminal>();
-  if (!t || which < 0 || which >= int(_all.size()) || _shown_for < before_it_hears) return;
-  if (_why = t->have(_all[std::size_t(which)]); !_why.empty()) return; // there is something else to choose
-  t->card.clear();
-  pop();
+  if (!t || _waits || which < 0 || which >= int(_all.size()) || _shown_for < before_it_hears) return;
+  t->have(_all[std::size_t(which)]);
+  _waits = true, _why.clear();
 }
 
 void Shelf::update(double dt) {
@@ -101,11 +91,16 @@ void Shelf::update(double dt) {
   _first = t->is_new();
   if (t->times_up() != _came_up) _came_up = t->times_up(), _shown_for = 0;
   _shown_for += dt;
+  if (_waits && !t->is_under_way()) {
+    _waits = false, _why = t->why_not();
+    if (_why.empty()) return t->card.clear(), pop(); // it is open
+  }
   if (t->to_hide()) window_ways.hide = true;
   const int n = int(_all.size());
   if (n == 0 || (input.pressed(Key::Escape) && _shown_for > before_it_hears)) return t->card.clear(), pop();
-  if (input.pressed(Key::Right) || input.pressed(Key::Tab)) _at = (_at + 1) % n, _why.clear();
-  if (input.pressed(Key::Left)) _at = (_at + n - 1) % n, _why.clear();
+  if (_waits) _shown_for = std::max(_shown_for, before_it_hears + 0.01); // Escape goes back to the terminal, where what comes of it is said as well
+  else if (input.pressed(Key::Right) || input.pressed(Key::Tab)) _at = (_at + 1) % n, _why.clear();
+  if (!_waits && input.pressed(Key::Left)) _at = (_at + n - 1) % n, _why.clear();
   t->card = root.find("question")->words() + " | " + _all[std::size_t(_at)].name + " | " + root.find("answer")->words() + (_shown_for > before_it_hears ? "" : " (waits)");
   if ((input.pressed(Key::Enter) || input.pressed(Key::PadEnter)) && t->enter_counts()) choose(_at);
 }

@@ -45,7 +45,7 @@ if(ZENGINE_ASAN) # -DZENGINE_ASAN=ON: ctest then finds what reads memory that is
 endif()
 
 if(NOT LIVING_BOX_ALONE)
-  foreach(part secret door held home store mail log apps)
+  foreach(part secret door held home store mail log apps fetch places)
     add_subdirectory(core/${part})
   endforeach()
 endif()

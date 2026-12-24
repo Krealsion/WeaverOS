@@ -1,6 +1,5 @@
 {
   "form": 1,
-  "about": "Where applications for WeaverOS are to be had: each has a repository of its own, and is installed from there once the person says yes. `get` in the terminal shows them.",
   "all": [
     {
       "name": "field",

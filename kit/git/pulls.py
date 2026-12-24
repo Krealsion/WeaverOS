@@ -66,7 +66,12 @@ def ready():
 def place(r):
     """`Krealsion/Loom` of a repository that goes to GitHub, by its address, or by the one that stands in it where git is told to go
     another way there; "" of any other."""
-    for address in (r.address, r.setting("remote.%s.pushurl" % r.remote), r.setting("remote.%s.url" % r.remote)):
+    return place_of(r, r.remote, r.address)
+
+
+def place_of(r, remote, *addresses):
+    """The same of one of its remotes."""
+    for address in (*addresses, r.setting("remote.%s.pushurl" % remote), r.setting("remote.%s.url" % remote)):
         m = re.match(r"github\.com/([\w.-]+/[\w.-]+)$", shown_address(address))
         if m:
             return m[1]

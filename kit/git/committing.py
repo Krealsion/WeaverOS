@@ -39,9 +39,9 @@ def parts_of(said, taken):
 
 
 def parts(r, path):
-    """Those of this file that are taken, and then those that are not."""
+    """Those of this file, in the order that they stand in it, so that none moves when it is taken."""
     where = ["--", ":(literal)" + path]
-    return parts_of(r.git("diff", *SHOWN, "--cached", *where, raw=True), True) + parts_of(r.git("diff", *SHOWN, *where, raw=True), False)
+    return sorted(parts_of(r.git("diff", *SHOWN, "--cached", *where, raw=True), True) + parts_of(r.git("diff", *SHOWN, *where, raw=True), False), key=Part.where)
 
 
 def turn(r, part):
@@ -112,10 +112,10 @@ def rules(r):
         except Wrong:
             continue
         out, heading = [], ""
-        for piece in re.split(r"\n\s*\n", words):
+        for piece in re.split(r"\n\s*\n|\n(?=[-*] )", words):
             if piece.lstrip().startswith("#"):
                 heading = piece.strip()
-            elif re.search(r"(?i)\bcommits?\b", piece) and not piece.lstrip().startswith("```"):
+            elif re.search(r"(?i)\bcommits?\b", piece) and re.search(r"(?i)\bmessage|\btitle|\bcredit|co-author|\bone commit\b", piece) and not piece.lstrip().startswith("```"):
                 out += [heading] * bool(heading) + [piece.strip()]
                 heading = ""
         if out:

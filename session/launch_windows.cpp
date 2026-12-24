@@ -147,8 +147,12 @@ void CALLBACK on_library(ULONG why, const Loaded* library, void*) {
 }
 
 void NTAPI on_thread(void*, DWORD why, void*) {
+  if (why != DLL_THREAD_ATTACH) return;
   ULONG room = 64 * 1024; // of its stack, kept back for `on_crash`
-  if (why == DLL_THREAD_ATTACH) (void)::SetThreadStackGuarantee(&room);
+  ULONG_PTR low = 0, high = 0;
+  ::GetCurrentThreadStackLimits(&low, &high);
+  // Not from one that has little: a graphics driver's threads have 128 KB and use them, and half of it gone ended the session.
+  if (high - low >= 8 * ULONG_PTR(room)) (void)::SetThreadStackGuarantee(&room);
 }
 
 } // namespace

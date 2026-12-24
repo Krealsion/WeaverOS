@@ -15,6 +15,11 @@ if(IS_DIRECTORY "${ASSETS}")
   file(COPY "${ASSETS}/" DESTINATION "${folder}/assets")
 endif()
 file(COPY "${LICENCES}/LICENSE" "${LICENCES}/THIRD_PARTY_NOTICES.md" DESTINATION "${folder}/licences")
+# Zengine's font is built into every piece, and its licence wants to come along. It stands where the notices say it does.
+file(COPY "${LICENCES}/third_party/Basic/OFL.txt" DESTINATION "${folder}/licences/third_party/Basic")
+if(MODULE) # and the C and C++ libraries that the box's compiler links into it; the sdk itself brings no word of theirs
+  file(COPY "${CMAKE_CURRENT_LIST_DIR}/box_licences.txt" DESTINATION "${folder}/licences")
+endif()
 # What the session reads of it (core/apps/folder.cpp).
 set(says "{}")
 foreach(key NAME ITS_VERSION ABOUT SOURCE VERSION)
@@ -53,6 +58,8 @@ A newer one is put in the same way, and goes on with what this one kept.
 
 It has Zengine and Loom in it, which are under the AGPL-3.0-only: licences\\LICENSE has the text. Its source:
 ${SOURCE}
+
+What others made is in it too: the folder licences has who, and under what licence.
 ")
 execute_process(COMMAND "${CMAKE_COMMAND}" -E tar cf "${NAME}.zip" --format=zip "${NAME}" WORKING_DIRECTORY "${TO}" COMMAND_ERROR_IS_FATAL ANY)
 message(STATUS "${TO}/${NAME}.zip")

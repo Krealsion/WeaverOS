@@ -94,7 +94,7 @@ void Session::held_up(Piece& p, const Worked& by, double most_by_clock) {
   const double did = by.ms(), took = by.by_clock();
   if (took > 0) p.share += (std::min(1.0, did / took) - p.share) / 10;
   p.late += std::max(0.0, did - free_ms);                    // and Session::run takes a fifth off both: of the time, and of what the processor has for it
-  p.waited += std::max(0.0, took - most_by_clock);
+  p.waited += std::max(0.0, std::min(took, 4000.0) - most_by_clock); // in one turn no more than that: the PC may have been asleep
   if (p.late > most_late || p.waited > most_waited)
     stop(p, "it held up all the others", "it held up all the others, by 5 seconds and more, and is stopped now. `reload " + p.name + "` begins it anew, with what it kept");
 }

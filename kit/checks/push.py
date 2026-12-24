@@ -23,6 +23,7 @@ def main():
     top = own.folder("push-evening")
     t = toys.an_evening(top)
     os.environ.update({"GIT_CONFIG_GLOBAL": t.env["GIT_CONFIG_GLOBAL"], "GIT_CONFIG_NOSYSTEM": "1"})      # the terminal, and what it starts, has these too
+    refuser = toys.refuser(own.port())
     p = Part("push")
     try:
         os.makedirs(os.path.join(p.data, "git"))
@@ -52,6 +53,28 @@ def main():
         p.that("Escape goes back to the list", sees("nothing is sent before your yes"), shows())
         term.resize(700, 420)
         p.that("it follows the window's size", term.until(lambda: "PUSH" in shows() and max(map(len, shows().split("\n"))) < 100, 5), shows())
+        # a place that wants a sign-in: git itself asks, in this very tab, and the window is there again afterwards
+        term.resize(1100, 640)
+        t.git("notes", "remote", "add", "origin", "http://127.0.0.1:%d/notes.git" % refuser.server_port)
+        term.send(1, "r")
+        p.that("one that wants a sign-in says so, and nobody was asked", sees("wants you to sign in") and "Username" not in shows(), shows())
+        term.send(1, re.search(r"^ (\w)  +(?:\[.\] )?notes", shows(), re.M)[1])
+        time.sleep(0.3)
+        term.send(1, "l")
+        p.that("`l` hands the terminal to git, which asks for the name", sees("Username for 'http://127.0.0.1:") and "fatal" not in shows(), shows())
+        term.send(1, "somebody")
+        term.key(apart.ENTER)
+        p.that("and for the password, which is not shown", sees("Password for 'http://somebody@127.0.0.1:"), shows())
+        term.send(1, "no-real-one")
+        term.key(apart.ENTER)
+        p.that("why git did not take them stays there to be read", sees("Authentication failed") and sees("Enter goes back to the window") and "no-real-one" not in shows(), shows())
+        term.key(apart.ENTER)
+        p.that("then the window is there again, with nothing of that in it", sees("PUSH  nothing is sent before your yes") and sees("wants you to sign in") and "no-real-one" not in shows() and "Username" not in shows(), shows())
+        term.send(1, "loom")      # keys go to the window again, and not to git
+        term.send(1, "?")
+        p.that("and hears the keys", sees("All keys"), shows())
+        term.key(apart.ESCAPE)
+        sees("nothing is sent before your yes")
         term.send(1, "q")
         p.that("q leaves", term.until(lambda: "(ended)" in term.shows().get("tabs", "") or not term.shows().get("front"), 5), term.shows().get("tabs"))
 
@@ -71,6 +94,7 @@ def main():
         p.that("a sentence that begins with that word is a sentence", term.until(lambda: "living.mail.Post" in term.row()), term.row())
         term.clear()
     finally:
+        refuser.shutdown()
         p.end()
     return p.done()
 

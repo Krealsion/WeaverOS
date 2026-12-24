@@ -1555,6 +1555,8 @@ msg::Notes Session::notes_since(const std::string& piece, std::int64_t since) co
 // ---- running ----
 
 void Session::drain() {
+  const std::size_t before = _trapped.size();
+  const Worked work;
   try {
     _bus.drain_until_idle();
   } catch (const std::exception& e) {
@@ -1562,6 +1564,10 @@ void Session::drain() {
   } catch (...) {
     note("", "a participant threw something that is no exception, and the session goes on", true);
   }
+  // The box ends a step two seconds after it began, by the clock. Where the processor was at it for much less, the PC was
+  // asleep in the middle, or busy with others.
+  if (_trapped.size() > before && work.by_clock() >= 2000 && work.ms() < 1000)
+    for (std::size_t i = before; i < _trapped.size(); ++i) _overtaken.insert(_trapped[i].value);
 }
 
 void Session::look_for_new_code() {

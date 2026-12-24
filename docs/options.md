@@ -203,6 +203,7 @@ They are given to the first command of a build, as `-DZENGINE_ASAN=ON`.
 | `LIVING_WASI_SDK` | Where a wasi-sdk is, with which [boxed pieces](start.md#hand-a-piece-to-somebody) are made. Without one they are native alone. |
 | `WEAVEROS_FIRST_STEPS` | The tutorial as a .zip, to go into what is handed out. |
 | `WEAVEROS_REPEATABLE` | The same source gives the same programs, byte for byte. `weaveros.py release` says it. |
+| `WEAVEROS_OWN_SDL` | On Linux, SDL from its source, also where the system has one: what is handed out carries its own. |
 | `ZENGINE_ASAN` | Memory is checked in all that is built. |
 
 <!-- to here -->

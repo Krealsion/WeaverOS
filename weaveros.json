@@ -7,7 +7,7 @@
   "zengine": {
     "from": "fetch",
     "repo": "https://github.com/Krealsion/Zengine.git",
-    "ref": "6210ae24e41c14746ab92d57469e93772dfb6c9c"
+    "ref": "d6059cc320e03bee4bac1df74c91fa7fdc15bc37"
   },
   "wasmtime": {
     "from": "archive",

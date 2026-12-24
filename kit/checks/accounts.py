@@ -96,7 +96,8 @@ def main():
         c.that("and no file in it with a secret or a log is open to others by itself", inside and not secret, secret)
 
         # ---- a pass ----
-        made = weaveros(home, "pass", "grace", agent)
+        own = os.path.join(os.path.expanduser("~" + person), "weaveros-try-tmp")
+        made = sh(person, "mkdir -p %s; TMPDIR=%s %s -B %s --home %s pass grace %s; rmdir %s" % (own, own, sys.executable, os.path.join(here, "weaveros.py"), home, agent, own))  # as an agent's shell has one
         file = made.rsplit('"', 2)[-2] if "take-pass" in made else ""
         c.that("a pass is read by the account it is for, and by no other", "Permission denied" in sh(stranger, "cat " + file) and '"credential"' in sh(agent, "cat " + file), made)
         c.that("which comes in by it", "guests connected: grace" in guest(agent, "take-pass", file) and "guests connected: grace" in guest(agent, "--as", "grace", "status"), made)

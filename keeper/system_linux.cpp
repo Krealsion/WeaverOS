@@ -275,8 +275,9 @@ std::optional<fs::path> hand_to(const std::string& account, const fs::path& fold
   std::error_code bad;
   fs::path in = folder;
   if (other) {
-    std::string made = utf8(fs::temp_directory_path(bad) / "weaveros-pass-XXXXXX");
-    if (bad || ::mkdtemp(made.data()) == nullptr) return *why = "no folder could be made to lay it in", std::nullopt;
+    // In /tmp itself, whatever TMPDIR says: that is this account's own, and may be where nobody else gets to.
+    std::string made = "/tmp/weaveros-pass-XXXXXX";
+    if (::mkdtemp(made.data()) == nullptr) return *why = "no folder could be made in /tmp to lay it in: " + wrong(errno), std::nullopt;
     in = made;
   } else {
     fs::create_directories(in, bad);

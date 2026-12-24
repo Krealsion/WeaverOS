@@ -222,19 +222,21 @@ def read_on(text, whose):
 
 
 def brought():
-    """What WeaverOS brings itself, {name: (commit, its folder or "")}: never fetched here, as a piece is made with what its session has."""
-    out, there = {}, {}
-    try:
-        with open(os.path.join(where.REPO, "build", "where-Release.json"), encoding="utf-8") as f:
-            there = json.load(f)
-    except (OSError, ValueError):
-        pass  # not built yet
-    with open(os.path.join(where.REPO, "weaveros.json"), encoding="utf-8") as f:
-        said = json.load(f)
+    """What WeaverOS brings itself, {name: (commit, its folder or "")}: never fetched here, as a piece is made with what its session has.
+    The folder is where this clone has it: what weaveros.local.json says, or what the last build went by."""
+    said = {}
+    for file in (("weaveros.json",), ("build", "where-Release.json"), ("weaveros.local.json",)):
+        try:
+            with open(os.path.join(where.REPO, *file), encoding="utf-8") as f:
+                said[file[-1]] = json.load(f)
+        except (OSError, ValueError):
+            said[file[-1]] = {}  # not built yet, or nothing of one's own
+    out = {}
     for name in ("zengine", "loom"):
-        folder = there.get(name, "")
+        own = said["weaveros.local.json"].get(name, {})
+        folder = os.path.join(where.REPO, own["path"]) if own.get("from") == "path" and own.get("path") else said["where-Release.json"].get(name, "")
         at = git(folder, "rev-parse", "HEAD", ok=False) if folder and os.path.exists(os.path.join(folder, ".git")) else None
-        out[name] = (at or said[name].get("ref", ""), folder if at else "")
+        out[name] = (at or own.get("ref") or said["weaveros.json"].get(name, {}).get("ref", ""), folder if at else "")
     return out
 
 

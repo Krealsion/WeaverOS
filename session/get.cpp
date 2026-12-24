@@ -34,13 +34,13 @@ void Session::add_place(const apps::App& a) {
   const auto known = _by_address.extract(a.name);
   if (a.now.repo.empty() || to_be_had().named(a.name)) return;
   // After a restart what its release said is gone, and what it says of itself has to do.
-  places::Release r{.name = a.name, .title = a.name, .is = apps::line_of(a.now.about, 120), .kind = a.now.boxed ? "boxed" : "native", .repo = a.now.repo};
-  if (known && places::same_repo(known.mapped().repo, r.repo)) r.title = known.mapped().title, r.is = known.mapped().is;
+  places::Place p{.name = a.name, .title = a.name, .is = apps::line_of(a.now.about, 120), .kind = a.now.boxed ? "boxed" : "native", .repo = a.now.repo, .own = true};
+  if (known && places::same_repo(known.mapped().repo, p.repo)) p.title = known.mapped().title, p.is = known.mapped().is;
   // Written by hand it may have something in it that is not understood here, and is not to be lost.
   places::List own;
   if (const auto text = read_file(own_places())) own = places::read(*text, true);
-  if (!own.troubles.empty()) return note("", utf8(own_places()) + " has something in it that is not understood, so " + places::shown(r.repo) + " is not added to it: " + own.troubles.front(), true);
-  own.all.push_back({.name = r.name, .title = r.title, .is = r.is, .kind = r.kind, .repo = r.repo, .own = true});
+  if (!own.troubles.empty()) return note("", utf8(own_places()) + " has something in it that is not understood, so " + places::shown(p.repo) + " is not added to it: " + own.troubles.front(), true);
+  own.all.push_back(std::move(p));
   if (std::string why; !apps::write_lasting(own_places(), places::text_of(own.all), &why)) note("", why, true);
 }
 

@@ -45,6 +45,10 @@ public:
   /// Its exit code, once it has ended and all it wrote was taken.
   std::optional<unsigned long> ended() const;
   unsigned long process() const;
+  /// Nothing that it started runs in front of it: of a shell, that it waits for a line, or does something by itself.
+  bool alone() const;
+  /// The folder it is in now, where the system says it: Linux. Empty elsewhere.
+  std::filesystem::path in() const;
 
 private:
   struct Impl;
@@ -58,5 +62,7 @@ struct Found {
   std::string wrong, right;
 };
 Found find_program(const std::string& command, const std::filesystem::path& folder);
+/// The shell for a line that was handed in: the system's own PowerShell, by its place and not by its name; on Linux the person's.
+Start shell_of();
 
 } // namespace terminal

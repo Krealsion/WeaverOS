@@ -2,9 +2,9 @@
 prompt (terminal/desk_door.hpp). The desk here is a toy that hands over what the check wrote down for it.
 
 `picks`: what a person does with it. `hostile`: a desk that says what it should not, and programs that would like a door.
-`leaving`: what `quit` and `restart` do with it, and how often it is said who else can change it.
+`shell`: lines for a shell. `leaving`: what `quit` and `restart` do with it, and how often it is said who else can change it.
 """
-CHECK = {"seconds": 90, "needs": ["desk"], "parts": {"picks": {}, "hostile": {}, "leaving": {}}}
+CHECK = {"seconds": 90, "needs": ["desk"], "parts": {"picks": {}, "hostile": {}, "shell": {}, "leaving": {}}}
 
 import json
 import os
@@ -173,7 +173,7 @@ def picks(p):
     p.that("the row says what is started, and of nobody else who could change it", t.row().startswith("opens the desk in a tab: ") and "desk.py" in t.row(), t.row())
     t.key(apart.ENTER)
     p.that("Enter opens it in a tab of its own, with a door", t.until(lambda: p.front() == "desk" and "THE DESK with a door" in t.shows()["screen"], 10), t.shows())
-    p.that("which says first what it takes, and who is there", until(lambda: p.heard(), 5) and json.loads(p.heard()[0]) == {"door": 1, "takes": ["put"], "name": "joshua"}, p.heard())
+    p.that("which says first what it takes, and who is there", until(lambda: p.heard(), 5) and json.loads(p.heard()[0]) == {"door": 1, "takes": ["put", "shell"], "name": "joshua"}, p.heard())
     t.key(D, apart.CTRL, apart.SHIFT, again=5)
     p.that("Ctrl+Shift+D goes back, and held down it does so once", t.until(lambda: not p.front()) and own.stays(lambda: not p.front(), 0.4), t.shows())
     p.that("and the desk was given no key", "key" not in t.shows().get("screen", ""))
@@ -347,6 +347,108 @@ def hostile(p):
     p.that("nothing was done of all that", t.said().count("living.AskStatus") == before.count("living.AskStatus") + 1 and p.s.proc.poll() is None, t.said()[len(before):])
 
 
+def shell(p):
+    p.write("settings.json", json.dumps({"name": "joshua", "prose_to": "vision", "hotkey": own.hotkey(), "desk": p.desk}))
+    t = p.begin()
+    t.enter("desk")
+    p.that("the desk is open", t.until(lambda: p.front() == "desk" and "with a door" in t.shows()["screen"], 10), t.shows())
+    repo, other = os.path.join(p.data, "a repo"), os.path.join(p.data, "other")
+    os.makedirs(repo), os.makedirs(other)
+    makes = lambda name: ("Set-Content %s 1" if system.WINDOWS else "echo 1 > %s") % name  # noqa: E731
+    there = lambda name, folder=repo: os.path.exists(os.path.join(folder, name))  # noqa: E731
+    name = "powershell" if system.WINDOWS else "shell"
+
+    def give(lines, folder=repo, **more):
+        p.n += 1
+        id = "s-%d" % p.n
+        p.says("s", dict({"shell": lines, "id": id, "in": folder, "from": "vision"}, **more))
+        p.to_desk()
+        t.send(1, "s")
+        return id
+    screen = lambda: t.shows()["screen"].replace("\n", "")  # noqa: E731 - a row that is broken is one still
+
+    id = give([makes("one")])
+    p.that("a line for a shell opens one in a tab, in the folder that is named", t.until(lambda: p.front() == name, 10), t.shows())
+    for _ in range(5):  # while the shell still comes up
+        t.key(apart.ENTER)
+    p.that("the line stands there, and the desk hears it", t.until(lambda: makes("one") in screen(), 20) and until(lambda: p.of(id) == ["there"], 5), (t.shows()["screen"], p.of(id)))
+    t.key(apart.ENTER)  # on its way
+    p.that("the row under it says whose it is, and that it is not entered", "vision's line, by the desk, is typed and not entered" in t.shows()["foot"], t.shows()["foot"])
+    p.that("no Enter counted that was pressed before it could be read", own.stays(lambda: not there("one") and p.of(id) == ["there"], 1), (os.listdir(repo), p.of(id)))
+    t.key(apart.ENTER)
+    p.that("Enter does it, in that folder", until(lambda: there("one"), 10) and until(lambda: p.of(id) == ["there", "entered"], 5), (os.listdir(repo), p.of(id)))
+    p.that("and what it says is not told", len(p.heard()) == 3 and t.shows()["foot"] == "", p.heard())
+    p.that("the person's own log has it, with whose it was", until(lambda: "vision, by the desk, for a shell in" in p.s.guest("log", "--of", "joshua", who="vision"), 5))
+
+    id = give([makes("two")])
+    t.until(lambda: p.of(id) == ["there"], 20)
+    p.that("a shell that stands at its prompt there is used again", t.shows()["tabs"].count(name) == 1 and makes("two") in screen(), t.shows()["tabs"])
+    time.sleep(0.5)
+    t.send(1, "2")
+    t.until(lambda: makes("two") + "2" in screen())
+    p.that("a line that is changed says so", "was changed" in t.shows()["foot"], t.shows()["foot"])
+    t.key(apart.ENTER)
+    p.that("and so does the desk, but not how", until(lambda: p.of(id) == ["there", "changed"], 5) and until(lambda: len(os.listdir(repo)) == 2, 10), (p.of(id), os.listdir(repo)))
+
+    id = give([makes("three")])
+    t.until(lambda: p.of(id) == ["there"], 20)
+    time.sleep(0.5)
+    t.key(apart.ESCAPE) if system.WINDOWS else t.key(apart.C, apart.CTRL)
+    p.that("one that is put away is thrown, and nothing is done", until(lambda: p.of(id) == ["there", "thrown"], 5) and own.stays(lambda: not there("three"), 0.5), p.of(id))
+
+    id = give([makes("again")])
+    p.that("and the shell stands at its prompt as before", t.until(lambda: p.of(id) == ["there"], 20) and t.shows()["tabs"].count(name) == 1, t.shows()["tabs"])
+    t.key(apart.ESCAPE)
+    p.that("Escape puts one away however early it comes", until(lambda: p.of(id) == ["there", "thrown"], 5), p.of(id))
+    if not system.WINDOWS:  # whose shells take a line away by another key
+        t.key(apart.C, apart.CTRL)
+
+    t.send(1, "half")  # what the person writes in it is theirs
+    t.until(lambda: screen().rstrip().endswith("half"))
+    id = give([makes("four")])
+    p.that("one in which the person writes is left alone: another opens", t.until(lambda: p.of(id) == ["there"], 20) and t.shows()["tabs"].count(name) == 2 and makes("four") in screen() and "half" not in screen(), t.shows())
+    time.sleep(0.5)
+    t.key(apart.ENTER)
+    until(lambda: there("four"), 10)
+    id = give([makes("five")], other)
+    p.that("and so for another folder", t.until(lambda: p.of(id) == ["there"], 20) and t.shows()["tabs"].count(name) == 3, t.shows()["tabs"])
+    time.sleep(0.5)
+    t.key(apart.ENTER)
+    p.that("where it is done", until(lambda: there("five", other), 10) and not there("five"), os.listdir(other))
+
+    # several, one by one
+    waits = "Start-Sleep 5; " if system.WINDOWS else "sleep 5; "
+    id = give([waits + makes("a1"), makes("a2"), makes("a3")], other)
+    told = lambda: [(r["line"], r["is"]) for r in map(json.loads, (r for r in p.heard() if r.startswith("{"))) if r.get("id") == id]  # noqa: E731
+    t.until(lambda: told() == [(0, "there")], 20)
+    p.that("of several the first stands there, and which it is", "(1 of 3)" in t.shows()["foot"] and makes("a2") not in screen(), (t.shows()["foot"], told()))
+    time.sleep(0.5)
+    t.key(apart.ENTER, again=30, **({"up": False} if system.WINDOWS else {}))  # and there it stays down
+    p.that("the next waits for the prompt", t.until(lambda: "2 more from the desk" in t.shows()["foot"]) and own.stays(lambda: not told()[2:], 0.7), (t.shows()["foot"], told()))
+    p.that("and then stands there", t.until(lambda: told() == [(0, "there"), (0, "entered"), (1, "there")], 20), told())
+    time.sleep(0.5)
+    if system.WINDOWS:  # an Enter that is still held from the one before: it repeats, and never went down for this
+        for _ in range(5):
+            t.send(2, "%d 1 1 0" % apart.ENTER)
+            time.sleep(0.03)
+    p.that("entered by no key that was held", own.stays(lambda: not there("a2", other) and len(told()) == 3, 0.8), (told(), os.listdir(other)))
+    if system.WINDOWS:
+        t.send(2, "%d 0 0 0" % apart.ENTER)
+    t.key(apart.W_KEY, apart.CTRL, apart.SHIFT)
+    p.that("a tab that is closed lets go of the rest", until(lambda: told()[3:] == [(1, "thrown"), (2, "thrown")], 5) and there("a1", other) and not there("a2", other), (told(), os.listdir(other)))
+
+    # what is refused
+    bad = [("dir\nexit", "more than one line"), ("dir\x1b", "steers"), ("dir\u200b", "does not show"), ("", "nothing in it")] + ([("type \\\\there\\x", "another PC")] if system.WINDOWS else [])
+    for line, why in bad:
+        id = give(["echo ok", line])
+        p.that("refused whole, for one of its lines: %r" % line, until(lambda: p.of(id), 5) and why in p.of(id)[0] and p.front() == "desk", p.of(id))  # noqa: B023
+    for folder, why in [(os.path.join(p.data, "nowhere"), "no folder"), ("repo", "no folder")] + ([("\\\\there\\share", "another PC")] if system.WINDOWS else []):
+        id = give(["echo ok"], folder)
+        p.that("refused, for its folder: " + folder[-10:], until(lambda: p.of(id), 5) and why in p.of(id)[0] and p.front() == "desk", p.of(id))  # noqa: B023
+    id = give(["echo p\u0430y"])
+    p.that("a letter that looks like another is said under it", t.until(lambda: "LOOK TWICE" in t.shows()["foot"] and "U+0430" in t.shows()["foot"], 20), t.shows()["foot"])
+
+
 def leaving(p):
     p.write("settings.json", json.dumps({"name": "joshua", "prose_to": "vision", "hotkey": own.hotkey(), "desk": p.desk}))
     grant = lambda what: subprocess.run(["icacls", p.folder, "/grant", what], capture_output=True) if system.WINDOWS else os.chmod(p.folder, 0o777 if "M" in what else 0o775)  # noqa: E731
@@ -418,7 +520,7 @@ def gone_through(p, t, grant):
     p.that("`quit` passes over one that closes", until(lambda: not t.running(), 10) and p.heard().count("CLOSED BY ITSELF") == n + 1, p.heard()[-3:])
 
 
-PARTS = {"picks": (picks, {}), "hostile": (hostile, {}), "leaving": (leaving, {"up": False})}
+PARTS = {"picks": (picks, {}), "hostile": (hostile, {}), "shell": (shell, {}), "leaving": (leaving, {"up": False})}
 
 if __name__ == "__main__":
     sys.exit(own.tried(Desk, PARTS))

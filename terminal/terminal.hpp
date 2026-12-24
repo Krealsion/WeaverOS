@@ -111,6 +111,29 @@ private:
   void put_back(); ///< what stood there before
   void let_go(const char* what); ///< the desk is told what became of its line, and it is the person's own from here on
   void tell_desk(const std::string& id, const char* is, const std::string& why = {});
+  // ---- lines of the desk's for a shell: typed there, and entered by the person ----
+  struct ForShell {
+    std::string id, from, odd;
+    std::vector<std::string> lines;
+    std::size_t at = 0; ///< which of them it is about now
+    enum class Is {
+      Coming, ///< the shell is not at its prompt yet
+      Typed,  ///< and is not to be read there yet
+      Stands,
+      Runs    ///< the one before was entered, and this one comes at the next prompt
+    } is = Is::Coming;
+    std::chrono::steady_clock::time_point since{}, still{}; ///< so for how long; and the screen
+    std::uint64_t seen = 0;
+    bool touched = false, as_sent = true;
+  };
+  void for_shell(const Handed& h);
+  void look_at_lines(Tab& tab);
+  void shell_hears(Tab& tab, const std::vector<Stroke>& strokes);
+  void tell_of(const ForShell& l, const char* is, const std::string& why = {});
+  void lines_gone(Tab& tab); ///< none of them comes to anything any more
+  /// Whether it stands at its prompt with nothing behind that, and in which folder, where that can be told.
+  static bool at_prompt(const Tab& tab, std::string* folder = nullptr);
+  std::string foot(const Tab& tab, bool* look) const; ///< the row under it, while it has lines
   // ---- a newer terminal in this one's place (again.hpp) ----
   bool newer_is_built() const;
   void begin_again();            ///< once nothing is under way
@@ -178,6 +201,9 @@ private:
     std::unique_ptr<Pane> pane;
     double age = 0;
     bool shown = false; ///< it has been in front: one that says something and ends at once never is
+    bool shell = false; ///< opened for a line of the desk's
+    std::string prompt; ///< what stood before the first of them
+    std::optional<ForShell> lines;
   };
   std::vector<Tab> _tabs;
   int _front = -1;

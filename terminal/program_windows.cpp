@@ -178,6 +178,12 @@ Program::~Program() {
 const std::string& Program::trouble() const { return _->trouble; }
 unsigned long Program::process() const { return _->id; }
 
+bool Program::alone() const {
+  JOBOBJECT_BASIC_ACCOUNTING_INFORMATION all{};
+  return _->job && ::QueryInformationJobObject(_->job, JobObjectBasicAccountingInformation, &all, sizeof all, nullptr) && all.ActiveProcesses == 1;
+}
+std::filesystem::path Program::in() const { return {}; }
+
 std::string Program::take(std::size_t most) {
   std::string out;
   {
@@ -227,6 +233,12 @@ Start start_of(const std::filesystem::path& program, const std::vector<std::stri
   return line;
 }
 std::string shown(const Start& start) { return zen::detail::utf8(std::filesystem::path(start)); }
+
+Start shell_of() {
+  wchar_t system[MAX_PATH] = {};
+  ::GetSystemDirectoryW(system, MAX_PATH);
+  return L"\"" + std::wstring(system) + L"\\WindowsPowerShell\\v1.0\\powershell.exe\" -NoLogo";
+}
 
 Found find_program(const std::string& command, const std::filesystem::path& folder) {
   const std::vector<Word> words = words_of(command);

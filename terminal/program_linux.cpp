@@ -214,6 +214,15 @@ unsigned long Program::process() const {
   return (unsigned long)_->id;
 }
 
+bool Program::alone() const {
+  std::lock_guard lock(_->m);
+  return _->screen >= 0 && _->id > 0 && ::tcgetpgrp(_->screen) == _->id;
+}
+std::filesystem::path Program::in() const {
+  std::error_code none;
+  return std::filesystem::read_symlink("/proc/" + std::to_string(process()) + "/cwd", none);
+}
+
 std::string Program::take(std::size_t most) {
   std::string out;
   bool was_full = false;
@@ -327,6 +336,11 @@ bool can_run(const std::filesystem::path& file) {
 }
 
 } // namespace
+
+Start shell_of() {
+  const char* own = std::getenv("SHELL");
+  return start_of(own && *own == '/' && can_run(own) ? own : "/bin/sh", {});
+}
 
 Found find_program(const std::string& command, const std::filesystem::path& folder) {
   Taken t = take_apart(command);

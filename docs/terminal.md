@@ -118,6 +118,11 @@ ask @living.desk living.Take path=C:\Users\ada\field.zip
 Nothing is done until you press Enter, and no Enter counts in the first 0.4 seconds. `Escape` puts the line away. What you were
 writing comes back after it. The desk hears whether you entered it, entered it in other words, or put it away, and nothing else.
 
+**A line for a shell**, such as `git status`, comes to a PowerShell in a tab, in the folder that the desk names; on Linux to your
+own shell. It is typed there and not entered, and the row under the tab says whose it is until you press Enter or `Escape`. A
+shell that was opened for such a line, and stands at its prompt in that folder, is used again. Several lines come one after the
+other, each when the shell stands at its prompt.
+
 `quit` and `restart` pass over an open desk: it is asked to close, as by its own key, and `restart` opens it again. One that is not
 done with something within 5 seconds is named, and nothing ends.
 
@@ -126,7 +131,7 @@ done with something within 5 seconds is named, and nothing ends.
 - A line is taken only while the desk is in front and right after you did something in it. A line end, a letter that steers and `root` are
   refused. Letters that do not show are written out, as `<200B>`, and said.
 - A line that names a place on another PC (`\\there\x`) is not looked at, and cannot be entered: a look alone tells that PC of you.
-  Type it yourself, if you mean it.
+  For a shell it is refused. Type it yourself, if you mean it.
 - **It is the desk that says whose a line is.** The terminal cannot know. What the desk starts could use the pipe if the desk gave it away,
   and a program that runs as you can take it, as it can press your keys.
 

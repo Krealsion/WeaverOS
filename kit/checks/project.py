@@ -2,10 +2,10 @@
 configures and builds, what `ctest` runs in it is the piece's own, and a library that the piece stands on goes into it and
 into its box.
 
-It needs no session. For the CMakeLists.txt files, cmake/, kit/setup/new and the page. Each part builds Zengine, so these
-three take the longest of all.
+It needs no session. For the CMakeLists.txt files, cmake/, kit/setup/new and the page. Three parts build Zengine, so these take
+the longest of all; `zip` makes a .zip of what is no piece, and looks what comes along in it.
 """
-CHECK = {"seconds": 240, "heavy": True, "parts": {"page": {}, "library": {}, "new": {}}}
+CHECK = {"seconds": 240, "heavy": True, "parts": {"page": {}, "library": {}, "new": {}, "zip": {"seconds": 5, "heavy": False}}}
 
 import json
 import os
@@ -114,9 +114,34 @@ def made_by_new(c, folder):
     c.that("and has the licence of all that is in it: Zengine's and Loom's, and that of the font", {"mine/licences/LICENSE", "mine/licences/third_party/Basic/OFL.txt"} <= set(licences), licences)
 
 
+def what_comes_along(c, folder):
+    """Everybody who hands out an application hands out what others made in it, and has their licences to give, without a word of theirs."""
+    zengine = json.load(open(os.path.join(trial.REPO, "build", "where-Release.json"), encoding="utf-8"))["zengine"]
+    for name in ("mine.dll", "mine.wasm"):
+        with open(os.path.join(folder, name), "wb") as f:
+            f.write(b"no piece")
+
+    def made(**what):
+        given = {"NAME": "mine", "ABOUT": "It counts.", "ITS_VERSION": "1.0", "SOURCE": "https://github.com/ada/mine", "VERSION": "0.1.0", "LICENCES": zengine, "TO": folder + "/pieces", **what}
+        code, said = run("cmake", *("-D%s=%s" % w for w in given.items()), "-P", os.path.join(trial.REPO, "cmake", "piece_zip.cmake"), at=folder)
+        if code:
+            return {"said": said}
+        with zipfile.ZipFile(os.path.join(folder, "pieces", "mine.zip")) as z:
+            return {n[len("mine/"):]: z.read(n).decode("utf-8", "replace") for n in z.namelist() if not n.endswith("/")}
+    os.makedirs(os.path.join(folder, "pieces"))
+    boxed, native = made(MODULE=os.path.join(folder, "mine.wasm")), made(LIBRARY=os.path.join(folder, "mine.dll"))
+    theirs = boxed.get("licences/box_licences.txt", "")
+    c.that("a boxed one has the licences of the C and C++ libraries that the box's compiler links into it",
+           all(w in theirs for w in ("Rich Felker", "wasi-libc: LICENSE-MIT", "Nuxi", "The Regents of the University of California", "compiler-rt/LICENSE.TXT", "libcxx/LICENSE.TXT", "LLVM Exceptions")), (sorted(boxed), boxed.get("said", "")[-600:]))
+    c.that("a native one has not, as it has none of them in it", "licences/LICENSE" in native and "licences/box_licences.txt" not in native, sorted(native))
+    for what, piece in (("boxed", boxed), ("native", native)):
+        c.that("a %s one has Zengine's and Loom's licence, and that of the font, and its page says where they are" % what,
+               {"licences/LICENSE", "licences/THIRD_PARTY_NOTICES.md", "licences/third_party/Basic/OFL.txt"} <= set(piece) and "the folder licences has who" in piece.get("README.txt", ""), (sorted(piece), piece.get("README.txt")))
+
+
 def main():
     c = trial.Check()
-    own.part({"page": as_the_page_has_it, "library": on_a_library, "new": made_by_new})[1](c, own.folder("project"))
+    own.part({"page": as_the_page_has_it, "library": on_a_library, "new": made_by_new, "zip": what_comes_along})[1](c, own.folder("project"))
     return c.done()
 
 

@@ -561,6 +561,8 @@ def crash(p):
 
 def state(s):
     """What a person finds: how many versions, which count, and whether it keeps what it should."""
+    # On a busy PC a start with a boxed one in it lets nobody in for ten seconds and more.
+    until(lambda: not s.guest("apps", "garden").startswith("guest:"), 10)
     said = s.guest("apps", "garden")
     if said.startswith("guest:"):
         return "NOT REACHED: %s: %s" % (said.strip(), s.last_words())

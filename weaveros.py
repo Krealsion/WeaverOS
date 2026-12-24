@@ -39,7 +39,7 @@ import where  # noqa: E402
 
 GUEST = os.path.join(HERE, "kit", "guest", "guest.py")
 LOCK = os.path.join(HERE, "kit", "lock.py")
-PARTS = ["living-session", "weaveros-keeper"] + (["weaveros"] if system.WINDOWS else [])
+PARTS = ["living-session", "weaveros-keeper", "weaveros"]
 
 
 def python(script, *args, quiet=False):
@@ -49,11 +49,18 @@ def python(script, *args, quiet=False):
 
 def make(*targets):
     if not shutil.which("cmake"):
-        print("weaveros: cmake is not found; it takes CMake 4.2 or newer, on the PATH", file=sys.stderr)
+        print("weaveros: cmake is not found; it takes CMake %s or newer, on the PATH" % ("4.2" if system.WINDOWS else "3.28"), file=sys.stderr)
         return False
     folder = os.path.join(HERE, "build")
-    steps = [["cmake", "-S", HERE, "-B", folder],
-             ["cmake", "--build", folder, "--config", "Release", "--parallel", str(os.cpu_count() or 4)]]
+    more, at_once = [], os.cpu_count() or 4
+    if not system.WINDOWS:
+        sys.path.insert(0, os.path.join(HERE, "kit", "setup"))
+        import linux
+        at_once = linux.at_once()
+        if not os.path.isfile(os.path.join(folder, "CMakeCache.txt")):
+            more = linux.first_configure()
+    steps = [["cmake", "-S", HERE, "-B", folder, *more],
+             ["cmake", "--build", folder, "--config", "Release", "--parallel", str(at_once)]]
     if targets:
         steps[1] += ["--target", *targets]
     for step in steps:

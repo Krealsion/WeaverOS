@@ -108,9 +108,9 @@ def main():
     p = clone(stand_in(top, compiler=(False, "none is here")))
     _, _, said = types_(p, "", "q")
     check("where nothing can install it, it says where a person gets it, and looks again", said.count("get it from https://example.invalid/compiler") == 2 and "do it" not in said.split("Compiler (")[1], said)
-    p = clone(stand_in(top, cmake=program(top, "cmake", "cmake version 3.31.2")))
+    p = clone(stand_in(top, cmake=program(top, "cmake", "cmake version 3.20.6")))
     _, rows, said = types_(p, "q")
-    check("a CMake that is too old is said to be, with both numbers", "3.31.2 is here, and WeaverOS takes 4.2" in said, said)
+    check("a CMake that is too old is said to be, with both numbers", "3.20.6 is here, and WeaverOS takes " + ("4.2" if os.name == "nt" else "3.28") in said, said)
 
     # ---- the sources ----
     p = clone(stand_in(top), local="{\"loom\": ")

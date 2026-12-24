@@ -52,6 +52,9 @@ def which(program):
     return shutil.which(program) or next((f for f in _USUAL.get(program, ()) if os.path.isfile(f)), "")
 
 
+cmake = (4, 2)  # the first that knows Visual Studio 2026
+
+
 def compiler():
     """(whether there is one that WeaverOS is built with, in words)."""
     where = os.path.join(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)"), "Microsoft Visual Studio", "Installer", "vswhere.exe")

@@ -23,7 +23,6 @@ sys.path.insert(0, os.path.normpath(os.path.join(HERE, "..")))
 import where  # noqa: E402
 
 DONE, MISSING, WRONG, EXTRA = "done", "missing", "wrong", "extra"  # EXTRA: not there, and all works without it
-CMAKE = (4, 2)
 PYTHON = (3, 10)
 NAME = re.compile(r"[A-Za-z0-9_-]{1,60}\Z")
 
@@ -219,7 +218,7 @@ def look_cmake(p):
     program = p.system.which("cmake")
     code, said = p.run([program, "--version"]) if program else (None, "")
     v = _version(said) if code == 0 else ()
-    return _tool(p, "cmake", "CMake", "CMake tells the compiler what to build, and in which order.", v >= CMAKE, _dots(v) if v >= CMAKE else "%s is here, and WeaverOS takes %s" % (_dots(v), _dots(CMAKE)) if v else "not here")
+    return _tool(p, "cmake", "CMake", "CMake tells the compiler what to build, and in which order.", v >= p.system.cmake, _dots(v) if v >= p.system.cmake else "%s is here, and WeaverOS takes %s" % (_dots(v), _dots(p.system.cmake)) if v else "not here")
 
 
 def _holds(folder, name):

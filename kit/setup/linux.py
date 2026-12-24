@@ -16,13 +16,18 @@ keeper = "weaveros-keeper"
 folder_parts = (terminal, os.path.join("parts", keeper), *(os.path.join("session", each) for each in session_parts))
 quiet = {}
 
+cmake = (3, 28)  # Ubuntu 24.04's
 _WITH = [("apt-get", "sudo apt-get install -y "), ("dnf", "sudo dnf install -y "), ("pacman", "sudo pacman -S --needed "), ("zypper", "sudo zypper install -y ")]
 _CALLED = {
     "git": ("git", "git", "git", "git"),
-    "cmake": ("cmake", "cmake", "cmake", "cmake"),
+    "cmake": ("cmake ninja-build", "cmake ninja-build", "cmake ninja", "cmake ninja"),
     "compiler": ("g++-14 libsdl3-dev", "gcc-c++ SDL3-devel", "gcc sdl3", "gcc14-c++ SDL3-devel"),
     "python": ("python3", "python3", "python", "python3"),
 }
+#: Where apt has no SDL 3, as on Ubuntu 24.04, WeaverOS builds it (cmake/sdl.cmake), and that finds by these how a window
+#: is opened and a sound played.
+_SDL_FROM_SOURCE = ("libx11-dev libxext-dev libxcursor-dev libxi-dev libxfixes-dev libxrandr-dev libxss-dev libxtst-dev libxkbcommon-dev libwayland-dev libdecor-0-dev "
+                    "libegl-dev libgl-dev libgles-dev libdbus-1-dev libpulse-dev libasound2-dev")
 _PAGE = {"git": "https://git-scm.com/downloads/linux", "cmake": "https://cmake.org/download", "compiler": "https://gcc.gnu.org/install/binaries.html",
          "python": "https://www.python.org/downloads"}
 
@@ -43,22 +48,79 @@ def which(program):
     return shutil.which(program) or ""
 
 
-def compiler():
-    for each in ("g++-15", "g++-14", "g++", "clang++"):
+def _compilers():
+    """Those that WeaverOS is built with, the newest first: (its program, its version)."""
+    out = []
+    for each in ("g++-16", "g++-15", "g++-14", "g++", "clang++"):
         if not shutil.which(each):
             continue
         said = subprocess.run([each, "--version"], capture_output=True, text=True, timeout=30).stdout.splitlines()
         major = re.search(r"\b(\d+)\.\d+", said[0]) if said else None
         if major and int(major.group(1)) >= (18 if "clang" in each else 14):
-            return True, "%s %s" % (each, major.group(0))
-    return False, "no GCC 14 or newer is here"
+            out.append((each, major.group(0)))
+    return out
+
+
+def _is_there(file):
+    """A header or a library's own word for CMake, in one of the places where a system's packages put it."""
+    return any(os.path.exists(os.path.join(top, file)) for top in ("/usr/include", "/usr/local/include", "/usr/include/x86_64-linux-gnu"))
+
+
+def compiler():
+    there = _compilers()
+    if not there:
+        return False, "no GCC 14 or newer is here"
+    if not _is_there("SDL3/SDL.h") and not (_is_there("X11/extensions/Xext.h") and _is_there("xkbcommon/xkbcommon.h") and _is_there("wayland-client.h")):
+        return False, "%s %s is here, and what opens windows is not" % there[0]
+    return True, "%s %s" % there[0]
+
+
+def first_configure():
+    """What CMake is told as it begins: the compiler that `compiler` found, which on Ubuntu 24.04 is not the one it would take
+    itself, and Ninja where that is."""
+    out = ["-DCMAKE_BUILD_TYPE=Release"]
+    there = _compilers()
+    if there and not os.environ.get("CXX"):
+        out.append("-DCMAKE_CXX_COMPILER=" + there[0][0])
+        c = there[0][0].replace("clang++", "clang").replace("g++", "gcc")
+        if shutil.which(c) and not os.environ.get("CC"):
+            out.append("-DCMAKE_C_COMPILER=" + c)
+    if shutil.which("ninja") and not os.environ.get("CMAKE_GENERATOR"):
+        out += ["-G", "Ninja"]
+    return out
+
+
+def at_once():
+    """How many files are compiled side by side: as many as there are cores, and no more than there is room for. GCC takes about
+    a GB for one of them, and Linux ends it when there is none left. `CMAKE_BUILD_PARALLEL_LEVEL` says another number."""
+    if os.environ.get("CMAKE_BUILD_PARALLEL_LEVEL", "").isdecimal():
+        return max(1, int(os.environ["CMAKE_BUILD_PARALLEL_LEVEL"]))
+    try:
+        with open("/proc/meminfo", encoding="ascii") as f:
+            free = next(int(line.split()[1]) for line in f if line.startswith("MemAvailable"))
+    except (OSError, StopIteration, ValueError):
+        free = 1 << 40
+    return max(1, min(os.cpu_count() or 4, free // (1200 * 1024)))
 
 
 def get(what):
     for i, (program, line) in enumerate(_WITH):
         if shutil.which(program):
-            return line + _CALLED[what][i], _PAGE[what], "from your system's packages"
+            names = _CALLED[what][i]
+            if what == "compiler" and not shutil.which("cmake"):  # one line for both, and one question
+                names += " " + _CALLED["cmake"][i]
+            if program == "apt-get":  # which knows of nothing on a new system before it has looked
+                if "libsdl3-dev" in names and "Candidate: (none)" in _apt_knows("libsdl3-dev"):
+                    names = names.replace("libsdl3-dev", _SDL_FROM_SOURCE)
+                line = "sudo apt-get update && " + line
+            return line + names, _PAGE[what], "from your system's packages"
     return "", _PAGE[what], ""
+
+
+def _apt_knows(package):
+    """What apt says of it; for one that it never heard of, the same as for one that it cannot get."""
+    r = subprocess.run(["apt-cache", "policy", package], capture_output=True, text=True, timeout=60, env=dict(os.environ, LC_ALL="C"))
+    return r.stdout or "Candidate: (none)"
 
 
 def who_listens(port):

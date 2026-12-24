@@ -7,7 +7,10 @@
 # keeper/   what keeps it up, and looks after its home
 # core/     small libraries the session is made of, which a piece may use too
 # kit/      what a guest reaches the session with, and what keeps it up (Python, nothing to build)
-cmake_minimum_required(VERSION 4.2) # the first that knows Visual Studio 2026
+cmake_minimum_required(VERSION 3.28...4.2) # what Ubuntu 24.04 has
+if(CMAKE_HOST_WIN32 AND CMAKE_VERSION VERSION_LESS 4.2)
+  message(FATAL_ERROR "On Windows this takes CMake 4.2 or newer, the first that knows Visual Studio 2026, and here is ${CMAKE_VERSION}.")
+endif()
 project(weaveros VERSION 0.1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)
@@ -25,6 +28,7 @@ weaveros_archive(wasmtime wasmtime_folder)
 set(LOOM_ENABLE_WASM ON CACHE BOOL "" FORCE)
 set(LOOM_WASMTIME_SHARED ON CACHE BOOL "" FORCE) # beside the session, as on Windows, so that a core can be unloaded
 set(LOOM_WASMTIME_DIR "${wasmtime_folder}" CACHE PATH "Where Wasmtime is, as it was built" FORCE)
+include(cmake/sdl.cmake)
 # Zengine is built with the Loom above, not with the one it would fetch.
 set(ZENGINE_LOOM_DIR "${loom_source}" CACHE PATH "Where Loom's source is" FORCE)
 add_subdirectory("${zengine_source}" zengine EXCLUDE_FROM_ALL)

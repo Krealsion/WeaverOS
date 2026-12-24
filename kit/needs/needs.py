@@ -220,7 +220,8 @@ def _ways(n):
     if m and n["from"].get(m[1]):
         packages, offered = n["from"][m[1]], _offered(m[1], n["from"][m[1]][0])
         if m[1] in n.get("or", {}) and (_older(offered, n["at_least"]) if offered else _knows_its_packages(m[1])):
-            packages, offered = n["or"][m[1]], _offered(m[1], n["or"][m[1]][0])
+            packages = n["or"][m[1]]
+            offered = "" if "or_all" in n["found_by"] else _offered(m[1], packages[0])  # what it is built from has versions of its own
         n["offered"] = offered
         if not (offered and n.get("at_least") and _older(offered, n["at_least"])):
             out.append({"way": m[1], "packages": packages, "line": "%s %s" % (m[3], " ".join(packages)), "by": "by %s, your system's own installer" % m[1], "administrator": True})

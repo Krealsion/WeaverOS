@@ -226,6 +226,23 @@ def the_list(maker):
     c.that("on one line, with no row in a row: the installer finds a row by its id and reads to its end", said.strip().count("\n") == 0 and said.count("}") == len(all_) + 1 and said.isascii(), said)
     code, said = pc.says(typed="\n")
     c.that("without a purpose it shows everything and what it is good for, and Enter changes nothing", code == 3 and "The other" in said and "2 missing, 14 MB" in said and pc.files() == before, (code, said))
+    if "apt" in MANAGERS:
+        the_parts(maker)
+
+
+def the_parts(maker):
+    """Where apt has it too old or not at all, as Ubuntu 24.04 has no SDL 3, what it is built from is as good."""
+    pc = Pc("needs-parts", maker)
+    pc.has("apt", offers="1.8.7")  # of its parts too, which have versions of their own
+    parts = [os.path.join(pc.top, "include", each) for each in ("one.h", "two.h")]
+    pc.list["all"].append({**pc.list["all"][0], "id": "made", "name": "The made", "at_least": "3.2", "found_by": {"file": [os.path.join(pc.top, "made.h")], "or_all": parts}, "from": {"apt": ["made-dev"]}, "or": {"apt": ["one-dev", "two-dev"]}})
+    code, said = pc.says("--only", "made", "--dry-run")
+    c.that("what it is built from is got, whatever versions that has", code == 4 and "install -y one-dev two-dev" in flat(said) and "too old" not in said, said)
+    os.makedirs(os.path.dirname(parts[0]))
+    for n, each in enumerate(parts):
+        open(each, "w").close()
+        code, said = pc.says("--only", "made", "--dry-run")
+        c.that("and with all of that there nothing is missing" if n else "one part alone is not all of it", (code == 0) == bool(n), (code, said))
 
 
 def the_yes(maker):

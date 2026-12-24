@@ -56,7 +56,7 @@ an agent in.
 | Folder | What is in it |
 |---|---|
 | `setup.cmd` | sets it up, and says what is wrong: [setting it up](docs/setup.md) |
-| `weaveros.py` | `setup` and `check`, the same; builds it; the same `start`, `stop`, `add` and `update` as the terminal's, for a script |
+| `weaveros.py` | `setup` and `check`, the same; `new`, an application to begin from; builds it; the same `start`, `stop`, `add` and `update` as the terminal's, for a script |
 | `weaveros.json` | which Loom and which Zengine it is built with |
 | `terminal` | the window you work at: [the terminal](docs/terminal.md) |
 | `session` | the session's program |

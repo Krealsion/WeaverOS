@@ -19,6 +19,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, HERE)
 import linux  # noqa: E402
 import look  # noqa: E402
+import new  # noqa: E402
 import setup  # noqa: E402
 import windows  # noqa: E402
 
@@ -184,6 +185,18 @@ def main():
                 f.write("[ZoneTransfer]\nZoneId=3\n")
             check("one that came from elsewhere is", windows.blocked(marked))
 
+        # ---- a first application ----
+        repo = clone(stand_in(top)).repo
+        code, said = new.make("my-garden", repo)
+        folder = os.path.join(os.path.dirname(repo), "my-garden")
+        text = "".join(open(os.path.join(folder, f), encoding="utf-8").read() for f in ("my-garden.cpp", "CMakeLists.txt")) if code == 0 else ""
+        check("`new` makes a folder beside the clone, with its name in it", code == 0 and "class MyGarden : public GameState" in text and "living_add_piece(my-garden my-garden.cpp)" in text and "@" not in text, text)
+        check("and says the lines that build and load it", 'cmake --build "%s"' % os.path.join(folder, "build") in said and "load my-garden " in said and "--watch" in said, said)
+        before = files(folder)
+        code, said = new.make("my-garden", repo)
+        check("what is there already is left alone", code == 1 and "nothing was written" in said and files(folder) == before, said)
+        check("a name that is none is refused", all(new.make(bad, repo)[0] == 2 for bad in ("", "My", "a b", "../x", "1st")))
+        check("and one that Zengine has itself makes a class of another name", new.make("button", repo)[0] == 0 and "class ButtonApp " in open(os.path.join(os.path.dirname(repo), "button", "button.cpp")).read())
     finally:
         shutil.rmtree(top, ignore_errors=True)
     print("%d of %d held" % (held, held + failed))

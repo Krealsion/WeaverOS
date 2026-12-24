@@ -179,6 +179,9 @@ def close(p, page, rows, to_end):
     page.say(page.in_colour("1", "All is there.") + " What to try first:")
     page.say("  1. Open the terminal: %s" % p.terminal())
     page.say("     It is where you type to WeaverOS. %s bring it up later on, and Escape puts it away. Type `status`." % system.key)
+    n = 2
+    if p.cloned:
+        page.say("  %d. For an application of your own, here in %s:\n     python weaveros.py new mine" % (n, system.shell))
     page.say("If something is wrong one day, `%s` says what." % again)
     if to_end and page.live and page.ask("Enter: open the terminal now    q: end > ") == "":
         system.open_apart(p.terminal(), p.env())

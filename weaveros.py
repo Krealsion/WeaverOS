@@ -2,6 +2,7 @@
 
     python weaveros.py setup               all of it, one thing after another, each said before it is done
     python weaveros.py check               only look: what is there, what is wrong, and what would mend it
+    python weaveros.py new <name>          a small application of your own to begin from, beside this clone
     python weaveros.py install             fetch Loom and Zengine, build the session, put it in place
     python weaveros.py start | stop | status
     python weaveros.py add <name>          let a guest in: a person or an agent, by a name
@@ -62,6 +63,14 @@ def make(*targets):
 def set_up(a):
     more = ["--check"] if a.command == "check" else ["--listen", str(a.listen)] if a.listen else []
     return python(os.path.join(HERE, "kit", "setup", "setup.py"), "--home", a.home, *more)[0]
+
+
+def new(a):
+    sys.path.insert(0, os.path.join(HERE, "kit", "setup"))
+    import new as maker
+    code, said = maker.make(a.name, HERE, a.into)
+    print(said, file=sys.stdout if code == 0 else sys.stderr)
+    return code
 
 
 def build(a):
@@ -169,6 +178,9 @@ def main():
     s = sub.add_parser("setup", help="set it up, or mend it, one thing after another")
     s.add_argument("--listen", type=int, default=0, help="the session's port, where none is chosen yet")
     sub.add_parser("check", help="only look, and say what is wrong")
+    s = sub.add_parser("new", help="a small application of your own to begin from")
+    s.add_argument("name")
+    s.add_argument("--in", dest="into", default="", help="the folder to make it in (default: the one this clone is in)")
     sub.add_parser("build", help="the first half of `install`: build, and put nothing in place")
     sub.add_parser("install")
     sub.add_parser("start")
@@ -193,7 +205,7 @@ def main():
     a.home = os.path.abspath(a.home)
     if a.command in ("start", "status"):
         return keep(a, a.command)
-    return {"setup": set_up, "check": set_up, "build": build, "install": install, "add": add, "pass": pass_for, "stop": stop, "update": update}[a.command](a)
+    return {"setup": set_up, "check": set_up, "new": new, "build": build, "install": install, "add": add, "pass": pass_for, "stop": stop, "update": update}[a.command](a)
 
 
 if __name__ == "__main__":

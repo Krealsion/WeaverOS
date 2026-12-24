@@ -32,8 +32,9 @@ something for the others.
 
 ## Your first piece
 
-A piece is a small game to Zengine: a class with what it shows and what it keeps. Make a folder next to
-your clone of WeaverOS, with these two files in it.
+A piece is a small game to Zengine: a class with what it shows and what it keeps. `python weaveros.py new mine`, in your
+clone, makes a folder with one in it and says how to build it and load it. To see what is in such a folder, make this one
+by hand: next to your clone of WeaverOS, with these two files in it.
 
 `counter.cpp`:
 

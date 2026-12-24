@@ -79,6 +79,15 @@ When there is none:
   itself.
 - **In a clone** it offers to get Python, as building WeaverOS takes it.
 
+## An application of your own
+
+```powershell
+python weaveros.py new mine
+```
+
+In a clone, that makes a folder `mine` beside it, with a window and a button in it to begin from, and says the lines that
+build it and load it. `--in <folder>` puts it somewhere else. [Starting out](start.md#your-first-piece) has what is in one.
+
 ## Another home, another port
 
 `--home <folder>`, or `WEAVEROS_HOME`, has it look at another session's home, and `--listen <port>` names the port of a

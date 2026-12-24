@@ -6,7 +6,7 @@
 #
 # weaveros_stands_on() reads `stands-on.json` beside the CMakeLists.txt that calls it. That names, for each library, the
 # repository and the one commit; each library names its own next, in the same way. All of them are fetched into the build
-# folder and added, the last of the chain first. docs/start.md, "Stand on somebody's library", has the form.
+# folder and added, the last of the chain first. docs/start.md, "Stand on a library", has the form.
 #
 # WeaverOS brings Zengine and Loom itself, for the session that the application is made for. They are not fetched again: what
 # the chain says of them is only held against what is here.

@@ -300,6 +300,19 @@ def terminal(c):
         from ctypes import wintypes
         u = ctypes.WinDLL("user32")
         return p.desktop.there.submit(lambda: bool(u.GetWindowLongW(wintypes.HWND(t.window()[0]), -20) & 8)).result()
+    def taken(keys):
+        """Whether some program has this hotkey now: Windows gives each to one alone."""
+        import ctypes
+        u, held = ctypes.WinDLL("user32"), keys.split("+")
+        with_ = sum({"Alt": 1, "Ctrl": 2, "Shift": 4, "Win": 8}[h] for h in held[:-1])
+        code = 0x6F + int(held[-1][1:]) if held[-1][0] == "F" else ord(held[-1])
+
+        def ask():
+            got = u.RegisterHotKey(None, 99, with_, code)
+            if got:
+                u.UnregisterHotKey(None, 99)
+            return not got
+        return p.desktop.there.submit(ask).result()
     try:
         t.start()
         p.that("the terminal comes up with no session there", t.until(lambda: "session" in t.shows().get("standing", "")), t.shows())
@@ -351,12 +364,21 @@ def terminal(c):
             save(keep, "opens = " + at, "height = 100", "width = 50")
             p.that("it comes up at the " + at, t.until(lambda: where() == wants), where())  # noqa: B023
 
-        save("hotkey = Ctrl+Nonsense")
-        p.that("a hotkey that is none is said, and the usual one is asked for", t.until(lambda: "`hotkey = Ctrl+Nonsense`: it wants Ctrl, Alt, Shift or Win" in t.said()), t.said()[-500:])
-        save(keep)
-        t.until(lambda: "saved" in t.said() or "hotkey = " in t.said()[-300:])
+        if WINDOWS:
+            other = "Ctrl+Alt+Shift+Win+9"
+            p.that("the hotkey is the terminal's, and another one is not", taken(key) and not taken(other), (key, taken(key), taken(other)))
+            save("hotkey = win + shift + alt + ctrl + 9")
+            p.that("one that is saved is asked for at once, and the one before let go", t.until(lambda: taken(other) and not taken(key)), t.said()[-300:])
+        t.end()
+
+        # ---- and without a hotkey in it, for which the usual one would be asked: that is somebody's who works here ----
+        t.env["WEAVEROS_SET_HOTKEY"] = key
+        save("letters = 20")
+        t.start()
+        save("letters = 20", "hotkey = Ctrl+Nonsense")
+        p.that("a hotkey that is none is said", t.until(lambda: "`hotkey = Ctrl+Nonsense`: it wants Ctrl, Alt, Shift or Win" in t.said()), t.said()[-500:])
         os.remove(file)
-        p.that("a file that is taken away sets nothing any more, and nothing falls over for it", t.until(lambda: "hotkey = Ctrl+Alt+backtick" in t.said()[-600:]), t.said()[-600:])
+        p.that("a file that is taken away sets nothing any more, and nothing falls over for it", t.until(lambda: t.shows().get("letters") == 16 and "letters = 16" in t.said()), t.said()[-600:])
         save("letters = 18", "of_a_later_one = 3")
         t.until(lambda: t.shows().get("letters") == 18)
         t.enter("config", "Not in your file yet")

@@ -3,7 +3,7 @@ each maker's page and for each maker's program: nothing real is fetched or insta
 yes, that no answer but yes changes anything, that what is fetched is opened only when it is what its maker published, and
 that what went wrong half way is said with what is there.
 
-For kit/needs/. The real thing, from the makers themselves, is by hand (docs/needs.md, "Trying it").
+For kit/needs/. The real thing, from the makers themselves, is by hand.
 """
 CHECK = {"seconds": 60, "needs": ["nothing"], "parts": {"list": {}, "yes": {}, "wrong": {}, "tab": {"needs": ["windows"]}}}
 

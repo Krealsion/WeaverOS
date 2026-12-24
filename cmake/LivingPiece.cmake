@@ -11,7 +11,7 @@
 #
 # `<name>-zip` is made with it, and built only when it is asked for: the piece as it is handed to
 # somebody who builds nothing, `<build>/pieces/<name>.zip`, which `take` in the terminal puts in
-# (docs/start.md, "Hand a piece to somebody"). ABOUT and SOURCE are for the words in it, and
+# (docs/start.md, "Hand it to somebody"). ABOUT and SOURCE are for the words in it, and
 # VERSION is what `apps` calls it by and what an upgrade goes from and to: that of its project unless told otherwise.
 #
 # `<name>-box` is the same piece as one file for every system, which runs in Loom's box (LivingBox.cmake). It is

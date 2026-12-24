@@ -279,6 +279,7 @@ private:
     std::vector<std::string> args;
   };
   std::deque<Todo> _todo; ///< the kit's, one after the other
+  std::vector<std::string> _quietly; ///< what one said that nobody typed
   std::string _told;
 };
 

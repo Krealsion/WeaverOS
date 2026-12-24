@@ -292,7 +292,7 @@ def flood(p):
     before = memory(t.pid)
     p.that("Ctrl+Tab leaves it", to_you(t), t.shows().get("front"))
     began = time.monotonic()
-    p.that("and the line answers under it", t.enter("status", "guests connected: joshua", 5), t.said()[-200:])
+    p.that("and the line answers under it", t.enter("status", "Here now: joshua", 5), t.said()[-200:])
     p.that("at once", time.monotonic() - began < 4, "%.1f s" % (time.monotonic() - began))
     time.sleep(3)
     after = memory(t.pid)
@@ -367,7 +367,7 @@ def anew(p):
         p.that("and a second start shows this one", t.again("--silent") == 0 and t.shown() and t.running(), t.shown())
         time.sleep(1.2)  # another second, as files count them
         put(PROGRAM)
-        p.that("a newer terminal is told of, and this one goes on", t.until(lambda: "A newer terminal is built" in t.said()) and t.enter("status", "guests connected"), t.said()[-300:])
+        p.that("a newer terminal is told of, and this one goes on", t.until(lambda: "A newer terminal is built" in t.said()) and t.enter("status", "Here now"), t.said()[-300:])
         pid = t.pid
         t.enter("restart", "began")
         p.that("`restart` opens it in this one's place", t.became_another() and t.pid != pid and "deleted" not in os.readlink("/proc/%d/exe" % t.pid), t.said()[-300:])
@@ -378,7 +378,7 @@ def anew(p):
         t.enter("restart", "began")
         time.sleep(0.3)  # what does it runs by now, and is this same program
         put(ours + ".bad")
-        p.that("one that does not open is said, and this one goes on", t.until(lambda: "did not open: it ended with 3" in t.said(), 40) and t.running() and t.enter("status", "guests connected"), t.said()[-400:])
+        p.that("one that does not open is said, and this one goes on", t.until(lambda: "did not open: it ended with 3" in t.said(), 40) and t.running() and t.enter("status", "Here now"), t.said()[-400:])
         put(PROGRAM)
         p.that("`stop` ends the session", t.enter("stop", "stop: done", 20), t.said()[-300:])
     finally:

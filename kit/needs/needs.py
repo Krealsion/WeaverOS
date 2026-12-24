@@ -1,4 +1,4 @@
-"""needs: looks at what WeaverOS wants from outside, and gets what is missing once the person said yes (docs/needs.md).
+"""needs: looks at what WeaverOS wants from outside, and gets what is missing once the person said yes (docs/setup.md).
 
     python kit/needs/needs.py [<purpose>...] [--dry-run] [--yes] [--only <what>,...] [--without <what>,...] [--json]
 

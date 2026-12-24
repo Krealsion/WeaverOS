@@ -1,6 +1,6 @@
 {
   "form": 1,
-  "about": "What WeaverOS wants from outside. docs/needs.md says what each word here means. Checked against the lists of winget, apt, dnf, pacman and zypper on 2026-12-24.",
+  "about": "What WeaverOS wants from outside. docs/setup.md is its page. Checked against the lists of winget, apt, dnf, pacman and zypper on 2026-12-24.",
   "purposes": [
     {"id": "run", "says": "to use WeaverOS"},
     {"id": "agents", "says": "to have an agent in it, such as Claude Code"},

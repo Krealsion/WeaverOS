@@ -77,7 +77,7 @@ python3 kit/guest/guest.py --as ada load counter ~/counter/build/counter.so --wa
 - **What a tab started ends with it**, also what puts itself in the background, and also when the terminal is killed. It is
   told first (`SIGHUP`), and ended a second later. What is to stay you start with `systemd-run --user`, or `open` it in a
   window of its own. Out of reach is what runs as another account by then, as with `sudo`: it is told, and may not listen.
-- **Letters.** Dead keys and AltGr work. An input method, for Chinese say, is left to SDL and was not tried.
+- **Letters.** Dead keys, AltGr and input methods work. Of these last, `ibus` with Korean was tried, under X11.
   Chinese and Japanese are drawn where `fonts-droid-fallback` is, and Korean where `fonts-nanum` is; Noto's, which most
   desktops come with, Zengine cannot read.
 

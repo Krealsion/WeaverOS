@@ -26,7 +26,8 @@ Found program_of(const std::string& command) {
 
 Window ProgramWindow::window() {
   // The program's words are not the window's name: it says which program was started, and by what.
-  return {.title = "WeaverOS: " + harmless(command), .width = 1000, .height = 640, .scaled = false};
+  const double k = larger();
+  return {.title = "WeaverOS: " + harmless(command), .width = int(1000 * k), .height = int(640 * k), .scaled = false};
 }
 
 ProgramWindow::ProgramWindow() {
@@ -39,15 +40,17 @@ ProgramWindow::ProgramWindow() {
   else _pane = std::make_unique<Pane>(command, found.line, place.programs, [w = waker()] { w.wake(); });
 }
 
-Rectangle ProgramWindow::area() const { return {6, 6, std::max(40.0, width() - 12), std::max(40.0, height() - 34)}; }
+Rectangle ProgramWindow::area() const { return {6, 6, std::max(40.0, width() - 12), std::max(40.0, height() - 34 * _larger)}; }
 
 void ProgramWindow::update(double dt) {
+  if (const double now = larger(); now != _larger) _size *= now / _larger, _larger = now;
   if (_pane) {
     // Larger and smaller letters, as everywhere.
-    if (input.ctrl() && !input.alt() && !input.shift() && input.wheel().y != 0) _size = std::clamp(_size + input.wheel().y, 8.0, 40.0);
+    if (input.ctrl() && !input.alt() && !input.shift() && input.wheel().y != 0) _size = std::clamp(_size + input.wheel().y * _larger, 8.0 * _larger, 40.0 * _larger);
     _pane->place(area(), _size);
     if (!_pane->ended()) _pane->hears(input);
     clip(*_pane);
+    caret_is_at(_pane->caret());
     _pane->update(dt);
   }
   if ((!_pane || _pane->ended()) && (input.pressed(Key::Enter) || input.pressed(Key::Escape))) exit();
@@ -56,11 +59,11 @@ void ProgramWindow::update(double dt) {
 
 void ProgramWindow::draw(Graphics& g) {
   if (_pane) _pane->draw(g, true);
-  const double y = height() - 23;
-  if (!_pane) g.draw_text(_wrong + ".  Enter closes this.", Rectangle{12, 12, width() - 24, height() - 60}, 18, theme.danger, Align::Start);
+  const double k = _larger, y = height() - 23 * k, size = 15 * k;
+  if (!_pane) g.draw_text(_wrong + ".  Enter closes this.", Rectangle{12, 12, width() - 24, height() - 60}, 18 * k, theme.danger, Align::Start);
   else if (const auto code = _pane->ended())
-    g.draw_text(std::format("{} has ended with {}.  Enter closes this window.", _pane->name(), std::int64_t(*code)), {10, y}, 15, *code == 0 ? theme.accent : theme.danger);
-  else g.draw_text(std::format("{}   \xc2\xb7   Ctrl+Shift+C copies, Ctrl+{}V pastes, Shift+PageUp goes back{}", harmless(_pane->command()), as_on_linux ? "Shift+" : "", _pane->up() ? "   \xc2\xb7   looking back" : ""), {10, y}, 15, theme.faint);
+    g.draw_text(std::format("{} has ended with {}.  Enter closes this window.", _pane->name(), std::int64_t(*code)), {10, y}, size, *code == 0 ? theme.accent : theme.danger);
+  else g.draw_text(std::format("{}   \xc2\xb7   Ctrl+Shift+C copies, Ctrl+{}V pastes, Shift+PageUp goes back{}", harmless(_pane->command()), as_on_linux ? "Shift+" : "", _pane->up() ? "   \xc2\xb7   looking back" : ""), {10, y}, size, theme.faint);
 }
 
 void ProgramWindow::write_told() {

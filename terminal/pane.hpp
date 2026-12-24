@@ -50,6 +50,7 @@ public:
   std::string said() const;
   const Screen& screen() const { return _screen; }
   std::size_t up() const { return _up; }
+  zen::Rectangle caret() const; ///< where its cursor stands
   zen::Vector2 letter() const { return _cell; } ///< how large one is
 
 private:

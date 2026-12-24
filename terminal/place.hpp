@@ -3,6 +3,8 @@
 // Where everything is, found once as the program starts, and what its windows share. What asks the system for it is in
 // window_windows.cpp and window_linux.cpp.
 
+#include <zengine/types.hpp>
+
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -36,6 +38,8 @@ bool write_whole(const std::filesystem::path& file, const std::string& text);
 void copy_words(const std::string& words);
 /// What a pane wants of the clipboard, and on Linux of the other one, done for it.
 void clip(class Pane& pane);
+/// Where the next letter goes, in the window that has the keyboard: an input method puts what it has to say beside it.
+void caret_is_at(const zen::Rectangle& where);
 unsigned long own_process();
 /// How large the terminal's window is at first: across the top of the screen on Windows, and as windows are on Linux.
 void first_size(int* wide, int* tall);

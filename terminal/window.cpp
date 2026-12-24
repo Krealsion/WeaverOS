@@ -56,6 +56,14 @@ bool write_whole(const std::filesystem::path& file, const std::string& text) {
 
 void copy_words(const std::string& words) { SDL_SetClipboardText(words.c_str()); }
 
+void caret_is_at(const zen::Rectangle& where) {
+  static SDL_Rect was{};
+  const SDL_Rect now{int(where.x), int(where.y), int(where.width), int(where.height)};
+  SDL_Window* w = SDL_GetKeyboardFocus();
+  if (!w || SDL_RectsEqual(&was, &now)) return;
+  was = now, SDL_SetTextInputArea(w, &now, 0);
+}
+
 void clip(Pane& pane) {
   if (const std::string words = pane.copied(); !words.empty()) copy_words(words);
   if (const std::string words = pane.picked(); !words.empty()) SDL_SetPrimarySelectionText(words.c_str());

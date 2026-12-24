@@ -178,6 +178,8 @@ void Pane::paste(const std::string& words) {
   _used = true, _up = 0, _program->type(bytes_pasted(words, _screen));
 }
 
+Rectangle Pane::caret() const { return {_box.x + _screen.cursor().x * _cell.x, _box.y + _screen.cursor().y * _cell.y, _cell.x, _cell.y}; }
+
 const Cell* Pane::cell(int row, int x) const {
   const int past = int(_screen.past().size());
   const CellRow* r = row < 0 || row >= past + _screen.rows() ? nullptr : row < past ? &_screen.past()[std::size_t(row)] : &_screen.row(row - past);

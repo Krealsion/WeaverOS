@@ -28,6 +28,8 @@ void hear_closing(class Panel* panel);
 /// What SDL is to be told before it makes any window, and whether its "quit" is the system's word and not a window's.
 void before_windows(bool panel);
 bool quit_is_the_systems();
+/// How much larger than usual all that this program draws is to be, where the window's own sizes do not say it: on X11.
+double larger();
 
 class Panel {
 public:
@@ -59,8 +61,6 @@ public:
   void open_root(const std::filesystem::path& beside, const std::string& pipe, std::int64_t session);
   /// Why root's window did not come, said once.
   std::string root_trouble();
-  /// How much larger than usual letters are to be, where the window's own sizes do not say it: on X11.
-  double letters();
   /// Whether it is a panel over the screen with no frame. On Wayland no program puts itself anywhere: there it is a window
   /// like any other.
   static bool lies_over();

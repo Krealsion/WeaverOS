@@ -268,8 +268,9 @@ void LineEditor::draw(Graphics& g) {
       g.fill_rectangle({x_of(std::max(a, from)), corner.y, x_of(std::min(b, to)) - x_of(std::max(a, from)) + (b > to ? w / 2 : 0), h}, theme().accent.faded(0.35));
     g.draw_text(std::string_view(*_text).substr(from, to - from), corner, size, theme().text);
     const bool last = i + 1 == rows.size();
-    if (focused() && std::fmod(_blink, 1.0) < 0.55 && _caret >= from && (_caret < to || last || _caret < rows[i + 1].first))
-      g.fill_rectangle({x_of(std::min(_caret, to)), corner.y, 2, h}, theme().accent);
+    if (_caret < from || !(_caret < to || last || _caret < rows[i + 1].first)) continue;
+    _drawn = {x_of(std::min(_caret, to)), corner.y, 2, h};
+    if (focused() && std::fmod(_blink, 1.0) < 0.55) g.fill_rectangle(_drawn, theme().accent);
   }
 }
 

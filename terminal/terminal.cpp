@@ -230,10 +230,11 @@ Resolved Terminal::resolved() {
 }
 
 void Terminal::update(double dt) {
-  if (const double larger = _panel->letters(); larger != _larger) {
-    _larger = larger, theme.text_size = letters * larger;
-    root.padding({14 * larger, 8 * larger}).spacing(6 * larger);
+  if (const double now = larger(); now != _larger) {
+    _larger = now, theme.text_size = letters * now;
+    root.padding({14 * now, 8 * now}).spacing(6 * now);
   }
+  caret_is_at(_front >= 0 ? _tabs[std::size_t(_front)].pane->caret() : _line->drawn_caret());
   _panel->look();
   if (_before && waits_for_the_one_before()) return;
   if (_updates < 3 && ++_updates == 3) _panel->show(); // its window is made by now, and has lost its frame

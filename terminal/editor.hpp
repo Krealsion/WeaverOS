@@ -28,6 +28,7 @@ std::vector<std::pair<std::size_t, std::size_t>> broken(const std::string& text,
 class LineEditor : public zen::Component {
 public:
   explicit LineEditor(std::string* text) : _text(text) { width(zen::fill()); }
+  const zen::Rectangle& drawn_caret() const { return _drawn; }
   void set(std::string words);
   std::size_t caret() const { return _caret; }
   /// Enter went down, and was not already down when the window came up.
@@ -55,6 +56,7 @@ protected:
 
 private:
   bool does(const Stroke& s);
+  zen::Rectangle _drawn; ///< the caret, where it was last
   std::vector<Stroke> _waits; ///< for the next step
   double size_now() const { return theme().text_size; }
   double letter() const { return font(mono)->advance(U'0', size_now()); }

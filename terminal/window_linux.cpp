@@ -268,9 +268,12 @@ void Panel::look() {
 bool Panel::enter_counts() {
   return SDL_GetTicks() - _->came_up >= 300 && !_->enter_was_down;
 }
-double Panel::letters() {
-  SDL_Window* w = _->the_window();
-  if (!w) return 1;
+double larger() {
+  int n = 0;
+  SDL_Window** all = SDL_GetWindows(&n);
+  SDL_Window* w = all && n > 0 ? all[0] : nullptr; // there is one, whichever of this program's it is
+  SDL_free(all);
+  if (!w) return on_x11() ? std::clamp(double(SDL_GetDisplayContentScale(SDL_GetPrimaryDisplay())), 1.0, 4.0) : 1; // not made yet
   const double scale = SDL_GetWindowDisplayScale(w), density = SDL_GetWindowPixelDensity(w);
   return scale > 0 && density > 0 ? std::clamp(scale / density, 1.0, 4.0) : 1;
 }

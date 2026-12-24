@@ -31,7 +31,7 @@ private:
   std::unique_ptr<Pane> _pane;
   std::unique_ptr<Panel> _tried; ///< for a check alone: it hears the check's keys
   std::string _wrong, _told;
-  double _size = 16;
+  double _size = 16, _larger = 1;
 };
 
 } // namespace terminal

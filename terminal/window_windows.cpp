@@ -178,9 +178,9 @@ void Panel::look() {
   if (_->enter_was_down) _->enter_was_down = ::GetAsyncKeyState(VK_RETURN) < 0;
 }
 int Panel::times_up() const { return _->times; }
-double Panel::letters() { return 1; }
 bool Panel::lies_over() { return true; }
 void before_windows(bool) {}
+double larger() { return 1; }
 bool quit_is_the_systems() { return false; } // SDL says it of the last window that is closed
 std::string Panel::root_trouble() {
   std::lock_guard lock(_->root->m);

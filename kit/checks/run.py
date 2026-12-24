@@ -60,7 +60,7 @@ def said_of(file):
         tree = ast.parse(f.read())
     for each in tree.body:
         if isinstance(each, ast.Assign) and getattr(each.targets[0], "id", "") == "CHECK":
-            return {**ast.literal_eval(each.value), "about": (ast.get_docstring(tree) or "").split("\n\n")[0].replace("\n", " ")}
+            return {**ast.literal_eval(each.value), "about": ast.get_docstring(tree) or ""}
     return None
 
 
@@ -100,9 +100,18 @@ def _wsl():
     return "" if there else "it takes WSL with `htop`, `vim`, `less` and `nano` in it"
 
 
+def _display(kind):
+    """What a display that no screen shows takes on Linux (unseen.py)."""
+    if system.WINDOWS:
+        return "it is about Linux"
+    import unseen
+    missing = unseen.KINDS[kind].missing()
+    return "it takes a display that no screen shows, and there is no %s: %s" % (", ".join(missing), unseen.KINDS[kind].how) if missing else ""
+
+
 #: What may not be here, and how it is told: why not, or nothing.
 NEEDS = {"windows": lambda: "" if system.WINDOWS else "it is about Windows, or about what Linux has not yet",
-         "linux": lambda: "" if not system.WINDOWS else "it is about Linux",
+         "linux": lambda: "" if not system.WINDOWS else "it is about Linux", "x11": lambda: _display("x11"), "wayland": lambda: _display("wayland"),
          "box": lambda: built.can("box"), "ship": lambda: built.can("ship"), "wsl": _wsl,
          "person": lambda: "a person does it, by `python kit/checks/root_by_hand.py`", "nothing": lambda: ""}
 
@@ -411,7 +420,13 @@ def main(words=None):
     if a.list:
         for check in dict.fromkeys(j.check for j in todo):
             its = [j for j in todo if j.check == check]
-            tell("%s%s\n    %s" % (check, "  (%s)" % ", ".join(j.part for j in its) if its[0].part else "", its[0].about))
+            about = re.sub("^%s: " % check, "", its[0].about)
+            if a.only:  # one that is asked for: all that it says of itself
+                tell("%s%s\n\n%s\n" % (check, "  (%s)" % ", ".join(j.part for j in its) if its[0].part else "", about))
+            else:
+                tell("%-14s %s" % (check, short(about.split("\n\n")[0], 130)))
+        if not a.only:
+            tell("\n`--list --only <name>` has all that one says of itself, and its parts.")
         return 0
 
     # ---- what can be tried, and on what ----

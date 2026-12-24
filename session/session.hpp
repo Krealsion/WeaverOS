@@ -11,6 +11,7 @@
 #include "system.hpp"
 #include "weaves.hpp"
 
+#include <clock.hpp>
 #include <folder.hpp>
 #include <held.hpp>
 #include <screen.hpp>
@@ -167,6 +168,7 @@ struct Piece {
   std::string since; ///< it is open; a restart of the session does not count
   std::int64_t step = 0;
   double gathered = 0;
+  zen::ClockTeller clock; ///< what the clock on the wall says, and what of it the piece was told
   std::int64_t steps_taken = 0; ///< how many times it was told to move, however far each went
   std::deque<std::vector<zen::msg::InputEvent>> later; ///< what a guest did, one step's worth each
   bool paused = false, fresh = true;
@@ -433,8 +435,10 @@ public:
     fs::path approvals_answers;
     unsigned root_least = 0; ///< for a test session alone, as above: the level root's door asks for
     double root_idle = 0;    ///< and the seconds root stays open without a line
+    bool programs_answer = false; ///< the dialog takes what a program presses, where that is told: the person's own word
     int listen = 7766;      ///< the door's port in a guests file this start writes
     double after = 0;       ///< end after this many seconds, for a test; 0 runs until told
+    std::optional<zen::ClockSet> clock; ///< for a test: what the clock on the wall says to the pieces as it starts
     bool alone = false;     ///< bring nothing back: the keeper asks it when the session goes down again and again
     int cut_at = 0;         ///< for a test session alone, as above: end before this change to what is installed, as the power would
   };
@@ -531,6 +535,9 @@ public:
 
   // ---- root (root.cpp), and what is decided there (decide.cpp) ----
   bool open_root(loom::WeaveId sender, msg::RootOpens* out, std::string* words);
+  /// Where there is no root, the person is asked in the dialog whether a hold or a denial is lifted.
+  bool ask_lift(loom::WeaveId sender, const std::string& name, std::string* words);
+  void lift_answered(int question, bool yes);
   /// What root's line would do, in words; false when it can do nothing, and then why, and what would.
   bool root_would(RootLine::What what, const std::string& name, const std::string& rule, std::string* does, std::string* right) const;
   bool root_does(RootLine::What what, const std::string& name, const std::string& rule, const std::string& by, std::string* words);
@@ -549,6 +556,8 @@ public:
   bool go_back(const std::string& name, bool as_it_was, const std::string& by, std::string* words);
   bool drop(const std::string& name, bool keep, bool delete_kept, std::string* words);
   msg::Apps look_apps(const std::string& name);
+  /// Whether this is what is installed under that name, but with other files beside it, and nobody would be asked.
+  bool has_other_files(const msg::Load& m) const;
   /// What is called so here, as it is written: names that differ in case alone are one.
   std::string as_written(const std::string& name) const;
 
@@ -591,6 +600,8 @@ private:
   // What the session does for a boxed piece is done outside of the box (boxed.cpp).
   static std::string no_boxed_one(const fs::path& file); ///< why this boxed file cannot be opened here; nothing for any other
   void hold_to_box(Piece& p, const fs::path& running); ///< whether it is boxed, and what is done for it accordingly
+  /// What stands over a boxed piece's picture, where its window may have no title to say so.
+  std::vector<zen::Mark> mark_of(const Piece& p) const;
   void held_up(Piece& p, double ms);                   ///< by one step or one picture of it
   void stop(Piece& p, const std::string& why, const std::string& note);
   void hand_files(Piece& p); ///< to one in the box
@@ -648,13 +659,14 @@ private:
   bool is_next(const std::string& name, const fs::path& file) const; ///< whether that is what this library is
   bool is_installed(const std::string& name, const fs::path& file) const;
   fs::path installed_library(const std::string& name, const fs::path& remembered) const; ///< which of its versions is to be loaded
-  void keep_for_back(const std::string& name);       ///< a copy of what it keeps, before its next version has it
+  void keep_for_back(const std::string& name);       ///< a copy of what it has put down, before its next version, which is let in, has it
   std::string came_in(const std::string& name);      ///< its next version runs: from now on it is the one there is
   void nothing_came(const std::string& name);        ///< of its next version
   void stop_asking(const std::string& name);         ///< the person: it is not wanted any more
   void was_opened(const std::string& name);
   std::string was_closed(const std::string& name);   ///< and what to say of it, or nothing when it is not installed
   bool said_no(const Request& r);                    ///< to a newer version of what is installed: that alone is refused
+  bool is_weave(const std::string& name);            ///< and no application, though it does not run now
   bool has_another(const std::string& name) const;   ///< that goes on when its next version is refused
   std::string version_words(const Request& r) const; ///< for the person's question
   bool puts_back(apps::App& a, std::string* words);  ///< what it kept as it left this version
@@ -726,6 +738,8 @@ private:
   std::map<std::string, Guest> _guests; ///< by name, from the guests file
   std::string _guests_text;             ///< that file, as it was last read
   double _guests_looked = 0;            ///< when, by the process's clock
+  double _began = now_ms();             ///< the same: this core
+  double running_for() const { return (now_ms() - _began) / 1000; } ///< in seconds
   std::unique_ptr<log::Book> _log;      ///< the shared one, <home>/session.log
   std::map<std::string, std::unique_ptr<log::Book>> _own_logs; ///< by whose, <home>/private/
   std::vector<HeldBack> _held_back;
@@ -735,6 +749,12 @@ private:
   std::unique_ptr<log::Book> _root_log;       ///< <home>/private/root.log
   std::unique_ptr<Wake> _root_wake;
   ToldToEnd _told;
+  std::string _in_the_way; ///< why the dialog was last said not to be seen
+  /// What a person asked to have lifted, where the dialog is what asks (decide.cpp), by its question.
+  struct Lifting {
+    std::string name, by, does;
+  };
+  std::map<int, Lifting> _liftings;
   std::unique_ptr<Root> _root;
   std::uint16_t _port = 0;
   std::string _started, _core_started;
@@ -753,6 +773,7 @@ private:
   std::vector<std::unique_ptr<Taking>> _taking;
   int _next_taking = 1;
   std::string _apps_trouble; ///< what could not be written down, said once
+  double _apps_again = 0, _apps_wait = 0; ///< when that is tried again, and how long it waits after
   std::string _dropping; ///< not taken out whole yet; as the session begins, not to be brought back
   bool _dropped = false; ///< and it is out, whole
   std::unique_ptr<Asker> _asker;

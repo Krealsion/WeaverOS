@@ -47,6 +47,9 @@ endfunction()
 if(PROJECT_IS_TOP_LEVEL) # a piece's own project takes what is above, and builds no session
   add_subdirectory(keeper)
   add_subdirectory(session)
+  if(NOT WIN32)
+    add_subdirectory(ask)
+  endif()
   add_subdirectory(terminal)
   add_subdirectory(kit/checks)
   # Loom's Python client beside what is built: an agent of another Windows account may read this clone, and

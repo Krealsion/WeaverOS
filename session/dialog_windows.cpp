@@ -99,8 +99,6 @@ HRESULT CALLBACK on_dialog(HWND hwnd, UINT what, WPARAM, LPARAM, LONG_PTR data) 
 
 } // namespace
 
-bool Asker::has_dialog() { return true; }
-
 Choice Asker::show(const Question& q) {
   const std::wstring title = L"The living session asks you";
   const std::wstring instruction = wide(q.instruction), content = wide(q.content);
@@ -116,19 +114,10 @@ Choice Asker::show(const Question& q) {
     if (got == IDNO && !q.seed) return Choice::Deny;
     return Choice::NotNow;
   }
+  std::vector<std::pair<int, std::wstring>> said;
+  for (const Button& b : buttons_of(q)) said.emplace_back(b.id, wide(b.words));
   std::vector<TASKDIALOG_BUTTON> buttons;
-  const std::wstring allow =
-      !q.allow.empty() ? wide(q.allow)
-      : q.seed ? L"Allow them\nEach build that runs now, as it is; a rebuild asks again"
-             : L"Allow this build\nThis build only: a rebuild asks again";
-  const std::wstring rebuilds = wide(q.rebuilds);
-  const std::wstring no =
-      q.seed ? L"Not now\nNothing is recorded"
-      : !q.deny.empty() ? L"Deny\n" + wide(q.deny)
-             : L"Deny\nRefused now and after restarts, until you lift it as root";
-  buttons.push_back({allow_build, allow.c_str()});
-  if (!q.seed && !rebuilds.empty()) buttons.push_back({allow_rebuilds, rebuilds.c_str()});
-  buttons.push_back({deny, no.c_str()});
+  for (const auto& [id, words] : said) buttons.push_back({id, words.c_str()});
 
   Shown shown;
   shown.q = &q;

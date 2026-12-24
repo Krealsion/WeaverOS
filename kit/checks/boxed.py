@@ -6,7 +6,7 @@ For session/speech.cpp, decide.cpp, approvals.cpp and session.cpp, and cmake/Liv
 would have shown or taken back is not tried.
 """
 CHECK = {"seconds": 60, "needs": ["box"], "parts": {
-    "life": {"seconds": 120}, "kinds": {}, "seed": {}, "words": {"needs": ["box", "windows"]}, "files": {}, "watched": {}, "own": {}, "old": {"needs": ["box", "windows"]}}}
+    "life": {"seconds": 120}, "kinds": {}, "seed": {}, "words": {"needs": ["box", "windows"]}, "files": {}, "watched": {}, "own": {}, "clock": {"seconds": 90}, "old": {"needs": ["box", "windows"]}}}
 
 import json
 import os
@@ -219,7 +219,7 @@ def kinds(c, boxed_from):
         os.replace(file, file + ".native")
         s.guest("status")
         copied = lambda: [f for f in os.listdir(running) if f.startswith("piece-" + n) and os.path.getsize(os.path.join(running, f)) == whole]  # noqa: E731
-        for _ in range(10):
+        for sooner in range(10):
             os.path.exists(file) and os.remove(file)
             os.link(file + ".native", file)
             shutil.copyfile(boxed_from, file + ".boxed")
@@ -227,6 +227,7 @@ def kinds(c, boxed_from):
             end = time.monotonic() + 60
             while not copied() and time.monotonic() < end:
                 pass
+            time.sleep(0.02 * sooner)
             while time.monotonic() < end:  # once the session is through with the file, and reads its copy
                 try:
                     os.replace(file + ".boxed", file)
@@ -235,7 +236,7 @@ def kinds(c, boxed_from):
                     pass
             said = asks.communicate(timeout=120)[0]
             if "still being written" not in said:
-                break  # else it was too soon, on Linux, where nobody keeps a file from being replaced: seen, and refused
+                break  # else it was too soon, on Linux, where nobody keeps a file from being replaced: seen, and refused. So a little later
         listed = [l for l in s.guest("approvals", "list").splitlines() if "'%s'" % n in l]
         c.that("a native one whose file is a boxed one a moment later is asked about as native", listed and build[:8] in listed[0] and "; native" in listed[0], (listed, said))
         s.answer(n, "allow")
@@ -719,6 +720,33 @@ def of_an_agent(c, boxed_from):
         s.stop()
 
 
+def what_day(c, boxed_from):
+    """What day it is, in a box that has no clock."""
+    s = trial.Trial("clock")
+    words = lambda n: s.guest("read", n).strip().splitlines()  # noqa: E731
+    try:
+        s.start()
+        s.guest("load", "now", s.lib(boxed_from, "box.wasm"))
+        c.that("a boxed piece is told the day and the time here", until(lambda: time.strftime("%Y-%m-%d %H:%M") in words("now"), 10), words("now"))
+        s.stop()
+        s.start("--clock", "2026-12-31 23:59:20+01:00")  # what comes before midnight takes a while on a busy machine
+        s.guest("load", "box", s.lib(boxed_from, "box.wasm"))
+        c.that("and knows it as it starts", until(lambda: {"since 23:59", "2026-12-31 23:59"} <= set(words("box")), 4), words("box"))
+        s.guest("load", "falls", s.lib(boxed_from, "falls.wasm"))
+        s.guest("do", "falls", "press:Z")
+        s.guest("do", "box", "press:I")
+        c.that("one that rests is told as the next day begins", until(lambda: "2027-01-01 00:00" in words("box"), 50), words("box"))
+        at = next(w for w in words("box") if w.startswith("rested"))
+        time.sleep(2)
+        c.that("and rests on", at in words("box") and int(at.split()[1]) < 60, (at, words("box")))
+        c.that("one that fell in the very step that told it, and was made anew, is told again", until(lambda: "2027-01-01 00:00" in words("falls") and "stopped on a fault" in s.guest("notes", "falls"), 8) and "stopped on a fault" in s.guest("notes", "falls"), (words("falls"), s.guest("notes", "falls")))
+        s.stop()
+        s.start("--clock", "2027-03-28 03:00+02:00")
+        c.that("and one that comes back on another day is told that one", until(lambda: {"since 23:59", "2027-03-28 03:00"} <= set(words("box")), 20), words("box"))
+    finally:
+        s.stop()
+
+
 def without_the_box(c, boxed_from):
     """A session whose program is from before the box, with a newer core in it. On Linux the box is in the core, so that none
     is without it."""
@@ -743,7 +771,7 @@ def without_the_box(c, boxed_from):
 
 
 #: `words` is Windows' alone as root is, which lifts, and takes a word back.
-PARTS = {"life": life, "kinds": kinds, "seed": seed, "words": words_of_a_kind, "files": files_of_a_kind, "watched": watched_files, "own": of_an_agent, "old": without_the_box}
+PARTS = {"life": life, "kinds": kinds, "seed": seed, "words": words_of_a_kind, "files": files_of_a_kind, "watched": watched_files, "own": of_an_agent, "clock": what_day, "old": without_the_box}
 
 
 def main():

@@ -10,6 +10,7 @@
 // keeps, reads the answers from lines in that file instead of showing a dialog (core.cpp says the
 // flag; the session refuses to start with it otherwise).
 
+#include <atomic>
 #include <condition_variable>
 #include <deque>
 #include <filesystem>
@@ -47,7 +48,16 @@ struct Question {
   bool seed = false;       ///< a question with no denial: yes, or not now
   std::string allow;       ///< its yes, in words of its own; empty: of "allow everything running"
   std::string deny;        ///< what its no does, in words of its own; empty: refuses all that is called so
+  std::string later;       ///< what it comes to when it is put off, for a dialog that says so
 };
+
+/// A button and what it says: what it does, and under that what it comes to.
+struct Button {
+  int id = 0;
+  std::string words;
+};
+/// The question's buttons but for Cancel, the same on each system.
+std::vector<Button> buttons_of(const Question& q);
 
 struct Answer {
   int id = 0;
@@ -76,8 +86,13 @@ public:
   /// It is decided another way: `id` is not asked any more, and its dialog is closed unanswered.
   void drop(int id);
 
-  /// Whether this system has a dialog. Where it has none a question waits, and nothing runs by it.
-  static bool has_dialog();
+  /// Why the person cannot see the question that is up, such as that there is no display; empty when they can. It waits,
+  /// is tried again, and nothing runs by it until then.
+  std::string in_the_way();
+  /// What is to be written down about it since the last time this was asked.
+  std::vector<std::string> remarks();
+  /// Let programs press in it, for who has only such hands: on Linux under X11, where that can be told.
+  void take_programs(bool yes) { _programs = yes; }
 
 private:
   void work();
@@ -92,6 +107,9 @@ private:
   std::set<std::size_t> _used; ///< answer-file lines taken
   int _showing = 0, _dropped = 0; ///< `_dropped`: shown, and to be closed
   bool _stop = false;
+  std::string _in_the_way;
+  std::vector<std::string> _remarks;
+  std::atomic<bool> _programs = false;
   std::thread _worker; ///< last, so that everything it uses is made before it starts
 };
 

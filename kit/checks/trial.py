@@ -48,6 +48,7 @@ class Trial:
         self.port, self.proc = str(port or own.port()), None
         self.home = home or own.folder(name)
         self.answers = os.path.join(self.home, "answers.txt")
+        self.env, self.asks = None, ["--approvals-answer-file", self.answers]  # what it is started with, and how the person answers
         self.write("guests.json", {"listen": self.port, "guests": [
             {"name": n, "credential": "secret-of-" + n} for n in guests]})
 
@@ -73,12 +74,17 @@ class Trial:
         door = os.path.join(self.home, "door.json")
         if os.path.exists(door):
             os.remove(door)
-        how = ["--approvals-answer-file", self.answers] if asking else ["--developer"]
+        how = self.asks if asking else ["--developer"]
         with open(os.path.join(self.home, "said.txt"), "ab") as said:
             self.proc = subprocess.Popen([PROGRAM, "--home", self.home, "--headless", *how, *more],
-                                         stdout=said, stderr=subprocess.STDOUT)
+                                         stdout=said, stderr=subprocess.STDOUT, env=self.env)
         until(lambda: os.path.exists(door) or self.proc.poll() is not None, 20)
-        return self.proc.poll() is None
+        return self.proc.poll() is None and os.path.exists(door)
+
+    def last_words(self):
+        """Why nobody comes in, as far as the session says it itself."""
+        how = "it runs" if self.proc.poll() is None else "it ended with %s" % self.proc.poll()
+        return " / ".join([how] + self.read("said.txt").strip().splitlines()[-2:] + self.read("session.log").strip().splitlines()[-2:])
 
     def stop(self):
         if self.proc and self.proc.poll() is None:

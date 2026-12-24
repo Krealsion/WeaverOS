@@ -16,6 +16,7 @@ inline constexpr const char* session_program = "living-session" LIVING_PROGRAM;
 inline constexpr const char* session_core = "living-core" LIVING_LIBRARY;
 inline constexpr const char* keeper_program = "weaveros-keeper" LIVING_PROGRAM;
 inline constexpr const char* library_end = LIVING_LIBRARY;
+inline constexpr const char* ask_program = "weaveros-ask"; ///< the dialog on Linux; on Windows it is the core's own
 
 /// All that the session's program is, where it is built and in a home. What else is beside it where it is built,
 /// such as its tests, stays there. On Linux SDL is the system's own.
@@ -24,7 +25,7 @@ inline constexpr const char* session_parts[] = {
 #if defined(_WIN32)
     "SDL3.dll", "wasmtime.dll",
 #else
-    "libwasmtime.so",
+    "libwasmtime.so", ask_program,
 #endif
 };
 

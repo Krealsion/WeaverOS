@@ -159,6 +159,7 @@ void Session::tell_traps() {
     }
     note(p->name, "it stopped on a fault, and goes on from what it last kept (" + times + " times); session.out has the fault", true);
     hand_files(*p); // it was made anew, and has none
+    p->clock.again(); // and if it was told the time in the step it fell in, it does not know it
   }
   for (const auto& w : _weaves)
     if (w->boxed && all.contains(w->id.value)) note(w->name, "a fault in it: " + _kernel->containment("weave." + w->name), true);

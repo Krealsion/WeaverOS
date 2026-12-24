@@ -98,9 +98,14 @@ def port():
     return _ports.pop(0)
 
 
+def number():
+    """One from 0 to 179 that no other check has now: it goes by the ports."""
+    return (int((os.environ.get("WEAVEROS_CHECK_PORTS") or str(port())).split(",")[0]) // EACH) % 180
+
+
 def hotkey():
-    """A hotkey for a terminal that is tried: Windows has each once for a whole desk, so it goes by the ports."""
-    n = (int((os.environ.get("WEAVEROS_CHECK_PORTS") or str(port())).split(",")[0]) // EACH) % 180
+    """A hotkey for a terminal that is tried: Windows has each once for a whole desk."""
+    n = number()
     held = [w for i, w in enumerate(("Ctrl", "Alt", "Shift", "Win")) if (n // 12 + 1) >> i & 1]
     return "+".join(held + ["F%d" % (13 + n % 12)])
 

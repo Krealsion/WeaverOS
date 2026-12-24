@@ -2,19 +2,24 @@
 port of its own, its dialog answered by the test seam (`--approvals-answer-file`), which a test
 session alone honours. Run it after changing session/approvals.cpp, asker.cpp or the desk.
 
+In `x11` and `wayland` the answers are pressed in the session's real dialog on Linux, on a display that no screen shows
+(unseen.py), and not read from a file.
+
 In developer mode nothing asks, and the seed records everything running after one answer. Without
 it: a load with no decision waits and its guest is told; no guest can answer for the person;
 Allow loads it, and the decision is in the file and holds across a restart; a rebuild asks again,
 unless "rebuilds until" was chosen; Deny refuses and stays refused; a new core asks
 too.
 """
-CHECK = {"seconds": 40}
+CHECK = {"seconds": 40, "parts": {"file": {}, "x11": {"needs": ["x11"]}, "wayland": {"needs": ["wayland"]}}}
 
 import json
 import os
 import shutil
 import subprocess
 import sys
+import threading
+import time
 
 from trial import GUEST, PIECE, PROGRAM, WEAVE, Check, Trial, build_of, client, own, rebuild, until, where
 
@@ -22,8 +27,31 @@ from trial import GUEST, PIECE, PROGRAM, WEAVE, Check, Trial, build_of, client, 
 class Session(Trial):
     """One whose guests are `check` and `other`, and which it is `check` that speaks to."""
 
-    def __init__(self):
+    def __init__(self, display=None):
         super().__init__("approvals", guests=("check", "other"))
+        self.dialog, self.questions = None, []  # those seen in the dialog, as (session's process, number, name)
+        if display:
+            import unseen
+            self.dialog = unseen.Person(display, self.home)
+            self.env, self.asks = self.dialog.env, ["--dialog-takes-programs"]
+            threading.Thread(target=self.watch, daemon=True).start()
+
+    def watch(self):
+        """Writes down each question as it comes up in the real dialog."""
+        while True:
+            told = self.dialog.sees()
+            if told and self.proc and (self.proc.pid, told["question"], told["key"]) not in self.questions:
+                self.questions.append((self.proc.pid, told["question"], told["key"]))
+            time.sleep(0.03)
+
+    def asked(self):
+        return [name for _, _, name in self.questions] if self.dialog else super().asked()
+
+    def answer(self, name, choice):
+        if not self.dialog:
+            super().answer(name, choice)
+        elif not self.dialog.answers(name, choice):
+            print("        (nothing was pressed for %s: %s)" % (name, self.dialog.sees()))
 
     def guest(self, *args, who="check", **how):
         return super().guest(*args, who=who, **how)
@@ -77,13 +105,17 @@ class Session(Trial):
 
 
 def main():
-    c, s = Check(), Session()
+    kind, display = own.part({"file": None, "x11": "x11", "wayland": "wayland"})[1], None
+    if kind:
+        import unseen
+        display = unseen.KINDS[kind]()
+    c, s = Check(), Session(display)
     home, core = s.home, os.path.join(os.path.dirname(PROGRAM), where.CORE)
     hello, hello2 = s.lib(PIECE, "hello.dll"), s.lib(PIECE, "hello2.dll")
     inbox, inbox2 = s.lib(WEAVE, "inbox.dll"), s.lib(WEAVE, "inbox2.dll")
     try:
         # ---- developer mode: nothing asks; the seed asks once and records everything running ----
-        c.that("a session in developer mode starts", s.start("--approvals-answer-file", s.answers))
+        c.that("a session in developer mode starts", s.start(*s.asks))
         said = s.guest("load", "hello", hello)
         said += s.guest("load-weave", "inbox", inbox, "check.first")
         c.that("developer mode: a piece and a weave with no decision load, and nothing asks",
@@ -241,6 +273,8 @@ def main():
                    "%s %s" % (code, text))
     finally:
         s.stop()
+        if display:
+            display.end()
     return c.done()
 
 

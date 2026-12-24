@@ -41,6 +41,12 @@ std::string Session::as_written(const std::string& name) const {
   return name;
 }
 
+bool Session::is_weave(const std::string& name) {
+  const Absent* gone = absent_named(name);
+  const Request* waits = request_named(name);
+  return weave_named(name) || (gone && gone->weave) || (waits && waits->kind == Request::Kind::Weave) || _store.find("weave." + name);
+}
+
 // ---- which of its versions is which ----
 
 bool Session::is_next(const std::string& name, const fs::path& file) const {
@@ -51,6 +57,16 @@ bool Session::is_next(const std::string& name, const fs::path& file) const {
 bool Session::is_installed(const std::string& name, const fs::path& file) const {
   const apps::App* a = _apps.named(name);
   return a && ((a->now && same_file(file, _apps.library_of(*a, a->now))) || is_next(name, file));
+}
+
+bool Session::has_other_files(const msg::Load& m) const {
+  const apps::App* a = _apps.named(m.name);
+  const loom::host::AuthorityRule* rule = _store.find(m.name);
+  if (!a || !a->now || !rule || !rule->may_run) return false;
+  std::error_code bad;
+  const fs::path file = fs::absolute(path_of(m.path), bad);
+  if (is_installed(m.name, file) && (m.assets.empty() || same_file(fs::absolute(path_of(m.assets), bad), file.parent_path() / "assets"))) return false;
+  return loom::file_content_id_or_empty(utf8(file)) == rule->content_id;
 }
 
 fs::path Session::installed_library(const std::string& name, const fs::path& remembered) const {
@@ -64,16 +80,15 @@ fs::path Session::installed_library(const std::string& name, const fs::path& rem
 void Session::keep_for_back(const std::string& name) {
   const apps::App* a = _apps.named(name);
   if (!a || !a->now) return;
-  if (Piece* p = piece_named(name)) (void)put_down(*p);
   const apps::Keeps keeps(_options.home, a->name);
   const fs::path to = _apps.kept_as(*a, a->now);
   std::string why;
-  if (const std::uintmax_t size = keeps.size(); size > most_copied) {
-    std::error_code bad;
-    fs::remove_all(to, bad); // one from another time would be put back as this one
-    return note(a->name, std::format("it keeps {}, of which no copy is made for going back", apps::size_words(size)), false);
-  }
-  if (!keeps.copy_to(to, &why)) note(a->name, "for going back: " + why, true);
+  const std::uintmax_t size = keeps.size();
+  const bool much = size > most_copied;
+  if (!much && keeps.copy_to(to, &why)) return;
+  std::error_code bad;
+  fs::remove_all(to, bad); // one from another time would be put back as this one
+  note(a->name, much ? std::format("it keeps {}, of which no copy is made for going back", apps::size_words(size)) : "there is no copy for going back: " + why, !much);
 }
 
 std::string Session::came_in(const std::string& name) {
@@ -154,16 +169,23 @@ std::string Session::was_closed(const std::string& name) {
 // ---- putting in ----
 
 bool Session::take(const std::string& zip, const std::string& by, bool person, std::string* key, std::string* words) {
+  if (zip.find("://") != std::string::npos) return *words = zip + " is no file on this PC: fetch it with your browser, and `take` what that saves", false;
   std::error_code bad;
   const fs::path file = fs::absolute(path_of(zip), bad);
-  if (!fs::is_regular_file(file, bad)) return *words = "there is no " + zip, false;
-  if (_taking.size() >= most_taking) return *words = std::format("{} are being unpacked already; ask again in a moment", most_taking), false;
+  // Windows says who its person is to any PC it is sent to.
+  if (!person && utf8(file.root_name()).starts_with("\\\\")) return *words = "an agent puts in what is on this PC: a person of this session has to `take` it from another PC", false;
+  // The last place is a person's: were all of them an agent's, over and over, nobody else could put anything in.
+  if (_taking.size() >= (person ? most_taking : most_taking - 1)) return *words = std::format("{} are being unpacked already; ask again in a moment", _taking.size()), false;
   auto t = std::make_unique<Taking>();
   t->key = *key = std::format("take-{}", _next_taking++), t->by = by, t->person = person, t->zip = utf8(file.filename());
-  // Not in the session's turn: all the windows would stand still for a large one.
+  // Not in the session's turn: all the windows would stand still for a large one, and for a PC that does not answer.
   t->thread = std::jthread([this, file, to = t.get()](std::stop_token stop) {
     try {
-      to->got = _apps.unpack(file, stop);
+      std::error_code none;
+      const fs::file_status is = fs::status(file, none);
+      if (fs::is_directory(is)) to->got.why = utf8(file) + " is a folder, and `take` wants the .zip itself";
+      else if (!fs::is_regular_file(is)) to->got.why = "there is no " + utf8(file);
+      else to->got = _apps.unpack(file, stop);
     } catch (const std::exception& e) {
       to->got = {.why = std::string("it could not be unpacked: ") + e.what()};
     }
@@ -181,7 +203,10 @@ bool Session::put_in(apps::Unpacked u, const std::string& by, bool person, std::
   if (const std::string here = as_written(name); here != name) return no("there is '" + here + "' already, and names that differ in case alone are one. If it is the same application, whoever made it has to write its name as it was; if it is another, `drop " + here + "` comes first");
   if (!piece_named(name))
     if (const std::string taken = name_taken(name); !taken.empty()) return no(taken);
-  if (const Request* r = request_named(name); r && r->owner != by && r->question && _asker->asking(r->question)) return no("the person is being asked about " + r->owner + "'s '" + name + "' now; ask again once they have answered (`approvals wait " + name + "` says when)");
+  if (const Absent* gone = absent_named(name); (gone && gone->weave) || std::ranges::any_of(_requests, [&](const Request& r) { return r.name == name && r.kind == Request::Kind::Weave; }))
+    return no("a weave is called '" + name + "' here, though it does not run now, and what it keeps goes by its name: `unload-weave " + name + "` comes first, if nobody needs it");
+  // What they answer is about what they read. Another in its place would run by their yes, or be refused by their no.
+  if (const Request* r = request_named(name); r && r->question) return no("the person is being asked about " + r->owner + "'s '" + name + "' now, and what they say is about that one; ask again once they have answered (`approvals wait " + name + "` says when)");
 
   const loom::host::AuthorityRule* rule = _store.find(name);
   if (rule && !rule->may_run) return no("'" + name + "' is denied by the person. As root, `lift " + name + "` takes that back, and then it can be put in");
@@ -219,6 +244,8 @@ bool Session::bring_in(const std::string& name, const std::string& by, std::stri
   const apps::App* a = _apps.named(name);
   const fs::path library = _apps.library_of(*a, a->next);
   const std::string is = a->next.called(), was = a->now ? a->now.called() : "";
+  // Its version, and the words of its maker, are those of the code that came in its .zip, and of no other.
+  if (loom::file_content_id_or_empty(utf8(library)) != a->next.build) return *words = std::format("the code of '{}' {} at {} is not the one that was put in: somebody changed it. `take` its .zip for that", name, is, utf8(library)), false;
   const bool ok = piece_named(name) ? reload(name, utf8(library), nullptr, words, by) : load({name, utf8(library), utf8(library.parent_path() / "assets"), false}, by, nullptr, words);
   if (const Request* r = ok ? nullptr : request_named(name); r && same_file(path_of(r->file), library))
     *words = std::format("'{}' {} is unpacked, and waits for the person's answer in the session's own dialog: it {} once they allow it. `approvals wait {}` hears the answer", name, is,
@@ -229,8 +256,9 @@ bool Session::bring_in(const std::string& name, const std::string& by, std::stri
 std::string Session::version_words(const Request& r) const {
   if (!is_next(r.name, path_of(r.file))) return {};
   const apps::App& a = *_apps.named(r.name);
-  const std::string from = a.next.from.empty() ? "" : ", from " + a.next.from;
+  const std::string from = a.next.from.empty() ? "" : ", from \"" + a.next.from + "\""; // whoever made it chose that: no file's name has such a sign in it
   const std::uintmax_t kept = a.now ? 0 : apps::Keeps(_options.home, a.name).size();
+  if (r.build != a.next.build) return "\nVersion: NOT KNOWN, as its code was changed after it was put in";
   if (!a.now) return "\nVersion: " + a.next.called() + ", new here" + from + (kept ? ". It is given what was kept under this name before, " + apps::size_words(kept) : "");
   return std::format("\nVersion: {}{}, in place of {}{}", a.next.called(), a.next.n == a.before.n ? ", going back" : apps::newer(a.next.version, a.now.version) < 0 ? ", WHICH IS OLDER" : "", a.now.called(), from);
 }
@@ -341,9 +369,9 @@ bool Session::finish_drop(const std::string& name, bool delete_kept, std::string
 bool Session::drop(const std::string& asked, bool keep, bool delete_kept, std::string* words) {
   const std::string name = as_written(asked);
   if (keep && delete_kept) return *words = "--keep and --delete-kept are each other's opposite: say one", false;
-  if (weave_named(name)) return *words = "'" + name + "' is a weave, and no application: `unload-weave " + name + "` takes it out", false;
   const apps::App* a = _apps.named(name);
   Piece* const p = piece_named(name);
+  if (!a && !p && is_weave(name)) return *words = "'" + name + "' is a weave, and no application: `unload-weave " + name + "` takes it out, and what it keeps stays", false;
   const Absent* gone = absent_named(name);
   const Request* waits = request_named(name);
   if (p) (void)put_down(*p); // so that it is counted as it is
@@ -426,7 +454,10 @@ void Session::apps_turn() {
     const apps::App a = _apps.all()[i]; // copied: each of these may change it, or take it away
     const Piece* p = piece_named(a.name);
     if (a.next && p && is_next(a.name, p->file)) {
-      if (const std::string words = came_in(a.name); !words.empty()) note(a.name, words, false), remember_pieces();
+      // Another program may hold its app.json. Each try stands still for a second, and so do all the others with it.
+      if (now_ms() < _apps_again) continue;
+      _apps_wait = std::clamp(_apps_wait * 2, 2000.0, 60'000.0), _apps_again = now_ms() + _apps_wait;
+      if (const std::string words = came_in(a.name); !words.empty()) note(a.name, words, false), remember_pieces(), _apps_again = _apps_wait = 0;
     } else if (a.next && !request_named(a.name) && !_options.alone) { // with nothing brought back, the next start asks again
       nothing_came(a.name);
       if (!_apps.named(a.name)) return; // the rest in the next turn
@@ -515,11 +546,12 @@ msg::Apps Session::look_apps(const std::string& asked) {
   for (const auto& p : _pieces) (void)put_down(*p); // so that what each keeps is counted as it is
   if (!asked.empty()) {
     const std::string name = as_written(asked);
-    if (Held::good_name(name) && !weave_named(name)) {
+    const bool weave = !_apps.named(name) && !piece_named(name) && is_weave(name);
+    if (Held::good_name(name) && !weave) {
       msg::App a = look_at(name);
       if (a.state != "gone" || a.keeps) out.words = all_of(a), out.all.push_back(std::move(a));
     }
-    if (out.all.empty()) out.words = weave_named(name) ? "'" + name + "' is a weave, and no application: `who " + name + "` tells of it" : "nothing here is called '" + name + "'";
+    if (out.all.empty()) out.words = weave ? "'" + name + "' is a weave, and no application: `who " + name + "` tells of it" : "nothing here is called '" + name + "'";
     return out;
   }
   // By their names: what is installed; what runs, waits or did not come back without being so; and what only something
@@ -538,6 +570,8 @@ msg::Apps Session::look_apps(const std::string& asked) {
   for (const auto& w : _weaves) known.insert(w->name);
   for (const Request& r : _requests) known.insert(r.name);
   for (const Absent& a : _absent) known.insert(a.load.name);
+  for (const loom::host::AuthorityRule& r : _store.rules())
+    if (r.artifact.starts_with("weave.")) known.insert(r.artifact.substr(6)); // out now, and what it keeps is its own
   for (const std::string& name : apps::Keeps::names(_options.home)) add(2, name);
 
   std::size_t name = 0, version = 0, how = 0, keeps = 0;

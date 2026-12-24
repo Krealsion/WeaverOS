@@ -1,4 +1,4 @@
-"""new: a small application to begin from, in a folder of its own beside this clone.
+"""new: a small application to begin from, in a folder of its own beside this clone (`beside` says where that is).
 
     python weaveros.py new <name> [--in <folder>]
 
@@ -11,13 +11,20 @@ import re
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
+def beside(repo):
+    """Where the applications of whoever builds with this are: beside the clone. The source that came with the installer lies
+    among WeaverOS's own files, which a newer one replaces, so there it is a folder of the person's own."""
+    installed = os.path.isfile(os.path.join(repo, "..", "..", "files.txt")) and os.path.isfile(os.path.join(repo, "..", "..", "unins000.exe"))
+    return os.path.join(os.path.expanduser("~"), "WeaverOS") if installed else os.path.abspath(os.path.join(repo, ".."))
+
+
 def make(name, repo, into=""):
     """(exit code, what to say)."""
     if not re.fullmatch(r"[a-z][a-z0-9_-]{0,39}", name):
         return 2, "weaveros: call it by small letters, digits, - and _, a letter first"
     if not os.path.isfile(os.path.join(repo, "CMakeLists.txt")):
         return 1, "weaveros: this folder was handed out built. Making applications takes a clone of WeaverOS (docs/start.md)"
-    folder = os.path.abspath(os.path.join(into or os.path.join(repo, ".."), name))
+    folder = os.path.abspath(os.path.join(into or beside(repo), name))
     if os.path.isdir(folder) and os.listdir(folder) or os.path.isfile(folder):
         return 1, "weaveros: %s is there already, and has something in it: nothing was written" % folder
     kind = "".join(part.capitalize() for part in re.split(r"[-_]", name) if part)
@@ -38,7 +45,7 @@ def make(name, repo, into=""):
     return 0, """%(folder)s is there, with %(name)s.cpp in it.
 
 1. Build it. The first time takes half a minute or more, as what it is made with is built too:
-     %(python)s weaveros.py make "%(folder)s"
+     %(python)s %(tool)s make "%(folder)s"
    It says the line that loads it. If something is missing that it takes, it says how to get that.
 2. Change something in %(name)s.cpp, and say the same line again. The window changes while it is open.""" % {
-        "folder": folder, "name": name, "python": "python" if os.name == "nt" else "python3"}
+        "folder": folder, "name": name, "python": "python" if os.name == "nt" else "python3", "tool": "weaveros.py" if not into and beside(repo) == os.path.dirname(os.path.abspath(repo)) else '"%s"' % os.path.join(repo, "weaveros.py")}

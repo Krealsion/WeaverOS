@@ -14,6 +14,8 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.normpath(os.path.join(HERE, "..")))
+sys.path.insert(0, HERE)
+import new  # noqa: E402
 import where  # noqa: E402
 from system import WINDOWS  # noqa: E402
 
@@ -26,8 +28,8 @@ def say(words, wrong=False):
 
 
 def find(folder, repo):
-    """Its folder: as it was said, or beside the clone, where `new` makes them."""
-    for each in (folder, os.path.join(repo, "..", folder)):
+    """Its folder: as it was said, or where `new` makes them."""
+    for each in (folder, os.path.join(new.beside(repo), folder)):
         if os.path.isfile(os.path.join(each, "CMakeLists.txt")):
             return os.path.abspath(each)
     return ""

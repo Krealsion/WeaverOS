@@ -218,6 +218,8 @@ bool Session::bring_in(const std::string& name, const std::string& by, std::stri
   const apps::App* a = _apps.named(name);
   const fs::path library = _apps.library_of(*a, a->next);
   const std::string is = a->next.called(), was = a->now ? a->now.called() : "";
+  // Its version, and the words of its maker, are those of the code that came in its .zip, and of no other.
+  if (loom::file_content_id_or_empty(utf8(library)) != a->next.build) return *words = std::format("the code of '{}' {} at {} is not the one that was put in: somebody changed it. `take` its .zip for that", name, is, utf8(library)), false;
   const bool ok = piece_named(name) ? reload(name, utf8(library), nullptr, words, by) : load({name, utf8(library), utf8(library.parent_path() / "assets"), false}, by, nullptr, words);
   if (const Request* r = ok ? nullptr : request_named(name); r && same_file(path_of(r->file), library))
     *words = std::format("'{}' {} is unpacked, and waits for the person's answer in the session's own dialog: it {} once they allow it. `approvals wait {}` hears the answer", name, is,
@@ -230,6 +232,7 @@ std::string Session::version_words(const Request& r) const {
   const apps::App& a = *_apps.named(r.name);
   const std::string from = a.next.from.empty() ? "" : ", from " + a.next.from;
   const std::uintmax_t kept = a.now ? 0 : apps::Keeps(_options.home, a.name).size();
+  if (r.build != a.next.build) return "\nVersion: NOT KNOWN, as its code was changed after it was put in";
   if (!a.now) return "\nVersion: " + a.next.called() + ", new here" + from + (kept ? ". It is given what was kept under this name before, " + apps::size_words(kept) : "");
   return std::format("\nVersion: {}{}, in place of {}{}", a.next.called(), a.next.n == a.before.n ? ", going back" : apps::newer(a.next.version, a.now.version) < 0 ? ", WHICH IS OLDER" : "", a.now.called(), from);
 }

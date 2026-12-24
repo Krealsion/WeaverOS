@@ -364,6 +364,25 @@ def yes(p):
     s.answer("garden", "deny")
     p.that("a no is to the version they read of too", until(lambda: "the person said no to 'garden' 1.1: 1.0 stays" in s.guest("notes", "garden"), 6), s.guest("notes", "garden"))
 
+    # ---- a file that is another by then ----
+    take(make(zips, "1.3"), "joshua")
+    asked(3)
+    s.answer("garden", "allow")
+    until(lambda: colour(s) != COLOURS["1.0"], 6)
+    before = os.path.join(p.home, "apps", "garden", "1", "garden.wasm")
+    with open(before, "rb") as f:
+        code = f.read()
+    with open(before, "wb") as f:
+        f.write(another("boxed", "somebody's"))
+    said = s.guest("back", "garden")
+    p.that("a version whose code was changed on the disk is not gone back to", "is not the one that was put in" in said and len(s.asked()) == 3 and "garden 1.3, " in s.guest("apps", "garden"), said)
+    with open(before, "wb") as f:
+        f.write(code)
+    s.guest("back", "garden")
+    p.that("as it was, it is", asked(4), s.guest("apps", "garden"))
+    s.answer("garden", "allow")
+    until(lambda: colour(s) == COLOURS["1.0"], 6)
+
 
 # ---- what is kept, when something goes wrong ----
 

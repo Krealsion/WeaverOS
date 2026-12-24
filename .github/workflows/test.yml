@@ -44,7 +44,7 @@ jobs:
           path: WeaverOS
           persist-credentials: false
       - id: pinned
-        run: echo "zengine=$(jq -r .zengine.ref weaveros.json)" >> "$GITHUB_OUTPUT"
+        run: python -c "import json; print('zengine=' + json.load(open('weaveros.json'))['zengine']['ref'])" >> "$GITHUB_OUTPUT"
       - name: Zengine, by the key that reads it
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -59,7 +59,9 @@ jobs:
           echo "${{ matrix.sum }}  ../sdk.tar.gz" | sha256sum -c
           tar -xzf ../sdk.tar.gz -C ..
       - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y ninja-build libsdl3-dev
+        run: >-
+          sudo apt-get update && sudo apt-get install -y ninja-build libsdl3-dev
+          xvfb openbox xdotool imagemagick x11-utils x11-xserver-utils sway grim
       - run: |
           echo '{"zengine": {"from": "path", "path": "../zengine"}}' > weaveros.local.json
           cmake -S . -B build ${{ runner.os == 'Linux' && '-G Ninja' || '' }} -DLIVING_WASI_SDK="${{ github.workspace }}/${{ matrix.sdk }}"

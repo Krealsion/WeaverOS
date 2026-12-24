@@ -56,11 +56,13 @@ weaveros test: nothing was tried, as it would say nothing of this source.
 `python weaveros.py test --build` builds first; that is quick where there is little to do.
 ```
 
-What was not run is said too, with why. Three things are not on every PC:
+What was not run is said too, with why. These are not on every PC:
 
 - **The box.** Its checks take a wasi-sdk, which you [give to the build once](start.md#hand-a-piece-to-somebody):
   `cmake -S . -B build "-DLIVING_WASI_SDK=C:\src\wasi-sdk-34.0-x86_64-windows"`.
 - **Linux' programs in the terminal** take WSL with `htop`, `vim`, `less` and `nano` in it.
+- **The dialog on Linux** takes displays that no screen shows: `sudo apt install xvfb openbox xdotool imagemagick x11-utils
+  x11-xserver-utils` for X11, and `sudo apt install sway grim` for Wayland.
 - **Root's window behind Windows' own prompt** takes a person. After a change to root, do it: it is a minute.
 
 ## When something is red
@@ -80,7 +82,8 @@ python weaveros.py test --only terminal.lines --rounds 20
 ```
 
 What is waited for is given six times what it takes on a PC with nothing else to do. A line of the log that begins with
-`late` says what took longer than it should. Where the PC was not busy, something became slow.
+`late` says what took longer than it should. Where the PC was not busy, something became slow. One that begins with `vain`
+says what never came, though nothing was red for it: the check waits for the wrong thing there.
 
 ## Write a check
 

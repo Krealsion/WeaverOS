@@ -434,6 +434,10 @@ def main(words=None):
     not_run = [{"name": j.name, "why": next(why[n] for n in j.needs if why[n]), "lacks": next(n for n in j.needs if why[n])} for j in todo if any(why[n] for n in j.needs)]
     names = {r["name"] for r in not_run}
     todo = [j for j in todo if j.name not in names]
+    if not todo:
+        for r in not_run:
+            tell("not run   %s: %s" % (r["name"], r["why"]))
+        return 3
     kinds = [k for k in built.KINDS if any(k in ("main", *j.needs) for j in todo if "nothing" not in j.needs)]
     if a.build:
         wrong = built.make(kinds, lambda command: subprocess.run(command, stdout=out).returncode == 0)
@@ -496,9 +500,10 @@ def main(words=None):
     said = {"exit": code, "of": commits, "system": system.name(), "seconds": round(time.monotonic() - began, 1), "logs": run.logs,
             "checks": sorted(run.results, key=lambda r: r["name"]), "not_run": not_run}
     for path in (os.path.join(run.logs, "result.json"), last):
-        with open(path + ".next", "w", encoding="utf-8") as f:
+        beside = "%s.%d" % (path, os.getpid())
+        with open(beside, "w", encoding="utf-8") as f:
             json.dump(said, f, indent=1)
-        os.replace(path + ".next", path)
+        own.until(lambda: _moved(beside, path), 1, 0.02)
     report(said, a.rounds, tell)
     if code == 1 and strange:
         tell("RED: --lacks does not name %s, for which something was not run" % ", ".join(sorted({r["lacks"] for r in strange})))
@@ -506,6 +511,15 @@ def main(words=None):
         json.dump(said, sys.stdout, indent=1)
         print()
     return code
+
+
+def _moved(beside, path):
+    """Whether it is in the other's place. Windows refuses that while somebody reads that one."""
+    try:
+        os.replace(beside, path)
+        return True
+    except PermissionError:
+        return False
 
 
 def by_hand(file, words):

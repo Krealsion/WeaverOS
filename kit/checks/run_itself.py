@@ -101,6 +101,8 @@ def main():
     c.that("`--again` runs what was red alone, and `--json` says it for a program", code == again["exit"] == 1 and [r["name"] for r in again["checks"]] == ["falls", "red", "silent"], said[-600:])
     code, said = run(folder, "--only", "good,no-such")
     c.that("a name that nothing has is the command line's fault", code == 2 and "nothing is called 'no-such'" in said, (code, said))
+    code, said = run(checks("elsewhere"))
+    c.that("where nothing can be run it ends with 3, and says why", code == 3 and "not run   elsewhere: it is about" in said, (code, said))
     folder = checks("good", "elsewhere")
     here, there = run(folder, "--lacks", "wsl"), run(folder, "--lacks", "linux,windows")
     c.that("a machine that nobody watches is red for what is not run and was not said to be lacking", here[0] == 1 and "--lacks does not name" in here[1] and there[0] == 0, (here, there))

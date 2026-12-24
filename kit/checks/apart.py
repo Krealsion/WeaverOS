@@ -63,6 +63,8 @@ class _Data(C.Structure):
 class Desktop:
     def __init__(self, name, for_low=False):
         """`for_low`: a program at Low integrity gets onto it too, as it does onto a person's own."""
+        if os.environ.get("SDL_VIDEO_DRIVER"):
+            raise RuntimeError("SDL_VIDEO_DRIVER is %s here: with that no program has a real window, on this desktop or any, and this check needs one. Take it out of the environment" % os.environ["SDL_VIDEO_DRIVER"])
         may = None
         if for_low:
             sd = C.c_void_p()

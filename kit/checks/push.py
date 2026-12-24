@@ -70,8 +70,7 @@ def main():
         p.that("why git did not take them stays there to be read", sees("Authentication failed") and sees("Enter goes back to the window") and "no-real-one" not in shows(), shows())
         term.key(apart.ENTER)
         p.that("then the window is there again, with nothing of that in it", sees("PUSH  nothing is sent before your yes") and sees("wants you to sign in") and "no-real-one" not in shows() and "Username" not in shows(), shows())
-        term.send(1, "loom")      # keys go to the window again, and not to git
-        term.send(1, "?")
+        term.send(1, "?")      # keys go to the window again, and not to git
         p.that("and hears the keys", sees("All keys"), shows())
         term.key(apart.ESCAPE)
         sees("nothing is sent before your yes")

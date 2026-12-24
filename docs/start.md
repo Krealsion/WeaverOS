@@ -140,7 +140,8 @@ asks about, and `who counter` says it later.
 A boxed piece is the same source. This is what it has to do without:
 
 - **Files.** It is given what is in its `assets` as it begins, 8 MB at most; pictures and sounds do not count. It keeps
-  things with `ZEN_KEEP`, `ZEN_REMEMBER` and saves, 4 MB of those.
+  things with `ZEN_KEEP`, `ZEN_REMEMBER` and saves, 4 MB of those. With an `std::ifstream` or the like in its source it is
+  not loaded at all: it `imports what a box never grants`, says the refusal.
 - **Windows' fonts.** It has the one Zengine carries, and those in its `assets`.
 - **Much time or memory.** An update may take 200 million instructions, some tens of milliseconds, and all of it 64 MB. What
   takes longer, such as making a world, is done in parts. One that goes over is ended there, as by a fault; after the fifth
@@ -162,19 +163,20 @@ living_add_piece(counter counter.cpp ABOUT "It counts." SOURCE "https://github.c
 ```
 
 The box takes a compiler of its own, the [wasi-sdk](https://github.com/WebAssembly/wasi-sdk/releases/tag/wasi-sdk-34).
-Version 34 for Linux, unpacked in [WSL](https://learn.microsoft.com/windows/wsl/install), is what is tried; its folder
-goes after `wsl:`. One for Windows is given as a folder of Windows', and is not tried yet.
+Version 34 is what is tried. Give the folder you unpacked it in; one in [WSL](https://learn.microsoft.com/windows/wsl/install)
+goes after `wsl:`, as in `wsl:/home/ada/wasi-sdk-34.0-x86_64-linux`.
 
 ```powershell
-cmake -S . -B build "-DLIVING_WASI_SDK=wsl:/home/ada/wasi-sdk-34.0-x86_64-linux"
+cmake -S . -B build "-DLIVING_WASI_SDK=C:\src\wasi-sdk-34.0-x86_64-windows"
 ```
 ```powershell
 cmake --build build --config Release --target counter-zip
 ```
 
 That makes `build\pieces\counter.zip`: the boxed piece, its assets, and what it is licensed under. Try it yourself first,
-with `load counter` and the path of `build\pieces\counter.wasm`. Without the wasi-sdk the .zip has the native one in it; to
-have both, write `NATIVE` at the end of `living_add_piece`. They type, in their terminal:
+with `load counter`, the path of `build\pieces\counter.wasm`, and `--assets` if it has any. Without the wasi-sdk the
+.zip has the native one in it; to have both, write `NATIVE` at the end of `living_add_piece`. They type, in their
+terminal:
 
 ```text
 take "C:\Users\sam\Downloads\counter.zip"

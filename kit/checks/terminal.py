@@ -324,11 +324,17 @@ def answer(p, words, says):
     return p.t.until(lambda: says in p.t.shows().get("card", ""))
 
 
+def garden(p):
+    """A place of the person's own, so that there is something to begin with in a clone too, which has no tutorial."""
+    with open(os.path.join(p.home, "places.json"), "w", encoding="utf-8") as f:
+        json.dump({"form": 1, "all": [{"name": "garden", "title": "The Garden", "is": "Plants, and what they want.", "kind": "boxed", "repo": "https://github.com/ada/garden"}]}, f)
+
+
 def to_begin_with():
-    """What there is to choose from: the tutorial where the build has it, and each place that is public (applications/places.json)."""
+    """What there is to choose from then: the tutorial where the build has it, each place that is public (applications/places.json), and that one."""
     with open(os.path.join(REPO, "applications", "places.json"), encoding="utf-8") as f:
         listed = [each["name"] for each in json.load(f)["all"] if not each.get("soon")]
-    return ["first-steps"] * os.path.isfile(os.path.join(REPO, "build", "pieces", "first-steps.zip")) + listed
+    return ["first-steps"] * os.path.isfile(os.path.join(REPO, "build", "pieces", "first-steps.zip")) + listed + ["garden"]
 
 
 def tiles_of(p):
@@ -350,6 +356,7 @@ def guests_of(p):
 def first(p):
     """The first start with a session up, by someone who does not look and types a command at once."""
     p.write("settings.json", json.dumps({"hotkey": own.hotkey()}))
+    garden(p)
     t = p.t.start()
     p.that("a card asks for a name", t.until(lambda: "What is your name?" in t.shows().get("card", "")), t.shows())
     t.hotkey() if system.WINDOWS else t.again("--silent")  # it comes up anew, and so does the moment in which it takes nothing
@@ -414,6 +421,7 @@ def fresh(p):
     os.remove(os.path.join(p.home, "guests.json"))
     kit("add", "help", "--person", "--listen", p.s.port)
     p.write("settings.json", json.dumps({"name": "help", "prose_to": "help", "hotkey": own.hotkey()}))
+    garden(p)
     t = p.t.start()
     try:
         p.that("who was saved as `help` is asked again", card(p, "What is your name?"), t.shows())

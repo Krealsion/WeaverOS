@@ -7,6 +7,7 @@
 
 #include "approvals.hpp"
 #include "living.hpp"
+#include "pace.hpp"
 #include "root.hpp"
 #include "system.hpp"
 #include "weaves.hpp"
@@ -172,7 +173,7 @@ struct Piece {
   std::unique_ptr<zen::Sounder> sounder;
   std::string since; ///< it is open; a restart of the session does not count
   std::int64_t step = 0;
-  double gathered = 0;
+  Pace pace;
   zen::ClockTeller clock; ///< what the clock on the wall says, and what of it the piece was told
   std::int64_t steps_taken = 0; ///< how many times it was told to move, however far each went
   std::deque<std::vector<zen::msg::InputEvent>> later; ///< what a guest did, one step's worth each

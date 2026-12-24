@@ -530,13 +530,18 @@ std::string Session::approvals_list() const {
                           "dialog\n";
   out += "waiting for the person:\n";
   if (_requests.empty() && !_seed) out += "  nothing\n";
+  // The dialog has one question at a time. The terminal counts both kinds, by these words.
+  const auto how = [&](int question) -> std::string {
+    if (question == 0) return "put off: asked again at its next load";
+    const int before = _asker->before(question);
+    return before == 0 ? "being asked" : std::format("to be asked, after {} other{}", before, before == 1 ? "" : "s");
+  };
   if (_seed)
-    out += std::format("  everything running ({}), at {}'s ask; being asked\n", _seed->rows.size(),
-                       _seed->asker);
+    out += std::format("  everything running ({}), at {}'s ask; {}\n", _seed->rows.size(),
+                       _seed->asker, how(_seed->question));
   for (const Request& r : _requests) {
     out += std::format("  #{} {}: {}; {}'s; asked by {} at {}; {}\n", r.id, what_it_is(r),
-                       build_words(r), r.owner, r.asker, r.at,
-                       r.question != 0 ? "being asked" : "put off: asked again at its next load");
+                       build_words(r), r.owner, r.asker, r.at, how(r.question));
   }
   out += "decisions, in " + _store.path() + ":\n";
   const auto rules = _store.rules();

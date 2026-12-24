@@ -713,10 +713,11 @@ void Terminal::ended(const Arrival& a, const Asked& asked) {
     _approvals_ask = 0;
     const loom::Cell* words = a.value ? a.value->get("value") : nullptr;
     if (a.kind != Kind::Answer || !words || !words->is(loom::Kind::Text)) return;
-    // Its list says those being asked, one a row.
+    // Its list has a row for each question: the one that is shown, and those that come after it.
     const std::string& s = words->as_text();
     _waiting = 0;
-    for (std::size_t at = 0; (at = s.find("; being asked\n", at)) != std::string::npos; ++at) ++_waiting;
+    for (const std::string_view one : {"; being asked\n", "; to be asked, after "})
+      for (std::size_t at = 0; (at = s.find(one, at)) != std::string::npos; ++at) ++_waiting;
     return;
   }
   if (asked.why == Asked::Why::Reader) {

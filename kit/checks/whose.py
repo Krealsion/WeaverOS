@@ -126,6 +126,10 @@ def main():
             s.guest("load", "many%d" % n, mine, who="grace")
         c.that("one guest has five questions waiting at most", sum(q.startswith("many") for q in s.asked()) <= 5
                and "questions of grace's" in s.guest("load", "many9", mine, who="grace"), s.asked())
+        rows = [l.split("; ")[-1] for l in s.guest("approvals", "list").splitlines() if "the piece 'many" in l]
+        c.that("the list says which of them the person has before them, and how many come before each other one",
+               rows == ["being asked", "to be asked, after 1 other", "to be asked, after 2 others", "to be asked, after 3 others",
+                        "to be asked, after 4 others"], rows)
         s.stop()
 
         # ---- "for a day" ends ----

@@ -9,7 +9,7 @@ set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-# The WeaverOS it is built for: the one whose session it is loaded into.
+# The WeaverOS it is built for: the one whose session it is loaded into. `weaveros.py make` says its own, wherever that is by then.
 set(WEAVEROS "@WEAVEROS@" CACHE PATH "A clone of WeaverOS")
 add_subdirectory("${WEAVEROS}" weaveros EXCLUDE_FROM_ALL)
 

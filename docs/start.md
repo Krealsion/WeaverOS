@@ -3,14 +3,15 @@
 ## Summary
 
 This guide takes you from a session that has just started to a window of your own in it, changed while
-it runs, and to an agent that builds there beside you. It assumes you have set WeaverOS up as
-[the front page](../README.md#set-it-up) says, that you called yourself `ada` in
-[the terminal](terminal.md), and that you have written a little C++. You build a piece in a PowerShell window
+it runs, and to an agent that builds there beside you. It assumes that WeaverOS runs, as
+[its front page](../README.md) says, that you called yourself `ada` in
+[the terminal](terminal.md), and that you have written a little C++. For the shortest way to an application, which an agent takes too, read [`AGENTS.md`](../AGENTS.md) in place of this.
+**Your clone** is the folder with `weaveros.py` in it: where the installer for builders brought the source, that is `source\WeaverOS` in WeaverOS's own. You build a piece in a PowerShell window
 or in your editor; what you say to the session, you type in the terminal.
 
 ## What is running
 
-`start` starts two programs. The **session** is where everything you load lives. The
+Opening the terminal starts two programs, and so does `start` in it. The **session** is where everything you load lives. The
 **[keeper](keeper.md)**, a small program with no window, starts the session, starts it again when it ends, and writes down each
 time in `keeper.log`. Both work in the session's home, `%USERPROFILE%\.weaveros\session`:
 
@@ -126,7 +127,7 @@ Build the target `test-counter`, and `ctest --test-dir build -C Release` runs it
 
 ## Where a piece differs from a game
 
-[Zengine's guides](https://github.com/Krealsion/Zengine/blob/main/docs/README.md) hold for a piece as they do for a
+[Zengine's guides](https://github.com/Krealsion/Zengine/blob/main/docs/README.md) (also beside your clone, in `zengine\docs`, where the installer brought that) hold for a piece as they do for a
 game, but for this:
 
 | A game | A piece |

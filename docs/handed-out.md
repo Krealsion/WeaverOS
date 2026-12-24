@@ -37,8 +37,8 @@ it has a shorter look.
 | `docs` | the pages. [What runs](docs/keeper.md) says what each program is that you see in the Task Manager, and how it ends |
 | `licences`, `LICENSE`, `SOURCE.txt` | what it is licensed under, and where all of its source is |
 
-What you make and keep is not in this folder but in `%USERPROFILE%\.weaveros`, so you can take another folder in
-this one's place at any time.
+What you make and keep is not in this folder but in `%USERPROFILE%\.weaveros`, and the source of applications that you build in
+`%USERPROFILE%\weaveros-applications`. So another folder can take this one's place at any time.
 
 ## Put something in it
 

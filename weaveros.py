@@ -245,7 +245,7 @@ def main():
     sub.add_parser("check", help="only look, and say what is wrong")
     s = sub.add_parser("new", help="a small application of your own to begin from")
     s.add_argument("name")
-    s.add_argument("--in", dest="into", default="", help="the folder to make it in (default: the one this clone is in)")
+    s.add_argument("--in", dest="into", default="", help="the folder to make it in (default: `weaveros-applications` in your own folder, where WeaverOS was installed; else the one this clone is in)")
     s = sub.add_parser("source", help="the source of an application, with all that it stands on")
     s.add_argument("what", help="a name of the list (applications/places.json), an https:// address, or a folder of yours")
     s.add_argument("--in", dest="into", default="", help="the folder to put it in (default: the one this clone is in)")

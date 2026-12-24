@@ -18,6 +18,7 @@ import sys
 import tempfile
 import time
 
+from kept import kept_from_all
 from trial import PIECE, PROGRAM, REPO, Check, Trial, build_of, system, until
 
 import where  # noqa: E402
@@ -123,6 +124,17 @@ def main():
         with open(faulty, "ab") as f:
             f.write(b"another build")
         c.that("until its code is another", until(lambda: s.runs("faulty"), 10), s.guest("status"))
+
+        # ---- a new program of which not all could be copied ----
+        half = tempfile.mkdtemp(prefix="weaveros-half-")
+        for part in (where.SESSION, where.CORE):
+            shutil.copy(os.path.join(BUILT, part), half)
+        let = kept_from_all(os.path.join(half, where.CORE))
+        code, said = run(KEEPER, "install", *home, "--from", half)
+        let()
+        shutil.rmtree(half, ignore_errors=True)
+        c.that("a new program that could not all be copied is not there to be started", code == 1 and "could not be copied" in said and not os.path.exists(os.path.join(s.home, "next"))
+               and not os.path.exists(os.path.join(s.home, "program.new")), (code, said, os.listdir(s.home)))
 
         # ---- a new program, and the folder it goes to in use ----
         run(KEEPER, "install", *home, "--from", BUILT)

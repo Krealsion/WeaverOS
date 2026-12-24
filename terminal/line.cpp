@@ -353,6 +353,8 @@ bool is_reserved(const std::string& word) {
   return command_named(word) || std::ranges::find(own_words, word, [](const char* w) { return std::string(w); }) != std::end(own_words);
 }
 
+bool opens_in_a_tab(const std::string& word) { return word == "logs" || word == "push" || word == "commits" || word == "needs"; }
+
 // ---- a line ----
 
 Resolved resolve(const std::string& typed, const Around& a) {
@@ -393,12 +395,13 @@ Resolved resolve(const std::string& typed, const Around& a) {
   bool open = false;
   const std::vector<Word> words = words_of(line, &open);
   const std::string first = words.front().quoted ? "" : words.front().text;
-  const bool said = first == "close" && words.size() > 2; // "close the door, please"
+  const bool said = (first == "close" && words.size() > 2) // "close the door, please", and "push the branch when it is done"
+                    || ((first == "push" || first == "commits") && words.size() > 1 && !words[1].text.starts_with("-"));
   if (std::string why, right = through.empty() ? meant_of_application(line, words, a, &why) : ""; !right.empty())
     return right.ends_with("<path>") ? wrong(std::move(r), std::move(why), std::move(right)) : nearly(std::move(r), std::move(why), std::move(right));
   if (is_reserved(first) && !said) {
     if (trimmed(line).find('\n') != std::string::npos) return wrong(std::move(r), "a command is one line, and this is more", as_prose(typed));
-    const bool own = first == "logs" || first == "needs"; // programs of WeaverOS's own, called by their name alone
+    const bool own = opens_in_a_tab(first);
     if (first == "run" || first == "open" || own) {
       if (words.size() < 2 && !own) return wrong(std::move(r), "'" + first + "' wants a program", first + " <program> ...");
       r.own_window = first == "open", r.given = {trimmed(line.substr(own ? 0 : words[1].begin))};

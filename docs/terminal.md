@@ -53,6 +53,7 @@ or `log`, before you do it again. A command that failed never turns into a lette
 | `log note <words>` | a line in the shared log, for every agent |
 | `needs`, `needs applications` | [what WeaverOS wants from outside](needs.md): what is there, and getting what is missing, once you say yes |
 | `logs`, `logs <words>`, `open logs` | [the logs](#the-logs), to look through and follow, in a tab or in a window |
+| `push`, `commits`, `open push` | [your repositories](git.md): what was not sent yet, and the sending of it after your yes; what is new in them |
 | `run <program> ...`, `open <program> ...` | [a program](#programs-in-it), in a tab or in a window of its own |
 | `desk` | [your desk](#the-desk), in a tab of its own. `desk-is <path>` says where it is |
 | `hold <agent> [<why>]`, `hold all` | turn an agent away until you lift it |

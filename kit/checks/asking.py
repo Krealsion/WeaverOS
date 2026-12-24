@@ -215,7 +215,7 @@ def nobody_sees(c, port):
         tools = os.path.join(s.home, "tools")
         os.makedirs(tools, exist_ok=True)
         with open(os.path.join(tools, "systemctl"), "w") as f:
-            f.write("#!/bin/sh\n[ \"$*\" = '--user show-environment' ] && echo 'LANG=C.UTF-8' && echo 'DISPLAY=%s'\n" % e.env["DISPLAY"])
+            f.write("#!/bin/sh\nsleep 60 > /dev/null 2>&1 &\n[ \"$*\" = '--user show-environment' ] && echo 'LANG=C.UTF-8' && echo 'DISPLAY=%s'\n" % e.env["DISPLAY"])
         os.chmod(os.path.join(tools, "systemctl"), 0o755)
         d.env = {k: v for k, v in e.env.items() if k not in ("DISPLAY", "WAYLAND_DISPLAY")}
         d.env["PATH"] = tools + os.pathsep + d.env["PATH"]
@@ -224,6 +224,11 @@ def nobody_sees(c, port):
         c.that("what waited before a restart is asked again by itself", a.p.waits_for("second", 10) and a.p.answers("second", "notnow"), a.list())
         a.load("elsewhere")
         c.that("a session that was started without one finds the desktop's", a.p.waits_for("elsewhere", 10) and a.p.answers("elsewhere", "deny") and until(lambda: s.rules().get("elsewhere", {}).get("may_run") is False, 3), a.list())
+        a.load("killed")
+        first = a.p.waits_for("killed")
+        os.kill(first["pid"], 9)
+        c.that("a dialog that is killed has decided nothing, and comes up again", until(lambda: (lambda up: up and up["pid"] != first["pid"])(a.p.waits_for("killed", 1)), 10) and "killed" not in s.rules(), a.list())
+        a.p.answers("killed", "deny")
         s.stop()
         d.env["DISPLAY"] = "localhost:%d.0" % (d.number + 1)  # which nobody has any more, as after an `ssh -X` that is over
         a.start(d)

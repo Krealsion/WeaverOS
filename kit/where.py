@@ -30,12 +30,30 @@ def decisions():
     return (os.path.abspath if system.WINDOWS else os.path.realpath)(HOME) + ".decisions.json"
 
 
+def file_of(folder, file):
+    """That file in a folder where each is called by somebody's name. Names that differ in capitals alone are one, also
+    where files' are not."""
+    there = sorted(os.listdir(folder)) if os.path.isdir(folder) else []
+    return os.path.join(folder, next((f for f in there if f.lower() == file.lower()), file))
+
+
 def pass_file(name):
     """Where this account keeps the pass by which `name` comes into a session of another account
-    (`guest.py take-pass` puts it there). Names that differ in case alone are one, also where files' are not."""
-    folder, file = os.path.join(DATA, "passes"), "%s.json" % name
-    there = os.listdir(folder) if os.path.isdir(folder) else []
-    return os.path.join(folder, next((f for f in there if f.lower() == file.lower()), file))
+    (`guest.py take-pass` puts it there)."""
+    return file_of(os.path.join(DATA, "passes"), "%s.json" % name)
+
+
+def as_written(name, home=""):
+    """How the session writes this guest's name, whose capitals may be others: as in its pass, or in the guests file.
+    As it was given when it is in neither."""
+    own = pass_of(name, home)
+    if own:
+        return own["name"]
+    try:
+        with open(os.path.join(home or HOME, "guests.json"), encoding="utf-8") as f:
+            return next((g["name"] for g in json.load(f)["guests"] if str(g.get("name")).lower() == str(name).lower()), name)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return name
 
 
 def pass_of(name, home=""):

@@ -47,7 +47,7 @@ def ask_session(home, who, shape, fields):
         with open(os.path.join(home, "guests.json"), encoding="utf-8") as f:
             # `show` names no one: any guest may look, so the first is as good as another.
             who, credential = next((g["name"], g["credential"]) for g in json.load(f)["guests"]
-                                   if g.get("credential") and who in ("", None, g.get("name")))
+                                   if g.get("credential") and (not who or who.lower() == str(g.get("name")).lower()))
     except LookupError:  # KeyError is one too
         if not own:
             return None
@@ -120,7 +120,7 @@ def take(home, who, why, take_over, stale, minutes=0, while_connected=False):
         fd = os.open(lock_path(home), os.O_WRONLY | os.O_CREAT | os.O_EXCL)
     except FileExistsError:
         lock = held(home) or {}
-        if lock.get("who") == who:
+        if str(lock.get("who")).lower() == who.lower():
             print(f"you hold it already: {describe(lock)}")
             return 0
         if not take_over or age_minutes(lock) < stale:
@@ -150,7 +150,7 @@ def release(home, who):
     if not lock:
         print("lock: nobody holds it")
         return 1
-    if lock.get("who") != who:
+    if str(lock.get("who")).lower() != who.lower():
         print(f"lock: it is not yours; it is held by {describe(lock)}")
         return 1
     os.remove(lock_path(home))
@@ -183,6 +183,7 @@ def main():
     a = ap.parse_args()
     if a.command in ("take", "release") and not a.who:
         ap.error(f"{a.command} needs --as <you>")
+    a.who = a.who and where.as_written(a.who, a.home)
     if where.pass_of(a.who, a.home):
         # The session is another account's, and so is the file that holds while it is down: one of this
         # account's own would say that the lock is had when it is not.

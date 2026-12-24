@@ -112,7 +112,7 @@ class Server(object):
         self.agent = make(who) if who else None
         self.out = out
         if self.agent:  # nobody else speaks from here, so it is known at once whom a letter wakes
-            self.link(who)
+            self.link(self.agent.who)
             # Letters of a session that is tried out are tries, and wake nobody.
             if os.path.normcase(os.path.abspath(self.agent.shared)) == os.path.normcase(os.path.abspath(agent.SHARED_HOME)):
                 threading.Thread(target=self.listen, args=(self.agent,), daemon=True).start()
@@ -179,11 +179,11 @@ class Server(object):
 
     def call(self, name, args):
         who = args.get("as")
-        if self.only and who and who != self.only:
+        if self.only and who and who.lower() != self.only.lower():
             raise agent.Said("this server is %s's (--as %s), and speaks as nobody else" % (self.only, self.only))
-        if who and (self.agent is None or self.agent.who != who):
+        if who and (self.agent is None or self.agent.who.lower() != who.lower()):
             self.agent = self.make(who)
-            self.link(who)
+            self.link(self.agent.who)
         if self.agent is None:
             raise agent.Said("say who you are, with as: as=ada, ... (give it on every "
                              "call: this server was started again, or never told)")
@@ -278,6 +278,7 @@ def main(argv=None):
     here = os.path.normpath(os.path.join(HERE, "..", ".."))
 
     def make(who):
+        who = agent.where.as_written(who, args.shared)  # as its letters are from
         checkout = args.checkout or os.path.join(os.path.dirname(here), who)
         if not os.path.isdir(checkout) and args.checkout:
             raise agent.Said("no checkout for %s at %s" % (who, checkout))

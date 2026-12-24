@@ -304,7 +304,7 @@ class Universes(object):
                 if chosen is not None and row.get("name") not in chosen:
                     continue
                 row = dict(row)
-                if row.get("owner") == self.who and os.path.basename(row["path"]).lower() in mine:
+                if str(row.get("owner")).lower() == self.who.lower() and os.path.basename(row["path"]).lower() in mine:
                     row["path"] = mine[os.path.basename(row["path"]).lower()]
                     row.pop("installed", None)  # or its application's folder would say which library it is
                 rows.append(row)
@@ -441,7 +441,7 @@ class Universes(object):
 
     def credential(self, name):
         with open(os.path.join(self.home(name), "guests.json"), encoding="utf-8") as f:
-            return next(g["credential"] for g in json.load(f)["guests"] if g["name"] == self.who)
+            return next(g["credential"] for g in json.load(f)["guests"] if g["name"].lower() == self.who.lower())
 
     def ask(self, name, argv, timeout=10.0):
         import guest

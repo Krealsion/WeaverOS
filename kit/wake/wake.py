@@ -140,19 +140,31 @@ def register(stdin_text, by="hook"):
     return 0
 
 
+def _name_path(who):
+    return where.file_of(NAMES, "%s.json" % who)
+
+
+def called(who):
+    """How this agent is called: as it said itself when it was linked. Names that differ in capitals alone are one."""
+    try:
+        return (_read(_name_path(_plain(who)), {}) or {}).get("name", who)
+    except ValueError:
+        return who  # no agent, as `the mail` is none
+
+
 def link(who):
     """<who> speaks from the Claude process above this one (the MCP's, on its first call)."""
     pid = spoken_from()
     if not pid:
         return "no Claude Code session above this process"
-    _write(os.path.join(NAMES, "%s.json" % who), {"name": who, "pid": pid, "since": now()})
+    _write(_name_path(who), {"name": who, "pid": pid, "since": now()})
     register("", by="mcp for " + who)
     return "%s speaks from the session of Claude process %d" % (who, pid)
 
 
 def session_of(who):
     """(the kept session of <who>, or None, and why not)."""
-    named = _read(os.path.join(NAMES, "%s.json" % who))
+    named = _read(_name_path(who))
     if not named:
         return None, "%s has not spoken through the MCP since wakes began" % who
     pid = named["pid"]
@@ -170,7 +182,7 @@ def listing():
     for f in sorted(os.listdir(NAMES)) if os.path.isdir(NAMES) else []:
         if not f.endswith(".json"):
             continue
-        who = f[:-5]
+        who = called(f[:-5])
         s, why = session_of(who)
         out.append("%-10s %s" % (who, "can be woken (Claude process %d, since %s, in %s)" % (
             s["pid"], s["since"], s["cwd"]) if s else why))
@@ -205,7 +217,7 @@ def names_of(pid):
     out = []
     for f in sorted(os.listdir(NAMES)) if os.path.isdir(NAMES) else []:
         if f.endswith(".json") and (_read(os.path.join(NAMES, f), {}) or {}).get("pid") == pid:
-            out.append(f[:-5])
+            out.append(called(f[:-5]))
     return out
 
 
@@ -251,7 +263,7 @@ def _plain(who):
 
 
 def _pending_path(who):
-    return os.path.join(HOME, "pending", "%s.json" % _plain(who))
+    return where.file_of(os.path.join(HOME, "pending"), "%s.json" % _plain(who))
 
 
 def held_back(who):
@@ -363,6 +375,7 @@ def spawn_reviewer(a, b):
 def review(a, b):
     """The stronger model reads what passed between a held pair and advises both; its last line
     says whether to let the held wakes go (deliver or drop) or keep holding them."""
+    a, b = called(a), called(b)
     entry = held().get(_pair(a, b))
     if not entry:
         return "%s and %s are not held" % (a, b)
@@ -393,6 +406,7 @@ def _fresh_review(a, b, items):
 
 def release(a, b, how):
     """Let a held pair go: its kept wakes delivered (`deliver`) or dropped (`drop`)."""
+    a, b = called(a), called(b)
     h = held()
     entry = h.pop(_pair(a, b), None)
     if entry is None:
@@ -423,7 +437,7 @@ def _start_apart(args):
 
 
 def _due_path(who):
-    return os.path.join(HOME, "pending", "%s.due" % _plain(who))
+    return where.file_of(os.path.join(HOME, "pending"), "%s.due" % _plain(who))
 
 
 def _fresh_setup(who):
@@ -450,7 +464,7 @@ def _fresh_run(who, text):
 
 
 def _fresh_path(who):
-    return os.path.join(HOME, "fresh", "%s.json" % who)
+    return where.file_of(os.path.join(HOME, "fresh"), "%s.json" % who)
 
 
 def fresh_running(who):
@@ -490,6 +504,7 @@ def deliver_due(who, wait=True):
     """The deliverer: wait out the gather, then wake `who` with everything waiting, unless its
     session went busy meanwhile (its Stop hook hands it over then). An agent with a fresh setup
     is woken in a fresh session instead of its own, unless its own is in a turn."""
+    who = called(who)
     due = _read(_due_path(who), 0) or 0
     if wait and due > time.time():
         time.sleep(due - time.time())
@@ -553,6 +568,7 @@ def post(to, words, sender="", every=None, force=False):
     """Owe <words> to <to>, from <sender>: handed over at its turn's end, woken for after the
     gather, or held with a runaway pair. What happened, in words. `every` is not used: there is no
     spacing. `force` wakes an asleep session now, with no gather."""
+    to, sender = called(to), called(sender)
     if sender and sender == to:
         return "no wake: %s does not wake itself" % to
     item = {"from": sender or "WeaverOS", "words": words, "at": now()}

@@ -58,7 +58,7 @@ def find_claude(named=None):
 
 def setup_of(who):
     try:
-        with open(os.path.join(HOME, "agents", "%s.json" % who), encoding="utf-8") as f:
+        with open(where.file_of(os.path.join(HOME, "agents"), "%s.json" % who), encoding="utf-8") as f:
             s = json.load(f)
     except (OSError, ValueError):
         return None

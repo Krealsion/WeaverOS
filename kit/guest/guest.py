@@ -91,7 +91,8 @@ def way_in(name, home="", credential=None):
     home = home or where.HOME
     own = where.pass_of(name, home)
     if own:
-        return own["listen"], credential or own["credential"], own["name"]  # as the session writes it
+        return own["listen"], credential or own["credential"], own["name"]
+    name = where.as_written(name, home)
     try:
         with open(os.path.join(home, "door.json"), encoding="utf-8") as f:
             door = json.load(f)

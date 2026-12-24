@@ -35,6 +35,18 @@ def main():
             check("nobody is called %r" % name[:10], False)
         except ValueError:
             check("nobody is called %r" % name[:10], True)
+    # One name, however its capitals are written: also where files' names are not one.
+    wake._write(os.path.join(wake.NAMES, "Barbara.json"), {"name": "Barbara", "pid": me})
+    wake._write(os.path.join(wake.SESSIONS, "%d.json" % me), {"pid": me, "socket": "s", "token": "t", "since": "", "cwd": home})
+    said = wake.post("barbara", "one", "Joshua"), wake.post("BARBARA", "two", "joshua")
+    check("whoever is meant is woken, by the name that it has", "kept for Barbara (2 waiting)" in said[1] and spawned == ["Barbara"] and [i["words"] for i in waiting("barbara")] == ["one", "two"], (said, spawned))
+    check("and what waits is one heap", sorted(os.listdir(os.path.join(home, "pending"))) == ["Barbara.due", "Barbara.json"], os.listdir(os.path.join(home, "pending")))
+    said = wake.deliver_due("barbara", wait=False)
+    check("which is handed over once", "woke Barbara with 2" in said and len(delivered) == 1 and not waiting("Barbara"), said)
+    check("nobody wakes itself by another spelling", "does not wake itself" in wake.post("Barbara", "me", "barbara"))
+    os.remove(os.path.join(wake.NAMES, "Barbara.json")), os.remove(os.path.join(wake.SESSIONS, "%d.json" % me))
+    delivered.clear(), spawned.clear()
+    wake._write(os.path.join(home, "history.json"), [])
     import fresh
     if not fresh.system.WINDOWS:  # where a folder says of itself who may look into it
         before, data = os.umask(0o022), wake.HOME

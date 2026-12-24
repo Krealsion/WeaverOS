@@ -703,14 +703,15 @@ class Agent(object):
         try:
             sys.path.insert(0, os.path.join(self.checkout, "kit", "wake"))
             import wake
-            names = [n for n in to.split(",") if n and n != "all"]
-            if "all" in to.split(","):
+            asked = to.split(",")
+            names = [n for n in asked if n and n.lower() != "all"]
+            if len(names) < len([n for n in asked if n]):
                 names += [f[:-5] for f in (os.listdir(wake.NAMES) if os.path.isdir(wake.NAMES)
                                            else []) if f.endswith(".json")]
             short = text if len(text) <= 160 else text[:157] + "..."
             said = [wake.post(n, "a letter%s: %s (`mail` reads it)" % (
                 " on " + about if about else "", short), self.who)
-                for n in dict.fromkeys(names) if n != self.who]
+                for n in {n.lower(): n for n in names}.values() if n.lower() != self.who.lower()]
             return ("\n" + "\n".join(said)) if said else ""
         except Exception as e:  # a wake missed never stands in the letter's way
             return "\n(no wake: %s)" % e
@@ -744,7 +745,7 @@ class Agent(object):
             seen[key] = max(nxt, seen.get(key, 0))
             self._keep_seen(seen)
         if others:
-            letters = [x for x in letters if x["from"] != self.who]
+            letters = [x for x in letters if x["from"].lower() != self.who.lower()]
         if not letters:
             return "no letters" + (" on %s" % about if about else "") + " since you last looked"
         lines = [guest.letter_text(x) for x in letters]
@@ -755,7 +756,7 @@ class Agent(object):
         end = time.monotonic() + max(0.0, seconds)
         while True:
             letters, _, _, _ = self.letters(home, move=False)
-            mine = [x for x in letters if x["from"] != self.who]
+            mine = [x for x in letters if x["from"].lower() != self.who.lower()]
             if mine or time.monotonic() >= end:
                 return self.mail("", home, others=True)
             time.sleep(0.5)
@@ -805,7 +806,7 @@ class Agent(object):
         return [n for n in notes if n > mark and not self._mine(n)]
 
     def _mine(self, note):
-        return "-%s-" % self.who in note
+        return "-%s-" % self.who.lower() in note.lower()
 
     def talk(self, rest=""):
         rest = rest.strip()
@@ -1014,7 +1015,7 @@ class Agent(object):
             out.append("Session: not reached (%s)" % e)
         try:
             letters, _, _, sent = self.letters(move=False)
-            mine = [x for x in letters if x["from"] != self.who]
+            mine = [x for x in letters if x["from"].lower() != self.who.lower()]
             out.append("Mail: %d new letter(s)%s%s"
                        % (len(mine), ": `mail` shows them" if mine else "",
                           "; " + sent if sent else ""))
@@ -1045,7 +1046,7 @@ class Agent(object):
         items = []
         try:
             letters, _, _, sent = self.letters(move=False)
-            n = len([x for x in letters if x["from"] != self.who])
+            n = len([x for x in letters if x["from"].lower() != self.who.lower()])
             if n:
                 items.append("%d letter(s) to read (`mail`)" % n)
             if sent:
@@ -1063,7 +1064,7 @@ class Agent(object):
         try:
             with open(os.path.join(self.shared, "lock.json"), encoding="utf-8") as f:
                 lock = json.load(f)
-            if lock.get("who") == self.who:
+            if str(lock.get("who")).lower() == self.who.lower():
                 items.append("you hold the lock since %s (%s)" % (lock.get("since"),
                                                                   lock.get("why")))
         except (OSError, ValueError):
@@ -1096,7 +1097,7 @@ class Agent(object):
 
     def _where_i_am(self, most=40, who=None):
         try:
-            with open(os.path.join(self.checkout, "reports", "%s.md" % (who or self.who)),
+            with open(where.file_of(os.path.join(self.checkout, "reports"), "%s.md" % (who or self.who)),
                       encoding="utf-8") as f:
                 lines = f.read().splitlines()
         except OSError:
@@ -1119,7 +1120,7 @@ class Agent(object):
         try:
             with open(os.path.join(self.own, "guests.json"), encoding="utf-8") as f:
                 for g in json.load(f).get("guests", []):
-                    if g.get("name") == self.who:
+                    if str(g.get("name")).lower() == self.who.lower():
                         return g.get("credential")
         except (OSError, ValueError):
             return None

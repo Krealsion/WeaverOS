@@ -143,6 +143,7 @@ public:
   static constexpr std::size_t kKept = 2000;      ///< the newest kept; older ones go
   static constexpr std::size_t kTaken = 200;      ///< the most one Take hands back
   static constexpr std::size_t kLongest = 64000;  ///< a letter's text, in bytes
+  static constexpr std::size_t kAround = 2000;    ///< its `to` and its `about`, each
 
   explicit PostOffice(std::filesystem::path folder);
 

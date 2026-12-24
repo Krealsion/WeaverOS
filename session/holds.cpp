@@ -152,7 +152,7 @@ bool Session::hold_back(const std::string& name, const std::string& by, const st
   if (name != "all" && g == _guests.end()) return *words = "no guest is called '" + name + "' here", false;
   if (g != _guests.end() && g->second.person) return *words = "'" + name + "' is a person, and a hold is for agents", false;
   if (std::ranges::any_of(_held_back, [&](const HeldBack& h) { return same_name(h.name, name); })) return *words = "'" + name + "' is held already", false;
-  _held_back.push_back({name, by, why, local_time()});
+  _held_back.push_back({name, by, short_of(why, 1000), local_time()});
   const bool lasts = write_decisions(words);
   int closed = 0;
   for (const loom::Connection& c : _door->connections())

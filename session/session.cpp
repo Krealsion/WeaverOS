@@ -36,7 +36,7 @@ std::string without_name(const std::string& words, const std::string& name) {
 
 constexpr const char* another_zengine = "it was built with another Zengine than this session's, so it cannot begin";
 constexpr double dt = 1.0 / 60;
-constexpr std::size_t most_notes = 2000, most_pictures = 200;
+constexpr std::size_t most_notes = 2000, most_pictures = 200, most_later = 10'000;
 
 
 bool good_name(const std::string& name) {
@@ -385,7 +385,7 @@ Session::~Session() {
 }
 
 void Session::note(const std::string& piece, std::string words, bool trouble, bool heard) {
-  words = as_said(words);
+  words = short_of(as_said(words), 8000); // others' words are in it, and there is no end to those
   const std::string at = local_time();
   if (!_log) _log = std::make_unique<log::Book>(_options.home / "session.log");
   (void)_log->write(at, piece, words, trouble);
@@ -1368,6 +1368,7 @@ std::int64_t Session::give(Piece& p, const std::vector<std::string>& doing, std:
     }
     if (!trouble->empty()) return 0;
   }
+  if (p.later.size() + batches.size() > most_later) return *trouble = std::format("'{}' has {} things to do before this, one a step, and {} is the most", p.name, p.later.size(), most_later), 0;
   for (auto& b : batches) p.later.push_back(std::move(b));
   return p.steps_taken + std::int64_t(p.later.size());
 }

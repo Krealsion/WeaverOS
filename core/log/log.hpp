@@ -67,6 +67,7 @@ struct Entries {
 class Book {
 public:
   static constexpr std::int64_t kMost = 400; ///< entries handed over at once
+  static constexpr std::size_t kLongest = 64000; ///< the words of one that somebody writes, in bytes: no more of it is read again
   explicit Book(std::filesystem::path file);
   /// Its number; 0 when the file would not take it.
   std::int64_t write(const std::string& at, const std::string& by, const std::string& words, bool trouble);

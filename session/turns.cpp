@@ -5,6 +5,7 @@
 // alone while the session is down. The file is what holds: each ask reads it.
 
 #include "session.hpp"
+#include "small.hpp"
 
 #include <zengine/kept.hpp>
 
@@ -152,17 +153,18 @@ turns::Lock Session::lock_take(const std::string& who, const turns::Take& m) {
                             stale ? " It is stale; --take-over takes it." : ""));
   }
   const Holding before = h;
-  h = Holding{who, local(now), m.why, "", now, now + minutes * 60, m.while_connected};
+  const std::string why = short_of(m.why, 1000);
+  h = Holding{who, local(now), why, "", now, now + minutes * 60, m.while_connected};
   h.until = local(h.until_at);
   if (!write_lock(home, h, &words)) return said(before, m.tag, false, words);
   _holder_unseen = 0;
   if (before.held()) {
     write_down(home, std::format("{} took over the stale lock of {}; now: {}", who,
-                                 describe(before, now), m.why));
+                                 describe(before, now), why));
     return said(h, m.tag, true, "taken over from " + before.who);
   }
-  write_down(home, std::format("{} took it: {}", who, m.why));
-  return said(h, m.tag, true, std::format("taken: {}, {} (until {}{})", who, m.why, h.until,
+  write_down(home, std::format("{} took it: {}", who, why));
+  return said(h, m.tag, true, std::format("taken: {}, {} (until {}{})", who, why, h.until,
                                          m.while_connected ? ", or while you are connected" : ""));
 }
 

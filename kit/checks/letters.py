@@ -136,6 +136,27 @@ def main():
             waits.kill()
             got = "it went on waiting"
         c.that("another's does, and is all that is shown", "for-ada-now" in got and "from-ada-herself" not in got, got)
+
+
+        # ---- how much of it ----
+        def says(role, shape, **fields):
+            try:
+                return repr(loom.call(shape, fields, role, timeout=30).fields)[:300]
+            except Exception as e:  # noqa: BLE001
+                return "%s: %s" % (type(e).__name__, str(e)[:300])
+        size = lambda *at: os.path.getsize(os.path.join(home, *at)) if os.path.exists(os.path.join(home, *at)) else 0  # noqa: E731
+        much = "x" * 3_000_000
+        before = size("mail", "letters.json")
+        said = [says("living.mail", "living.mail.Post", **{"to": "ada", "about": "", "text": "short", "tag": 0, **f}) for f in ({"text": much}, {"about": much}, {"to": "ada " * 700_000})]
+        c.that("a letter is not made long by what is around its words", all("at most" in x for x in said) and size("mail", "letters.json") == before, (said, size("mail", "letters.json")))
+        before = size("session.log")
+        said = says("living.log", "living.log.Write", of="", words=much, tag=0)
+        c.that("nor does a note fill the log", "at most" in said and size("session.log") - before < 2000, (said, size("session.log") - before))
+        says("living.lock", "living.lock.Take", why=much, minutes=1, while_connected=False, take_over=False, tag=0)
+        # Any library will do: it is no core, and the one that runs goes on.
+        says("living.desk", "living.HandOver", why=much, core=a.listener)
+        time.sleep(3)
+        c.that("nor why somebody does something", size("session.log") - before < 40_000 and size("lock.json") < 2000, (size("session.log") - before, size("lock.json")))
     finally:
         session.kill()
         session.wait()

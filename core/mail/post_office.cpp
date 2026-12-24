@@ -98,6 +98,8 @@ std::int64_t PostOffice::post(const std::string& from, const Post& p, const std:
   if (p.text.empty()) return *words = "a letter wants words", 0;
   if (p.text.size() > kLongest)
     return *words = "a letter is at most " + std::to_string(kLongest) + " bytes", 0;
+  if (p.to.size() > kAround || p.about.size() > kAround)
+    return *words = "whom a letter goes to, and what it is about, are at most " + std::to_string(kAround) + " bytes each", 0;
   const Letter l{_last + 1, from, p.to, p.about, p.text, at};
   const std::vector<Letter> before = _letters;
   _letters.push_back(l);

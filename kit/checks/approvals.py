@@ -39,19 +39,19 @@ class Session(Trial):
         return client.Connection(json.loads(self.read("door.json"))["listen"], "secret-of-" + who, claimed=who + "+compat", admit_timeout=20)
 
     def waits(self, name):
-        """A guest that waits for the person's answer about it, from now on. What this gives says what it was told, or None
-        when it was told nothing within so many seconds."""
+        """A guest that waits for the person's answer about it, from now on. What this gives says what it was told; and, when
+        it is asked for `nothing`, whether it was told nothing for a moment."""
         c = self.come_in("check")
         mine = c.ask("living.AwaitApproval", {"name": name}, role="living.desk")
         c.call("living.AskStatus", {}, role="living.desk")  # what one says is heard in its order, so it waits by now
 
-        def told(seconds=10):
-            until(lambda: (c.poll(0.05), c.done(mine))[1], seconds, 0)
+        def told(nothing=False):
             try:
+                if nothing:
+                    return own.stays(lambda: (c.poll(0.05), not c.done(mine))[1], 1)
+                until(lambda: (c.poll(0.05), c.done(mine))[1], 10, 0)
                 a = c.wait(mine, 0.1)
                 return a.get("reason") if a.shape == "zen.Refused" else a["value"]
-            except client.NotAnswered:
-                return None
             finally:
                 c.close()
         return told
@@ -132,9 +132,9 @@ def main():
                  s.raw("check", "living.Answered", {"name": "hello2", "ok": True,
                                                          "words": "me too"})]
         print("        (what the guests' tries got: %s)" % "; ".join(t[:90] for t in tries))
-        out = waiting(1)
+        silent = waiting(nothing=True)
         c.that("a guest's word of an answer is refused; a waiting guest is not told it was allowed",
-               "CapabilityDenied" in tries[0] and out is None, (tries, out))
+               "CapabilityDenied" in tries[0] and silent, tries)
         c.that("no shape a guest sends decides: hello2 has no decision and is not running",
                "hello2" not in s.rules() and "hello2" not in s.running()
                and s.asked().count("hello2") == 1, (tries, s.rules().keys(), s.running()))
@@ -229,8 +229,8 @@ def main():
             if "keeper" in what:
                 with open(os.path.join(other, "keeper.json"), "w") as f:
                     f.write("{}")
-            started = subprocess.Popen([PROGRAM, "--home", other, "--approvals-answer-file", answers] + args,
-                                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            started = subprocess.Popen([PROGRAM, "--home", other, "--approvals-answer-file", answers] + args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                       text=True, env={**os.environ, "SDL_VIDEO_DRIVER": "dummy"})  # it comes to that also where there is no display
             try:
                 text = started.communicate(timeout=60)[0]
                 code = started.returncode

@@ -1,8 +1,8 @@
 """built: what stands in this checkout's `build/`, and whether it is of the source that is here now.
 
-`weaveros.py build`, and `test --build`, write down what they built from what: `build/made.json` has a fingerprint of the
-source, and the size and time of each program that came of it. A build made by `cmake --build` alone is asked by its times:
-it is of this source when nothing in it is older than anything that goes into it.
+`weaveros.py test --build` writes down what it built from what: `build/made.json` has a fingerprint of the source, and the
+size and time of each program that came of it. A build that was made by anything else is asked by its times: it is of this
+source when nothing in it is older than anything that goes into it.
 
 A program that is not the one that was tried is worse than none: what is wrong is said in words, with what mends it.
 """
@@ -12,7 +12,7 @@ import os
 import subprocess
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import system  # noqa: E402
 import where  # noqa: E402
 
@@ -50,8 +50,9 @@ def sources():
 def _files(folder, kind):
     """What of this source goes into what is built, by its path in it."""
     listed = [f for f in _git(folder, "ls-files", "-co", "--exclude-standard", "-z").split("\0") if f]
-    if kind == "ship":  # the pages and the kit are in it
-        return [f for f in listed if not f.startswith(".github/")]
+    if kind == "ship":  # the pages and the kit are in it, but for what is only for trying WeaverOS itself (cmake/ship.cmake)
+        return [f for f in listed if not f.startswith((".github/", "kit/mutate/", "docs/testing.md", "docs/linux.md", "weaveros.py", "README.md", "CONTRIBUTING.md")) and
+                not (f.endswith(".py") and (f.startswith("kit/checks/") or os.path.basename(f).startswith("test_")))]
     return [f for f in listed if not f.startswith(NOT_BUILT) and not f.endswith((".md", ".py", ".cmd")) or f.startswith("python/")]
 
 

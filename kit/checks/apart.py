@@ -284,12 +284,16 @@ class Seat:
     def said(self):
         return self.shows().get("said", "")
 
-    def enter(self, words, sees=None, seconds=10):
-        """Type a line and enter it once the row says something of it; whether `sees` then came up after it."""
-        before = len(self.said())
+    def gives(self, words):
+        """Type a line and enter it once the row says something of it."""
         self.type(words)
         self.until(lambda: self.row() and "asking the session" not in self.row())
         self.key(ENTER)
+
+    def enter(self, words, sees=None, seconds=10):
+        """The same; whether `sees` then came up after it."""
+        before = len(self.said())
+        self.gives(words)
         return self.until(lambda: (sees or words.split("\n")[0]) in self.said()[before:], seconds)
 
     def hotkey(self):

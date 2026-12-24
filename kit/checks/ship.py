@@ -118,7 +118,7 @@ def main():
         t.clear()
 
         # A newer one beside it.
-        t.enter("quit", "nothing says this", 0.1)
+        t.gives("quit")
         t.until(lambda: not t.running(), 8)
         shutil.copytree(SHIPPED, newer)
         trial.rebuild(os.path.join(newer, "session", "living-core.dll"))
@@ -165,7 +165,7 @@ def main():
                "a new session program is in place" in open(os.path.join(home, "keeper.log"), encoding="utf-8").read() and trial.build_of(os.path.join(home, "program", "living-core.dll")) == build, tool(newer, "status"))
         c.that("and is not put in twice", t.enter("update once more", "this build runs already", 30), t.said()[-300:])
         c.that("`stop` ends all of it", t.enter("stop", "stop: done", 20) and until(lambda: not ours(home), 15), (t.said()[-300:], ours(home)))
-        t.enter("quit", "nothing says this", 0.1)
+        t.gives("quit")
         c.that("and `quit` the terminal: nothing is left running", until(lambda: not ours(top), 8), ours(top))
     finally:
         for each in seats:

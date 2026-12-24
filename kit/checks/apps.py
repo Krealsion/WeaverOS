@@ -541,8 +541,7 @@ def cut(c, name, before, does, may):
             up = t.start("--cut-at", str(n), asking=True)
             if up:
                 does(t, zipped)
-                trial.until(lambda: t.proc.poll() is not None, 2)  # noqa: B023 - what else it writes, it writes by then
-            whole = up and t.proc.poll() is None
+            whole = up and own.stays(lambda: t.proc.poll() is None, 2)  # noqa: B023 - what else it writes, it writes by then
             if whole:
                 t.stop()
             else:

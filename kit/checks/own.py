@@ -129,17 +129,25 @@ class Check:
         return 0 if self.failed == 0 and self.held else 1
 
 
+def _said(what):
+    """A line about a wait, with where in the check it stands, and who called that."""
+    at, lines = sys._getframe(2), []
+    while at and at.f_code.co_name != "<module>":
+        if os.path.basename(at.f_code.co_filename) not in ("own.py", "apart.py"):
+            lines.append("%s:%d" % (os.path.basename(at.f_code.co_filename), at.f_lineno))
+        at = at.f_back
+    print(what % " in ".join(lines[:3]), flush=True)
+
+
 def _late(took, seconds):
     if took > seconds:
-        at = sys._getframe(2)
-        while os.path.basename(at.f_code.co_filename) in ("own.py", "apart.py"):
-            at = at.f_back
-        print("late    %s:%d came after %.1f s, and %g were meant" % (os.path.basename(at.f_code.co_filename), at.f_lineno, took, seconds), flush=True)
+        _said("late    %%s came after %.1f s, and %g were meant" % (took, seconds))
 
 
 def until(test, seconds=10, every=0.1):
     """Whether it comes to hold. `seconds` is what that takes at most on a PC with nothing else to do. On a busy one it is
-    waited for longer, and what then came late is said, so that something that became slow is not passed over."""
+    waited for longer, and what then came late is said, so that something that became slow is not passed over; and so is what
+    never came, as a check that goes on after that waits for the wrong thing."""
     began = time.monotonic()
     while True:
         got = test()
@@ -148,6 +156,7 @@ def until(test, seconds=10, every=0.1):
             _late(took, seconds)
             return got
         if took > seconds * (1 if Check.hasty else PATIENCE):
+            _said("vain    %%s was waited for, and did not come within %.0f s" % took)
             return got
         time.sleep(every)
 

@@ -192,7 +192,7 @@ def answers(p):
     t.key(apart.ESCAPE)
     p.that("Escape puts it away", t.until(lambda: not t.shown()), t.window())
     p.s.guest("load", "second", p.s.lib(PIECE, "second.dll"), who="grace")
-    until(lambda: "second" in p.s.asked())
+    until(lambda: "the piece 'second'" in p.s.guest("approvals", "list"))
     n = t.said().count("living.AskStatus")
     t.hotkey()
     t.key(apart.ENTER, again=20)
@@ -231,7 +231,7 @@ def logs(p):
     sys.path.insert(0, os.path.join(REPO, "kit", "guest"))
     import guest
     words = next(x for x in guest.parser()._actions if x.dest == "command").choices
-    t.enter("help", "put this away")
+    t.enter("help", "Escape puts this away")
     helped = {line.split(" ")[0] for line in t.said().splitlines()}
     p.that("the terminal has every word the guest tool has", set(words) - {"take-pass"} <= helped, set(words) - helped)  # that one is said in the account the pass is for
     # a guest let in while the session runs

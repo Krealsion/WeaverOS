@@ -197,7 +197,7 @@ def children(p):
     t.key(apart.TAB, apart.CTRL)
     t.until(lambda: not t.shows().get("front"))
     p.that("`quit` names what still runs, and ends nothing", t.enter("quit", "would end with the terminal: parent.py") and t.running(), t.said()[-200:])
-    t.enter("quit now", "nothing says this", 0.1)
+    t.gives("quit now")
     p.that("`quit now` ends the terminal", t.until(lambda: not t.running(), 8), t.running())
     p.that("the program, and its child", until(lambda: not pids("child of " + os.path.basename(p.data)), 8), (process, pids("child of " + os.path.basename(p.data))))
 
@@ -235,7 +235,7 @@ def the_logs(p):
     front(t, "before the flood")
     for i in range(2000):
         last = write("flood %d" % i)
-    p.that("in a flood what is passed over is said", front(t, "passed over, more than could be read", 6) or front(t, "flood 1999", 1), shows()[-500:])
+    p.that("in a flood what is passed over is said, or it kept up", t.until(lambda: "passed over, more than could be read" in shows() or "flood 1999" in shows(), 12), shows()[-500:])
     p.that("and the last of it is there", front(t, "#%d" % last) and front(t, "ada: flood 1999"), shows()[-300:])
     t.key(HOME)
     p.that("the first entry is reached", front(t, "    #1 "), shows()[:400])

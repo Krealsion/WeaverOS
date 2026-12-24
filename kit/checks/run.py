@@ -128,11 +128,11 @@ def environment(folder, name, ports):
 
 
 def words_of(log):
-    """What a check said: how many held, each line that did not, what came late, and its last words where it did not come
-    to its end."""
+    """What a check said: how many held, each line that did not, what came late and what never did, and its last words where
+    it did not come to its end."""
     with open(log, encoding="utf-8", errors="replace") as f:
         lines = f.read().splitlines()
-    held, red, late, at, whole = 0, [], [], None, False
+    held, red, late, vain, at, whole = 0, [], [], [], None, False
     for line in lines:
         if line.startswith("held "):
             held, at = held + 1, None
@@ -142,11 +142,14 @@ def words_of(log):
         elif line.startswith("late "):
             late.append(line[8:].strip())
             at = None
+        elif line.startswith("vain "):
+            vain.append(line[8:].strip())
+            at = None
         elif re.fullmatch(r"\d+ of \d+ held", line):
             at, whole = None, True
         elif at and len(at[-1]) < 1500 and not line.startswith("-- "):
             at[-1] += "\n" + line  # what was seen has lines of its own
-    return held, red, late, "" if whole else ([line for line in lines[1:] if line.strip()] or ["it said nothing"])[-1]
+    return held, red, late, vain, "" if whole else ([line for line in lines[1:] if line.strip()] or ["it said nothing"])[-1]
 
 
 def begin(job, run, log_name=None):
@@ -176,7 +179,7 @@ def begin(job, run, log_name=None):
         lease.end()
     if run.over:
         return None
-    count, red, late, fall = words_of(log)
+    count, red, late, vain, fall = words_of(log)
     tried = count + len(red)
     if not why and code != 0 and fall:
         why = "it broke off (exit %s): %s" % (code if code < 1 << 31 else hex(code), fall)
@@ -190,7 +193,7 @@ def begin(job, run, log_name=None):
         kept = folder
     else:
         kept = "" if away(folder) else folder
-    return {"name": job.name, "state": "red" if red else "held", "held": count, "tried": tried, "red": red, "late": late, "left": left, "seconds": round(seconds, 1), "log": log, "folder": kept}
+    return {"name": job.name, "state": "red" if red else "held", "held": count, "tried": tried, "red": red, "late": late, "vain": vain, "left": left, "seconds": round(seconds, 1), "log": log, "folder": kept}
 
 
 def _show(log, since):
@@ -356,6 +359,9 @@ def report(said, rounds, tell):
     late = [r["name"] for r in results if r["late"]]
     if late:
         tell("late      %d waits took longer than they do on a PC with nothing else to do, in %s; `late` in a log says which" % (sum(len(r["late"]) for r in results), ", ".join(dict.fromkeys(late))))
+    vain = sorted({v for r in results if r["state"] == "held" for v in r["vain"]})
+    if vain:
+        tell("in vain   waited for, and never came, though all held: %s%s" % ("; ".join(vain[:4]), " and %d more" % (len(vain) - 4) if len(vain) > 4 else ""))
     good = sum(r["state"] == "held" for r in results)
     more = [(sum(r["state"] == s for r in results), s) for s in ("red", "unsteady")] + [(len(said["not_run"]), "not run")]
     tell("%d of %d held (%d things tried)%s, in %s" % (good, len(results), sum(r["tried"] for r in results), "".join(", %d %s" % x for x in more if x[0]), took(said["seconds"])))

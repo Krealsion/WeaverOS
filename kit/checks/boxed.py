@@ -129,6 +129,9 @@ def kinds(c, boxed_from):
     says = lambda n: s.guest("who", n)  # noqa: E731
     asked = lambda n, times: until(lambda: s.asked().count(n) == times, 8)  # noqa: E731
 
+    def put_off(n):
+        return until(lambda: any("'%s'" % n in l and "put off" in l for l in s.guest("approvals", "list").splitlines()), 3)
+
     def waits_native(n):
         """It does not run, and a second question is up, which says what it is."""
         return asked(n, 2) and not s.runs(n) and any("'%s'" % n in l and "; native" in l or "'%s'" % n in l and "a rebuild" in l for l in s.guest("approvals", "list").splitlines())
@@ -146,7 +149,7 @@ def kinds(c, boxed_from):
                 c.that("%s while the person reads that it is boxed: \"%s\" lets no native one in" % (how, answer), waits_native(n), (s.asked(), s.guest("approvals", "list")))
                 c.that("and what is written down is what a window needs", s.rules()[n]["send"] and not any(ANY in r for r in s.rules()[n]["send"]) and s.rules()[n]["content_id"] == trial.build_of(boxed_from), s.rules()[n])
                 s.answer(n, "notnow")
-                until(lambda: "put off" in s.guest("approvals", "list").split(n)[-1], 3)
+                put_off(n)
                 put(boxed_from, file)
                 s.guest("load", n, file)
                 c.that("the boxed one that was allowed runs, and says no more than that", until(lambda: s.runs(n), 6) and "piece, boxed" in says(n) and "zengine.Picture" in says(n) and ANY not in says(n), says(n))
@@ -188,7 +191,7 @@ def kinds(c, boxed_from):
             if answer == "allow":
                 asked(n, 2), s.answer(n, "notnow")
                 put(PIECE, file)
-                until(lambda: "put off" in s.guest("approvals", "list").split(n)[-1], 3)
+                put_off(n)
                 s.guest("load", n, file)
                 c.that("a native one that was read about says what was read, whatever the file was as the person answered", until(lambda: s.runs(n), 5) and ANY in says(n), says(n))
             else:
@@ -214,23 +217,27 @@ def kinds(c, boxed_from):
             f.write(bytes(400 << 20))
         whole, build = os.path.getsize(file), trial.build_of(file)
         os.replace(file, file + ".native")
-        os.link(file + ".native", file)
-        shutil.copyfile(boxed_from, file + ".boxed")
         s.guest("status")
-        asks = subprocess.Popen([sys.executable, "-B", trial.GUEST, "--home", s.home, "--as", "ada", "load", n, file], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         copied = lambda: [f for f in os.listdir(running) if f.startswith("piece-" + n) and os.path.getsize(os.path.join(running, f)) == whole]  # noqa: E731
-        end = time.monotonic() + 60
-        while not copied() and time.monotonic() < end:
-            pass
-        while time.monotonic() < end:  # once the session is through with the file, and reads its copy
-            try:
-                os.replace(file + ".boxed", file)
-                break
-            except OSError:
+        for _ in range(10):
+            os.path.exists(file) and os.remove(file)
+            os.link(file + ".native", file)
+            shutil.copyfile(boxed_from, file + ".boxed")
+            asks = subprocess.Popen([sys.executable, "-B", trial.GUEST, "--home", s.home, "--as", "ada", "load", n, file], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            end = time.monotonic() + 60
+            while not copied() and time.monotonic() < end:
                 pass
-        asks.wait(60)
+            while time.monotonic() < end:  # once the session is through with the file, and reads its copy
+                try:
+                    os.replace(file + ".boxed", file)
+                    break
+                except OSError:
+                    pass
+            said = asks.communicate(timeout=120)[0]
+            if "still being written" not in said:
+                break  # else it was too soon, on Linux, where nobody keeps a file from being replaced: seen, and refused
         listed = [l for l in s.guest("approvals", "list").splitlines() if "'%s'" % n in l]
-        c.that("a native one whose file is a boxed one a moment later is asked about as native", listed and build[:8] in listed[0] and "; native" in listed[0], listed)
+        c.that("a native one whose file is a boxed one a moment later is asked about as native", listed and build[:8] in listed[0] and "; native" in listed[0], (listed, said))
         s.answer(n, "allow")
         asked(n, 2)
     finally:
@@ -469,8 +476,10 @@ def watched_files(c, boxed_from):
         return pixel(said.split("  ")[0], x, y) if ".png  " in said else said
 
     def reads(n):
+        """What it reads, after a moment in which it may."""
         s.guest("do", n, "press:R")
-        return until(lambda: "what is in" in s.guest("read", n), 2) and s.guest("read", n)
+        time.sleep(1)
+        return s.guest("read", n)
     try:
         s.start(asking=True)
         theirs = folder("theirs", colour=blue)
@@ -484,16 +493,16 @@ def watched_files(c, boxed_from):
         c.that("and the picture that is saved over it", until(lambda: shown("nice") == green, 5), shown("nice"))
         with open(os.path.join(own, "secret.txt"), "w") as f:
             f.write("what is in it by now")
-        c.that("and is handed the words that are", until(lambda: "it by now" in str(reads("nice")), 5), s.guest("read", "nice"))
+        c.that("and is handed the words that are", until(lambda: "it by now" in reads("nice"), 5), s.guest("read", "nice"))
         turned(own, theirs)
         time.sleep(2)
         c.that("a folder that leads elsewhere by then shows it no picture", shown("nice") != blue, shown("nice"))
-        c.that("and hands it nothing", "theirs" not in str(reads("nice")), s.guest("read", "nice"))
+        c.that("and hands it nothing", "theirs" not in reads("nice"), s.guest("read", "nice"))
         c.that("which `status` says", "TROUBLE" in s.guest("status") and "which nobody allowed" in s.guest("notes", "nice"), (s.guest("status"), s.guest("notes", "nice")))
         s.guest("drive", "nice", "again")
         s.guest("reload", "nice")
         time.sleep(1)
-        c.that("nor does `again`, or a `reload`", shown("nice") != blue and "theirs" not in str(reads("nice")), (shown("nice"), s.guest("read", "nice")))
+        c.that("nor does `again`, or a `reload`", shown("nice") != blue and "theirs" not in reads("nice"), (shown("nice"), s.guest("read", "nice")))
         for n in s.asked()[1:]:
             s.answer(n, "notnow")
         back(own)
@@ -521,7 +530,7 @@ def watched_files(c, boxed_from):
         leads(way, theirs)
         put(theirs, blue)
         time.sleep(2)
-        c.that("and once the link leads to another, that one is not", shown("named") != blue and "theirs" not in str(reads("named")), (shown("named"), s.guest("read", "named")))
+        c.that("and once the link leads to another, that one is not", shown("named") != blue and "theirs" not in reads("named"), (shown("named"), s.guest("read", "named")))
     finally:
         s.stop()
 

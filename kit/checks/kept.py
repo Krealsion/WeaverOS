@@ -151,6 +151,16 @@ def main():
         c.that("a reload that did not go changes nothing at the next start", until(lambda: count("counter") == "Count: 3"),
                s.guest("status"))
 
+        # ---- whoever reads what it prints goes away ----
+        s.stop()
+        os.remove(os.path.join(s.home, "door.json"))
+        s.proc = subprocess.Popen([PROGRAM, "--home", s.home, "--headless", "--developer"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        until(lambda: os.path.exists(os.path.join(s.home, "door.json")), 20)
+        s.proc.stdout.close()
+        for n in range(3):
+            s.guest("load", "nolib", bad)  # which is written down
+        c.that("it goes on when nobody reads any more what it prints", s.proc.poll() is None and "session " in s.guest("status"), s.proc.poll())
+
         # ---- one session a home, and no home of somebody else's ----
         r = subprocess.run([PROGRAM, "--home", s.home, "--headless"], capture_output=True, text=True, timeout=20)
         c.that("a second session in the same home is refused", r.returncode == 1 and "runs in" in r.stderr, r.stderr)

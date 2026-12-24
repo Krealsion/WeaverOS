@@ -74,6 +74,7 @@ bool may_be_home(const fs::path& home) {
 } // namespace
 
 int main(int argc, char** argv) {
+  launch::begin();
   fs::path home = fs::current_path();
   fs::path core_source;
   std::vector<char*> args{argv[0]};

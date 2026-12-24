@@ -6,6 +6,7 @@
 
 namespace living::launch {
 
+void begin() {}
 fs::path own_program() {
   wchar_t self[MAX_PATH * 4];
   ::GetModuleFileNameW(nullptr, self, DWORD(std::size(self)));

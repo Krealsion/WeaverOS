@@ -10,6 +10,8 @@ namespace living::launch {
 
 namespace fs = std::filesystem;
 
+/// What this system has to be told before anything else is done.
+void begin();
 fs::path own_program(); ///< the file this process runs
 unsigned long own_number();
 /// Said in the environment, where every core that is loaded from now on reads it.

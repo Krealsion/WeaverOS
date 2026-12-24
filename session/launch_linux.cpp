@@ -19,6 +19,9 @@
 
 namespace living::launch {
 
+// Who reads what this prints may go away. Linux ends a process that goes on printing then, unless it is told not to.
+void begin() { (void)::signal(SIGPIPE, SIG_IGN); }
+
 fs::path own_program() {
   std::error_code bad;
   return fs::read_symlink("/proc/self/exe", bad);

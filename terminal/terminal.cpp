@@ -197,7 +197,7 @@ Terminal::Terminal() {
 
 void Terminal::take_hotkey() {
   if (const std::string wrong = Place::unseen ? "" : _panel->hotkey(_settings.hotkey); !wrong.empty())
-    say(Said::By::Trouble, "", wrong + ". \"hotkey\" in " + utf8(Place::here().own() / "settings.json") + " says which it is.");
+    say(Said::By::Trouble, "", wrong + ". Write another one after \"hotkey\" in " + utf8(Place::here().own() / "settings.json") + ".");
 }
 
 void Terminal::begin_link() {
@@ -374,7 +374,7 @@ void Terminal::do_here(const Resolved& r) {
       for (const Command& each : commands()) out += std::format("{:<{}}  {}\n", usage(each), widest, each.help);
       out += std::format("{:<{}}  {}\n", "send|ask @<role> <Shape> field=value ...", widest, "a message of your own; ask waits for its answer");
       out += "Words that are no command go to " + (_settings.prose_to.empty() ? std::string("nobody yet") : _settings.prose_to) +
-             ". Tab completes, Up brings back a line, Shift+Enter begins another, Ctrl+E shows the row whole, Escape puts this away. This is WeaverOS " WEAVEROS_VERSION ".";
+             ". PageUp goes back up this list. Tab completes, Up brings back a line, Shift+Enter begins another, Ctrl+E shows the row whole, Escape puts this away. This is WeaverOS " WEAVEROS_VERSION ".";
     }
     return say(Said::By::Terminal, "", out);
   }
@@ -683,7 +683,7 @@ void Terminal::look_at_arrivals() {
   if (!_link) return;
   const Standing now = _link->standing();
   if (now.connected != _stood.connected || now.session != _stood.session) {
-    if (now.connected) say(Said::By::Terminal, "", "the session let you in as " + now.name);
+    if (now.connected) say(Said::By::Terminal, "", "the session let you in as " + now.name + (now.session == 1 ? ". `help` lists what you can type here, and `apps` your applications" : ""));
     else if (_stood.connected) say(Said::By::Trouble, "", now.words);
     _by_itself = 9;
     _who_fell = now.connected && now.session > 1 ? 4 : 0, _fell_since = 0;

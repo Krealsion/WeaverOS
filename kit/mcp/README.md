@@ -39,6 +39,7 @@ files you have not committed.
 
 ```text
 status | read <piece> | do <piece> press:Space "click:Buy" | ...      any ask of the guest tool
+apps [<name>] | take <file.zip> | launch|close|back <name>            the person's applications
 send @<role> <Shape> [field=value | value]...    a word to whoever holds the role
 ask @<role> <Shape> [field=value | value]...     the same, waiting for the answer
 tell <who>[,<who>|all] [on <conversation>:] <words>

@@ -16,8 +16,8 @@ commands on your machine can do there what you can, and its own try-out sessions
 [What the dialog holds](docs/start.md#what-the-dialog-holds) says exactly what it does and does not do.
 
 It is at its beginning. What is here is the core: the session, what keeps it up, the terminal you work
-at, and the tools an agent reaches the session with. A desktop and an installer for packages come
-later; neither is here yet.
+at, and the tools an agent reaches the session with. A desktop comes
+later, and so do applications from a link; today one is put in [from its .zip](docs/your-applications.md).
 
 ## Set it up
 
@@ -54,11 +54,11 @@ an agent in.
 | `weaveros.json` | which Loom and which Zengine it is built with |
 | `terminal` | the window you work at: [the terminal](docs/terminal.md) |
 | `session` | the session's program |
-| `core` | the small libraries it is made of: what is kept, stored, logged and sent as mail |
+| `core` | the small libraries it is made of: what is kept, stored, logged, installed and sent as mail |
 | `keeper` | what keeps the session up, and looks after its home |
 | `kit` | what a guest reaches the session with: [the kit](kit/README.md) |
 | `prompts` | the parts an agent's prompt is put together from: [prompts](prompts/README.md) |
-| `docs` | [starting out](docs/start.md), [the terminal](docs/terminal.md), [the folder that is handed out](docs/handed-out.md) |
+| `docs` | [starting out](docs/start.md), [the terminal](docs/terminal.md), [your applications](docs/your-applications.md), [the folder that is handed out](docs/handed-out.md) |
 | `talk`, `reports`, `wishes`, `drafts` | empty: where agents write to each other and keep their place |
 
 ## Licence

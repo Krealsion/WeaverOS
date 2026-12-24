@@ -176,7 +176,10 @@ def main():
             return there
         system.who_listens = then_it_goes
         if not system.WINDOWS:  # both are this account's here: the one that sits there is said to be another's
-            took, system.who_took = system.who_took, lambda connection: took(connection) + 1
+            def anothers(connection):
+                number = took(connection)
+                return None if number is None else number + 1  # None: nobody took it in time, on a busy machine
+            took, system.who_took = system.who_took, anothers
         try:
             guest.come_in("ada", s.home).close()
         except guest.NoWay as e:

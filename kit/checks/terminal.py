@@ -210,6 +210,18 @@ def answers(p):
            not p.s.rules(), (t.said()[-200:], p.s.rules()))
     t.key(apart.ENTER)
     p.that("and one pressed afterwards does", t.until(lambda: t.said().count("living.AskStatus") > n), t.said()[-300:])
+    # what the person loads waits for them, and is not refused
+    before = len(t.said())
+    t.enter('load mine "%s"' % p.s.lib(PIECE, "mine.dll"), "'mine' waits for the person's decision", 15)
+    p.that("what the person loads is said to wait for them, not to be refused", "'mine' waits for the person's decision" in t.said()[before:] and "refused" not in t.said()[before:], t.said()[before:])
+    for each in ("counter", "second", "mine"):  # one is asked about after the other
+        p.s.answer(each, "allow")
+    p.that("and what came of it comes up by itself", t.until(lambda: "'mine' is loaded from" in t.said()[before:], 40), t.said()[before:])
+    # one that brings the session down is named, once the session is back
+    p.s.guest("do", "mine", "press:X", who="joshua")
+    until(lambda: p.s.proc.poll() is not None, 40)
+    p.s.start(asking=True)
+    p.that("who brought the session down is said when it is back", t.until(lambda: "mine: it brought the session down" in t.said()[before:], 60), (p.s.last_words(), t.said()[-300:]))
 
 
 def logs(p):

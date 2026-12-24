@@ -56,7 +56,7 @@ private:
   struct Asked {
     std::string label;
     const Command* command = nullptr;
-    enum class Why { Person, Letters, Approvals, Own, Follow, Reader } why = Why::Person;
+    enum class Why { Person, Letters, Approvals, Own, Follow, Reader, Fell } why = Why::Person;
     std::vector<std::string> wake; ///< whom a letter is for
     bool prose = false;
   };
@@ -155,6 +155,9 @@ private:
   bool _welcome = false; ///< the first questions are still to be asked
   Reader _reader;
   std::uint64_t _reader_ask = 0;
+  std::vector<std::pair<std::string, std::string>> _awaited; ///< what waits for the person since they loaded it: its answer's label, and its name
+  int _who_fell = 0; ///< how often it is still asked what brought the session before this one down: it says so while it brings back what was loaded
+  std::int64_t _fell_since = 0;
   bool _told_no_python = false;
   bool _told_where = false; ///< that an answer comes up here
   struct Todo {

@@ -684,6 +684,7 @@ void Terminal::look_at_arrivals() {
     if (now.connected) say(Said::By::Terminal, "", "the session let you in as " + now.name);
     else if (_stood.connected) say(Said::By::Trouble, "", now.words);
     _by_itself = 9;
+    _who_fell = now.connected && now.session > 1 ? 4 : 0, _fell_since = 0;
     if (!now.connected) _waiting = 0;
   }
   if (!now.connected && _todo.empty() && _errands.empty() && now.words == "no session is up here" && _stood.words != now.words) say(Said::By::Terminal, "", "No session is up here: `start` starts one.");
@@ -700,6 +701,14 @@ void Terminal::look_at_arrivals() {
       std::string words;
       for (const std::string& l : shown(*a.value)) words += l + "\n";
       say(Said::By::Other, a.as_role.empty() ? "#" + std::to_string(a.sender) : a.as_role, words);
+    }
+  }
+  if (const auto shape = _awaited.empty() || !now.connected ? nullptr : _link->shape("living.AwaitApproval", 1)) { // known a moment after it is first asked for
+    const Command* wait = command_named("approvals wait");
+    for (const auto& [label, name] : std::exchange(_awaited, {})) {
+      loom::Value v(shape);
+      v.set("name", loom::Cell::text(name));
+      _asked[_link->ask({"living.desk"}, v, wait->seconds)] = {label, wait, Asked::Why::Person, {}};
     }
   }
   if (lost > 0) say(Said::By::Trouble, "", std::format("{} messages came while this was away and there was no room for them", lost));
@@ -729,6 +738,17 @@ void Terminal::ended(const Arrival& a, const Asked& asked) {
     _waiting = 0;
     for (const std::string_view one : {"; being asked\n", "; to be asked, after "})
       for (std::size_t at = 0; (at = s.find(one, at)) != std::string::npos; ++at) ++_waiting;
+    return;
+  }
+  if (asked.why == Asked::Why::Fell) {
+    const loom::Cell* notes = a.value ? a.value->get("notes") : nullptr;
+    if (a.kind != Kind::Answer || !notes) return;
+    _fell_since = a.value->get("next")->as_int();
+    for (const loom::Cell& c : notes->as_list()) {
+      const loom::Value& n = *c.as_message();
+      const std::string piece = n.get("piece")->as_text(), words = n.get("words")->as_text();
+      if (n.get("trouble")->as_bool() && !piece.empty() && words.find("the session down") != std::string::npos) say(Said::By::Trouble, "", piece + ": " + words);
+    }
     return;
   }
   if (asked.why == Asked::Why::Reader) {
@@ -780,6 +800,12 @@ void Terminal::ended(const Arrival& a, const Asked& asked) {
     return;
   }
   if (a.kind == Kind::Done) return say(Said::By::Terminal, asked.label, a.words);
+  // What waits for the person is not refused: the session asks them now. What comes of that is said here too.
+  if (const std::size_t to = a.words.find("' waits for the person's decision"); a.kind == Kind::Refused && a.words.starts_with("'") && to != std::string::npos) {
+    _awaited.emplace_back(asked.label, a.words.substr(1, to - 1));
+    keep_own(asked.label + ": " + a.words);
+    return say(Said::By::Session, asked.label, a.words.substr(0, a.words.find("; `approvals wait")));
+  }
   keep_own(asked.label + (a.kind == Kind::Refused ? ": refused: " : ": not known: ") + a.words);
   if (a.kind == Kind::Refused) return say(Said::By::Trouble, asked.label, "refused: " + a.words);
   say(Said::By::Trouble, asked.label, "NOT KNOWN whether it was done: " + a.words + ". See `status` or `log` before doing it again.");
@@ -800,6 +826,12 @@ void Terminal::ask_by_itself() {
     loom::Value v(who);
     v.set("name", loom::Cell::text(_settings.prose_to));
     _asked[_reader_ask = _link->ask({"living.desk"}, v)] = {"", nullptr, Asked::Why::Reader, {}};
+  }
+  if (const auto notes = _who_fell > 0 ? _link->shape("living.ReadNotes", 1) : nullptr) {
+    loom::Value v(notes);
+    v.set("piece", loom::Cell::text("")).set("since", loom::Cell::integer(_fell_since));
+    _asked[_link->ask({"living.desk"}, v)] = {"", nullptr, Asked::Why::Fell, {}};
+    --_who_fell;
   }
   if (!_approvals_ask) _asked[_approvals_ask = _link->ask({"living.desk"}, loom::Value(look))] = {"", nullptr, Asked::Why::Approvals, {}};
 }

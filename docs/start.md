@@ -90,7 +90,7 @@ Then, in the terminal, with the folder you made in the path:
 load counter C:\src\counter\build\Release\counter.dll --watch
 ```
 
-The answer says that it waits for you, and a dialog comes up: this build of `counter`, that it is
+The answer says that it waits for the person, who is you, and a dialog comes up: this build of `counter`, that it is
 [native](#boxed-and-native), who loads it, and three answers. **Allow this build** runs these bytes and asks again for others. **Allow its
 rebuilds** also runs whatever else you, as `ada`, load as `counter` in the next day, which is what you
 want while you are making something; what another guest puts there is asked about all the same. **Deny**

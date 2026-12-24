@@ -48,15 +48,20 @@ void settled(const fs::path& what) {
 #endif
 }
 
-bool put_file(const fs::path& file, const std::string& bytes) {
+/// A file, a piece at a time as it is given. True when all of it was, and is on the disk.
+bool write_to(const fs::path& file, const std::function<bool(const zip::Taker&)>& gives) {
   {
     std::ofstream out(file, std::ios::binary | std::ios::trunc);
-    out.write(bytes.data(), std::streamsize(bytes.size()));
+    if (!out || !gives([&](std::string_view more) { return bool(out.write(more.data(), std::streamsize(more.size()))); })) return false;
     out.flush();
     if (!out) return false;
   }
   settled(file);
   return true;
+}
+
+bool put_file(const fs::path& file, const std::string& bytes) {
+  return write_to(file, [&](const zip::Taker& put) { return put(bytes); });
 }
 
 /// In one step. Tried for a second: a program that looks for viruses may hold what was just written.
@@ -269,17 +274,25 @@ Unpacked Folder::unpack(const fs::path& zip, std::stop_token stop) const {
       fs::create_directories(to, bad);
       continue;
     }
-    const auto bytes = zip::read(in, each, &why);
-    if (!bytes) return no(why);
-    if (each.name == u.name + "/piece.json") {
-      const Kept says = Kept::from_text(*bytes).value_or(Kept{});
-      if (const std::string name = text_at(says, "name"); !name.empty() && name != u.name) return no("its folder is called '" + u.name + "', and it calls itself '" + line_of(name, 64) + "'");
-      if (const std::string version = text_at(says, "version"); good_version(version)) v.version = version;
-      v.about = line_of(text_at(says, "about"), 200), v.source = line_of(text_at(says, "source"), 300);
-    }
+    const bool of_itself = each.name == u.name + "/piece.json"; // read by us; all else goes to the disk as it comes
+    std::string says;
     about_to();
     fs::create_directories(to.parent_path(), bad);
-    if (!put_file(to, *bytes)) return no("'" + each.name + "' could not be written: is the disk full?");
+    const auto from_zip = [&](const zip::Taker& put) {
+      const auto here = [&](std::string_view more) {
+        if (of_itself) says += more;
+        return put(more);
+      };
+      return zip::unpack(in, each, here, &why, stop);
+    };
+    if (!write_to(to, from_zip))
+      return no(stop.stop_requested() ? "the session ended meanwhile" : why.empty() ? "'" + each.name + "' could not be written: is the disk full?" : why);
+    if (of_itself) {
+      const Kept row = Kept::from_text(says).value_or(Kept{});
+      if (const std::string name = text_at(row, "name"); !name.empty() && name != u.name) return no("its folder is called '" + u.name + "', and it calls itself '" + line_of(name, 64) + "'");
+      if (const std::string version = text_at(row, "version"); good_version(version)) v.version = version;
+      v.about = line_of(text_at(row, "about"), 200), v.source = line_of(text_at(row, "source"), 300);
+    }
   }
   u.in = staged;
   v.build = loom::file_content_id_or_empty(utf8(staged / "1" / v.library)), v.boxed = is_boxed(staged / "1" / v.library);

@@ -8,6 +8,7 @@
 #include <zengine/rehearsal.hpp>
 
 #include <algorithm>
+#include <chrono>
 #include <set>
 #include <sstream>
 
@@ -163,6 +164,50 @@ ZEN_TEST("what is packed comes out, stored or deflated in each of the two ways")
   for (const std::size_t i : {3, 4, 5}) ZEN_CHECK(!zip::read(in, all->at(i), &why) && why.ends_with("is broken")); // more than it said, another sum, half of it
 }
 
+ZEN_TEST("how long it takes goes by how large the .zip is, and not by how it is made") {
+  // A block that holds nothing is ten bits. That each of them made tables of its own took 8 seconds for these 200 KB.
+  std::string empty;
+  for (int i = 0; i < 40000; ++i) empty += std::string("\x02\x08\x20\x80\x00", 5);
+  empty += std::string("\x03\x00", 2);
+  std::istringstream in(zipped({{"a/x", empty, 0, 0, 8, 0u, 0u}}));
+  std::string why;
+  const auto all = zip::list(in, {}, &why);
+  const auto from = std::chrono::steady_clock::now();
+  ZEN_CHECK_SAME(zip::read(in, all->front(), &why).value_or(why), std::string());
+  ZEN_CHECK(std::chrono::steady_clock::now() - from < std::chrono::seconds(2));
+}
+
+ZEN_TEST("a file that is long to unpack ends when the session does, and is never whole in memory") {
+  const std::string long_one(3'000'000, 'x');
+  std::istringstream in(zipped({{"a/x", long_one}}));
+  std::string why;
+  const auto all = zip::list(in, {}, &why);
+  std::size_t most = 0, came = 0;
+  const auto counted = [&](std::string_view more) { return most = std::max(most, more.size()), came += more.size(), true; };
+  ZEN_CHECK(zip::unpack(in, all->front(), counted, &why) && came == long_one.size() && most <= 128 * 1024);
+  std::stop_source ends;
+  came = 0;
+  ZEN_CHECK(!zip::unpack(in, all->front(), [&](std::string_view more) { return ends.request_stop(), counted(more); }, &why, ends.get_token()) && came <= 128 * 1024);
+  came = 0;
+  ZEN_CHECK(!zip::unpack(in, all->front(), [&](std::string_view more) { return counted(more), false; }, &why) && came <= 128 * 1024); // the disk is full
+  ZEN_CHECK_SAME(why, std::string());
+}
+
+ZEN_TEST("codes of every length are read, and those that leave some out are none") {
+  const std::string thirteen = from_hex(
+      "05c14102c3300cc3b0b76e6b135b22ff7f1df0f9fe7ecff3bceffbbee79c73ce39f7de7befbdf7de7b676666666666666666666677777777777777777777777777777777374992244992244992244992244992244992244992b46ddbb66ddbb66ddb"
+      "b66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddb16000000000000000000000000000000000000000000000000000000000000000000000040555555555555555555555555555555555555555555555555555555555555555555555555555555"
+      "555555555555555555555555555555555555d53f");
+  std::string letters;
+  for (int i = 0, n = 1, next = 1; i < 13; ++i, n = std::exchange(next, n + next)) letters += std::string(std::size_t(n), char('a' + i));
+  // The second has a hole among its codes: zlib and every other reader refuse it, and so what is in it would be another thing to each.
+  std::istringstream in(zipped({{"a", thirteen, 0, 0, 8, 609u, 0x7c6cbe9fu}, {"b", from_hex("05db418e244110c3b0bff4cdfb13bfd0d84340ef989fe95850e7259087c402040685d807"), 0, 0, 8, 0u, 0u}}));
+  std::string why;
+  const auto all = zip::list(in, {}, &why);
+  ZEN_CHECK_SAME(zip::read(in, all->at(0), &why).value_or(why), letters);
+  ZEN_CHECK_SAME(zip::read(in, all->at(1), &why).value_or(why), std::string("'b' in it is broken"));
+}
+
 ZEN_TEST("any bytes at all are refused in words, and nothing worse comes of them") {
   const std::string good = garden("1.0");
   ZEN_CHECK_SAME(refused(good), std::string());
@@ -207,8 +252,9 @@ ZEN_TEST("links, doubles, passwords and too much of anything are refused before 
   for (int i = 0; i < 2001; ++i) many.push_back({"a/" + std::to_string(i), ""});
   ZEN_CHECK_SAME(refused(zipped(many)), std::string("it has 2001 files and folders in it, and 2000 are the most"));
   many.clear();
-  for (int i = 0; i < 5; ++i) many.push_back({"a/" + std::to_string(i), "x", 0, 0, 8, 500u << 20});
-  ZEN_CHECK_SAME(refused(zipped(many)), std::string("all in it is more than 2 GB"));
+  for (int i = 0; i < 5; ++i) many.push_back({"a/" + std::to_string(i), std::string(500 << 10, 'x')});
+  ZEN_CHECK_SAME(refused(zipped(many), {.all = 2ull << 20}), std::string("all in it is more than 0 GB"));
+  ZEN_CHECK_SAME(refused(zipped(many), {.all = 3ull << 20}), std::string());
 }
 
 ZEN_TEST("a .zip that is no application says why, and leaves nothing") {

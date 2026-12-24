@@ -7,6 +7,7 @@
 #include <format>
 #include <set>
 #include <string_view>
+#include <utility>
 
 namespace living::zip {
 
@@ -32,7 +33,8 @@ std::optional<std::string> bytes_at(std::istream& in, std::uint64_t at, std::uin
   return out;
 }
 
-std::uint32_t crc_of(std::string_view bytes) {
+/// The sum of these bytes too, after the ones it was `sum` of; at first 0.
+std::uint32_t crc_on(std::uint32_t sum, std::string_view bytes) {
   static const auto table = [] {
     std::array<std::uint32_t, 256> t{};
     for (std::uint32_t i = 0; i < 256; ++i) {
@@ -42,21 +44,69 @@ std::uint32_t crc_of(std::string_view bytes) {
     }
     return t;
   }();
-  std::uint32_t c = ~0u;
+  std::uint32_t c = ~sum;
   for (const char b : bytes) c = table[(c ^ std::uint8_t(b)) & 255] ^ c >> 8;
   return ~c;
 }
 
+// ---- one file, as it comes and as it goes ----
+// Neither is ever in memory whole: a small .zip can hold very much, and four are unpacked at once.
+
+constexpr std::size_t at_once = 64 * 1024, farthest = 32 * 1024; ///< how far back deflate may point
+
+/// What is packed, from the .zip.
+struct Packed {
+  std::istream& in;
+  std::uint64_t left;        ///< of it, not read yet
+  const std::stop_token& stop;
+  std::string part = {};
+  std::size_t at = 0;
+  /// Whether there is more. The end of the session is looked for here and as it goes out, so that no file is so long, nor so made, that it waits.
+  bool more() {
+    if (at < part.size()) return true;
+    part.resize(std::size_t(std::min<std::uint64_t>(left, at_once))), at = 0;
+    if (part.empty() || stop.stop_requested() || !in.read(part.data(), std::streamsize(part.size()))) return part.clear(), left = 0, false;
+    return left -= part.size(), true;
+  }
+};
+
+/// What was unpacked, on its way to whoever wants it.
+struct Out {
+  const Taker& to;
+  const std::uint64_t size; ///< as much as was said, and no more
+  const std::stop_token& stop;
+  std::uint64_t gone = 0;
+  std::uint32_t sum = 0;
+  bool taken = true; ///< whoever wants it has room for it
+  std::string last = {};
+
+  bool room(std::uint64_t n) const { return gone + last.size() + n <= size; }
+  /// All of it but the `keep` last bytes goes on.
+  bool pass(std::size_t keep) {
+    if (last.size() <= keep) return true;
+    const std::string_view now = std::string_view(last).substr(0, last.size() - keep);
+    if (stop.stop_requested()) return false;
+    sum = crc_on(sum, now), gone += now.size();
+    if (!(taken = to(now))) return false;
+    last.erase(0, now.size());
+    return true;
+  }
+  bool pass_some() { return last.size() < at_once + farthest || pass(farthest); }
+};
+
 // ---- deflate (RFC 1951) ----
 
 struct Bits {
-  std::string_view in;
-  std::size_t at = 0;
+  Packed& in;
   std::uint64_t held = 0;
-  int count = 0;
+  int count = 0, none = 0; ///< `none`: of the bits held, those that are past the end, and 0
 
   void fill() {
-    while (count <= 48) held |= std::uint64_t(at < in.size() ? std::uint8_t(in[at]) : 0) << count, ++at, count += 8;
+    while (count <= 48) {
+      if (in.more()) held |= std::uint64_t(std::uint8_t(in.part[in.at++])) << count;
+      else none += 8;
+      count += 8;
+    }
   }
   std::uint32_t take(int n) {
     fill();
@@ -64,27 +114,38 @@ struct Bits {
     held >>= n, count -= n;
     return v;
   }
-  bool past() const { return at - std::size_t(count / 8) > in.size(); } ///< more was taken than there is
+  bool past() const { return none > count; } ///< more was taken than there is
 };
 
-/// The codes of one block: for the next 15 bits, which letter they begin with and how many of them it took.
+/// The codes of one block. Most are short, and found at once by the next nine bits; a longer one is counted out, as they
+/// are in order. A file may be all blocks of a few bytes, so what is made for one has to be small.
 struct Codes {
-  static constexpr int most = 15;
-  std::vector<std::uint16_t> table = std::vector<std::uint16_t>(std::size_t(1) << most);
-  bool ok = true;
+  static constexpr int most = 15, quick = 9;
+  std::array<std::uint16_t, 1 << quick> table{}; ///< which letter it is and how many bits it took; 0: a longer one, or none
+  std::array<std::uint16_t, most + 1> many{};    ///< of each length
+  std::array<std::uint16_t, 288> letters{};      ///< by their codes
+  bool ok = false;
 
-  explicit Codes(const std::uint8_t* lengths, std::size_t n) {
-    std::array<std::uint32_t, most + 1> many{}, next{};
-    for (std::size_t s = 0; s < n; ++s)
-      if (lengths[s]) ++many[lengths[s]];
-    for (std::size_t l = 1, code = 0; l <= most; ++l) {
-      code = (code + many[l - 1]) << 1, next[l] = std::uint32_t(code);
-      if (code + many[l] > std::size_t(1) << l) ok = false; // more of them than there is room for
+  /// `one`: a single code of one bit is enough, or none, for a block that has but one thing to say.
+  Codes(const std::uint8_t* lengths, std::size_t n, bool one) {
+    for (std::size_t s = 0; s < n; ++s) ++many[lengths[s]];
+    const std::size_t used = n - std::exchange(many[0], std::uint16_t(0));
+    std::array<std::uint16_t, most + 1> from{};
+    std::array<std::uint32_t, most + 1> next{};
+    int free = 1; // codes of this length that no shorter one begins
+    for (int l = 1; l <= most; ++l) {
+      from[l] = std::uint16_t(from[l - 1] + many[l - 1]), next[l] = (next[l - 1] + many[l - 1]) << 1;
+      free = free * 2 - many[l];
+      if (free < 0) break; // more of them than there is room for
     }
+    // Some that mean nothing are a mistake too.
+    ok = free == 0 || (free > 0 && one && (used == 0 || (used == 1 && many[1] == 1)));
     for (std::size_t s = 0; ok && s < n; ++s) {
       const int l = lengths[s];
       if (!l) continue;
-      const std::uint32_t c = next[std::size_t(l)]++;
+      letters[from[l]++] = std::uint16_t(s);
+      const std::uint32_t c = next[l]++;
+      if (l > quick) continue;
       std::uint32_t turned = 0; // they come with their top bit first
       for (int i = 0; i < l; ++i) turned |= (c >> i & 1) << (l - 1 - i);
       for (std::uint32_t at = turned; at < table.size(); at += 1u << l) table[at] = std::uint16_t(s << 4 | std::size_t(l));
@@ -93,84 +154,118 @@ struct Codes {
   /// The next letter, or -1 where no code is.
   int read(Bits& in) const {
     in.fill();
-    const std::uint16_t is = table[in.held & (table.size() - 1)];
-    if (!is) return -1;
-    in.held >>= is & 15, in.count -= is & 15;
-    return is >> 4;
+    if (const std::uint16_t is = table[in.held & (table.size() - 1)]) return in.held >>= is & 15, in.count -= is & 15, is >> 4;
+    int code = 0, first = 0, before = 0;
+    for (int l = 1; l <= most; ++l) {
+      code |= int(in.held >> (l - 1) & 1);
+      if (code - first < many[l]) return in.held >>= l, in.count -= l, letters[std::size_t(before + code - first)];
+      before += many[l], first = (first + many[l]) << 1, code <<= 1;
+    }
+    return -1;
   }
 };
 
 constexpr std::uint16_t length_base[] = {3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258};
 constexpr std::uint8_t length_extra[] = {0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0};
 constexpr std::uint16_t far_base[] = {1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577};
+constexpr std::size_t most_letters = 288, most_far = 32;
 
-/// What `packed` comes to when that is just `size` bytes, or nothing.
-std::optional<std::string> inflated(std::string_view packed, std::size_t size) {
+/// The codes that a block may go by without bringing its own.
+const Codes& usual(bool far) {
+  static const auto lengths = [] {
+    std::array<std::uint8_t, most_letters + most_far> l{};
+    std::fill_n(l.begin(), 144, std::uint8_t(8)), std::fill_n(l.begin() + 144, 112, std::uint8_t(9));
+    std::fill_n(l.begin() + 256, 24, std::uint8_t(7)), std::fill_n(l.begin() + 280, 8, std::uint8_t(8));
+    std::fill_n(l.begin() + most_letters, most_far, std::uint8_t(5));
+    return l;
+  }();
+  static const Codes letter(lengths.data(), most_letters, false), distance(lengths.data() + most_letters, most_far, true);
+  return far ? distance : letter;
+}
+
+/// The codes that a block brings with it, packed themselves. False when they are none.
+bool own_codes(Bits& in, std::array<std::uint8_t, most_letters + most_far>& lengths, std::size_t* letters, std::size_t* far) {
+  *letters = in.take(5) + 257, *far = in.take(5) + 1;
+  if (*letters > 286 || *far > 30) return false; // which mean nothing
+  const std::size_t n = in.take(4) + 4;
+  static constexpr std::uint8_t order[] = {16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15};
+  std::array<std::uint8_t, 19> own{};
+  for (std::size_t i = 0; i < n; ++i) own[order[i]] = std::uint8_t(in.take(3));
+  const Codes meta(own.data(), own.size(), false);
+  if (!meta.ok) return false;
+  for (std::size_t i = 0; i < *letters + *far;) {
+    const int s = meta.read(in);
+    if (s < 0 || in.past()) return false;
+    if (s < 16) {
+      lengths[i++] = std::uint8_t(s);
+      continue;
+    }
+    if (s == 16 && i == 0) return false;
+    const std::uint8_t again = s == 16 ? lengths[i - 1] : std::uint8_t(0);
+    const std::size_t times = s == 16 ? 3 + in.take(2) : s == 17 ? 3 + in.take(3) : 11 + in.take(7);
+    if (i + times > *letters + *far) return false;
+    std::fill_n(lengths.begin() + std::ptrdiff_t(i), times, again), i += times;
+  }
+  return true;
+}
+
+/// One block that says by its codes what is in it. False when it cannot be, or nobody wants it any more.
+bool coded(Bits& in, const Codes& letter, const Codes& distance, Out& out) {
+  while (out.pass_some()) {
+    const int s = letter.read(in);
+    if (s < 0 || s > 285 || in.past()) return false;
+    if (s == 256) return true;
+    if (s < 256) {
+      if (!out.room(1)) return false;
+      out.last.push_back(char(s));
+      continue;
+    }
+    const std::size_t n = length_base[s - 257] + in.take(length_extra[s - 257]);
+    const int d = distance.read(in);
+    if (d < 0 || d > 29) return false;
+    const std::size_t back = far_base[d] + in.take(d < 2 ? 0 : d / 2 - 1);
+    if (back > out.last.size() || !out.room(n)) return false;
+    for (std::size_t k = 0; k < n; ++k) out.last.push_back(out.last[out.last.size() - back]);
+  }
+  return false;
+}
+
+/// `n` bytes as they stand there.
+bool stored(Packed& in, std::uint64_t n, Out& out) {
+  while (n > 0) {
+    if (!in.more() || !out.room(n)) return false;
+    const std::size_t now = std::size_t(std::min<std::uint64_t>(n, in.part.size() - in.at));
+    out.last.append(in.part, in.at, now), in.at += now, n -= now;
+    if (!out.pass_some()) return false;
+  }
+  return true;
+}
+
+bool inflate(Packed& packed, Out& out) {
   Bits in{packed};
-  std::string out;
-  out.reserve(size);
   for (bool last = false; !last;) {
     last = in.take(1) != 0;
     const std::uint32_t kind = in.take(2);
+    if (kind == 3 || in.past()) return false;
     if (kind == 0) {
       in.take(in.count % 8);
-      const std::uint32_t n = in.take(16), check = in.take(16);
-      if ((n ^ check) != 0xFFFF || out.size() + n > size) return std::nullopt;
-      const std::size_t from = in.at - std::size_t(in.count / 8);
-      if (from + n > packed.size()) return std::nullopt;
-      out.append(packed.substr(from, n));
-      in.at = from + n, in.held = 0, in.count = 0;
+      std::uint32_t n = in.take(16);
+      if ((n ^ in.take(16)) != 0xFFFF || in.past() || !out.room(n)) return false;
+      for (; n > 0 && in.count > 0; --n) out.last.push_back(char(in.held & 255)), in.held >>= 8, in.count -= 8; // those that were looked at already
+      if (in.past() || !stored(packed, n, out)) return false;
       continue;
     }
-    if (kind == 3) return std::nullopt;
-    std::array<std::uint8_t, 320> lengths{};
-    std::size_t letters = 288, far = 30;
     if (kind == 1) {
-      std::fill_n(lengths.begin(), 144, std::uint8_t(8)), std::fill_n(lengths.begin() + 144, 112, std::uint8_t(9));
-      std::fill_n(lengths.begin() + 256, 24, std::uint8_t(7)), std::fill_n(lengths.begin() + 280, 8, std::uint8_t(8));
-      std::fill_n(lengths.begin() + 288, 30, std::uint8_t(5));
-    } else {
-      letters = in.take(5) + 257, far = in.take(5) + 1;
-      const std::size_t n = in.take(4) + 4;
-      static constexpr std::uint8_t order[] = {16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15};
-      std::array<std::uint8_t, 19> own{};
-      for (std::size_t i = 0; i < n; ++i) own[order[i]] = std::uint8_t(in.take(3));
-      const Codes meta(own.data(), own.size());
-      for (std::size_t i = 0; i < letters + far;) {
-        const int s = meta.ok ? meta.read(in) : -1;
-        if (s < 0 || in.past()) return std::nullopt;
-        if (s < 16) {
-          lengths[i++] = std::uint8_t(s);
-          continue;
-        }
-        if (s == 16 && i == 0) return std::nullopt;
-        const std::uint8_t again = s == 16 ? lengths[i - 1] : std::uint8_t(0);
-        const std::size_t times = s == 16 ? 3 + in.take(2) : s == 17 ? 3 + in.take(3) : 11 + in.take(7);
-        if (i + times > letters + far) return std::nullopt;
-        std::fill_n(lengths.begin() + std::ptrdiff_t(i), times, again), i += times;
-      }
+      if (!coded(in, usual(false), usual(true), out)) return false;
+      continue;
     }
-    const Codes letter(lengths.data(), letters), distance(lengths.data() + letters, far);
-    if (!letter.ok || !distance.ok) return std::nullopt;
-    while (true) {
-      const int s = letter.read(in);
-      if (s < 0 || s > 285 || in.past()) return std::nullopt;
-      if (s == 256) break;
-      if (s < 256) {
-        if (out.size() == size) return std::nullopt;
-        out.push_back(char(s));
-        continue;
-      }
-      const std::size_t n = length_base[s - 257] + in.take(length_extra[s - 257]);
-      const int d = distance.read(in);
-      if (d < 0 || d > 29) return std::nullopt;
-      const std::size_t back = far_base[d] + in.take(d < 2 ? 0 : d / 2 - 1);
-      if (back > out.size() || out.size() + n > size) return std::nullopt;
-      for (std::size_t k = 0; k < n; ++k) out.push_back(out[out.size() - back]);
-    }
+    std::array<std::uint8_t, most_letters + most_far> lengths{};
+    std::size_t letters = 0, far = 0;
+    if (!own_codes(in, lengths, &letters, &far)) return false;
+    const Codes letter(lengths.data(), letters, true), distance(lengths.data() + letters, far, true);
+    if (!letter.ok || !distance.ok || !coded(in, letter, distance, out)) return false;
   }
-  if (in.past() || out.size() != size) return std::nullopt;
-  return out;
+  return !in.past();
 }
 
 constexpr const char* broken = "it is no .zip, or a broken one";
@@ -249,12 +344,19 @@ std::optional<std::vector<Entry>> list(std::istream& in, const Bounds& bounds, s
   return out;
 }
 
+bool unpack(std::istream& in, const Entry& entry, const Taker& to, std::string* why, const std::stop_token& stop) {
+  in.clear(), in.seekg(std::streamoff(entry.at));
+  Packed packed{in, entry.packed, stop};
+  Out out{to, entry.size, stop};
+  const bool whole = in && (entry.how == 0 ? stored(packed, entry.packed, out) : inflate(packed, out)) && out.pass(0);
+  if (stop.stop_requested() || !out.taken) return false;
+  return (whole && out.gone == entry.size && out.sum == entry.crc) || (*why = "'" + entry.name + "' in it is broken", false);
+}
+
 std::optional<std::string> read(std::istream& in, const Entry& entry, std::string* why) {
-  auto packed = bytes_at(in, entry.at, entry.packed);
-  std::optional<std::string> out;
-  if (packed) out = entry.how == 0 ? std::move(packed) : inflated(*packed, std::size_t(entry.size));
-  if (!out || out->size() != entry.size || crc_of(*out) != entry.crc) return *why = "'" + entry.name + "' in it is broken", std::nullopt;
-  return out;
+  std::string out;
+  const auto add = [&](std::string_view more) { return out += more, true; };
+  return unpack(in, entry, add, why) ? std::optional(std::move(out)) : std::nullopt;
 }
 
 } // namespace living::zip

@@ -72,7 +72,7 @@ def main():
 
         code, said = lock("take", "--as", "grace", "--why", "a short one", "--minutes", "1")
         check.that("a lock for a minute is taken", code == 0, said)
-        freed = until(lambda: kept() is None, 75)
+        freed = until(lambda: kept() is None and "time ran out" in log(), 75)  # the lock goes first, and then it is written down
         check.that("and frees itself when its time runs out, said as a give",
                    freed and "grace gave it back after" in log() and "time ran out" in log(), log())
 

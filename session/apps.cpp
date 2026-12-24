@@ -53,6 +53,16 @@ bool Session::is_installed(const std::string& name, const fs::path& file) const 
   return a && ((a->now && same_file(file, _apps.library_of(*a, a->now))) || is_next(name, file));
 }
 
+bool Session::has_other_files(const msg::Load& m) const {
+  const apps::App* a = _apps.named(m.name);
+  const loom::host::AuthorityRule* rule = _store.find(m.name);
+  if (!a || !a->now || !rule || !rule->may_run) return false;
+  std::error_code bad;
+  const fs::path file = fs::absolute(path_of(m.path), bad);
+  if (is_installed(m.name, file) && (m.assets.empty() || same_file(fs::absolute(path_of(m.assets), bad), file.parent_path() / "assets"))) return false;
+  return loom::file_content_id_or_empty(utf8(file)) == rule->content_id;
+}
+
 fs::path Session::installed_library(const std::string& name, const fs::path& remembered) const {
   const apps::App* a = _apps.named(name);
   if (!a || !a->trouble.empty()) return remembered;

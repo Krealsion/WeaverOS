@@ -148,6 +148,7 @@ void Sounds::on(const zen::msg::StopSound& m, loom::Mail& mail) {
 
 void Desk::on(const msg::Load& m, loom::Mail& mail) {
   std::string words;
+  if (!_s->may_end(mail.sender()) && _s->has_other_files(m)) return (void)mail.answer(loom::Refused{"'" + m.name + "' is installed, and has the files that it came with. The person would not be asked about others, as its code is allowed: a person of this session loads it so, and `launch " + m.name + "` opens it as it is"});
   if (_s->load(m, _s->who(mail.sender()), &mail, &words)) (void)mail.answer(loom::Result{words});
   else (void)mail.answer(loom::Refused{words});
 }

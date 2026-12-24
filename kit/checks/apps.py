@@ -383,6 +383,17 @@ def yes(p):
     s.answer("garden", "allow")
     until(lambda: colour(s) == COLOURS["1.0"], 6)
 
+    # ---- the same code, with files that it did not come with ----
+    s.guest("close", "garden")
+    folder = os.path.join(p.data, "elsewhere")
+    os.makedirs(os.path.join(folder, "assets"))
+    shutil.copy(before, folder)
+    with open(os.path.join(folder, "assets", "ship.png"), "wb") as f:
+        f.write(png(48, 24, (7, 7, 7)))
+    for what, how in (("its own library", [before, "--assets", os.path.join(folder, "assets")]), ("a copy of it", [os.path.join(folder, "garden.wasm")])):
+        said = s.guest("load", "garden", *how)
+        p.that("nor does an agent load %s with other files, about which nobody is asked" % what, "has the files that it came with" in said and not s.runs("garden") and len(s.asked()) == 4, (said, s.asked()))
+
 
 # ---- what is kept, when something goes wrong ----
 

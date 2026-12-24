@@ -540,6 +540,8 @@ public:
   bool go_back(const std::string& name, bool as_it_was, const std::string& by, std::string* words);
   bool drop(const std::string& name, bool keep, bool delete_kept, std::string* words);
   msg::Apps look_apps(const std::string& name);
+  /// Whether this is what is installed under that name, but with other files beside it, and nobody would be asked.
+  bool has_other_files(const msg::Load& m) const;
   /// What is called so here, as it is written: names that differ in case alone are one.
   std::string as_written(const std::string& name) const;
 

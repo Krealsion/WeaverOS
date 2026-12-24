@@ -55,7 +55,7 @@ there now and what is not, and the next run gets the rest. It gets nothing that 
 | wasi-sdk 34, the compiler for the box | building for the box | 619 MB to fetch, 200 MB kept | no |
 | Visual Studio's build tools 2026 | building native applications, and WeaverOS | 1.3 GB to fetch, 3.9 GB on the disk, about 15 minutes | yes, once |
 
-So **an application for the box takes no Visual Studio** and no administrator. The last column is Windows'; on Linux what
+The installer for builders brings CMake, Ninja and the wasi-sdk along, so there only Python is missing. **An application for the box takes no Visual Studio** and no administrator. The last column is Windows'; on Linux what
 the system's own installer brings takes your password once.
 
 ## Where it comes from
@@ -88,7 +88,7 @@ the session asks its person, as always.
 `kit/needs/needs.json` is the one list; the setup, the installer and this helper read it. On Windows all is done by `needs.ps1`, on Linux by
 `needs.py`. `kit/checks/needs.py` tries both with stand-ins for every package manager and maker. The real thing is tried by hand, on a system that
 has none of it: `needs applications --yes`, then `new` and `make`. After a newer version is named in the list, its `bytes` and `sha256` are the maker's
-own, and `top` is the one folder in its archive.
+own, `top` is the one folder in its archive, and `take` what of it is wanted. `release/brought.py` puts that into the installer for builders.
 
 ## Closing summary
 

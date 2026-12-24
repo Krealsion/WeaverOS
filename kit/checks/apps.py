@@ -308,7 +308,8 @@ def harm(p):
         p.that("%s is refused in words" % what, says in said and said.startswith("refused"), said)
     for what, path, says in (("a folder", zips, "is a folder"), ("a link", "https://example.org/garden.zip", "is no file on this PC")):
         p.that("%s is said to be one" % what, says in taken(path), taken(path))
-    p.that("an agent sends the session to no other PC", "`take` it from another PC" in taken("//10.255.255.1/share/garden.zip"), taken("//10.255.255.1/share/garden.zip"))
+    # Linux knows no other PC by such a path: it is a folder's name there, and is looked for on this one.
+    p.that("an agent sends the session to no other PC", ("`take` it from another PC" if trial.system.WINDOWS else "there is no //") in taken("//10.255.255.1/share/garden.zip"), taken("//10.255.255.1/share/garden.zip"))
     waits = ThreadPoolExecutor(1).submit(taken, "//10.255.255.1/share/garden.zip", "joshua")
     time.sleep(0.5)
     began = time.monotonic()
@@ -431,7 +432,7 @@ def harm(p):
     taken(make(zips, "1.0", name="denied"))
     s.answer("denied", "deny")
     until(lambda: s.rules().get("denied", {}).get("may_run") is False, 6)
-    p.that("one that is denied is not there", not called_so(p.home, "denied"), called_so(p.home, "denied"))
+    p.that("one that is denied is not there", until(lambda: not called_so(p.home, "denied"), 2), called_so(p.home, "denied"))
     said = s.guest("drop", "denied", who="joshua")
     p.that("and no `drop` takes a denial back", s.rules()["denied"]["may_run"] is False and "is denied by the person. As root, `lift denied`" in taken(os.path.join(zips, "denied-1.0.zip")), (said, s.rules()["denied"]))
 

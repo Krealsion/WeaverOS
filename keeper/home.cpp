@@ -454,7 +454,7 @@ Done pass(const fs::path& home, const std::string& name, std::string account, co
   {
     std::ofstream out(to, std::ios::binary | std::ios::trunc); // written in place, as a new file would be open to others
     out << card.to_text();
-    if (!out) return {1, "weaveros: the pass could not be written"};
+    if (!out.flush()) return {1, "weaveros: the pass could not be written"};
   }
   if (!write_file(file, all.to_text() + "\n")) return fs::remove(to, bad), Done{1, "weaveros: " + utf8(file) + " could not be written"};
   return {0, called + " has a pass, for the Windows account '" + account + "' alone; what let it in before does no more\nIn that account, once:\n  " + tool + " take-pass \"" + utf8(to) + "\""};

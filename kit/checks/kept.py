@@ -16,7 +16,7 @@ import subprocess
 import tempfile
 import time
 
-from trial import PIECE, PROGRAM, Check, Trial, client, until
+from trial import PIECE, PROGRAM, Check, Trial, client, until, where
 
 
 def held_open(path):
@@ -24,6 +24,21 @@ def held_open(path):
     k = ctypes.WinDLL("kernel32", use_last_error=True)
     k.CreateFileW.restype = ctypes.c_void_p
     return ctypes.c_void_p(k.CreateFileW(path, 0x80000000, 0, None, 3, 0, None)), k
+
+
+class Full:
+    """A disk that takes no more, for one file: its bytes are locked by this program, and each write into it fails as on a
+    full disk. It can still be opened, cut short and moved, as there."""
+
+    def __init__(self, path):
+        self.k = ctypes.WinDLL("kernel32", use_last_error=True)
+        self.k.CreateFileW.restype = ctypes.c_void_p
+        self.h = ctypes.c_void_p(self.k.CreateFileW(path, 0xC0000000, 7, None, 4, 0, None))
+        if not self.k.LockFile(self.h, 0, 0, 0, 1):
+            raise ctypes.WinError(ctypes.get_last_error())
+
+    def close(self):
+        self.k.CloseHandle(self.h)
 
 
 def main():
@@ -115,6 +130,26 @@ def main():
         s.start()
         c.that("a reload that did not go changes nothing at the next start", until(lambda: count("counter") == "Count: 3"),
                s.guest("status"))
+
+        # ---- a disk that takes no more ----
+        s.write("guests.json", {"listen": s.port, "guests": [{"name": n, "credential": "secret-of-" + n, "person": n == "ada"} for n in ("ada", "grace", "alan")]})
+        until(lambda: "person" in s.guest("who", "ada"))
+        s.guest("hold", "alan", "the first")
+        s.guest("post", "grace", "before the disk was full")
+        s.guest("load", "second", s.lib(PIECE, "second.dll"))
+        files = {f: s.read(f) for f in ("pieces.json", os.path.join("mail", "letters.json"), "../" + os.path.basename(s.home) + ".decisions.json")}
+        full = [Full(os.path.join(s.home, f + (".next" if "letters" in f else ".tmp"))) for f in files]
+        said = [s.guest("hold", "grace", "while it is full"), s.guest("post", "grace", "lost")]
+        s.guest("load", "third", s.lib(PIECE, "third.dll"))
+        c.that("on a full disk a hold is said not to last, and a letter not to be kept", "NOT LAST" in said[0] and "could not be written" in said[1], said)
+        c.that("and what the session keeps for itself is as it was before", all(v and s.read(f) == v for f, v in files.items()), {f: len(s.read(f)) for f in files})
+        guests, no_room = s.read("guests.json"), Full(os.path.join(s.home, "guests.json.tmp"))
+        code, words = where.keep("add", s.home, "late")
+        c.that("nor does `add` lose everybody's secrets there", code == 1 and "could not be written" in words and s.read("guests.json") == guests, (code, words, len(s.read("guests.json"))))
+        for f in full + [no_room]:
+            f.close()
+        s.kill()
+        c.that("and it starts again, with whom was held and what was loaded", s.start() and "held by ada" in s.guest("who", "alan") and s.runs("second"), s.read("said.txt")[-300:])
 
         # ---- one session a home, and no home of somebody else's ----
         r = subprocess.run([PROGRAM, "--home", s.home, "--headless"], capture_output=True, text=True, timeout=20)

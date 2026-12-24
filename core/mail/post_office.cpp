@@ -203,7 +203,7 @@ bool PostOffice::write(std::string* words) const {
   {
     std::ofstream out(next, std::ios::binary | std::ios::trunc);
     out << all.to_text();
-    if (!out) return *words = "the mail could not be written to " + next.string(), false;
+    if (!out.flush()) return *words = "the mail could not be written to " + next.string(), false; // a full disk says so here
   }
   fs::rename(next, _folder / "letters.json", e);
   if (e) return *words = "the mail could not be kept: " + e.message(), false;

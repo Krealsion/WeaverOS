@@ -620,15 +620,7 @@ void Session::write_rebuilds() {
   zen::Kept folders(zen::Kept::Map{});
   for (const auto& [artifact, folder] : _folders) folders[artifact] = folder;
   all["folders"] = std::move(folders);
-  const fs::path file = _options.home / "approvals.json", tmp = file.string() + ".tmp";
-  {
-    std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
-    out << all.to_text();
-    if (!out) return note("", "approvals.json could not be written", true);
-  }
-  std::error_code bad;
-  fs::rename(tmp, file, bad);
-  if (bad) note("", "approvals.json could not be written: " + bad.message(), true);
+  if (!write_file(_options.home / "approvals.json", all.to_text())) note("", "approvals.json could not be written: what was said about rebuilds and folders holds until the session ends, and is asked again after", true);
 }
 
 // ---- the desk's part: asks and waits, never a decision ----

@@ -134,5 +134,8 @@ private:
 bool write_lasting(const fs::path& file, const std::string& bytes, std::string* why);
 /// "1.2 KB"
 std::string size_words(std::uintmax_t bytes);
+/// What a maker wrote, as one line of so many letters at most, with nothing in it that is not seen or turns words
+/// around: it is shown to the person as they are asked.
+std::string line_of(const std::string& words, std::size_t most);
 
 } // namespace living::apps

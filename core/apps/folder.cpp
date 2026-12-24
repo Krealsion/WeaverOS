@@ -81,18 +81,6 @@ std::string text_at(const Kept& row, const char* name) {
   return v && v->as_text() ? *v->as_text() : std::string{};
 }
 
-/// What a maker wrote, as one line of so many letters at most, with nothing in it that is not seen or turns words
-/// around: it is shown to the person as they are asked.
-std::string line_of(const std::string& words, std::size_t most) {
-  const std::string s = zen::detail::whole_text(words);
-  std::string out;
-  for (std::size_t i = 0; i < s.size(); ++i) {
-    const auto at = [&](std::size_t n) { return i + n < s.size() ? std::uint8_t(s[i + n]) : std::uint8_t(0); };
-    if (at(0) == 0xE2 && ((at(1) == 0x80 && ((at(2) >= 0x8B && at(2) <= 0x8F) || (at(2) >= 0xA8 && at(2) <= 0xAE))) || (at(1) == 0x81 && at(2) >= 0xA0 && at(2) <= 0xAF))) i += 2;
-    else out += at(0) < 32 || at(0) == 127 ? ' ' : s[i];
-  }
-  return short_of(out, most);
-}
 bool good_version(const std::string& v) {
   return !v.empty() && v.size() <= 40 && std::ranges::all_of(v, [](char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '.' || c == '-' || c == '+' || c == '_'; });
 }
@@ -141,6 +129,17 @@ bool write_lasting(const fs::path& file, const std::string& bytes, std::string* 
   beside += ".new";
   if (!put_file(beside, bytes)) return *why = utf8(beside) + " could not be written", false;
   return moved(beside, file, why);
+}
+
+std::string line_of(const std::string& words, std::size_t most) {
+  const std::string s = zen::detail::whole_text(words);
+  std::string out;
+  for (std::size_t i = 0; i < s.size(); ++i) {
+    const auto at = [&](std::size_t n) { return i + n < s.size() ? std::uint8_t(s[i + n]) : std::uint8_t(0); };
+    if (at(0) == 0xE2 && ((at(1) == 0x80 && ((at(2) >= 0x8B && at(2) <= 0x8F) || (at(2) >= 0xA8 && at(2) <= 0xAE))) || (at(1) == 0x81 && at(2) >= 0xA0 && at(2) <= 0xAF))) i += 2;
+    else out += at(0) < 32 || at(0) == 127 ? ' ' : s[i];
+  }
+  return short_of(out, most);
 }
 
 std::string size_words(std::uintmax_t bytes) {

@@ -1,0 +1,19 @@
+{
+  "form": 1,
+  "all": [
+    {
+      "name": "realm",
+      "title": "The Realm",
+      "is": "Build a realm out of an empty map, and see what becomes of it.",
+      "kind": "boxed",
+      "repo": "https://github.com/Krealsion/realm"
+    },
+    {
+      "name": "field",
+      "title": "The Field",
+      "is": "A tower defense: hold the field against what comes over it.",
+      "kind": "boxed",
+      "repo": "https://github.com/Krealsion/field"
+    }
+  ]
+}

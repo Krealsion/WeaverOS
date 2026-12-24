@@ -345,6 +345,8 @@ class Trial:
             up = until(lambda: "the session let you in" in json.dumps(self.told().get("said", "")), 25)
             self.rows.append(("the terminal opened, until the session lets one in", time.monotonic() - began))
             self.that("the terminal opens, and the session that the setup started lets them in", up, (self.told(), self.s.run("cat ~/opened.txt", user=PERSON)[1]))
+            if card("Where do you want to begin?"):
+                self.d.enter("Escape")
             return self.status() and up
         if not self.that("`weaveros` opens, and asks for a name", card("What is your name?"), self.s.run("cat ~/opened.txt", user=PERSON)[1]):
             return False

@@ -92,6 +92,8 @@ List read(const std::string& text, bool own) {
       continue;
     }
     if (p.kind != "boxed" && p.kind != "native") p.kind.clear();
+    const Kept* soon = row.find("soon");
+    p.soon = soon && soon->as_bool().value_or(false);
     if (p.title.empty()) p.title = p.name;
     out.all.push_back(std::move(p));
   }

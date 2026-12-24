@@ -27,7 +27,7 @@ std::vector<ToHave> what_there_is(const fs::path& source) {
   for (const fs::path& zip : {source / "pieces" / "first-steps.zip", source / "build" / "pieces" / "first-steps.zip"})
     if (out.empty() && fs::is_regular_file(zip, none)) out.push_back({"first-steps", "Grow a plant", "The way in: eight small things to do, and you know how WeaverOS works.", picture("first-steps"), zip, {}});
   for (const living::places::Place& each : places_known())
-    if (std::ranges::none_of(out, [&](const ToHave& one) { return one.name == each.name; }))
+    if (!each.soon && std::ranges::none_of(out, [&](const ToHave& one) { return one.name == each.name; }))
       out.push_back({each.name, each.title.empty() ? each.name : each.title, each.is, picture(each.name), {}, living::places::shown(each.repo)});
   return out;
 }

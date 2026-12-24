@@ -113,7 +113,7 @@ def main():
     c.that("the application on its branch, with its address, to work on", p.git(at, "status", "--short", "--branch").startswith("## main") and p.git(at, "config", "remote.origin.url") == "https://github.com/ada/game"
            and p.git(at, "rev-parse", "HEAD") == game, p.git(at, "status", "--branch"))
     c.that("each library at its commit, with its files", p.git(os.path.join(p.into, "stands-on", on[0]), "rev-parse", "HEAD") == old and not os.path.exists(os.path.join(p.into, "stands-on", on[0], "waves.hpp")), "")
-    c.that("the line that builds it hands them on", '"-DWEAVEROS_CHAIN_PARTS=%s/stands-on/%s"' % (p.into, on[1]) in said and "-DWEAVEROS_CHAIN_WAVES=" in said, said)
+    c.that("and it says the line that builds it", 'weaveros.py make "%s"' % os.path.normpath(at) in said, said)
     c.that("nothing of it has run", not os.path.exists(p.at + "/ran"), "")
     code, said = p.source("https://github.com/ada/game", "--yes")
     c.that("what is there already is left alone, and that is said", code == 1 and "is there already, and is left as it is" in said, said)
@@ -122,7 +122,7 @@ def main():
     p.aside()
     code, said = p.source(at)
     c.that("without a network all of it is found again, and nothing is asked", code == 0 and "All of it is here. Nothing was changed." in said and "looking at" not in said, said)
-    c.that("also by whoever builds", sorted(source.given(at)) == ["parts", "waves"] and source.options(source.given(at))[0].startswith("WEAVEROS_CHAIN_PARTS="), source.given(at))
+    c.that("`make` hands them to the build", source.options(source.given(at)) == ["WEAVEROS_CHAIN_%s=%s/stands-on/%s" % (n, p.into, f) for n, f in (("PARTS", on[1]), ("WAVES", on[0]))], source.given(at))
     code, said = p.source("https://github.com/ada/other")
     c.that("one that was never here is said to be not to be had", code == 1 and "github.com/ada/other is not to be had yet, or not for you" in said, said)
     p.back()

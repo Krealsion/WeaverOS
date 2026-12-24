@@ -36,7 +36,7 @@ def main():
         p.that("`push` says what it starts", term.until(lambda: "runs in a tab: " in term.row() and "repos.py" in term.row()), term.row())
         time.sleep(0.5)
         term.key(apart.ENTER)
-        p.that("it opens on the repositories, each with what it has to send", sees("nothing is sent before your yes") and sees("4 commits to send") and sees("things to look at first"), shows())
+        p.that("it opens on the repositories, each with what it has to send", sees("nothing is sent before your yes") and sees("4 commits to send") and sees("things to look at first") and all(sees("] " + n) for n in ("loom", "zengine", "weaveros")), shows())
         by_name = {name: letter for letter, name in re.findall(r"^ (\w)  \[.\] (\w+)", shows(), re.M)}
         for name in ("loom", "zengine", "weaveros"):
             term.send(1, by_name[name])
@@ -70,8 +70,7 @@ def main():
         p.that("why git did not take them stays there to be read", sees("Authentication failed") and sees("Enter goes back to the window") and "no-real-one" not in shows(), shows())
         term.key(apart.ENTER)
         p.that("then the window is there again, with nothing of that in it", sees("PUSH  nothing is sent before your yes") and sees("wants you to sign in") and "no-real-one" not in shows() and "Username" not in shows(), shows())
-        term.send(1, "loom")      # keys go to the window again, and not to git
-        term.send(1, "?")
+        term.send(1, "?")      # keys go to the window again, and not to git
         p.that("and hears the keys", sees("All keys"), shows())
         term.key(apart.ESCAPE)
         sees("nothing is sent before your yes")

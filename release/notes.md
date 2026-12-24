@@ -10,7 +10,8 @@ It is young. Expect rough edges, and tell the one who gave it to you about them.
 You need Windows 11. You need no administrator, and nothing else.
 
 1. Take **`weaveros-{version}-windows-x64-setup.exe`**. (Do you want to build applications yourself, or have your agent do it? Then take
-   `weaveros-{version}-windows-x64-builder-setup.exe`: the same, with the source.)
+   `weaveros-{version}-windows-x64-builder-setup.exe`: the same, with the source and the tools that build them. It also wants Python, and
+   offers to get it.)
 2. **Your browser warns you.** Nobody has fetched this file before you, and that is all it knows. In Edge: rest the mouse on the file in the list of downloads, press `...`,
    then `Keep`, then `Show more`, `Keep anyway`. In Chrome: the arrow beside the file, then `Keep`. In Firefox: the arrow beside the file, then `Allow download`.
 3. Open the file. **Windows shows a blue window: "Windows protected your PC".** It says so of every program whose maker it does not know, and this one is not signed yet.
@@ -30,6 +31,7 @@ Please say so to whoever gave you the file.
 1. WeaverOS opens as a dark strip across the top of your screen, and asks your name. Enter takes the one that your PC calls you by.
 2. It shows what there is to begin with. Choose **Grow a plant**: eight small things to do, and you know how it all works.
 3. WeaverOS asks you before anything new runs. Press `Allow this build`.
+   It makes no sound until you want it to: type `config open`, change `#sound = no` into `sound = yes`, save that, and type `restart`.
 4. `Escape` puts the strip away, and `Ctrl+Alt` with the key left of the `1` brings it back.
 
 Tomorrow it is in your Start menu: type `weaver`, and press Enter. All is there as it was.
@@ -37,7 +39,7 @@ Tomorrow it is in your Start menu: type `weaver`, and press Enter. All is there 
 ## What comes later
 
 The two games that you see beside the tutorial, The Field and The Realm, get a place of their own on GitHub. Until then WeaverOS says that they are
-not to be had yet. `get` in WeaverOS looks again.
+not to be had yet. Type `get field` or `get realm` in WeaverOS to ask again.
 
 ## A newer one, and away with it
 

@@ -7,7 +7,7 @@ It refuses while something is not committed, and when what is here is not what w
 repository as its commit has it, builds that in a folder of its own, tries it, and puts into dist/:
 
     weaveros-<version>-windows-x64-setup.exe            for who uses it (release/windows/weaveros.iss)
-    weaveros-<version>-windows-x64-builder-setup.exe    the same, with the source that applications are built with
+    weaveros-<version>-windows-x64-builder-setup.exe    the same, with the source and the tools that applications are built with
     weaveros-<version>-windows-x64.zip                  the same folder, for who wants no installer
     weaveros-<version>-source.zip                       all the source, as the licence asks
     what `--linux <folder>` has                         made on Linux (release/linux/)
@@ -189,6 +189,21 @@ def for_who_builds(source, wasmtime, to):
         f.write("\n")
 
 
+def with_windows(clone, dist, name, log):
+    """What is handed out, run with windows, and so with this PC's graphics driver, as no check is (windows/try_windows.py); a
+    sentence for the notes. What fell there leaves no SHA256SUMS behind: it is not to be handed out."""
+    sys.path.insert(0, os.path.join(clone, "release", "windows"))
+    import try_windows
+    what = os.path.join(dist, name + (".zip" if try_windows.installed() else "-setup.exe"))
+    r = subprocess.run([sys.executable, "-B", os.path.join(clone, "release", "windows", "try_windows.py"), what], capture_output=True, text=True, encoding="utf-8", errors="replace")
+    with open(log, "a", encoding="utf-8") as f:
+        f.write(r.stdout + r.stderr)
+    if r.returncode:
+        raise No("what was made does not hold with a window open, and is not to be handed out:\n" + "\n".join(r.stdout.splitlines()[-14:] + r.stderr.splitlines()[-3:]))
+    whose = [line.split(": ", 1)[1] for line in r.stdout.splitlines() if line.startswith("held") and "graphics driver in it: " in line]
+    return "It was started ten times with an application's window open, on a PC with a graphics card of %s, and held; other makers' cards were not tried." % (whose[0] if whose else "a maker that is not known here")
+
+
 def notes(v, found, linux, tried, to):
     with open(os.path.join(HERE, "notes.md"), encoding="utf-8") as f:
         text = f.read()
@@ -284,7 +299,9 @@ def make(a):
     step("the installers")
     builder = os.path.join(work, "builder")
     for_who_builds(source, os.path.normpath(os.path.join(REPO, row["path"])) if row.get("from") == "path" else os.path.join(build, "_deps", "weaveros-wasmtime-src"), builder)
-    of_one_time(ship, at), of_one_time(builder, at)
+    tools = os.path.join(work, "tools")
+    said(sys.executable, "-B", os.path.join(clone, "release", "brought.py"), "--to", tools, *(["--cache", os.path.abspath(a.fetched)] if a.fetched else []), log=log)
+    of_one_time(ship, at), of_one_time(builder, at), of_one_time(tools, at)
     helper = os.path.join(work, "helper")
     shutil.copytree(os.path.join(clone, "kit", "needs"), helper, ignore=shutil.ignore_patterns("*.sh", "*.py", "__pycache__"))
     needs_rows(os.path.join(clone, "kit", "needs"), os.path.join(helper, "needs.rows"))
@@ -292,13 +309,17 @@ def make(a):
     listed = os.path.join(work, "files.txt")
     for kind, more in (("", ""), ("builder-", builder)):
         with open(listed, "w", encoding="utf-8-sig", newline="\r\n") as f:
-            f.write("".join(x.replace("/", "\\") + "\n" for x in files_of(ship) + (["source/" + y for y in files_of(more)] if more else [])))
+            f.write("".join(x.replace("/", "\\") + "\n" for x in files_of(ship) + (["source/" + y for y in files_of(more)] + ["tools/" + y for y in files_of(tools)] if more else [])))
         os.utime(listed, (at.timestamp(), at.timestamp()))
-        large = size_of(ship) + (size_of(more) if more else 0)
+        large = size_of(ship) + (size_of(more) + size_of(tools) if more else 0)
         said(iscc, "-q", "-dVersion=" + v, "-dShip=" + ship, "-dFiles=" + listed, "-dHelper=" + helper, "-dStamp=" + at.date().isoformat(), "-dMegabytes=%d" % round(large / 1e6), "-O" + dist,
-             *(["-dSource=" + more] if more else []), os.path.join(clone, "release", "windows", "weaveros.iss"), log=log)
+             *(["-dSource=" + more, "-dTools=" + tools] if more else []), os.path.join(clone, "release", "windows", "weaveros.iss"), log=log)
         if not os.path.isfile(os.path.join(dist, "%s-%ssetup.exe" % (name, kind))):
             raise No("Inno Setup said that all is well, and made no %s-%ssetup.exe" % (name, kind))
+
+    if a.tests != "none":
+        step("trying it: put in, and started ten times with an application's window, where no screen shows it")
+        tried += " " + with_windows(clone, dist, name, log)
 
     linux = ""
     for f in sorted(os.listdir(a.linux)) if a.linux else ():
@@ -326,6 +347,7 @@ def main(words):
     p.add_argument("--tutorial", default="", help="a clone of first-steps, which comes along")
     p.add_argument("--wasi", default="", help="a wasi-sdk 34, with which that is built")
     p.add_argument("--linux", default="", help="the folder with what was made on Linux")
+    p.add_argument("--fetched", default="", help="a folder that keeps the archives of the tools for the builder's installer, 680 MB, so that they are fetched once")
     p.add_argument("--inno", default="", help="the folder of Inno Setup 7, when it is not where it puts itself")
     p.add_argument("--dist", default=os.path.join(REPO, "dist"), help="where all of it goes (default: %(default)s)")
     p.add_argument("--tests", choices=("all", "few", "none"), default="all", help="`few`: the libraries' own alone. What was not tried is said in the notes")

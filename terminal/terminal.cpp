@@ -556,7 +556,7 @@ void Terminal::do_here(const Resolved& r) {
   if (word == "clear") return _back->clear();
   if (word == "quit") {
     if (const std::string names = still_running(); !names.empty())
-      return say(Said::By::Trouble, "", "These still run in tabs, and would end with the terminal: " + names + ". `quit now` ends them.");
+      return _panel->come_up(), say(Said::By::Trouble, "", "These still run in tabs, and would end with the terminal: " + names + ". `quit now` ends them.");
     return without_desk("quit", false, [this] { exit(); });
   }
   if (word == "quit now") return without_desk("quit now", true, [this] { exit(); });
@@ -897,7 +897,7 @@ void Terminal::look_at_closing() {
   if (there >= 0 && std::chrono::steady_clock::now() < _closing->until) return;
   const Closing c = *std::exchange(_closing, std::nullopt);
   if (there >= 0 && !c.anyway)
-    return say(Said::By::Trouble, "", "The desk is still open: something in it is not done yet, and it says what. `" + c.word + "` is not done. Close it there, or `" + (c.word == "quit" ? "quit now" : "restart now") + "`, which ends it.");
+    return _panel->come_up(), say(Said::By::Trouble, "", "The desk is still open: something in it is not done yet, and it says what. `" + c.word + "` is not done. Close it there, or `" + (c.word == "quit" ? "quit now" : "restart now") + "`, which ends it.");
   for (std::size_t i = _tabs.size(); i-- > 0;)
     if (_tabs[i].door) close_tab(i);
   c.then();

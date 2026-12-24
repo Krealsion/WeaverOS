@@ -31,6 +31,7 @@ struct Place {
   std::string title, is, kind; ///< for a person; "boxed" or "native", or empty when that is not said
   std::string repo;            ///< "Krealsion/realm", on GitHub
   bool own = false;            ///< a person added it
+  bool soon = false;           ///< its repository is not public yet: it is had by its name, and shown to nobody
 };
 
 struct List {

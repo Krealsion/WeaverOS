@@ -6,6 +6,7 @@
       "title": "The Field",
       "is": "Tower defense: hire recruits, send them where the foes come by, and hold the keep.",
       "kind": "boxed",
+      "soon": true,
       "repo": "https://github.com/Krealsion/field"
     },
     {
@@ -13,6 +14,7 @@
       "title": "The Realm",
       "is": "Four heroes, a keep and a dark land: plan each turn, and play it second by second.",
       "kind": "boxed",
+      "soon": true,
       "repo": "https://github.com/Krealsion/realm"
     }
   ]

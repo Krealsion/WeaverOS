@@ -22,6 +22,8 @@
 [Setup]
 ; Never another one: by it a newer WeaverOS finds the one that is there, and the builder's the other.
 AppId={{#Id}
+; Opened twice, as a slow PC invites to: the second says so, and does not put the same files in beside the first.
+SetupMutex=WeaverOS-setup-6B0F6E0E
 AppName=WeaverOS
 AppVersion={#Version}
 AppVerName=WeaverOS {#Version}
@@ -63,6 +65,7 @@ TouchTime=00:00
 Name: "en"; MessagesFile: "compiler:Default.isl"
 
 [Messages]
+SetupAppRunningError=This installer is open already. Go on in its window, and press Cancel here.
 SetupWindowTitle=WeaverOS {#Version}
 WinVersionTooLowError=WeaverOS is made for Windows 11, and this PC has an older Windows. Nothing was changed.
 OnlyOnTheseArchitectures=WeaverOS is made for PCs with a 64-bit processor of Intel or AMD, and this PC has another. Nothing was changed.

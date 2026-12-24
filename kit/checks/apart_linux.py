@@ -154,10 +154,11 @@ class Seat:
         time.sleep(0.1)  # until our window has heard of it too
 
     def burst(self, words):
-        """Letters and Enter faster than any hand, so that several lines come in one step of the window."""
+        """Letters and Enter faster than any hand, so that several lines come in one step of the window. Not faster than this:
+        a key that goes down again within two milliseconds SDL takes for one that is held."""
         line = []
         for each in words.splitlines():
-            line += ["type", "--delay", "0", "--args", "1", each, "key", "--delay", "0", "Return"] if self.desktop.kind == "x11" else [each, "-k", "Return"]
+            line += ["type", "--delay", "2", "--args", "1", each, "key", "--delay", "2", "Return"] if self.desktop.kind == "x11" else [each, "-k", "Return"]
         self.d.ask("xdotool" if self.desktop.kind == "x11" else "wtype", *line)
 
     def pasted(self):

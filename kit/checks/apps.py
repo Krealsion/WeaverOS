@@ -244,6 +244,15 @@ def harm(p):
             to = raw("bad.zip", file)
         said = taken(to)
         p.that("%s is refused in words" % what, says in said and said.startswith("refused"), said)
+    for what, path, says in (("a folder", zips, "is a folder"), ("a link", "https://example.org/garden.zip", "is no file on this PC")):
+        p.that("%s is said to be one" % what, says in taken(path), taken(path))
+    p.that("an agent sends the session to no other PC", "`take` it from another PC" in taken("//10.255.255.1/share/garden.zip"), taken("//10.255.255.1/share/garden.zip"))
+    waits = ThreadPoolExecutor(1).submit(taken, "//10.255.255.1/share/garden.zip", "joshua")
+    time.sleep(0.5)
+    began = time.monotonic()
+    s.guest("status")
+    took = time.monotonic() - began
+    p.that("a PC that does not answer holds nobody up", took < 3 and "there is no " in waits.result(), took)
     p.that("and nothing of any of them is left, nor was anybody asked", not os.listdir(os.path.join(p.home, "apps")) and not s.asked() and
            not [f for d, _, names in os.walk(p.data) for f in names if f == "outside.txt"], (os.listdir(os.path.join(p.home, "apps")), s.asked()))
 

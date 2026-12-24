@@ -1575,6 +1575,7 @@ int Session::run() {
     drain();
   }
 
+  for (const auto& t : _taking) t->thread.request_stop(); // each is waited for as the session goes
   for (auto& p : _pieces) tell(p->id, zen::msg::Closing{});
   drain();
   const int kept = keep_all();

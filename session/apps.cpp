@@ -162,16 +162,22 @@ std::string Session::was_closed(const std::string& name) {
 // ---- putting in ----
 
 bool Session::take(const std::string& zip, const std::string& by, bool person, std::string* key, std::string* words) {
+  if (zip.find("://") != std::string::npos) return *words = zip + " is no file on this PC: fetch it with your browser, and `take` what that saves", false;
   std::error_code bad;
   const fs::path file = fs::absolute(path_of(zip), bad);
-  if (!fs::is_regular_file(file, bad)) return *words = "there is no " + zip, false;
+  // Windows says who its person is to any PC it is sent to.
+  if (!person && utf8(file.root_name()).starts_with("\\\\")) return *words = "an agent puts in what is on this PC: a person of this session has to `take` it from another PC", false;
   if (_taking.size() >= most_taking) return *words = std::format("{} are being unpacked already; ask again in a moment", most_taking), false;
   auto t = std::make_unique<Taking>();
   t->key = *key = std::format("take-{}", _next_taking++), t->by = by, t->person = person, t->zip = utf8(file.filename());
-  // Not in the session's turn: all the windows would stand still for a large one.
+  // Not in the session's turn: all the windows would stand still for a large one, and for a PC that does not answer.
   t->thread = std::jthread([this, file, to = t.get()](std::stop_token stop) {
     try {
-      to->got = _apps.unpack(file, stop);
+      std::error_code none;
+      const fs::file_status is = fs::status(file, none);
+      if (fs::is_directory(is)) to->got.why = utf8(file) + " is a folder, and `take` wants the .zip itself";
+      else if (!fs::is_regular_file(is)) to->got.why = "there is no " + utf8(file);
+      else to->got = _apps.unpack(file, stop);
     } catch (const std::exception& e) {
       to->got = {.why = std::string("it could not be unpacked: ") + e.what()};
     }

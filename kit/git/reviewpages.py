@@ -101,7 +101,7 @@ class One(Page):
         self.version += 1
 
     def lines(self, width, now):
-        return (self.says, self.change, self.commits, self.mine)[self.tab](width, now)
+        return (self.says, self.change, self.commits, self.not_sent)[self.tab](width, now)
 
     def says(self, width, now):
         p = self.p
@@ -157,7 +157,7 @@ class One(Page):
             return out
         return self.loaded("commits", width, show)
 
-    def mine(self, width, now):
+    def not_sent(self, width, now):
         out = own("They stay here until you send them, all at once, with `v`.", width, "dim") + own("", width)
         for r in self.remarks:
             out += [([(" %s, row %d" % (plain(r.path), r.row), "place")], ("remark", r), None)] + self.remark(r, width, now)[1:] + own("", width)

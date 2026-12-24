@@ -146,7 +146,8 @@ def main():
         told = says(person, "env", "WEAVEROS_DATA=" + data, "WEAVEROS_HOME=" + home, "WEAVEROS_TERMINAL_TOLD=%s/told.json" % data, os.path.join(here, "weaveros", "weaveros"), "--headless", "--silent", "--after", "4")
         takes.join()
         shows = sh(person, "cat %s/told.json" % data)
-        c.that("nor by the terminal, which says who is there", "listens" in heard[0] and "heard" not in heard[0] and "nothing was said" in shows, (heard, told[-300:], shows[-600:]))
+        # Its connection is made, and then asked about: whoever took it hears nothing.
+        c.that("nor by the terminal, which says who is there", "listens" in heard[0] and "heard" not in heard[0].replace("heard b''", "") and "nothing was said" in shows, (heard, told[-300:], shows[-600:]))
         lines = []
         kit = os.path.join(here, "kit", "guest")
         those = [threading.Thread(target=lambda each=each: lines.append(says(*each))) for each in (

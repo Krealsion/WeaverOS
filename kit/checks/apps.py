@@ -404,6 +404,8 @@ def crash(p):
 def state(s):
     """What a person finds: how many versions, which count, and whether it keeps what it should."""
     said = s.guest("apps", "garden")
+    if said.startswith("guest:"):
+        return "NOT REACHED: %s: %s" % (said.strip(), s.last_words())
     if "nothing here is called" in said:
         return "nothing"
     if said.splitlines()[0].startswith("garden, ") or "nothing by that name is installed" in said:
@@ -441,7 +443,8 @@ def cut(name, port, before, does, may):
     for _ in range(9):
         s.answer("garden", "allow")  # whatever is asked: what is decided goes with the rest, or stays with it
     try:
-        s.start(asking=True)
+        if not s.start(asking=True):
+            raise RuntimeError(s.last_words())
         before(s, zipped)
         s.stop()
         while n < 80:
@@ -457,7 +460,7 @@ def cut(name, port, before, does, may):
             if whole:
                 t.stop()
             else:
-                t.proc.wait()
+                t.kill()  # it has ended, but for one that never opened its door
             t.start(asking=True)
             is_ = state(t)
             left = strays(home)
@@ -492,14 +495,14 @@ def two(s, zipped):
 
 
 CUTS = {
-    "install": (7736, lambda s, z: None, lambda s, z: s.guest("take", z("1.0")), ["nothing", "1.0, Count: 0"]),
-    "upgrade": (7737, one, lambda s, z: s.guest("take", z("1.1")), ["1.0, Count: 2", "1.1, Count: 2"]),
-    "back": (7738, two, lambda s, z: s.guest("back", "garden", "--as-it-was"), ["1.1, Count: 3", "1.0, Count: 2"]),
-    "removal": (7739, two, lambda s, z: s.guest("drop", "garden", "--delete-kept"), ["1.1, Count: 3", "nothing"]),
+    "install": (7716, lambda s, z: None, lambda s, z: s.guest("take", z("1.0")), ["nothing", "1.0, Count: 0"]),
+    "upgrade": (7717, one, lambda s, z: s.guest("take", z("1.1")), ["1.0, Count: 2", "1.1, Count: 2"]),
+    "back": (7718, two, lambda s, z: s.guest("back", "garden", "--as-it-was"), ["1.1, Count: 3", "1.0, Count: 2"]),
+    "removal": (7719, two, lambda s, z: s.guest("drop", "garden", "--delete-kept"), ["1.1, Count: 3", "nothing"]),
 }
 
-PARTS = {"boxed-life": (lambda p: life(p, "boxed"), 7731, {"asking": True}), "native-life": (lambda p: life(p, "native"), 7732, {"asking": True}),
-         "harm": (harm, 7733, {"asking": True}), "full": (full, 7734, {}), "crash": (crash, 7735, {})}
+PARTS = {"boxed-life": (lambda p: life(p, "boxed"), 7711, {"asking": True}), "native-life": (lambda p: life(p, "native"), 7712, {"asking": True}),
+         "harm": (harm, 7713, {"asking": True}), "full": (full, 7714, {}), "crash": (crash, 7715, {})}
 
 
 def run(name):

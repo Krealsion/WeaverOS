@@ -19,6 +19,11 @@ namespace terminal {
 /// Tell the terminal of this data folder that is up already to show itself. False when none is. `as_hotkey`: what the
 /// hotkey does, so one that is in front is put away.
 bool show_the_other(const std::filesystem::path& data, bool as_hotkey = false);
+/// The program of the terminal of this data folder that is open now, or nothing: for an installer, which wants its place.
+std::filesystem::path the_other(const std::filesystem::path& data);
+/// Ask that one to `quit`, as if it were typed there: whether it is gone within these seconds. It stays while something
+/// runs in one of its tabs.
+bool quit_the_other(const std::filesystem::path& data, double seconds);
 
 /// The words after `--run` on this program's own command line, as they were given.
 std::string after_run();
@@ -69,6 +74,10 @@ public:
   void put_away();
   /// The hotkey was pressed while it was in front: it is to be put away, which is Zengine's to do.
   bool to_hide();
+  /// It was asked to quit (quit_the_other).
+  bool to_quit();
+  /// It was asked to while it was out of sight, and does not: whoever asked sees why.
+  void come_up();
   /// At each update: whether an Enter that was down as the window came up has been let go since.
   void look();
   /// Whether Enter is a key pressed for what is on the window: not one that was down already when

@@ -345,9 +345,9 @@ Session::Session(Options options)
   }
   // The test seam answers in place of the person, so it is for a test session alone: one with no
   // windows anyone sees, in a home no keeper keeps.
-  if (!_options.approvals_answers.empty() || _options.root_least || _options.root_idle > 0 || _options.clock || _options.cut_at) {
+  if (!_options.approvals_answers.empty() || _options.root_least || _options.root_idle > 0 || _options.clock || _options.cut_at || !_options.stand_in.empty()) {
     if (!_options.headless || fs::exists(_options.home / "keeper.json"))
-      throw std::runtime_error("--approvals-answer-file, --root-level, --root-seconds, --clock and --cut-at are for a headless test session in "
+      throw std::runtime_error("--approvals-answer-file, --root-level, --root-seconds, --clock, --cut-at and --stand-in are for a headless test session in "
                                "a home of its own; this start is not one");
   }
   if (_options.root_least && _options.root_least < RootPipe::high) note("", "TEST SESSION: root's door lets in what runs at Medium integrity too", true);

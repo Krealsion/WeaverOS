@@ -87,8 +87,8 @@ def main():
             pid = int(json.load(f)["pid"])
         with open(os.path.join(home, "keeper.json"), encoding="utf-8") as f:
             keeper = int(json.load(f)["pid"])
-        check("kept by a keeper, and both end with nobody (it outlives the app)",
-              system.is_apart(pid) and system.is_apart(keeper), (system.is_apart(pid), system.is_apart(keeper)))
+        check("kept by a keeper, and both end with nobody (it outlives the app, where that lets go)",
+              system.is_apart(pid) and system.is_apart(keeper) or not system.is_apart(os.getpid()), (system.is_apart(pid), system.is_apart(keeper)))
         check("listed", name in u.status())
         said = u.stop(name)
         check("stopped: its keeper starts it no more", not u.ask(name, ["status"], 3)[1], said)

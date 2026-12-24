@@ -69,7 +69,7 @@ struct Answer {
 class Asker {
 public:
   /// `answer_file` empty: a dialog for each question. Otherwise the test seam: each question is
-  /// written to `<answer_file>.asked` as "<id> <key>", and answered by the first line of the answer
+  /// written to `<answer_file>.asked` as "<id> <key>", its words to `<answer_file>.question`, and answered by the first line of the answer
   /// file not used yet that reads "<id or key> allow|rebuilds|deny|notnow".
   explicit Asker(std::filesystem::path answer_file);
   /// A dialog still open is closed unanswered, and the thread is joined.

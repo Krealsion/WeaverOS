@@ -1,0 +1,87 @@
+// What an address may be, what a list and a release may say, and what is made of it when they say something else. How a place
+// is asked is tried with a server that stands for GitHub, by kit/checks/places.py.
+
+#include "places.hpp"
+
+#include <zengine/rehearsal.hpp>
+
+#include <string>
+
+using namespace living::places;
+
+namespace {
+std::string repo(const std::string& address) {
+  std::string why;
+  const std::string is = repo_of(address, &why);
+  return is.empty() ? "no: " + why : is;
+}
+std::string release(const std::string& name, const std::string& value) {
+  std::vector<std::pair<std::string, std::string>> rows{{"form", "1"}, {"name", "\"realm\""}, {"title", "\"The Realm\""}, {"version", "\"1.2.0\""}, {"kind", "\"boxed\""}, {"weaveros", "\"0.1.0\""},
+                                                        {"file", "\"realm.zip\""}, {"bytes", "567111"}, {"sha256", "\"" + std::string(64, 'a') + "\""}};
+  std::string out;
+  for (auto& [n, v] : rows)
+    if (const std::string& is = n == name ? value : v; !is.empty()) out += (out.empty() ? "{\"" : ", \"") + n + "\": " + is;
+  std::string why;
+  const auto r = release_of(out + "}", &why);
+  return r ? r->name + " " + r->version : why;
+}
+} // namespace
+
+ZEN_TEST("a place is a repository on GitHub, however its address was copied, and nothing else is one") {
+  for (const char* address : {"https://github.com/Krealsion/realm", "https://github.com/Krealsion/realm/", "https://github.com/Krealsion/realm.git", "github.com/Krealsion/realm", "https://GitHub.com/Krealsion/realm/releases/tag/v1.2",
+                              "https://www.github.com/Krealsion/realm?tab=readme#top", "https://github.com:443/Krealsion/realm"})
+    ZEN_CHECK_SAME(repo(address), "Krealsion/realm");
+  for (const char* address : {"https://github.com", "https://github.com/Krealsion", "https://github.com/Krealsion/..", "https://github.com//realm", "https://github.com/Kre alsion/realm", "https://github.com/Krealsion/%2e%2e", ""})
+    ZEN_CHECK(repo(address).starts_with("no: "));
+  // What only looks like it: somewhere else behind an @, a host that begins the same, and letters that are drawn the same.
+  for (const char* address : {"https://github.com@example.org/Krealsion/realm", "https://github.com.example.org/Krealsion/realm", "https://g\xd1\x96thub.com/Krealsion/realm", "https://github.com/Kr\xd0\xb5" "alsion/realm",
+                              "http://github.com/Krealsion/realm", "https://github.com:8443/Krealsion/realm", "file:///C:/Krealsion/realm", "https://example.org/Krealsion/realm", "\\\\github.com\\Krealsion\\realm"})
+    ZEN_CHECK(repo(address).starts_with("no: "));
+  ZEN_CHECK(repo("https://example.org/a/b").find("example.org is no place that WeaverOS knows how to ask") != std::string::npos);
+  ZEN_CHECK_SAME(shown("KreaIsion/Realm"), std::string("github.com/kreaision/realm")); // a large I for an l is seen so
+  ZEN_CHECK(same_repo("Krealsion/Realm", "krealsion/realm") && !same_repo("Krealsion/realm", "KreaIsion/realm"));
+}
+
+ZEN_TEST("a list gives what is right in it, and says what is not") {
+  const List all = read(R"({"form": 1, "all": [
+    {"name": "realm", "title": "The Realm", "is": "Build\u202e a realm.\nOr two.", "kind": "boxed", "repo": "https://github.com/Krealsion/realm"},
+    {"name": "Realm", "repo": "https://github.com/somebody/realm"},
+    {"name": "field", "repo": "https://example.org/Krealsion/field"},
+    {"name": "all", "repo": "https://github.com/Krealsion/all"},
+    {"name": "../x", "repo": "https://github.com/Krealsion/x"},
+    {"name": "plain", "kind": "strange", "repo": "https://github.com/ada/plain"}]})", false);
+  ZEN_CHECK(all.all.size() == 2 && all.troubles.size() == 4);
+  ZEN_CHECK_SAME(all.all[0].is, std::string("Build a realm. Or two."));
+  ZEN_CHECK(all.named("REALM") && all.named("realm")->repo == "Krealsion/realm" && !all.named("field"));
+  ZEN_CHECK(all.all[1].title == "plain" && all.all[1].kind.empty());
+  ZEN_CHECK(all.troubles[0].find("that name is in it twice") != std::string::npos && all.troubles[1].find("example.org") != std::string::npos);
+  const List again = read(text_of(all.all), true);
+  ZEN_CHECK(again.all.size() == 2 && again.troubles.empty() && again.all[1].own && again.all[0].is == all.all[0].is);
+  for (const char* text : {"", "{", "[]", "{\"form\": 1}", "{\"all\": []}", "{\"form\": \"1\", \"all\": []}"}) ZEN_CHECK(read(text, false).all.empty() && read(text, false).troubles.size() == 1);
+  ZEN_CHECK_SAME(read("{\"form\": 2, \"all\": []}", false).troubles.at(0), std::string("it was written for a newer WeaverOS than this"));
+}
+
+ZEN_TEST("the list that comes with WeaverOS is whole, and says of each what it is") {
+  const List all = read(came_with(), false);
+  ZEN_CHECK(!all.all.empty() && all.troubles.empty());
+  for (const Place& p : all.all) ZEN_CHECK(p.title != p.name && !p.is.empty() && p.is.size() <= 90 && p.kind == "boxed");
+}
+
+ZEN_TEST("a place that is not public yet says so, and is had by its name all the same") {
+  const List all = read("{\"form\": 1, \"all\": [{\"name\": \"realm\", \"repo\": \"https://github.com/Krealsion/realm\", \"soon\": true}, {\"name\": \"field\", \"repo\": \"https://github.com/Krealsion/field\", \"soon\": false}]}", false);
+  ZEN_CHECK(all.named("realm") && all.named("realm")->soon && all.named("field") && !all.named("field")->soon);
+}
+
+ZEN_TEST("a name that could be read as another's is told, and one that is only near it is not") {
+  for (const char* like : {"rea1m", "Reaim", "the-realm", "re-alm", "reallm", "realrn"}) ZEN_CHECK(alike(like, "realm"));
+  for (const char* other : {"realm", "Realm", "real", "realms", "dream", "field"}) ZEN_CHECK(!alike(other, "realm"));
+  ZEN_CHECK(alike("wind0vvs", "windows"));
+}
+
+ZEN_TEST("a release says what there is, or nothing is taken from it") {
+  ZEN_CHECK_SAME(release("", ""), std::string("realm 1.2.0"));
+  ZEN_CHECK_SAME(release("form", "2"), std::string("it was put together for a newer WeaverOS than this one"));
+  for (const auto& [name, value] : {std::pair{"form", ""}, {"form", "\"1\""}, {"name", ""}, {"name", "\"root\""}, {"name", "\"a b\""}, {"version", ""}, {"version", "\"1.2, allowed\""}, {"kind", "\"harmless\""}, {"file", "\"../realm.zip\""},
+                                    {"file", "\"realm.exe\""}, {"file", "\"a/b.zip\""}, {"bytes", ""}, {"bytes", "-1"}, {"bytes", "99999999999"}, {"sha256", ""}, {"sha256", "\"aaaa\""}})
+    ZEN_CHECK(release(name, value) != "realm 1.2.0" && !release(name, value).empty());
+}

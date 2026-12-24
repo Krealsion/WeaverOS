@@ -7,8 +7,10 @@ programs in it, root, aliases of your own, the logs, and what it guards and does
 
 `Ctrl+Alt+backtick` brings it up over whatever has the keyboard, on the screen the mouse is on. The same key,
 or `Escape`, hides it, and it goes on while it is hidden. Started a second time, it shows the one that is
-up. `quit` closes it, and the session goes on. That key, the size of the letters, the colours, and where the window comes up are yours to
-change: type `config open`, or read [what you can set](options.md).
+up. `quit` closes it, and the session goes on. Opened after your PC was off, it starts the session; one that you ended
+by `stop` stays so until `start`.
+That key, the size of the letters, the colours, and where the window comes up are yours to change: type `config open`, or read
+[what you can set](options.md).
 
 This page tells it as it is on Windows. On Linux it is `weaveros`, with the same words; [another page](linux.md#the-terminal)
 has what differs there.
@@ -59,7 +61,9 @@ or `log`, before you do it again. A command that failed never turns into a lette
 | `desk` | [your desk](#the-desk), in a tab of its own. `desk-is <path>` says where it is |
 | `hold <agent> [<why>]`, `hold all` | turn an agent away until you lift it |
 | `root` | [the host's own console](#root), where holds and denials are lifted too |
-| `apps`, `apps <name>` | [your applications](your-applications.md): what is installed, whether it is open, what it keeps |
+| `apps`, `apps <name>` | [your applications](your-applications.md): what you have, whether it is open, what it keeps, and what you could have |
+| `begin` | what there is to begin with: the tutorial, and what you could have, to choose from with the arrows |
+| `get <name>`, `get` | have one from the list, or a newer one, fetched from GitHub; you are asked before it runs. Alone it looks for newer ones |
 | `take <zip>` | put in an application that somebody built, or a newer one of it, once you allow it |
 | `launch <name>`, `close <name>` | open one, or bring its window back; close it |
 | `back <name>` | the version before runs again, with what is kept now; `--as-it-was` with what was kept when the newer one came |

@@ -76,7 +76,7 @@ class X11(Display):
         super().__init__()
         # Its number: one that nobody has, and far from those that a desktop's own are given.
         for n in [number] if number is not None else range(100 + own.number() * 10, 2000):
-            if os.path.exists("/tmp/.X11-unix/X%d" % n) or os.path.exists("/tmp/.X%d-lock" % n):
+            if os.path.exists("/tmp/.X11-unix/X%d" % n) or os.path.exists("/tmp/.X%d-lock" % n) or self.elsewhere(n):
                 continue
             self.number = n
             self.server = self.begin("Xvfb", ":%d" % n, "-screen", "0", size + "x24", "-nolisten", "tcp", "-noreset")
@@ -88,6 +88,13 @@ class X11(Display):
             subprocess.run(["xrdb", "-merge"], input="Xft.dpi: %d\n" % (96 * scale), env=self.env, text=True)
         self.begin("openbox")
         until(lambda: self.ask("xdotool", "get_desktop"), 5)  # the window manager is there
+
+    @staticmethod
+    def elsewhere(number):
+        """Whether another Linux of the same WSL has a display of that number. They share the one space of such names that is
+        no folder, and a program asks there first: its windows would be on that display, and the window manager on this."""
+        with open("/proc/net/unix", encoding="utf-8", errors="replace") as f:
+            return any(line.rstrip().endswith("@/tmp/.X11-unix/X%d" % number) for line in f)
 
     @staticmethod
     def owner(number):

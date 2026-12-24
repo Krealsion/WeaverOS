@@ -43,9 +43,15 @@ int main(int argc, char** argv) {
       as_hotkey = true, --argc, --i;
       continue;
     }
+    if (std::string(argv[i]) == "--out-of-sight") {
+      for (int k = i; k + 1 <= argc; ++k) argv[k] = argv[k + 1];
+      terminal::Place::out_of_sight = true, --argc, --i;
+      continue;
+    }
     if (std::string(argv[i]) == "--headless" || std::string(argv[i]) == "--picture") alone = false;
   }
   terminal::Place::unseen = !alone;
+  if (alone && terminal::Place::out_of_sight && !terminal::the_other(terminal::Place::here().data).empty()) return 0;
   if (alone && !terminal::Place::again && terminal::show_the_other(terminal::Place::here().data, as_hotkey)) return 0;
   if (alone) terminal::delete_those_before();
   terminal::take_all_keys(true);

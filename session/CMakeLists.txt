@@ -4,9 +4,9 @@
 # Loom, which a running session can hand everything to a new build of (core_api.h).
 
 add_library(living-core SHARED core.cpp core_api.h session.cpp store.cpp mail.cpp
-            turns.cpp stand_ins.cpp speech.cpp boxed.cpp root.cpp root.hpp root_pipe.hpp decide.cpp system.hpp logs.cpp holds.cpp apps.cpp small.hpp session.hpp living.hpp weaves.hpp approvals.cpp
+            turns.cpp stand_ins.cpp speech.cpp boxed.cpp root.cpp root.hpp root_pipe.hpp decide.cpp system.hpp logs.cpp holds.cpp apps.cpp get.cpp small.hpp session.hpp living.hpp weaves.hpp approvals.cpp
             asker.cpp approvals.hpp)
-target_link_libraries(living-core PRIVATE zengine-player living-held living-store living-mail living-log living-apps
+target_link_libraries(living-core PRIVATE zengine-player living-held living-store living-mail living-log living-apps living-places
                       living-home living-options living-secret living-door loom::bridge loom::host-policy loom::console terminal-line
                       zengine-warnings)
 # What is asked of the system has a half for each: the person's dialog, the way into root, and the rest.
@@ -21,6 +21,7 @@ else()
   target_link_options(living-core PRIVATE "LINKER:--exclude-libs,ALL")
 endif()
 zen_detail_same_runtime(living-core)
+target_compile_definitions(living-core PRIVATE "WEAVEROS_VERSION=\"${PROJECT_VERSION}\"")
 if(MSVC) # getenv is asked on one thread, at the start
   target_compile_definitions(living-core PRIVATE _CRT_SECURE_NO_WARNINGS)
 endif()
@@ -31,8 +32,9 @@ if(WIN32)
   target_sources(living-session PRIVATE launch_windows.cpp)
 else()
   target_sources(living-session PRIVATE launch_linux.cpp)
-  # What it asks for by name is looked for beside it first.
-  target_link_options(living-session PRIVATE "LINKER:-rpath,$ORIGIN")
+  # What it asks for by name is looked for beside it first, and so is what a core asks for, wherever that core lies:
+  # the older of the two ways to say it holds for all that this program loads.
+  target_link_options(living-session PRIVATE "LINKER:--disable-new-dtags,-rpath,$ORIGIN")
   target_link_libraries(living-session PRIVATE ${CMAKE_DL_LIBS})
 endif()
 add_dependencies(living-session living-core)

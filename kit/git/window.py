@@ -7,6 +7,7 @@ import subprocess
 import sys
 import threading
 import time
+import traceback
 
 from screen import clip
 from screen.canvas import Canvas, Screen, hit
@@ -392,16 +393,16 @@ class Window:
                     if event[0] == "typed":
                         held = time.monotonic()
                         for e in keys.feed(event[1]) if event[1] is not None else [("ended",)]:
-                            self.hears(e, event[2])
+                            self.safely(self.hears, e, event[2])
                     else:
-                        self.hears(event)
+                        self.safely(self.hears, event)
                     event = self.events.get_nowait() if time.monotonic() < end and not self.over else None
             except queue.Empty:
                 pass
             if keys.rest and time.monotonic() - held > 0.04:
                 due = 0.0
                 for e in keys.late():
-                    self.hears(e)
+                    self.safely(self.hears, e)
             if self.lent:
                 self.lend(terminal, *self.lent)
                 self.lent, due = None, 0.0
@@ -417,7 +418,26 @@ class Window:
             if self.clip:
                 terminal.write(self.clip)
                 self.clip = ""
-            screen.show(self.draw(*size))
+            page = self.safely(self.draw, *size)
+            if page:
+                screen.show(page)
+            else:
+                due = 0.0
+
+    def safely(self, do, *what):
+        """A fault of this program's own is said where it happened, and ends nothing but the page that it happened on."""
+        try:
+            return do(*what)
+        except Exception as e:
+            at = traceback.extract_tb(e.__traceback__)[-1]
+            self.writing = None
+            if len(self.pages) > 1:
+                self.pages.pop()
+            elif do == self.draw:
+                raise
+            self.version += 1
+            self.say("A fault of this window's own, so that page is closed: %s: %s, at %s:%d. Nothing was done by it" % (type(e).__name__, e, os.path.basename(at.filename), at.lineno), "bad", 120)
+            return None
 
     def lend(self, terminal, words, line, env, then):
         """The terminal itself for a line of git, which may ask for a sign-in there: nothing of that is seen here."""

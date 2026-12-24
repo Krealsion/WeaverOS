@@ -395,6 +395,11 @@ def window(c):
     h.settle()
     repos.repo.found_in = was_look
     c.that("`r` that is pressed while it looks is not lost: it looks once more", seen[0] == 2, seen)
+    # a page with a fault in it
+    bad = pages.Help(h.hub)
+    bad.lines = lambda width, now: 1 / 0
+    h.hub.push(bad)
+    c.that("a page that cannot be drawn is closed, and that is said; the window goes on", h.hub.safely(h.hub.draw, *h.size) is None and "ZeroDivisionError" in h.draw() and len(h.hub.pages) == 1, h.draw()[-300:])
     # what comes in above what is chosen moves the rows, and not the choice
     page = h.hub.pages[-1]
     page.at = next(i for i, x in enumerate(page.kept[1]) if x[1] and x[1][0] == "repository" and x[1][1].name == "notes")

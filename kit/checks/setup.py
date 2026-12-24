@@ -30,7 +30,7 @@ class Person:
     def __init__(self, top, name, port, setup=SETUP):
         self.data, self.port, self.setup = os.path.join(top, name), str(port), setup
         self.home = os.path.join(self.data, "session")
-        self.env = {**{k: v for k, v in os.environ.items() if not k.startswith(("WEAVEROS", "GUEST", "PYTHON"))},
+        self.env = {**{k: v for k, v in os.environ.items() if not k.startswith(("WEAVEROS", "GUEST", "PYTHON")) or k == "WEAVEROS_MAY_END_WITH_ME"},
                     "WEAVEROS_DATA": self.data, "WEAVEROS_HOME": self.home, "PYTHONIOENCODING": "utf-8"}
 
     def write(self, name, text, folder=None):

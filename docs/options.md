@@ -169,6 +169,7 @@ decides who may do what. These are asked, typed or shown to you where they are d
 | `WEAVEROS_ANY_DOOR` | With 1 the agents' tools tell a guest's secret to a door that another account of this machine opened. Say it only when that account is yours too. |
 | `LIVING_WASI_SDK` | Where a wasi-sdk is, for `needs` and `make`, when it is not where `needs` puts it. |
 | `NO_COLOR` | `setup` writes without colours. |
+| `LIVING_WASI_SDK` | Where a wasi-sdk is, for `make` and `needs`, when it is not where `needs` puts one. |
 | `CMAKE_BUILD_PARALLEL_LEVEL` | How many files are compiled at once, for who builds. |
 
 <!-- to here -->
@@ -183,6 +184,7 @@ These are the ones that a person may want. Each program lists all of its own wit
 |---|---|
 | `weaveros --set <option>=<value>` | An option for this once. It goes before the environment and the file. |
 | `weaveros --show` | Brings up the terminal that is open, or puts it away when it is in front, as the hotkey does. For a key of your desktop's own on Linux. |
+| `weaveros --out-of-sight` | Opens it, put away until you call it. The shortcut that the installer makes for the sign-in, when it was ticked, says this. |
 | `weaveros --run <program>` | A text program in a window of its own, as `open` does it. |
 | `living-session --sound` | The option `sound`, for who starts the session by hand. |
 | `living-session --headless` | No window is shown: for a session that only agents use. |
@@ -201,6 +203,8 @@ They are given to the first command of a build, as `-DZENGINE_ASAN=ON`.
 |---|---|
 | `LIVING_WASI_SDK` | Where a wasi-sdk is, with which [boxed pieces](start.md#hand-a-piece-to-somebody) are made. Without one they are native alone. |
 | `WEAVEROS_FIRST_STEPS` | The tutorial as a .zip, to go into what is handed out. |
+| `WEAVEROS_OWN_SDL` | On Linux, SDL is built from its source, also where the system has one, so that what is handed out runs on another Linux too. |
+| `WEAVEROS_REPEATABLE` | The same source gives the same programs, byte for byte. `weaveros.py release` says it. |
 | `ZENGINE_ASAN` | Memory is checked in all that is built. |
 
 <!-- to here -->
@@ -218,6 +222,8 @@ You never need these. They are here so that nobody has to wonder.
 | `WEAVEROS_CHECK` | A check knows by it that it was started by the runner. |
 | `WEAVEROS_CHECK_ON` | Which display a check of the terminal takes on Linux: `x11` or `wayland`. |
 | `WEAVEROS_CHECK_PATIENCE` | How many times as long as usual a check waits for what is to come. |
+| `WEAVEROS_MAY_END_WITH_ME` | Who starts a session where all that is started is held, as in an agent's shell, knows that it ends with that. |
+| `WEAVEROS_NEEDS_LIST` | Another list than `needs.json` for `needs`. |
 | `WEAVEROS_CHECK_PORTS` | The ports that the runner gave to a check. |
 | `WEAVEROS_TEST_PORTS` | Among which ports the runner finds some: `21000-21899`. |
 | `WEAVEROS_CHECK_GH` | The check of the git windows: a stand-in for GitHub's own program, `gh`. |

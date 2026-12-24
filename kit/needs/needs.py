@@ -12,6 +12,7 @@ which all of them are found.
 Exit codes: 0 all is there, 1 something is missing, 2 the words, 3 the person said no, 4 --dry-run and something is missing.
 """
 import ctypes
+import glob
 import hashlib
 import json
 import os
@@ -41,12 +42,22 @@ MANAGERS = {  # its program: (the name in needs.json, what brings its lists up t
 
 def the_list():
     with open(LIST, encoding="utf-8") as f:
-        return json.load(f)
+        said = json.load(f)
+    for n in said["all"]:
+        n.update({} if WINDOWS else n.pop("linux", {}))  # what is said of it otherwise there
+    return said
 
 
 def tools():
     """The folder for what this helper fetches itself."""
     return os.path.join(where.DATA, "tools")
+
+
+def places():
+    """Where what was fetched is looked for: that folder, and `tools` beside weaveros.exe, which the builder's installer
+    brings along. The kit is in such a WeaverOS twice, as it runs and as source."""
+    tops = [os.path.normpath(os.path.join(HERE, *up)) for up in ((os.pardir,) * 2, (os.pardir,) * 4)]
+    return [tools()] + [os.path.join(top, "tools") for top in tops if os.path.isfile(os.path.join(top, "weaveros.exe" if WINDOWS else "weaveros")) and os.path.isdir(os.path.join(top, "tools"))]
 
 
 # ---- for the other tools ----
@@ -75,11 +86,12 @@ def _own(name, n=None):
     """Among what this helper fetched: the newest."""
     n = n or next((r for r in the_list()["all"] if r["found_by"].get("program") == name), None)
     f = (n or {}).get("fetch", {}).get(SYSTEM, {})
-    if not f.get("unpack") or not os.path.isdir(tools()):
+    if not f.get("unpack"):
         return ""
     kind = re.sub(r"-[0-9.]+$", "", f["unpack"])
-    for folder in sorted((d for d in os.listdir(tools()) if re.fullmatch(re.escape(kind) + r"-[0-9.]+", d)), key=lambda d: [int(p) for p in re.findall(r"\d+", d)], reverse=True):
-        file = os.path.join(tools(), folder, f.get("programs", "."), name + (".exe" if WINDOWS else ""))
+    found = [(d, place) for place in places() if os.path.isdir(place) for d in os.listdir(place) if re.fullmatch(re.escape(kind) + r"-[0-9.]+", d)]
+    for folder, place in sorted(found, key=lambda each: [int(p) for p in re.findall(r"\d+", each[0])], reverse=True):
+        file = os.path.join(place, folder, f.get("programs", "."), name + (".exe" if WINDOWS else ""))
         if os.path.isfile(file):
             return os.path.normpath(file)
     return ""
@@ -99,7 +111,7 @@ def program(name):
 def box_compiler():
     """The wasi-sdk's folder, or ""."""
     n = next(r for r in the_list()["all"] if r["id"] == "wasi-sdk")
-    for folder in (os.environ.get("LIVING_WASI_SDK"), os.path.join(tools(), n["found_by"]["folder"])):
+    for folder in (os.environ.get("LIVING_WASI_SDK"), *(os.path.join(place, n["found_by"]["folder"]) for place in places())):
         if folder and os.path.isfile(os.path.join(folder, "bin", "clang++" + (".exe" if WINDOWS else ""))):
             return folder
     return ""
@@ -111,7 +123,7 @@ def env():
     found = [os.path.dirname(f) for f in map(program, ("cmake", "ninja", "git", "gh")) if f]
     here = os.path.normcase(out.get("PATH", "")).split(os.pathsep)
     fresh = [d for d in dict.fromkeys(found) if os.path.normcase(d) not in here]
-    old = [d for d in dict.fromkeys(found) if d.startswith(tools())]  # one that was fetched goes before one that is too old
+    old = [d for d in dict.fromkeys(found) if d.startswith(tuple(places()))]  # one that was fetched goes before one that is too old
     out["PATH"] = os.pathsep.join(old + [d for d in fresh if d not in old] + [out.get("PATH", "")])
     if box_compiler():
         out["LIVING_WASI_SDK"] = box_compiler()
@@ -163,6 +175,8 @@ def _look(n):
         n["state"] = "here" if _library(f["library"]) else "missing"
     elif "file" in f:
         n["at"] = next((each for each in f["file"] if os.path.exists(each)), "")
+        if not n["at"] and f.get("or_all") and all(map(os.path.exists, f["or_all"])):  # what it is built from, where it is not to be had
+            n["at"] = f["or_all"][0]
         n["state"] = "here" if n["at"] else "missing"
     elif "folder" in f:
         n["at"] = box_compiler()
@@ -195,13 +209,19 @@ def _offered(manager, package):
     return m.group(1).rstrip(".") if m else ""
 
 
+def _knows_its_packages(manager):
+    """Whether one that it says nothing of is not to be had: apt says nothing of any before it has looked for the first time."""
+    return manager != "apt" or bool(glob.glob("/var/lib/apt/lists/*_Packages*"))
+
+
 def _ways(n):
     """In the order in which they are tried."""
     out, m, f = [], _manager(), n.get("fetch", {}).get(SYSTEM)
     if m and n["from"].get(m[1]):
         packages, offered = n["from"][m[1]], _offered(m[1], n["from"][m[1]][0])
-        if offered and n.get("at_least") and _older(offered, n["at_least"]) and m[1] in n.get("or", {}):
-            packages, offered = n["or"][m[1]], _offered(m[1], n["or"][m[1]][0])
+        if m[1] in n.get("or", {}) and (_older(offered, n["at_least"]) if offered else _knows_its_packages(m[1])):
+            packages = n["or"][m[1]]
+            offered = "" if "or_all" in n["found_by"] else _offered(m[1], packages[0])  # what it is built from has versions of its own
         n["offered"] = offered
         if not (offered and n.get("at_least") and _older(offered, n["at_least"])):
             out.append({"way": m[1], "packages": packages, "line": "%s %s" % (m[3], " ".join(packages)), "by": "by %s, your system's own installer" % m[1], "administrator": True})

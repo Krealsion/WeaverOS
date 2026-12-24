@@ -23,12 +23,17 @@ struct Place {
   std::filesystem::path told;     ///< for a check: what the window shows is written here too
   static inline unsigned long again = 0; ///< the terminal whose place this one takes, by its process
   static inline bool unseen = false; ///< `--headless`: it has no window, and takes no hotkey
+  static inline bool out_of_sight = false; ///< `--out-of-sight`: at the start of the day, up and put away
   static inline std::vector<std::string> set; ///< `--set letters=20`: what goes before the person's config.txt
   static const Place& here();
   std::filesystem::path own() const { return data / "terminal"; }
   std::filesystem::path options() const { return data / "config.txt"; } ///< the person's (core/options)
 };
 
+/// What this person is called on this PC, as a name may be here: "Joshua" of "Joshua DeMoss". Or nothing.
+std::string called_here();
+/// How a terminal that went away is had back, as a sentence for somebody who is new here.
+const char* had_back();
 /// Python, which the agents' tools take and nothing of the person's does: its file, or empty. The one that Windows
 /// has in its place, which only offers the Store, is none.
 std::filesystem::path python();

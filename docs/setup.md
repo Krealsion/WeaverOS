@@ -55,7 +55,7 @@ something is not as it should be, for a script.
 | `Zengine cannot be fetched` | no network, or its repository is not public | your own copy of it, which it writes into `weaveros.local.json` |
 | `built in another place` | the clone was moved after it was built | sets `build` aside, and builds anew |
 | `built in part` | the build did not come to its end | builds; what went wrong first is said, and `build\setup.log` has the rest |
-| `not whole: ... is missing` | the handed-out folder has lost a file | nothing: unpack the .zip again |
+| `not whole: ... is missing` | the folder has lost a file | nothing: open the installer again, or unpack the .zip again, by which you had it |
 | `guests.json cannot be read`, and the like | a file in the session's home is broken | sets it aside, and says what goes with it |
 | `it holds something else` | `WEAVEROS_HOME` names a folder with other files in it | nothing: name another |
 | `its program is not whole` | a part of the session is gone from its home | copies it there again |

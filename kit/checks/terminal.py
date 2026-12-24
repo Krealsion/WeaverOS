@@ -323,6 +323,25 @@ def answer(p, words, says):
     return p.t.until(lambda: says in p.t.shows().get("card", ""))
 
 
+def to_begin_with():
+    """What there is to choose from: the tutorial where the build has it, and each place that is public (applications/places.json)."""
+    with open(os.path.join(REPO, "applications", "places.json"), encoding="utf-8") as f:
+        listed = [each["name"] for each in json.load(f)["all"] if not each.get("soon")]
+    return ["first-steps"] * os.path.isfile(os.path.join(REPO, "build", "pieces", "first-steps.zip")) + listed
+
+
+def tiles_of(p):
+    """What is shown to choose from, by its names."""
+    names = []
+    for _ in range(8):
+        name = p.t.shows()["card"].split(" | ")[1:2]
+        if not name or name[0] in names:
+            break
+        names += name
+        p.t.key(apart.TAB), time.sleep(0.15)
+    return names
+
+
 def guests_of(p):
     return {g["name"]: g for g in json.loads(p.s.read("guests.json"))["guests"]}
 
@@ -337,6 +356,7 @@ def first(p):
     t.send(1, "help")
     t.key(apart.ENTER)
     p.that("what is typed before one could have read it is not taken", card(p, "What is your name?") and "help" not in t.shows()["card"] and t.shows()["line"] == "", t.shows())
+    p.that("an agent's name is not what this PC calls somebody", "you are vision" not in t.shows()["card"], t.shows())
     p.that("a command is no name, and it says that it is asking", answer(p, "help", "'help' is a command"), t.shows())
     t.key(apart.ENTER)
     time.sleep(0.2)
@@ -359,6 +379,9 @@ def first(p):
     t.key(apart.ENTER)
     card(p, "You are sam")
     t.key(apart.ENTER)
+    p.that("then what there is to begin with, a place that is no fault for not being there yet", card(p, "Where do you want to begin?"), t.shows())
+    t.key(apart.ESCAPE)
+    p.that("Escape: not now", t.until(lambda: not t.shows()["card"]) and t.shown(), t.shows())
     p.that("Enter keeps it, and both are let in with no restart", t.until(t.let_in, 20) and t.until(lambda: "newagent" in guests_of(p)) and guests_of(p)["sam"].get("person") and
            not guests_of(p)["newagent"].get("person"), (t.said(), list(guests_of(p))))
     p.that("a letter to who is not here says so, and where an answer comes", t.enter("Hello there", "not here now, it waits for them: newagent") and t.until(lambda: "comes up here by itself" in t.said()), t.said()[-300:])
@@ -395,16 +418,33 @@ def fresh(p):
         p.that("who was saved as `help` is asked again", card(p, "What is your name?"), t.shows())
         answer(p, "joshua", "you are joshua")
         t.key(apart.ENTER)
-        card(p, "Which agent")
-        t.key(apart.ENTER)
-        p.that("with no session up, the card says that one is started", card(p, "You are joshua, and talk to nobody yet.") and "one is started" in t.shows()["card"], t.shows())
-        t.key(apart.ENTER)
-        p.that("and it is, and lets them in", t.until(t.let_in, 30), t.said())
+        p.that("where no agent is let in, that is all that is asked: what there is comes next", card(p, "Where do you want to begin?") and tiles_of(p) == to_begin_with(), (tiles_of(p), t.shows()))
+        t.key(apart.ESCAPE), t.until(lambda: not t.shows()["card"])
+        p.that("a session is started with no question, and lets them in", t.until(t.let_in, 30), t.said())
+        p.that("`begin` shows them again", t.enter("begin", "begin") and card(p, "What you can have"), t.shows())
+        t.key(apart.ESCAPE), t.until(lambda: not t.shows()["card"])
         p.that("under the new name alone", list(guests_of(p)) == ["joshua"], guests_of(p))
         t.type("Hello")
         p.that("01 with nobody chosen prose goes nowhere, and says so", t.until(lambda: "go to nobody yet" in t.row()), t.row())
         t.clear()
         p.that("the terminal stops it too", t.enter("stop", "stop: done", 20), t.said()[-300:])
+        # Opened anew: who ended the session has it ended, and who only had the PC off has it again.
+        until(lambda: "the keeper ends" in p.s.read("keeper.log"), 20)
+        t.type("quit"), t.until(lambda: t.row().startswith("quit")), t.key(apart.ENTER), t.until(lambda: not t.running(), 8)
+        t = p.t.start()
+        p.that("one that was ended by `stop` is not started as the terminal is opened", t.until(lambda: "`start` starts one" in t.said()) and "start: began" not in t.said(), t.said())
+        t.type("quit"), t.until(lambda: t.row().startswith("quit")), t.key(apart.ENTER), t.until(lambda: not t.running(), 8)
+        os.remove(os.path.join(p.home, "keeper.stop"))
+        p.t.env["WEAVEROS_SET_START_SESSION"] = "yes"  # which other checks do not want
+        t = p.t.start()
+        p.that("any other is", t.until(t.let_in, 30), t.said())
+        if system.WINDOWS:  # an installer asks these, on the same desktop
+            p.that("an open one is found", t.again("--chore", "open") == 0)
+            p.that("and closes when it is asked to, as by `quit`", t.again("--chore", "quit") == 0 and t.until(lambda: not t.running(), 8))
+            p.that("and is found no more", t.again("--chore", "open") == 1)
+            t = p.t.start()
+            t.key(apart.ESCAPE), t.until(lambda: not t.shown())  # as it is for most of the day
+            p.that("one that is out of sight closes too when it is asked to", t.again("--chore", "quit") == 0 and t.until(lambda: not t.running(), 8), t.said()[-300:])
     finally:
         kit("stop")
         until(lambda: "the keeper ends" in p.s.read("keeper.log"), 10)

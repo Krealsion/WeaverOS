@@ -1,0 +1,88 @@
+#pragma once
+
+// Where applications are to be had: a list of places that comes with WeaverOS (applications/places.json), one that a person
+// adds to, and what a place says when it is asked. A place is a repository on GitHub, and what is had from it is what its newest
+// release has built: release.json, which is read first, and the .zip that it names. Nobody is asked before somebody asks for it by name.
+//
+//     const living::places::List all = living::places::read(text, false);
+//     const living::places::GitHub there;
+//     std::string why;
+//     if (const auto r = there.newest("Krealsion/realm", stop, &why); r && there.fetch(*r, file, stop, {}, &why)) take(file);
+//
+// What the words of a place's maker may do is kept small: they are one line, and what an address is stands in small letters and
+// in nothing but ASCII, so that KreaIsion with a large I does not look like krealsion.
+
+#include <fetch.hpp>
+
+#include <cstdint>
+#include <filesystem>
+#include <functional>
+#include <optional>
+#include <stop_token>
+#include <string>
+#include <vector>
+
+namespace living::places {
+
+namespace fs = std::filesystem;
+
+struct Place {
+  std::string name;            ///< by which one asks for it, and which its application has
+  std::string title, is, kind; ///< for a person; "boxed" or "native", or empty when that is not said
+  std::string repo;            ///< "Krealsion/realm", on GitHub
+  bool own = false;            ///< a person added it
+  bool soon = false;           ///< its repository is not public yet: it is had by its name, and shown to nobody
+};
+
+struct List {
+  std::vector<Place> all;
+  std::vector<std::string> troubles; ///< rows that are passed over, and why
+  const Place* named(const std::string& name) const; ///< in whatever letters
+};
+
+/// `{"form": 1, "all": [{"name": "realm", "title": "The Realm", "is": "...", "kind": "boxed", "repo": "https://github.com/Krealsion/realm"}]}`
+List read(const std::string& text, bool own);
+std::string text_of(const std::vector<Place>& all);
+/// The list that comes with WeaverOS: applications/places.json, as it was when this was built.
+std::string came_with();
+
+/// "Krealsion/realm" out of an address as a person copies one, from its first page or from deeper in. Nothing, and why, for any
+/// other address.
+std::string repo_of(const std::string& address, std::string* why);
+std::string address_of(const std::string& repo); ///< "https://github.com/Krealsion/realm"
+std::string shown(const std::string& repo);      ///< "github.com/krealsion/realm": GitHub makes no difference between them
+bool same_repo(const std::string& a, const std::string& b);
+/// Whether two names that are not one could be taken for each other at a glance: `rea1m` and `realm`, `the-field` and `field`.
+bool alike(const std::string& a, const std::string& b);
+
+/// What release.json says, and which release it is in.
+struct Release {
+  std::string repo, tag;       ///< "v1.2.0"
+  std::string files;           ///< the address before each of its files
+  std::string name, title, is, version, kind;
+  std::string weaveros;        ///< the oldest that it runs in
+  std::string file, sha256;    ///< of the .zip
+  std::uint64_t bytes = 0;
+};
+/// Nothing, and why, for one that cannot be read, or is of a form that this WeaverOS does not know.
+std::optional<Release> release_of(const std::string& text, std::string* why);
+
+class GitHub {
+public:
+  /// `stand_in`: for a check, whose own server on this PC stands for every address: `<stand_in>/github.com/Krealsion/realm/...`.
+  explicit GitHub(std::string stand_in = {}) : _stand_in(std::move(stand_in)) {}
+  /// The newest release of it, or why there is none, in words for a person.
+  std::optional<Release> newest(const std::string& repo, std::stop_token stop, std::string* why) const;
+  /// Its .zip into this file: whole, and the one whose sum the release names, or not there. `heard`: how much has come.
+  bool fetch(const Release& r, const fs::path& to, std::stop_token stop, const std::function<void(std::uint64_t)>& heard, std::string* why) const;
+
+private:
+  struct Got;
+  Got follow(const std::string& repo, std::string address, living::fetch::Question q) const;
+  std::string _stand_in;
+};
+
+/// The largest .zip that is fetched, which is as large as `take` takes.
+inline constexpr std::uint64_t most = 1ull << 30;
+
+} // namespace living::places

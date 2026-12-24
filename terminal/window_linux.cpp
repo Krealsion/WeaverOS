@@ -108,10 +108,47 @@ bool show_the_other(const fs::path& data, bool as_hotkey) {
   return heard;
 }
 
+namespace {
+/// The terminal of this data folder that is open, spoken to: its socket, or -1, and its process.
+int spoken_to(const fs::path& data, pid_t* process) {
+  sockaddr_un to{};
+  if (!address(ear_of(data), &to)) return -1;
+  const int s = ::socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0);
+  if (s < 0) return -1;
+  ucred who{};
+  socklen_t n = sizeof who;
+  if (::connect(s, reinterpret_cast<const sockaddr*>(&to), sizeof to) != 0 || !mine(s) || ::getsockopt(s, SOL_SOCKET, SO_PEERCRED, &who, &n) != 0) return ::close(s), -1;
+  *process = who.pid;
+  return s;
+}
+} // namespace
+
+fs::path the_other(const fs::path& data) {
+  pid_t process = 0;
+  const int s = spoken_to(data, &process);
+  if (s < 0) return {};
+  ::close(s);
+  std::error_code none;
+  return fs::read_symlink("/proc/" + std::to_string(process) + "/exe", none);
+}
+
+bool quit_the_other(const fs::path& data, double seconds) {
+  pid_t process = 0;
+  const int s = spoken_to(data, &process);
+  if (s < 0) return true;
+  (void)::send(s, "quit ", 5, MSG_NOSIGNAL);
+  ::close(s);
+  for (double waited = 0; waited < seconds; waited += 0.05) {
+    if (::kill(process, 0) != 0) return true;
+    ::usleep(50'000);
+  }
+  return false;
+}
+
 struct Panel::Impl {
   std::string title;
   SDL_WindowID window = 0;
-  bool away = false, enter_was_down = false;
+  bool away = false, quit = false, enter_was_down = false;
   Uint64 came_up = 0;
   int times = 0;
   Opening how;
@@ -164,6 +201,9 @@ struct Panel::Impl {
     SDL_GetDisplayUsableBounds(screen, &r);
     const zen::Rectangle at = place_on({double(r.x), double(r.y), double(r.w), double(r.h)}, how);
     SDL_SetWindowAlwaysOnTop(w, how.above);
+    // Its frame goes first: as SDL takes one away it gives the window the size back that it last heard of, and with it would
+    // undo the one that is said here, now and then (X11_SetWindowBordered, SDL 3.4).
+    SDL_SetWindowBordered(w, false), SDL_SyncWindow(w);
     SDL_SetWindowSize(w, int(at.width), int(at.height)), SDL_SetWindowPosition(w, int(at.x), int(at.y));
   }
   /// It is in sight from when it has the keyboard, which the desktop may take a while for.
@@ -210,6 +250,7 @@ struct Panel::Impl {
             [](void* given) {
               const std::unique_ptr<std::string> what(static_cast<std::string*>(given));
               if (!up) return;
+              if (what->starts_with("quit")) return void(up->quit = true);
               // SDL gives it to the desktop as the window is shown, and takes it out again.
               if (const std::size_t at = what->find(' ') + 1; at < what->size()) SDL_setenv_unsafe("XDG_ACTIVATION_TOKEN", what->c_str() + at, 1);
               what->starts_with("hotkey") ? up->toggle() : void(up->show());
@@ -279,6 +320,8 @@ void Panel::where(std::int64_t* x, std::int64_t* y) {
 }
 void Panel::put_away() { _->away = true; }
 bool Panel::to_hide() { return std::exchange(_->away, false); }
+bool Panel::to_quit() { return std::exchange(_->quit, false); }
+void Panel::come_up() {}
 void Panel::look() {
   if (SDL_GetTicks() - _->came_up < 300 || _->enter_was_down) _->enter_was_down = _->enter_is_down();
 }
@@ -346,6 +389,17 @@ const Place& Place::here() {
 }
 
 void delete_those_before() {} // a program that runs is no hindrance here: a newer one is put in its place, and it goes on
+
+const char* had_back() { return "opening WeaverOS once more brings it back."; }
+std::string called_here() {
+  const passwd* me = ::getpwuid(::getuid());
+  if (!me) return {};
+  // The whole name of the account, where it has one: up to its first comma, and of that the first word.
+  std::string whole = me->pw_gecos ? me->pw_gecos : "";
+  whole = whole.substr(0, whole.find_first_of(", "));
+  if (whole.empty()) whole = me->pw_name;
+  return std::ranges::all_of(whole, [](unsigned char c) { return std::isalnum(c) || c == '-' || c == '_'; }) ? whole : std::string{};
+}
 
 fs::path python() {
   static const fs::path found = []() -> fs::path {

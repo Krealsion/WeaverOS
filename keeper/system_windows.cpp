@@ -8,9 +8,8 @@
 #include <windows.h>
 
 #include <aclapi.h>
-#include <comdef.h>
 #include <sddl.h>
-#include <wbemidl.h>
+#include <userenv.h>
 
 #include <algorithm>
 #include <format>
@@ -130,42 +129,20 @@ std::wstring line_of(const fs::path& program, const std::vector<std::string>& wo
   return line;
 }
 
-/// A program started by Windows itself, so that it is nobody's child and in no job that ends with whoever
-/// asked: its number, or 0 and why. Windows gives a console program a window there,
-/// which is not shown: it would stand on the screen as long as the program runs, and closing it would end that.
-unsigned long by_windows(const std::wstring& line, const std::wstring& folder, std::string* why) {
-  const HRESULT mine = ::CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-  unsigned long id = 0;
-  HRESULT got = S_OK;
-  const char* at = "";
-  {
-    const auto good = [&](HRESULT h, const char* where) { return got = h, at = where, SUCCEEDED(h); };
-    (void)::CoInitializeSecurity(nullptr, -1, nullptr, nullptr, RPC_C_AUTHN_LEVEL_DEFAULT, RPC_C_IMP_LEVEL_IMPERSONATE, nullptr, EOAC_NONE, nullptr);
-    IWbemLocator* locator = nullptr;
-    IWbemServices* services = nullptr;
-    IWbemClassObject *kind = nullptr, *takes = nullptr, *given = nullptr, *answer = nullptr, *start = nullptr, *unseen = nullptr;
-    const _bstr_t space(L"ROOT\\CIMV2"), name(L"Win32_Process"), method(L"Create"), how(L"Win32_ProcessStartup");
-    // Else a program of the console, as the keeper is, has an empty black window on the person's screen for as long as it runs.
-    _variant_t command(line.c_str()), from(folder.c_str()), hidden(short(SW_HIDE));
-    if (good(::CoCreateInstance(__uuidof(WbemLocator), nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&locator)), "finding it") &&
-        good(locator->ConnectServer(space, nullptr, nullptr, nullptr, 0, nullptr, nullptr, &services), "reaching it") &&
-        good(::CoSetProxyBlanket(services, RPC_C_AUTHN_WINNT, RPC_C_AUTHZ_NONE, nullptr, RPC_C_AUTHN_LEVEL_CALL, RPC_C_IMP_LEVEL_IMPERSONATE, nullptr, EOAC_NONE), "speaking as you") &&
-        good(services->GetObject(name, 0, nullptr, &kind, nullptr), "its processes") && good(kind->GetMethod(method, 0, &takes, nullptr), "its start") &&
-        good(services->GetObject(how, 0, nullptr, &start, nullptr), "how it is shown") && good(start->SpawnInstance(0, &unseen), "how it is shown") &&
-        good(unseen->Put(L"ShowWindow", 0, &hidden, 0), "that it is not") && good(takes->SpawnInstance(0, &given), "its words") && good(given->Put(L"CommandLine", 0, &command, 0), "the line") && good(given->Put(L"CurrentDirectory", 0, &from, 0), "the folder") &&
-        good([&] { _variant_t it(static_cast<IUnknown*>(unseen)); return given->Put(L"ProcessStartupInformation", 0, &it, 0); }(), "that it is not shown") &&
-        good(services->ExecMethod(name, method, 0, nullptr, given, &answer, nullptr), "the start")) {
-      _variant_t code, pid;
-      answer->Get(L"ReturnValue", 0, &code, nullptr, nullptr), answer->Get(L"ProcessId", 0, &pid, nullptr, nullptr);
-      if (code.lVal == 0) id = pid.ulVal;
-      else *why = std::format("Windows would not start it: {}", code.lVal);
-    } else *why = std::format("Windows' own service for that did not answer ({}: 0x{:08x})", at, std::uint32_t(got));
-    for (IUnknown* each : {static_cast<IUnknown*>(answer), static_cast<IUnknown*>(given), static_cast<IUnknown*>(takes), static_cast<IUnknown*>(kind), static_cast<IUnknown*>(unseen), static_cast<IUnknown*>(start), static_cast<IUnknown*>(services), static_cast<IUnknown*>(locator)})
-      if (each) each->Release();
+/// The person's environment as Windows has it, and not what the program that asks was given: a session lives longer than
+/// that one, and is not to be other for having been started from a shell with words of its own.
+struct TheirEnvironment {
+  void* block = nullptr;
+  TheirEnvironment() {
+    HANDLE token = nullptr;
+    if (!::OpenProcessToken(::GetCurrentProcess(), TOKEN_QUERY | TOKEN_DUPLICATE, &token)) return;
+    if (!::CreateEnvironmentBlock(&block, token, FALSE)) block = nullptr;
+    ::CloseHandle(token);
   }
-  if (SUCCEEDED(mine)) ::CoUninitialize();
-  return id;
-}
+  ~TheirEnvironment() {
+    if (block) ::DestroyEnvironmentBlock(block);
+  }
+};
 
 } // namespace
 
@@ -185,7 +162,29 @@ unsigned long started(const fs::path& program, const std::vector<std::string>& w
 }
 
 unsigned long started_apart(const fs::path& program, const std::vector<std::string>& words, const fs::path& folder, std::string* why) {
-  return by_windows(line_of(program, words), folder.wstring(), why);
+  // As any program starts another. On Windows that one goes on when this one ends, but for one thing: a program may be held
+  // in a job, which ends with whoever made it, and all that is started in there with it. A job that lets go is left; Windows
+  // puts some programs into one of those when they are opened with a double-click. One that does not is an agent's shell.
+  BOOL held = FALSE;
+  (void)::IsProcessInJob(::GetCurrentProcess(), nullptr, &held);
+  const TheirEnvironment theirs;
+  std::wstring line = line_of(program, words);
+  STARTUPINFOW how{sizeof how};
+  PROCESS_INFORMATION made{};
+  const DWORD flags = CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP | (theirs.block ? CREATE_UNICODE_ENVIRONMENT : 0);
+  const auto start = [&](DWORD more) { return ::CreateProcessW(nullptr, line.data(), nullptr, nullptr, FALSE, flags | more, theirs.block, folder.c_str(), &how, &made); };
+  BOOL ok = start(held ? CREATE_BREAKAWAY_FROM_JOB : 0);
+  if (!ok && held && ::GetLastError() == ERROR_ACCESS_DENIED) {
+    // For the person's own session that is a no. A check, and an agent for a session of its own, say that they know.
+    wchar_t knows[8];
+    if (::GetEnvironmentVariableW(L"WEAVEROS_MAY_END_WITH_ME", knows, 8) == 0)
+      return *why = "what this was started from, such as an agent's shell, holds on to all that is started in it, and would end the session with itself. "
+                    "Open WeaverOS from the Start menu, or type `start` in its window", 0;
+    ok = start(0);
+  }
+  if (!ok) return *why = std::format("Windows' error {}", ::GetLastError()), 0;
+  ::CloseHandle(made.hThread), ::CloseHandle(made.hProcess);
+  return made.dwProcessId;
 }
 
 // ---- a port, and another account ----

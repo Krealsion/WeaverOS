@@ -62,11 +62,13 @@
     {"name": "WEAVEROS_ANY_DOOR", "says": "With 1 the agents' tools tell a guest's secret to a door that another account of this machine opened. Say it only when that account is yours too."},
     {"name": "LIVING_WASI_SDK", "says": "Where a wasi-sdk is, for `needs` and `make`, when it is not where `needs` puts it."},
     {"name": "NO_COLOR", "says": "`setup` writes without colours."},
+    {"name": "LIVING_WASI_SDK", "says": "Where a wasi-sdk is, for `make` and `needs`, when it is not where `needs` puts one."},
     {"name": "CMAKE_BUILD_PARALLEL_LEVEL", "says": "How many files are compiled at once, for who builds."}
   ],
   "switches": [
     {"name": "weaveros --set <option>=<value>", "says": "An option for this once. It goes before the environment and the file."},
     {"name": "weaveros --show", "says": "Brings up the terminal that is open, or puts it away when it is in front, as the hotkey does. For a key of your desktop's own on Linux."},
+    {"name": "weaveros --out-of-sight", "says": "Opens it, put away until you call it. The shortcut that the installer makes for the sign-in, when it was ticked, says this."},
     {"name": "weaveros --run <program>", "says": "A text program in a window of its own, as `open` does it."},
     {"name": "living-session --sound", "says": "The option `sound`, for who starts the session by hand."},
     {"name": "living-session --headless", "says": "No window is shown: for a session that only agents use."},
@@ -76,6 +78,8 @@
   "cmake": [
     {"name": "LIVING_WASI_SDK", "says": "Where a wasi-sdk is, with which [boxed pieces](start.md#hand-a-piece-to-somebody) are made. Without one they are native alone."},
     {"name": "WEAVEROS_FIRST_STEPS", "says": "The tutorial as a .zip, to go into what is handed out."},
+    {"name": "WEAVEROS_OWN_SDL", "says": "On Linux, SDL is built from its source, also where the system has one, so that what is handed out runs on another Linux too."},
+    {"name": "WEAVEROS_REPEATABLE", "says": "The same source gives the same programs, byte for byte. `weaveros.py release` says it."},
     {"name": "ZENGINE_ASAN", "says": "Memory is checked in all that is built."}
   ],
   "for_tests": [
@@ -84,6 +88,8 @@
     {"name": "WEAVEROS_CHECK", "says": "A check knows by it that it was started by the runner."},
     {"name": "WEAVEROS_CHECK_ON", "says": "Which display a check of the terminal takes on Linux: `x11` or `wayland`."},
     {"name": "WEAVEROS_CHECK_PATIENCE", "says": "How many times as long as usual a check waits for what is to come."},
+    {"name": "WEAVEROS_MAY_END_WITH_ME", "says": "Who starts a session where all that is started is held, as in an agent's shell, knows that it ends with that."},
+    {"name": "WEAVEROS_NEEDS_LIST", "says": "Another list than `needs.json` for `needs`."},
     {"name": "WEAVEROS_CHECK_PORTS", "says": "The ports that the runner gave to a check."},
     {"name": "WEAVEROS_TEST_PORTS", "says": "Among which ports the runner finds some: `21000-21899`."},
     {"name": "WEAVEROS_CHECK_GH", "says": "The check of the git windows: a stand-in for GitHub's own program, `gh`."},

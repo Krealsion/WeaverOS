@@ -50,7 +50,8 @@ bool held(const fs::path& file);
 /// Start a program that ends when it wants to, with no window of its own, in `folder`, what it says going onto the
 /// end of `out`. Its number, or 0 and why.
 unsigned long started(const fs::path& program, const std::vector<std::string>& words, const fs::path& folder, const fs::path& out, std::string* why);
-/// Start one so that it is nobody's child, and in nothing that ends with whoever asked. Its number, or 0 and why.
+/// Start one that goes on when whoever asked has ended, and has their person's environment, not theirs. Its number, or 0
+/// and why: what holds on to all that is started in it, as an agent's shell does, would end it with itself.
 unsigned long started_apart(const fs::path& program, const std::vector<std::string>& words, const fs::path& folder, std::string* why);
 
 /// How a process ended that ended with this, in words and with the system's own number for it. `silent`: it wrote

@@ -1,7 +1,7 @@
 ; weaveros.iss: the two installers for Windows, for one person, with no administrator. `python weaveros.py release` makes
 ; both, from the folder that the .zip has too (cmake/ship.cmake), so that none of them differ:
 ;
-;   ISCC -dVersion=0.1.0 -dShip=<that folder> -dFiles=<files.txt> -dHelper=<kit/needs> -dStamp=<yyyy-mm-dd> [-dSource=<folder>] weaveros.iss
+;   ISCC -dVersion=0.1.0 -dShip=<that folder> -dFiles=<files.txt> -dHelper=<kit/needs> -dStamp=<yyyy-mm-dd> -dMegabytes=<n> [-dSource=<folder>] weaveros.iss
 ;
 ; With -dSource it is the builder's: the same, and the source that applications are built with.
 ; Every sentence that is shown is for somebody who has never opened a terminal. Nothing is changed before the last page,
@@ -217,7 +217,7 @@ end;
 function Answer(const All, Id, Key: String): String;
 var
   At, I: Integer;
-  Row: String;
+  Row, One: String;
 begin
   Result := '';
   At := Pos('"id":"' + Id + '"', All);
@@ -231,14 +231,18 @@ begin
   if Copy(Row, 1, 1) = '"' then begin
     I := 2;
     while (I <= Length(Row)) and (Row[I] <> '"') do begin
-      if (Row[I] = '\') and (Copy(Row, I + 1, 1) = 'u') then begin
-        Result := Result + Chr(StrToIntDef('$' + Copy(Row, I + 2, 4), 63));
-        I := I + 6;
-        Continue;
-      end;
-      if Row[I] = '\' then I := I + 1;
-      if (Row[I] = 'n') and (Row[I - 1] = '\') then Result := Result + NL else Result := Result + Row[I];
+      One := Row[I];
       I := I + 1;
+      if One = '\' then begin
+        One := Copy(Row, I, 1);
+        I := I + 1;
+        if One = 'n' then One := NL
+        else if One = 'u' then begin
+          One := Chr(StrToIntDef('$' + Copy(Row, I, 4), 63));
+          I := I + 4;
+        end;
+      end;
+      Result := Result + One;
     end;
   end else begin
     I := 1;
@@ -329,7 +333,7 @@ end;
 procedure FillNeedsPage;
 var
   I: Integer;
-  Words: String;
+  Words, Here: String;
 begin
   if Looked then Exit;
   Looked := True;
@@ -338,9 +342,11 @@ begin
     if Shown(Needs[I]) then begin
       SetArrayLength(Rows, GetArrayLength(Rows) + 1);
       Rows[GetArrayLength(Rows) - 1] := I;
-      if Needs[I].Found <> '' then
-        NeedsList.AddCheckBox(Needs[I].Title + ' ' + Trim(Needs[I].Found) + ' is on this PC already.' + NL + Needs[I].Why, '', 0, True, False, False, False, nil)
-      else begin
+      if Needs[I].Found <> '' then begin
+        SetArrayLength(Rows, GetArrayLength(Rows) - 1);
+        if Here <> '' then Here := Here + ', ';
+        Here := Here + Needs[I].Title + ' ' + Trim(Needs[I].Found);
+      end else begin
         Missing := True;
         Words := Needs[I].Title;
         if Needs[I].Old <> '' then Words := Words + ' (' + Needs[I].Old + ' is here, and too old)';
@@ -350,6 +356,7 @@ begin
         NeedsList.AddCheckBox(Words, '', 0, {#Kind == "" ? "False" : "(Pos(',applications,', Needs[I].Purposes) > 0) and (Needs[I].Runs <> '')"}, Needs[I].Runs <> '', False, False, nil);
       end;
     end;
+  if Here <> '' then NeedsList.AddGroup('On this PC already: ' + Here + '.', '', 0, nil);
 end;
 
 function Wanted(const Row: Integer): Boolean;
@@ -409,7 +416,7 @@ var
   I: Integer;
   Outside, Runs: String;
 begin
-  Result := 'WeaverOS {#Version} goes into' + NewLine + Gap + WizardDirValue + NewLine + Gap + '({#ShipSize}{#Kind == "" ? "" : ", with the source that applications are built with"})' + NewLine + NewLine;
+  Result := 'WeaverOS {#Version} goes into' + NewLine + Gap + WizardDirValue + NewLine + Gap + '({#Megabytes} MB{#Kind == "" ? "" : ", with the source that applications are built with"})' + NewLine + NewLine;
   Result := Result + 'You find it in the Start menu, as WeaverOS';
   if WizardIsTaskSelected('desktop') then Result := Result + ', and on the desktop';
   Result := Result + '.' + NewLine;
@@ -429,11 +436,21 @@ begin
   if Was <> '' then begin
     if SessionRuns(WasIn) then Result := Result + 'What runs in WeaverOS goes on meanwhile. The {#Version} takes over when you type `restart` in it, or after your PC was off.' + NewLine + NewLine
   end;
-  Result := Result + 'What you make is kept in' + NewLine + Gap + DataFolder + NewLine + 'and is not touched by this.' + NewLine + NewLine;
+  Result := Result + 'What you make is kept in' + NewLine + Gap + DataFolder + NewLine + 'What is there already stays as it is.' + NewLine + NewLine;
   Result := Result + 'To take it out again: Settings, Apps, Installed apps, WeaverOS, Uninstall.';
 end;
 
 { ---- the installing ---- }
+
+{ Before the first file: a disk that is full half way would leave some files of the one version and some of the other. }
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Free, Total: Int64;
+begin
+  Result := '';
+  if GetSpaceOnDisk64(ExtractFileDrive(WizardDirValue), Free, Total) and (Free < Int64({#Megabytes} + 20) * 1000000) then
+    Result := 'There is too little room on the disk: WeaverOS wants {#Megabytes} MB there, and a little more while it is put in, and ' + IntToStr(Free div 1000000) + ' MB are free. Make some room, or go back and choose another folder.' + NL + NL + 'Nothing has been changed.';
+end;
 
 { A program that runs cannot be written over, but it can be given another place: it goes on from there, and the new one
   is put where it was. }
@@ -635,7 +652,8 @@ begin
     IntoPath(App, False);
     if not SessionRuns(App) then TakeProgramsOutOfHome;
   end;
-  if (Step = usPostUninstall) and DirExists(Data) and not UninstallSilent then
+  { Only a folder that is WeaverOS's: WEAVEROS_DATA may name any. }
+  if (Step = usPostUninstall) and not UninstallSilent and (FileExists(HomeFolder + '\guests.json') or FileExists(Data + '\terminal\settings.json')) then
     if TaskDialogMsgBox('What you made with WeaverOS is still here',
       'It is in ' + Data + ', ' + Large(InKilobytes(Data)) + ': your applications, what they keep, and your letters.' + NL + NL + 'A WeaverOS that you put onto this PC later goes on with it.',
       mbConfirmation, MB_YESNO, ['Keep it'#13#10'You can delete that folder yourself at any time.', 'Delete it'#13#10'For good. There is no way back.'], 0) = IDNO then

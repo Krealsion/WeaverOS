@@ -397,7 +397,7 @@ class Trial:
             return
         self.that("it says that the session goes on in the older one, and how to have it in the newer", "update a newer build" in self.said.split("==== a newer one over it")[-1], self.said[-900:])
         self.that("and it does: the same process", runs() == before, (before, runs()))
-        self.that("the terminal that is open says that a newer one is there", until(lambda: "A newer terminal is built" in self.everything(), 20), self.everything())
+        self.that("the terminal that is open says that a newer one is there", until(lambda: "A newer WeaverOS is here" in self.everything(), 20), self.everything())
         began = time.monotonic()
         self.d.enter("update a newer build")
         self.that("`update` asks in the session's dialog", self.d.by_hand("WeaverOS asks you", "Tab", "Return"))

@@ -194,7 +194,7 @@ def main():
         now = account()
         c.that("what was ticked is there: the desktop, the sign-in and the PATH", "WeaverOS.lnk" in now["desktop"] and STARTUP in now["menu"] and now["run"] == before["run"] and
                now["path"][0].endswith(life.app) and now["path"][1] == (before["path"] or (0, winreg.REG_SZ))[1], (now["desktop"], now["run"], now["path"]))
-        c.that("the terminal says that a newer one is there", t.until(lambda: "A newer terminal is" in t.said(), 10), t.said()[-300:])
+        c.that("the terminal says that a newer one is there", t.until(lambda: "A newer WeaverOS is here" in t.said(), 10), t.said()[-300:])
         theirs = build_of(os.path.join(life.app, "session", "living-core.dll"))
         t.enter("restart", "began")
         until(lambda: t.shows().get("process") not in (None, t.pid), 45)

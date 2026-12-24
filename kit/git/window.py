@@ -4,6 +4,7 @@ import os
 import queue
 import re
 import subprocess
+import sys
 import threading
 import time
 
@@ -59,9 +60,15 @@ def change_rows(change, width, most=30000):
     return out
 
 
+def named(opens):
+    """What a row is about, by a name that stays when it is looked at anew: a folder, a commit, a number; not by the place of the row."""
+    return tuple(x.key() if hasattr(x, "key") else getattr(x, "folder", None) or getattr(x, "sha", None) or (x if isinstance(x, (str, int)) else id(x)) for x in opens)
+
+
 class Page:
     """Rows, one of them chosen; `opens` of a row is what Enter does there."""
     top, at, tab = 0, None, 0
+    mine = False      # whether the person chose that row, or it is only the first
 
     def __init__(self, window):
         self.window, self.version, self.kept, self.height, self.got, self.still = window, 0, (None, []), 10, {}, False
@@ -111,8 +118,14 @@ class Page:
         stamp = width, self.stamp(now)
         if self.kept[0] != stamp:
             self.still = False
+            was = self.chosen()
             self.kept = stamp, self.lines(width, now)
-            if self.at is not None and (self.at >= len(self.kept[1]) or self.kept[1][self.at][1] is None):
+            if was is not None and self.mine:      # what comes in above it moves the rows, and neither the choice nor its place on the screen
+                name = named(was)
+                to = next((i for i, row in enumerate(self.kept[1]) if row[1] is not None and named(row[1]) == name), None)
+                self.top += to - self.at if to is not None else 0
+                self.at, self.mine = to, to is not None
+            elif self.at is not None:
                 self.at = None
         return self.kept[1]
 
@@ -162,7 +175,7 @@ class Page:
         while 0 <= i < len(rows):
             if rows[i][1] is not None:
                 if self.top - 3 <= i <= self.top + self.height + 2:
-                    self.at, self.top = i, max(min(self.top, i), i - self.height + 1)
+                    self.at, self.top, self.mine = i, max(min(self.top, i), i - self.height + 1), True
                     return
                 break
             i += by
@@ -178,7 +191,7 @@ class Page:
         elif key in ("pgup", "pgdn", " "):
             self.scroll(-page if key == "pgup" else page)
         elif key in ("home", "g"):
-            self.top, self.at = 0, None
+            self.top, self.at, self.mine = 0, None, False
         elif key in ("end", "G"):
             self.scroll(1 << 30)
         elif key in ("left", "right", "tab", "backtab") and self.tabs():
@@ -190,7 +203,7 @@ class Page:
         return True
 
     def turn(self, tab):
-        self.tab, self.top, self.at = tab, 0, None
+        self.tab, self.top, self.at, self.mine = tab, 0, None, False
 
     def chosen(self):
         rows = self.kept[1]
@@ -303,7 +316,7 @@ class Window:
             elif does and does[0] == "tab":
                 does[1].turn(does[2])
             elif does and does[0] == "row" and not self.writing:
-                does[1].at = does[2]
+                does[1].at, does[1].mine = does[2], True
                 does[1].enter(does[1].kept[1][does[2]][1])
 
     def copy(self, words):
@@ -415,8 +428,9 @@ class Window:
                 code = subprocess.call(line[0], env=env)
             except OSError as e:
                 code = str(e)
-            print("\nBack in a moment\u2026", flush=True)
-            time.sleep(1.2)
+            if code:      # why it went wrong is to be read, and stands here alone
+                print("\nIt ended with %s. Enter goes back to the window." % code, flush=True)
+                sys.stdin.readline()
         finally:
             terminal.__enter__()
         self.version += 1

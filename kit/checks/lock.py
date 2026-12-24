@@ -87,7 +87,7 @@ def main():
         check.that("held while its holder is connected", (kept() or {}).get("who") == "grace",
                    kept())
         c.close()
-        freed = until(lambda: kept() is None, 25)
+        freed = until(lambda: kept() is None and "connection went" in log(), 25)  # the lock goes first, and then it is written down
         check.that("and freed once its holder's connection has gone",
                    freed and "connection went" in log(), log()[-300:])
 

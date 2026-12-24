@@ -149,8 +149,14 @@ void Session::watch_refusals() {
 void Session::tell_traps() {
   std::set<std::uint64_t> all;
   for (const loom::WeaveId id : std::exchange(_trapped, {})) all.insert(id.value);
+  const std::set<std::uint64_t> overtaken = std::exchange(_overtaken, {});
   for (const auto& p : _pieces) {
     if (!p->boxed || !all.contains(p->id.value)) continue;
+    // The box counts this as a fault too, and gives no more after four. A game would be over after the fourth nap of a laptop.
+    if (!p->stopped && overtaken.contains(p->id.value) && made_anew(*p)) {
+      if (may_note(*p)) note(p->name, "a step of it took more than two seconds by the clock, as where the PC was asleep, or busy with others: it goes on from before that step", false);
+      continue;
+    }
     // The box said it where nobody looks; what it says of itself has how often, and whether it goes on.
     const std::string box = _kernel->containment(p->name);
     if (box.find("quarantine") != std::string::npos) {
@@ -169,6 +175,18 @@ void Session::tell_traps() {
   }
   for (const auto& w : _weaves)
     if (w->boxed && all.contains(w->id.value)) note(w->name, "a fault in it: " + _kernel->containment("weave." + w->name), true);
+}
+
+bool Session::made_anew(Piece& p) {
+  allow_again(p.name, p.running, p.boxed);
+  asking_for(p.owner, p.running, p.file, p.assets_folder);
+  const loom::ReloadResult r = _kernel->reload_from(p.name, utf8(p.running));
+  say_policy_notes();
+  if (!r.reloaded) return false;
+  hold_to_box(p, p.running);
+  regrant(p.id);
+  begin(p, nullptr); // it is handed its files and the time, as one that is new
+  return true;
 }
 
 void Session::say_refusals() {

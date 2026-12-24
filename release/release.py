@@ -204,9 +204,10 @@ def as_it_ran(found):
     ran = {row["name"].split(".")[0] for row in last["checks"] + last["not_run"]}
     if not every or every - ran:
         raise No("only some of the checks were run here last: %s were not" % ", ".join(sorted(every - ran)[:8]))
-    red = [row["name"] for row in last["checks"] if row["state"] == "red"]
-    return "Of %d checks %s on the PC that made it; %d more are about Linux, or for a person to do, and were not run there." % (
-        len(last["checks"]), "all held" if not red else "%d held, and these did not: %s" % (len(last["checks"]) - len(red), ", ".join(red)), len(last["not_run"]))
+    held = {state: [row["name"] for row in last["checks"] if row["state"] == state] for state in ("held", "unsteady", "red")}
+    return "Of %d checks %d held on the PC that made it%s%s. %d more are about Linux, or for a person to do, and were not run there." % (
+        len(last["checks"]), len(held["held"]), "; held only when run by itself: " + ", ".join(held["unsteady"]) if held["unsteady"] else "",
+        "; DID NOT HOLD: " + ", ".join(held["red"]) if held["red"] else "", len(last["not_run"]))
 
 
 def with_windows(clone, dist, name, log):

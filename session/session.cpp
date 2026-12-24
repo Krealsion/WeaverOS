@@ -74,6 +74,18 @@ W* mount(loom::Switchboard& bus, const char* role, loom::WeaveId* id, Session* s
   return raw;
 }
 
+/// Why there is no library at this path, in words, or nothing.
+std::string no_library(const std::string& path) {
+  std::error_code bad;
+  if (fs::is_directory(path_of(path), bad)) return path + " is a folder: name the library in it, a .dll, or a .wasm for a boxed one";
+  return fs::is_regular_file(path_of(path), bad) ? std::string() : "there is no library at " + path;
+}
+/// And why what is there is none.
+std::string not_a_library(const std::string& path) {
+  if (std::string none = no_library(path); !none.empty() || is_library(path_of(path))) return none;
+  return path + " is no library, which is a .dll, or a .wasm when it is boxed" + (path.ends_with(".zip") ? ": `take`, in the terminal, puts a .zip in" : "");
+}
+
 zen::msg::InputEvent event(zen::Event::Kind kind, std::int64_t which = 0, zen::Vector2 at = {}, std::string text = {}) {
   return {std::int64_t(kind), which, at.x, at.y, std::move(text)};
 }
@@ -147,6 +159,11 @@ void Sounds::on(const zen::msg::StopSound& m, loom::Mail& mail) {
 
 void Desk::on(const msg::Load& m, loom::Mail& mail) {
   std::string words;
+  // Said here, where it was typed: one that is brought back does without a folder that has gone. `assets` beside the
+  // library is where they are when nobody says, and `take` names it: a piece without pictures has none.
+  if (std::error_code bad; !m.assets.empty() && !fs::is_directory(path_of(m.assets), bad) &&
+                           path_of(m.assets).lexically_normal() != (path_of(m.path).parent_path() / "assets").lexically_normal())
+    return (void)mail.answer(loom::Refused{"there is no folder at " + m.assets + ", for its pictures and sounds"});
   if (_s->load(m, _s->who(mail.sender()), &mail, &words)) (void)mail.answer(loom::Result{words});
   else (void)mail.answer(loom::Refused{words});
 }
@@ -178,7 +195,7 @@ void Desk::on(const msg::UnloadWeave& m, loom::Mail& mail) {
 
 void Desk::on(const msg::Do& m, loom::Mail& mail) {
   Piece* p = _s->piece_named(m.piece);
-  if (!p) return (void)mail.answer(loom::Refused{"there is no piece called '" + m.piece + "'"});
+  if (!p) return (void)mail.answer(loom::Refused{_s->no_piece(m.piece)});
   std::string trouble;
   const std::int64_t at = _s->give(*p, m.doing, &trouble);
   if (!trouble.empty()) return (void)mail.answer(loom::Refused{trouble});
@@ -204,7 +221,7 @@ void Desk::on(const Stepped& m, loom::Mail& mail) {
 
 void Desk::on(const msg::Drive& m, loom::Mail& mail) {
   Piece* p = _s->piece_named(m.piece);
-  if (!p) return (void)mail.answer(loom::Refused{"there is no piece called '" + m.piece + "'"});
+  if (!p) return (void)mail.answer(loom::Refused{_s->no_piece(m.piece)});
   static const std::set<std::string> known{"pause", "play", "again", "show", "step"};
   if (!known.contains(m.what))
     return (void)mail.answer(loom::Refused{"'" + m.what + "' is not pause, play, again, show or step"});
@@ -216,7 +233,7 @@ void Desk::on(const msg::Drive& m, loom::Mail& mail) {
 
 void Desk::on(const msg::TakePicture& m, loom::Mail& mail) {
   Piece* p = _s->piece_named(m.piece);
-  if (!p) return (void)mail.answer(loom::Refused{"there is no piece called '" + m.piece + "'"});
+  if (!p) return (void)mail.answer(loom::Refused{_s->no_piece(m.piece)});
   msg::Pictured out;
   std::string trouble;
   if (_s->picture(*p, &out, &trouble)) (void)mail.answer(out);
@@ -225,7 +242,7 @@ void Desk::on(const msg::TakePicture& m, loom::Mail& mail) {
 
 void Desk::on(const msg::Read& m, loom::Mail& mail) {
   Piece* p = _s->piece_named(m.piece);
-  if (!p) return (void)mail.answer(loom::Refused{"there is no piece called '" + m.piece + "'"});
+  if (!p) return (void)mail.answer(loom::Refused{_s->no_piece(m.piece)});
   msg::Words out;
   out.piece = p->name;
   out.step = p->step;
@@ -251,6 +268,9 @@ void Desk::on(const msg::HandOver& m, loom::Mail& mail) {
   std::error_code bad;
   if (!fs::is_regular_file(core, bad))
     return (void)mail.answer(loom::Refused{"there is no session core at " + m.core});
+  // To hand over to anything else takes every piece down, and brings it back in the core there was.
+  if (read_file(core).value_or("").find("living_core_run") == std::string::npos)
+    return (void)mail.answer(loom::Refused{m.core + " is no session core: that is the living-core.dll of a build"});
   const std::string by = _s->who(mail.sender());
   _s->note("", "asked by " + by + " to give way to the core at " + m.core +
                    (m.why.empty() ? std::string() : ": " + m.why), false);
@@ -412,6 +432,18 @@ Piece* Session::piece_named(const std::string& name) {
   for (auto& p : _pieces)
     if (p->name == name) return p.get();
   return nullptr;
+}
+
+std::string Session::no_piece(const std::string& name) const {
+  std::string here;
+  for (const auto& p : _pieces) here += (here.empty() ? "" : ", ") + p->name;
+  for (const auto& w : _weaves)
+    if (w->name == name) return "'" + name + "' is a weave, which has no window";
+  for (const Request& r : _requests)
+    if (r.name == name) return "'" + name + "' waits for the person's decision, and does not run yet";
+  for (const Absent& a : _absent)
+    if (a.load.name == name) return "'" + name + "' does not run: " + a.why;
+  return "there is no piece called '" + name + "'" + (here.empty() ? ", and none runs here" : "; those that run here are " + here);
 }
 
 // ---- the door ----
@@ -628,7 +660,7 @@ bool Session::load(const msg::Load& m, const std::string& owner, loom::Mail* mai
   if (*words = name_taken(m.name); !words->empty()) return false;
   const fs::path file = path_of(m.path);
   std::error_code bad;
-  if (!fs::is_regular_file(file, bad)) return *words = "there is no library at " + m.path, false;
+  if (*words = not_a_library(m.path); !words->empty()) return false;
   if (*words = no_boxed_one(file); !words->empty()) return false;
 
   auto p = std::make_unique<Piece>();
@@ -668,6 +700,12 @@ bool Session::load(const msg::Load& m, const std::string& owner, loom::Mail* mai
     note(m.name, "could not be loaded: " + r.error, true);
     return *words = "it could not be loaded: " + r.error, false;
   }
+  if (!_kernel->accepts(r.id, zen::msg::Step::zen_name, zen::msg::Step::zen_version)) {
+    // It never shows anything, and nobody would hear why.
+    _kernel->unload(m.name);
+    fs::remove(p->running, bad);
+    return *words = m.path + " is no piece, as it has no window: a weave is loaded by `load-weave " + m.name + " <path> <role>`", false;
+  }
   drop_request(m.name, Request::Kind::Piece);
   drop_absent(m.name);
   p->id = r.id;
@@ -693,10 +731,10 @@ bool Session::reload(const std::string& name, const std::string& path, loom::Mai
   if (!p) {
     if (Service* w = weave_named(name)) return reload_weave(*w, path, words, asker);
     if (path.empty() && absent_named(name)) return load_absent(name, mail, words);
-    return *words = "there is no piece or weave called '" + name + "'", false;
+    return *words = no_piece(name), false;
   }
   std::error_code bad;
-  if (!path.empty() && !fs::is_regular_file(path_of(path), bad)) return *words = "there is no library at " + path, false;
+  if (*words = path.empty() ? "" : no_library(path); !words->empty()) return false;
   // From another file it is another's library: whoever asks for it, not whoever loaded the piece, is
   // who the person's "rebuilds" is about, and whose the piece is from then on.
   const fs::path file = path.empty() ? p->file : fs::absolute(path_of(path));
@@ -825,7 +863,7 @@ bool Session::unload(const std::string& name, std::string* words) {
     remember_pieces();
     return *words = "'" + name + "' did not run, and is not brought back any more; what it kept stays", true;
   }
-  if (!p) return *words = "there is no piece called '" + name + "'", false;
+  if (!p) return *words = no_piece(name) + (weave_named(name) ? ": `unload-weave " + name + "` takes it out" : ""), false;
   drop_request(name, Request::Kind::Reload);
   unmount(*p);
   std::erase_if(_pieces, [&](const auto& each) { return each.get() == p; });
@@ -858,7 +896,7 @@ bool Session::load_weave(const msg::LoadWeave& m, const std::string& owner, std:
     return *words = "the role '" + m.role + "' is the session's own, a piece's or held", false;
   const fs::path file = path_of(m.path);
   std::error_code bad;
-  if (!fs::is_regular_file(file, bad)) return *words = "there is no library at " + m.path, false;
+  if (*words = not_a_library(m.path); !words->empty()) return false;
   if (*words = no_boxed_one(file); !words->empty()) return false;
 
   auto w = std::make_unique<Service>();
@@ -893,6 +931,11 @@ bool Session::load_weave(const msg::LoadWeave& m, const std::string& owner, std:
     note(m.name, "could not be loaded: " + r.error, true);
     return *words = "it could not be loaded: " + r.error, false;
   }
+  if (_kernel->accepts(r.id, zen::msg::Step::zen_name, zen::msg::Step::zen_version) && _kernel->accepts(r.id, zen::msg::Begin::zen_name, zen::msg::Begin::zen_version)) {
+    _kernel->unload("weave." + m.name);
+    fs::remove(w->running, bad);
+    return *words = m.path + " is a piece, with a window of its own: `load " + m.name + " <path>` loads it", false;
+  }
   drop_request(m.name, Request::Kind::Weave);
   drop_absent(m.name);
   w->id = r.id, w->boxed = is_boxed(w->running);
@@ -910,7 +953,7 @@ bool Session::load_weave(const msg::LoadWeave& m, const std::string& owner, std:
 bool Session::reload_weave(Service& w, const std::string& path, std::string* words,
                            const std::string& asker) {
   std::error_code bad;
-  if (!path.empty() && !fs::is_regular_file(path_of(path), bad)) return *words = "there is no library at " + path, false;
+  if (*words = path.empty() ? "" : no_library(path); !words->empty()) return false;
   const fs::path file = path.empty() ? w.file : fs::absolute(path_of(path)); // as for a piece, in `reload`
   const bool other = file != w.file;
   const std::string owner = other && !asker.empty() ? asker : w.owner;
@@ -1023,7 +1066,7 @@ bool Session::unload_weave(const std::string& name, std::string* words) {
     remember_pieces();
     return *words = "the weave '" + name + "' did not run, and is not brought back any more; what it kept stays", true;
   }
-  if (!w) return *words = "there is no weave called '" + name + "'", false;
+  if (!w) return *words = piece_named(name) ? "'" + name + "' is a piece: `unload " + name + "` takes it out" : "there is no weave called '" + name + "': `who` says who is here", false;
   drop_request(name, Request::Kind::Reload);
   leave(w->id, "");
   const Held::PutDown down = _held.put_down(_bus, w->id, w->name);
@@ -1185,7 +1228,10 @@ std::int64_t Session::give(Piece& p, const std::vector<std::string>& doing, std:
     const std::string what = each.substr(0, colon), with = colon == std::string::npos ? "" : each.substr(colon + 1);
     const auto key = [&]() -> std::int64_t {
       const zen::Key k = zen::key_named(with);
-      if (k == zen::Key::None) *trouble = "there is no key called '" + with + "'";
+      if (with.empty()) *trouble = what + " wants a key, as in " + what + ":Space";
+      else if (k == zen::Key::None)
+        *trouble = "there is no key called '" + with + "': they are called Space, Enter, Escape, Left, A, F5 and the like" +
+                   (with.find(' ') != std::string::npos ? ", and each thing to do is said by itself" : "");
       return std::int64_t(k);
     };
     const auto point = [&]() -> std::optional<zen::Vector2> {
@@ -1197,7 +1243,12 @@ std::int64_t Session::give(Piece& p, const std::vector<std::string>& doing, std:
         return std::nullopt;
       }
     };
-    if (what == "press") {
+    static const std::set<std::string> at_a_place{"move", "down", "up", "right-down", "right-up", "right-click"};
+    if (at_a_place.contains(what) && !point()) {
+      *trouble = what + " wants a place in the window, as in " + what + ":120,80, and not '" + with + "'";
+    } else if ((what == "click" || what == "down" || what == "right-click" || what == "right-down") && point() && !zen::Rectangle(0, 0, p.screen->game.size.x, p.screen->game.size.y).contains(*point())) {
+      *trouble = std::format("{} is outside of {}'s window, which is {:.0f} wide and {:.0f} high", with, p.name, p.screen->game.size.x, p.screen->game.size.y);
+    } else if (what == "press") {
       const std::int64_t k = key();
       batches.push_back({event(Kind::KeyDown, k)});
       batches.push_back({event(Kind::KeyUp, k)});
@@ -1205,6 +1256,8 @@ std::int64_t Session::give(Piece& p, const std::vector<std::string>& doing, std:
       batches.push_back({event(Kind::KeyDown, key())});
     } else if (what == "release") {
       batches.push_back({event(Kind::KeyUp, key())});
+    } else if (what == "type" && with.empty()) {
+      *trouble = "type wants words, as in \"type:some words\"";
     } else if (what == "type") {
       batches.push_back({event(Kind::Typed, 0, {}, with)});
     } else if (what == "wheel") {
@@ -1212,7 +1265,7 @@ std::int64_t Session::give(Piece& p, const std::vector<std::string>& doing, std:
       try {
         by = std::stod(with);
       } catch (const std::exception&) {
-        *trouble = "wheel wants a number, not '" + with + "'";
+        *trouble = "wheel wants a number, as in wheel:-3, and not '" + with + "'";
       }
       batches.push_back({event(Kind::Wheel, 0, {0, by})});
     } else if (what == "move" && point()) {
@@ -1227,6 +1280,8 @@ std::int64_t Session::give(Piece& p, const std::vector<std::string>& doing, std:
         batches.push_back({event(Kind::MouseMove, 0, *point()), event(Kind::MouseDown, right, *point())});
       if (what != "right-down")
         batches.push_back({event(Kind::MouseMove, 0, *point()), event(Kind::MouseUp, right, *point())});
+    } else if (what == "click" && with.empty()) {
+      *trouble = "click wants words that stand in the window, or a place in it, as in \"click:Count one more\" or click:120,80";
     } else if (what == "click") {
       std::optional<zen::Vector2> at = point();
       if (!at) {
@@ -1236,7 +1291,7 @@ std::int64_t Session::give(Piece& p, const std::vector<std::string>& doing, std:
             break;
           }
         }
-        if (!at) *trouble = "nothing on " + p.name + "'s screen says '" + with + "' to click on";
+        if (!at) *trouble = "nothing on " + p.name + "'s screen says '" + with + "' to click on: `read " + p.name + "` has the words that are on it";
       }
       if (at) {
         batches.push_back({event(Kind::MouseMove, 0, *at), event(Kind::MouseDown, 0, *at)});
@@ -1245,6 +1300,7 @@ std::int64_t Session::give(Piece& p, const std::vector<std::string>& doing, std:
     } else {
       *trouble = "'" + each + "' is not press:, hold:, release:, type:, click:, move:, down:, up:, right-down:, "
                  "right-up:, right-click: or wheel:";
+      if (zen::key_named(each) != zen::Key::None) *trouble = "what is to be done with the key " + each + " is not said, as in press:" + each;
     }
     if (!trouble->empty()) return 0;
   }

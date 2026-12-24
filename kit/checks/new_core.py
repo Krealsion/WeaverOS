@@ -116,6 +116,10 @@ def main():
         bad = os.path.join(home, "no core.dll")
         with open(bad, "wb") as f:
             f.write(b"this is no library")
+        said = guest("hand-over", bad, "the check asks for what is no core")
+        c.that("what is no core is refused, and nothing is taken down for it", "is no session core" in said and since() == second, said)
+        with open(bad, "wb") as f:
+            f.write(b"MZ, and living_core_run is all there is of it")
         said = guest("hand-over", bad, "the check asks for one that cannot be loaded")
         c.that("one that cannot be loaded gives way to the core before, in the same process",
                until(lambda: since()[1] not in ("", second[1])) and since()[0] == first[0]

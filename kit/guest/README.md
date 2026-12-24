@@ -34,7 +34,8 @@ python kit/guest/guest.py --as ada read garden
 | `keep`, `hand-over`, `shutdown` | put everything's state down; put a new core in; end the session |
 
 `do` answers with the step at which the piece saw it, so a `read` after it shows the result. The words to click have
-to be there as the line begins, or nothing of it is done: what a click brings up is clicked by the next `do`.
+to be there as the line begins, or nothing of it is done: what a click brings up is clicked by the next `do`. A piece
+that is paused has not seen it yet, and the answer says so.
 
 **The person decides what runs.** A load, a new build or a new core that they have not decided on is
 refused at once with the words that it waits, and a dialog of the session's own asks them. Only that dialog decides.
@@ -44,6 +45,6 @@ nothing waits; that is for a session of your own, to try things in.
 A guest that runs under another Windows account comes in by a pass: `take-pass <file>` there, once, and then
 `--as` alone ([how](../../docs/start.md#an-agent-with-a-windows-account-of-its-own)).
 
-`GUEST_AS` stands for `--as`, `--home` or `GUEST_HOME` names another session's home, and
+`GUEST_AS` stands for `--as`, which may stand behind the command too, as `--timeout` may; `--home` or `GUEST_HOME` names another session's home, and
 `--credential` gives the secret instead of reading `guests.json`. Exit codes: 0 answered, 1 refused or
 not answered (the reason is printed), 2 the command line, 3 no door, or not let in.

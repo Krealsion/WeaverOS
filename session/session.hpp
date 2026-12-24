@@ -444,6 +444,8 @@ public:
   /// What went wrong as something was done for it, in its name and once: a sound that is not there. Nothing for no words.
   void complain(Piece& p, const std::string& words);
   Piece* piece_named(const std::string& name);
+  /// Why nothing can be done to a piece of this name, in words: what it is, or who is here.
+  std::string no_piece(const std::string& name) const;
   /// Write it down: in the session's log, and, when `heard`, in the notes a guest reads.
   void note(const std::string& piece, std::string words, bool trouble, bool heard = true);
   std::string who(loom::WeaveId sender) const;

@@ -8,9 +8,12 @@
 
 #include <algorithm>
 #include <chrono>
+#include <ctime>
 #include <format>
 #include <fstream>
+#include <iomanip>
 #include <set>
+#include <sstream>
 #include <thread>
 
 namespace keeper {
@@ -59,6 +62,21 @@ bool moved(const fs::path& from, const fs::path& to, std::string* why) {
   return false;
 }
 
+/// Whether this process began at about the time that is written there by the clock on the wall. A process is known by more
+/// than its number, which any other may have been given since, after a restart of the machine above all. `anywhere`: the
+/// clock may have been put to another country's time since, or to summer's.
+bool began_about(const Process& p, const std::string& written, bool anywhere) {
+  std::tm tm{};
+  std::istringstream in(written);
+  in >> std::get_time(&tm, "%Y-%m-%d %H:%M:%S");
+  const std::int64_t began = p.began_at();
+  if (in.fail() || began == 0) return false;
+  tm.tm_isdst = -1;
+  std::int64_t late = std::int64_t(std::mktime(&tm)) - began; // it writes that as soon as it runs, on a busy machine too
+  if (anywhere) late = ((late + 5) % 900 + 900) % 900 - 5;     // each country's clock differs by quarters of an hour
+  return late >= -5 && late <= 120;
+}
+
 /// A keeper that is keeping this home now: its number and since when.
 struct Keeping {
   unsigned long id = 0;
@@ -71,8 +89,11 @@ std::optional<Keeping> keeping(const fs::path& home) {
   const Process p(id);
   const std::string program = p.alive() ? p.program() : "";
   // One that runs while a newer keeper is put into the home has another name since (`install`), and is the keeper still.
-  if (!program.starts_with("weaveros-keeper") && !program.starts_with("python")) return {};
-  return Keeping{id, text_at(k, "started")};
+  // One from before this wrote no more than the time on the wall, and may be the script it once was.
+  const std::string began = text_at(k, "began"), started = text_at(k, "started");
+  const bool ours = program.starts_with("weaveros-keeper"), script = began.empty() && program.starts_with("python");
+  if ((!ours && !script) || (began.empty() ? !began_about(p, started, false) : p.began() != began)) return {};
+  return Keeping{id, started};
 }
 
 /// The keeper's program: among the parts of the terminal that asks, or it is itself that.
@@ -84,10 +105,12 @@ fs::path keeper_here() {
 } // namespace
 
 std::optional<Process> running_session(const fs::path& home) {
-  const unsigned long id = number(text_at(read_kept(home / "door.json"), "pid"));
+  const Kept door = read_kept(home / "door.json");
+  const unsigned long id = number(text_at(door, "pid"));
   if (id == 0) return {};
   Process p(id);
-  if (!p.alive() || p.program() != session_program) return {};
+  // Another home's session may have been given that number since.
+  if (!p.alive() || p.program() != session_program || !began_about(p, text_at(door, "started"), true)) return {};
   return p;
 }
 

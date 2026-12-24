@@ -25,6 +25,9 @@ extern "C" { // which glibc's own header forgets to say
 #include <chrono>
 #include <cstring>
 #include <format>
+#include <fstream>
+#include <iterator>
+#include <sstream>
 #include <thread>
 
 namespace keeper {
@@ -63,6 +66,33 @@ std::string Process::program() const {
 bool Process::alive() const {
   pollfd p{int(_h), POLLIN, 0};
   return _h != none && ::poll(&p, 1, 0) == 0;
+}
+namespace {
+/// How many of its ticks after the machine's start it began; -1 when that cannot be told.
+long long ticks_of(unsigned long id) {
+  std::ifstream in(std::format("/proc/{}/stat", id));
+  std::string said{std::istreambuf_iterator<char>(in), {}};
+  const std::size_t name = said.rfind(')'); // which may hold anything; what follows is numbers, and this is the twentieth
+  if (name == std::string::npos) return -1;
+  std::istringstream rest(said.substr(name + 1));
+  std::string each;
+  for (int n = 0; n < 20; ++n) rest >> each;
+  return each.empty() || !rest ? -1 : std::strtoll(each.c_str(), nullptr, 10);
+}
+} // namespace
+std::string Process::began() const {
+  const long long ticks = ticks_of(_id);
+  std::ifstream in("/proc/sys/kernel/random/boot_id"); // another at each start of the machine
+  std::string boot;
+  return ticks < 0 || !(in >> boot) || !alive() ? std::string() : std::format("{} {}", boot, ticks);
+}
+std::int64_t Process::began_at() const {
+  const long long ticks = ticks_of(_id);
+  std::ifstream in("/proc/stat");
+  long long started = 0;
+  for (std::string line; std::getline(in, line);)
+    if (line.starts_with("btime ")) started = std::strtoll(line.c_str() + 6, nullptr, 10);
+  return ticks < 0 || started == 0 || !alive() ? 0 : std::int64_t(started + ticks / ::sysconf(_SC_CLK_TCK));
 }
 unsigned long Process::wait() const {
   if (_h == none) return unseen;

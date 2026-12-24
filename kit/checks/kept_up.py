@@ -143,6 +143,35 @@ def main():
         said = run(KEEPER, "status", *home)[1]
         c.that("`status` says who keeps it and what runs", "keeper: pid %d" % keeping.pid in said and "session: pid " + pid() in said, said)
         c.that("a second keeper of one home does not begin", run(KEEPER, "run", *home)[0] == 1)
+
+        # ---- a number that is somebody else's by now ----
+        elsewhere = tempfile.mkdtemp(prefix="weaveros-numbers-")
+
+        def told(**files):
+            """What `status` says of a home in which these stand."""
+            for name, what in files.items():
+                with open(os.path.join(elsewhere, name + ".json"), "w", encoding="utf-8") as f:
+                    json.dump(what, f)
+            return run(KEEPER, "status", "--home", elsewhere)[1]
+        clock = lambda late=0: time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(time.time() - late))  # noqa: E731
+        script = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+        said = told(keeper={"pid": script.pid, "started": clock(3 * 86400)})
+        c.that("a program of Python that has an old keeper's number is no keeper", "keeper: not running" in said, said)
+        said = told(keeper={"pid": script.pid, "started": clock(), "keeper": "keeper.py"})
+        c.that("and the script that was the keeper once still is, where it runs", "keeper: pid %d" % script.pid in said, said)
+        script.kill()
+        mine = json.loads(s.read("keeper.json"))
+        said = told(keeper={**mine, "began": mine.get("began", "") + "1"})
+        c.that("nor is another home's keeper this one's", "keeper: not running" in said, said)
+        c.that("while one whose beginning is the same is", "keeper: pid %d" % keeping.pid in told(keeper=mine), mine)
+        door = json.loads(s.read("door.json"))
+        said = told(door={**door, "started": clock(3 * 86400 + 450)})
+        c.that("another home's session that has this one's number is not waited for", "session: not running" in said, said)
+        at = time.mktime(time.strptime(door["started"], "%Y-%m-%d %H:%M:%S"))
+        for hours in (0, 1, -5.5):
+            said = told(door={**door, "started": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(at + hours * 3600))})
+            c.that("this one is, by a clock that is %s h off since" % hours, "session: pid " + str(door["pid"]) in said, said)
+        shutil.rmtree(elsewhere, ignore_errors=True)
         run(KEEPER, "stop", *home)
         s.guest("shutdown", "for the last part")
         keeping.wait(timeout=120)

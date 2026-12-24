@@ -1,6 +1,7 @@
 // How the keeper goes on after each end of the session, and what it says brought it down. That it does so to
 // a real one is tried in kit/checks/kept_up.py.
 #include "keep.hpp"
+#include "names.hpp"
 #include "system.hpp"
 
 #include <zengine/rehearsal.hpp>
@@ -48,12 +49,12 @@ ZEN_TEST("where there is no display, neither its pieces nor its program are take
   c.new_program();
   std::string waits;
   for (int i = 0; i < 6; ++i) {
-    const Course::Next next = c.ended(3, 0.2);
+    const Course::Next next = c.ended(living::no_display, 0.2);
     ZEN_CHECK(!next.put_back && !c.alone());
     waits += std::to_string(int(next.wait)) + " ";
   }
   ZEN_CHECK_SAME(waits, std::string("2 4 8 16 32 60 "));
-  ZEN_CHECK(keeper::brought_down(3, {}).starts_with("there is no display"));
+  ZEN_CHECK(keeper::brought_down(living::no_display, {}).starts_with("there is no display") && !keeper::brought_down(3, {}).starts_with("there is no display"));
 }
 
 ZEN_TEST("what brought it down is said in words") {

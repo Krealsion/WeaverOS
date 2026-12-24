@@ -43,7 +43,7 @@ constexpr const char* help = R"(living-session: one Loom session, kept up, holdi
   --core <library>    the session's core to start with (default: living-core.dll beside this)
   --alone             bring nothing back this time; what was loaded stays remembered
 
-exit codes: 0 it was told to end   1 it could not start, or failed   3 there is no display
+exit codes: 0 it was told to end   1 it could not start, or failed   75 there is no display
 )";
 
 struct Core {

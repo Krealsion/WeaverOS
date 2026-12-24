@@ -331,7 +331,7 @@ Session::Session(Options options)
     if (const std::string name = utf8(old.path().filename()); name.starts_with("piece-") || name.starts_with("weave-"))
       fs::remove(old.path(), ignored);
 
-  note("", std::format("the session starts (pid {}), at home in {}", own_number(), utf8(_options.home)), false);
+  note("", std::format("the session starts (pid {}), at home in {}{}", own_number(), utf8(_options.home), _options.sound ? ", with the pieces' sounds" : ""), false);
   if (const std::string open = secret::close_folder(_options.home); !open.empty()) note("", open, true);
 
   std::string error;

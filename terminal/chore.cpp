@@ -166,8 +166,8 @@ int update(const fs::path& home, const fs::path& from, const std::string& as, co
   Talk::Answer a = talk.ask(living::desk_role, living::msg::HandOver{why, core.words}, 120);
   say(a.words);
   if (a.words.find("waits for the person's decision") != std::string::npos) {
-    say("waiting up to 15 minutes for your answer in the session's dialog");
-    a = talk.ask(living::desk_role, living::msg::AwaitApproval{"core"}, 900);
+    say("waiting for your answer in the session's dialog, however long that takes");
+    a = talk.ask(living::desk_role, living::msg::AwaitApproval{"core"}, 7 * 24 * 3600); // whenever it takes over, it is put in for the next start as well
     say(a.words);
   }
   if (!a.ok) return give(), 1;

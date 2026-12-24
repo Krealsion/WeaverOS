@@ -18,6 +18,7 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 
+#include <fcntl.h>
 #include <poll.h>
 #include <signal.h>
 #include <spawn.h>
@@ -78,11 +79,7 @@ void notify(const std::string& title, const std::string& words) {
   for (const char c : words) plain += c == '&' ? "&amp;" : c == '<' ? "&lt;" : c == '>' ? "&gt;" : std::string(1, c);
   const char* const args[] = {"notify-send", "--app-name=WeaverOS", "--expire-time=10000", "--", title.c_str(), plain.c_str(), nullptr};
   pid_t id = 0;
-  posix_spawn_file_actions_t files;
-  ::posix_spawn_file_actions_init(&files);
-  ::posix_spawn_file_actions_addclose(&files, door);
-  if (::posix_spawnp(&id, args[0], &files, nullptr, const_cast<char* const*>(args), environ) == 0) ::signal(SIGCHLD, SIG_IGN);
-  ::posix_spawn_file_actions_destroy(&files);
+  if (::posix_spawnp(&id, args[0], nullptr, nullptr, const_cast<char* const*>(args), environ) == 0) ::signal(SIGCHLD, SIG_IGN);
 }
 
 /// The window, and the sheet in it. Its sizes: points, in which the sheet is laid out; the window's own; and pixels.
@@ -258,6 +255,9 @@ private:
 } // namespace
 
 int main(int, char**) {
+  // Nothing that is started from here has it: it could answer, and as long as it is open the session waits for an answer,
+  // though this one were gone.
+  (void)::fcntl(door, F_SETFD, FD_CLOEXEC);
   std::string words(1 << 20, '\0');
   const ssize_t n = ::recv(door, words.data(), words.size(), 0);
   if (n <= 0) return std::fprintf(stderr, "weaveros-ask: the session starts this when it has a question for you\n"), 2;

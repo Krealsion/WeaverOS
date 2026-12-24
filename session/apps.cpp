@@ -425,7 +425,10 @@ void Session::apps_turn() {
     const apps::App a = _apps.all()[i]; // copied: each of these may change it, or take it away
     const Piece* p = piece_named(a.name);
     if (a.next && p && is_next(a.name, p->file)) {
-      if (const std::string words = came_in(a.name); !words.empty()) note(a.name, words, false), remember_pieces();
+      // Another program may hold its app.json. Each try stands still for a second, and so do all the others with it.
+      if (now_ms() < _apps_again) continue;
+      _apps_wait = std::clamp(_apps_wait * 2, 2000.0, 60'000.0), _apps_again = now_ms() + _apps_wait;
+      if (const std::string words = came_in(a.name); !words.empty()) note(a.name, words, false), remember_pieces(), _apps_again = _apps_wait = 0;
     } else if (a.next && !request_named(a.name) && !_options.alone) { // with nothing brought back, the next start asks again
       nothing_came(a.name);
       if (!_apps.named(a.name)) return; // the rest in the next turn

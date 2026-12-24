@@ -404,6 +404,20 @@ def kept(p):
     k.CloseHandle(handle)
     said = s.guest("back", "garden", "--as-it-was", who="joshua")
     p.that("where no copy could be made, an older one is not given for it", "there is no copy of what 'garden' kept then" in said, (said, s.guest("apps", "garden")))
+    # ---- what it is written down in is held by another program ----
+    n = len(s.asked())
+    s.guest("take", all_of_them["1.2"], who="joshua")
+    until(lambda: len(s.asked()) == n + 1, 6)
+    handle, k = held_open(os.path.join(p.home, "apps", "garden", "app.json"))
+    s.answer("garden", "allow")
+    time.sleep(2)
+    began = time.monotonic()
+    for _ in range(5):
+        s.guest("status")
+    took = time.monotonic() - began
+    k.CloseHandle(handle)
+    p.that("a program that holds app.json does not hold up the others", took < 8, "five asks took %.1f s" % took)
+    p.that("and which version runs is written down once it is let go", until(lambda: '"version": "1.2"' in s.read(os.path.join("apps", "garden", "app.json")).split('"now"')[-1].split("}")[0], 10), s.read(os.path.join("apps", "garden", "app.json")))
 
 
 # ---- a full session ----

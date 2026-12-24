@@ -723,6 +723,7 @@ private:
   std::vector<std::unique_ptr<Taking>> _taking;
   int _next_taking = 1;
   std::string _apps_trouble; ///< what could not be written down, said once
+  double _apps_again = 0, _apps_wait = 0; ///< when that is tried again, and how long it waits after
   std::string _dropping; ///< not taken out whole yet; as the session begins, not to be brought back
   bool _dropped = false; ///< and it is out, whole
   std::unique_ptr<Asker> _asker;

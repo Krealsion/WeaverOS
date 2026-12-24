@@ -1,5 +1,7 @@
 #include "space.hpp"
 
+#include <replace.hpp>
+
 #include <algorithm>
 #include <chrono>
 #include <ctime>
@@ -66,7 +68,7 @@ bool write_durably(const fs::path& to, const std::string& bytes, std::string* wo
                   wrote == bytes.size() && ::FlushFileBuffers(h);
   ::CloseHandle(h);
   const DWORD how = MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH;
-  if (!ok || !::MoveFileExW(beside.c_str(), to.c_str(), how)) {
+  if (!ok || !replaced([&] { return ::MoveFileExW(beside.c_str(), to.c_str(), how) != 0; })) {
     std::error_code bad;
     fs::remove(beside, bad);
     return *words = "it could not be written; what was kept before is kept", false;

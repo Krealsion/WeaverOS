@@ -1,11 +1,14 @@
 // Cases for core/home: a session's home told from where a piece's library runs, and the session's
 // own copy of a file.
 #include "home.hpp"
+#include "replace.hpp"
 
+#include <atomic>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
 #include <string>
+#include <thread>
 
 namespace fs = std::filesystem;
 using namespace living::home;
@@ -64,6 +67,21 @@ int main() {
   CHECK(own_file("field", "bar.view", repo, true, home) == own);
   CHECK(read(own) == "column\n"); // not made again over it
   CHECK(read(repo) == "row\n");   // and the repository's untouched
+
+  // One file in another's place, while somebody reads that for a moment.
+  std::ofstream(at / "door.json") << "the old one";
+  std::ofstream(at / "door.json.tmp") << "the new one";
+  std::atomic<bool> open = false;
+  std::thread reader([&] {
+    std::ifstream in(at / "door.json");
+    open = true;
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+  });
+  while (!open) std::this_thread::yield();
+  std::error_code bad;
+  CHECK(living::replaced([&] { return fs::rename(at / "door.json.tmp", at / "door.json", bad), !bad; }));
+  reader.join();
+  CHECK(read(at / "door.json") == "the new one");
   fs::remove_all(at);
 
   if (failures) return std::printf("home: %d failed\n", failures), 1;

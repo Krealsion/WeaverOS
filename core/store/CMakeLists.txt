@@ -3,7 +3,7 @@
 # shapes.
 add_library(living-store STATIC space.cpp space.hpp store.hpp)
 target_include_directories(living-store PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(living-store PUBLIC zengine)
+target_link_libraries(living-store PUBLIC zengine PRIVATE living-home)
 if(COMMAND zen_detail_same_runtime)
   zen_detail_same_runtime(living-store)
 endif()

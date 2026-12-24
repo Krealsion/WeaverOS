@@ -6,6 +6,7 @@
 
 #include "session.hpp"
 
+#include <replace.hpp>
 #include <zengine/kept.hpp>
 
 #include <chrono>
@@ -102,8 +103,8 @@ bool write_lock(const fs::path& home, const Holding& h, std::string* words) {
     if (!out.flush()) return *words = "the lock could not be written", false;
   }
   std::error_code e;
-  fs::rename(next, home / "lock.json", e);
-  if (e) return *words = "the lock could not be kept: " + e.message(), false;
+  if (!replaced([&] { return fs::rename(next, home / "lock.json", e), !e; }))
+    return *words = "the lock could not be kept: " + e.message(), false;
   return true;
 }
 

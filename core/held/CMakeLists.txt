@@ -2,7 +2,7 @@
 # targets, so it is added after Loom.
 add_library(living-held STATIC held.cpp)
 target_include_directories(living-held PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(living-held PUBLIC loom::core loom::switchboard)
+target_link_libraries(living-held PUBLIC loom::core loom::switchboard PRIVATE living-home)
 target_compile_features(living-held PUBLIC cxx_std_23)
 
 if(COMMAND zen_detail_same_runtime)

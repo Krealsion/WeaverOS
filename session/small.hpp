@@ -2,6 +2,8 @@
 
 // Small things more than one part of the session does.
 
+#include <replace.hpp>
+
 #include <algorithm>
 #include <ctime>
 #include <filesystem>
@@ -77,8 +79,7 @@ inline bool write_file(const fs::path& p, const std::string& bytes) {
     whole = bool(out.flush()); // until then a full disk has said nothing
   }
   if (!whole) return fs::remove(tmp, e), false;
-  fs::rename(tmp, p, e);
-  return !e;
+  return replaced([&] { return fs::rename(tmp, p, e), !e; });
 }
 
 /// Whether two names are one: Windows makes no difference between large and small letters in them.

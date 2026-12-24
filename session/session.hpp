@@ -572,6 +572,7 @@ private:
   void forget_files(Piece& p);
   void tell_files(Piece& p);
   void look_for_new_files();
+  void complain_as_drawn(Piece& p); ///< of a picture, a font or a shader that could not be used for its window
   bool broke_down(const Piece& p); ///< whether the game stands still with what it threw, until new code or `again`
   void tell_traps();         ///< which of them stopped on a fault, and go on
   void step(Piece& p, int times);

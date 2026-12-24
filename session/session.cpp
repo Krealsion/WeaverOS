@@ -378,6 +378,12 @@ void Session::complain(Piece& p, const std::string& words) {
   p.trouble = words;
 }
 
+void Session::complain_as_drawn(Piece& p) {
+  if (!p.screen->wished()) return;
+  for (const std::string& words : p.screen->painter().complaints()) complain(p, words);
+  for (const std::string& words : p.assets->complaints()) complain(p, words);
+}
+
 void Session::say_policy_notes() {
   const auto& all = _store.notes();
   for (; _policy_notes_said < all.size(); ++_policy_notes_said) note("", all[_policy_notes_said], false);
@@ -1292,6 +1298,7 @@ bool Session::picture(Piece& p, msg::Pictured* out, std::string* trouble) {
   zen::Bitmap bm;
   try {
     p.screen->show({}, &bm);
+    complain_as_drawn(p);
   } catch (const std::exception& e) {
     return *trouble = std::string("it could not be drawn: ") + e.what(), false;
   }
@@ -1521,6 +1528,7 @@ int Session::run() {
         const double from = now_ms();
         try {
           p->screen->show({});
+          complain_as_drawn(*p);
         } catch (const std::exception& ex) {
           note(p->name, std::string("its window could not be drawn: ") + ex.what(), true);
           if (p->boxed) stop(*p, "its window could not be drawn", "");

@@ -109,6 +109,8 @@ def main():
             # ---- one that is missing, and then is there ----
             os.remove(os.path.join(assets, "ship.png"))
             c.that("%s: one that is taken away is missed, in words" % kind, until(lambda: "TROUBLE: There is no picture called ship.png" in row(seen), 4), row(seen))
+            put("ship.png", png(48, 24, BLUE)[:60])  # as big as the whole one, says its beginning
+            c.that("%s: one that is there and cannot be shown is said to be so" % kind, until(lambda: "TROUBLE: The picture ship.png could not be read" in row(seen), 4), row(seen))
             put("ship.png", png(48, 24, BLUE))
             until(lambda: shown(seen) == BLUE, 4)
 

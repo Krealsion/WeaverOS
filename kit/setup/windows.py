@@ -18,22 +18,6 @@ folder_parts = (terminal, "SDL3.dll", os.path.join("parts", keeper), os.path.joi
                 *(os.path.join("session", each) for each in session_parts))
 quiet = {"creationflags": 0x08000000}  # no window of its own
 
-# Where an installer puts a program whose folder is not on the PATH of a window that was open already.
-_FILES = os.environ.get("ProgramFiles", r"C:\Program Files")
-_USUAL = {"cmake": [os.path.join(_FILES, "CMake", "bin", "cmake.exe")],
-          "git": [os.path.join(_FILES, "Git", "cmd", "git.exe")]}
-_WINGET = "--exact --accept-source-agreements --accept-package-agreements"
-_GET = {
-    "git": ("winget install --id Git.Git " + _WINGET, "https://git-scm.com/downloads/win", "about 60 MB"),
-    "cmake": ("winget install --id Kitware.CMake " + _WINGET, "https://cmake.org/download", "about 40 MB"),
-    "compiler": ("winget install --id Microsoft.VisualStudio.BuildTools " + _WINGET +
-                 ' --override "--passive --wait --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"',
-                 "https://visualstudio.microsoft.com/downloads, `Build Tools for Visual Studio 2026`, with `Desktop development with C++` ticked",
-                 "several GB, and a while"),
-    "python": ("winget install --id Python.Python.3.15 " + _WINGET, "https://www.python.org/downloads", "about 30 MB"),
-}
-
-
 def system():
     """(whether WeaverOS runs here, in words)."""
     v = sys.getwindowsversion()
@@ -45,41 +29,6 @@ def system():
     if v.build < 22000:
         return False, said + ": WeaverOS is made for Windows 11, and tried on nothing older"
     return True, said
-
-
-def which(program):
-    """Its file, also where it was put while this window was open already."""
-    return shutil.which(program) or next((f for f in _USUAL.get(program, ()) if os.path.isfile(f)), "")
-
-
-def compiler():
-    """(whether there is one that WeaverOS is built with, in words)."""
-    where = os.path.join(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)"), "Microsoft Visual Studio", "Installer", "vswhere.exe")
-    if not os.path.isfile(where):
-        return False, "none is here"
-    r = subprocess.run([where, "-products", "*", "-format", "json", "-utf8", "-requires", "Microsoft.VisualStudio.Component.VC.Tools.x86.x64"],
-                       capture_output=True, text=True, encoding="utf-8", timeout=30, **quiet)
-    try:
-        found = sorted(json.loads(r.stdout or "[]"), key=lambda each: [int(n) for n in each["installationVersion"].split(".")], reverse=True)
-    except (ValueError, KeyError):
-        return False, "Visual Studio's installer did not say what is here"
-    if not found:
-        return False, "Visual Studio is here without its C++ tools" if _any_studio(where) else "none is here"
-    said = found[0].get("displayName", "Visual Studio")
-    if int(found[0]["installationVersion"].split(".")[0]) < 18:
-        return False, said + " is here, and WeaverOS takes 2026"
-    return True, said
-
-
-def _any_studio(where):
-    r = subprocess.run([where, "-products", "*", "-property", "instanceId"], capture_output=True, text=True, timeout=30, **quiet)
-    return bool(r.stdout.strip())
-
-
-def get(what):
-    """(the line that installs it or "", where a person gets it, how much it is)."""
-    line, page, size = _GET[what]
-    return (line if shutil.which("winget") else ""), page, size
 
 
 def who_listens(port):

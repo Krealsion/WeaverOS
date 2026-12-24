@@ -96,6 +96,7 @@ class Terminal:
 
     def __init__(self):
         self.alive = False
+        self.rests, self.listens = threading.Event(), False      # whether the thread that reads the keys has let go of them
 
     def __enter__(self):
         (self.windows if WINDOWS else self.unix)()
@@ -104,7 +105,10 @@ class Terminal:
         return self
 
     def __exit__(self, *_):
+        """What is typed after this is not read here: another program may ask for a password then."""
         self.alive = False
+        if self.listens:
+            self.rests.wait(5)
         self.write(END)
         self.back()
 
@@ -139,6 +143,8 @@ class Terminal:
             was.append(m.value)
         for (h, how), m in zip(sides, was):
             k.SetConsoleMode(h, how(m))
+        if self.listens:      # what was typed for another program, and came too late for it, is not for this one
+            k.FlushConsoleInputBuffer(sides[0][0])
         self.pages = k.GetConsoleOutputCP()
         k.SetConsoleOutputCP(65001)
 
@@ -149,8 +155,29 @@ class Terminal:
         self.back = back
 
     def read_windows(self, tell):
-        text, n, half = self.c.create_unicode_buffer(4096), self.c.c_ulong(), ""
-        while self.k.ReadConsoleW(self.sides[0][0], text, 4095, self.c.byref(n), None):
+        """Reads only when a letter is there. A read that waits would take what is typed for the program that has the terminal next."""
+        text, n, half, record = self.c.create_unicode_buffer(4096), self.c.c_ulong(), "", (self.c.c_ushort * 10)()
+        side = self.sides[0][0]
+        while True:
+            if not self.alive:
+                self.rests.set()
+                threading.Event().wait(0.03)
+                continue
+            self.rests.clear()
+            waited = self.k.WaitForSingleObject(side, 100)
+            if waited == 0x102 or not self.alive:
+                continue
+            if waited or not self.k.PeekConsoleInputW(side, record, 1, self.c.byref(n)):
+                return
+            # a record: what it is, then of a key whether it goes down (2 words), how often, which, its place, its letter
+            if not n.value:
+                continue
+            letter = record[0] == 1 and record[7] and (record[2] or record[5] == 0x12)
+            if not letter:
+                self.k.ReadConsoleInputW(side, record, 1, self.c.byref(n))
+                continue
+            if not self.k.ReadConsoleW(side, text, 4095, self.c.byref(n), None):
+                return
             if not n.value:
                 continue
             now = half + text[:n.value]
@@ -164,6 +191,8 @@ class Terminal:
         import termios
         import tty
         fd = sys.stdin.fileno()
+        if self.listens:      # what was typed for another program, and came too late for it, is not for this one
+            termios.tcflush(fd, termios.TCIFLUSH)
         was = termios.tcgetattr(fd)
         tty.setraw(fd)
         now = termios.tcgetattr(fd)
@@ -177,8 +206,10 @@ class Terminal:
         letters = codecs.getincrementaldecoder("utf-8")("replace")
         while True:
             if not self.alive:   # another program has the screen, and its keys
-                threading.Event().wait(0.05)
+                self.rests.set()
+                threading.Event().wait(0.03)
                 continue
+            self.rests.clear()
             if not select.select([sys.stdin], [], [], 0.2)[0] or not self.alive:
                 continue
             now = os.read(sys.stdin.fileno(), 65536)
@@ -194,4 +225,5 @@ class Terminal:
             except (OSError, ValueError):
                 pass
             tell(None)
+        self.listens = True
         threading.Thread(target=reads, daemon=True, name="keys").start()

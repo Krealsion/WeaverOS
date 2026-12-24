@@ -3,6 +3,7 @@
 #include <dlfcn.h>
 #include <fcntl.h>
 #include <signal.h>
+#include <time.h>
 #include <sys/eventfd.h>
 #include <unistd.h>
 
@@ -16,6 +17,17 @@
 namespace living {
 
 unsigned long own_number() { return (unsigned long)::getpid(); }
+
+namespace {
+std::uint64_t ns_of(clockid_t clock) {
+  timespec t{};
+  ::clock_gettime(clock, &t);
+  return std::uint64_t(t.tv_sec) * 1'000'000'000 + std::uint64_t(t.tv_nsec);
+}
+} // namespace
+Worked::Worked() : _began(double(ns_of(CLOCK_MONOTONIC)) / 1e6), _had(ns_of(CLOCK_THREAD_CPUTIME_ID)) {}
+double Worked::ms() const { return double(ns_of(CLOCK_THREAD_CPUTIME_ID) - _had) / 1e6; }
+double Worked::by_clock() const { return double(ns_of(CLOCK_MONOTONIC)) / 1e6 - _began; }
 
 // Linux leases a file to read only while nobody has it open to write.
 bool written_to(const std::filesystem::path& file) {

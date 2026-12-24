@@ -30,7 +30,10 @@ std::string harmless(const std::string& s, bool lines = false);
 bool good_name(const std::string& s);
 /// A command's own word, `send` and the like among them.
 bool is_reserved(const std::string& word);
-/// One of WeaverOS's own text programs, which opens in a tab by its own word: `logs`, `push`, `commits`.
+/// One of WeaverOS's own text programs, which opens in a tab by its own word: `logs`, `needs`, and the git windows: `push`, `commit`, `commits`, `pulls`.
 bool opens_in_a_tab(const std::string& word);
+/// A PATH of Windows': this one, and the folders of the others that it has not, in large or small letters. They go to its end,
+/// but before the folder in which Windows has a `python` of its own that only offers the Store.
+std::string with_folders_of(std::string path, const std::vector<std::string>& others);
 
 } // namespace terminal

@@ -35,15 +35,10 @@ def make(name, repo, into=""):
         f.write("/build*/\n")
     assets = os.path.join(folder, "assets")
     os.makedirs(assets)
-    build = os.path.join(folder, "build")
-    library = os.path.join(build, "Release", name + ".dll") if os.name == "nt" else os.path.join(build, name + ".so")
     return 0, """%(folder)s is there, with %(name)s.cpp in it.
 
-1. Build it, here in PowerShell. The first time takes a minute or two, as what it is made with is built too:
-     cmake -S "%(folder)s" -B "%(build)s"
-     cmake --build "%(build)s" --config Release --target %(name)s --parallel
-2. Load it, in WeaverOS's terminal. --watch has the session look for each newer build, and --assets says where its
-   pictures and sounds are, once it has some:
-     load %(name)s "%(library)s" --watch --assets "%(assets)s"
-3. Change something in %(name)s.cpp, and say the second line of 1 again. The window changes while it is open.""" % {
-        "folder": folder, "name": name, "build": build, "library": library, "assets": assets}
+1. Build it. The first time takes half a minute or more, as what it is made with is built too:
+     %(python)s weaveros.py make "%(folder)s"
+   It says the line that loads it. If something is missing that it takes, it says how to get that.
+2. Change something in %(name)s.cpp, and say the same line again. The window changes while it is open.""" % {
+        "folder": folder, "name": name, "python": "python" if os.name == "nt" else "python3"}

@@ -354,7 +354,34 @@ bool is_reserved(const std::string& word) {
   return command_named(word) || std::ranges::find(own_words, word, [](const char* w) { return std::string(w); }) != std::end(own_words);
 }
 
-bool opens_in_a_tab(const std::string& word) { return word == "logs" || word == "push" || word == "commits"; }
+std::string with_folders_of(std::string path, const std::vector<std::string>& others) {
+  const auto each_of = [](const std::string& all, auto&& what) {
+    for (std::size_t at = 0; at <= all.size();) {
+      const std::size_t end = std::min(all.find(';', at), all.size());
+      std::string folder = all.substr(at, end - at);
+      while (folder.size() > 3 && (folder.back() == '\\' || folder.back() == '/')) folder.pop_back();
+      if (!folder.empty()) what(folder);
+      at = end + 1;
+    }
+  };
+  std::vector<std::string> there;
+  std::string fresh;
+  each_of(path, [&](const std::string& folder) { there.push_back(small(folder)); });
+  for (const std::string& other : others)
+    each_of(other, [&](const std::string& folder) {
+      if (std::ranges::find(there, small(folder)) != there.end()) return;
+      there.push_back(small(folder)), fresh += folder + ";";
+    });
+  if (fresh.empty()) return path;
+  if (const std::size_t store = small(path).find("\\microsoft\\windowsapps"); store != std::string::npos) {
+    const std::size_t begins = path.rfind(';', store);
+    return path.insert(begins == std::string::npos ? 0 : begins + 1, fresh);
+  }
+  fresh.pop_back();
+  return path + (path.empty() || path.ends_with(';') ? "" : ";") + fresh;
+}
+
+bool opens_in_a_tab(const std::string& word) { return word == "logs" || word == "push" || word == "commit" || word == "commits" || word == "pulls" || word == "needs"; }
 
 // ---- a line ----
 
@@ -397,7 +424,7 @@ Resolved resolve(const std::string& typed, const Around& a) {
   const std::vector<Word> words = words_of(line, &open);
   const std::string first = words.front().quoted ? "" : words.front().text;
   const bool said = (first == "close" && words.size() > 2) // "close the door, please", and "push the branch when it is done"
-                    || ((first == "push" || first == "commits") && words.size() > 1 && !words[1].text.starts_with("-"));
+                    || (first != "logs" && first != "needs" && opens_in_a_tab(first) && words.size() > 1 && !words[1].text.starts_with("-"));
   if (std::string why, right = through.empty() ? meant_of_application(line, words, a, &why) : ""; !right.empty())
     return right.ends_with("<path>") ? wrong(std::move(r), std::move(why), std::move(right)) : nearly(std::move(r), std::move(why), std::move(right));
   if (is_reserved(first) && !said) {
@@ -431,7 +458,7 @@ Resolved resolve(const std::string& typed, const Around& a) {
   if (!r.through.empty()) return wrong(std::move(r), "'" + r.through.back() + "' comes down to '" + line + "', which is no command", {});
   // A sentence begins with a large letter, and a command never does.
   const bool sentence = words.size() > 1 && !first.empty() && first[0] >= 'A' && first[0] <= 'Z';
-  if (!first.empty() && !sentence) {
+  if (!first.empty() && !sentence && !said) {
     if (const std::string word = meant(first, words.size() == 1, words.size() > 1 && words[1].text.starts_with('@'), aliases); !word.empty()) {
       return nearly(std::move(r), "'" + first + "' is no command, and nearly one", word + line.substr(words.front().end));
     }

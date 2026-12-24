@@ -6,13 +6,20 @@ setlocal EnableExtensions DisableDelayedExpansion
 set "HERE=%~dp0"
 set "PY="
 set "CODE=0"
-call :try py -3
-if not defined PY call :try python
+call :find
 if not defined PY goto without
 
+:with
 %PY% -B "%HERE%kit\setup\setup.py" %*
 set "CODE=%ERRORLEVEL%"
 goto end
+
+rem  ---- one that was put in a moment ago is not on this window's PATH yet, so it is looked for where its installer puts it ----
+:find
+call :try py -3
+if not defined PY call :try python
+if not defined PY for /d %%D in ("%LOCALAPPDATA%\Programs\Python\Python3*") do if not defined PY call :try "%%~D\python.exe"
+exit /b 0
 
 rem  ---- whether this is a Python that is new enough. Windows' own `python` only offers the Store, and fails here ----
 :try
@@ -53,7 +60,7 @@ if exist "%H%\keeper.log" (
 :agents
 echo.
 echo An agent comes in with tools that take Python 3.10 or newer. Once that is here, this looks further, and mends more:
-echo     winget install --id Python.Python.3.15 --exact
+echo needs.cmd in the folder kit\needs shows what more can be done, and gets what that takes once you say yes.
 echo.
 set "SAID=n"
 if "%~1"=="" set "SAID="
@@ -74,18 +81,16 @@ echo scanner takes one away. Unpack the whole .zip once more, into a folder of i
 goto end
 
 :clone
-set "CODE=1"
-echo This is WeaverOS's source. Building it takes Python 3.10 or newer, and there is none on this PC. This gets it, about 30 MB:
-echo     winget install --id Python.Python.3.15 --exact
-where winget >nul 2>nul || goto by_hand
-set "SAID=n"
-if "%~1"=="" set "SAID="
-if "%~1"=="" set /p "SAID=Enter: do that now    n: not now > " || set "SAID=n"
-if defined SAID goto end
-winget install --id Python.Python.3.15 --exact --accept-source-agreements --accept-package-agreements && echo Now close this window, and open setup.cmd again: it goes on from there.
+echo This is WeaverOS's source, and building it takes what is not here yet.
+echo.
+rem  The helper shows all of it, and asks. It takes no Python itself.
+set "ONLY="
+if not "%~1"=="" set "ONLY=--dry-run"
+call "%HERE%kit\needs\needs.cmd" build %ONLY%
+set "CODE=%ERRORLEVEL%"
+call :find
+if defined PY goto with
 goto end
-:by_hand
-echo There is no winget here either: get it from https://www.python.org/downloads, with "Add python.exe to PATH" ticked. Then open setup.cmd again.
 
 :end
 rem  Opened by a double-click, the window would be gone before it was read.

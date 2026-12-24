@@ -34,7 +34,8 @@ something for the others.
 ## Your first piece
 
 A piece is a small game to Zengine: a class with what it shows and what it keeps. `python weaveros.py new mine`, in your
-clone, makes a folder with one in it and says how to build it and load it. To see what is in such a folder, make this one
+clone, makes a folder with one in it, `python weaveros.py make mine` builds it for [the box](#boxed-and-native) and says how it is loaded, and
+[`needs applications`](needs.md) gets what that takes, which is no Visual Studio. To see what is in such a folder, make this one
 by hand: next to your clone of WeaverOS, with these two files in it.
 
 `counter.cpp`:
@@ -177,6 +178,38 @@ compiled with, such as a definition, does not reach the box, and CMake says so.
 
 Its window's title begins with its name and `boxed`, so that no such window passes for something else.
 
+## Stand on somebody's library
+
+A library in a repository of its own is named in `stands-on.json`, beside your `CMakeLists.txt`: where it is, and the one
+commit of it that you built with. A branch or a tag will not do, as it may be another tomorrow.
+
+```json
+{
+  "form": 1,
+  "name": "counter",
+  "on": {
+    "tally": {"repo": "https://github.com/ada/tally.git", "ref": "0123456789abcdef0123456789abcdef01234567"}
+  }
+}
+```
+
+```cmake
+add_subdirectory("${WEAVEROS_DIR}" weaveros EXCLUDE_FROM_ALL)
+weaveros_stands_on()
+living_add_piece(counter counter.cpp PARTS tally)
+```
+
+`weaveros_stands_on()` fetches it into your build folder and adds it, and what it stands on in turn, by its own
+`stands-on.json`. So name only what you use yourself, and leave the rest to it. Zengine and Loom come with WeaverOS, for the
+session that you build for, and are not fetched again.
+
+- **When two want one thing at different commits**, the one that has the other in it is taken, and CMake says so. Where neither
+  has, it says who wants which, and builds nothing. Name it yourself then, at a commit that both can do with.
+- **From where:** your own file may name any address that Git takes, a folder too. A library's may name one that begins with
+  `https://`, and nothing else.
+- **To work on a library and your piece at once**, write `stands-on.local.json` beside the other, which stays yours when Git is
+  told to leave it alone: `{"on": {"tally": {"path": "../tally"}}}`. That folder is used as it stands.
+
 ## Hand a piece to somebody
 
 Who has WeaverOS need not build what you made, and need not trust you with their PC when it is boxed. Say in
@@ -186,21 +219,28 @@ Who has WeaverOS need not build what you made, and need not trust you with their
 living_add_piece(counter counter.cpp ABOUT "It counts." SOURCE "https://github.com/you/counter")
 ```
 
-The box takes a compiler of its own, the [wasi-sdk](https://github.com/WebAssembly/wasi-sdk/releases/tag/wasi-sdk-34).
-Version 34 is what is tried. Give the folder you unpacked it in; one in [WSL](https://learn.microsoft.com/windows/wsl/install)
-goes after `wsl:`, as in `wsl:/home/ada/wasi-sdk-34.0-x86_64-linux`.
+In your clone, with the folder of the piece:
 
 ```powershell
-cmake -S . -B build "-DLIVING_WASI_SDK=C:\src\wasi-sdk-34.0-x86_64-windows"
-```
-```powershell
-cmake --build build --config Release --target counter-zip
+python weaveros.py make ..\counter
 ```
 
-That makes `build\pieces\counter.zip`: the boxed piece, its assets, and what it is licensed under. Try it yourself first,
-with `load counter`, the path of `build\pieces\counter.wasm`, and `--assets` if it has any. Without the wasi-sdk the
-.zip has the native one in it; to have both, write `NATIVE` at the end of `living_add_piece`. They type, in their
-terminal:
+The box takes a compiler of its own, the wasi-sdk, and [`needs applications`](needs.md) gets it; nothing else that compiles is wanted. This
+makes `build-boxed\pieces\counter.zip`: the boxed piece, its assets, and what it is licensed under. Try it yourself first, with the
+`load` line that `make` says. With `--native` the .zip, in `build-native\pieces`, has the native one in it. In a build of your own,
+`-DLIVING_WASI_SDK=<its folder>` makes both kinds side by side; a wasi-sdk 34 may lie in [WSL](https://learn.microsoft.com/windows/wsl/install),
+as `wsl:/home/ada/wasi-sdk-34.0-x86_64-linux`; the target is `counter-zip`, and `NATIVE` at the end of `living_add_piece` puts both into the .zip.
+
+Try it before you hand it out. This has a session of its own, beside yours, and says whether the piece begins, shows what
+you say it shows, does what a player does with it, and keeps it through new code and a restart. It is typed in the folder of
+WeaverOS, `--assets` names the piece's folder if it has any, and `--native` its library, which has to go on where the boxed
+one was:
+
+```powershell
+python kit/checks/try_piece.py counter ..\counter\build-boxed\pieces\counter.wasm --says "Count: 0" --do "click:Count one more" --then "Count: 1"
+```
+
+They type, in their terminal:
 
 ```text
 take "C:\Users\sam\Downloads\counter.zip"
@@ -316,7 +356,8 @@ running session's place, once you allow it. A new terminal is built too, and ope
 was on it; when something runs in a tab, `restart now` does that later. `restart` by itself begins the session and the
 terminal [anew](terminal.md#anew-without-closing-anything), with nothing to stop or to open by hand. The program to
 open is always `build\weaveros\weaveros.exe`. Every piece closes and comes back with what it kept. What a piece holds and does not keep, such as an open file, is gone,
-as after a restart. A core that cannot be loaded gives way to the one before it, and one you deny
+and one that was paused goes on, as after a restart. The new core takes over whenever you allow it, also hours later; leave the
+terminal open until then, as it puts the program in for the next start as well. A core that cannot be loaded gives way to the one before it, and one you deny
 never runs.
 
 ## When something goes down
@@ -331,6 +372,10 @@ it comes back by itself; without, `reload counter` brings it back, and `unload c
 A native piece can also stand still, as in a loop that never ends. Then every window does, and `status` gets no answer.
 Mend the loop and build first, as the piece would do it again. Then type `restart now`: it ends such a session, and
 begins it anew with what was kept. A boxed piece that takes too long is ended by the box, and holds up nobody.
+
+A virus scanner may take the keeper away, as one does with programs it does not know. The session goes on, and nobody would
+start it again. The terminal says so, and `start` puts the keeper back. When it goes again, look in Windows Security under
+"Protection history": there you see what was taken, and can bring it back.
 
 ## Closing summary
 

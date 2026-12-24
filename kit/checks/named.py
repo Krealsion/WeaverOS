@@ -43,9 +43,32 @@ def tell(s, way):
     until(lambda: s.proc.poll() is not None, 20)
 
 
+def small(c, port):
+    """What is kept back of a stack for the naming is not taken from a thread that has little: a graphics driver starts such, and uses them up."""
+    s = Trial("named", port=port)
+    try:
+        s.start()
+        s.guest("load-weave", "faulty", s.lib(FAULTY, system.library("faulty")), "check.faulty")
+        try:
+            agent.Loom(s.home, "ada", credential="secret-of-ada").call("Tell", {"by": 12}, "check.faulty", timeout=2)
+        except Exception:  # noqa: BLE001 - whether it went down is what is looked at
+            pass
+        try:
+            goes_on = s.runs("faulty")  # what is asked after it is answered after it
+        except Exception:  # noqa: BLE001
+            goes_on = False
+        c.that("a thread with a small stack may use most of it, and the session goes on", goes_on, s.proc.poll())
+    finally:
+        s.stop()
+        if s.proc.poll() is None:
+            s.kill()
+
+
 def main():
     port = own.port()
     c = Check()
+    if system.WINDOWS:
+        small(c, port)
     for way, what in WAYS:
         s = Trial("named", port=port)
         try:

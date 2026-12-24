@@ -52,8 +52,9 @@ or `log`, before you do it again. A command that failed never turns into a lette
 | `who`, `who <name>` | who is here; what one of them is, and what it may say |
 | `log`, `log find <words>`, `log show <n>`, `log follow` | the shared log; with `--of me` before the words your own, with `--of root` what was done as root |
 | `log note <words>` | a line in the shared log, for every agent |
+| `needs`, `needs applications` | [what WeaverOS wants from outside](needs.md): what is there, and getting what is missing, once you say yes |
 | `logs`, `logs <words>`, `open logs` | [the logs](#the-logs), to look through and follow, in a tab or in a window |
-| `push`, `commits`, `open push` | [your repositories](git.md): what was not sent yet, and the sending of it after your yes; what is new in them |
+| `push`, `commit`, `commits`, `pulls`, `open push` | [your repositories](git.md): what was not sent yet, and the sending of it after your yes; what is in no commit yet, and the commit of it; what is new; the pull requests that are open |
 | `run <program> ...`, `open <program> ...` | [a program](#programs-in-it), in a tab or in a window of its own |
 | `desk` | [your desk](#the-desk), in a tab of its own. `desk-is <path>` says where it is |
 | `hold <agent> [<why>]`, `hold all` | turn an agent away until you lift it |

@@ -29,7 +29,7 @@ WeaverOS: what is here
   ·  An agent      none yet, and none is needed
 ```
 
-Then it takes what is missing one by one. For each it says in a sentence what that is for, and what it would do about
+What it takes to build is shown and got by [the helper](needs.md), all in one go and after one yes. The rest it takes one by one. For each it says in a sentence what that is for, and what it would do about
 it, with the very line where it runs one. **Nothing is done before you answer:**
 
 | You type | What happens |
@@ -51,7 +51,7 @@ something is not as it should be, for a script.
 
 | It says | What it is | What it offers |
 |---|---|---|
-| `Compiler: ... is here, and WeaverOS takes 2026`, and the like for CMake | too old | the line that gets a newer one |
+| `... is here, and ... is wanted` | a program that is too old | [the helper](needs.md) gets a newer one |
 | `Zengine cannot be fetched` | no network, or its repository is not public | your own copy of it, which it writes into `weaveros.local.json` |
 | `built in another place` | the clone was moved after it was built | sets `build` aside, and builds anew |
 | `built in part` | the build did not come to its end | builds; what went wrong first is said, and `build\setup.log` has the rest |
@@ -77,7 +77,7 @@ When there is none:
 - **In a folder that was handed out** you need none. `setup.cmd` then has a shorter look of its own: whether the folder is
   whole, whether the session runs, and what to type when it does not. The terminal asks your name and starts the session
   itself.
-- **In a clone** it offers to get Python, as building WeaverOS takes it.
+- **In a clone** [the helper](needs.md) shows what building WeaverOS takes, Python among it, and gets it once you say yes. The setup then goes on.
 
 ## An application of your own
 
@@ -85,9 +85,9 @@ When there is none:
 python weaveros.py new mine
 ```
 
-In a clone, that makes a folder `mine` beside it, with a window and a button in it to begin from, and says the lines that
-build it and load it. `--in <folder>` puts it somewhere else. [Starting out](start.md#your-first-piece) has what is in one, and
-how you [hand it to somebody](start.md#hand-a-piece-to-somebody).
+In a clone, that makes a folder `mine` beside it, with a window and a button in it to begin from, and says the line that
+builds it, `python weaveros.py make mine`. `--in <folder>` puts it somewhere else. [What building takes](needs.md#building-with-it) is
+less than for WeaverOS itself, and [starting out](start.md#your-first-piece) has what is in one.
 
 ## The tutorial
 

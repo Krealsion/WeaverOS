@@ -16,17 +16,6 @@ keeper = "weaveros-keeper"
 folder_parts = (terminal, os.path.join("parts", keeper), *(os.path.join("session", each) for each in session_parts))
 quiet = {}
 
-_WITH = [("apt-get", "sudo apt-get install -y "), ("dnf", "sudo dnf install -y "), ("pacman", "sudo pacman -S --needed "), ("zypper", "sudo zypper install -y ")]
-_CALLED = {
-    "git": ("git", "git", "git", "git"),
-    "cmake": ("cmake", "cmake", "cmake", "cmake"),
-    "compiler": ("g++-14 libsdl3-dev", "gcc-c++ SDL3-devel", "gcc sdl3", "gcc14-c++ SDL3-devel"),
-    "python": ("python3", "python3", "python", "python3"),
-}
-_PAGE = {"git": "https://git-scm.com/downloads/linux", "cmake": "https://cmake.org/download", "compiler": "https://gcc.gnu.org/install/binaries.html",
-         "python": "https://www.python.org/downloads"}
-
-
 def system():
     called = "Linux"
     try:
@@ -37,28 +26,6 @@ def system():
     if os.uname().machine != "x86_64":
         return False, "%s on %s: WeaverOS runs on 64-bit PCs with an Intel or AMD processor" % (called, os.uname().machine)
     return True, called
-
-
-def which(program):
-    return shutil.which(program) or ""
-
-
-def compiler():
-    for each in ("g++-15", "g++-14", "g++", "clang++"):
-        if not shutil.which(each):
-            continue
-        said = subprocess.run([each, "--version"], capture_output=True, text=True, timeout=30).stdout.splitlines()
-        major = re.search(r"\b(\d+)\.\d+", said[0]) if said else None
-        if major and int(major.group(1)) >= (18 if "clang" in each else 14):
-            return True, "%s %s" % (each, major.group(0))
-    return False, "no GCC 14 or newer is here"
-
-
-def get(what):
-    for i, (program, line) in enumerate(_WITH):
-        if shutil.which(program):
-            return line + _CALLED[what][i], _PAGE[what], "from your system's packages"
-    return "", _PAGE[what], ""
 
 
 def who_listens(port):

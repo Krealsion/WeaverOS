@@ -1677,7 +1677,7 @@ int Session::run() {
       if (!at) continue;
       Piece& p = *at;
       p.gathered += gone;
-      p.late = std::max(0.0, p.late - gone / 5);
+      p.late = std::max(0.0, p.late - gone * p.share / 5), p.waited = std::max(0.0, p.waited - gone / 5);
       const double step_ms = dt * 1000;
       if (std::abs(p.gathered - step_ms) < step_ms * 0.25) p.gathered = step_ms;
       int times = int(p.gathered / step_ms);
@@ -1692,13 +1692,7 @@ int Session::run() {
       } else if (!still || minute) {
         moving = true;
         if (times > 0 && p.boxed) {
-          drain(); // what waited until now is not its doing
-          const double from = now_ms();
-          // Each by itself: the box counts what a piece may do over one message, and to have fallen behind is no fault of its own.
-          for (int i = 0; i < times; ++i)
-            if (Piece* it = piece_of(id)) step(*it, 1);
-          drain();
-          if (Piece* it = piece_of(id)) held_up(*it, now_ms() - from);
+          steps_boxed(id, times);
         } else if (times > 0) {
           step(p, times);
         }
@@ -1713,7 +1707,7 @@ int Session::run() {
 
     for (auto& p : _pieces) {
       if (p->screen->changed() && !p->screen->hidden()) {
-        const double from = now_ms();
+        const Worked work;
         try {
           p->screen->show(mark_of(*p));
           complain_as_drawn(*p);
@@ -1721,7 +1715,7 @@ int Session::run() {
           note(p->name, std::string("its window could not be drawn: ") + ex.what(), true);
           if (p->boxed) stop(*p, "its window could not be drawn", "");
         }
-        if (p->boxed) held_up(*p, now_ms() - from);
+        if (p->boxed) held_up(*p, work, 100);
       }
     }
 

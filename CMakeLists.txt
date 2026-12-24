@@ -21,8 +21,15 @@ weaveros_source(loom loom_source)
 weaveros_source(zengine zengine_source)
 # A piece that is a WebAssembly module runs in Loom's box, which Wasmtime is: it reaches its window and what it
 # is let say, and no file, no network and no program.
-weaveros_archive(wasmtime wasmtime_folder)
-set(LOOM_ENABLE_WASM ON CACHE BOOL "" FORCE)
+if(LIVING_BOX_ALONE) # box.toolchain.cmake: nothing here is for this system, so what runs a box and opens windows is not wanted
+  set(LOOM_ENABLE_WASM OFF CACHE BOOL "" FORCE)
+  if(NOT TARGET SDL3::SDL3)
+    add_library(SDL3::SDL3 INTERFACE IMPORTED GLOBAL)
+  endif()
+else()
+  weaveros_archive(wasmtime wasmtime_folder)
+  set(LOOM_ENABLE_WASM ON CACHE BOOL "" FORCE)
+endif()
 set(LOOM_WASMTIME_SHARED ON CACHE BOOL "" FORCE) # beside the session, as on Windows, so that a core can be unloaded
 set(LOOM_WASMTIME_DIR "${wasmtime_folder}" CACHE PATH "Where Wasmtime is, as it was built" FORCE)
 # Zengine is built with the Loom above, not with the one it would fetch.
@@ -32,11 +39,19 @@ if(ZENGINE_ASAN) # -DZENGINE_ASAN=ON: ctest then finds what reads memory that is
   zen_check_memory()
 endif()
 
-foreach(part secret door held home options store mail log apps)
-  add_subdirectory(core/${part})
-endforeach()
+if(NOT LIVING_BOX_ALONE)
+  foreach(part secret door held home options store mail log apps)
+    add_subdirectory(core/${part})
+  endforeach()
+endif()
 set_property(GLOBAL PROPERTY LIVING_LOOM_DIR "${loom_source}")
 include(cmake/LivingPiece.cmake)
+include(cmake/chain.cmake)
+foreach(each loom zengine) # what every application has from WeaverOS, whatever else it stands on
+  file(READ weaveros.json said) # its commit, for a source that came without its history
+  string(JSON ref ERROR_VARIABLE none GET "${said}" ${each} ref)
+  weaveros_brings(${each} "${${each}_source}" "${ref}")
+endforeach()
 # What Windows says a program is, and its version.
 function(weaveros_described target described)
   if(WIN32)

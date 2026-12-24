@@ -191,7 +191,8 @@ struct Hold {
   std::string name, why;
   ZENGINE_SHAPE(Hold, "living.Hold", 1, ZEN_FIELDS(name, why));
 };
-/// Lift a hold, or take back a denial. That is root's, so this is refused, and says how.
+/// Lift a hold, or take back a denial. Where there is root that is root's, so this is refused, and says how. Where there
+/// is none, on Linux until now, a person of the session asks it and it is answered in the session's dialog.
 struct Lift {
   std::string name;
   ZENGINE_SHAPE(Lift, "living.Lift", 1, ZEN_FIELDS(name));

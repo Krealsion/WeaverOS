@@ -333,6 +333,10 @@ void Session::approvals_turn() {
   }
   for (const Answer& a : _asker->answers()) {
     const bool allowing = a.choice == Choice::AllowBuild || a.choice == Choice::AllowRebuilds;
+    if (_liftings.contains(a.id)) {
+      lift_answered(a.id, a.choice == Choice::AllowBuild);
+      continue;
+    }
     if (_seed && a.id == _seed->question) {
       const Seed seed = *std::exchange(_seed, std::nullopt);
       if (!allowing) {

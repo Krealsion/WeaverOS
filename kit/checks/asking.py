@@ -103,6 +103,42 @@ def answers(c, kind, port, pictures):
             d.key(TITLE, "Next")
         c.that("Page Down shows them, and then it can be allowed" + on, p.answers("fourth", "allow") and until(lambda: s.runs("fourth"), 5), p.sees())
 
+        # ---- a hold and a denial are lifted by whoever asks, once the person says so here ----
+        said = s.guest("lift", "other")
+        c.that("an agent that asks to have a denial lifted is refused, and nobody is asked" + on, "only a person" in said and not a.dialogs(), said)
+        said = s.guest("lift", "nothing", who="joshua")
+        c.that("what is not held and not denied is not asked about" + on, "neither held nor denied" in said and not a.dialogs(), said)
+        lift = [sys.executable, "-B", trial.GUEST, "--home", s.home, "--as", "joshua", "lift"]
+        lifts = subprocess.Popen([*lift, "other"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        up = p.waits_for("lift")
+        c.that("a person is asked in the dialog what it comes to" + on, up and "takes back your denial of 'other'" in up["says"] and [b["words"] for b in up["buttons"]] == ["Lift it", "Not now", "Cancel"], up)
+        p.answers("lift", "deny")  # its second button
+        c.that("Not now leaves it as it was" + on, "stays as it was" in lifts.communicate(timeout=10)[0] and s.rules()["other"]["may_run"] is False, s.rules())
+        lifts = subprocess.Popen([*lift, "other"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        p.answers("lift", "allow")
+        said = lifts.communicate(timeout=10)[0]
+        a.load("other")
+        c.that("lifted, its next load asks" + on, "taken back" in said and p.waits_for("other"), said)
+        p.answers("other", "notnow")
+        a.load("all")  # a piece that is called as `hold all` calls every agent
+        p.answers("all", "deny")
+        until(lambda: "all" in s.rules(), 3)
+        lifts = subprocess.Popen([*lift, "all"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        p.waits_for("lift")
+        s.guest("hold", "all", "a try", who="joshua")
+        p.answers("lift", "allow")
+        said, held = lifts.communicate(timeout=10)[0], s.guest("status", who="grace")
+        c.that("a hold that came while a denial was asked about is not lifted by the answer" + on, "stands otherwise now" in said and "you are held" in held and s.rules()["all"]["may_run"] is False, (said, held))
+        lifts = subprocess.Popen([*lift, "all"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        p.answers("lift", "allow")
+        lifts.communicate(timeout=10)
+        s.guest("hold", "grace", "a try", who="joshua")
+        held = s.guest("status", who="grace")
+        lifts = subprocess.Popen([*lift, "grace"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        p.answers("lift", "allow")
+        said = lifts.communicate(timeout=10)[0]
+        c.that("and a hold is lifted the same way" + on, "you are held" in held and "may come in again" in said and "guests connected: grace" in s.guest("status", who="grace"), (held, said))
+
         # ---- the end ----
         a.load("last")
         p.waits_for("last")

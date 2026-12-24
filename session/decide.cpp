@@ -167,7 +167,7 @@ bool Session::request_waits(const std::string& name) const {
 }
 
 bool Session::root_does(What what, const std::string& name, const std::string& rule, const std::string& by, std::string* words) {
-  const std::string as = std::format("by {} as root at {}", by, local_time());
+  const std::string as = std::format("by {} {} at {}", by, RootPipe::there ? "as root" : "in the session's dialog", local_time());
   const std::string artifact = artifact_named(name);
   switch (what) {
   case What::Allow: {
@@ -279,7 +279,41 @@ void Desk::on(const msg::OpenRoot&, loom::Mail& mail) {
   (void)mail.answer(out);
 }
 
+bool Session::ask_lift(loom::WeaveId sender, const std::string& name, std::string* words) {
+  std::string by, does, right;
+  if (!person(sender, &by)) return *words = "only a person of this session lifts a hold or a denial: a guest with \"person\": true in guests.json", false;
+  if (!root_would(What::Lift, name, {}, &does, &right)) return *words = does, false;
+  if (std::ranges::any_of(_liftings, [&](const auto& l) { return same_name(l.second.name, name); })) return true; // asked already: they hear it too
+  Question q;
+  q.id = _next_question++, q.key = "lift", q.seed = true;
+  q.instruction = by + " asks to lift what was decided about '" + name + "'";
+  q.content = "It " + does + ".\n\nAsked by " + by + " at " + local_time() + ".";
+  q.allow = "Lift it\nIt is so from now on, and after restarts";
+  q.notify = by + " asks to lift what was decided about '" + name + "'. Choose in the dialog.";
+  _liftings[q.id] = {name, by, does};
+  _asker->ask(std::move(q));
+  return true;
+}
+
+void Session::lift_answered(int question, bool yes) {
+  const Lifting l = _liftings[question];
+  _liftings.erase(question);
+  std::string does, right, words;
+  bool done = false;
+  // What was read is what is done: when something else is so by now, nothing is.
+  if (!yes) words = "the person did not lift anything about '" + l.name + "': it stays as it was";
+  else if (!root_would(What::Lift, l.name, {}, &does, &right) || does != l.does) words = "'" + l.name + "' stands otherwise now than when the person was asked, so nothing was lifted; ask again";
+  else done = root_does(What::Lift, l.name, {}, l.by, &words);
+  if (!done) note("", words, false);
+  tell(_desk_id, Answered{"lift " + l.name, done, words});
+}
+
 void Desk::on(const msg::Lift& m, loom::Mail& mail) {
+  if (!RootPipe::there) {
+    std::string words;
+    if (!_s->ask_lift(mail.sender(), m.name, &words)) return (void)mail.answer(loom::Refused{words});
+    return void(_awaiting.emplace_back("lift " + m.name, mail.defer_answer())); // answered when the person answers
+  }
   (void)mail.answer(loom::Refused{"lifting is root's: a person opens root with `root` in the terminal, and says `lift " + m.name + "` there"});
 }
 

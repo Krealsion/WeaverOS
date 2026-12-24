@@ -506,6 +506,9 @@ public:
 
   // ---- root (root.cpp), and what is decided there (decide.cpp) ----
   bool open_root(loom::WeaveId sender, msg::RootOpens* out, std::string* words);
+  /// Where there is no root, the person is asked in the dialog whether a hold or a denial is lifted.
+  bool ask_lift(loom::WeaveId sender, const std::string& name, std::string* words);
+  void lift_answered(int question, bool yes);
   /// What root's line would do, in words; false when it can do nothing, and then why, and what would.
   bool root_would(RootLine::What what, const std::string& name, const std::string& rule, std::string* does, std::string* right) const;
   bool root_does(RootLine::What what, const std::string& name, const std::string& rule, const std::string& by, std::string* words);
@@ -657,6 +660,11 @@ private:
   std::unique_ptr<Wake> _root_wake;
   ToldToEnd _told;
   std::string _in_the_way; ///< why the dialog was last said not to be seen
+  /// What a person asked to have lifted, where the dialog is what asks (decide.cpp), by its question.
+  struct Lifting {
+    std::string name, by, does;
+  };
+  std::map<int, Lifting> _liftings;
   std::unique_ptr<Root> _root;
   std::uint16_t _port = 0;
   std::string _started, _core_started;

@@ -43,6 +43,8 @@ void speak_utf8(); ///< what this prints is read as that
 
 /// Keep this file for this process alone, until it ends, however it ends. False: another has it.
 bool hold(const fs::path& file);
+/// Whether some program keeps it so, as a session keeps `session.lock` in its home for as long as it runs.
+bool held(const fs::path& file);
 
 /// Start a program that ends when it wants to, with no window of its own, in `folder`, what it says going onto the
 /// end of `out`. Its number, or 0 and why.

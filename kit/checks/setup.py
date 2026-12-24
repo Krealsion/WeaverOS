@@ -16,7 +16,7 @@ import subprocess
 import sys
 
 import apart
-from trial import PIECE, REPO, Check, own, until
+from trial import PIECE, REPO, Check, Trial, own, until
 
 SETUP = os.path.join(REPO, "kit", "setup", "setup.py")
 SHIPPED = os.path.join(REPO, "build", "ship", "weaveros")
@@ -141,7 +141,7 @@ def begun(c, whole):
 #: What each part breaks, by the names below; `begun` is what the others begin with, and has it all looked at.
 PARTS = {"begun": (), "odd": ("will not start", "somebody's documents", "it runs, and more"), "handed-out": ("handed out",),
          "cut-off": ("guests cut off", "decisions cut off", "allowed cut off", "pieces cut off", "settings cut off", "name not let in"),
-         "broken": ("not started after the PC was off", "stopped by hand", "no port", "port taken", "core gone", "a number that is another's now")}
+         "broken": ("not started after the PC was off", "stopped by hand", "no port", "port taken", "core gone", "a number that is another's now", "a number that is another home's session's now")}
 
 
 def main():
@@ -219,6 +219,14 @@ def main():
             for card in ("door.json", "keeper.json"):
                 p.write(card, {"pid": os.getpid(), "started": "2026-01-01 00:00:00", "listen": "127.0.0.1:" + p.port})
         broken("a number that is another's now", stale, "The session: not running", [""])
+
+        def another_session(p):  # as Windows gives a number anew, and in a moment on a busy PC
+            other = Trial("other")
+            other.start()
+            card = json.loads(other.read("door.json"))
+            p.write("door.json", {**card, "listen": "127.0.0.1:" + p.port})
+            return other.stop
+        broken("a number that is another home's session's now", another_session, "The session: not running", [""])
 
         def will_not_start(p):
             for part in ("program", "next"):

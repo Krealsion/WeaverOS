@@ -153,6 +153,14 @@ bool hold(const fs::path& file) {
   return false;
 }
 
+bool held(const fs::path& file) {
+  const int f = ::open(file.c_str(), O_RDONLY | O_CLOEXEC);
+  if (f < 0) return false;
+  const bool by_somebody = ::flock(f, LOCK_SH | LOCK_NB) != 0 && errno == EWOULDBLOCK;
+  ::close(f);
+  return by_somebody;
+}
+
 // ---- starting one ----
 
 unsigned long started(const fs::path& program, const std::vector<std::string>& words, const fs::path& folder, const fs::path& out, std::string* why) {

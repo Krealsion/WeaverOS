@@ -34,6 +34,21 @@ def rebuild(path):
         f.write(os.urandom(16))
 
 
+def hold_as_a_session(home):
+    """This home held, as the session that runs in it holds it, until what this gives is called."""
+    file = os.path.join(home, "session.lock")
+    if system.WINDOWS:
+        import ctypes
+        k = ctypes.WinDLL("kernel32", use_last_error=True)
+        k.CreateFileW.restype = ctypes.c_void_p
+        h = ctypes.c_void_p(k.CreateFileW(file, 0x40000000, 0, None, 4, 0x04000000, None))
+        return lambda: k.CloseHandle(h)
+    import fcntl
+    f = open(file, "w")
+    fcntl.flock(f, fcntl.LOCK_EX)
+    return f.close
+
+
 def settled(c, shape, fields, role, seconds=10):
     """Say it on that connection, and wait until all that it set in motion is done: the session says when. What comes of
     it is there then, and what is not there does not come."""
@@ -90,7 +105,7 @@ class Trial:
         if self.proc and self.proc.poll() is None:
             self.guest("shutdown", "the check is done with this run", who=self.person())
             try:
-                self.proc.wait(timeout=15)
+                self.proc.wait(timeout=90)  # what it keeps is put down first
             except subprocess.TimeoutExpired:
                 self.kill()
 

@@ -94,6 +94,17 @@ bool hold(const fs::path& file) {
   return lock != INVALID_HANDLE_VALUE && ::LockFile(lock, 0, 0, 1, 0);
 }
 
+bool held(const fs::path& file) {
+  // A session lets nobody open its own, and it is gone with the session.
+  const HANDLE its = ::CreateFileW(file.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
+  if (its == INVALID_HANDLE_VALUE) return ::GetLastError() == ERROR_SHARING_VIOLATION;
+  char first = 0;
+  DWORD n = 0;
+  const bool locked = !::ReadFile(its, &first, 1, &n, nullptr) && ::GetLastError() == ERROR_LOCK_VIOLATION; // as `hold` does it
+  ::CloseHandle(its);
+  return locked;
+}
+
 // ---- starting one ----
 
 namespace {

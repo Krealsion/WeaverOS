@@ -10,8 +10,9 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 
-from trial import PIECE, PROGRAM, REPO, Check, Trial, build_of, own, system, until, where
+from trial import PIECE, PROGRAM, REPO, Check, Trial, build_of, hold_as_a_session, own, system, until, where
 
 
 KEEPER = where.keeper()
@@ -145,7 +146,7 @@ def main():
         c.that("a second keeper of one home does not begin", run(KEEPER, "run", *home)[0] == 1)
 
         # ---- a number that is somebody else's by now ----
-        elsewhere = tempfile.mkdtemp(prefix="weaveros-numbers-")
+        elsewhere = own.folder("numbers")
 
         def told(**files):
             """What `status` says of a home in which these stand."""
@@ -165,13 +166,16 @@ def main():
         c.that("nor is another home's keeper this one's", "keeper: not running" in said, said)
         c.that("while one whose beginning is the same is", "keeper: pid %d" % keeping.pid in told(keeper=mine), mine)
         door = json.loads(s.read("door.json"))
+        said = told(door=door)
+        c.that("another home's session that has the number of this one's is not taken for it, whenever it began", "session: not running" in said, said)
+        let_go = hold_as_a_session(elsewhere)
         said = told(door={**door, "started": clock(3 * 86400 + 450)})
         c.that("another home's session that has this one's number is not waited for", "session: not running" in said, said)
         at = time.mktime(time.strptime(door["started"], "%Y-%m-%d %H:%M:%S"))
         for hours in (0, 1, -5.5):
             said = told(door={**door, "started": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(at + hours * 3600))})
             c.that("this one is, by a clock that is %s h off since" % hours, "session: pid " + str(door["pid"]) in said, said)
-        shutil.rmtree(elsewhere, ignore_errors=True)
+        let_go()
         run(KEEPER, "stop", *home)
         s.guest("shutdown", "for the last part")
         keeping.wait(timeout=120)

@@ -90,6 +90,18 @@ def program_of(pid):
         return ""
 
 
+def held(file):
+    import fcntl  # Windows has none, where this file is read too
+    try:
+        with open(file, "rb") as f:
+            fcntl.flock(f, fcntl.LOCK_SH | fcntl.LOCK_NB)
+            return False
+    except BlockingIOError:
+        return True
+    except OSError:
+        return False
+
+
 def blocked(file):
     return os.path.isfile(file) and not os.access(file, os.X_OK)
 

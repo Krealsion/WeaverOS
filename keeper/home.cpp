@@ -109,8 +109,9 @@ std::optional<Process> running_session(const fs::path& home) {
   const unsigned long id = number(text_at(door, "pid"));
   if (id == 0) return {};
   Process p(id);
-  // Another home's session may have been given that number since.
-  if (!p.alive() || p.program() != session_program || !began_about(p, text_at(door, "started"), true)) return {};
+  // Another home's session may have been given that number since. This one's holds the home, which no other does; and it
+  // began when it says, for one that has only just taken the home has not written its own number yet.
+  if (!p.alive() || p.program() != session_program || !held(home / "session.lock") || !began_about(p, text_at(door, "started"), true)) return {};
   return p;
 }
 

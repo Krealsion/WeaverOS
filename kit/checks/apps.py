@@ -270,6 +270,7 @@ def harm(p):
     said = taken(make(zips, "1.0", name="quiet"))
     p.that("nor is it called as a weave is", "there is already a weave called 'quiet'" in said, said)
     p.that("and a weave is no application", "is a weave, and no application" in s.guest("drop", "quiet", "--keep", who="joshua") and "quiet" not in s.guest("apps"), s.guest("apps"))
+
     s.stop()
     os.remove(s.answers)
     os.rename(os.path.join(p.home, "libs", "quiet.dll"), os.path.join(p.home, "libs", "gone.dll"))
@@ -282,6 +283,9 @@ def harm(p):
     s.guest("unload-weave", "quiet")
     said = s.guest("drop", "quiet", "--delete-kept", who="joshua")
     p.that("and what it keeps is its own once it is taken out", "quiet" not in s.guest("apps") and "is a weave" in said and os.path.exists(held), (said, s.guest("apps")))
+    os.makedirs(os.path.join(p.home, "apps", "mine"))
+    with open(os.path.join(p.home, "apps", "mine", "words.txt"), "w", encoding="utf-8") as f:
+        f.write("mine")
     s.guest("close", "garden")
     said = s.guest("load-weave", "garden", s.lib(WEAVE, "other.dll"), "check.garden")
     p.that("nor does a weave take that of an application, which is closed, and what that keeps with it", "'garden' is an application here" in said, said)
@@ -289,6 +293,8 @@ def harm(p):
     p.that("nor a piece in other letters", "names that differ in case alone are one" in said, said)
     s.guest("launch", "garden")
     until(lambda: count(s) == "Count: 1", 6)
+    said = taken(make(zips, "1.0", name="mine"))
+    p.that("a folder that stands in its place is said to, and is left alone", "stands there already, and is no application" in said and os.listdir(os.path.join(p.home, "apps", "mine")) == ["words.txt"], said)
 
     # ---- what the person would not be asked about ----
     said = taken(make(zips, "1.3", code=another("boxed", "1.0")))
@@ -463,6 +469,7 @@ def kept(p):
     k.CloseHandle(handle)
     said = s.guest("back", "garden", "--as-it-was", who="joshua")
     p.that("where no copy could be made, an older one is not given for it", "there is no copy of what 'garden' kept then" in said, (said, s.guest("apps", "garden")))
+
     # ---- what it is written down in is held by another program ----
     n = len(s.asked())
     s.guest("take", all_of_them["1.2"], who="joshua")

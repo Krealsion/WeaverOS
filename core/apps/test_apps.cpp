@@ -303,6 +303,12 @@ ZEN_TEST("a .zip that is no application says why, and leaves nothing") {
   ZEN_CHECK_SAME(why(zipped({{"garden/garden.wasm", module}, {"garden/\xc3\x89.png", "x"}, {"garden/\xc3\xa9.png", "y"}})), std::string("'garden/\xc3\xa9.png' stands for the same file on this PC as another in it")); // E and e, with an accent
 #endif
   ZEN_CHECK_SAME(strays(f), std::string());
+  // A folder that somebody else made there is theirs.
+  fs::create_directories(r.dir / "apps" / "garden");
+  std::ofstream(r.dir / "apps" / "garden" / "mine.txt") << "mine";
+  std::string words;
+  ZEN_CHECK(!f.add(f.unpack(put(r, "x.zip", garden("1.0"))), &words) && words.find("stands there already, and is no application") != std::string::npos);
+  ZEN_CHECK(read_file(r.dir / "apps" / "garden" / "mine.txt") == "mine" && strays(f).empty());
 }
 
 ZEN_TEST("a maker's words are held to one line, and a version to what one looks like") {

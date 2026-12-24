@@ -313,6 +313,8 @@ void Folder::leave(const Unpacked& u) const {
 App* Folder::add(Unpacked u, std::string* why) {
   App* had = named(u.name);
   if (!had) {
+    std::error_code none;
+    if (fs::exists(_where / u.name, none)) return *why = utf8(_where / u.name) + " stands there already, and is no application, as no app.json in it says what it is: move it away, and then this one can be put in", leave(u), nullptr;
     App a{.name = u.name, .next = u.version};
     about_to();
     if (!write_lasting(u.in / "app.json", text_of(a), why)) return leave(u), nullptr;

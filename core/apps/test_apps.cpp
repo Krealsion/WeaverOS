@@ -225,6 +225,11 @@ ZEN_TEST("a small .zip does not hold more than it can") {
   ZEN_CHECK_SAME(refused(zipped({{"a/x", "x", 0, 0, 0, 2u}})), broken);
   ZEN_CHECK_SAME(refused(zipped({{"a/x", "x", 0, 0, 0, {}, {}, "a/z"}})), broken); // one name in the list, and another where it stands
   ZEN_CHECK_SAME(refused(zipped({{"a/x", "0123456789"}}), {.whole = 40}), std::string("it is larger than 0 GB"));
+  // Made of nothing but `0,`, what it says of itself took 28 times its size in memory.
+  const Root r;
+  Folder f(r.dir / "apps");
+  ZEN_CHECK_SAME(f.unpack(put(r, "x.zip", zipped({{"garden/garden.wasm", module}, {"garden/piece.json", std::string(70'000, ' ')}}))).why, std::string("its piece.json is larger than 64 KB"));
+  ZEN_CHECK_SAME(strays(f), std::string());
 }
 
 ZEN_TEST("any bytes at all are refused in words, and nothing worse comes of them") {

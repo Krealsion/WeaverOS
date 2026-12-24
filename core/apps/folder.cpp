@@ -37,6 +37,7 @@ constexpr const char *native = ".dll", *native_elsewhere = ".so";
 #else
 constexpr const char *native = ".so", *native_elsewhere = ".dll";
 #endif
+constexpr std::uint64_t most_of_itself = 64 * 1024; ///< what a maker says of an application: its name, version and a line or two
 
 /// On the disk before this returns, though the power go.
 void settled(const fs::path& what) {
@@ -274,7 +275,9 @@ Unpacked Folder::unpack(const fs::path& zip, std::stop_token stop) const {
       fs::create_directories(to, bad);
       continue;
     }
-    const bool of_itself = each.name == u.name + "/piece.json"; // read by us; all else goes to the disk as it comes
+    // Read by us, and shown to the person, so it is held to what such a thing is; all else goes to the disk as it comes.
+    const bool of_itself = each.name == u.name + "/piece.json";
+    if (of_itself && each.size > most_of_itself) return no(std::format("its piece.json is larger than {} KB", most_of_itself >> 10));
     std::string says;
     about_to();
     fs::create_directories(to.parent_path(), bad);

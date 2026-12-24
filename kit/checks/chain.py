@@ -25,7 +25,9 @@ class Place:
         self.at = own.folder("chain").replace("\\", "/")
         quiet = os.path.join(self.at, "gitconfig")
         with open(quiet, "w") as f:
-            f.write("[user]\n\tname = Ada\n\temail = ada@example.org\n[init]\n\tdefaultBranch = main\n[core]\n\tautocrlf = false\n")
+            f.write("[user]\n\tname = Ada\n\temail = ada@example.org\n[init]\n\tdefaultBranch = main\n[core]\n\tautocrlf = false\n"
+                    "[url \"%s/\"]\n\tinsteadOf = https://example.org/\n" % self.at)  # what stands in for a place on the network
+        self.away = {}  # a library whose address is to be another
         self.env = {**os.environ, "GIT_CONFIG_GLOBAL": quiet, "GIT_CONFIG_NOSYSTEM": "1"}
 
     def git(self, name, *args):
@@ -49,7 +51,7 @@ class Place:
 
     def says(self, name, on, **other):
         with open("%s/%s/stands-on.json" % (self.at, name), "w") as f:
-            json.dump({"form": 1, "name": name, "on": {n: {"repo": "%s/%s" % (self.at, n), "ref": ref} for n, ref in on.items()}, **other}, f)
+            json.dump({"form": 1, "name": name, "on": {n: {"repo": self.away.get(n, "https://example.org/" + n), "ref": ref} for n, ref in on.items()}, **other}, f)
 
     def configure(self, name, on, *how, zengine=None, brings="", local=None, fresh=True, **other):
         """An application of that name; whether it went, and what was said."""
@@ -82,7 +84,7 @@ def main():
     # ---- the chain, one after the other ----
     ok, said, added = p.configure("game", {"parts": parts}, zengine="zengine")
     c.that("what an application names is fetched, and what that names, and the last of the chain is added first", ok and added == ["waves", "parts"], said)
-    c.that("from where, and at which commit, is said", "parts: %s, from %s/parts" % (parts[:7], p.at) in said and "waves: " + waves[:7] in said, said)
+    c.that("from where, and at which commit, is said", "parts: %s, from https://example.org/parts" % parts[:7] in said and "waves: " + waves[:7] in said, said)
     c.that("Zengine is WeaverOS's own, and is neither fetched nor added", "zengine: %s, as WeaverOS has it; game > parts > waves asks for %s, which is in that" % (new[:7], old[:7]) in said and "zengine: fetched" not in said, said)
     ok, said, added = p.configure("game", {"parts": parts}, zengine="zengine", fresh=False)
     c.that("the second time nothing is fetched", ok and "fetched from" not in said and added == ["waves", "parts"], said)
@@ -111,7 +113,7 @@ def main():
 
     # ---- what is not as it should be ----
     ok, said, _ = p.configure("gone", {"nowhere": "b" * 40})
-    c.that("one that cannot be had is said so, with its address", not ok and "nowhere cannot be had from %s/nowhere. It is not there yet, or not open to you" % p.at in said, said)
+    c.that("one that cannot be had is said so, with its address", not ok and "nowhere cannot be had from https://example.org/nowhere. It is not there yet, or not open to you" in said, said)
     ok, said, _ = p.configure("moved", {"parts": "main"})
     c.that("a branch is no commit", not ok and "has to be a whole commit of 40 digits" in said, said)
     ok, said, _ = p.configure("unknown", {"parts": "c" * 40})
@@ -123,6 +125,20 @@ def main():
     ring = p.commit("ring", {"knot": knot})
     ok, said, _ = p.configure("round", {"knot": p.commit("knot", {"ring": ring})})
     c.that("two that stand on each other are refused, with the way", not ok and "round > knot > ring > knot: each stands on the other" in said, said)
+
+    # ---- an address is somebody else's word, in a file that was fetched ----
+    for address in ("//host/share/waves", "\\\\host\\share\\waves", "file://host/share/waves", "http://example.org/waves", "ssh://example.org/waves", "https://ada:secret@example.org/waves",
+                    p.at + "/waves"):
+        p.away = {"waves": address}
+        bad = p.commit("strange", {"waves": waves})
+        p.away = {}
+        ok, said, _ = p.configure("trusting", {"strange": bad}, zengine="zengine")
+        c.that("a library that names %s is refused, and nothing is asked for there" % (address if p.at not in address else "a folder of this PC"),
+               not ok and "is not fetched from there" in said and "waves: fetched" not in said, said)
+    p.away = {"waves": p.at + "/waves"}
+    ok, said, added = p.configure("own-words", {"waves": waves}, zengine="zengine")
+    p.away = {}
+    c.that("the application's own file may name a folder of this PC", ok and added == ["waves"], said)
 
     # ---- what is on this PC already ----
     ok, said, added = p.configure("own", {"parts": parts}, zengine="zengine", local={"waves": {"path": "../waves"}})

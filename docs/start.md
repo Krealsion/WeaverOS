@@ -204,6 +204,8 @@ session that you build for, and are not fetched again.
 
 - **When two want one thing at different commits**, the one that has the other in it is taken, and CMake says so. Where neither
   has, it says who wants which, and builds nothing. Name it yourself then, at a commit that both can do with.
+- **From where:** your own file may name any address that Git takes, a folder too. A library's may name one that begins with
+  `https://`, and nothing else.
 - **To work on a library and your piece at once**, write `stands-on.local.json` beside the other, which stays yours when Git is
   told to leave it alone: `{"on": {"tally": {"path": "../tally"}}}`. That folder is used as it stands.
 

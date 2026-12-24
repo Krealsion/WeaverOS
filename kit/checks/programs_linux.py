@@ -219,6 +219,10 @@ def steers(p):
     p.that("the middle button puts it in", front(t, "\n0300"), screen(t))
     t.key("Prior", SHIFT)
     p.that("Shift+PageUp goes back through what it wrote", t.until(lambda: t.shows().get("up", 0) > 5), t.shows().get("up"))
+    if t.desktop.kind == "x11":
+        up = t.shows()["up"]
+        t.d.click(name, 300, 100, button=4)
+        p.that("and so does the wheel", t.until(lambda: t.shows().get("up") == up + 3), (up, t.shows().get("up")))
     t.letters("x")
     p.that("and what is typed comes back to its end", t.until(lambda: t.shows().get("up") == 0), t.shows().get("up"))
     t.key(W, CTRL, SHIFT)

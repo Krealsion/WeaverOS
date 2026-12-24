@@ -6,6 +6,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <string>
 
 namespace living {
@@ -29,6 +30,8 @@ unsigned long own_number(); ///< this process's
 
 /// The process that listens on this port of this machine already; 0 when none does, or it cannot be told.
 unsigned long who_listens(std::uint16_t port);
+/// The account whose program that is, when it is another one than this; empty when it is not, or nobody can tell.
+std::string stranger_listens(std::uint16_t port);
 
 /// Hears the system ask this process to end, for as long as it is there. Linux asks before it ends a program, as
 /// the machine goes down say, and what is kept is put down first. Windows asks nothing of one like this.
@@ -39,6 +42,16 @@ public:
   ToldToEnd(const ToldToEnd&) = delete;
   ToldToEnd& operator=(const ToldToEnd&) = delete;
   std::string how() const; ///< how it was said; empty until then
+};
+
+/// Has this done before the process ends because the display that its windows are on has gone: under X11, Xlib ends
+/// whoever was on it, there and then. On Wayland it goes on without, and Windows takes no display away.
+class DisplayGone {
+public:
+  explicit DisplayGone(std::function<void()> first);
+  ~DisplayGone();
+  DisplayGone(const DisplayGone&) = delete;
+  DisplayGone& operator=(const DisplayGone&) = delete;
 };
 
 /// Whether what runs a boxed piece is with this session.

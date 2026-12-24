@@ -1,7 +1,9 @@
 // living-core: the session and its Loom, as a library the launcher loads (core_api.h).
 
 #include "core_api.h"
+#include "names.hpp"
 #include "session.hpp"
+#include "small.hpp"
 
 #include <SDL3/SDL.h>
 
@@ -45,7 +47,7 @@ constexpr const char* help = R"(living-session: one Loom session, kept up, holdi
   --core <library>    the session's core to start with (default: living-core.dll beside this)
   --alone             bring nothing back this time; what was loaded stays remembered
 
-exit codes: 0 it was told to end   1 it could not start, or failed
+exit codes: 0 it was told to end   1 it could not start, or failed   75 there is no display
 )";
 
 struct Core {
@@ -65,7 +67,7 @@ LIVING_CORE_EXPORT void* living_core_open(int argc, char** argv, int* exit_code)
   for (int i = 1; i < argc; ++i) {
     const std::string a = argv[i];
     const auto next = [&]() -> std::string { return i + 1 < argc ? argv[++i] : std::string(); };
-    if (a == "--home") o.home = std::filesystem::absolute(std::filesystem::path(next()));
+    if (a == "--home") o.home = living::home_named(next());
     else if (a == "--headless") o.headless = true;
     else if (a == "--sound") o.sound = true;
     else if (a == "--developer") o.developer = true;
@@ -93,7 +95,8 @@ LIVING_CORE_EXPORT void* living_core_open(int argc, char** argv, int* exit_code)
   SDL_SetAppMetadata("living-session", nullptr, nullptr);
   if (o.headless) SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
   if (!SDL_Init(SDL_INIT_VIDEO)) {
-    std::fprintf(stderr, "SDL could not start: %s\n", SDL_GetError());
+    std::fprintf(stderr, "there is no display for the windows of pieces (%s); --headless does without them\n", SDL_GetError());
+    *exit_code = living::no_display;
     return nullptr;
   }
   if (o.sound && !o.headless) (void)SDL_InitSubSystem(SDL_INIT_AUDIO);

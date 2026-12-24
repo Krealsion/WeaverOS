@@ -48,6 +48,7 @@ side:
 | `kit/checks/gnome.py` | the terminal and the dialog on GNOME itself, without a screen: which has the keyboard, and what may come forward |
 | `kit/checks/root.py` | root: who is let in, what a line does before and after Enter, what each may say, and every way it closes. `root_by_hand.py` is the same with Windows' own prompt, for a person to do |
 | `kit/checks/passes.py` | a guest from another Windows account, and that a secret that was changed ends at once |
+| `kit/checks/accounts.py` | on Linux, by root: what a session keeps from two other accounts, which it makes and takes away |
 | `kit/checks/terminal.py` | the terminal, from its first questions on, in real windows that no screen shows: what a line sends, a preview that changed, the logs, a hold |
 | `kit/checks/programs.py` | text programs in its tabs and windows, and `logs`; the same screens compared with a real console of Windows', letter for letter. What is Linux's needs WSL with `htop`, `vim`, `less` and `nano` |
 | `kit/checks/programs_linux.py` | the same on Linux, by real keys, under X11 and with `--on wayland`; the same screens compared with `tmux`; what a tab started when the terminal is ended or killed. It wants `htop`, `vim`, `less`, `nano`, `tmux`, `xclip`, `wtype` and `wl-clipboard`. `terminal.py` runs there too, on Wayland with `WEAVEROS_CHECK_ON=wayland` |

@@ -47,6 +47,9 @@ public:
   /// The room it has now, in points.
   void arrange(zen::Vector2 size);
   void draw(zen::Graphics& g, double now) const;
+  /// It is on the screen as it was drawn last, in the room it was given. Only so are its words seen: the window may be
+  /// made smaller as it comes up than it asked to be, as a desktop that lays windows side by side does.
+  void shown(double now);
 
   /// It came up.
   void appeared(double now) { _from = _keys_from = now + first_moment; }

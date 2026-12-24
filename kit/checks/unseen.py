@@ -160,13 +160,14 @@ class Wayland(Display):
     needs = ("sway", "swaymsg", "grim")
     name = "wayland"
 
-    def __init__(self, size="1280x900", scale=1):
+    def __init__(self, size="1280x900", scale=1, tiles=False):
         super().__init__()
         self.size, self.scale = [int(n) for n in size.split("x")], scale
         config = os.path.join(self.folder, "config")
         with open(config, "w") as f:
             f.write("xwayland disable\noutput HEADLESS-1 resolution %s scale %s bg #405060 solid_color\ndefault_floating_border normal\n"
-                    "for_window [app_id=\".*\"] floating enable\nseat * hide_cursor 0\n" % (size, scale))
+                    "seat * hide_cursor 0\n" % (size, scale))
+            f.write("default_orientation vertical\n" if tiles else 'for_window [app_id=".*"] floating enable\n')
         self.begin("sway", "-c", config, env=dict(self.env, WLR_BACKENDS="headless", WLR_RENDERER="pixman", WLR_LIBINPUT_NO_DEVICES="1", WLR_NO_HARDWARE_CURSORS="1"))
         found = lambda: [n for n in os.listdir(self.folder) if n.startswith("wayland-") and not n.endswith(".lock")]  # noqa: E731
         sock = lambda: [n for n in os.listdir(self.folder) if n.startswith("sway-ipc")]  # noqa: E731

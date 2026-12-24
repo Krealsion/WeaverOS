@@ -55,6 +55,8 @@ def ask_session(home, who, shape, fields):
     except (OSError, ValueError, StopIteration):
         return None
     where.use_loom_client()
+    if where.strangers_door(endpoint, home, own):
+        return None
     try:
         from loom_session import client
         c = client.Connection(endpoint, credential, claimed=who + "+compat", admit_timeout=2.5)

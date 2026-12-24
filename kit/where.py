@@ -25,8 +25,9 @@ SESSION, KEEPER, CORE = system.program("living-session"), system.program("weaver
 
 def decisions():
     """The file that says whom a person holds and what they denied: beside the session's home and not in
-    it, so that no older copy of the home undoes it."""
-    return (os.environ.get("WEAVEROS_HOME") or os.path.join(DATA, "session")) + ".decisions.json"
+    it, so that no older copy of the home undoes it. By the one name the session gives its home, however it is said
+    (home_named, session/small.hpp)."""
+    return (os.path.abspath if system.WINDOWS else os.path.realpath)(HOME) + ".decisions.json"
 
 
 def pass_file(name):
@@ -48,6 +49,20 @@ def pass_of(name, home=""):
         return p if p["name"].lower() == name.lower() and p["listen"] and p["credential"] else None
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return None
+
+
+def strangers_door(endpoint, home="", own=None):
+    """Why no secret is said at this door: another account of this machine listens there, and not the one whose session's
+    home, or whose pass (`own`), says that this is its door. Empty when it is that one, or when it cannot be told."""
+    try:
+        whose = own.get("of") if own else os.stat(os.path.join(home, "door.json")).st_uid
+        there = system.who_listens(int(endpoint.rpartition(":")[2]))
+    except (OSError, ValueError):
+        return ""
+    if system.WINDOWS or whose is None or there is None or there == whose:
+        return ""
+    return "a program of the account '%s' listens at %s, and the session is one of '%s': nothing was said to it. It may be waiting for your secret" % (
+        system.account_name(there), endpoint, system.account_name(whose))
 
 
 def _written(key, repo=REPO):

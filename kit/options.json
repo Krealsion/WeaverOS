@@ -60,6 +60,7 @@
     {"name": "LOOM_SHARED", "says": "The agents' harness: the home of the session it shares, where `--shared` does not say it."},
     {"name": "LIVING_HOME", "says": "A piece that you run by itself: the home in which it keeps files of its own."},
     {"name": "WEAVEROS_ANY_DOOR", "says": "With 1 the agents' tools tell a guest's secret to a door that another account of this machine opened. Say it only when that account is yours too."},
+    {"name": "LIVING_WASI_SDK", "says": "Where a wasi-sdk is, for `needs` and `make`, when it is not where `needs` puts it."},
     {"name": "NO_COLOR", "says": "`setup` writes without colours."},
     {"name": "LIVING_WASI_SDK", "says": "Where a wasi-sdk is, for `make` and `needs`, when it is not where `needs` puts one."},
     {"name": "CMAKE_BUILD_PARALLEL_LEVEL", "says": "How many files are compiled at once, for who builds."}
@@ -94,6 +95,7 @@
     {"name": "WEAVEROS_TEST_PORTS", "says": "Among which ports the runner finds some: `21000-21899`."},
     {"name": "WEAVEROS_CHECK_GH", "says": "The check of the git windows: a stand-in for GitHub's own program, `gh`."},
     {"name": "WEAVEROS_CHECK_GH_STATE", "says": "What that stand-in has been told so far."},
+    {"name": "WEAVEROS_NEEDS_LIST", "says": "Another list than `kit/needs/needs.json`, for the check of the helper."},
     {"name": "WEAVEROS_DOOR", "says": "What the terminal tells the desk that it starts: where their pipe is. Nobody sets it."},
     {"name": "LIVING_SESSION_CORE", "says": "What the session's program tells the core it loads: which file that is. Nobody sets it."},
     {"name": "LIVING_SESSION_SINCE", "says": "The same: since when the process runs. Nobody sets it."}

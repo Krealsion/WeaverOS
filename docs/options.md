@@ -167,6 +167,7 @@ decides who may do what. These are asked, typed or shown to you where they are d
 | `LOOM_SHARED` | The agents' harness: the home of the session it shares, where `--shared` does not say it. |
 | `LIVING_HOME` | A piece that you run by itself: the home in which it keeps files of its own. |
 | `WEAVEROS_ANY_DOOR` | With 1 the agents' tools tell a guest's secret to a door that another account of this machine opened. Say it only when that account is yours too. |
+| `LIVING_WASI_SDK` | Where a wasi-sdk is, for `needs` and `make`, when it is not where `needs` puts it. |
 | `NO_COLOR` | `setup` writes without colours. |
 | `LIVING_WASI_SDK` | Where a wasi-sdk is, for `make` and `needs`, when it is not where `needs` puts one. |
 | `CMAKE_BUILD_PARALLEL_LEVEL` | How many files are compiled at once, for who builds. |
@@ -228,6 +229,7 @@ You never need these. They are here so that nobody has to wonder.
 | `WEAVEROS_TEST_PORTS` | Among which ports the runner finds some: `21000-21899`. |
 | `WEAVEROS_CHECK_GH` | The check of the git windows: a stand-in for GitHub's own program, `gh`. |
 | `WEAVEROS_CHECK_GH_STATE` | What that stand-in has been told so far. |
+| `WEAVEROS_NEEDS_LIST` | Another list than `kit/needs/needs.json`, for the check of the helper. |
 | `WEAVEROS_DOOR` | What the terminal tells the desk that it starts: where their pipe is. Nobody sets it. |
 | `LIVING_SESSION_CORE` | What the session's program tells the core it loads: which file that is. Nobody sets it. |
 | `LIVING_SESSION_SINCE` | The same: since when the process runs. Nobody sets it. |

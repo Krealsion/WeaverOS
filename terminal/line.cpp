@@ -27,6 +27,12 @@ Resolved wrong(Resolved r, std::string why, std::string right = {}) {
   r.message.reset();
   return r;
 }
+/// The same, where `right` is the whole line that was meant: Tab puts it in.
+Resolved nearly(Resolved r, std::string why, std::string right) {
+  r = wrong(std::move(r), std::move(why), std::move(right));
+  r.kind = Kind::Near;
+  return r;
+}
 
 /// One letter too many, too few or another, or two that changed places.
 bool one_away(const std::string& a, const std::string& b) {
@@ -179,7 +185,7 @@ Resolved command(Resolved r, const Command& c, const std::string& line, const st
   if (c.wants.size() == 1 && c.wants.front().what == Wants::What::Path && words.size() > 1) {
     // One path and nothing else, so all that is there is it.
     const std::string rest = trimmed(line.substr(words[1].begin)), path = bare(rest);
-    if (words.size() > 2 || (path != words[1].text && !words[1].quoted)) return wrong(std::move(r), "a path with a space in it wants \" on both sides", c.word + " \"" + path + "\"");
+    if (words.size() > 2 || (path != words[1].text && !words[1].quoted)) return nearly(std::move(r), "a path with a space in it wants \" on both sides", c.word + " \"" + path + "\"");
   }
   Filled f = fill(c, line, words, a);
   if (!f.wrong.empty()) return wrong(std::move(r), f.wrong, usage(c));
@@ -388,11 +394,8 @@ Resolved resolve(const std::string& typed, const Around& a) {
   const std::vector<Word> words = words_of(line, &open);
   const std::string first = words.front().quoted ? "" : words.front().text;
   const bool said = first == "close" && words.size() > 2; // "close the door, please"
-  if (std::string why, right = through.empty() ? meant_of_application(line, words, a, &why) : ""; !right.empty()) {
-    r = wrong(std::move(r), std::move(why), std::move(right));
-    r.kind = is_reserved(first) ? Kind::Wrong : Kind::Near;
-    return r;
-  }
+  if (std::string why, right = through.empty() ? meant_of_application(line, words, a, &why) : ""; !right.empty())
+    return right.ends_with("<path>") ? wrong(std::move(r), std::move(why), std::move(right)) : nearly(std::move(r), std::move(why), std::move(right));
   if (is_reserved(first) && !said) {
     if (trimmed(line).find('\n') != std::string::npos) return wrong(std::move(r), "a command is one line, and this is more", as_prose(typed));
     if (first == "run" || first == "open" || first == "logs") { // `logs` is one of WeaverOS's own
@@ -417,9 +420,7 @@ Resolved resolve(const std::string& typed, const Around& a) {
   const bool sentence = words.size() > 1 && !first.empty() && first[0] >= 'A' && first[0] <= 'Z';
   if (!first.empty() && !sentence) {
     if (const std::string word = meant(first, words.size() == 1, words.size() > 1 && words[1].text.starts_with('@'), aliases); !word.empty()) {
-      r = wrong(std::move(r), "'" + first + "' is no command, and nearly one", word + line.substr(words.front().end));
-      r.kind = Kind::Near;
-      return r;
+      return nearly(std::move(r), "'" + first + "' is no command, and nearly one", word + line.substr(words.front().end));
     }
   }
   return prose(std::move(r), typed, a);

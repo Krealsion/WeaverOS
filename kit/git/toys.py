@@ -1,9 +1,11 @@
 """toys: repositories to try the git windows on: made anew in a folder of their own, with bare ones beside them that play the other side.
 Nothing here knows an address outside of that folder."""
+import http.server
 import json
 import os
 import subprocess
 import sys
+import threading
 import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
@@ -97,6 +99,27 @@ class Toys:
         sha = self.commit("elsewhere-" + name, message, files)
         self.git("elsewhere-" + name, "push", "-q", "origin", "HEAD:main")
         return sha
+
+
+class Refuses(http.server.BaseHTTPRequestHandler):
+    """A place that wants a name and a password, whatever it is told."""
+
+    def do_GET(self):
+        self.send_response(401)
+        self.send_header("WWW-Authenticate", "Basic realm=\"here\"")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+    do_POST = do_GET
+
+    def log_message(self, *_):
+        pass
+
+
+def refuser(port):
+    """One of these, on this PC alone; `shutdown` ends it."""
+    s = http.server.ThreadingHTTPServer(("127.0.0.1", port), Refuses)
+    threading.Thread(target=s.serve_forever, daemon=True).start()
+    return s
 
 
 def an_evening(top):

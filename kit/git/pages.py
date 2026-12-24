@@ -39,12 +39,12 @@ class List(Page):
 
     def __init__(self, window):
         super().__init__(window)
-        self.sends = window.name == "push"
+        self.sends, self.takes = window.name == "push", window.name == "commit"
 
     def title(self, now):
         w = self.window
         n = len(w.picked)
-        return [("PUSH  " if self.sends else "COMMITS  ", "head"), ("nothing is sent before your yes" if self.sends else "what is here since %s" % (w.since or "it was last sent"), "dim")], [
+        return [(w.name.upper() + "  ", "head"), ("nothing is sent before your yes" if self.sends else "what is changed, and in no commit yet" if self.takes else "what is here since %s" % (w.since or "it was last sent"), "dim")], [
             (("%d picked" % n if n else "") if self.sends else "", "ask"), ("   " if n else "", ""), (clock(now, now), "dim")]
 
     def lines(self, width, now):
@@ -54,18 +54,18 @@ class List(Page):
         if not w.shown:
             return out + own("No repository is known here yet.", width, "strong") + own("", width) + own("`+` names a folder: every repository in it, and in the folders under it, stands here from then on.", width)
         names, branches = (min(max(cells(x) for x in some), most) for some, most in (([r.name for r in w.shown], max(width // 5, 12)), ([r.branch or "" for r in w.shown], max(width // 6, 8))))
-        if not self.sends:
+        if w.name == "commits":
             new = [r for r in w.shown if r.commits]
             files = [f for r in new for f in r.files]
             out += [([(" ", ""), ("%s in %s" % (many(sum(len(r.commits) for r in new), "commit"), many(len(new), "repository", "repositories")), "strong"), ("   ", "")] + counted(files) + [("   since " + (clock(w.since_when, now) if w.since else "each was last sent"), "ask" if w.since else "dim")], None, None)] + own("", width)
         last = 0
         for r in w.shown:
             why = sending.cannot(r)
-            part = (0 if not why else 1 if r.commits or r.behind or r.wrong or r.holds else 2) if self.sends else 0 if r.commits else 1 if r.wrong else 2
+            part = (0 if not why else 1 if r.commits or r.behind or r.wrong or r.holds else 2) if self.sends else 0 if (r.loose if self.takes else r.commits) else 1 if r.wrong else 2
             if part != last:
                 last = part
-                out += ([] if len(out) == 1 else own("", width)) + [([(" \u2500\u2500 %s " % ("something is in the way" if part == 1 else "nothing to send" if self.sends else "nothing new"), "dim")], None, None)]
-            say, ink = self.state(r, why) if self.sends else self.changed(r, now)
+                out += ([] if len(out) == 1 else own("", width)) + [([(" \u2500\u2500 %s " % ("something is in the way" if part == 1 else "nothing to send" if self.sends else "everything is committed" if self.takes else "nothing new"), "dim")], None, None)]
+            say, ink = self.state(r, why) if self.sends else self.open_files(r) if self.takes else self.changed(r, now)
             sign = ("[x] " if r in w.picked else "[ ] " if not why else "    ") if self.sends else ""
             name, branch = cut(plain(r.name), names), cut(plain(r.branch or ""), branches)
             room = width - 9 - cells(sign) - names - branches - cells(say) - 6
@@ -73,6 +73,10 @@ class List(Page):
                          ("  \u2192 " + end_of(plain(where_to(r)), room) if r.address and room > 11 else "", "dim")], ("repository", r), [(say, ink), (" \u2026" if r in w.asking else "", "going")]))
             out += self.more(r, why, width, now)
         return out + own("", width) + own("%s, in %s. `+` names another folder." % (many(len(w.shown), "repository", "repositories"), " and ".join(end_of(f, 50) for f in w.folders) or "the folder that this was started in"), width, "dim")
+
+    @staticmethod
+    def open_files(r):
+        return ("is not opened", "bad") if r.wrong else (many(len(r.loose), "file"), "strong") if r.loose else ("", "")
 
     @staticmethod
     def changed(r, now):
@@ -103,7 +107,7 @@ class List(Page):
             if sending.mend(r):
                 add(sending.mend(r), "key")
         if r.loose:
-            add("%s changed and not committed, so not sent: %s" % ("1 file is" if len(r.loose) == 1 else "%d files are" % len(r.loose), cut(", ".join(p for _, p in r.loose[:6]), 90)))
+            add(("" if self.takes else "%s changed and not committed, so not sent: " % ("1 file is" if len(r.loose) == 1 else "%d files are" % len(r.loose))) + cut(", ".join(p for _, p in r.loose[:6]), 90))
         if r.not_asked and r.remote and not w.since and not r.missing:
             where = repo.shown_address(r.address)
             add("%s wants you to sign in before it says what it has: `l` does that" % where if r.sign_in else "%s could not be asked. %s What is said here is as it was seen last" % (where, sending.in_words(r.not_asked)), "ask")
@@ -111,7 +115,7 @@ class List(Page):
         if looks and self.sends:
             grave = sum(l.grave for l in looks)
             add("%s to look at first%s: Enter shows %s" % (many(len(looks), "thing"), "" if not grave else ", and it should hardly go" if len(looks) == 1 else ", %d of them should hardly go" % grave, "it" if len(looks) == 1 else "them"), "bad" if grave else "ask")
-        if not self.sends:
+        if self.window.name == "commits":
             for c in repo.folded(r.commits)[:12]:
                 room = max(width - len(indent) - 24, 10)
                 out.append(([(indent, ""), ("\u25cf " if c.under else "\u00b7 ", "place"), (cut(plain(c.title), room), "")], ("commit in", r, c), [((many(len(c.under), "commit") + "  ") if c.under else "", "place"), (clock(c.at, now), "dim")]))
@@ -133,7 +137,7 @@ class List(Page):
     def enter(self, opens):
         w = self.window
         if opens[0] == "repository" and not opens[1].wrong:
-            w.push(Inside(w, opens[1]))
+            w.push(w.commit_page(opens[1]) if self.takes else Inside(w, opens[1]))
         elif opens[0] == "commit in":
             w.push(OneCommit(w, opens[1], opens[2]))
 
@@ -152,7 +156,7 @@ class List(Page):
             can = [x for x in w.shown if not sending.cannot(x)]
             w.picked = [] if set(can) <= set(w.picked) else can
             w.version += 1
-        elif key == "p":
+        elif key == "p" and self.sends:
             w.plan()
         elif key == "t" and chosen and chosen[0] == "repository" and len(chosen[1].remotes) > 1:
             w.aim(chosen[1])
@@ -166,7 +170,7 @@ class List(Page):
             w.push(Making(w, chosen[1]))
         elif key == "r":
             w.look_again()
-        elif key == "s" and not self.sends:
+        elif key == "s" and w.name == "commits":
             w.ask_since()
         elif key == "+":
             w.name_folder()
@@ -183,7 +187,7 @@ class List(Page):
         out += [("Enter", "goes into it")] * (self.sends and bool(r))
         if r is not None and chosen[0] == "repository":
             out += [("m", "how one is made")] * sending.homeless(r) + [("l", "signs in")] * r.sign_in + [("t", "another place to go to")] * (len(r.remotes) > 1) + [("o", "opens a pull request")] * (self.sends and bool(r.commits) and bool(pulls.place(r))) + [("b", "the branch there")] * (self.sends and bool(r.remote))
-        return out + [("*", "picks all")] * (self.sends and bool(w.shown)) + [("s", "since when")] * (not self.sends) + [("r", "looks again"), ("+", "a folder")]
+        return out + [("*", "picks all")] * (self.sends and bool(w.shown)) + [("s", "since when")] * (w.name == "commits") + [("r", "looks again"), ("+", "a folder")]
 
 
 class Making(Page):
@@ -279,6 +283,9 @@ class Inside(Page):
                 w.push(OneCommit(w, r, c, opens[1].where.rpartition(":")[0] or opens[1].where))
 
     def press(self, key):
+        if key == "w" and self.tab == 2 and self.r.loose:
+            self.window.push(self.window.commit_page(self.r))
+            return True
         if key == "p" and self.window.name == "push":
             if self.r not in self.window.picked:
                 self.window.pick(self.r)
@@ -287,7 +294,7 @@ class Inside(Page):
         return False
 
     def keys(self):
-        return [("Enter", "opens it"), ("Tab", "what else there is")] + ([("p", "goes on to sending it")] if self.window.name == "push" and not sending.cannot(self.r) else [])
+        return [("w", "commits these")] * (self.tab == 2 and bool(self.r.loose)) + [("Enter", "opens it"), ("Tab", "what else there is")] + ([("p", "goes on to sending it")] if self.window.name == "push" and not sending.cannot(self.r) else [])
 
 
 def look_rows(looks, width):
@@ -549,7 +556,7 @@ class Going(Page):
         return [("l", "signs in, and sends it")] * any(s.state == "sign-in" for s in self.steps) + [("r", "looks at all of them again")]
 
 
-HELP = """Your repositories, what each of them has that was not sent yet, and the sending of it.
+HELP = """Your repositories, what each of them has that was not sent yet, and the sending of it. `push`, `commits` and `commit` are three ways into the same.
 
   a letter      picks the repository beside it; once more, and it is not picked. `*` picks all that can go
   Enter         goes into what is chosen: a repository, a commit, a file. Escape goes back
@@ -565,6 +572,7 @@ HELP = """Your repositories, what each of them has that was not sent yet, and th
   r             looks at everything again
   +             names a folder that your repositories are in
   n, b          in a commit: the next one, and the one before
+  w             where files stand that are not committed: commits them
   c             copies all of the page. A part of it: Shift and drag with the mouse, then Ctrl+Shift+C
   q             leaves
 

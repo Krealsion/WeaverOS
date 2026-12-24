@@ -64,6 +64,9 @@ python3 kit/guest/guest.py --as ada load counter ~/counter/build/counter.so --wa
 | The end of its keeper | the session goes on, and a keeper that is started waits on it | where systemd keeps it, the session ends too, and puts down what is kept; a keeper that was killed comes back, and starts it again |
 | The end of your login | the session ends | the session ends with your last login, as systemd's part of it does, unless you `loginctl enable-linger` |
 
+An account that comes in by a pass has to be able to read your clone, and a home folder is closed to it on Ubuntu and
+Fedora. Give it a clone of its own, or keep yours where others may read, in `/srv` say.
+
 ## The dialog
 
 It comes up by itself, over what you are doing, and works with the keyboard alone: Tab goes from one answer to the next,
@@ -83,8 +86,9 @@ an account of its own: `pass`. Know what differs:
   may come to lie over it. A few compositors, sway among them, let any program of yours type into others. The dialog
   takes Wayland where there is one.
 - **On X11** every program that may open a window can press, read and cover all others, also one in a sandbox. The dialog
-  can tell a press that came from a program and does not take it, says so, and the log says it too. That tells you of an
-  agent that worked your desktop to get on. It stops nobody who means harm. If the program is yours, as from another
+  can tell a press that a program made in X11's own way, as `xdotool` does, and does not take it, says so, and the log
+  says it too. That tells you of an agent that worked your desktop to get on. It stops nobody who means harm, and does not
+  know one that has made itself a keyboard of the machine's, as `ydotool` does where it is let. If the program is yours, as from another
   machine or for keys on the screen, `--dialog-takes-programs` in `session.args` lets it.
 
 A screen reader hears of the question by the desktop's notification, for which there is `libnotify-bin`; it cannot read

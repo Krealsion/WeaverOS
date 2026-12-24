@@ -2,6 +2,7 @@
 
 #include "core_api.h"
 #include "session.hpp"
+#include "small.hpp"
 
 #include <SDL3/SDL.h>
 
@@ -61,7 +62,7 @@ LIVING_CORE_EXPORT void* living_core_open(int argc, char** argv, int* exit_code)
   for (int i = 1; i < argc; ++i) {
     const std::string a = argv[i];
     const auto next = [&]() -> std::string { return i + 1 < argc ? argv[++i] : std::string(); };
-    if (a == "--home") o.home = std::filesystem::absolute(std::filesystem::path(next()));
+    if (a == "--home") o.home = living::home_named(next());
     else if (a == "--headless") o.headless = true;
     else if (a == "--sound") o.sound = true;
     else if (a == "--developer") o.developer = true;

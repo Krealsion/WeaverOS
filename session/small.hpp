@@ -39,6 +39,20 @@ inline std::optional<std::string> read_file(const fs::path& p) {
   return std::string(std::istreambuf_iterator<char>(in), {});
 }
 
+/// The one name of a session's home, however it was said: with a slash at its end, as a shell completes it, by a link, or
+/// from the folder one is in. What a person decided is kept beside the home by its name (holds.cpp), and is not to be
+/// lost with another.
+inline fs::path home_named(const fs::path& said) {
+  std::error_code bad;
+  fs::path at = fs::absolute(said);
+#if defined(_WIN32)
+  at = at.lexically_normal(); // a link stays one there: there are homes that are known by it
+#else
+  if (const fs::path real = fs::weakly_canonical(at, bad); !bad) at = real;
+#endif
+  return at.has_filename() ? at : at.parent_path();
+}
+
 /// Whether this file is a WebAssembly module, which runs in Loom's box: it reaches its window and what it is let
 /// say, and no file, no network and no program. All else is native code, and can do what its person can. Told by
 /// its first bytes, as Loom tells it, and never by its name.

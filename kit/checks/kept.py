@@ -172,6 +172,23 @@ def main():
         c.that("a folder with something in it is no home", r.returncode == 1 and "is no session's home" in r.stderr
                and os.listdir(theirs) == ["thesis.txt"], r.stderr + str(os.listdir(theirs)))
 
+        # ---- one home, however it is said ----
+        s.write("guests.json", {"listen": s.port, "guests": [{"name": n, "credential": "secret-of-" + n, "person": n == "ada"} for n in ("ada", "grace")]})
+        s.start()
+        s.guest("hold", "grace", "a try")
+        s.stop()
+        ways = [s.home + os.sep, os.path.join(s.home, "libs", "..")]
+        if not system.WINDOWS:
+            os.symlink(s.home, s.home + "-link")
+            ways.append(s.home + "-link")
+        real, came = s.home, []
+        for s.home in ways:
+            s.start()
+            came.append((s.home, s.guest("status", who="grace")))
+            s.stop()
+        s.home = real
+        c.that("who is held stays held, however the home is said", all("you are held" in said for _, said in came), came)
+
         # ---- a home under any name ----
         u = Trial(a.port, "kept", home=os.path.join(tempfile.mkdtemp(prefix="weaveros-kept-check-"), "Zo\u00eb \u0141ukasz \u65e5\u672c", "session"))
         s = u

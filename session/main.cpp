@@ -83,7 +83,7 @@ int main(int argc, char** argv) {
     if (a == "--core" && i + 1 < argc) {
       core_source = fs::absolute(argv[++i]);
     } else {
-      if (a == "--home" && i + 1 < argc) home = fs::absolute(argv[i + 1]);
+      if (a == "--home" && i + 1 < argc) home = living::home_named(argv[i + 1]);
       args.push_back(argv[i]);
     }
   }

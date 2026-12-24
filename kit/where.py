@@ -25,8 +25,9 @@ SESSION, KEEPER, CORE = system.program("living-session"), system.program("weaver
 
 def decisions():
     """The file that says whom a person holds and what they denied: beside the session's home and not in
-    it, so that no older copy of the home undoes it."""
-    return (os.environ.get("WEAVEROS_HOME") or os.path.join(DATA, "session")) + ".decisions.json"
+    it, so that no older copy of the home undoes it. By the one name the session gives its home, however it is said
+    (home_named, session/small.hpp)."""
+    return (os.path.abspath if system.WINDOWS else os.path.realpath)(HOME) + ".decisions.json"
 
 
 def pass_file(name):

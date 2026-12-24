@@ -40,7 +40,7 @@ int main(int argc, char** argv) {
   for (int i = 2; i < argc; ++i) {
     const std::string a = argv[i];
     const auto next = [&] { return i + 1 < argc ? std::string(argv[++i]) : std::string{}; };
-    if (a == "--home") home = fs::absolute(living::path_of(next()));
+    if (a == "--home") home = living::home_named(living::path_of(next()));
     else if (a == "--from") from = fs::absolute(living::path_of(next()));
     else if (a == "--listen") guest.listen = std::atoi(next().c_str());
     else if (a == "--person") guest.person = true;

@@ -33,6 +33,10 @@ std::vector<ToHave> what_there_is(const fs::path& source) {
 }
 
 namespace {
+/// One of them. Which is chosen is the card's to say: with the keyboard's own frame there were two, and the words below were of the other.
+class Tile : public Layout {
+  bool takes_focus() const override { return false; }
+};
 constexpr double before_it_hears = 0.6; ///< seconds in which it takes no key, as whoever opened it may be typing already
 }
 
@@ -52,7 +56,7 @@ Shelf::Shelf() {
   auto& row = card.add<Layout>().horizontal().spacing(14 * k);
   for (int i = 0; i < int(_all.size()); ++i) {
     const ToHave& one = _all[std::size_t(i)];
-    auto& tile = row.add<Layout>().panel().padding(10 * k).spacing(5 * k).width(wide + 20 * k).name("tile-" + one.name);
+    auto& tile = row.add<Tile>().panel().padding(10 * k).spacing(5 * k).width(wide + 20 * k).name("tile-" + one.name);
     tile.border([this, i] { return i == _at ? theme.accent : theme.line; }, 2).background([this, i] { return i == _at ? theme.raised : theme.panel; });
     if (!one.picture.empty()) tile.add<Image>(one.picture).size(wide, wide / 1.6);
     else { // its first letter, large and quiet

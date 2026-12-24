@@ -633,6 +633,7 @@ private:
   void was_opened(const std::string& name);
   std::string was_closed(const std::string& name);   ///< and what to say of it, or nothing when it is not installed
   bool said_no(const Request& r);                    ///< to a newer version of what is installed: that alone is refused
+  bool is_weave(const std::string& name);            ///< and no application, though it does not run now
   bool has_another(const std::string& name) const;   ///< that goes on when its next version is refused
   std::string version_words(const Request& r) const; ///< for the person's question
   bool puts_back(apps::App& a, std::string* words);  ///< what it kept as it left this version

@@ -41,6 +41,12 @@ std::string Session::as_written(const std::string& name) const {
   return name;
 }
 
+bool Session::is_weave(const std::string& name) {
+  const Absent* gone = absent_named(name);
+  const Request* waits = request_named(name);
+  return weave_named(name) || (gone && gone->weave) || (waits && waits->kind == Request::Kind::Weave) || _store.find("weave." + name);
+}
+
 // ---- which of its versions is which ----
 
 bool Session::is_next(const std::string& name, const fs::path& file) const {
@@ -195,6 +201,8 @@ bool Session::put_in(apps::Unpacked u, const std::string& by, bool person, std::
   if (const std::string here = as_written(name); here != name) return no("there is '" + here + "' already, and names that differ in case alone are one. If it is the same application, whoever made it has to write its name as it was; if it is another, `drop " + here + "` comes first");
   if (!piece_named(name))
     if (const std::string taken = name_taken(name); !taken.empty()) return no(taken);
+  if (const Absent* gone = absent_named(name); (gone && gone->weave) || std::ranges::any_of(_requests, [&](const Request& r) { return r.name == name && r.kind == Request::Kind::Weave; }))
+    return no("a weave is called '" + name + "' here, though it does not run now, and what it keeps goes by its name: `unload-weave " + name + "` comes first, if nobody needs it");
   // What they answer is about what they read. Another in its place would run by their yes, or be refused by their no.
   if (const Request* r = request_named(name); r && r->question) return no("the person is being asked about " + r->owner + "'s '" + name + "' now, and what they say is about that one; ask again once they have answered (`approvals wait " + name + "` says when)");
 
@@ -359,9 +367,9 @@ bool Session::finish_drop(const std::string& name, bool delete_kept, std::string
 bool Session::drop(const std::string& asked, bool keep, bool delete_kept, std::string* words) {
   const std::string name = as_written(asked);
   if (keep && delete_kept) return *words = "--keep and --delete-kept are each other's opposite: say one", false;
-  if (weave_named(name)) return *words = "'" + name + "' is a weave, and no application: `unload-weave " + name + "` takes it out", false;
   const apps::App* a = _apps.named(name);
   Piece* const p = piece_named(name);
+  if (!a && !p && is_weave(name)) return *words = "'" + name + "' is a weave, and no application: `unload-weave " + name + "` takes it out, and what it keeps stays", false;
   const Absent* gone = absent_named(name);
   const Request* waits = request_named(name);
   if (p) (void)put_down(*p); // so that it is counted as it is
@@ -536,11 +544,12 @@ msg::Apps Session::look_apps(const std::string& asked) {
   for (const auto& p : _pieces) (void)put_down(*p); // so that what each keeps is counted as it is
   if (!asked.empty()) {
     const std::string name = as_written(asked);
-    if (Held::good_name(name) && !weave_named(name)) {
+    const bool weave = !_apps.named(name) && !piece_named(name) && is_weave(name);
+    if (Held::good_name(name) && !weave) {
       msg::App a = look_at(name);
       if (a.state != "gone" || a.keeps) out.words = all_of(a), out.all.push_back(std::move(a));
     }
-    if (out.all.empty()) out.words = weave_named(name) ? "'" + name + "' is a weave, and no application: `who " + name + "` tells of it" : "nothing here is called '" + name + "'";
+    if (out.all.empty()) out.words = weave ? "'" + name + "' is a weave, and no application: `who " + name + "` tells of it" : "nothing here is called '" + name + "'";
     return out;
   }
   // By their names: what is installed; what runs, waits or did not come back without being so; and what only something
@@ -559,6 +568,8 @@ msg::Apps Session::look_apps(const std::string& asked) {
   for (const auto& w : _weaves) known.insert(w->name);
   for (const Request& r : _requests) known.insert(r.name);
   for (const Absent& a : _absent) known.insert(a.load.name);
+  for (const loom::host::AuthorityRule& r : _store.rules())
+    if (r.artifact.starts_with("weave.")) known.insert(r.artifact.substr(6)); // out now, and what it keeps is its own
   for (const std::string& name : apps::Keeps::names(_options.home)) add(2, name);
 
   std::size_t name = 0, version = 0, how = 0, keeps = 0;

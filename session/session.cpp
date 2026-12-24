@@ -549,6 +549,8 @@ std::string Session::name_taken(const std::string& name) const {
     if (same_name(p->name, name)) return "there is already a piece called '" + p->name + "'; reload it, or unload it first";
   for (const auto& w : _weaves)
     if (same_name(w->name, name)) return "there is already a weave called '" + w->name + "'; reload it, or unload it first";
+  // What is kept is kept by the name alone, also of what does not run now.
+  if (const apps::App* a = _apps.named(name); a && a->name != name) return "'" + a->name + "' is an application here, and names that differ in case alone are one";
   // The mail and the lock know who asks by the name alone, so nothing loaded goes by a guest's.
   for (const auto& [guest, row] : _guests)
     if (same_name(guest, name)) return "'" + guest + "' is a guest's name, so nothing else is called that";
@@ -856,6 +858,7 @@ bool Session::role_free(const std::string& role) const {
 bool Session::load_weave(const msg::LoadWeave& m, const std::string& owner, std::string* words) {
   if (!good_name(m.name)) return *words = "a weave's name is letters, digits, - and _, not '" + m.name + "'", false;
   if (*words = name_taken(m.name); !words->empty()) return false;
+  if (_apps.named(m.name)) return *words = "'" + m.name + "' is an application here, and what it keeps goes by its name: call the weave something else", false;
   if (!good_role(m.role)) return *words = "a role is at most 100 letters, digits, `.`, - and _", false;
   for (const auto& w : _weaves)
     if (w->role == m.role) return *words = "the weave '" + w->name + "' holds the role '" + m.role + "' already", false;

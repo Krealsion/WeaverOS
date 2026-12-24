@@ -240,7 +240,7 @@ bool Session::bring_in(const std::string& name, const std::string& by, std::stri
 std::string Session::version_words(const Request& r) const {
   if (!is_next(r.name, path_of(r.file))) return {};
   const apps::App& a = *_apps.named(r.name);
-  const std::string from = a.next.from.empty() ? "" : ", from " + a.next.from;
+  const std::string from = a.next.from.empty() ? "" : ", from \"" + a.next.from + "\""; // whoever made it chose that: no file's name has such a sign in it
   const std::uintmax_t kept = a.now ? 0 : apps::Keeps(_options.home, a.name).size();
   if (r.build != a.next.build) return "\nVersion: NOT KNOWN, as its code was changed after it was put in";
   if (!a.now) return "\nVersion: " + a.next.called() + ", new here" + from + (kept ? ". It is given what was kept under this name before, " + apps::size_words(kept) : "");

@@ -124,7 +124,11 @@ def come_in(name, home="", credential=None, say=lambda words: None):
     # one is let in at once. So a connection is given ADMIT_SECONDS, and a silent one is let go
     # and another made, a few times, rather than one waited on for ten seconds.
     last = None
+    home = home or where.HOME
     for attempt in range(1, ADMIT_TRIES + 1):
+        stranger = where.strangers_door(endpoint, home, where.pass_of(name, home))  # before each: the first may have ended since
+        if stranger:
+            raise NoWay(stranger)
         try:
             c = client.Connection(endpoint, credential, claimed=name + "+compat",
                                   admit_timeout=ADMIT_SECONDS)
@@ -534,6 +538,8 @@ def take_pass(file):
     except (OSError, ValueError, KeyError, TypeError) as e:
         print("guest: %s is no pass this account can read (%s)" % (file, e), file=sys.stderr)
         return 1
+    if not system.WINDOWS:
+        p.setdefault("of", os.stat(file).st_uid)  # whoever made it: the session it lets in to is theirs (where.strangers_door)
     to = where.pass_file(name)
     system.made_private(to, json.dumps(p, indent=2))
     print("the pass of '%s' is in %s" % (name, to))

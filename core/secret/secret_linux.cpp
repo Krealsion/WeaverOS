@@ -1,5 +1,6 @@
 #include "secret.hpp"
 
+#include <pwd.h>
 #include <sys/random.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -9,6 +10,7 @@
 #include <cerrno>
 #include <cstdint>
 #include <cstring>
+#include <vector>
 
 namespace living::secret {
 
@@ -62,6 +64,37 @@ std::string sha256(const std::string& bytes) {
 }
 
 void close_what_is_made() { (void)::umask(077); }
+
+namespace {
+std::string account(uid_t number) {
+  const passwd* them = ::getpwuid(number);
+  return them != nullptr ? them->pw_name : "number " + std::to_string(number);
+}
+} // namespace
+
+std::string strangers(const std::filesystem::path& file) {
+  struct stat is{};
+  return ::lstat(file.c_str(), &is) == 0 && is.st_uid != ::geteuid() && is.st_uid != 0 ? account(is.st_uid) : std::string();
+}
+
+std::string strangers_in(const std::filesystem::path& folder) {
+  struct stat is{};
+  if (::stat(folder.c_str(), &is) != 0) return {};
+  if (is.st_uid != ::geteuid()) return folder.string() + " belongs to the account '" + account(is.st_uid) + "', which can change all that is in it: choose a folder of your own";
+  std::vector<std::filesystem::path> look{folder};
+  while (!look.empty()) {
+    const std::filesystem::path in = std::move(look.back());
+    look.pop_back();
+    if (::stat(in.c_str(), &is) == 0 && (is.st_mode & 077) != 0) (void)::chmod(in.c_str(), is.st_mode & 0700);
+    std::error_code bad;
+    for (std::filesystem::directory_iterator each(in, bad), end; !bad && each != end; each.increment(bad)) {
+      if (const std::string whose = strangers(each->path()); !whose.empty())
+        return each->path().string() + " belongs to the account '" + whose + "', and was put there while " + folder.string() + " was open to it: take it away, or choose another folder";
+      if (std::error_code gone; each->symlink_status(gone).type() == std::filesystem::file_type::directory) look.push_back(each->path());
+    }
+  }
+  return {};
+}
 
 std::string close_folder(const std::filesystem::path& folder) {
   struct stat is{};

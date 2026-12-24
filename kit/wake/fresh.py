@@ -166,7 +166,7 @@ def run(who, words):
         return "no fresh setup for %s" % who
     stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
     run_dir = os.path.join(HOME, "runs", "%s-%s" % (who, stamp))
-    os.makedirs(run_dir, exist_ok=True)
+    system.private_folder(run_dir)  # all that is said and done in it is written down there
     cmd, checkout = command(who, s, words, run_dir)
     before = _git(checkout, "rev-parse", "HEAD")
     log = os.path.join(run_dir, "session.jsonl")

@@ -40,7 +40,7 @@ int main(int argc, char** argv) {
   for (int i = 2; i < argc; ++i) {
     const std::string a = argv[i];
     const auto next = [&] { return i + 1 < argc ? std::string(argv[++i]) : std::string{}; };
-    if (a == "--home") home = fs::absolute(living::path_of(next()));
+    if (a == "--home") home = living::home_named(living::path_of(next()));
     else if (a == "--from") from = fs::absolute(living::path_of(next()));
     else if (a == "--listen") guest.listen = std::atoi(next().c_str());
     else if (a == "--person") guest.person = true;
@@ -52,6 +52,8 @@ int main(int argc, char** argv) {
     else return std::fprintf(stderr, "%s is not something this knows\n%s", a.c_str(), help), 2;
   }
   if (what.empty() || what == "--help" || home.empty()) return std::fputs(help, what == "--help" ? stdout : stderr), what == "--help" ? 0 : 2;
+  if (what != "status") // which writes nothing
+    if (const std::string theirs = living::secret::strangers_in(home); !theirs.empty()) return std::fprintf(stderr, "keeper: %s\n", theirs.c_str()), 1;
   try {
     if (what == "run") return keep(home);
     guest.name = name;
@@ -66,6 +68,9 @@ int main(int argc, char** argv) {
                    : what == "pass"  ? pass(home, name, account, tool)
                                      : Done{2, help};
     std::fprintf(d.code == 0 ? stdout : stderr, "%s\n", d.words.c_str());
+    // Said here too, and not in the session's log alone: whoever lets a guest in may never have read that.
+    if (d.code == 0 && what != "status" && fs::is_directory(home))
+      if (const std::string open = living::secret::close_folder(home); !open.empty()) std::fprintf(stderr, "keeper: %s\n", open.c_str());
     return d.code;
   } catch (const std::exception& e) { // nobody sees this program's window: what ends it is written down
     if (what == "run") say(home, std::string("the keeper ends, by a fault of its own: ") + e.what());

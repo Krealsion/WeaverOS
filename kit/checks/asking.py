@@ -28,20 +28,20 @@ TITLE = unseen.Person.TITLE
 class Asked:
     """A session whose dialog comes up on a display."""
 
-    def __init__(self, port, display, more=("--dialog-takes-programs",)):
+    def __init__(self, port, display, more=("--dialog-takes-programs",), windows="--headless"):
         self.s = trial.Trial(port, "asking", guests=("joshua", "ada", "grace"))
         rows = json.loads(self.s.read("guests.json"))
         rows["guests"][0]["person"] = True
         self.s.write("guests.json", rows)
-        self.start(display, more)
+        self.start(display, more, windows)
 
-    def start(self, display, more=("--dialog-takes-programs",)):
+    def start(self, display, more=("--dialog-takes-programs",), windows="--headless"):
         self.p = unseen.Person(display, self.s.home)
         door = os.path.join(self.s.home, "door.json")
         if os.path.exists(door):
             os.remove(door)
         with open(os.path.join(self.s.home, "said.txt"), "ab") as said:
-            self.s.proc = subprocess.Popen([PROGRAM, "--home", self.s.home, "--headless", *more], env=self.p.env, stdout=said, stderr=said)
+            self.s.proc = subprocess.Popen([PROGRAM, "--home", self.s.home, *([windows] if windows else []), *more], env=self.p.env, stdout=said, stderr=said)
         until(lambda: os.path.exists(door), 20)
 
     def load(self, name, lib=None):
@@ -215,7 +215,7 @@ def nobody_sees(c, port):
         tools = os.path.join(s.home, "tools")
         os.makedirs(tools, exist_ok=True)
         with open(os.path.join(tools, "systemctl"), "w") as f:
-            f.write("#!/bin/sh\n[ \"$*\" = '--user show-environment' ] && echo 'LANG=C.UTF-8' && echo 'DISPLAY=%s'\n" % e.env["DISPLAY"])
+            f.write("#!/bin/sh\nsleep 60 > /dev/null 2>&1 &\n[ \"$*\" = '--user show-environment' ] && echo 'LANG=C.UTF-8' && echo 'DISPLAY=%s'\n" % e.env["DISPLAY"])
         os.chmod(os.path.join(tools, "systemctl"), 0o755)
         d.env = {k: v for k, v in e.env.items() if k not in ("DISPLAY", "WAYLAND_DISPLAY")}
         d.env["PATH"] = tools + os.pathsep + d.env["PATH"]
@@ -224,9 +224,41 @@ def nobody_sees(c, port):
         c.that("what waited before a restart is asked again by itself", a.p.waits_for("second", 10) and a.p.answers("second", "notnow"), a.list())
         a.load("elsewhere")
         c.that("a session that was started without one finds the desktop's", a.p.waits_for("elsewhere", 10) and a.p.answers("elsewhere", "deny") and until(lambda: s.rules().get("elsewhere", {}).get("may_run") is False, 3), a.list())
+        a.load("killed")
+        first = a.p.waits_for("killed")
+        if first:
+            os.kill(first["pid"], 9)
+        c.that("a dialog that is killed has decided nothing, and comes up again", first and until(lambda: (lambda up: up and up["pid"] != first["pid"])(a.p.waits_for("killed", 1)), 10) and "killed" not in s.rules(), a.list())
+        a.p.answers("killed", "deny")
+        s.stop()
+        d.env["DISPLAY"] = "localhost:%d.0" % (d.number + 1)  # which nobody has any more, as after an `ssh -X` that is over
+        a.start(d)
+        a.p.display = e
+        a.p.answers("second", "notnow")
+        a.load("again")
+        c.that("so does one whose own display is gone", a.p.waits_for("again", 10) and a.p.answers("again", "deny") and until(lambda: s.rules().get("again", {}).get("may_run") is False, 3), a.list())
         e.end()
     finally:
         s.stop()
+
+
+def gone(c, port):
+    """The display goes from under the windows of the pieces, as a desktop does that its person signs out of."""
+    d = unseen.X11()
+    a = Asked(port, d, more=("--developer",), windows="")
+    try:
+        a.load("counter")
+        a.s.guest("do", "counter", "press:Space")
+        d.server.kill()
+        until(lambda: a.s.proc.poll() is not None, 10)
+        c.that("a session that ends with its display says so", "the display that its windows are on has gone" in a.s.read("session.log"), a.s.read("session.log")[-400:])
+        code = subprocess.run([PROGRAM, "--home", a.s.home, "--developer"], env=dict(d.env, HOME=a.s.home), capture_output=True, text=True, timeout=20)
+        c.that("while there is none it does not begin, and says why", code.returncode == 75 and "no display" in code.stderr and "--headless" in code.stderr, code)
+        a.s.start()
+        c.that("and what its pieces did until then is there at the next start", until(lambda: "Count: 1" in a.s.guest("read", "counter"), 5), a.s.guest("read", "counter"))
+    finally:
+        a.s.stop()
+        d.end()
 
 
 def doubled(c, kind, port, pictures):
@@ -268,6 +300,35 @@ def doubled(c, kind, port, pictures):
         c.that("and comes up on the first there is", p.waits_for("third", 25), a.list())
     finally:
         s.stop()
+        d.end()
+
+
+def tiled(c, port):
+    """On a desktop that lays windows side by side, the dialog's is smaller than it wants to be."""
+    d = unseen.Wayland(tiles=True)
+    a = Asked(port, d, windows="")
+
+    def reads(name):
+        """The question, and what was so before Page Down showed the rest of it."""
+        first = a.p.waits_for(name)
+        for _ in range(20):
+            if not first or a.p.sees()["whole"]:
+                break
+            d.front(TITLE)
+            d.key(TITLE, "Next")
+        return first
+    try:
+        for name in ("one", "two"):  # the windows of pieces that run, which it has to share the screen with
+            a.load(name)
+            reads(name)
+            a.p.answers(name, "allow")
+            until(lambda: a.s.runs(name), 5)
+        a.load("last")
+        up = reads("last")
+        c.that("in a tile that is too small for its words nothing is allowed, as they were not seen", up and up["height"] < 330 and not up["whole"] and not any(b["may"] for b in up["buttons"][:2]), up)
+        c.that("Page Down shows them there too", a.p.answers("last", "allow") and until(lambda: a.s.runs("last"), 5), a.p.sees())
+    finally:
+        a.s.stop()
         d.end()
 
 
@@ -384,9 +445,12 @@ def main():
         doubled(c, kind, a.port, a.pictures)
         marked(c, kind, a.port, a.pictures)
         shown(c, kind, a.port)
+    if "wayland" in kinds:
+        tiled(c, a.port)
     if "x11" in kinds:
         programs(c, a.port, a.pictures)
         nobody_sees(c, a.port)
+        gone(c, a.port)
     return c.done()
 
 

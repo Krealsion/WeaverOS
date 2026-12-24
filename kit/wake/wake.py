@@ -105,7 +105,7 @@ def _read(path, default=None):
 
 def _ran(what):
     """A line in `ran.log`: that a register ran, and what it saw (never the token)."""
-    os.makedirs(HOME, exist_ok=True)
+    system.private_folder(HOME)
     with open(os.path.join(HOME, "ran.log"), "a", encoding="utf-8") as f:
         f.write("%s %s\n" % (now(), what))
 

@@ -94,6 +94,7 @@
     {"name": "WEAVEROS_TEST_PORTS", "says": "Among which ports the runner finds some: `21000-21899`."},
     {"name": "WEAVEROS_CHECK_GH", "says": "The check of the git windows: a stand-in for GitHub's own program, `gh`."},
     {"name": "WEAVEROS_CHECK_GH_STATE", "says": "What that stand-in has been told so far."},
+    {"name": "WEAVEROS_CHANCE", "says": "How many seconds the check that presses at random in the git windows goes on, and the number it begins with: `240,41`."},
     {"name": "WEAVEROS_NEEDS_LIST", "says": "Another list than `kit/needs/needs.json`, for the check of the helper."},
     {"name": "WEAVEROS_DOOR", "says": "What the terminal tells the desk that it starts: where their pipe is. Nobody sets it."},
     {"name": "LIVING_SESSION_CORE", "says": "What the session's program tells the core it loads: which file that is. Nobody sets it."},

@@ -106,7 +106,7 @@ secret.
 The desk is a program that shows what waits for you, and in which you pick things by a letter. `desk` opens it, and
 `Ctrl+Shift+D` goes there and back, from any tab. Where it is you say once, by `desk-is C:\src\desk\desk.py`, which writes it
 into `settings.json`. When somebody else can write in its folder, the row says who before you press Enter: they can change what
-it does, and it runs as you.
+it does, and it runs as you. That is said once, and again when anything about the folder's rights is another.
 
 **A line that you pick there comes to your prompt.** Whose it is stands before it, and what Enter would do under it:
 
@@ -117,6 +117,9 @@ ask @living.desk living.Take path=C:\Users\ada\field.zip
 
 Nothing is done until you press Enter, and no Enter counts in the first 0.4 seconds. `Escape` puts the line away. What you were
 writing comes back after it. The desk hears whether you entered it, entered it in other words, or put it away, and nothing else.
+
+`quit` and `restart` pass over an open desk: it is asked to close, as by its own key, and `restart` opens it again. One that is not
+done with something within 5 seconds is named, and nothing ends.
 
 - The way there is a pipe without a name, which only the desk that `desk` started has. The same program started by `run` has none, and
   nothing that a program prints gets there.

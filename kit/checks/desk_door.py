@@ -2,8 +2,9 @@
 prompt (terminal/desk_door.hpp). The desk here is a toy that hands over what the check wrote down for it.
 
 `picks`: what a person does with it. `hostile`: a desk that says what it should not, and programs that would like a door.
+`leaving`: what `quit` and `restart` do with it, and how often it is said who else can change it.
 """
-CHECK = {"seconds": 60, "needs": ["desk"], "parts": {"picks": {}, "hostile": {}}}
+CHECK = {"seconds": 90, "needs": ["desk"], "parts": {"picks": {}, "hostile": {}, "leaving": {}}}
 
 import json
 import os
@@ -43,6 +44,11 @@ def note(words):
 def hear():
     for row in ends[0]:
         note(row)
+        if '"close"' in row and not os.path.exists(os.path.join(HERE, "busy")):
+            ends[1].write('{"something": "on its way"}\\n')
+            ends[1].flush()
+            note("CLOSED BY ITSELF")
+            os._exit(0)
     note("GONE")
 
 def key():
@@ -106,8 +112,8 @@ print(", ".join(got))
 
 
 class Desk(Part):
-    def __init__(self, name):
-        super().__init__(name)
+    def __init__(self, name, **how):
+        super().__init__(name, **how)
         self.folder = os.path.join(self.data, "a desk")  # with a space in its way
         os.makedirs(self.folder)
         for file, words in (("desk.py", TOY), ("child.py", CHILD)):
@@ -267,7 +273,7 @@ def hostile(p):
                       ("status\u2028x", "steers: <2028>"), ("root", "typed by the person"), ("  Root now", "typed by the person"), ("desk-is C:\\x\\desk.py", "typed by the person"), ("   ", "nothing in it"), ("x" * 2001, "2001 letters")):
         id = p.pick(line)
         p.that("refused, and said why: %r" % line[:30], why in "".join(p.of(id)) and p.of(id)[0].startswith("refused") and p.front() == "desk" and t.shows()["line"] == "", (p.of(id), t.shows()["line"]))
-    p.says("b", "this is no message", "[" * 5000, "{\"put\": 7, \"id\": \"seven\"}", "{\"put\": \"status\"}", "{\"id\": \"empty\"}", {"shell": ["dir"], "in": "C:\\", "id": "shell"}, {"something": "new", "id": "new"})
+    p.says("b", "this is no message", "[" * 5000, "{\"put\": 7, \"id\": \"seven\"}", "{\"put\": \"status\"}", "{\"id\": \"empty\"}", {"shell": [], "id": "shell"}, {"something": "new", "id": "new"})
     t.send(1, "b")
     p.that("what is no message is passed over, and the next is heard", until(lambda: p.of("shell"), 5) and "no line" in "".join(p.of("seven")) and not p.of("empty") and not p.of("new") and t.shows()["line"] == "", p.heard()[-4:])
     # words that are not what they seem
@@ -341,7 +347,78 @@ def hostile(p):
     p.that("nothing was done of all that", t.said().count("living.AskStatus") == before.count("living.AskStatus") + 1 and p.s.proc.poll() is None, t.said()[len(before):])
 
 
-PARTS = {"picks": (picks, {}), "hostile": (hostile, {})}
+def leaving(p):
+    p.write("settings.json", json.dumps({"name": "joshua", "prose_to": "vision", "hotkey": own.hotkey(), "desk": p.desk}))
+    grant = lambda what: subprocess.run(["icacls", p.folder, "/grant", what], capture_output=True) if system.WINDOWS else os.chmod(p.folder, 0o777 if "M" in what else 0o775)  # noqa: E731
+    grant("*S-1-1-0:(OI)(CI)M")
+    t = p.t.start()
+    try:
+        gone_through(p, t, grant)
+    finally:
+        if not t.running():
+            t.start()
+        t.enter("stop", "stop: done", 20)
+
+
+def gone_through(p, t, grant):
+    p.that("a session is started, that can be started anew", t.until(lambda: "No session is up here" in t.said()) and t.enter("start", "start: done", 30) and t.until(t.let_in, 15), t.said()[-300:])
+    up = lambda n: until(lambda: sum('"door"' in r for r in p.heard()) == n, 10)  # noqa: E731
+    t.type("desk")
+    p.that("who else can change the desk is said the first time", t.until(lambda: "can change what this does" in t.row()), t.row())
+    t.key(apart.ENTER)
+    up(1)
+    t.key(D, apart.CTRL, apart.SHIFT)
+    t.until(lambda: not p.front())
+    t.type("restart")
+    t.until(lambda: "restart" in t.row())
+    t.key(apart.ENTER)
+    p.that("`restart` asks an open desk to close, and it does so by itself", until(lambda: "CLOSED BY ITSELF" in p.heard(), 10), (p.heard(), t.said()[-300:]))
+    p.that("the terminal opens anew", t.became_another(40), t.said()[-300:])
+    p.that("and the desk in it again, with a door, and You in front", up(2) and t.until(lambda: t.let_in() and "desk" in t.shows()["tabs"] and not p.front(), 15), (p.heard(), t.shows()))
+    with open(os.path.join(p.data, "terminal", "settings.json"), encoding="utf-8") as f:
+        p.that("what was said of its folder is kept", "desk_known" in json.load(f))
+    # known, and new
+    p.to_desk()
+    t.key(apart.W_KEY, apart.CTRL, apart.SHIFT)
+    t.until(lambda: not p.front())
+    time.sleep(1.1)
+    t.type("desk")
+    p.that("nothing about the folder being new, the row says it only faintly", t.until(lambda: t.row().startswith("opens the desk in a tab") and "as you have seen" in t.row()), t.row())
+    grant("*S-1-5-11:(OI)(CI)R" if system.WINDOWS else "")
+    p.that("its rights being others, it is said again", t.until(lambda: "can change what this does" in t.row(), 5), t.row()) if system.WINDOWS else None
+    t.key(apart.ENTER)
+    if t.shows()["line"] == "desk":  # what the line comes to had changed: that Enter only saw it
+        time.sleep(0.2)
+        t.key(apart.ENTER)
+    p.that("and it opens", up(3) and t.until(lambda: p.front() == "desk"), t.shows())
+    # one that is not done yet
+    with open(os.path.join(p.folder, "busy"), "w") as f:
+        f.write("it does not close")
+    t.key(D, apart.CTRL, apart.SHIFT)
+    t.until(lambda: not p.front())
+    t.type("quit")
+    t.until(lambda: t.row().startswith("quit"))
+    t.key(apart.ENTER)
+    p.that("a desk that does not close in time is named, and `quit` is not done", t.until(lambda: "The desk is still open" in t.said(), 8) and t.running() and "desk" in t.shows()["tabs"], t.said()[-300:])
+    t.type("quit now")
+    t.until(lambda: t.row().startswith("quit now"))
+    t.key(apart.ENTER)
+    p.that("`quit now` ends it all the same", until(lambda: not t.running(), 10), t.said()[-300:])
+    p.t.start()
+    t.until(t.let_in)
+    os.remove(os.path.join(p.folder, "busy"))
+    t.enter("desk")
+    up(4)
+    t.key(D, apart.CTRL, apart.SHIFT)
+    t.until(lambda: not p.front())
+    n = p.heard().count("CLOSED BY ITSELF")
+    t.type("quit")
+    t.until(lambda: t.row().startswith("quit"))
+    t.key(apart.ENTER)
+    p.that("`quit` passes over one that closes", until(lambda: not t.running(), 10) and p.heard().count("CLOSED BY ITSELF") == n + 1, p.heard()[-3:])
+
+
+PARTS = {"picks": (picks, {}), "hostile": (hostile, {}), "leaving": (leaving, {"up": False})}
 
 if __name__ == "__main__":
     sys.exit(own.tried(Desk, PARTS))

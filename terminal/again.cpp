@@ -25,7 +25,7 @@ bool Carried::write() const {
   for (const std::string& each : own) mine.emplace_back(each);
   Kept all(Kept::Map{});
   all["said"] = std::move(rows), all["own"] = std::move(mine), all["line"] = line, all["next_label"] = next_label;
-  all["follows"] = follows, all["follows_from"] = follows_from, all["x"] = x, all["y"] = y;
+  all["follows"] = follows, all["follows_from"] = follows_from, all["x"] = x, all["y"] = y, all["desk"] = desk;
   return write_whole(file(), all.to_text());
 }
 
@@ -51,6 +51,7 @@ bool Carried::read(Carried* to) {
   c.line = words(*all, "line"), c.next_label = number(*all, "next_label", 0);
   c.follows = words(*all, "follows"), c.follows_from = number(*all, "follows_from", -1);
   c.x = number(*all, "x", 0), c.y = number(*all, "y", 0);
+  if (const Kept* open = all->find("desk")) c.desk = open->as_bool().value_or(false);
   *to = std::move(c);
   return true;
 }

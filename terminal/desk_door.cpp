@@ -85,7 +85,7 @@ std::string row_of_words(const std::vector<std::pair<std::string, std::string>>&
   std::string out = "{";
   for (const auto& [name, words] : all) {
     out += (out.size() > 1 ? ", \"" : "\"") + name + "\": ";
-    if (name == "door" || name == "line" || name == "takes") { // a number, or a list, written already
+    if (name == "door" || name == "line" || name == "takes" || name == "close") { // a number, or a list, written already
       out += words;
       continue;
     }

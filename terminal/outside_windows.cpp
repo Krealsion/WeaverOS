@@ -90,6 +90,17 @@ void look(const std::filesystem::path& at, const std::vector<BYTE>& mine, std::s
 }
 } // namespace
 
+std::string rights_around(const std::filesystem::path& file) {
+  PSECURITY_DESCRIPTOR all = nullptr;
+  constexpr SECURITY_INFORMATION what = OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION;
+  if (::GetNamedSecurityInfoW(file.parent_path().c_str(), SE_FILE_OBJECT, what, nullptr, nullptr, nullptr, nullptr, &all) != ERROR_SUCCESS) return {};
+  const Local kept{all};
+  wchar_t* said = nullptr;
+  if (!::ConvertSecurityDescriptorToStringSecurityDescriptorW(all, SDDL_REVISION_1, what, &said, nullptr)) return {};
+  const Local words{said};
+  return zen::detail::utf8(std::filesystem::path(said));
+}
+
 std::string who_else_writes(const std::filesystem::path& file) {
   std::set<std::string> all;
   const std::vector<BYTE> mine = me();

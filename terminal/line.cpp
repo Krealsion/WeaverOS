@@ -412,7 +412,7 @@ Resolved resolve(const std::string& typed, const Around& a) {
       if (a.desk_runs) return r.kind = Kind::Program, r.desk = true, r.given = {"desk"}, r;
       const Found found = a.desk ? a.desk() : Found{{}, "there is no desk here", {}};
       if (found.line.empty()) return wrong(std::move(r), found.wrong, found.right);
-      r.kind = Kind::Program, r.desk = true, r.given = {"desk"}, r.start = found.line, r.beware = a.desk_beware;
+      r.kind = Kind::Program, r.desk = true, r.given = {"desk"}, r.start = found.line, r.beware = a.desk_beware, r.note = a.desk_note;
       return r;
     }
     if (first == "send" || first == "ask") return spoken(std::move(r), line, first == "ask", a);
@@ -448,7 +448,7 @@ Row row_of(const Resolved& r) {
   case Kind::Wrong: return {r.wrong, r.right};
   case Kind::Program:
     if (r.desk && r.start.empty()) return {"goes to the desk, which is open in a tab", ""};
-    if (r.desk) return {(r.beware.empty() ? "opens" : r.beware + ". It opens") + " the desk in a tab: " + shown(r.start), ""};
+    if (r.desk) return {(r.beware.empty() ? "opens" : r.beware + ". It opens") + " the desk in a tab: " + shown(r.start), r.note};
     return {(r.own_window ? "opens in a window of its own: " : "runs in a tab: ") + shown(r.start), ""};
   case Kind::Local: {
     std::string does = r.command->word;

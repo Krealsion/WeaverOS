@@ -47,6 +47,7 @@ struct Resolved {
   Start start;                      ///< a program: what is started for it, whole
   bool desk = false;                ///< a program: the desk, which has a door to the prompt (desk_door.hpp)
   std::string beware;               ///< what is to be known before Enter
+  std::string note;                 ///< what was known already, said faintly
   std::string wrong, right;
 
   /// Whether Enter does something.
@@ -67,6 +68,7 @@ struct Around {
   std::function<bool(const std::string& name)> installed;            ///< whether an application is called so
   std::function<Found()> desk;                                       ///< what `desk` starts
   std::string desk_beware;                                           ///< who else can write where it is, in words, or nothing
+  std::string desk_note;                                             ///< the same, once the person has seen it
   bool desk_runs = false;                                            ///< in a tab: `desk` goes there
 };
 

@@ -10,6 +10,12 @@ namespace terminal {
 
 std::string of_another_pc(const std::string&) { return {}; } // a path there is one of this machine's, whatever is mounted at it
 
+std::string rights_around(const std::filesystem::path& file) {
+  struct stat is{};
+  if (::stat(file.parent_path().c_str(), &is) != 0) return {};
+  return std::to_string(is.st_uid) + " " + std::to_string(is.st_gid) + " " + std::to_string(is.st_mode & 07777);
+}
+
 std::string who_else_writes(const std::filesystem::path& file) {
   std::set<std::string> all;
   for (const auto& at : {file, file.parent_path()}) {

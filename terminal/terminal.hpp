@@ -30,6 +30,7 @@ namespace terminal {
 struct Settings {
   std::string name, prose_to, hotkey = "Ctrl+Alt+backtick";
   std::string desk; ///< where the desk is, whole
+  std::string desk_known; ///< the rights of its folder that the person saw and pressed Enter for
   bool asked_prose = false; ///< it was asked once who plain words go to
   std::string wrong;        ///< why the file could not be read; it is then left alone
   static Settings read(const std::filesystem::path& file);
@@ -37,6 +38,8 @@ struct Settings {
 };
 
 class Terminal : public zen::GameState {
+  struct Tab;
+
 public:
   static zen::Window window();
   Terminal();
@@ -85,13 +88,18 @@ private:
   // ---- the desk, and what it hands to the prompt (desk_door.hpp) ----
   struct Desk { ///< what `desk` starts, and who else can write there; looked at once in a second
     Found found;
-    std::string beware;
+    std::string beware, note, rights;
     std::chrono::steady_clock::time_point looked{};
   };
   const Desk& the_desk();
   int desk_tab() const; ///< the one that runs, or -1
   void open_desk(const Resolved& r);
   void to_desk_or_back();
+  void desk_again(); ///< it was open before `restart`
+  /// Once the desk has closed, as by its own key: it is asked to, and has a moment for what is on its way. One that does not
+  /// is named and `then` is not done; or, `anyway`, it is ended.
+  void without_desk(const char* word, bool anyway, std::function<void()> then);
+  void look_at_closing();
   void look_at_door();
   /// A line that did not come from the keyboard here, onto the prompt. What stands there comes back after it.
   struct Stands {
@@ -143,6 +151,14 @@ private:
   std::chrono::steady_clock::time_point _put{};         ///< when something was last put there
   std::chrono::steady_clock::time_point _desk_heard{};  ///< when the person last did something in the desk
   Desk _desk;
+  struct Closing {
+    std::string word;
+    bool anyway = false;
+    std::function<void()> then;
+    std::chrono::steady_clock::time_point until{};
+  };
+  std::optional<Closing> _closing;
+  bool _desk_again = false;
   const Pane* _before_desk = nullptr;                   ///< where Ctrl+Shift+D goes back to; null: You
   Scrollback* _back = nullptr;
   Resolved _row;          ///< what the row shows, and what Enter does

@@ -108,6 +108,11 @@ std::string Held::file_name(std::string_view name) {
 
 fs::path Held::file_of(std::string_view name) const { return _folder / (file_name(name) + ".held"); }
 
+void Held::forget(std::string_view name) {
+  if (const auto last = _last.find(name); last != _last.end()) _last.erase(last);
+  if (const auto unread = _unread.find(name); unread != _unread.end()) _unread.erase(unread);
+}
+
 Held::PutDown Held::put_down(loom::Switchboard& bus, loom::WeaveId id, std::string_view name) {
   PutDown out;
   if (!good_name(name)) {

@@ -198,6 +198,15 @@ int main() {
     std::printf("%s\n", r.words.c_str());
     CHECK(r.was == living::Held::PickUp::Was::Refused);
   }
+  { // taken away by somebody else, and told of it: the same state is put down again
+    loom::Switchboard bus;
+    auto [id, w] = mount<Counter>(bus);
+    CHECK(held.put_down(bus, id, "gone").was == living::Held::PutDown::Was::Written);
+    fs::remove(held.file_of("gone"));
+    CHECK(held.put_down(bus, id, "gone").was == living::Held::PutDown::Was::Unchanged);
+    held.forget("gone");
+    CHECK(held.put_down(bus, id, "gone").was == living::Held::PutDown::Was::Written && fs::exists(held.file_of("gone")));
+  }
   { // names that would reach out of the folder
     loom::Switchboard bus;
     auto [id, w] = mount<Counter>(bus);

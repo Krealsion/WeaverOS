@@ -70,6 +70,11 @@ def main():
         except (ValueError, KeyError):
             return ""
 
+    def end(why):
+        """The session told to end, once it hears anybody: its door is there before what it brings back is."""
+        until(lambda: "pid" in s.guest("status"), 60)
+        return s.guest("shutdown", why)
+
     def keeper():
         return subprocess.Popen([KEEPER, "run", *home], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
@@ -127,12 +132,12 @@ def main():
         run(KEEPER, "install", *home, "--from", BUILT)
         out_of_the_way = in_the_way(s.home)
         before = pid()
-        s.guest("shutdown", "for the new program")
+        end("for the new program")
         c.that("a new program that cannot be put in place stops nothing", until(lambda: pid() not in ("", before), 40)
                and "could not be put in place" in s.read("keeper.log"), s.read("keeper.log")[-500:])
         out_of_the_way()
         before = pid()
-        s.guest("shutdown", "again")
+        end("again")
         c.that("and is at the next start", until(lambda: pid() not in ("", before), 30)
                and "a new session program is in place" in s.read("keeper.log"), s.read("keeper.log")[-500:])
 
@@ -145,7 +150,7 @@ def main():
         # ---- a new program that never gets going ----
         run(KEEPER, "install", *home, "--from", built)
         before = pid()
-        s.guest("shutdown", "for one that does not run")
+        end("for one that does not run")
         c.that("a new program that cannot stay up gives way to the one before it", until(lambda: "the one before it is back" in log_of(s.home) and pid() not in ("", before) and s.runs("good"), 40),
                log_of(s.home)[-900:])
         c.that("and is set aside", os.path.isfile(os.path.join(s.home, "program.refused", where.SESSION)))
@@ -184,7 +189,7 @@ def main():
             c.that("this one is, by a clock that is %s h off since" % hours, "session: pid " + str(door["pid"]) in said, said)
         shutil.rmtree(elsewhere, ignore_errors=True)
         run(KEEPER, "stop", *home)
-        s.guest("shutdown", "for the last part")
+        end("for the last part")
         keeping.wait(timeout=20)
         c.that("asked to stop, the keeper ends with the session", keeping.returncode == 0, s.read("keeper.log")[-300:])
         keeping = None
@@ -200,7 +205,7 @@ def main():
         shutil.rmtree(os.path.dirname(never), ignore_errors=True)
         if keeping is not None and keeping.poll() is None:
             run(KEEPER, "stop", *home)
-            s.guest("shutdown", "the check is done")
+            end("the check is done")
             try:
                 keeping.wait(timeout=20)
             except subprocess.TimeoutExpired:

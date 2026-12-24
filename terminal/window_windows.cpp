@@ -62,6 +62,7 @@ struct Panel::Impl {
   bool away = false, enter_was_down = false;
   ULONGLONG came_up = 0;
   int times = 0;
+  Opening how;
 
   static LRESULT CALLBACK hear(HWND w, UINT m, WPARAM a, LPARAM b) {
     auto* self = reinterpret_cast<Impl*>(::GetWindowLongPtrW(w, GWLP_USERDATA));
@@ -117,15 +118,19 @@ struct Panel::Impl {
   }
   bool show_over(POINT here) {
     if (!the_window()) return false;
-    MONITORINFO screen{sizeof screen};
-    ::GetMonitorInfoW(::MonitorFromPoint(here, MONITOR_DEFAULTTOPRIMARY), &screen);
-    const RECT& r = screen.rcMonitor;
-    const int tall = (r.bottom - r.top) * 2 / 5;
-    ::SetWindowPos(window, HWND_TOPMOST, r.left, r.top, r.right - r.left, tall, SWP_SHOWWINDOW);
+    if (how.main_screen) here = {0, 0}; // which is the main one's corner, wherever the others are
+    put_at(here);
     ::SetForegroundWindow(window);
     away = false, came_up = ::GetTickCount64(), ++times;
     enter_was_down = ::GetAsyncKeyState(VK_RETURN) < 0;
     return true;
+  }
+  void put_at(POINT here) {
+    MONITORINFO screen{sizeof screen};
+    ::GetMonitorInfoW(::MonitorFromPoint(here, MONITOR_DEFAULTTOPRIMARY), &screen);
+    const RECT& r = screen.rcWork; // the taskbar stays in sight
+    const zen::Rectangle at = place_on({double(r.left), double(r.top), double(r.right - r.left), double(r.bottom - r.top)}, how);
+    ::SetWindowPos(window, how.above ? HWND_TOPMOST : HWND_NOTOPMOST, int(at.x), int(at.y), int(at.width), int(at.height), SWP_SHOWWINDOW);
   }
 };
 
@@ -165,6 +170,12 @@ std::string Panel::hotkey(const std::string& keys) {
   if (!key || with == MOD_NOREPEAT) return "'" + keys + "' is no hotkey: it wants Ctrl, Alt, Shift or Win, and a key";
   if (!::RegisterHotKey(_->ear, the_hotkey, with, key)) return "the hotkey " + keys + " is another program's";
   return {};
+}
+void Panel::opens(const Opening& how) {
+  if (std::exchange(_->how, how) == how || !_->the_window() || !::IsWindowVisible(_->window)) return;
+  RECT r{};
+  ::GetWindowRect(_->window, &r);
+  _->put_at(how.main_screen ? POINT{0, 0} : POINT{(r.left + r.right) / 2, (r.top + r.bottom) / 2});
 }
 bool Panel::show() { return _->show(); }
 bool Panel::show_at(std::int64_t x, std::int64_t y) { return _->show_over({LONG(x), LONG(y)}); }
@@ -288,6 +299,13 @@ std::filesystem::path python() {
 
 unsigned long own_process() { return ::GetCurrentProcessId(); }
 void first_size(int* wide, int* tall) { *wide = ::GetSystemMetrics(SM_CXSCREEN), *tall = ::GetSystemMetrics(SM_CYSCREEN) * 2 / 5; }
+std::string open_text(const std::filesystem::path& file) {
+  const auto done = reinterpret_cast<INT_PTR>(::ShellExecuteW(nullptr, L"open", file.c_str(), nullptr, nullptr, SW_SHOWNORMAL));
+  if (done > 32) return {};
+  // Nothing opens a .txt by itself here: Windows' own editor is there all the same.
+  const auto plain = reinterpret_cast<INT_PTR>(::ShellExecuteW(nullptr, L"open", L"notepad.exe", (L"\"" + file.wstring() + L"\"").c_str(), nullptr, SW_SHOWNORMAL));
+  return plain > 32 ? std::string{} : std::format("Windows opened nothing for it: error {}", done);
+}
 std::string begin_apart(const std::vector<std::string>& words) {
   // The last is a program's own line (`--run`), which goes as it is.
   std::wstring line = L"\"" + Place::here().file.wstring() + L"\"";

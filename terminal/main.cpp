@@ -32,6 +32,12 @@ int main(int argc, char** argv) {
       argc -= 2, --i;
       continue;
     }
+    if (std::string(argv[i]) == "--set" && i + 1 < argc) { // an option for this once, before the person's config.txt
+      terminal::Place::set.push_back(argv[i + 1]);
+      for (int k = i; k + 2 <= argc; ++k) argv[k] = argv[k + 2];
+      argc -= 2, --i;
+      continue;
+    }
     if (std::string(argv[i]) == "--show") {
       for (int k = i; k + 1 <= argc; ++k) argv[k] = argv[k + 1];
       as_hotkey = true, --argc, --i;

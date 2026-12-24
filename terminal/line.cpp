@@ -4,6 +4,7 @@
 #include <zen/serialize.hpp>
 #include <zen/terminal/composer.hpp>
 #include <zen/terminal/input_lex.hpp>
+#include <options.hpp>
 #include <zengine/assets.hpp>
 #include <zengine/words.hpp>
 
@@ -518,6 +519,8 @@ std::vector<std::string> completions(const std::string& typed, const Aliases& al
       if (w.what == Wants::What::Path && there.files) add(there.files(begun));
       else if (w.field == "name" || w.field == "piece" || w.field == "to") add(there.names);
       else if (w.field == "role") add(there.roles);
+      else if (w.field == "option")
+        for (const living::Option& each : living::list::options) may.push_back(each.name);
       else if (w.field == "command")
         for (const Command& each : commands()) may.push_back(each.word);
     }

@@ -3,10 +3,12 @@
 // A program in a window of its own: `weaveros.exe --run <command>`, which `open` starts. It is another
 // process, so what goes wrong with one takes no other down, and it is there when the terminal is not.
 
+#include "look.hpp"
 #include "pane.hpp"
 #include "program.hpp"
 #include "window.hpp"
 
+#include <options.hpp>
 #include <zengine.hpp>
 
 #include <memory>

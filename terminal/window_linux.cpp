@@ -114,6 +114,7 @@ struct Panel::Impl {
   bool away = false, enter_was_down = false;
   Uint64 came_up = 0;
   int times = 0;
+  Opening how;
 
   fs::path ear;
   int listens = -1, stop = ::eventfd(0, EFD_CLOEXEC);
@@ -145,11 +146,7 @@ struct Panel::Impl {
     SDL_Window* w = the_window();
     if (!w) return false;
     if (on_x11()) { // over the screen the mouse is on, across its top
-      SDL_DisplayID screen = SDL_GetDisplayForPoint(&here);
-      if (!screen) screen = SDL_GetPrimaryDisplay();
-      SDL_Rect r{0, 0, 1280, 800};
-      SDL_GetDisplayUsableBounds(screen, &r);
-      SDL_SetWindowSize(w, r.w, r.h * 2 / 5), SDL_SetWindowPosition(w, r.x, r.y);
+      put_at(w, here);
     } else if (times > 0 && !in_front()) {
       // On Wayland it is the desktop that says where, and how large it was the person. A window that stands behind another
       // is not let forward there; one that comes up is, and it is also then that SDL hands on what the desktop gave the
@@ -159,6 +156,15 @@ struct Panel::Impl {
     SDL_ShowWindow(w), SDL_RaiseWindow(w);
     away = false, came_up = SDL_GetTicks(), ++times;
     return true;
+  }
+  void put_at(SDL_Window* w, SDL_Point here) {
+    SDL_DisplayID screen = how.main_screen ? 0 : SDL_GetDisplayForPoint(&here);
+    if (!screen) screen = SDL_GetPrimaryDisplay();
+    SDL_Rect r{0, 0, 1280, 800};
+    SDL_GetDisplayUsableBounds(screen, &r);
+    const zen::Rectangle at = place_on({double(r.x), double(r.y), double(r.w), double(r.h)}, how);
+    SDL_SetWindowAlwaysOnTop(w, how.above);
+    SDL_SetWindowSize(w, int(at.width), int(at.height)), SDL_SetWindowPosition(w, int(at.x), int(at.y));
   }
   /// It is in sight from when it has the keyboard, which the desktop may take a while for.
   static bool SDLCALL look(void* self, SDL_Event* e) {
@@ -258,6 +264,12 @@ Panel::~Panel() {
 }
 
 std::string Panel::hotkey(const std::string&) { return {}; }
+void Panel::opens(const Opening& how) {
+  if (std::exchange(_->how, how) == how || !on_x11()) return; // on Wayland no program puts itself anywhere
+  std::int64_t x = 0, y = 0;
+  where(&x, &y);
+  if (SDL_Window* w = _->the_window(); w && !(SDL_GetWindowFlags(w) & SDL_WINDOW_HIDDEN)) _->put_at(w, {int(x), int(y)});
+}
 bool Panel::show() { return _->show(); }
 bool Panel::show_at(std::int64_t x, std::int64_t y) { return _->show_over({int(x), int(y)}); }
 void Panel::where(std::int64_t* x, std::int64_t* y) {
@@ -346,6 +358,22 @@ fs::path python() {
 unsigned long own_process() { return (unsigned long)::getpid(); }
 void first_size(int* wide, int* tall) { *wide = 1200, *tall = 720; }
 
+std::string open_text(const fs::path& file) {
+  const std::string name = file.string();
+  char* const args[] = {const_cast<char*>("xdg-open"), const_cast<char*>(name.c_str()), nullptr};
+  posix_spawnattr_t how;
+  ::posix_spawnattr_init(&how);
+  ::posix_spawnattr_setflags(&how, POSIX_SPAWN_SETSID);
+  posix_spawn_file_actions_t files;
+  ::posix_spawn_file_actions_init(&files);
+  ::posix_spawn_file_actions_addclosefrom_np(&files, 3);
+  pid_t id = 0;
+  const int no = ::posix_spawnp(&id, args[0], &files, &how, args, environ);
+  ::posix_spawn_file_actions_destroy(&files), ::posix_spawnattr_destroy(&how);
+  if (no != 0) return std::string("there is no xdg-open here, which opens a text with what the person has for it: ") + std::strerror(no);
+  std::thread([id] { (void)::waitpid(id, nullptr, 0); }).detach();
+  return {};
+}
 std::string begin_apart(const std::vector<std::string>& words) {
   std::vector<std::string> all{Place::here().file.string()};
   all.insert(all.end(), words.begin(), words.end());

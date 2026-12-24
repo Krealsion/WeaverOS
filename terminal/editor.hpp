@@ -91,6 +91,8 @@ public:
   std::string chosen() const;
   void copy_chosen() { ui()->copy(chosen()); }
   std::size_t most = 5000; ///< things said, the oldest let go of first
+  bool ctrl = false; ///< it is held: the wheel then makes the letters larger
+  std::function<void(int)> on_larger; ///< by so many; less than 0: smaller
   std::string words() const override;
 
 protected:

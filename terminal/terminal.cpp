@@ -188,7 +188,7 @@ Terminal::Terminal() {
 
 void Terminal::take_hotkey() {
   if (const std::string wrong = Place::unseen ? "" : _panel->hotkey(_settings.hotkey); !wrong.empty())
-    say(Said::By::Trouble, "", wrong + ". \"hotkey\" in " + utf8(Place::here().own() / "settings.json") + " says which it is.");
+    say(Said::By::Trouble, "", wrong + ". Write another one after \"hotkey\" in " + utf8(Place::here().own() / "settings.json") + ".");
 }
 
 void Terminal::begin_link() {
@@ -359,7 +359,9 @@ void Terminal::do_here(const Resolved& r) {
   if (word == "restart" || word == "restart now") {
     if (const std::string names = still_running(); word == "restart" && !names.empty())
       return say(Said::By::Trouble, "", "These still run in tabs, and would end with the terminal: " + names + ". `restart now` ends them.");
-    return then_kit("restart", {"restart", "--as", _settings.name});
+    std::vector<std::string> args{"restart", "--as", _settings.name};
+    if (word == "restart now") args.push_back("--now");
+    return then_kit("restart", std::move(args));
   }
   if (word == "help") {
     std::string out;
@@ -371,7 +373,7 @@ void Terminal::do_here(const Resolved& r) {
       for (const Command& each : commands()) out += std::format("{:<{}}  {}\n", usage(each), widest, each.help);
       out += std::format("{:<{}}  {}\n", "send|ask @<role> <Shape> field=value ...", widest, "a message of your own; ask waits for its answer");
       out += "Words that are no command go to " + (_settings.prose_to.empty() ? std::string("nobody yet") : _settings.prose_to) +
-             ". Tab completes, Up brings back a line, Shift+Enter begins another, Ctrl+E shows the row whole, Escape puts this away. This is WeaverOS " WEAVEROS_VERSION ".";
+             ". PageUp goes back up this list. Tab completes, Up brings back a line, Shift+Enter begins another, Ctrl+E shows the row whole, Escape puts this away. This is WeaverOS " WEAVEROS_VERSION ".";
     }
     return say(Said::By::Terminal, "", out);
   }
@@ -656,9 +658,10 @@ void Terminal::look_at_arrivals() {
   if (!_link) return;
   const Standing now = _link->standing();
   if (now.connected != _stood.connected || now.session != _stood.session) {
-    if (now.connected) say(Said::By::Terminal, "", "the session let you in as " + now.name);
+    if (now.connected) say(Said::By::Terminal, "", "the session let you in as " + now.name + (now.session == 1 ? ". `help` lists what you can type here, and `apps` your applications" : ""));
     else if (_stood.connected) say(Said::By::Trouble, "", now.words);
     _by_itself = 9;
+    _who_fell = now.connected && now.session > 1 ? 4 : 0, _fell_since = 0;
     if (!now.connected) _waiting = 0;
   }
   if (!now.connected && _todo.empty() && _errands.empty() && now.words == "no session is up here" && _stood.words != now.words) say(Said::By::Terminal, "", "No session is up here: `start` starts one.");
@@ -675,6 +678,14 @@ void Terminal::look_at_arrivals() {
       std::string words;
       for (const std::string& l : shown(*a.value)) words += l + "\n";
       say(Said::By::Other, a.as_role.empty() ? "#" + std::to_string(a.sender) : a.as_role, words);
+    }
+  }
+  if (const auto shape = _awaited.empty() || !now.connected ? nullptr : _link->shape("living.AwaitApproval", 1)) { // known a moment after it is first asked for
+    const Command* wait = command_named("approvals wait");
+    for (const auto& [label, name] : std::exchange(_awaited, {})) {
+      loom::Value v(shape);
+      v.set("name", loom::Cell::text(name));
+      _asked[_link->ask({"living.desk"}, v, wait->seconds)] = {label, wait, Asked::Why::Person, {}};
     }
   }
   if (lost > 0) say(Said::By::Trouble, "", std::format("{} messages came while this was away and there was no room for them", lost));
@@ -704,6 +715,17 @@ void Terminal::ended(const Arrival& a, const Asked& asked) {
     _waiting = 0;
     for (const std::string_view one : {"; being asked\n", "; to be asked, after "})
       for (std::size_t at = 0; (at = s.find(one, at)) != std::string::npos; ++at) ++_waiting;
+    return;
+  }
+  if (asked.why == Asked::Why::Fell) {
+    const loom::Cell* notes = a.value ? a.value->get("notes") : nullptr;
+    if (a.kind != Kind::Answer || !notes) return;
+    _fell_since = a.value->get("next")->as_int();
+    for (const loom::Cell& c : notes->as_list()) {
+      const loom::Value& n = *c.as_message();
+      const std::string piece = n.get("piece")->as_text(), words = n.get("words")->as_text();
+      if (n.get("trouble")->as_bool() && !piece.empty() && words.find("the session down") != std::string::npos) say(Said::By::Trouble, "", piece + ": " + words);
+    }
     return;
   }
   if (asked.why == Asked::Why::Reader) {
@@ -756,6 +778,12 @@ void Terminal::ended(const Arrival& a, const Asked& asked) {
     return;
   }
   if (a.kind == Kind::Done) return say(Said::By::Terminal, asked.label, a.words);
+  // What waits for the person is not refused: the session asks them now. What comes of that is said here too.
+  if (const std::size_t to = a.words.find("' waits for the person's decision"); a.kind == Kind::Refused && a.words.starts_with("'") && to != std::string::npos) {
+    _awaited.emplace_back(asked.label, a.words.substr(1, to - 1));
+    keep_own(asked.label + ": " + a.words);
+    return say(Said::By::Session, asked.label, a.words.substr(0, a.words.find("; `approvals wait")));
+  }
   keep_own(asked.label + (a.kind == Kind::Refused ? ": refused: " : ": not known: ") + a.words);
   if (a.kind == Kind::Refused) return say(Said::By::Trouble, asked.label, "refused: " + a.words);
   say(Said::By::Trouble, asked.label, "NOT KNOWN whether it was done: " + a.words + ". See `status` or `log` before doing it again.");
@@ -776,6 +804,12 @@ void Terminal::ask_by_itself() {
     loom::Value v(who);
     v.set("name", loom::Cell::text(_settings.prose_to));
     _asked[_reader_ask = _link->ask({"living.desk"}, v)] = {"", nullptr, Asked::Why::Reader, {}};
+  }
+  if (const auto notes = _who_fell > 0 ? _link->shape("living.ReadNotes", 1) : nullptr) {
+    loom::Value v(notes);
+    v.set("piece", loom::Cell::text("")).set("since", loom::Cell::integer(_fell_since));
+    _asked[_link->ask({"living.desk"}, v)] = {"", nullptr, Asked::Why::Fell, {}};
+    --_who_fell;
   }
   if (!_approvals_ask) _asked[_approvals_ask = _link->ask({"living.desk"}, loom::Value(look))] = {"", nullptr, Asked::Why::Approvals, {}};
 }

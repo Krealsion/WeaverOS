@@ -59,6 +59,8 @@ struct To {
 
 class Link {
 public:
+  /// Two of the reasons why it is not connected: nobody listens, and somebody does who says nothing.
+  static constexpr const char *none_up = "no session is up here", *no_answer = "the session's door did not answer";
   struct Setup {
     std::filesystem::path home; ///< the session's: its door.json and guests.json say how to come in
     std::string name;

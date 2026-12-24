@@ -107,6 +107,8 @@ by themselves, and the terminal has all that was on it, the line you were typing
 is gone. The newest build of each runs from then on.
 
 - When something still runs in a tab, `restart` names it and does nothing. `restart now` ends it.
+- When the session gives no answer, as one does in which a loop never ends, `restart` says so after ten seconds and does
+  nothing. `restart now` ends that session too, and begins it with what was kept, up to 15 seconds old.
 - When the newer terminal does not open, the one you have goes on, and says why.
 - After `update`, a newer terminal opens in the same way by itself, unless something runs in a tab.
 

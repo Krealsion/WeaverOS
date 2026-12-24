@@ -90,7 +90,7 @@ Then, in the terminal, with the folder you made in the path:
 load counter C:\src\counter\build\Release\counter.dll --watch
 ```
 
-The answer says that it waits for you, and a dialog comes up: this build of `counter`, that it is
+The answer says that it waits for the person, who is you, and a dialog comes up: this build of `counter`, that it is
 [native](#boxed-and-native), who loads it, and three answers. **Allow this build** runs these bytes and asks again for others. **Allow its
 rebuilds** also runs whatever else you, as `ada`, load as `counter` in the next day, which is what you
 want while you are making something; what another guest puts there is asked about all the same. **Deny**
@@ -130,7 +130,7 @@ game, but for this:
 
 | A game | A piece |
 |---|---|
-| has its pictures and sounds in `assets`, beside `CMakeLists.txt` | has them there too, and you name the folder as you load it: `load counter C:\src\counter\build\Release\counter.dll --watch --assets C:\src\counter\assets` |
+| has its pictures and sounds in `assets`, beside `CMakeLists.txt` | has them there too, and you name the folder as you load it, as the line does that `new` says: `load counter C:\src\counter\build\Release\counter.dll --watch --assets C:\src\counter\assets` |
 | shows a picture, and plays a sound, anew when you save it | does so within a second when it is loaded with `--watch`; without, after `reload counter` |
 | has the workbench, on F1 | has none; `drive counter pause` stops it, and `play`, `step` and `again` in that place do what they do there |
 | ends with `exit()` | is paused by it; `drive counter again` begins it anew, and `close counter` closes it |
@@ -317,10 +317,15 @@ never runs.
 ## When something goes down
 
 A fault in a boxed piece is its own: it begins again, with what it kept, and `notes` says so. One in a native piece takes
-the session down with all the others in it. The keeper starts it again, and
+the session down with all the others in it: every window goes, and the terminal says `the session closed its door`. The
+keeper starts it again within seconds, the terminal names the piece that did it, and
 everything comes back with what it kept, up to fifteen seconds old. A piece that does it twice within an
 hour is left out until its code is another; `status` names it. Mend it and build it, and with `--watch`
 it comes back by itself; without, `reload counter` brings it back, and `unload counter` forgets it.
+
+A native piece can also stand still, as in a loop that never ends. Then every window does, and `status` gets no answer.
+Mend the loop and build first, as the piece would do it again. Then type `restart now`: it ends such a session, and
+begins it anew with what was kept. A boxed piece that takes too long is ended by the box, and holds up nobody.
 
 ## Closing summary
 

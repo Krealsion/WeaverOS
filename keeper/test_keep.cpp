@@ -6,7 +6,16 @@
 
 #include <zengine/rehearsal.hpp>
 
+#include <chrono>
 #include <string>
+#include <thread>
+#include <utility>
+
+#if defined(_WIN32)
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+#endif
 
 using keeper::Course;
 
@@ -99,6 +108,43 @@ ZEN_TEST("one that is started apart is nobody's child, and is waited for all the
   const std::string how = keeper::named(it.wait(), true);
   // From Linux 6.15 on it is told how; before, that it is over.
   ZEN_CHECK(how.starts_with("code 3: ") || how.starts_with("how it ended could not be seen"));
+  ZEN_CHECK(!it.alive());
+}
+
+ZEN_TEST("one that is told to end does, whatever it is doing") {
+  std::string why;
+  const keeper::Process it(keeper::started_apart("/bin/sh", {"-c", "trap '' TERM; sleep 60"}, "/", &why));
+  ZEN_CHECK(it.alive());
+  it.end();
+  (void)it.wait();
+  ZEN_CHECK(!it.alive());
+}
+#else
+namespace {
+/// Whether this one has a window that is shown; the window of a console is its program's.
+bool shows_a_window(unsigned long id) {
+  std::pair<unsigned long, bool> seen{id, false};
+  ::EnumWindows([](HWND w, LPARAM at) -> BOOL {
+    auto& [whose, shown] = *reinterpret_cast<std::pair<unsigned long, bool>*>(at);
+    DWORD owner = 0;
+    ::GetWindowThreadProcessId(w, &owner);
+    return shown = shown || (owner == whose && ::IsWindowVisible(w)), !shown;
+  }, reinterpret_cast<LPARAM>(&seen));
+  return seen.second;
+}
+} // namespace
+
+ZEN_TEST("one that is started apart shows no window: who closed it would end the keeper") {
+  std::string why;
+  const unsigned long id = keeper::started_apart(R"(C:\Windows\System32\ping.exe)", {"-n", "30", "127.0.0.1"}, R"(C:\Windows)", &why);
+  const keeper::Process it(id);
+  ZEN_CHECK_SAME(why, std::string());
+  bool shown = false;
+  for (int i = 0; i < 20 && !shown; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(50)), shown = shows_a_window(id);
+  ZEN_CHECK(it.alive());
+  ZEN_CHECK(!shown);
+  it.end(); // at once, though it would go on for a while
+  (void)it.wait();
   ZEN_CHECK(!it.alive());
 }
 #endif

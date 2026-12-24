@@ -47,6 +47,9 @@ LONG WINAPI on_crash(EXCEPTION_POINTERS* what) {
       DWORD wrote = 0;
       (void)::WriteFile(file, path.data(), DWORD(path.size()), &wrote, nullptr);
       (void)::CloseHandle(file);
+      // Who did it is known, and it ends here: Windows' error report would hold it for up to half a minute, its windows
+      // standing on the screen, before the keeper could start it again.
+      (void)::TerminateProcess(::GetCurrentProcess(), what->ExceptionRecord->ExceptionCode);
       break;
     }
     DWORD64 base = 0;

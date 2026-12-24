@@ -30,6 +30,7 @@ public:
   std::string began() const;
   std::int64_t began_at() const; ///< that, in seconds since 1970, to a few; 0 when it cannot be told
   unsigned long wait() const;  ///< until it ends: how, as `named` says it
+  void end() const;            ///< at once, whatever it is doing, and without a word to it
 
 private:
   static constexpr std::intptr_t none = -1;

@@ -63,7 +63,7 @@ something is not as it should be, for a script.
 | `its port is taken by ...` | another program listens there | another port |
 | `not running`, `stopped` | your PC was off, or you typed `stop` | starts it |
 | `it does not get going` | it ends as soon as it starts | says its last words, and tries again |
-| `it runs, and does not answer` | it hangs | nothing: `restart` in the terminal |
+| `it runs, and does not answer` | something in it does not come to an end | nothing: `restart now` in the terminal, which ends it and begins it anew |
 | `... has trouble` | something that is loaded went wrong | nothing: `notes <name>` in the terminal says what |
 
 **What it sets aside is still there**, beside where it was, with the time in its name: `guests.json.before-20261223-141500`.

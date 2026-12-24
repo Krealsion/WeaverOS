@@ -51,6 +51,26 @@ def run(script, *args):
     return r.returncode, r.stdout + r.stderr
 
 
+def as_it_begins(c):
+    """A piece that brings the session down as it begins: before that session has written down what it holds. Nobody
+    keeps this one up, so that each start is one look."""
+    s = Trial("kept-up-begins")
+    try:
+        s.start()
+        s.guest("load", "good", s.lib(PIECE, "good.dll"))
+        s.guest("load", "faulty", s.lib(PIECE, "faulty.dll"))
+        s.guest("do", "faulty", "press:B")
+        s.guest("keep")
+        s.guest("do", "faulty", "press:X")
+        until(lambda: s.proc.poll() is not None, 60)
+        s.start()
+        c.that("one that does it as it begins does it once more", until(lambda: s.proc.poll() is not None, 60), s.guest("status"))
+        c.that("and is left out then, and the others are not", s.start() and s.runs("good") and not s.runs("faulty")
+               and "twice within an hour" in s.guest("status"), s.last_words())
+    finally:
+        s.stop()
+
+
 def main():
     c = Check()
     s = Trial("kept-up")
@@ -96,6 +116,7 @@ def main():
         c.that("`add` takes no name that differs from another's in case alone", code == 1 and "ada is a guest" in said, said)
 
         # ---- a piece that brings the session down ----
+        as_it_begins(c)
         run(KEEPER, "install", *home, "--from", BUILT)
         s.write("session.args", "--headless\n--developer\n")
         keeping = keeper()

@@ -94,7 +94,7 @@ void Conductor::on(const zen::msg::Note& m, loom::Mail& mail) {
   if (p && p->boxed && (_s->heard(p->id) == nullptr || !_s->may_note(*p))) return;
   std::string kind, name, writer;
   const bool known = _s->space_of(mail.sender(), &kind, &name, &writer);
-  const std::string words = p && p->boxed ? short_of(m.words, 500) : m.words;
+  const std::string own = p && p->boxed ? short_of(m.words, 500) : m.words, words = p && m.trouble ? _s->with_its_folder(*p, own) : own;
   _s->note(known ? name : "", words, m.trouble);
   if (p && m.trouble) p->trouble = words, p->complained.insert(words);
 }
@@ -398,7 +398,14 @@ void Session::note(const std::string& piece, std::string words, bool trouble, bo
   while (_notes.size() > most_notes) _notes.pop_front();
 }
 
-void Session::complain(Piece& p, const std::string& words) {
+std::string Session::with_its_folder(const Piece& p, const std::string& words) const {
+  std::error_code bad;
+  if (!words.starts_with("There is no ") || fs::exists(p.assets_folder, bad) || is_installed(p.name, p.file)) return words;
+  return words + std::format(" It was looked for in {}, and there is no such folder: `unload {}`, and load it again with `--assets <the folder it is in>`.", utf8(p.assets_folder), p.name);
+}
+
+void Session::complain(Piece& p, const std::string& said) {
+  const std::string words = with_its_folder(p, said);
   if (words.empty() || p.complained.contains(words) || (p.boxed && !may_note(p))) return;
   p.complained.insert(words);
   note(p.name, words, true);
@@ -1231,12 +1238,12 @@ void Session::bring_back_pieces() {
   const std::string culprit = brought_down(&weave_did);
   const auto bytes = read_file(_options.home / "pieces.json");
   if (!bytes) return go_on_with_apps();
-  const auto all = zen::Kept::from_text(*bytes);
-  const zen::Kept* rows = all ? all->find("pieces") : nullptr;
+  auto all = zen::Kept::from_text(*bytes);
+  zen::Kept* rows = all ? all->find("pieces") : nullptr;
   if (!rows || !rows->list()) return note("", "pieces.json is not a list of pieces, so none was brought back", true), go_on_with_apps();
   _bringing_back = true;
   int back = 0, lost = 0;
-  const auto bring = [&](const zen::Kept& row, bool weave) {
+  const auto bring = [&](zen::Kept& row, bool weave) {
     const auto text = [&](const char* key) {
       const zen::Kept* k = row.find(key);
       return k && k->as_text() ? *k->as_text() : std::string{};
@@ -1259,6 +1266,9 @@ void Session::bring_back_pieces() {
     if (a.load.name == culprit && weave == weave_did) {
       crashes = {crashes.n + 1, seconds_now(), build};
       note(culprit, "it brought the session down", true);
+      // Written down before it begins, as it may do it again while it does, and this would count it as the first each time.
+      row["crashes"] = crashes.n, row["crashed_at"] = crashes.at, row["crashed_build"] = crashes.build;
+      if (!write_file(_options.home / "pieces.json", all->to_text())) note("", "pieces.json could not be written", true);
     }
     std::string words;
     if (_options.alone) words = "the session went down again and again, so it was started with nothing in it";
@@ -1283,9 +1293,9 @@ void Session::bring_back_pieces() {
     _absent.push_back(std::move(a));
   };
   // The weaves first: the pieces may ask them for something as soon as they begin.
-  if (const zen::Kept* weaves = all->find("weaves"); weaves && weaves->list())
-    for (const zen::Kept& row : *weaves->list()) bring(row, true);
-  for (const zen::Kept& row : *rows->list()) bring(row, false);
+  if (zen::Kept* weaves = all->find("weaves"); weaves && weaves->list())
+    for (zen::Kept& row : *weaves->list()) bring(row, true);
+  for (zen::Kept& row : *rows->list()) bring(row, false);
   go_on_with_apps();
   _bringing_back = false;
   drain();

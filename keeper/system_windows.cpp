@@ -58,6 +58,10 @@ unsigned long Process::wait() const {
   return code;
 }
 
+void Process::end() const {
+  if (const HANDLE h = alive() ? ::OpenProcess(PROCESS_TERMINATE, FALSE, _id) : nullptr) ::TerminateProcess(h, 1), ::CloseHandle(h);
+}
+
 namespace {
 const char* meaning(unsigned long code) {
   switch (code) {
@@ -127,7 +131,8 @@ std::wstring line_of(const fs::path& program, const std::vector<std::string>& wo
 }
 
 /// A program started by Windows itself, so that it is nobody's child and in no job that ends with whoever
-/// asked: its number, or 0 and why.
+/// asked: its number, or 0 and why. Windows gives a console program a window there,
+/// which is not shown: it would stand on the screen as long as the program runs, and closing it would end that.
 unsigned long by_windows(const std::wstring& line, const std::wstring& folder, std::string* why) {
   const HRESULT mine = ::CoInitializeEx(nullptr, COINIT_MULTITHREADED);
   unsigned long id = 0;

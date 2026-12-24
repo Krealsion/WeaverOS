@@ -1,8 +1,9 @@
 # WeaverOS
 
 WeaverOS keeps one [Loom](https://github.com/Krealsion/Loom) session running on your machine, and
-lets you and your agents build in it together. What you load into it has a window, can be changed
-while it runs, and keeps what it holds. Nothing an agent loads **into your session** runs before you
+lets you and your agents build in it together. The session is the one program that your applications live in. Each of them
+has a window, can be changed while it runs, and keeps what it holds: you write a small one in C++, and see each change
+in the open window seconds after you build it. Nothing an agent loads **into your session** runs before you
 have said yes to it, to that build or to its rebuilds for a day, in a dialog that no guest can answer,
 or as root, behind Windows' own prompt.
 

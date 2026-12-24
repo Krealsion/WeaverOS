@@ -155,6 +155,13 @@ def main():
         c.that("with all that was on it, the line too", t.until(t.let_in, 15) and "the new core runs" in t.said() and t.shows()["line"] == "half a line", (t.shows()["line"], t.said()[-300:]))
         c.that("and nothing left of how it went over", not os.path.exists(os.path.join(profile, ".weaveros", "terminal", "again.json")))
         t.clear()
+        # A session that stands still, as one does in which something does not come to an end.
+        still, pid, before = next(p for p, name in ours(home) if "living-session" in name.lower()), t.pid, len(t.said())
+        trial.suspend(still, True)
+        t.enter("restart", "`restart now` ends it", 30)
+        c.that("`restart` says that a session stands still, and which it is", "the session runs (process %d), and does not answer" % still in t.said()[before:] and still in up(), t.said()[before:])
+        t.enter("restart now", "began")
+        c.that("`restart now` ends it, and begins it anew", t.became_another() and t.until(t.let_in, 15) and still not in up() and len(up()) == 2, (still, up(), t.said()[-300:]))
         c.that("it is put away, and comes up again", t.shown() and (t.key(apart.ESCAPE), t.until(lambda: not t.shown(), 4))[1] and (t.hotkey(), t.until(t.shown, 4))[1], t.window())
         time.sleep(0.5)
         pid = t.pid

@@ -110,11 +110,16 @@ def mail_listener():
     return _written("mail_listener") or os.path.join(REPO, "build", "core", "mail", "Release", system.library("mail-listener"))
 
 
-def use_loom_client():
-    """Let `import loom_session` find Loom's Python client: of the Loom this checkout is built with,
-    or one already on PYTHONPATH."""
-    sys.dont_write_bytecode = True
+def loom_client():
+    """The folder with Loom's Python client, of the Loom this checkout is built with, or nothing before it is."""
     found = _beside("loom_python") or _written("loom_python")
+    return found if os.path.isdir(found) else ""
+
+
+def use_loom_client():
+    """Let `import loom_session` find Loom's Python client: that one, or one already on PYTHONPATH."""
+    sys.dont_write_bytecode = True
+    found = loom_client()
     if found and found not in sys.path:
         sys.path.insert(0, found)
     try:

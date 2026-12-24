@@ -16,7 +16,7 @@ import subprocess
 import sys
 
 import apart
-from trial import PIECE, REPO, Check, Trial, own, until
+from trial import PIECE, REPO, Check, Trial, own, suspend, until
 
 SETUP = os.path.join(REPO, "kit", "setup", "setup.py")
 SHIPPED = os.path.join(REPO, "build", "ship", "weaveros")
@@ -104,12 +104,6 @@ def runs_from(pid, folder):
     ok = k.WaitForSingleObject(ctypes.c_void_p(h), 0) != 0 and k.QueryFullProcessImageNameW(ctypes.c_void_p(h), 0, out, ctypes.byref(size))
     k.CloseHandle(ctypes.c_void_p(h))
     return bool(ok) and os.path.normcase(out.value).startswith(os.path.normcase(os.path.realpath(folder)))
-
-
-def suspend(pid, on):
-    h = ctypes.WinDLL("kernel32").OpenProcess(0x0800, False, int(pid))
-    getattr(ctypes.WinDLL("ntdll"), "NtSuspendProcess" if on else "NtResumeProcess")(ctypes.c_void_p(h))
-    ctypes.WinDLL("kernel32").CloseHandle(ctypes.c_void_p(h))
 
 
 def begun(c, whole):

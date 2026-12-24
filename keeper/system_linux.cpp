@@ -94,6 +94,9 @@ std::int64_t Process::began_at() const {
     if (line.starts_with("btime ")) started = std::strtoll(line.c_str() + 6, nullptr, 10);
   return ticks < 0 || started == 0 || !alive() ? 0 : std::int64_t(started + ticks / ::sysconf(_SC_CLK_TCK));
 }
+void Process::end() const {
+  if (_h != none) (void)::pidfd_send_signal(int(_h), SIGKILL, nullptr, 0);
+}
 unsigned long Process::wait() const {
   if (_h == none) return unseen;
   siginfo_t info{};

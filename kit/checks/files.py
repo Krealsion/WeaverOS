@@ -64,6 +64,7 @@ def main():
             # ---- the folder it is loaded with ----
             s.guest("load", once, lib)
             c.that("%s: with no folder its picture is missed" % kind, until(lambda: "There is no picture called ship.png" in told(once)[0], 4), told(once)[0])
+            c.that("%s: and it is said where it was looked for, and how to name another folder" % kind, "there is no such folder: `unload %s`" % once in told(once)[0] and "--assets" in told(once)[0], told(once)[0])
             s.guest("do", once, "click:Count one more")
             s.guest("unload", once)
             _, at = told(once)

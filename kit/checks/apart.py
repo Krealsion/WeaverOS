@@ -62,6 +62,24 @@ class _Data(C.Structure):
     _fields_ = [("what", C.c_void_p), ("size", W.DWORD), ("at", C.c_char_p)]
 
 
+def on_screen(folder):
+    """The titles of the windows that a person sees at this PC, of programs that run from this folder."""
+    import hold
+    u.OpenDesktopW.restype, u.OpenDesktopW.argtypes = W.HANDLE, [W.LPCWSTR, W.DWORD, W.BOOL, W.DWORD]
+    seen, said, desk = [], hold.everybody(), u.OpenDesktopW("Default", 0, False, 0x0041)
+
+    def each(w, _):
+        owner, title = W.DWORD(), C.create_unicode_buffer(300)
+        u.GetWindowThreadProcessId(W.HWND(w), C.byref(owner))
+        if u.IsWindowVisible(W.HWND(w)) and os.path.normcase(said.get(owner.value, "").split("\n")[-1]).startswith(os.path.normcase(folder)):
+            u.GetWindowTextW(W.HWND(w), title, 300)
+            seen.append(title.value)
+        return True
+    u.EnumDesktopWindows(desk, _EACH(each), 0)
+    u.CloseDesktop(desk)
+    return seen
+
+
 class Desktop:
     def __init__(self, name, for_low=False):
         """`for_low`: a program at Low integrity gets onto it too, as it does onto a person's own."""

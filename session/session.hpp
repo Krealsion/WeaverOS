@@ -11,6 +11,7 @@
 #include "system.hpp"
 #include "weaves.hpp"
 
+#include <clock.hpp>
 #include <folder.hpp>
 #include <held.hpp>
 #include <screen.hpp>
@@ -167,6 +168,7 @@ struct Piece {
   std::string since; ///< it is open; a restart of the session does not count
   std::int64_t step = 0;
   double gathered = 0;
+  zen::ClockTeller clock; ///< what the clock on the wall says, and what of it the piece was told
   std::int64_t steps_taken = 0; ///< how many times it was told to move, however far each went
   std::deque<std::vector<zen::msg::InputEvent>> later; ///< what a guest did, one step's worth each
   bool paused = false, fresh = true;
@@ -436,6 +438,7 @@ public:
     bool programs_answer = false; ///< the dialog takes what a program presses, where that is told: the person's own word
     int listen = 7766;      ///< the door's port in a guests file this start writes
     double after = 0;       ///< end after this many seconds, for a test; 0 runs until told
+    std::optional<zen::ClockSet> clock; ///< for a test: what the clock on the wall says to the pieces as it starts
     bool alone = false;     ///< bring nothing back: the keeper asks it when the session goes down again and again
     int cut_at = 0;         ///< for a test session alone, as above: end before this change to what is installed, as the power would
   };
@@ -735,6 +738,8 @@ private:
   std::map<std::string, Guest> _guests; ///< by name, from the guests file
   std::string _guests_text;             ///< that file, as it was last read
   double _guests_looked = 0;            ///< when, by the process's clock
+  double _began = now_ms();             ///< the same: this core
+  double running_for() const { return (now_ms() - _began) / 1000; } ///< in seconds
   std::unique_ptr<log::Book> _log;      ///< the shared one, <home>/session.log
   std::map<std::string, std::unique_ptr<log::Book>> _own_logs; ///< by whose, <home>/private/
   std::vector<HeldBack> _held_back;

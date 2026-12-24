@@ -5,9 +5,13 @@
 // F plays a thousand sounds at once, R says what is in secret.txt and B what is in deeper/secret.txt, P draws what
 // cannot be drawn, and H leaves nobody else any time. Q is a piece that has much to do, and means well. For
 // kit/checks/files.py, which runs it native too, K plays a sound of its own, I has it rest, and E breaks it down.
+// It says what the clock on the wall says, and, once it rests, how many updates it takes all the same. After Z it
+// faults in the step in which it is told the next minute.
 #include <zengine.hpp>
 
 #include <cstdlib>
+#include <format>
+#include <optional>
 #include <string>
 #include <vector>
 using namespace zen;
@@ -21,8 +25,11 @@ class Boxed : public GameState {
 public:
   int count = 0;
   std::string much;
-  ZEN_KEEP(count, much);
+  int minutes = 0; ///< the updates it took while it rested
+  ZEN_KEEP(count, much, since, minutes);
   std::string said = "well", shown;
+  std::string since; // as it started
+  std::optional<std::chrono::sys_time<std::chrono::minutes>> falls_at;
   int heavy = 0, busy = 0;
   bool absurd = false;
 
@@ -33,9 +40,16 @@ public:
     root.add<Text>("Count: {}", &count).text_size(24).pin(Spot::Middle, {0, -40});
     root.add<Text>([this] { return said; }).pin(Spot::Middle, {0, 0});
     root.add<Button>("Count one more").pin(Spot::Middle, {0, 50}).on_click([this] { ++count; });
+    root.add<Text>([this] { return std::format("{:%F %H:%M}", wall_clock.here()); }).pin(Spot::Bottom, {0, -4});
+    root.add<Text>([this] { return since; }).pin(Spot::Top, {0, 4});
+    root.add<Text>([this] { return std::format("rested {}", minutes); }).pin(Spot::BottomLeft, {4, -4}).shown_when([this] { return minutes > 0; });
   }
+  void start() override { since = std::format("since {:%H:%M}", wall_clock.here()); }
   void update(double) override {
+    if (rests && time() > 0) ++minutes;
     if (input.pressed(Key::T)) std::abort();
+    if (input.pressed(Key::Z)) falls_at = wall_clock.utc();
+    if (falls_at && wall_clock.utc() != *falls_at) std::abort();
     if (input.pressed(Key::L))
       for (volatile int i = 0;;) i = i + 1;
     if (input.pressed(Key::D)) said = std::to_string(deep(1 << 24));

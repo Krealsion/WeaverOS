@@ -722,6 +722,31 @@ def main():
     finally:
         s.stop()
 
+    # ---- what day it is, in a box that has no clock ----
+    s = trial.Trial(port, "boxed-clock")
+    words = lambda n: s.guest("read", n).strip().splitlines()  # noqa: E731
+    try:
+        s.start()
+        s.guest("load", "now", s.lib(boxed_from, "box.wasm"))
+        c.that("a boxed piece is told the day and the time here", until(lambda: time.strftime("%Y-%m-%d %H:%M") in words("now"), 4), words("now"))
+        s.stop()
+        s.start("--clock", "2026-12-31 23:59:50+01:00")
+        s.guest("load", "box", s.lib(boxed_from, "box.wasm"))
+        c.that("and knows it as it starts", until(lambda: {"since 23:59", "2026-12-31 23:59"} <= set(words("box")), 4), words("box"))
+        s.guest("load", "falls", s.lib(boxed_from, "falls.wasm"))
+        s.guest("do", "falls", "press:Z")
+        s.guest("do", "box", "press:I")
+        c.that("one that rests is told as the next day begins", until(lambda: "2027-01-01 00:00" in words("box"), 12), words("box"))
+        at = next(w for w in words("box") if w.startswith("rested"))
+        time.sleep(2)
+        c.that("and rests on", at in words("box") and int(at.split()[1]) < 60, (at, words("box")))
+        c.that("one that fell in the very step that told it, and was made anew, is told again", until(lambda: "2027-01-01 00:00" in words("falls"), 4) and "stopped on a fault" in s.guest("notes", "falls"), (words("falls"), s.guest("notes", "falls")))
+        s.stop()
+        s.start("--clock", "2027-03-28 03:00+02:00")
+        c.that("and one that comes back on another day is told that one", until(lambda: {"since 23:59", "2027-03-28 03:00"} <= set(words("box")), 6), words("box"))
+    finally:
+        s.stop()
+
     # ---- a session whose program is from before the box, with a newer core in it ----
     if not where.system.WINDOWS:  # there the box is in the core, so that none is without it
         return c.done()

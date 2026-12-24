@@ -34,6 +34,8 @@ constexpr const char* help = R"(living-session: one Loom session, kept up, holdi
                       comes, and how long root stays open without a line
   --cut-at <n>        for such a test session only: end before the n-th change to what is
                       installed, as when the power goes
+  --clock <time>      for such a test session only: what the clock on the wall says to the pieces as it
+                      starts, "2026-12-31 23:58", or with its second and its zone, "2026-12-31 23:58:30+01:00"
   --dialog-takes-programs
                       on Linux under X11: the dialog takes what a program presses in it too, for
                       who works at this machine from another one, or by keys on the screen
@@ -75,6 +77,11 @@ LIVING_CORE_EXPORT void* living_core_open(int argc, char** argv, int* exit_code)
       if (file.empty())
         return std::fprintf(stderr, "--approvals-answer-file wants a file\n"), nullptr;
       o.approvals_answers = std::filesystem::absolute(std::filesystem::path(file));
+    }
+    else if (a == "--clock") {
+      const std::string time = next();
+      if (!(o.clock = zen::read_clock(time)))
+        return std::fprintf(stderr, "--clock wants a time, such as \"2026-12-31 23:58\", and not \"%s\"\n", time.c_str()), nullptr;
     }
     else if (a == "--root-level") o.root_least = next() == "medium" ? living::RootPipe::medium : living::RootPipe::high;
     else if (a == "--root-seconds") o.root_idle = std::stod(next());

@@ -34,7 +34,7 @@ side:
 | `kit/checks/kept_up.py` | the keeper and `weaveros.py`: a piece that crashes, a program that cannot be put in place, one that never gets going |
 | `kit/checks/setup.py` | [the setup](docs/setup.md), against homes that are empty, half set up and broken, each in its own way; and `setup.cmd`, with Python and without. Build `weaveros-ship` first |
 | `kit/checks/ship.py` | the folder that is handed out, as a stranger has it: with no Python to be found, from its first questions to a newer one in its place. Build `weaveros-ship` first |
-| `kit/checks/boxed.py` | a piece in Loom's box: what it is let say, what it cannot do, and that what it asks the session for is no way around that. Build `boxed-piece-box` and `check-piece-box` first, with a [wasi-sdk](docs/start.md#hand-a-piece-to-somebody) |
+| `kit/checks/boxed.py` | a piece in Loom's box: what it is let say, what it cannot do, that it is told what day it is, and that what it asks the session for is no way around that. Build `boxed-piece-box` and `check-piece-box` first, with a [wasi-sdk](docs/start.md#hand-a-piece-to-somebody) |
 | `kit/checks/named.py` | that the weave that brought the session down is named, whatever way it did |
 | `kit/checks/files.py` | a piece's pictures and sounds as whoever makes it changes them, native and boxed, watched and not. Build `boxed-piece-box` first, or it tries the native one alone |
 | `kit/checks/words.py` | what the guest tool and the session answer to a line that is wrong: what is wrong with it, and what to type |

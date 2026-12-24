@@ -72,8 +72,8 @@ def leave(r, paths):
 
 
 def tree(r):
-    """What the next commit would have in it, as one number."""
-    return r.git("write-tree", own=True).strip()
+    """What the next commit would have in it, on which commit, and on which branch."""
+    return r.git("write-tree", own=True).strip(), r.git("rev-parse", "-q", "--verify", "HEAD", well=(0, 1)).strip(), r.git("symbolic-ref", "-q", "HEAD", well=(0, 1)).strip()
 
 
 def who(r):
@@ -127,6 +127,6 @@ def commit(r, message, as_shown):
     """The commit, when what goes into it is still what was shown. Its number, or Wrong."""
     now = tree(r)
     if now != as_shown:
-        raise Wrong("What goes into it is another than you saw: something was added or taken out meanwhile. Nothing was committed")
+        raise Wrong("%s is another than you saw. Nothing was committed" % " and ".join(w for w, a, b in zip(("What goes into it", "the commit that it goes on", "the branch"), now, as_shown) if a != b))
     r.git("commit", "-q", "-F", "-", data=message.strip() + "\n", own=True, seconds=900)
     return r.git("rev-parse", "HEAD").strip()

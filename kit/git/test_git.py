@@ -395,6 +395,25 @@ def window(c):
     h.settle()
     repos.repo.found_in = was_look
     c.that("`r` that is pressed while it looks is not lost: it looks once more", seen[0] == 2, seen)
+    # a field that a key opened: what is typed next is typed, and a key that is still down is not
+    typed = []
+    h.hub.pages[-1].press, was_press = (lambda key: (setattr(h.hub, "writing", window_.Typing(h.hub, "words", "", window_.Line("", many=False), typed.append)), True)[1] if key == "m" else False), h.hub.pages[-1].press
+    h.press("m"), h.press("m", gap=0.3), h.press("e", gap=0.1), h.press("m", gap=0.1), h.press("m", gap=0.12), h.press("enter")
+    c.that("a word may begin with the letter that opened its field, and soon", typed == ["memm"], typed)
+    h.hub.writing = None
+    h.press("m"), h.press("m", gap=0.5), [h.press("m", gap=0.033) for _ in range(9)], h.press("a"), h.press("enter")
+    c.that("and one that is held down writes nothing there", typed[1:] == ["a"], typed)
+    h.hub.writing, h.hub.pages[-1].press = None, was_press
+    # what went wrong stays to be read
+    h.hub.say("That went wrong", "bad", 60), h.press("x", gap=1), h.hub.say("and this is by the way", "ask"), h.press("x", gap=1)
+    c.that("what went wrong is not wiped away by the next key, nor by something lesser", "That went wrong" in h.draw(), h.draw()[-300:])
+    was_size, h.size = h.size, (80, 24)
+    h.press("home"), h.press(*["down"] * 9), h.hub.say("\n".join("row %d of what is said" % n for n in range(9)), "bad", 60)
+    text, chosen = h.draw().split("\n"), h.hub.pages[-1].chosen()
+    c.that("what is said in many rows lies over nothing: what is chosen is in sight above it", chosen is not None and any(all(x[2] == "chosen" for x in row[:3]) for row in h.hub.page.rows[1:15]) and text[15:] == [text[15]] + text[16:] and "row 0 of" in text[15] and "row 8 of" in text[23], "\n".join(text))
+    h.size = was_size
+    h.press("x", gap=5)
+    c.that("and later it is", "That went wrong" not in h.draw(), h.draw()[-300:])
     # a page with a fault in it
     bad = pages.Help(h.hub)
     bad.lines = lambda width, now: 1 / 0
@@ -405,11 +424,12 @@ def window(c):
     page.at = next(i for i, x in enumerate(page.kept[1]) if x[1] and x[1][0] == "repository" and x[1][1].name == "notes")
     page.mine = True      # as Down, a letter or a click have it
     h.draw()
-    first = next(x[1][1] for x in page.kept[1] if x[1])
+    first, spot = next(x[1][1] for x in page.kept[1] if x[1]), page.at - page.top
     h.hub.looks[first] = [] if h.hub.looks.get(first) else [looks.Look("a secret", "x")]
     h.hub.version += 1
     h.draw()
     c.that("what is chosen stays chosen, whatever comes in above it", page.chosen()[1].name == "notes", page.chosen()[1].name)
+    c.that("and it moves on the screen no more than it has to", page.at - page.top == spot or page.top == 0, (page.at, page.top, spot))
     h.hub.look_again(), h.settle(), h.draw()
     c.that("also when all of them were looked at anew", page.chosen()[1].name == "notes" and page.chosen()[1] in h.hub.shown, page.chosen()[1].name)
     # one with something in it to look at first
@@ -878,7 +898,8 @@ def the_review(c):
     c.that("it is merged, by a merge commit", pull().get("merged") == "--merge" and "#64 is in main now" in text and "pull --ff-only" in text and "--delete-branch" in t.gh_state()["calls"][-2]["words"] + [w for x in t.gh_state()["calls"][-6:] for w in x["words"]], text)
     c.that("and is not in the list any more", "#64" not in "\n".join(l for l in h.draw().split("\n") if "is in main" not in l), h.draw())
     # one's own
-    text = h.press("a", "v")
+    c.that("one that is left keeps its letter when the other is gone: a key for it may be on its way", " s  #65" in h.draw() and " a  #" not in h.draw(), h.draw())
+    text = h.press("s", "v")
     c.that("one's own can be talked about, and not taken: GitHub does not let one", text.count("not for one of your own") == 2, text)
     t.gh_state(refuses="gh: Can not approve your own pull request (HTTP 422)\n")
     text = " ".join(h.press("1", "y").split())

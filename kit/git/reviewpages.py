@@ -29,6 +29,18 @@ def decided(p):
 class Open(Page):
     """The open ones, over all repositories."""
 
+    def letter(self, p):
+        """The letter of one stays its own, whatever is heard of the other places meanwhile."""
+        had = self.window.pull_letters
+        if p.key() not in had:
+            free = [l for l in LETTERS if l not in had.values()]
+            if not free:      # those that are not open any more give theirs back
+                here = {q.key() for q in self.pulls()}
+                for k in [k for k in had if k not in here]:
+                    free.append(had.pop(k))
+            had[p.key()] = free[0] if free else " "
+        return had[p.key()]
+
     def pulls(self):
         return [p for r in self.window.places.values() if isinstance(r, list) for p in r]
 
@@ -42,7 +54,6 @@ class Open(Page):
             return out + own(w.no_gh[0].upper() + w.no_gh[1:] + ".", width, "ask") + own("", width) + own("Pull requests are read, and answered, with it. `r` looks again.", width, "dim")
         if not w.places:
             return out + own("Looking for repositories\u2026" if w.looking else "No repository here goes to GitHub. `+` names a folder that yours are in.", width, "dim")
-        i = 0
         for where, found in w.places.items():
             out.append(([(" " + where, "strong"), ("" if found is not None else "   asking\u2026", "going")], None, None))
             if isinstance(found, Exception):
@@ -50,7 +61,7 @@ class Open(Page):
             elif found == []:
                 out += own("   Nothing is open.", width, "dim")
             for p in found if isinstance(found, list) else ():
-                letter, i = LETTERS[i] if i < len(LETTERS) else " ", i + 1
+                letter = self.letter(p)
                 right = checks_in_words(p) + [("   " + clock(p.at, now), "dim")]
                 out.append(([(" ", ""), (letter + "  ", "key"), ("#%-5d" % p.n, "dim"), (cut(plain(p.title), max(width - 16 - sum(cells(x) for x, _ in right), 12)), "strong")], ("pull", p), right))
                 say, ink = decided(p)
@@ -63,8 +74,9 @@ class Open(Page):
 
     def press(self, key):
         all_ = self.pulls()
-        if len(key) == 1 and key in LETTERS and LETTERS.index(key) < len(all_):
-            self.enter(("pull", all_[LETTERS.index(key)]))
+        p = next((p for p in all_ if self.letter(p) == key), None) if key != " " else None
+        if p:
+            self.enter(("pull", p))
         elif key == "r":
             self.window.look_again()
         elif key == "+":
@@ -248,6 +260,8 @@ class Verdict(Question):
 
     def press(self, key):
         w, of = self.window, self.of
+        if self.doing:
+            return super().press(key)
         if key in ("1", "2", "3"):
             self.verdict = list(reviewing.VERDICTS)["123".index(key)]
         elif key == "w":
@@ -308,6 +322,8 @@ class Merge(Question):
         self.press("d" if opens[0] == "delete" else "123"[list(reviewing.WAYS).index(opens[1])])
 
     def press(self, key):
+        if self.doing:
+            return super().press(key)
         if key in ("1", "2", "3"):
             self.way = list(reviewing.WAYS)["123".index(key)]
         elif key == "d":

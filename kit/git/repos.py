@@ -68,6 +68,7 @@ class Hub(Window):
         self.once_again, self.closed = False, []      # `closed`: why a folder that is kept cannot be looked into
         self.since, self.since_when, self.asked_last = "", 0, time.monotonic()
         self.looks, self.asking, self.first, self.looking, self.pc = {}, set(), {}, False, looking.ThisPC()
+        self.pull_letters = {}
         self.places, self.no_gh, self.me = {}, "", ""      # for `pulls`: what is open in each, why nobody can be asked, and who asks
         if name == "pulls":
             import reviewpages      # here, as that is made of pages.py
@@ -170,7 +171,9 @@ class Hub(Window):
         self.all.sort(key=lambda r: (rank(r), r.name.lower(), r.folder.lower()))
         self.shown = list(self.all)
         letters = pages.LETTERS if self.name != "commits" else pages.LETTERS.replace("s", "")
-        self.letters = {r: letters[i] for i, r in enumerate(self.shown[:len(letters)])}
+        had = {r.folder: l for r, l in self.letters.items()}      # who has a letter keeps it: a key may be on its way already
+        free = [l for l in letters if l not in [had.get(r.folder) for r in self.shown]]
+        self.letters = {r: l for r in self.shown for l in [had.get(r.folder) or (free.pop(0) if free else "")] if l}
         self.version += 1
 
     def ask(self, r):
@@ -309,30 +312,34 @@ class Hub(Window):
             return self.say("something was added to it: it ends with %s now" % p.sha[:9] if new else "nothing was added to it", "ask" if new else "good")
         self.work(lambda: reviewing.once_more(one.p), then, busy="asking")
 
-    def moved(self, one, e):
+    def moved(self, one, asked, e):
         """Something was added to one since it was looked at: that is shown, and nothing was done."""
         one.p, one.got = e.now, {}
         one.version += 1
-        self.pages = self.pages[:self.pages.index(one) + 1]
+        self.pages = [p for p in self.pages if p is not asked]
         self.say(e, "bad", 60)
 
     def answer(self, asked):
         """A verdict, and the remarks with it."""
         import reviewing
-        one, verdict = asked.of, asked.verdict
+        p = asked.of.p
+        one, verdict, words, remarks = asked.of, asked.verdict, asked.of.words, [reviewing.Remark(x.path, x.row, x.side, x.said) for x in asked.of.remarks]      # as they stand there now
 
         def then(what):
+            asked.doing = False
             if isinstance(what, reviewing.Moved):
-                return self.moved(one, what)
+                return self.moved(one, asked, what)
             if isinstance(what, Exception):
                 return self.say("NOT SENT: %s\n%s" % (reviewing.in_words(str(what)), what), "bad", 120)
-            one.remarks, one.words, one.got = [], "", {}
+            sent = [(x.path, x.row, x.side, x.said) for x in remarks]
+            one.remarks = [x for x in one.remarks if (x.path, x.row, x.side, x.said) not in sent]      # what was written meanwhile stays
+            one.words, one.got = one.words if one.words != words else "", {}
             one.keep()
             if asked in self.pages:
                 self.pages.remove(asked)
             self.once_more(one, quiet=True)
             return self.say("sent to #%d: %s" % (one.p.n, reviewing.VERDICTS[verdict]), "good", 30)
-        self.work(lambda: reviewing.send_review(one.p, verdict, one.words, one.remarks), then, busy="sending")
+        self.work(lambda: reviewing.send_review(p, verdict, words, remarks), then, busy="sending")
 
     def merge(self, one):
         """Puts together what one has to know before it is in."""
@@ -348,12 +355,15 @@ class Hub(Window):
                 if not r.wrong and r.sha:
                     named += [("%s, in %s," % (r.name, where), sha) for sha, where in r.names().items() if sha in shas]
             return p, commits, named
+        was = self.here()
 
         def then(what):
             if isinstance(what, reviewing.Moved):
-                return self.moved(one, what)
+                return self.moved(one, None, what)
             if isinstance(what, Exception):
                 return self.say("NOT DONE: %s" % what, "bad", 60)
+            if self.went_on(was, "whether to merge #%d" % one.p.n):
+                return None
             one.p = what[0]
             return self.push(reviewpages.Merge(self, one, *what))
         self.work(make, then, busy="looking")
@@ -361,19 +371,20 @@ class Hub(Window):
     def put_in(self, asked):
         import pulls
         import reviewing
-        p, one = asked.p, asked.of
+        p, one, way, delete = asked.p, asked.of, asked.way, asked.delete
 
         def then(what):
+            asked.doing = False
             if isinstance(what, reviewing.Moved):
-                return self.moved(one, what)
+                return self.moved(one, asked, what)
             if isinstance(what, Exception):
                 return self.say("NOT MERGED: %s\n%s" % (reviewing.in_words(str(what)), what), "bad", 120)
             one.drafts.keep(p, [], "")
             here = [r for r in self.all if any(pulls.place_of(r, x) == p.where for x in r.remotes)]
-            del self.pages[1:]
+            self.pages = [x for x in self.pages if x is not asked and x is not one]
             self.ask_places()
             return self.say("#%d is in %s now.%s" % (p.n, p.base, "".join(" `git -C %s pull --ff-only` brings it here, on that branch." % r.folder for r in here[:1])), "good", 60)
-        self.work(lambda: reviewing.merge(p, asked.way, asked.delete), then, busy="merging")
+        self.work(lambda: reviewing.merge(p, way, delete), then, busy="merging")
 
     # ---- a pull request ----
 
@@ -403,17 +414,20 @@ class Hub(Window):
             title, words = (kept.subject, kept.words) if kept else pulls.begun(new, commits)
             new.name_there(branch or (new.branch if new.branch and new.branch != into else pulls.slug(title)))
             found = looking.through(new, mails_of(new), self.pc) if new.commits else []
-            first, more = looking.named(new, self.all, [])
+            more = looking.named(new, self.all, [])[1]
             return new, into, commits, new.differing(new.base(have), new.sha), title, words, pulls.ready(), more + found
 
         def then(what):
             if isinstance(what, Exception):
                 return self.say("NOT DONE: %s" % what, "bad", 60)
+            if self.went_on(was, "whether to open a pull request for %s" % r.name):
+                return None
             page = pullpages.Opening(self, *what)
             if kept:
                 page.draft, page.again = kept.draft, kept.again
                 self.pages = [p for p in self.pages if p is not kept]
             return self.push(page)
+        was = self.here()
         return self.work(make, then, busy="putting it together")
 
     def send_pull(self, opening):
@@ -441,7 +455,9 @@ class Hub(Window):
             how, words = what if isinstance(what, tuple) else ("not sent", str(what))
             page.state = ""
             if how == "moved":      # nothing was sent: it is put together anew, with the words that were written
-                self.pages[-1] = opening
+                if page not in self.pages:
+                    return self.say("Nothing was sent, as something moved since you looked: " + words, "bad", 60)
+                self.pages[self.pages.index(page):], self.writing, opening.doing = [opening], None, False
                 opening.again = "Something moved since you looked: " + words
                 return self.open_pull(r, branch=r.to, base=opening.base, kept=opening)
             if how == "not sent":
@@ -481,10 +497,13 @@ class Hub(Window):
                 known = self.looks.get(r)
                 found[r] = more + (looking.through(r, mails_of(r), self.pc) if known is None else known)
             return [sending.Step(r, first[r]) for r in looking.in_order(picked, first)], found
+        was = self.here()
 
         def then(what):
             if isinstance(what, Exception):
                 return self.say("NOT DONE: %s" % what, "bad", 60)
+            if self.went_on(was, "whether to send %s" % " and ".join(r.name for r in picked)):
+                return None
             if isinstance(self.pages[-1], (pages.Sure, pages.Going)):
                 self.pages.pop()
             return self.push(pages.Sure(self, *what, again=again))
@@ -501,11 +520,16 @@ class Hub(Window):
                         s.state, s.said = "failed", str(changed)
             elif changed:      # it is looked at anew, and shown again
                 words = "; ".join("%s: %s" % (s.name(), what) for s, what in changed.items())
-                self.again(words, [s.repository.folder for s in sure.steps])
+                if going in self.pages:
+                    return self.again(words, [s.repository.folder for s in sure.steps], going)
+                return self.say("Nothing was sent, as something moved since you looked. " + words, "bad", 60)
+            if going not in self.pages:      # its page is closed: it is said all the same
+                self.say("; ".join("%s %s" % (s.name(), pages.Going.SAY[s.state][1]) for s in sure.steps), "good" if all(s.state in ("sent", "there") for s in sure.steps) else "bad", 60)
             self.version += 1
+            return None
         self.work(lambda: sending.go(sure.steps, time.time, stop=lambda: going.stopped), then, busy="sending")
 
-    def again(self, words, folders):
+    def again(self, words, folders, going):
         """Something moved between the look and the yes: all that was picked is looked at anew, and the question comes once more."""
         def make():
             return [repo.Repository(f).look().ask(time.time()) for f in folders]
@@ -517,10 +541,13 @@ class Hub(Window):
                 self.all = [r if o.folder == r.folder else o for o in self.all]
                 self.shown = [r if o.folder == r.folder else o for o in self.shown]
                 self.letters = {r if o.folder == r.folder else o: l for o, l in self.letters.items()}
-            self.picked = [r for r in new if not sending.cannot(r)]
+            if going not in self.pages:
+                return self.say("Nothing was sent: something moved since you looked. " + words, "bad", 60)
+            del self.pages[self.pages.index(going) + 1:]      # what was opened over it, as all keys
+            self.writing, self.picked = None, [r for r in new if not sending.cannot(r)]
             if self.picked:
                 return self.plan("Something moved since you looked. " + words)
-            self.pages.pop()
+            self.pages.remove(going)
             return self.say("Nothing was sent: something moved since you looked. " + words, "bad", 60)
         self.work(make, then, busy="looking again")
 
@@ -529,11 +556,14 @@ class Hub(Window):
             step.ended = time.time()
             if code == 0:
                 step.state, step.said = "sent", ""
-                sending.after(step)
-                for s in going.steps:      # what waited for it can go now
-                    if s.state == "not tried":
-                        s.state, s.said = "waits", ""
-                self.work(lambda: sending.go([s for s in going.steps if s.state == "waits"], time.time, stop=lambda: going.stopped) if any(s.state == "waits" for s in going.steps) else {}, lambda what: self.rest_of(going, what), busy="sending")
+                rest = [s for s in going.steps if s.state == "not tried"]      # what waited for it can go now
+                for s in rest:
+                    s.state, s.said = "waits", ""
+
+                def do():
+                    sending.after(step)
+                    return sending.go(rest, time.time, stop=lambda: going.stopped, there=going.steps) if rest else {}
+                self.work(do, lambda what: self.rest_of(going, what), busy="sending")
             else:
                 step.state, step.said = "failed", "git ended with %s. What it said stood in the terminal." % code
             going.version += 1
@@ -549,12 +579,14 @@ class Hub(Window):
 
     def after_all(self):
         del self.pages[1:]
+        self.writing = None
         self.picked = []
         self.look_again()
 
     def leave(self):
-        if "sending" in self.busy:
-            return self.say("It is being sent just now, and this waits for its end. `x` begins nothing after it", "ask")
+        going = self.goes_on()
+        if going:
+            return self.say("It is %s just now, and this waits for its end%s" % ({"sending": "being sent", "committing": "being committed", "merging": "being merged"}[going], ". `x` begins nothing after it" if isinstance(self.pages[-1], pages.Going) else ""), "ask")
         self.over = True
         return None
 

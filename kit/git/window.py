@@ -9,12 +9,18 @@ import threading
 import time
 import traceback
 
+from repository import Wrong
 from screen import clip
 from screen.canvas import Canvas, Screen, hit
 from screen.line import Line
 from screen.words import cells, cut, many, pieces, plain, wrapped
 
 WORKERS = 8
+TAP = 0.2         # who presses the same key again as soon as this means it: one that is held down comes later
+GOES = "escape", "back", "up", "down", " "      # held down, these go on in what comes
+STAYS = 4.0       # what went wrong can be read so long at least, whatever is pressed
+YESES = "sending", "committing", "merging"
+QUICK = 0.06      # and no finger taps as quickly as one that is held down comes
 GUARD = 0.35      # who pressed a key sooner than this after a question came up did not read it
 HELD = 1.1, 0.55  # a key that is held down comes again after a second at most, and then at least twice a second
 READS = 124       # no line of words is longer, however wide the screen is
@@ -68,7 +74,7 @@ def named(opens):
 
 class Page:
     """Rows, one of them chosen; `opens` of a row is what Enter does there."""
-    top, at, tab = 0, None, 0
+    top, at, tab, room = 0, None, 0, 10
     mine = False      # whether the person chose that row, or it is only the first
 
     def __init__(self, window):
@@ -119,16 +125,18 @@ class Page:
         stamp = width, self.stamp(now)
         if self.kept[0] != stamp:
             self.still = False
-            was = self.chosen()
+            was = self.kept[1][self.at][1] if self.at is not None and self.at < len(self.kept[1]) else None
             self.kept = stamp, self.lines(width, now)
-            if was is not None and self.mine:      # what comes in above it moves the rows, and neither the choice nor its place on the screen
+            if was is not None:      # what comes in above it moves the rows, and not the choice: a key for it may be on its way
                 name = named(was)
                 to = next((i for i, row in enumerate(self.kept[1]) if row[1] is not None and named(row[1]) == name), None)
-                self.top += to - self.at if to is not None else 0
-                self.at, self.mine = to, to is not None
-            elif self.at is not None:
-                self.at = None
+                if self.mine and to is not None:      # and what the person chose keeps its place on the screen
+                    self.top += to - self.at
+                self.at, self.mine = to, self.mine and to is not None
         return self.kept[1]
+
+    def in_sight(self):
+        return self.at is not None and self.top <= self.at < self.top + self.room
 
     def draw(self, area, now):
         spans, right = self.title(now)
@@ -149,12 +157,14 @@ class Page:
         if foot:
             self.foot(area.part(0, area.height - foot, height=foot))
         page = area.part(0, y, height=area.height - y - foot)
-        self.height = max(page.height, 1)
-        rows = self.body(page.width, now)
-        if self.at is None:
-            self.at = next((i for i, r in enumerate(rows[self.top:self.top + self.height], self.top) if r[1] is not None), None)
+        seen, rows = self.in_sight(), self.body(page.width, now)
+        self.height, self.room = max(page.height, 1), page.height      # the second may be nothing at all: then nothing is in sight
+        if seen and self.mine and self.at is not None:      # also when the window became smaller
+            self.see(self.at)
         last = max(len(rows) - self.height, 0)
         self.top = max(0, min(self.top, last))
+        if self.at is None or not self.mine and not self.in_sight():
+            self.at = next((i for i, r in enumerate(rows[self.top:self.top + self.height], self.top) if r[1] is not None), None)
         for i, (spans, opens, right) in enumerate(rows[self.top:self.top + self.height]):
             room = page.width
             if right:
@@ -170,13 +180,17 @@ class Page:
             down = "%d%%" % (100 * self.top // last)
             area.put(area.width - took - len(down) - 3, 0, down, "dim")
 
+    def see(self, i):
+        self.top = max(min(self.top, i), i - self.height + 1)
+
     def choose(self, by):
         rows = self.kept[1]
-        i = (self.at if self.at is not None and self.top <= self.at < self.top + self.height else self.top - 1 if by > 0 else self.top + self.height) + by
+        i = (self.at if self.in_sight() else self.top - 1 if by > 0 else self.top + self.height) + by
         while 0 <= i < len(rows):
             if rows[i][1] is not None:
                 if self.top - 3 <= i <= self.top + self.height + 2:
-                    self.at, self.top, self.mine = i, max(min(self.top, i), i - self.height + 1), True
+                    self.at, self.mine = i, True
+                    self.see(i)
                     return
                 break
             i += by
@@ -207,8 +221,9 @@ class Page:
         self.tab, self.top, self.at, self.mine = tab, 0, None, False
 
     def chosen(self):
+        """What a key goes to: the row that is painted, and none that was scrolled out of sight."""
         rows = self.kept[1]
-        return rows[self.at][1] if self.at is not None and self.at < len(rows) else None
+        return rows[self.at][1] if self.in_sight() and self.at < len(rows) else None
 
     def text(self, now):
         """All of it as words, to copy, with no line broken that was whole."""
@@ -226,6 +241,11 @@ class Window:
         self.events, self.jobs, self.pages = queue.Queue(), queue.Queue(), []
         self.busy, self.said, self.writing, self.over, self.lent, self.clip = [], ("", "", 0.0), None, False, None, ""
         self.at, self.last, self.gap, self.page = 0.0, ("", 0.0), HELD[0], None
+        self.clean, self.crowd = "", False      # what stood in a field as it was opened; whether this key came in one piece with others
+        self.spent = "", 0.0, False      # the key that opened what stands there now, when, and whether it is known to be held down
+        self.holding, self.told, self.wrong, self.through, self.alone = False, 0.0, "", "", HELD[0]
+        # `told`: when the first key came after something was said; `wrong`: what went wrong last; `through`: what was said yes to, and its answer is being taken in;
+        # `alone`: how long before this key no other one came
 
     # ---- work ----
 
@@ -245,12 +265,37 @@ class Window:
             self.events.put(("came", then, what, busy))
 
     def say(self, words, ink="", seconds=12):
+        if ink != "bad" and self.young():      # it does not push out what went wrong
+            self.said = "%s\n%s" % (self.wrong, words), "bad", max(self.said[2], time.monotonic() + seconds)
+            return
+        self.wrong, self.told = str(words) if ink == "bad" else "", 0.0
         self.said = str(words), ink, time.monotonic() + seconds
+
+    def young(self):
+        """Whether something went wrong that has to stand a while longer, whatever is pressed."""
+        return bool(self.wrong) and time.monotonic() < self.said[2] and (not self.told or self.at - self.told <= STAYS)
 
     # ---- pages ----
 
+    def here(self):
+        """Where somebody is now, to know later whether they went on."""
+        return list(self.pages), self.writing
+
+    def went_on(self, was, what):
+        """Whether they went on since `was`: then a question that comes only now would meet a key that was meant for something else."""
+        if (self.pages, self.writing) == was:
+            return False
+        self.say("You went on meanwhile, so this was not asked: %s" % what, "ask", 20)
+        return True
+
+    def goes_on(self):
+        """What was said yes to and is not through yet."""
+        return next((b for b in self.busy if b in YESES), "")
+
     def push(self, page):
         self.pages.append(page)
+        if self.last[0] not in GOES:      # it may come with an answer, while the key is still down
+            self.spent = self.last[0], self.at, self.holding
 
     def back(self):
         if len(self.pages) > 1:
@@ -276,7 +321,9 @@ class Window:
             if busy in self.busy:
                 self.busy.remove(busy)
             self.version += 1
+            self.through = busy or "looking"
             then(what)
+            self.through = ""
         elif kind == "ended":
             self.over = True
 
@@ -284,9 +331,36 @@ class Window:
         """Whether the key may be one that is held down, since before something stood there."""
         return self.gap < HELD[1] or self.gap < HELD[0] and self.at - since < HELD[0]
 
+    def still_held(self, key):
+        """Whether this is still the key that opened what stands there now: held down, it does nothing more there. Two quick taps are two."""
+        name, since, known = self.spent
+        if key != name or self.gap >= HELD[1] or self.gap < TAP and not known and not self.writing:
+            self.spent = "", 0.0, False
+            return False
+        if self.writing and not known:      # `m`, and then "mend this": the first letter of it, unless more of them come as no finger can
+            if self.gap >= QUICK:
+                return False
+            self.writing.line.set(self.clean)
+        self.spent = name, since, True
+        return True
+
     def press(self, key):
-        self.said = ("", "", 0.0)
-        self.gap, self.last = self.at - self.last[1] if key == self.last[0] else HELD[0], (key, self.at)
+        self.alone = self.at - self.last[1]
+        self.gap, self.last = self.alone if key == self.last[0] else HELD[0], (key, self.at)
+        if self.gap >= HELD[1]:
+            self.holding = False
+        elif self.gap >= TAP or self.gap < QUICK:      # between the two it may be a finger that taps
+            self.holding = True
+        if self.still_held(key):
+            return
+        self.told = self.told or self.at
+        self.said = (self.wrong, "bad", self.said[2]) if self.young() else ("", "", 0.0)
+        before = self.writing, len(self.pages), type(self.pages[-1])
+        self._press(key)
+        if self.pages and (self.writing, len(self.pages), type(self.pages[-1])) != before and key not in GOES:
+            self.spent, self.clean = (key, self.at, self.holding), self.writing.line.text if self.writing else ""
+
+    def _press(self, key):
         if key == "ctrl-c":
             return self.leave()
         if self.writing:
@@ -302,6 +376,8 @@ class Window:
             self.copy(top.text(time.time()))
         elif key in ("?", "f1") and top.__class__.__name__ != "Help":
             self.help()
+        elif top.at is not None and not top.in_sight() and (key == "enter" or len(key) == 1):
+            self.say("What you chose is out of sight. Up or Down chooses one that you see", "ask")
         return None
 
     def help(self):
@@ -340,22 +416,26 @@ class Window:
         self.page = page = Canvas(width, height)
         area = page.area()
         took = self.writing.height(height) if self.writing else 0
-        self.pages[-1].draw(area.part(0, 0, height=height - 1 - took), now)
+        words, ink, until = self.said
+        lines = wrapped(plain(words, lines=True), width - 2) if words and time.monotonic() < until else []
+        room = max(height - took - 6, 1)      # what is said lies over nothing: the page ends above it, and some of it is left
+        if len(lines) > room:
+            lines = lines[:room - 1] + ["\u2026 (it goes on: a larger window shows all of it)"] if room > 1 else lines[:1]
+        low = max(len(lines), 1)
+        self.pages[-1].draw(area.part(0, 0, height=height - low - took), now)
         if took:
-            self.writing.draw(area.part(0, height - 1 - took, height=took))
-        self.draw_keys(area.part(0, height - 1), page)
+            self.writing.draw(area.part(0, height - low - took, height=took))
+        if lines:
+            under = area.part(0, height - low)
+            under.clear("bar")
+            for i, l in enumerate(lines):
+                under.put(1, i, l, ink or "strong")
+        else:
+            self.draw_keys(area.part(0, height - 1))
         return page
 
-    def draw_keys(self, area, page):
+    def draw_keys(self, area):
         area.paint(0, "bar")
-        words, ink, until = self.said
-        lines = wrapped(plain(words, lines=True), area.width - 2) if words and time.monotonic() < until else []
-        if lines:      # what does not fit into one row stands above it, whole
-            above = page.area(0, max(page.height - len(lines), 0))
-            above.clear("bar")
-            for i, l in enumerate(lines[:page.height]):
-                above.put(1, i, l, ink or "strong")
-            return
         busy = "\u2026 " + self.busy[-1] if self.busy else ""
         room, x = area.width - (cells(busy) + 2 if busy else 0), 1
         if busy:
@@ -392,8 +472,11 @@ class Window:
                 while event:
                     if event[0] == "typed":
                         held = time.monotonic()
-                        for e in keys.feed(event[1]) if event[1] is not None else [("ended",)]:
+                        came = list(keys.feed(event[1])) if event[1] is not None else [("ended",)]
+                        self.crowd = len(came) > 1
+                        for e in came:
                             self.safely(self.hears, e, event[2])
+                        self.crowd = False
                     else:
                         self.safely(self.hears, event)
                     event = self.events.get_nowait() if time.monotonic() < end and not self.over else None
@@ -404,8 +487,8 @@ class Window:
                 for e in keys.late():
                     self.safely(self.hears, e)
             if self.lent:
-                self.lend(terminal, *self.lent)
-                self.lent, due = None, 0.0
+                lent, self.lent, due = self.lent, None, 0.0
+                self.safely(self.lend, terminal, *lent)
                 screen.forget()
             self.tick()
             now = terminal.size()
@@ -428,16 +511,26 @@ class Window:
         """A fault of this program's own is said where it happened, and ends nothing but the page that it happened on."""
         try:
             return do(*what)
+        except Wrong as e:      # git did not do it, or the folder is gone: no fault of this
+            self.through = ""
+            self.version += 1
+            self.say(e, "bad", 60)
         except Exception as e:
             at = traceback.extract_tb(e.__traceback__)[-1]
-            self.writing = None
-            if len(self.pages) > 1:
-                self.pages.pop()
-            elif do == self.draw:
-                raise
+            top, through, self.through = self.pages[-1], self.through, ""
+            if not through or getattr(top, "doing", False):      # else it was no fault of the page in front, and somebody may be typing there
+                self.writing = None
+                if len(self.pages) > 1:
+                    self.pages.pop()
+                elif do == self.draw:
+                    self.pages = [Page(self)]
+                    self.pages[0].lines = lambda width, now: own("", width) + own("The list cannot be shown. `q` leaves, and then it can be begun again.", width, "strong")
             self.version += 1
-            self.say("A fault of this window's own, so that page is closed: %s: %s, at %s:%d. Nothing was done by it" % (type(e).__name__, e, os.path.basename(at.filename), at.lineno), "bad", 120)
-            return None
+            self.say("A fault of this window's own%s: %s: %s, at %s:%d. %s" % (
+                ", so that page is closed" if not through else "", type(e).__name__, e, os.path.basename(at.filename), at.lineno,
+                "It came with the answer to what you said yes to, which is done, or a part of it: `r` in the list looks" if through in YESES else
+                "What you said yes to before goes on, and what comes of it is said here" if self.goes_on() else "Nothing was sent or changed by it"), "bad", 120)
+        return None
 
     def lend(self, terminal, words, line, env, then):
         """The terminal itself for a line of git, which may ask for a sign-in there: nothing of that is seen here."""

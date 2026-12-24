@@ -26,7 +26,9 @@ class Step:
         r = self.repository = repository
         self.after = list(after)      # those that have to be there before it
         self.what = (r.branch, r.sha, r.remote, tuple(r.addresses), r.to, r.now)
-        self.fresh, self.commits, self.unasked = r.fresh, r.commits, r.heads is None
+        # As it is shown and said yes to: the repository itself may be looked at anew meanwhile.
+        self.fresh, self.commits, self.files, self.loose, self.unasked = r.fresh, list(r.commits), list(r.files), len(r.loose), r.heads is None
+        self.addresses, self.to, self.now, self.sha = list(r.addresses), r.to, r.now, r.sha
         self.line = line_of(r)
         self.then = ["git", "-C", r.folder, "branch", "--set-upstream-to=%s/%s" % (r.remote, r.to), r.branch] if r.setting("branch.%s.merge" % r.branch) == "" and r.place == r.remote else None
         self.state, self.said, self.began, self.ended = "waits", "", 0.0, 0.0      # waits, goes, sent, there, failed, sign-in, not tried
@@ -180,9 +182,9 @@ def after(step):
     return step
 
 
-def go(steps, now, tell=lambda: None, stop=lambda: False):
+def go(steps, now, tell=lambda: None, stop=lambda: False, there=()):
     """All of them, one after another; `tell` is called whenever something is another. Before the first, all are looked at anew:
-    what is another than was shown, {step: words}, is given back, and nothing was sent."""
+    what is another than was shown, {step: words}, is given back, and nothing was sent. `there`: others that went before."""
     changed = {}
     for s in steps:
         what = moved(s, now())
@@ -195,7 +197,7 @@ def go(steps, now, tell=lambda: None, stop=lambda: False):
     for s in steps:
         if s.state != "waits":
             continue
-        missing = [b for b in steps if b.repository in s.after and b.state not in ("sent", "there")]
+        missing = [b for b in {*steps, *there} if b.repository in s.after and b.state not in ("sent", "there")]
         if missing:
             s.state, s.said = "not tried", "%s has to be there before it, and is not" % " and ".join(b.name() for b in missing)
         elif stop():

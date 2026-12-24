@@ -182,7 +182,8 @@ class Committing(Page):
         def then(what):
             if isinstance(what, Exception):
                 return w.say("NOT DONE: %s" % what, "bad", 60)
-            return w.push(Commit(w, self, *what))
+            return None if w.went_on(was, "whether to commit this") else w.push(Commit(w, self, *what))
+        was = w.here()
         return w.work(make, then, busy="looking")
 
     def keys(self):
@@ -270,7 +271,7 @@ class Commit(Question):
         return out + own("", width) + [([(" ", "")] + counted(self.files), None, None)] + [file_row(f, width, "   ") for f in self.files]
 
     def press(self, key):
-        if key in ("y", "s") and not self.who:
+        if key in ("y", "s") and not self.who and not self.doing:
             self.window.say("Git has to know first who you are", "ask")
             return True
         return super().press(key)
@@ -284,25 +285,27 @@ class Commit(Question):
         return [("Enter", "opens a file")]
 
     def yes(self):
-        w, of = self.window, self.of
+        w, of, r_ = self.window, self.of, self.of.r
 
         def do():
-            sha = committing.commit(of.r, self.message, self.tree)
+            sha = committing.commit(r_, self.message, self.tree)
             return repo.Repository(of.folder).look(), sha
 
         def then(what):
+            self.doing = False
             if isinstance(what, Exception):
                 return w.say("NOT COMMITTED: %s" % what, "bad", 120)
             r, sha = what
-            if self in w.pages:
-                w.pages.remove(self)
-            of.message = ""
-            of.drafts.keep(of.folder, "")
+            if of.message.strip() + "\n" == self.message:      # one that was begun meanwhile stays
+                of.message = ""
+                of.drafts.keep(of.folder, "")
             of.refresh()
             c = repo.Commit(r.git("log", "-1", repo.FORM, sha).strip("\n"))
             if not any(x.sha == sha for x in r.commits):
                 r.commits = [c]
-            w.push(OneCommit(w, r, c))
+            if w.pages[-1] is self:      # who went on stays where they are
+                w.pages[-1] = OneCommit(w, r, c)
+            w.pages = [p for p in w.pages if p is not self]
             w.look_again()
             return w.say("committed: %s %s. `push` sends it" % (c.number(), cut(plain(c.title), 70)), "good", 30)
         w.work(do, then, busy="committing")

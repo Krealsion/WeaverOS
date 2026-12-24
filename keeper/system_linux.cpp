@@ -87,7 +87,7 @@ unsigned long Process::wait() const {
 
 std::string named(unsigned long code, bool) {
   if (code == unseen) return "how it ended could not be seen, as another keeper had started it";
-  if (code == 1) return "code 1: its own failure (its log says what)";
+  if (code == 1) return "code 1: its own failure (session.out says what, where its log does not)";
   if (code < by_signal) return std::format("code {}: a cause its code does not name", code);
   const int signal = int(code - by_signal);
   const auto meaning = [&]() -> const char* {
@@ -131,6 +131,7 @@ unsigned long started(const fs::path& program, const std::vector<std::string>& w
   ::posix_spawn_file_actions_addopen(&files, 0, "/dev/null", O_RDONLY, 0);
   ::posix_spawn_file_actions_addopen(&files, 1, out.c_str(), O_WRONLY | O_CREAT | O_APPEND, 0600);
   ::posix_spawn_file_actions_adddup2(&files, 1, 2);
+  ::posix_spawn_file_actions_addclosefrom_np(&files, 3);
   ::posix_spawn_file_actions_addchdir_np(&files, folder.c_str());
   pid_t id = 0;
   const int bad = ::posix_spawn(&id, program.c_str(), &files, nullptr, taken(program, words).data(), environ);
@@ -200,7 +201,8 @@ unsigned long by_itself(const fs::path& program, const std::vector<std::string>&
     (void)!::write(ends[1], &word, sizeof word);
     const int nothing = ::open("/dev/null", O_RDWR);
     for (int f = 0; f < 3; ++f) (void)::dup2(nothing, f);
-    if (nothing > 2) ::close(nothing);
+    // Nor anything else that whoever asked had open: who reads the other end of it would wait for its close for ever.
+    (void)::close_range(3, ~0u, CLOSE_RANGE_CLOEXEC);
     if (::chdir(folder.c_str()) == 0) ::execv(given[0], given.data());
     word.bad = errno;
     (void)!::write(ends[1], &word, sizeof word);
@@ -244,13 +246,13 @@ int free_port(int first) {
 
 namespace {
 /// Let one other account in, beside the owner, whatever the mode says to others: Linux' own access list, as the
-/// attribute it is kept in.
-bool let(const fs::path& what, uid_t whom, unsigned short may) {
+/// attribute it is kept in. `mine`: what the owner may.
+bool let(const fs::path& what, unsigned short mine, uid_t whom, unsigned short may) {
   struct {
     posix_acl_xattr_header head;
     posix_acl_xattr_entry row[5];
   } list{{POSIX_ACL_XATTR_VERSION},
-         {{ACL_USER_OBJ, ACL_READ | ACL_WRITE | ACL_EXECUTE, unsigned(ACL_UNDEFINED_ID)},
+         {{ACL_USER_OBJ, mine, unsigned(ACL_UNDEFINED_ID)},
           {ACL_USER, may, whom},
           {ACL_GROUP_OBJ, 0, unsigned(ACL_UNDEFINED_ID)},
           {ACL_MASK, may, unsigned(ACL_UNDEFINED_ID)},
@@ -289,7 +291,8 @@ std::optional<fs::path> hand_to(const std::string& account, const fs::path& fold
   const bool written = f >= 0 && ::write(f, words.data(), words.size()) == ssize_t(words.size());
   if (f >= 0) ::close(f);
   if (!written) return undone(utf8(to) + " could not be written");
-  if (other && !(let(to, whom, ACL_READ) && let(in, whom, ACL_READ | ACL_WRITE | ACL_EXECUTE)))
+  constexpr unsigned short all = ACL_READ | ACL_WRITE | ACL_EXECUTE;
+  if (other && !(let(to, ACL_READ | ACL_WRITE, whom, ACL_READ) && let(in, all, whom, all)))
     return undone("Linux would not open it to '" + account + "' alone, in " + utf8(in.parent_path()));
   return to;
 }

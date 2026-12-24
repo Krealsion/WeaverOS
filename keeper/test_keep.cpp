@@ -52,7 +52,7 @@ ZEN_TEST("what brought it down is said in words") {
   ZEN_CHECK_SAME(brought_down(0xC0000005, trouble), std::string("code 0xc0000005: an access violation; its last trouble: TROUBLE [x] it fell"));
   ZEN_CHECK(brought_down(1, asked).starts_with("code 1: it was killed"));
 #else // which tells apart what ended by itself and what a signal ended
-  ZEN_CHECK_SAME(brought_down(1, trouble), std::string("code 1: its own failure (its log says what); its last trouble: TROUBLE [x] it fell"));
+  ZEN_CHECK_SAME(brought_down(1, trouble), std::string("code 1: its own failure (session.out says what, where its log does not); its last trouble: TROUBLE [x] it fell"));
 #endif
   ZEN_CHECK_SAME(keeper::lasting(93784) + ", " + keeper::lasting(0.4), std::string("1d 2h 3m 4s, 0s"));
 }
@@ -70,7 +70,7 @@ std::pair<std::string, std::string> how_it_ended(const std::string& script) {
 } // namespace
 
 ZEN_TEST("a process that ended by itself is told from one a signal ended") {
-  ZEN_CHECK_SAME(how_it_ended("exit 1").first, std::string("code 1: its own failure (its log says what)"));
+  ZEN_CHECK_SAME(how_it_ended("exit 1").first, std::string("code 1: its own failure (session.out says what, where its log does not)"));
   ZEN_CHECK(how_it_ended("kill -SEGV $$").first.starts_with("signal 11 (SIGSEGV): "));
   ZEN_CHECK(how_it_ended("kill -KILL $$").first.starts_with("signal 9 (SIGKILL): it was killed"));
   ZEN_CHECK_SAME(how_it_ended("exit 0").second, std::string("gone"));

@@ -137,7 +137,8 @@ old one would otherwise hear nothing, and nobody would say so. A page that a cha
    ```
 
 4. **For Linux**, with WSL, some five minutes: `python release/linux/fresh_linux.py build --to linux-dist`.
-5. **All of it**, some ten minutes: the same line without `--look`, and with `--linux linux-dist`. It builds from nothing, runs the checks, puts in what it made on a desktop that nobody sees, and starts it. What does not hold gets no `SHA256SUMS`.
+5. **All of it**: the same line without `--look`, and with `--linux linux-dist`. It builds from nothing, runs the checks, puts in what it made on a desktop that nobody sees, and starts it.
+   What does not hold gets no `SHA256SUMS`. With `--tests ran` it goes by the last run of all checks in this clone, when that was of these commits, and takes some ten minutes.
 6. **Look at it as a friend does**: open the installer on a PC that has never seen WeaverOS, and read `dist\RELEASE-NOTES.md`, which is made of `release/notes.md`.
 7. **Put it on GitHub as a draft**, which nobody else sees: `gh release create v0.2.0 (Get-ChildItem dist\* -Exclude RELEASE-NOTES.md).FullName --draft --title "WeaverOS 0.2.0" --notes-file dist\RELEASE-NOTES.md`.
    Read its page there, and press `Publish release`. Then `releases/latest` in the README leads to it, and the tag `v0.2.0` is made.

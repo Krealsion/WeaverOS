@@ -107,7 +107,8 @@ std::wstring line_of(const fs::path& program, const std::vector<std::string>& wo
 }
 
 /// A program started by Windows itself, so that it is nobody's child and in no job that ends with whoever
-/// asked: its number, or 0 and why.
+/// asked: its number, or 0 and why. Windows gives a console program a window there,
+/// which is not shown: it would stand on the screen as long as the program runs, and closing it would end that.
 unsigned long by_windows(const std::wstring& line, const std::wstring& folder, std::string* why) {
   const HRESULT mine = ::CoInitializeEx(nullptr, COINIT_MULTITHREADED);
   unsigned long id = 0;
@@ -118,21 +119,27 @@ unsigned long by_windows(const std::wstring& line, const std::wstring& folder, s
     (void)::CoInitializeSecurity(nullptr, -1, nullptr, nullptr, RPC_C_AUTHN_LEVEL_DEFAULT, RPC_C_IMP_LEVEL_IMPERSONATE, nullptr, EOAC_NONE, nullptr);
     IWbemLocator* locator = nullptr;
     IWbemServices* services = nullptr;
-    IWbemClassObject *kind = nullptr, *takes = nullptr, *given = nullptr, *answer = nullptr;
-    const _bstr_t space(L"ROOT\\CIMV2"), name(L"Win32_Process"), method(L"Create");
-    _variant_t command(line.c_str()), from(folder.c_str());
+    IWbemClassObject *kind = nullptr, *takes = nullptr, *given = nullptr, *answer = nullptr, *startup = nullptr, *how = nullptr;
+    const _bstr_t space(L"ROOT\\CIMV2"), name(L"Win32_Process"), method(L"Create"), startups(L"Win32_ProcessStartup");
+    _variant_t command(line.c_str()), from(folder.c_str()), hidden(long{SW_HIDE});
+    const auto say_how = [&] {
+      _variant_t object(static_cast<IUnknown*>(how));
+      return good(given->Put(L"ProcessStartupInformation", 0, &object, 0), "how it starts");
+    };
     if (good(::CoCreateInstance(__uuidof(WbemLocator), nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&locator)), "finding it") &&
         good(locator->ConnectServer(space, nullptr, nullptr, nullptr, 0, nullptr, nullptr, &services), "reaching it") &&
         good(::CoSetProxyBlanket(services, RPC_C_AUTHN_WINNT, RPC_C_AUTHZ_NONE, nullptr, RPC_C_AUTHN_LEVEL_CALL, RPC_C_IMP_LEVEL_IMPERSONATE, nullptr, EOAC_NONE), "speaking as you") &&
         good(services->GetObject(name, 0, nullptr, &kind, nullptr), "its processes") && good(kind->GetMethod(method, 0, &takes, nullptr), "its start") &&
         good(takes->SpawnInstance(0, &given), "its words") && good(given->Put(L"CommandLine", 0, &command, 0), "the line") && good(given->Put(L"CurrentDirectory", 0, &from, 0), "the folder") &&
+        good(services->GetObject(startups, 0, nullptr, &startup, nullptr), "how it starts") && good(startup->SpawnInstance(0, &how), "how it starts") &&
+        good(how->Put(L"ShowWindow", 0, &hidden, 0), "its window") && say_how() &&
         good(services->ExecMethod(name, method, 0, nullptr, given, &answer, nullptr), "the start")) {
       _variant_t code, pid;
       answer->Get(L"ReturnValue", 0, &code, nullptr, nullptr), answer->Get(L"ProcessId", 0, &pid, nullptr, nullptr);
       if (code.lVal == 0) id = pid.ulVal;
       else *why = std::format("Windows would not start it: {}", code.lVal);
     } else *why = std::format("Windows' own service for that did not answer ({}: 0x{:08x})", at, std::uint32_t(got));
-    for (IUnknown* each : {static_cast<IUnknown*>(answer), static_cast<IUnknown*>(given), static_cast<IUnknown*>(takes), static_cast<IUnknown*>(kind), static_cast<IUnknown*>(services), static_cast<IUnknown*>(locator)})
+    for (IUnknown* each : {static_cast<IUnknown*>(answer), static_cast<IUnknown*>(how), static_cast<IUnknown*>(startup), static_cast<IUnknown*>(given), static_cast<IUnknown*>(takes), static_cast<IUnknown*>(kind), static_cast<IUnknown*>(services), static_cast<IUnknown*>(locator)})
       if (each) each->Release();
   }
   if (SUCCEEDED(mine)) ::CoUninitialize();

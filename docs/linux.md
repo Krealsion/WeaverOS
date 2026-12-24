@@ -26,7 +26,9 @@ python3 weaveros.py start
 ```
 
 The session's home is `~/.weaveros/session`. `session.args` in it holds more words for the session, one a line:
-`--headless` leaves out the windows of pieces, for a machine that has no desktop.
+`--headless` leaves out the windows of pieces, for a machine that has no desktop. Without it a session that
+finds no display does not begin, and its keeper tries again, at least once a minute. Under X11 it ends when the display
+goes, once what is kept is put down; on Wayland it goes on without windows until its next start.
 
 What you would type in the terminal is said to [the guest tool](../kit/guest/README.md), and
 [the harness](../kit/mcp/README.md) works for an agent as it does on Windows:

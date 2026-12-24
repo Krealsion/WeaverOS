@@ -43,6 +43,19 @@ ZEN_TEST("four times down running, it is started with nothing in it") {
   ZEN_CHECK(!c.alone());
 }
 
+ZEN_TEST("where there is no display, neither its pieces nor its program are taken for the cause") {
+  Course c;
+  c.new_program();
+  std::string waits;
+  for (int i = 0; i < 6; ++i) {
+    const Course::Next next = c.ended(3, 0.2);
+    ZEN_CHECK(!next.put_back && !c.alone());
+    waits += std::to_string(int(next.wait)) + " ";
+  }
+  ZEN_CHECK_SAME(waits, std::string("2 4 8 16 32 60 "));
+  ZEN_CHECK(keeper::brought_down(3, {}).starts_with("there is no display"));
+}
+
 ZEN_TEST("what brought it down is said in words") {
   using keeper::brought_down;
   const std::vector<std::string> asked{"2026-12-23 10:00:00 asked to end by ada: a new program"}, trouble{"2026-12-23 10:00:00 loaded", "2026-12-23 10:00:01 TROUBLE [x] it fell", "2026-12-23 10:00:02 last"};

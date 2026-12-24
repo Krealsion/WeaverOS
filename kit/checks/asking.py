@@ -246,6 +246,8 @@ def gone(c, port):
         d.server.kill()
         until(lambda: a.s.proc.poll() is not None, 10)
         c.that("a session that ends with its display says so", "the display that its windows are on has gone" in a.s.read("session.log"), a.s.read("session.log")[-400:])
+        code = subprocess.run([PROGRAM, "--home", a.s.home, "--developer"], env=dict(d.env, HOME=a.s.home), capture_output=True, text=True, timeout=20)
+        c.that("while there is none it does not begin, and says why", code.returncode == 3 and "no display" in code.stderr and "--headless" in code.stderr, code)
         a.s.start()
         c.that("and what its pieces did until then is there at the next start", until(lambda: "Count: 1" in a.s.guest("read", "counter"), 5), a.s.guest("read", "counter"))
     finally:

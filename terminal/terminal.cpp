@@ -1121,7 +1121,9 @@ void Terminal::look_at_files() {
   // While `update` is at it, it is not whole yet; and then it is opened, or said there.
   if (!_newer_said && std::ranges::none_of(_errands, [](const auto& e) { return e->what() == "update"; }) && newer_is_built()) {
     _newer_said = true;
-    say(Said::By::Terminal, "", "A newer terminal is built. `restart` opens it in this one's place.");
+    std::error_code none;
+    const bool clone = fs::exists(Place::here().source / "CMakeLists.txt", none);
+    say(Said::By::Terminal, "", clone ? "A newer terminal is built. `restart` opens it in this one's place." : "A newer WeaverOS is here. Type `restart`, and you go on in it, with all that you have.");
   }
   const fs::path own = Place::here().own();
   std::map<fs::path, fs::file_time_type> stamps;

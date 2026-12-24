@@ -196,7 +196,7 @@ class One(Page):
             if to is None:
                 w.say("That was the %s file" % ("last" if key == "n" else "first"))
             else:
-                self.top, self.at = to, None
+                self.top, self.at, self.mine = to, None, False
         elif key == "r":
             w.once_more(self)
         else:

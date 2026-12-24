@@ -58,10 +58,12 @@ class List(Page):
             new = [r for r in w.shown if r.commits]
             files = [f for r in new for f in r.files]
             out += [([(" ", ""), ("%s in %s" % (many(sum(len(r.commits) for r in new), "commit"), many(len(new), "repository", "repositories")), "strong"), ("   ", "")] + counted(files) + [("   since " + (clock(w.since_when, now) if w.since else "each was last sent"), "ask" if w.since else "dim")], None, None)] + own("", width)
-        last = 0
-        for r in w.shown:
+        def part_of(r):      # how it stands now, which may be another than before its place was asked
             why = sending.cannot(r)
-            part = (0 if not why else 1 if r.commits or r.behind or r.wrong or r.holds else 2) if self.sends else 0 if (r.loose if self.takes else r.commits) else 1 if r.wrong else 2
+            return (0 if not why else 1 if r.commits or r.behind or r.wrong or r.holds else 2) if self.sends else 0 if (r.loose if self.takes else r.commits) else 1 if r.wrong else 2
+        last = 0
+        for r in sorted(w.shown, key=part_of):      # each stands under the heading that is so, and its letter goes along
+            why, part = sending.cannot(r), part_of(r)
             if part != last:
                 last = part
                 out += ([] if len(out) == 1 else own("", width)) + [([(" \u2500\u2500 %s " % ("something is in the way" if part == 1 else "nothing to send" if self.sends else "everything is committed" if self.takes else "nothing new"), "dim")], None, None)]
@@ -147,7 +149,7 @@ class List(Page):
         r = w.by_letter(key) or (chosen[1] if key == " " and chosen else None)
         if r:
             row = next((i for i, x in enumerate(self.kept[1]) if x[1] == ("repository", r)), None)
-            self.at = self.at if row is None else row
+            self.at, self.mine = (self.at if row is None else row), True
             if self.sends:
                 w.pick(r)
             else:

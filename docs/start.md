@@ -268,9 +268,9 @@ also take back what a piece may say, while it runs: [root](terminal.md#root).
 
 ## What each may say
 
-What a piece or weave may say on the session's bus is in your decision about it: a native one anything, once you allow
-it, until root narrows that; a boxed piece what its window needs, and a boxed weave nothing, until root gives it more. A guest speaks to the session's desk, mail, log, lock and store, and to what is loaded, each at
-its role; the rest of the bus is root's. Where `guests.json` names a person, only a person holds an agent or ends
+What a piece may say on the session's bus is in [the table above](#boxed-and-native); a boxed weave may say nothing,
+until root gives it more. A guest speaks to the session's desk, mail, log, lock and store, and to what is loaded, each
+at its role; the rest of the bus is root's. Where `guests.json` names a person, only a person holds an agent or ends
 the session. `who <name>` says what one may say, and what is refused is in the shared log with the rule.
 
 ## Newer code for the session itself

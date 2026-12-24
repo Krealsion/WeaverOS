@@ -1,18 +1,10 @@
 #include "home.hpp"
+#include "names.hpp"
 
 #include <small.hpp>
 #include <zengine/kept.hpp>
 
-#define WIN32_LEAN_AND_MEAN
-#define NOMINMAX
-#include <winsock2.h>
-#include <windows.h>
-
-#include <aclapi.h>
-#include <bcrypt.h>
-#include <comdef.h>
-#include <sddl.h>
-#include <wbemidl.h>
+#include <secret.hpp>
 
 #include <algorithm>
 #include <chrono>
@@ -23,18 +15,21 @@
 
 namespace keeper {
 
+using living::keeper_program;
+using living::library_end;
 using living::local_time;
 using living::path_of;
 using living::read_file;
 using living::same_name;
+using living::session_core;
+using living::session_parts;
+using living::session_program;
 using living::utf8;
 using living::write_file;
 using zen::Kept;
 
 namespace {
 
-/// All that the session's program is. What else is beside it where it is built, such as its tests, stays there.
-constexpr const char* session_parts[] = {session_program, "living-core.dll", "SDL3.dll", "wasmtime.dll"};
 constexpr const char* python_keeper = "keeper.py"; ///< the one before this: a home may still be kept by it
 
 std::string text_at(const Kept& row, const char* name) {
@@ -51,42 +46,6 @@ bool good_name(const std::string& s) {
   return !s.empty() && s.size() <= 60 && s != "all" && s != "root" && std::ranges::all_of(s, [](char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-'; });
 }
 constexpr const char* name_rule = "a guest's name is letters, digits, - and _ (and not `all` or `root`)";
-
-std::string random_hex(std::size_t bytes) {
-  std::vector<UCHAR> b(bytes);
-  if (::BCryptGenRandom(nullptr, b.data(), ULONG(bytes), BCRYPT_USE_SYSTEM_PREFERRED_RNG) != 0) return {};
-  std::string out;
-  for (const UCHAR x : b) out += std::format("{:02x}", x);
-  return out;
-}
-std::string sha256(const std::string& s) {
-  UCHAR out[32];
-  if (::BCryptHash(BCRYPT_SHA256_ALG_HANDLE, nullptr, 0, reinterpret_cast<PUCHAR>(const_cast<char*>(s.data())), ULONG(s.size()), out, sizeof out) != 0) return {};
-  std::string hex;
-  for (const UCHAR x : out) hex += std::format("{:02x}", x);
-  return hex;
-}
-
-int free_port(int first = 7766) {
-  WSADATA data;
-  if (::WSAStartup(MAKEWORD(2, 2), &data) != 0) return first;
-  int found = first;
-  for (int port = first; port < first + 100; ++port) {
-    const SOCKET s = ::socket(AF_INET, SOCK_STREAM, 0);
-    const BOOL alone = TRUE;
-    ::setsockopt(s, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, reinterpret_cast<const char*>(&alone), sizeof alone);
-    sockaddr_in at{};
-    at.sin_family = AF_INET, at.sin_port = ::htons(u_short(port)), at.sin_addr.s_addr = ::htonl(INADDR_LOOPBACK);
-    const bool ok = ::bind(s, reinterpret_cast<const sockaddr*>(&at), sizeof at) == 0;
-    ::closesocket(s);
-    if (ok) {
-      found = port;
-      break;
-    }
-  }
-  ::WSACleanup();
-  return found;
-}
 
 /// Tried for a while: what has just run may be held a moment longer.
 bool moved(const fs::path& from, const fs::path& to, std::string* why) {
@@ -116,69 +75,13 @@ std::optional<Keeping> keeping(const fs::path& home) {
   return Keeping{id, text_at(k, "started")};
 }
 
-/// A program started by Windows itself, so that it is nobody's child and in no job that ends with whoever
-/// asked: its number, or 0 and why.
-unsigned long started_apart(const std::wstring& line, const std::wstring& folder, std::string* why) {
-  const HRESULT mine = ::CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-  unsigned long id = 0;
-  HRESULT got = S_OK;
-  const char* at = "";
-  {
-    const auto good = [&](HRESULT h, const char* where) { return got = h, at = where, SUCCEEDED(h); };
-    (void)::CoInitializeSecurity(nullptr, -1, nullptr, nullptr, RPC_C_AUTHN_LEVEL_DEFAULT, RPC_C_IMP_LEVEL_IMPERSONATE, nullptr, EOAC_NONE, nullptr);
-    IWbemLocator* locator = nullptr;
-    IWbemServices* services = nullptr;
-    IWbemClassObject *kind = nullptr, *takes = nullptr, *given = nullptr, *answer = nullptr;
-    const _bstr_t space(L"ROOT\\CIMV2"), name(L"Win32_Process"), method(L"Create");
-    _variant_t command(line.c_str()), from(folder.c_str());
-    if (good(::CoCreateInstance(__uuidof(WbemLocator), nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&locator)), "finding it") &&
-        good(locator->ConnectServer(space, nullptr, nullptr, nullptr, 0, nullptr, nullptr, &services), "reaching it") &&
-        good(::CoSetProxyBlanket(services, RPC_C_AUTHN_WINNT, RPC_C_AUTHZ_NONE, nullptr, RPC_C_AUTHN_LEVEL_CALL, RPC_C_IMP_LEVEL_IMPERSONATE, nullptr, EOAC_NONE), "speaking as you") &&
-        good(services->GetObject(name, 0, nullptr, &kind, nullptr), "its processes") && good(kind->GetMethod(method, 0, &takes, nullptr), "its start") &&
-        good(takes->SpawnInstance(0, &given), "its words") && good(given->Put(L"CommandLine", 0, &command, 0), "the line") && good(given->Put(L"CurrentDirectory", 0, &from, 0), "the folder") &&
-        good(services->ExecMethod(name, method, 0, nullptr, given, &answer, nullptr), "the start")) {
-      _variant_t code, pid;
-      answer->Get(L"ReturnValue", 0, &code, nullptr, nullptr), answer->Get(L"ProcessId", 0, &pid, nullptr, nullptr);
-      if (code.lVal == 0) id = pid.ulVal;
-      else *why = std::format("Windows would not start it: {}", code.lVal);
-    } else *why = std::format("Windows' own service for that did not answer ({}: 0x{:08x})", at, std::uint32_t(got));
-    for (IUnknown* each : {static_cast<IUnknown*>(answer), static_cast<IUnknown*>(given), static_cast<IUnknown*>(takes), static_cast<IUnknown*>(kind), static_cast<IUnknown*>(services), static_cast<IUnknown*>(locator)})
-      if (each) each->Release();
-  }
-  if (SUCCEEDED(mine)) ::CoUninitialize();
-  return id;
-}
-
 /// The keeper's program: among the parts of the terminal that asks, or it is itself that.
 fs::path keeper_here() {
-  wchar_t me[4096] = {};
-  ::GetModuleFileNameW(nullptr, me, 4096);
-  const fs::path here(me);
-  return ::_wcsicmp(here.filename().c_str(), fs::path(own_program).c_str()) == 0 ? here : here.parent_path() / "parts" / own_program;
+  const fs::path here = own_program();
+  return same_name(utf8(here.filename()), keeper_program) ? here : here.parent_path() / "parts" / keeper_program;
 }
 
 } // namespace
-
-// ---- processes ----
-
-Process::Process(unsigned long id) : _id(id), _h(::OpenProcess(SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, id)) {}
-Process::~Process() {
-  if (_h) ::CloseHandle(_h);
-}
-std::string Process::program() const {
-  wchar_t f[2000];
-  DWORD n = 2000;
-  if (!_h || !::QueryFullProcessImageNameW(_h, 0, f, &n)) return {};
-  std::string name = utf8(fs::path(std::wstring(f, n)).filename());
-  std::ranges::transform(name, name.begin(), [](char c) { return c >= 'A' && c <= 'Z' ? char(c + 32) : c; });
-  return name;
-}
-bool Process::alive() const { return _h && ::WaitForSingleObject(_h, 0) == WAIT_TIMEOUT; }
-unsigned long Process::wait() const {
-  DWORD code = 1;
-  if (_h) ::WaitForSingleObject(_h, INFINITE), ::GetExitCodeProcess(_h, &code);
-  return code;
-}
 
 std::optional<Process> running_session(const fs::path& home) {
   const unsigned long id = number(text_at(read_kept(home / "door.json"), "pid"));
@@ -198,7 +101,7 @@ void say(const fs::path& home, const std::string& words) {
 
 bool may_be_home(const fs::path& home) {
   std::error_code bad;
-  return !fs::exists(home, bad) || fs::is_empty(home, bad) || fs::exists(home / "guests.json", bad) || fs::exists(home / python_keeper, bad) || fs::exists(home / own_program, bad);
+  return !fs::exists(home, bad) || fs::is_empty(home, bad) || fs::exists(home / "guests.json", bad) || fs::exists(home / python_keeper, bad) || fs::exists(home / keeper_program, bad);
 }
 
 Done install(const fs::path& home, const fs::path& from) {
@@ -219,12 +122,12 @@ Done install(const fs::path& home, const fs::path& from) {
     if (!first && !fs::exists(home / "program" / part, kept)) fs::copy_file(from / part, home / "program" / part, kept);
   }
   // The keeper as well, so that it runs from the home. One that runs there now may be renamed, and goes on.
-  if (const fs::path mine = keeper_here(), its = home / own_program; !fs::equivalent(mine, its, bad)) {
+  if (const fs::path mine = keeper_here(), its = home / keeper_program; !fs::equivalent(mine, its, bad)) {
     if (!fs::is_regular_file(mine, bad)) return {1, "keeper: there is no " + utf8(mine)};
     for (const auto& old : fs::directory_iterator(home, bad))
       if (utf8(old.path().filename()).starts_with("weaveros-keeper.before-")) fs::remove(old.path(), bad);
     fs::remove(its, bad);
-    if (fs::exists(its, bad)) fs::rename(its, home / std::format("weaveros-keeper.before-{}.exe", ::GetTickCount64()), bad);
+    if (fs::exists(its, bad)) fs::rename(its, home / std::format("weaveros-keeper.before-{}" LIVING_PROGRAM, std::chrono::steady_clock::now().time_since_epoch().count()), bad);
     fs::copy_file(mine, its, fs::copy_options::overwrite_existing, bad);
     if (bad) return {1, "keeper: the keeper could not be copied into " + utf8(home) + ": " + bad.message()};
   }
@@ -233,8 +136,8 @@ Done install(const fs::path& home, const fs::path& from) {
 
 Done core(const fs::path& home, const fs::path& from) {
   std::error_code bad;
-  const fs::path built = from / "living-core.dll", cores = home / "cores";
-  if (!fs::is_regular_file(built, bad)) return {2, "keeper: there is no living-core.dll in " + utf8(from)};
+  const fs::path built = from / session_core, cores = home / "cores";
+  if (!fs::is_regular_file(built, bad)) return {2, "keeper: there is no " + std::string(session_core) + " in " + utf8(from)};
   fs::create_directories(cores, bad);
   std::set<fs::path> old;
   for (const auto& each : fs::directory_iterator(cores, bad))
@@ -243,7 +146,7 @@ Done core(const fs::path& home, const fs::path& from) {
   std::string at = local_time();
   std::erase_if(at, [](char c) { return c == '-' || c == ':'; });
   std::ranges::replace(at, ' ', '-');
-  const fs::path kept = cores / ("asked-" + at + ".dll");
+  const fs::path kept = cores / ("asked-" + at + library_end);
   fs::copy_file(built, kept, fs::copy_options::overwrite_existing, bad);
   return bad ? Done{1, "keeper: the core could not be kept: " + bad.message()} : Done{0, utf8(kept)};
 }
@@ -285,10 +188,10 @@ Done start(const fs::path& home) {
   std::string words;
   if (fs::remove(home / "keeper.stop", bad)) words = "keeper.stop is taken back\n";
   if (const auto k = keeping(home)) return {0, std::format("{}a keeper is already keeping {} (pid {}, since {})", words, utf8(home), k->id, k->since)};
-  const fs::path program = home / own_program;
+  const fs::path program = home / keeper_program;
   if (!fs::is_regular_file(program, bad)) return {2, "keeper: install first, so the keeper runs from the home's own copy"};
   std::string why;
-  const unsigned long id = started_apart(L"\"" + program.wstring() + L"\" run --home \"" + home.wstring() + L"\"", home.wstring(), &why);
+  const unsigned long id = started_apart(program, {"run", "--home", utf8(home)}, home, &why);
   if (id == 0) return {1, "keeper: it could not be started apart: " + why};
   return {0, std::format("{}the keeper is started apart (pid {}); it writes to {}", words, id, utf8(home / "keeper.log"))};
 }
@@ -349,7 +252,7 @@ Done add(const fs::path& home, const Guest& guest) {
   Kept all;
   std::string why, words;
   if (!fs::exists(file, bad)) {
-    all["listen"] = std::to_string(guest.listen ? guest.listen : free_port());
+    all["listen"] = std::to_string(guest.listen ? guest.listen : free_port(7766));
     all["guests"] = Kept(Kept::List{});
     fs::create_directories(home, bad);
   } else if (!read_guests(file, &all, &why)) return {1, "weaveros: " + why};
@@ -377,8 +280,8 @@ Done add(const fs::path& home, const Guest& guest) {
     return wrote(std::format("{} is {}a guest already{}", guest.name, guest.person ? "now a person here, and was " : "", by.empty() ? "" : "; their log is read by " + by + " too"));
   }
   Kept row(Kept::Map{});
-  const std::string secret = random_hex(16);
-  if (secret.empty()) return {1, "weaveros: Windows gave no random letters for a secret"};
+  const std::string secret = living::secret::hex(living::secret::random_bytes(16));
+  if (secret.empty()) return {1, "weaveros: " + std::string(system_name) + " gave no random letters for a secret"};
   row["name"] = guest.name, row["credential"] = secret;
   if (guest.person) {
     Kept list(Kept::List{});
@@ -392,53 +295,13 @@ Done add(const fs::path& home, const Guest& guest) {
 Done pass(const fs::path& home, const std::string& name, std::string account, const std::string& tool) {
   if (!good_name(name)) return {1, std::string("weaveros: ") + name_rule};
   if (account.empty()) account = name;
-  const fs::path file = home / "guests.json", to = home / "passes" / (name + ".json");
+  const fs::path file = home / "guests.json";
   Kept all;
   std::string why;
   if (!read_guests(file, &all, &why)) return {1, "weaveros: " + why + "; `add <your name>` makes it"};
 
-  // Whose it is to be, before anything is made.
-  BYTE theirs[SECURITY_MAX_SID_SIZE], ours[SECURITY_MAX_SID_SIZE], system[SECURITY_MAX_SID_SIZE];
-  const auto look_up = [](const std::wstring& who, BYTE* sid) {
-    DWORD n = SECURITY_MAX_SID_SIZE, m = 300;
-    wchar_t domain[300];
-    SID_NAME_USE use{};
-    return ::LookupAccountNameW(nullptr, who.c_str(), sid, &n, domain, &m, &use) && use == SidTypeUser;
-  };
-  if (!look_up(path_of(account).wstring(), theirs)) return {1, "weaveros: no pass was made: Windows knows no account '" + account + "'"};
-  {
-    HANDLE token = nullptr;
-    BYTE user[300];
-    DWORD n = 0, m = SECURITY_MAX_SID_SIZE;
-    const bool ok = ::OpenProcessToken(::GetCurrentProcess(), TOKEN_QUERY, &token) && ::GetTokenInformation(token, TokenUser, user, sizeof user, &n) &&
-                    ::CopySid(SECURITY_MAX_SID_SIZE, ours, reinterpret_cast<TOKEN_USER*>(user)->User.Sid) && ::CreateWellKnownSid(WinLocalSystemSid, nullptr, system, &m);
-    if (token) ::CloseHandle(token);
-    if (!ok) return {1, "weaveros: no pass was made: Windows would not say who you are"};
-  }
-
-  // Closed to everyone else before anything is in it.
-  EXPLICIT_ACCESSW may[3] = {};
-  DWORD rows = 0;
-  const auto let = [&](BYTE* sid, DWORD what) {
-    EXPLICIT_ACCESSW& e = may[rows++];
-    e.grfAccessPermissions = what, e.grfAccessMode = SET_ACCESS, e.grfInheritance = NO_INHERITANCE;
-    e.Trustee.TrusteeForm = TRUSTEE_IS_SID, e.Trustee.ptstrName = reinterpret_cast<LPWSTR>(sid);
-  };
-  let(system, FILE_ALL_ACCESS), let(ours, FILE_ALL_ACCESS);
-  if (!::EqualSid(ours, theirs)) let(theirs, FILE_GENERIC_READ | DELETE);
-  PACL list = nullptr;
-  std::error_code bad;
-  fs::create_directories(to.parent_path(), bad);
-  fs::remove(to, bad);
-  { std::ofstream(to, std::ios::binary); }
-  std::wstring at = to.wstring();
-  const DWORD made = ::SetEntriesInAclW(rows, may, nullptr, &list);
-  const DWORD closed = made == ERROR_SUCCESS ? ::SetNamedSecurityInfoW(at.data(), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION, nullptr, nullptr, list, nullptr) : made;
-  if (list) ::LocalFree(list);
-  if (closed != ERROR_SUCCESS) return fs::remove(to, bad), Done{1, std::format("weaveros: no pass was made: Windows would not close the file to others (error {})", closed)};
-
-  const std::string secret = random_hex(24), print = sha256(secret);
-  if (secret.empty() || print.empty()) return fs::remove(to, bad), Done{1, "weaveros: no pass was made: Windows gave no random letters"};
+  const std::string secret = living::secret::hex(living::secret::random_bytes(24)), print = living::secret::sha256(secret);
+  if (secret.empty() || print.empty()) return {1, "weaveros: no pass was made: " + std::string(system_name) + " gave no random letters"};
   Kept* row = guest_called(all, name);
   if (!row) {
     Kept fresh(Kept::Map{});
@@ -451,13 +314,11 @@ Done pass(const fs::path& home, const std::string& name, std::string account, co
   const std::string called = text_at(*row, "name");
   Kept card(Kept::Map{});
   card["name"] = called, card["listen"] = "127.0.0.1:" + text_at(all, "listen"), card["credential"] = secret;
-  {
-    std::ofstream out(to, std::ios::binary | std::ios::trunc); // written in place, as a new file would be open to others
-    out << card.to_text();
-    if (!out) return {1, "weaveros: the pass could not be written"};
-  }
-  if (!write_file(file, all.to_text() + "\n")) return fs::remove(to, bad), Done{1, "weaveros: " + utf8(file) + " could not be written"};
-  return {0, called + " has a pass, for the Windows account '" + account + "' alone; what let it in before does no more\nIn that account, once:\n  " + tool + " take-pass \"" + utf8(to) + "\""};
+  const auto to = hand_to(account, home / "passes", name + ".json", card.to_text(), &why);
+  if (!to) return {1, "weaveros: no pass was made: " + why};
+  std::error_code bad;
+  if (!write_file(file, all.to_text() + "\n")) return fs::remove(*to, bad), Done{1, "weaveros: " + utf8(file) + " could not be written"};
+  return {0, called + " has a pass, for the " + system_name + " account '" + account + "' alone; what let it in before does no more\nIn that account, once:\n  " + tool + " take-pass \"" + utf8(*to) + "\""};
 }
 
 } // namespace keeper

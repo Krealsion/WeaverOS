@@ -53,6 +53,18 @@ struct Listens {
   }
   ~Listens() { (void)closesocket(s); }
 };
+#if defined(_WIN32)
+/// The process that a service of Windows runs in, as Windows' own list of services has it; 0 when it does not run.
+unsigned long runs_in(const wchar_t* service) {
+  SERVICE_STATUS_PROCESS is{};
+  DWORD size = 0;
+  const SC_HANDLE all = ::OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT), one = all ? ::OpenServiceW(all, service, SERVICE_QUERY_STATUS) : nullptr;
+  if (one) (void)::QueryServiceStatusEx(one, SC_STATUS_PROCESS_INFO, reinterpret_cast<BYTE*>(&is), sizeof is, &size);
+  if (one) (void)::CloseServiceHandle(one);
+  if (all) (void)::CloseServiceHandle(all);
+  return is.dwProcessId;
+}
+#endif
 unsigned long me() {
 #if defined(_WIN32)
   return ::GetCurrentProcessId();
@@ -72,12 +84,21 @@ struct File {
 
 ZEN_TEST("who listens is found, on this machine's own address and on all it has, and where nobody does it is said") {
   const File file;
-  for (const bool all : {false, true}) {
-    const Listens there(all);
-    ZEN_CHECK_SAME(living::who_listens(there.port), me());
-    ZEN_CHECK_SAME(living::stranger_listens(there.port), std::string());
-    ZEN_CHECK_SAME(living::not_its_door({file.path, there.port, std::to_string(me()), living::began(me())}), std::string());
-  }
+  const auto is_at = [&](std::uint16_t port, unsigned long who) {
+    ZEN_CHECK_SAME(living::who_listens(port), who);
+    ZEN_CHECK_SAME(living::stranger_listens(port), std::string());
+    ZEN_CHECK_SAME(living::not_its_door({file.path, port, std::to_string(who), living::began(who)}), std::string());
+  };
+  { const Listens there; is_at(there.port, me()); }
+#if defined(_WIN32)
+  // Windows' firewall asks the person about each program that listens on all addresses, once for each folder it is built in.
+  // So this one does not, and looks at one of Windows' own that always does: the list of its remote calls, at 135.
+  const unsigned long theirs = runs_in(L"RpcEptMapper");
+  ZEN_CHECK(theirs != 0);
+  is_at(135, theirs);
+#else
+  { const Listens there(true); is_at(there.port, me()); }
+#endif
   std::uint16_t port = 0;
   { port = Listens().port; }
   ZEN_CHECK(!living::who_took(port, port));

@@ -13,6 +13,6 @@ if(PROJECT_IS_TOP_LEVEL AND COMMAND zen_add_test) # a piece's ctest has the piec
   zen_add_test(test-living-door test_door.cpp)
   target_link_libraries(test-living-door PRIVATE living-door)
   if(WIN32)
-    target_link_libraries(test-living-door PRIVATE ws2_32)
+    target_link_libraries(test-living-door PRIVATE ws2_32 advapi32)
   endif()
 endif()

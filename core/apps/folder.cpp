@@ -452,11 +452,33 @@ bool Keeps::copy_to(const fs::path& to, std::string* why) const {
 bool Keeps::put_back(const fs::path& from, const std::function<void()>& step, std::string* why) const {
   std::error_code bad;
   if (!fs::is_directory(from, bad)) return *why = "there is no copy of what it kept", false;
+  // What is kept now goes aside first, whole, and comes back when the rest cannot be done: another program may hold one of the files.
+  fs::path aside = from;
+  aside += ".now";
+  fs::remove_all(aside, bad);
+  const std::vector<fs::path> those = all();
+  std::size_t gone = 0;
+  const auto undo = [&](const std::string& words) {
+    std::error_code none;
+    while (gone-- > 0) fs::rename(aside / those[gone], _home / those[gone], none);
+    return *why = words + ": " + bad.message() + ". What it keeps now is as it was", false;
+  };
   step();
-  if (!delete_these(all(), why)) return false;
+  for (const fs::path& each : those) {
+    fs::create_directories((aside / each).parent_path(), bad);
+    if (!bad) fs::rename(_home / each, aside / each, bad);
+    if (bad) return undo(utf8(_home / each) + " could not be put aside");
+    ++gone;
+  }
   step();
   fs::copy(from, _home, fs::copy_options::recursive | fs::copy_options::overwrite_existing, bad);
-  return !bad || (*why = "what it kept could not be put back: " + bad.message(), false);
+  if (bad) {
+    std::error_code none;
+    for (const fs::path& each : all()) fs::remove_all(_home / each, none); // what came back by then
+    return undo("what it kept could not be put back");
+  }
+  fs::remove_all(aside, bad); // or at the next start (`tidy`)
+  return true;
 }
 
 bool Keeps::remove(std::string* why) const {
@@ -464,11 +486,6 @@ bool Keeps::remove(std::string* why) const {
   std::vector<fs::path> those = all();
   for (const auto& each : fs::directory_iterator(_home / "pictures", bad))
     if (picture_of(_name, utf8(each.path().filename()))) those.push_back(fs::path("pictures") / each.path().filename());
-  return delete_these(those, why);
-}
-
-bool Keeps::delete_these(const std::vector<fs::path>& those, std::string* why) const {
-  std::error_code bad;
   for (const fs::path& each : those)
     if (fs::remove_all(_home / each, bad); bad) return *why = utf8(_home / each) + " could not be deleted: " + bad.message(), false;
   return true;

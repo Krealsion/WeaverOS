@@ -390,6 +390,12 @@ ZEN_TEST("what a name keeps is all of it and nobody else's, copied, put back and
   ZEN_CHECK_SAME(k.size(), std::uintmax_t(40));
   ZEN_CHECK_SAME(read_file(r.dir / "held" / "garden.held").value_or(""), std::string("0123456789"));
   ZEN_CHECK(fs::exists(r.dir / "pictures" / "garden-12-3.png")); // of which there is no copy
+  // What cannot be put back costs nothing of what is kept now.
+  write("held/garden.held", "now");
+  fs::rename(r.dir / "saves", r.dir / "elsewhere"), write("saves", "a file, where a folder has to be");
+  ZEN_CHECK(!k.put_back(r.dir / "copy", [] {}, &why) && why.ends_with("What it keeps now is as it was"));
+  ZEN_CHECK(read_file(r.dir / "held" / "garden.held") == "now" && read_file(r.dir / "store" / "pieces" / "garden" / "plan.kept") == "0123456789");
+  fs::remove(r.dir / "saves"), fs::rename(r.dir / "elsewhere", r.dir / "saves");
   const std::vector<std::string> names = Keeps::names(r.dir);
   ZEN_CHECK(names == (std::vector<std::string>{"Garden", "garden", "garden-2"}));
   ZEN_CHECK(k.remove(&why) && k.size() == 0 && !fs::exists(r.dir / "pictures" / "garden-12-3.png"));

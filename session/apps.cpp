@@ -174,7 +174,8 @@ bool Session::take(const std::string& zip, const std::string& by, bool person, s
   const fs::path file = fs::absolute(path_of(zip), bad);
   // Windows says who its person is to any PC it is sent to.
   if (!person && utf8(file.root_name()).starts_with("\\\\")) return *words = "an agent puts in what is on this PC: a person of this session has to `take` it from another PC", false;
-  if (_taking.size() >= most_taking) return *words = std::format("{} are being unpacked already; ask again in a moment", most_taking), false;
+  // The last place is a person's: were all of them an agent's, over and over, nobody else could put anything in.
+  if (_taking.size() >= (person ? most_taking : most_taking - 1)) return *words = std::format("{} are being unpacked already; ask again in a moment", _taking.size()), false;
   auto t = std::make_unique<Taking>();
   t->key = *key = std::format("take-{}", _next_taking++), t->by = by, t->person = person, t->zip = utf8(file.filename());
   // Not in the session's turn: all the windows would stand still for a large one, and for a PC that does not answer.

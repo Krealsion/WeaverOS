@@ -25,7 +25,10 @@ after it closes the terminal.
 kinds it is. A **boxed** one has its window and what it keeps, and reaches nothing else of yours. A **native** one is a program, and can do
 on your PC what you can. [What that means](start.md#boxed-and-native) is worth reading once.
 
-Say yes, and it is installed, and opens. Say no, and nothing of it is left.
+Say yes, and it is installed, and opens. Say no, and nothing of it is left. Until you answer, no other .zip by that name is
+taken: your answer is about the one you read of.
+
+An address (`https://...`) is not taken yet. Fetch the .zip with your browser, and `take` what that saves.
 
 ## See what there is
 
@@ -44,7 +47,7 @@ Say no, and it stays. Say yes, and the newer one runs in its place, with what th
 
 Was the other better? `back garden` returns to it, with what is kept now, and `back garden` once more brings the newer one again. If
 the newer one has spoiled what was kept, `back garden --as-it-was` gives back what there was when it came. What you did
-since then is gone with that. Each `back` asks you, as it changes what runs. The version before is there until the next newer one comes.
+since then is gone with that, but for the pictures of its window. Each `back` asks you, as it changes what runs. The version before is there until the next newer one comes.
 
 ## Close it, or be rid of it
 
@@ -67,14 +70,15 @@ What you **denied** stays denied. You take that back [as root](terminal.md#root)
 | it brought the session down twice within an hour | `back garden`, if that began with a newer one; or `launch garden` to try it once more |
 | nothing by that name is here, and it keeps something still | nothing, or `drop garden --delete-kept` |
 
-`take` refuses a .zip that is broken, that holds a link or a path out of its folder, or more than 2,000 files or 2 GB, and one that was built for another
-version of WeaverOS. It says which, and what you had stays as it was. If the power goes while you put in, upgrade or take out,
+`take` refuses a .zip that is broken, that holds a link, a path out of its folder or two names that Windows takes for one, that is larger than 1 GB or holds more than
+2,000 files or 2 GB, and one that was built for another version of WeaverOS. It says which, and what you had stays as it was. If the power goes while you put in, upgrade or take out,
 the next start finishes that or undoes it.
 
 ## What an agent may do
 
 An agent may look, put in, open, close and go back. Every new build waits for your answer in the dialog, whoever asks. Only you
-take an application out, and only you say `--as-it-was`, as both lose something of yours.
+take an application out, and only you say `--as-it-was`, as both lose something of yours. Only you put in one whose code is allowed
+already and whose files are others, since nobody would ask you about those, and only you take a .zip from another PC.
 
 ## Closing summary
 

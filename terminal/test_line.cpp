@@ -297,7 +297,8 @@ ZEN_TEST("who knows other words for applications is told the ones here, and writ
   // What is said to somebody stays so, and what has another meaning keeps it.
   for (const char* line : {"remove the second row", "delete field", "install it when you are done", "show me the garden", "I put it into garden.zip"}) ZEN_CHECK_SAME(std::string(line) + ": " + meant(line), std::string(line) + ": sent");
   for (const char* line : {"uninstall garden", "stop garden", "take C:\\my files\\garden.zip"}) ZEN_CHECK(s(line).kind == Resolved::Kind::Near); // so Tab puts it in, and it may still go as a letter
-  ZEN_CHECK_SAME(s.row("take C:\\garden.zip"), std::string("ask @living.desk living.Take path=C:\\garden.zip"));
+  const std::string bare = std::string(folder) + char(std::filesystem::path::preferred_separator) + "garden.zip"; // with no space in it, and no quotes
+  ZEN_CHECK_SAME(s.row("take " + bare), "ask @living.desk living.Take path=" + bare);
   ZEN_CHECK_SAME(s.row("take https://example.org/garden.zip"), std::string("ask @living.desk living.Take path=https://example.org/garden.zip"));
 }
 

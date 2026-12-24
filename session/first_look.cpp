@@ -75,15 +75,20 @@ FirstLook Session::first_look(const Request& r) const {
   const places::List all = to_be_had();
   const places::Place* const listed = all.named(a.name);
   const bool of_the_list = listed && !listed->own && places::same_repo(listed->repo, a.next.repo), back = a.now && a.next.n == a.before.n, older = a.now && !back && apps::newer(a.next.version, a.now.version) < 0;
-  const std::string title = of_the_list ? terminal::harmless(listed->title) : "'" + a.name + "'", is = a.next.called();
+  // By its bytes, and not by what it is called: Loom names a file by the first half of its sum.
+  const std::string tutorial = places::tutorial_sum();
+  const bool is_tutorial = !tutorial.empty() && !a.next.sum.empty() && tutorial.starts_with(a.next.sum);
+  const std::string title = is_tutorial ? "the tutorial, " + std::string(places::tutorial_title) : of_the_list ? terminal::harmless(listed->title) : "'" + a.name + "'", is = a.next.called();
 
   out.bold = back ? "Go back to " + title + " " + is + "?" : a.now ? "Put in " + title + " " + is + "?" : "Put in " + title + "?";
   if (!theirs) say(&out.plain, r.owner + " asks for this, and not you.");
-  if (of_the_list && !a.now) say(&out.plain, terminal::harmless(listed->is));
+  if (is_tutorial && !a.now) say(&out.plain, places::tutorial_is);
+  else if (of_the_list && !a.now) say(&out.plain, terminal::harmless(listed->is));
   else if (!a.now && !a.next.about.empty()) say(&out.plain, "Its maker says: " + quoted(a.next.about, 120));
 
-  std::string from = a.next.repo.empty() ? "From " + origin(a.next) + ", version " + is + ". Nobody here knows who made it."
-                                         : "From " + places::shown(a.next.repo) + ", version " + is + (of_the_list ? ". It is on WeaverOS's own list." : ". WeaverOS does not know whose page that is.");
+  std::string from = is_tutorial           ? "It came with your WeaverOS, version " + is + "."
+                     : a.next.repo.empty() ? "From " + origin(a.next) + ", version " + is + ". Nobody here knows who made it."
+                                           : "From " + places::shown(a.next.repo) + ", version " + is + (of_the_list ? ". It is on WeaverOS's own list." : ". WeaverOS does not know whose page that is.");
   if (a.now) from += "\n\nYou have " + a.now.called() + (older ? ", which is NEWER." : ".") + " What it remembers goes on in this one" + (back ? "." : ", and `back " + a.name + "` brings " + a.now.called() + " back.");
   else if (apps::Keeps(_options.home, a.name).size()) from += " It is given what was kept here under this name before.";
   say(&out.plain, from);

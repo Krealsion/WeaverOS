@@ -257,6 +257,22 @@ def look(c, there, s):
     s.answer("garden", "no")
     until(lambda: "garden" in s.guest("approvals", "list").rpartition("no, for now")[2], 5)
 
+    # ---- the tutorial, which came along ----
+    try:
+        with open(os.path.join(REPO, "build", "CMakeCache.txt"), encoding="utf-8") as f:
+            along = re.search(r"^WEAVEROS_FIRST_STEPS:[A-Z]+=(.+)$", f.read(), re.M)
+    except OSError:
+        along = None
+    if along:  # a build that is handed out has it
+        asks(s, lambda: me("take", along[1]))
+        c.that("the tutorial is known by its bytes, and is said to have come along", page()[0].startswith("Put in the tutorial, Grow a plant?\n\nThe way in: eight small things") and "It came with your WeaverOS, version " in page()[0], page()[0])
+        s.answer("first-steps", "no")
+        until(lambda: "first-steps" in s.guest("approvals", "list").rpartition("no, for now")[2], 5)
+    asks(s, lambda: me("take", make(zips, "1.0", name="first-steps")))
+    c.that("another that is called as it is, is not", page()[0].startswith("Put in 'first-steps'?") and "Nobody here knows who made it." in page()[0] and "came with" not in page()[0], page()[0])
+    s.answer("first-steps", "no")
+    until(lambda: "first-steps" in s.guest("approvals", "list").rpartition("no, for now")[2], 5)
+
     # ---- what somebody else asked for ----
     asks(s, lambda: s.guest("take", make(zips, "1.0", name="shed")))
     first = page()[0]

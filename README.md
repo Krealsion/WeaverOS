@@ -29,7 +29,7 @@ through that one by one: it says what each is for and what it would do, and does
 you to a session that runs. You can end it and take it up again at any point, and run it again on the day something is
 wrong: [setting it up](docs/setup.md).
 
-On Linux part of it runs, without the terminal: [its own page](docs/linux.md) says which part, and how.
+On Linux most of it runs, without root and without a hotkey of its own: [its own page](docs/linux.md) says what, and how.
 
 What it looks for is Windows 11, the C++ tools of Visual Studio 2026, CMake 4.2 or newer, Git, and Python 3.10 or newer.
 With those there, this does the same without a question:

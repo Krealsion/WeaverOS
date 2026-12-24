@@ -107,7 +107,7 @@ def not_deleted(path):
 
 
 class Typed:
-    """The terminal's lines where there is no terminal, on Linux until now: the guest tool says them, as the person."""
+    """The terminal's lines on Linux: the guest tool says them, as the person. That the terminal itself does is tried by terminal.py."""
 
     def __init__(self, s):
         self.s, self.last = s, ""

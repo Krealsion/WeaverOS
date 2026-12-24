@@ -2,7 +2,7 @@
 
     python weaveros.py new <name> [--in <folder>]
 
-It writes `<name>.cpp`, `CMakeLists.txt` and a `.gitignore`, and says the lines that build it and load it. A folder
+It writes `<name>.cpp`, `CMakeLists.txt` and a `.gitignore`, makes an empty `assets`, and says the lines that build it and load it. A folder
 that has something in it is left alone.
 """
 import os
@@ -33,6 +33,8 @@ def make(name, repo, into=""):
             f.write(text)
     with open(os.path.join(folder, ".gitignore"), "w", encoding="utf-8", newline="\n") as f:
         f.write("/build*/\n")
+    assets = os.path.join(folder, "assets")
+    os.makedirs(assets)
     build = os.path.join(folder, "build")
     library = os.path.join(build, "Release", name + ".dll") if os.name == "nt" else os.path.join(build, name + ".so")
     return 0, """%(folder)s is there, with %(name)s.cpp in it.
@@ -40,7 +42,8 @@ def make(name, repo, into=""):
 1. Build it, here in PowerShell. The first time takes a minute or two, as what it is made with is built too:
      cmake -S "%(folder)s" -B "%(build)s"
      cmake --build "%(build)s" --config Release --target %(name)s --parallel
-2. Load it, in WeaverOS's terminal. --watch has the session look for each newer build:
-     load %(name)s "%(library)s" --watch
+2. Load it, in WeaverOS's terminal. --watch has the session look for each newer build, and --assets says where its
+   pictures and sounds are, once it has some:
+     load %(name)s "%(library)s" --watch --assets "%(assets)s"
 3. Change something in %(name)s.cpp, and say the second line of 1 again. The window changes while it is open.""" % {
-        "folder": folder, "name": name, "build": build, "library": library}
+        "folder": folder, "name": name, "build": build, "library": library, "assets": assets}

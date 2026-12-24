@@ -460,6 +460,8 @@ public:
   void refused(Piece& p, const std::string& what);     ///< said in the log, now and then; nothing for no words
   /// What went wrong as something was done for it, in its name and once: a sound that is not there. Nothing for no words.
   void complain(Piece& p, const std::string& words);
+  /// What a piece misses of its files, and where that was looked for when the whole folder is not there: whoever loads it names it.
+  std::string with_its_folder(const Piece& p, const std::string& words) const;
   Piece* piece_named(const std::string& name);
   /// Why nothing can be done to a piece of this name, in words: what it is, or who is here.
   std::string no_piece(const std::string& name) const;

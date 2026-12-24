@@ -94,7 +94,7 @@ void Conductor::on(const zen::msg::Note& m, loom::Mail& mail) {
   if (p && p->boxed && (_s->heard(p->id) == nullptr || !_s->may_note(*p))) return;
   std::string kind, name, writer;
   const bool known = _s->space_of(mail.sender(), &kind, &name, &writer);
-  const std::string words = p && p->boxed ? short_of(m.words, 500) : m.words;
+  const std::string own = p && p->boxed ? short_of(m.words, 500) : m.words, words = p && m.trouble ? _s->with_its_folder(*p, own) : own;
   _s->note(known ? name : "", words, m.trouble);
   if (p && m.trouble) p->trouble = words, p->complained.insert(words);
 }
@@ -393,7 +393,14 @@ void Session::note(const std::string& piece, std::string words, bool trouble, bo
   while (_notes.size() > most_notes) _notes.pop_front();
 }
 
-void Session::complain(Piece& p, const std::string& words) {
+std::string Session::with_its_folder(const Piece& p, const std::string& words) const {
+  std::error_code bad;
+  if (!words.starts_with("There is no ") || fs::exists(p.assets_folder, bad) || is_installed(p.name, p.file)) return words;
+  return words + std::format(" It was looked for in {}, and there is no such folder: `unload {}`, and load it again with `--assets <the folder it is in>`.", utf8(p.assets_folder), p.name);
+}
+
+void Session::complain(Piece& p, const std::string& said) {
+  const std::string words = with_its_folder(p, said);
   if (words.empty() || p.complained.contains(words) || (p.boxed && !may_note(p))) return;
   p.complained.insert(words);
   note(p.name, words, true);

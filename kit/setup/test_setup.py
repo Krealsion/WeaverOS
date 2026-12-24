@@ -204,6 +204,7 @@ def main():
         text = "".join(open(os.path.join(folder, f), encoding="utf-8").read() for f in ("my-garden.cpp", "CMakeLists.txt")) if code == 0 else ""
         check("`new` makes a folder beside the clone, with its name in it", code == 0 and "class MyGarden : public GameState" in text and "living_add_piece(my-garden my-garden.cpp ABOUT " in text and "@" not in text, text)
         check("and says the lines that build and load it", 'cmake --build "%s"' % os.path.join(folder, "build") in said and "load my-garden " in said and "--watch" in said, said)
+        check("with the folder for its pictures, which is there", '--assets "%s"' % os.path.join(folder, "assets") in said and os.path.isdir(os.path.join(folder, "assets")), said)
         before = files(folder)
         code, said = new.make("my-garden", repo)
         check("what is there already is left alone", code == 1 and "nothing was written" in said and files(folder) == before, said)

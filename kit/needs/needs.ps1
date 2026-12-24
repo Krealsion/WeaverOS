@@ -127,6 +127,7 @@ function Look($n) {
   }
   $old = $null
   foreach ($each in @(Files-Of $n)) {
+    if (-not $f.says) { return @{ state = 'here'; version = ''; at = $each.file } } # it is there: more is not asked of it
     $heard = Hear $each.file (("$($each.more) $($f.says)").Trim())
     if (-not $heard -or $heard.code -ne 0) { continue } # as Windows' own `python`, which only offers the Store
     if ($heard.said -notmatch '\d+(\.\d+)+') { continue }
@@ -254,6 +255,12 @@ function Do-Way($n, $way) {
   }
 }
 
+function Sizes($n) {
+  # In MB, to fetch and on the disk: of the way it comes by, where that one says so itself.
+  $from = if (@($n.ways)[0].way -eq 'fetch') { $n.fetch.'windows-x64' }
+  @{ fetch = $(if ($from.bytes -gt 1e5) { [Math]::Max(1, [int]($from.bytes / 1e6)) } else { $n.megabytes }); disk = $(if ($from.on_disk) { $from.on_disk } else { $n.on_disk }) }
+}
+
 function How-Undone($n, $way) {
   $from = $n.fetch.'windows-x64'
   if ($way.way -eq 'winget') { "winget uninstall --id $($n.from.winget) --exact" }
@@ -291,7 +298,7 @@ function Show-Missing($n, $number, $taken) {
   Say $n.for 5
   Say "Without it $(@($n.without) -join '; ')." 5
   if (-not $n.ways) { return Say "It is not got from here: $($n.page)" 5 }
-  $much = "$(Size $n.megabytes) to fetch, $(Size $n.on_disk) on the disk" + $(if ($n.minutes) { ", about $($n.minutes) minutes" })
+  $much = "$(Size (Sizes $n).fetch) to fetch, $(Size (Sizes $n).disk) on the disk" + $(if ($n.minutes) { ", about $($n.minutes) minutes" })
   Say ("It comes $($n.ways[0].by)" + $(if ($n.ways.Count -gt 1) { "; if that fails, $($n.ways[1].by)" }) + ". $much. Its licence: $($n.licence).") 5
   foreach ($line in ($n.ways[0].line -split "`n")) { Write-Row "       $line" 'Cyan' }
 }
@@ -312,7 +319,7 @@ function As-Json($rows) {
   $all = foreach ($n in $rows) {
     $w = @($n.ways)[0]
     [ordered]@{ id = $n.id; name = $n.name; state = $n.found.state; version = [string]$n.found.version; at = [string]$n.found.at; called = [string]$n.found.called; way = $(if ($w) { $w.way } elseif ($n.found.state -eq 'here') { '' } else { 'none' })
-      line = $(if ($w) { $w.line } else { '' }); administrator = [bool]$(if ($w) { $w.administrator }); megabytes = $n.megabytes }
+      line = $(if ($w) { $w.line } else { '' }); administrator = [bool]$(if ($w) { $w.administrator }); megabytes = (Sizes $n).fetch }
   }
   $line = [ordered]@{ form = 1; all = @($all) } | ConvertTo-Json -Depth 5 -Compress
   # In ASCII, whatever table of letters the reader goes by.
@@ -338,7 +345,8 @@ if (-not $purposes -and $null -eq $only) {
   $can = @($list.purposes | Where-Object { $_.id -ne 'run' })
   for ($i = 0; $i -lt $can.Count; $i++) {
     $lacks = @($rows | Where-Object { $_.purposes -contains $can[$i].id -and $_.found.state -ne 'here' })
-    $mb = ($lacks | Measure-Object megabytes -Sum).Sum
+    $mb = 0
+    foreach ($n in $lacks) { $mb += (Sizes $n).fetch }
     Say "$($i + 1)  $($can[$i].says): $(if ($lacks) { "$($lacks.Count) missing, $(Size $mb)" } else { 'all is there' })" 2
   }
   Say
@@ -364,7 +372,8 @@ while ($true) {
   for ($i = 0; $i -lt $missing.Count; $i++) { Show-Missing $missing[$i] ($i + 1) ($left -notcontains $missing[$i].id); Say }
   # What asks for an administrator comes first: the person is still there then.
   $todo = @($missing | Where-Object { $left -notcontains $_.id -and $_.ways } | Sort-Object { -not $_.ways[0].administrator }, { [array]::IndexOf($missing, $_) })
-  $mb = [int]($todo | Measure-Object megabytes -Sum).Sum; $gb = [int]($todo | Measure-Object on_disk -Sum).Sum
+  $mb = 0; $gb = 0
+  foreach ($n in $todo) { $s = Sizes $n; $mb += $s.fetch; $gb += $s.disk }
   $root = @($todo | Where-Object { $_.ways[0].administrator })
   if (-not $todo) { Say 'So nothing is got.'; Say 'Nothing was changed.'; exit $(if ($dry) { 4 } elseif ($left) { 3 } else { 1 }) }
   Say "Together: $(Size $mb) to fetch, $(Size $gb) on the disk. $(if ($root) { "Windows asks you once whether an installer may make changes to your PC, as an administrator does: that is for $(And-List @($root | ForEach-Object { $_.name })), and you say yes there." } else { 'No administrator is needed.' })"

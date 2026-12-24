@@ -66,6 +66,11 @@ def look(*purposes, only=()):
     return [_as_json(n) for n in rows]
 
 
+def wanted_for(purpose):
+    """The rows of needs.json for it on this system, as they stand there."""
+    return _chosen(the_list(), [purpose], None, ())
+
+
 def _own(name, n=None):
     """Among what this helper fetched: the newest."""
     n = n or next((r for r in the_list()["all"] if r["found_by"].get("program") == name), None)
@@ -213,7 +218,7 @@ def _chosen(said, purposes, only, without):
 def _as_json(n):
     w = n["ways"][0] if n["ways"] else None
     return {"id": n["id"], "name": n["name"], "state": n["state"], "version": n["version"], "at": n["at"], "called": "", "way": w["way"] if w else "" if n["state"] == "here" else "none",
-            "line": w["line"] if w else "", "administrator": bool(w and w["administrator"]), "megabytes": n["megabytes"]}
+            "line": w["line"] if w else "", "administrator": bool(w and w["administrator"]), "megabytes": _sizes(n)[0]}
 
 
 # ---- getting ----
@@ -278,6 +283,12 @@ def _much(mb):
     return "%.1f GB" % (mb / 1000) if mb >= 1000 else "%d MB" % mb
 
 
+def _sizes(n):
+    """(to fetch, on the disk), in MB: of the way it comes by, where that one says so itself."""
+    f = n["fetch"][SYSTEM] if n["ways"] and n["ways"][0]["way"] == "fetch" else {}
+    return (round(f["bytes"] / 1e6) or 1 if f.get("bytes", 0) > 1e5 else n["megabytes"]), f.get("on_disk", n["on_disk"])
+
+
 def _and(words):
     words = list(words)
     return ", ".join(words[:-1]) + " and " + words[-1] if len(words) > 1 else "".join(words)
@@ -298,7 +309,7 @@ def _show(n, number, taken):
     if not n["ways"]:
         return _say(("Your system has %s, which is too old. " % n["offered"] if n.get("offered") else "") + "It is not got from here: " + n["page"], 5)
     w = n["ways"][0]
-    _say("It comes %s. %s to fetch, %s on the disk. Its licence: %s." % (w["by"], _much(n["megabytes"]), _much(n["on_disk"]), n["licence"]), 5)
+    _say("It comes %s. %s to fetch, %s on the disk. Its licence: %s." % (w["by"], *map(_much, _sizes(n)), n["licence"]), 5)
     if w["way"] == "fetch":
         print("\n".join("       " + line for line in w["line"].split("\n")))
 
@@ -353,7 +364,7 @@ def main(args=None):
         print()
         for i, p in enumerate(said["purposes"], 1):
             lacks = [n for n in rows if p["id"] in n["purposes"] and n["state"] != "here"]
-            _say("%d  %s: %s" % (i, p["says"], "%d missing, %s" % (len(lacks), _much(sum(n["megabytes"] for n in lacks))) if lacks else "all is there"), 2)
+            _say("%d  %s: %s" % (i, p["says"], "%d missing, %s" % (len(lacks), _much(sum(_sizes(n)[0] for n in lacks))) if lacks else "all is there"), 2)
         print()
         if flags & {"--yes", "--dry-run"}:
             _say("Say what it is for: needs " + " | needs ".join(known))
@@ -388,7 +399,7 @@ def main(args=None):
         fetched = [n for n in todo if n not in by_manager]
         lines = _by_manager(by_manager) if by_manager else []
         sudo = bool(lines) and lines[0].startswith("sudo ")
-        _say("Together: about %s to fetch, %s on the disk. %s" % (_much(sum(n["megabytes"] for n in todo)), _much(sum(n["on_disk"] for n in todo)),
+        _say("Together: about %s to fetch, %s on the disk. %s" % (*(_much(sum(each)) for each in zip(*map(_sizes, todo))),
              "You are asked for your password once, as an administrator, for what your system's own installer brings: %s." % _and(n["name"] for n in by_manager) if sudo else "No administrator is asked for."))
         for line in lines:
             print("       " + line)

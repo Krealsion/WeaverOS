@@ -39,7 +39,7 @@ class Seat:
         self.program, self.data, self.home, self.desktop, self.d = program, data, home, desktop, desktop.display
         self.told = os.path.join(data, "told-%s.json" % name)
         self.out = os.path.join(data, "terminal-%s.txt" % name)
-        self.env = dict(self.d.env, WEAVEROS_DATA=data, WEAVEROS_HOME=home, WEAVEROS_TERMINAL_TOLD=self.told)
+        self.env = dict(self.d.env, WEAVEROS_DATA=data, WEAVEROS_HOME=home, WEAVEROS_TERMINAL_TOLD=self.told, WEAVEROS_SET_START_SESSION="no")
         self.more = list(more)
         self.title = "WeaverOS" if not self.more else None
         self.process = self.pid = None

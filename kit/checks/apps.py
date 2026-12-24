@@ -147,7 +147,7 @@ def life(p, kind):
     take = lambda version: 'take "%s"' % all_of_them[version]  # noqa: E731
     waits = lambda n: until(lambda: s.asked().count("garden") == n, 8)  # noqa: E731
     rows = lambda who="joshua": s.guest("apps", who=who)  # noqa: E731
-    p.that("with nothing there, `apps` says what puts something in", t.enter("apps", "no application is here. `take <file.zip>`"), t.said()[-300:])
+    p.that("with nothing there, `apps` says so", t.enter("apps", "No application is here yet."), t.said()[-300:])
 
     # ---- put in ----
     p.that("`take` says that it waits for an answer", t.enter(take("1.0"), "'garden' 1.0 is unpacked, and waits for the person's answer", 20), t.said()[-400:])
@@ -248,7 +248,7 @@ def life(p, kind):
     p.that("told to delete it, all of it goes", t.enter("drop garden --delete-kept", "is deleted") and called_so(p.home) == [] and "garden" not in s.rules(), (t.said()[-300:], called_so(p.home)))
     again(s)
     t.until(t.let_in)
-    p.that("a restart brings nothing of it back", "no application is here" in rows() and len(s.asked()) == n + 1, rows())
+    p.that("a restart brings nothing of it back", "No application is here yet" in rows() and len(s.asked()) == n + 1, rows())
     n = len(s.asked())
     t.enter(take("2.0"), "waits for the person's answer", 20)
     p.that("something else by that name asks", waits(n + 1), s.asked())
@@ -605,7 +605,7 @@ def full(p):
     began = time.monotonic()
     said = s.guest("apps")
     p.that("and `apps` is quick to say so", own.soon(began, 3), time.monotonic() - began)
-    p.that("in rows that stand below each other", len({r.index(" boxed ") for r in said.splitlines()}) == 1, said)
+    p.that("in rows that stand below each other", len({r.index(" boxed ") for r in said.splitlines() if " open since " in r}) == 1, said)
     again(s)
     p.that("they all come back, where nothing was decided each asks, and no more than five at once", until(lambda: len(s.asked()) >= 1, 20), s.asked())
     waiting = s.guest("approvals", "list")

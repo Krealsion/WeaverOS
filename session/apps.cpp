@@ -19,7 +19,6 @@ namespace living {
 
 namespace {
 constexpr std::uintmax_t most_copied = 64 * 1024 * 1024; ///< of what an application keeps, for going back
-constexpr std::size_t most_taking = 4;
 
 bool same_file(const fs::path& a, const fs::path& b) { return a.lexically_normal() == b.lexically_normal(); }
 
@@ -101,6 +100,7 @@ std::string Session::came_in(const std::string& name) {
     if (std::exchange(_apps_trouble, why) != why) note(name, "which version runs could not be written down, and is tried again: " + why, true);
     return {};
   }
+  add_place(*a);
   const std::string is = a->now.called();
   if (!was) return std::format("'{}' {} is installed, and open", name, is);
   if (back) {
@@ -169,7 +169,7 @@ std::string Session::was_closed(const std::string& name) {
 // ---- putting in ----
 
 bool Session::take(const std::string& zip, const std::string& by, bool person, std::string* key, std::string* words) {
-  if (zip.find("://") != std::string::npos) return *words = zip + " is no file on this PC: fetch it with your browser, and `take` what that saves", false;
+  if (zip.find("://") != std::string::npos) return *words = zip + " is no file on this PC. `get` fetches an application from GitHub, by its name or the address of its page; what another place has, your browser saves, and `take` puts it in", false;
   std::error_code bad;
   const fs::path file = fs::absolute(path_of(zip), bad);
   // The last place is a person's: were all of them an agent's, over and over, nobody else could put anything in.
@@ -208,6 +208,7 @@ bool Session::put_in(apps::Unpacked u, const std::string& by, bool person, std::
 
   const loom::host::AuthorityRule* rule = _store.find(name);
   if (rule && !rule->may_run) return no("'" + name + "' is denied by the person. As root, `lift " + name + "` takes that back, and then it can be put in");
+  if (std::string said; said_no_to(name, v.build, by, &said)) return no(said);
   const apps::App* had = _apps.named(name);
   if (had && !had->trouble.empty()) return no(had->trouble + ": `drop " + name + "` takes it out, and then it can be put in anew");
   if (had && _apps.there(*had, had->now) && had->now.sum == v.sum) {
@@ -251,10 +252,26 @@ bool Session::bring_in(const std::string& name, const std::string& by, std::stri
   return ok;
 }
 
+void Session::came_from(const std::string& name, const places::Release& r) {
+  // Put in by hand, and the very file that its release has: from now on it is known where a newer one would be.
+  apps::App* a = _apps.named(name);
+  if (!a || !a->now || !a->now.repo.empty() || !r.sha256.starts_with(a->now.sum)) return;
+  apps::App known = *a;
+  known.now.repo = r.repo, known.now.release = r.tag;
+  if (std::string why; _apps.write(known, &why)) *a = known;
+  else note(name, why, true);
+}
+
+std::string origin(const apps::Version& v) {
+  if (!v.repo.empty()) return places::shown(v.repo) + ", its release " + v.release;
+  return v.from.empty() ? "a file" : "the file \"" + v.from + "\"";
+}
+
 std::string Session::version_words(const Request& r) const {
   if (!is_next(r.name, path_of(r.file))) return {};
   const apps::App& a = *_apps.named(r.name);
-  const std::string from = a.next.from.empty() ? "" : ", from \"" + a.next.from + "\""; // whoever made it chose that: no file's name has such a sign in it
+  std::string from = ", from " + origin(a.next);
+  for (const Careful& each : careful_of(a.name)) from += ". " + each.whole;
   const std::uintmax_t kept = a.now ? 0 : apps::Keeps(_options.home, a.name).size();
   if (r.build != a.next.build) return "\nVersion: NOT KNOWN, as its code was changed after it was put in";
   if (!a.now) return "\nVersion: " + a.next.called() + ", new here" + from + (kept ? ". It is given what was kept under this name before, " + apps::size_words(kept) : "");
@@ -295,7 +312,7 @@ bool Session::launch(const std::string& asked, const std::string& by, std::strin
   if (!a) {
     if (absent_named(name)) return load_absent(name, nullptr, words);
     if (weave_named(name)) return *words = "'" + name + "' is a weave, with no window to open; it runs", false;
-    return *words = "nothing called '" + name + "' is installed. `apps` lists what is, and `take <file.zip>` puts something in", false;
+    return *words = "nothing called '" + name + "' is installed" + (to_be_had().named(name) ? " yet: `get " + name + "` fetches it" : ". `apps` lists what is, and what can be had"), false;
   }
   if (!a->trouble.empty()) return *words = a->trouble, false;
   if (!a->now) return bring_in(name, by, words) || request_named(name);
@@ -434,6 +451,7 @@ void Session::go_on_with_apps() {
 void Session::apps_turn() {
   for (std::size_t i = 0; i < _taking.size();) {
     if (!_taking[i]->done) {
+      tell_how_far(*_taking[i]);
       ++i;
       continue;
     }
@@ -442,9 +460,18 @@ void Session::apps_turn() {
     t->thread.join();
     std::string words;
     bool ok = false;
-    if (!t->got.why.empty()) words = t->zip + " could not be taken: " + t->got.why;
+    const bool fetched = !t->repo.empty();
+    if (t->only_looks || t->is_newest) ok = true, words = t->got.why;
+    else if (!t->got.why.empty()) words = (fetched ? "" : t->zip + " could not be taken: ") + t->got.why;
     else ok = put_in(std::move(t->got), t->by, t->person, &words);
-    if (!ok) note("", t->by + " asked to put in " + log::as_said(short_of(t->zip, 80)) + ": " + words, false);
+    if (t->is_newest) came_from(t->release->name, *t->release);
+    if (ok && t->by_address) {
+      const std::string name = t->release->name;
+      _by_address.insert_or_assign(name, *t->release);
+      if (const apps::App* a = _apps.named(name); a && a->now && !a->next) add_place(*a); // it was here already
+    }
+    if (ok && fetched && t->person && request_named(t->release->name)) words = is_here(*t);
+    if (!ok) note("", t->by + (fetched ? " asked for " : " asked to put in ") + log::as_said(short_of(t->zip, 80)) + ": " + words, false);
     tell(_desk_id, Answered{t->key, ok, words});
   }
   for (std::size_t i = 0; i < _apps.all().size(); ++i) {
@@ -476,11 +503,11 @@ msg::App Session::look_at(const std::string& name) {
   if (a && a->now) {
     const apps::Version& v = a->now;
     out.version = v.called(), out.about = v.about, out.source = v.source, out.kind = v.boxed ? "boxed" : "native";
-    out.installed = true, out.by = v.by, out.at = v.at, out.from = v.from, out.file = utf8(_apps.library_of(*a, v));
+    out.installed = true, out.by = v.by, out.at = v.at, out.from = v.from, out.place = v.repo.empty() ? "" : places::address_of(v.repo), out.file = utf8(_apps.library_of(*a, v));
     if (a->before) out.before = a->before.called();
   } else if (a && a->next) {
     const apps::Version& v = a->next;
-    out.version = v.called(), out.about = v.about, out.source = v.source, out.kind = v.boxed ? "boxed" : "native", out.by = v.by, out.at = v.at, out.from = v.from, out.file = utf8(_apps.library_of(*a, v));
+    out.version = v.called(), out.about = v.about, out.source = v.source, out.kind = v.boxed ? "boxed" : "native", out.by = v.by, out.at = v.at, out.from = v.from, out.place = v.repo.empty() ? "" : places::address_of(v.repo), out.file = utf8(_apps.library_of(*a, v));
   }
   if (a && a->now && a->next) out.next = a->next.called();
   if (a && !a->trouble.empty()) out.trouble = a->trouble, out.installed = true;
@@ -529,7 +556,7 @@ std::string all_of(const msg::App& a) {
   line(how_it_is(a) + ", " + keeps_words(a));
   if (!a.trouble.empty()) line("TROUBLE: " + a.trouble);
   if (!a.next.empty()) line(a.next + " waits for the person's answer, to take its place");
-  if (!a.at.empty()) line(std::format("put in by {} at {}, from {}", a.by, to_the_minute(a.at), a.from));
+  if (!a.at.empty()) line(std::format("put in by {} at {}, from {}", a.by, to_the_minute(a.at), a.place.empty() ? a.from : a.place + ". `get " + a.name + "` looks whether there is a newer one"));
   else if (a.state == "gone") line("nothing by that name is installed: `drop " + a.name + " --delete-kept` deletes what is still kept");
   else if (!a.installed) line("never installed: it is " + a.by + "'s, from the folder it was built in");
   if (!a.before.empty()) line("before it there was " + a.before + ": `back " + a.name + "` returns to that");
@@ -547,7 +574,9 @@ msg::Apps Session::look_apps(const std::string& asked) {
     const bool weave = !_apps.named(name) && !piece_named(name) && is_weave(name);
     if (Held::good_name(name) && !weave) {
       msg::App a = look_at(name);
-      if (a.state != "gone" || a.keeps) out.words = all_of(a), out.all.push_back(std::move(a));
+      const std::string offer = a.installed ? "" : offer_words(name);
+      if (a.state != "gone" || a.keeps) out.words = all_of(a) + (offer.empty() ? "" : "\n" + offer), out.all.push_back(std::move(a));
+      else if (!offer.empty()) return out.words = offer, (void)offered(&out.to_be_had), std::erase_if(out.to_be_had, [&](const msg::Offer& o) { return !same_name(o.name, name); }), out;
     }
     if (out.all.empty()) out.words = weave ? "'" + name + "' is a weave, and no application: `who " + name + "` tells of it" : "nothing here is called '" + name + "'";
     return out;
@@ -592,7 +621,9 @@ msg::Apps Session::look_apps(const std::string& asked) {
     if (!a.trouble.empty()) out.words += "    TROUBLE: " + a.trouble + "\n";
     if (!a.next.empty()) out.words += "    " + a.next + " waits for the person's answer, to take its place\n";
   }
-  if (out.all.empty()) out.words = "no application is here. `take <file.zip>` puts one in\n";
+  const std::string more = offered(&out.to_be_had);
+  if (out.all.empty()) out.words = more.empty() ? "No application is here yet. `take <file.zip>` puts one in.\n" : "No application is here yet.\n";
+  if (!more.empty()) out.words += "\n" + more;
   return out;
 }
 

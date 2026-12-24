@@ -1,7 +1,6 @@
 """linux: what the setup asks of Linux, by the names that `windows.py` has for it. The looks and their words are the
 same in both."""
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -13,8 +12,9 @@ python = "python3"  # as it is called on a command line
 terminal = "weaveros"
 session_parts = ("living-session", "living-core.so", "libwasmtime.so", "weaveros-ask")
 keeper = "weaveros-keeper"
-folder_parts = (terminal, os.path.join("parts", keeper), *(os.path.join("session", each) for each in session_parts))
+folder_parts = (terminal, os.path.join("parts", keeper), *(os.path.join("session", each) for each in (*session_parts, "libSDL3.so.0")))  # a clone has the system's
 quiet = {}
+
 
 def system():
     called = "Linux"
@@ -26,6 +26,19 @@ def system():
     if os.uname().machine != "x86_64":
         return False, "%s on %s: WeaverOS runs on 64-bit PCs with an Intel or AMD processor" % (called, os.uname().machine)
     return True, called
+
+
+def at_once():
+    """How many files are compiled side by side: as many as there are cores, and no more than there is room for. GCC takes about
+    a GB for one of them, and Linux ends it when there is none left. `CMAKE_BUILD_PARALLEL_LEVEL` says another number."""
+    if os.environ.get("CMAKE_BUILD_PARALLEL_LEVEL", "").isdecimal():
+        return max(1, int(os.environ["CMAKE_BUILD_PARALLEL_LEVEL"]))
+    try:
+        with open("/proc/meminfo", encoding="ascii") as f:
+            free = next(int(line.split()[1]) for line in f if line.startswith("MemAvailable"))
+    except (OSError, StopIteration, ValueError):
+        free = 1 << 40
+    return max(1, min(os.cpu_count() or 4, free // (1200 * 1024)))
 
 
 def who_listens(port):

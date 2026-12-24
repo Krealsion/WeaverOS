@@ -7,12 +7,14 @@
 
 #include "approvals.hpp"
 #include "living.hpp"
+#include "pace.hpp"
 #include "root.hpp"
 #include "system.hpp"
 #include "weaves.hpp"
 
 #include <clock.hpp>
 #include <folder.hpp>
+#include <places.hpp>
 #include <held.hpp>
 #include <screen.hpp>
 #include <shelf.hpp>
@@ -145,6 +147,9 @@ struct Rebuilds {
   bool boxed = false;     ///< it was given to a boxed piece, and is for boxed builds of it alone
 };
 
+/// Where an application came from. A file's name was chosen by whoever made it, so it stands in signs that no such name has.
+std::string origin(const apps::Version& v);
+
 /// How often something loaded brought the session down lately, and with which build of its library.
 struct Crashes {
   int n = 0;
@@ -171,7 +176,7 @@ struct Piece {
   std::unique_ptr<zen::Sounder> sounder;
   std::string since; ///< it is open; a restart of the session does not count
   std::int64_t step = 0;
-  double gathered = 0;
+  Pace pace;
   zen::ClockTeller clock; ///< what the clock on the wall says, and what of it the piece was told
   std::int64_t steps_taken = 0; ///< how many times it was told to move, however far each went
   std::deque<std::vector<zen::msg::InputEvent>> later; ///< what a guest did, one step's worth each
@@ -371,9 +376,9 @@ class Desk : public loom::WeaveBase<
                               msg::HandOver, Stepped,
                               msg::LookApprovals, msg::AskSeed, msg::AwaitApproval, Answered,
                               msg::Who, msg::Hold, msg::Lift, msg::Presses, msg::OpenRoot,
-                              msg::Take, msg::Launch, msg::Back, msg::Drop, msg::LookApps>,
+                              msg::Take, msg::Get, msg::Launch, msg::Back, msg::Drop, msg::LookApps>,
                  loom::Emit<msg::Done, msg::Pictured, msg::Words, msg::Word, msg::Notes, msg::Note,
-                            msg::Status, msg::PieceStatus, msg::Someones, msg::RootOpens, msg::Apps, loom::Result, loom::Refused, zen::msg::Begin,
+                            msg::Status, msg::PieceStatus, msg::Someones, msg::RootOpens, msg::Apps, msg::OnItsWay, loom::Result, loom::Refused, zen::msg::Begin,
                             zen::msg::Recall, zen::msg::Step, zen::msg::Drive>> {
 public:
   explicit Desk(Session* s) : _s(s) {}
@@ -402,6 +407,7 @@ public:
   void on(const msg::Presses& m, loom::Mail& mail);
   void on(const msg::OpenRoot& m, loom::Mail& mail);
   void on(const msg::Take& m, loom::Mail& mail);
+  void on(const msg::Get& m, loom::Mail& mail);
   void on(const msg::Launch& m, loom::Mail& mail);
   void on(const msg::Back& m, loom::Mail& mail);
   void on(const msg::Drop& m, loom::Mail& mail);
@@ -447,6 +453,8 @@ public:
     double after = 0;       ///< end after this many seconds, for a test; 0 runs until told
     std::optional<zen::ClockSet> clock; ///< for a test: what the clock on the wall says to the pieces as it starts
     bool alone = false;     ///< bring nothing back: the keeper asks it when the session goes down again and again
+    std::string stand_in;   ///< for a test session alone, as above: the server on this PC that stands for GitHub (core/places)
+    double screen = 0;      ///< for a test session alone, as above: how many pictures a second a screen shows that stands in for one; 0 is none
     int cut_at = 0;         ///< for a test session alone, as above: end before this change to what is installed, as the power would
   };
 
@@ -588,6 +596,10 @@ public:
   bool go_back(const std::string& name, bool as_it_was, const std::string& by, std::string* words);
   bool drop(const std::string& name, bool keep, bool delete_kept, std::string* words);
   msg::Apps look_apps(const std::string& name);
+  /// Fetch what a list calls so, or what lies at this address, and put it in as `take` does (get.cpp).
+  bool get(const std::string& asked, const std::string& by, bool person, loom::WeaveId asker, std::string* key, std::string* words);
+  /// Ask of all that was fetched whether there is a newer one. What comes of it is words, under `key`, and nothing else.
+  bool look_for_newer(const std::string& by, bool person, std::string* key, std::string* words);
   /// Whether this is what is installed under that name, but with other files beside it, and nobody would be asked.
   bool has_other_files(const msg::Load& m) const;
   /// What is called so here, as it is written: names that differ in case alone are one.
@@ -695,6 +707,7 @@ private:
   fs::path installed_library(const std::string& name, const fs::path& remembered) const; ///< which of its versions is to be loaded
   void keep_for_back(const std::string& name);       ///< a copy of what it has put down, before its next version, which is let in, has it
   std::string came_in(const std::string& name);      ///< its next version runs: from now on it is the one there is
+  void came_from(const std::string& name, const places::Release& r); ///< what was put in by hand is what this release has
   void nothing_came(const std::string& name);        ///< of its next version
   void stop_asking(const std::string& name);         ///< the person: it is not wanted any more
   void was_opened(const std::string& name);
@@ -703,6 +716,16 @@ private:
   bool is_weave(const std::string& name);            ///< and no application, though it does not run now
   bool has_another(const std::string& name) const;   ///< that goes on when its next version is refused
   std::string version_words(const Request& r) const; ///< for the person's question
+  /// A reason to look twice at what is to be put in: as the whole question says it, and as its first look does.
+  struct Careful {
+    std::string whole, plain;
+  };
+  std::vector<Careful> careful_of(const std::string& name) const;
+  // What a friend reads first, and their no for now (first_look.cpp).
+  FirstLook first_look(const Request& r) const; ///< none for what is shown whole at once
+  void said_not_now(const Request& r, const std::string& hand);
+  /// Whether the person said no when they asked for it themselves, so that nobody else can bring it up again.
+  bool said_no_to(const std::string& artifact, const std::string& build, const std::string& owner, std::string* words) const;
   bool puts_back(apps::App& a, std::string* words);  ///< what it kept as it left this version
   bool finish_drop(const std::string& name, bool delete_kept, std::string* words);
   void forget_decision(const std::string& artifact); ///< but no denial
@@ -802,11 +825,17 @@ private:
   bool _quit = false, _bringing_back = false;
   living::Held _held;
   apps::Folder _apps;
-  /// A .zip that is being unpacked.
+  static constexpr std::size_t most_taking = 4;
+  /// A .zip that is being unpacked, and before that fetched when it has a `repo`; or only words that are fetched.
   struct Taking {
-    std::string key, by, zip;
-    bool person = false;
+    std::string key, by, zip, repo;
+    bool person = false, only_looks = false, by_address = false; ///< `by_address`: which a person named, and no list
     apps::Unpacked got;
+    std::optional<places::Release> release;
+    bool is_newest = false; ///< it is here already, and there is no newer one
+    std::atomic<std::uint64_t> came = 0, of = 0;
+    loom::WeaveId asker;    ///< is told how far it is, when it takes its time
+    double tell_at = 0;     ///< the next time
     std::atomic<bool> done = false;
     std::jthread thread; ///< last: it ends before what it writes to goes
   };
@@ -821,6 +850,15 @@ private:
   int _next_looking = 1;
   void looked_turn();
   int _next_taking = 1;
+  // What could be had (get.cpp).
+  std::map<std::string, places::Release> _by_address; ///< by name, what was fetched from no list's place, until its answer: a list wants its title
+  fs::path own_places() const; ///< the list that a person added to, or wrote
+  places::List to_be_had() const;
+  void add_place(const apps::App& a); ///< to the person's own list, now that it is in: what they said no to is not offered to them
+  void tell_how_far(Taking& t);
+  std::string is_here(const Taking& t) const; ///< fetched, and waiting for the person who asked for it
+  std::string offered(std::vector<msg::Offer>* out) const; ///< what is not here, in rows
+  std::string offer_words(const std::string& name) const;
   std::string _apps_trouble; ///< what could not be written down, said once
   double _apps_again = 0, _apps_wait = 0; ///< when that is tried again, and how long it waits after
   std::string _dropping; ///< not taken out whole yet; as the session begins, not to be brought back
@@ -842,6 +880,7 @@ private:
   fs::path _asking_library;   ///< and where its library is, beside which its own are
   std::string _asking_role;   ///< and where a weave is to stand; empty for a piece, and for one that stands there
   std::map<std::string, std::string> _roles; ///< where the person let each weave stand, by artifact (approvals.json)
+  std::map<std::string, std::string> _said_no; ///< what a person asked for and then did not want, by artifact, and of which build (approvals.json)
   std::map<std::string, std::string> _folders; ///< the one the person let each boxed piece be handed, by artifact (approvals.json)
   std::set<std::string> _let_in; ///< by developer mode, and not yet asked what they may say
   struct Seed {

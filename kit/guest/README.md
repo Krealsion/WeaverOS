@@ -21,6 +21,7 @@ python kit/guest/guest.py --as ada read garden
 | `status` | the session, what runs in it, and who is here |
 | `load`, `reload`, `unload` | a piece, from its library; `--assets <folder>` says where its pictures and sounds are; `--watch` takes up both by itself, whenever the library is built again or one of them saved |
 | `apps`, `apps <name>` | the applications: what is installed, in which version, whether it is open or in trouble, what it keeps, and who put it in |
+| `get <name>`, `get` | fetch one that a list names, or a newer one of what is here; the person is asked before it runs. Alone it looks whether there is a newer one of anything, and changes nothing. An address of one's own, `get https://github.com/ada/garden`, only a person names |
 | `take <file.zip>` | put in an application that somebody built, or a newer one of it. The person is asked, and until they answer the one there is goes on |
 | `launch`, `close` | open one that is installed, or show its window again; close it. `close` is `unload` by another name |
 | `back <name>` | the version before runs again, with what is kept now. The person is asked, as about any other build |
@@ -49,7 +50,7 @@ refused at once with the words that it waits, and a dialog of the session's own 
 nothing waits; that is for a session of your own, to try things in.
 
 A guest that runs under another Windows account comes in by a pass: `take-pass <file>` there, once, and then
-`--as` alone ([how](../../docs/start.md#an-agent-with-a-windows-account-of-its-own)).
+`--as` alone ([how](../../docs/agents.md#an-agent-with-a-windows-account-of-its-own)).
 
 `GUEST_AS` stands for `--as`, which may stand behind the command too, as `--timeout` may; `--home` or `GUEST_HOME` names another session's home, and
 `--credential` gives the secret instead of reading `guests.json`. Exit codes: 0 answered, 1 refused or

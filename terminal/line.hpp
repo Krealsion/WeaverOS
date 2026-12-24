@@ -66,6 +66,7 @@ struct Around {
   std::filesystem::path folder;                                      ///< paths are from here
   std::function<Found(const std::string& command)> find;             ///< the program a command names
   std::function<bool(const std::string& name)> installed;            ///< whether an application is called so
+  std::function<bool(const std::string& name)> offered;              ///< whether the list of what can be had has it
   std::function<Found()> desk;                                       ///< what `desk` starts
   std::string desk_beware;                                           ///< who else can write where it is, in words, or nothing
   std::string desk_note;                                             ///< the same, once the person has seen it
@@ -91,6 +92,7 @@ struct There { ///< what the session has
   std::vector<std::string> roles, shapes;
   std::function<std::shared_ptr<const loom::Schema>(const std::string&, std::uint32_t)> shape;
   std::function<std::vector<std::string>(const std::string& begun)> files;
+  std::vector<std::string> offers = {}; ///< applications that can be had
 };
 std::vector<std::string> completions(const std::string& typed, const Aliases& aliases, const There& there);
 

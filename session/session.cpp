@@ -331,7 +331,7 @@ Session::Session(Options options)
     if (const std::string name = utf8(old.path().filename()); name.starts_with("piece-") || name.starts_with("weave-"))
       fs::remove(old.path(), ignored);
 
-  note("", std::format("the session starts (pid {}), at home in {}", own_number(), utf8(_options.home)), false);
+  note("", std::format("the session starts (pid {}), at home in {}{}", own_number(), utf8(_options.home), _options.sound ? ", with the pieces' sounds" : ""), false);
   if (const std::string open = secret::close_folder(_options.home); !open.empty()) note("", open, true);
 
   std::string error;
@@ -345,9 +345,9 @@ Session::Session(Options options)
   }
   // The test seam answers in place of the person, so it is for a test session alone: one with no
   // windows anyone sees, in a home no keeper keeps.
-  if (!_options.approvals_answers.empty() || _options.root_least || _options.root_idle > 0 || _options.clock || _options.cut_at) {
+  if (!_options.approvals_answers.empty() || _options.root_least || _options.root_idle > 0 || _options.clock || _options.cut_at || _options.screen > 0 || !_options.stand_in.empty()) {
     if (!_options.headless || fs::exists(_options.home / "keeper.json"))
-      throw std::runtime_error("--approvals-answer-file, --root-level, --root-seconds, --clock and --cut-at are for a headless test session in "
+      throw std::runtime_error("--approvals-answer-file, --root-level, --root-seconds, --clock, --cut-at, --screen and --stand-in are for a headless test session in "
                                "a home of its own; this start is not one");
   }
   if (_options.root_least && _options.root_least < RootPipe::high) note("", "TEST SESSION: root's door lets in what runs at Medium integrity too", true);
@@ -1682,19 +1682,15 @@ int Session::run() {
       Piece* const at = piece_of(id);
       if (!at) continue;
       Piece& p = *at;
-      p.gathered += gone;
       p.late = std::max(0.0, p.late - gone * p.share / 5), p.waited = std::max(0.0, p.waited - gone / 5);
       const double step_ms = dt * 1000;
-      if (std::abs(p.gathered - step_ms) < step_ms * 0.25) p.gathered = step_ms;
-      int times = int(p.gathered / step_ms);
-      p.gathered -= times * step_ms;
-      if (times > 6) times = 1, p.gathered = 0;
+      int times = p.pace.steps(gone, step_ms);
       const bool still = p.screen->game.picture.rests && p.screen->game.events.empty() && p.later.empty() && !p.fresh;
       const bool minute = still && p.clock.news(running_for()); // one at rest is told the time, and rests on
       if (minute) times = 1;
       if (p.paused || p.screen->hidden()) {
         p.screen->game.events.clear();
-        p.gathered = 0;
+        p.pace.rest();
       } else if (!still || minute) {
         moving = true;
         if (times > 0 && p.boxed) {
@@ -1703,7 +1699,7 @@ int Session::run() {
           step(p, times);
         }
       } else {
-        p.gathered = 0;
+        p.pace.rest();
       }
     }
     drain();
@@ -1711,8 +1707,10 @@ int Session::run() {
     pick_up_waiting();
     say_policy_notes();
 
+    bool drew = false;
     for (auto& p : _pieces) {
       if (p->screen->changed() && !p->screen->hidden()) {
+        drew = true;
         const Worked work;
         try {
           p->screen->show(mark_of(*p));
@@ -1765,6 +1763,8 @@ int Session::run() {
 
     // What is done in a window ends the wait where the system lets it; else the windows are looked at in between.
     const int rest = waits_for_messages || _options.headless || _pieces.empty() ? 100 : 15;
+    if (drew && _options.screen > 0) // as a real one has it: until its next picture, whenever that is
+      SDL_DelayPrecise(Uint64((1000 - std::fmod(now_ms() * _options.screen, 1000)) / _options.screen * 1e6));
     (void)_wait.after_turn(moving ? 1 : rest);
     drain();
   }

@@ -166,7 +166,7 @@ def flood(p):
     t.key(apart.TAB, apart.CTRL)
     p.that("Ctrl+Tab leaves it", t.until(lambda: not t.shows().get("front")), t.shows().get("front"))
     began = time.monotonic()
-    p.that("and the line answers under it", t.enter("status", "guests connected: joshua", 5), t.said()[-200:])
+    p.that("and the line answers under it", t.enter("status", "Here now: joshua", 5), t.said()[-200:])
     p.that("at once", own.soon(began, 3), "%.1f s" % (time.monotonic() - began))
     time.sleep(3)
     after = memory(t.pid)
@@ -200,6 +200,9 @@ def children(p):
     t.key(apart.TAB, apart.CTRL)
     t.until(lambda: not t.shows().get("front"))
     p.that("`quit` names what still runs, and ends nothing", t.enter("quit", "would end with the terminal: parent.py") and t.running(), t.said()[-200:])
+    if trial.system.WINDOWS:  # an installer asks so (terminal/chore.cpp)
+        t.key(apart.ESCAPE), t.until(lambda: not t.shown())
+        p.that("asked to quit while it is out of sight it stays, and comes up to say why", t.again("--chore", "quit") != 0 and t.shown() and t.window()[3][1] >= 0 and t.said().count("would end with the terminal: parent.py") == 2, (t.window(), t.said()[-300:]))
     t.gives("quit now")
     p.that("`quit now` ends the terminal", t.until(lambda: not t.running(), 8), t.running())
     p.that("the program, and its child", until(lambda: not pids("child of " + os.path.basename(p.data)), 8), (process, pids("child of " + os.path.basename(p.data))))
@@ -292,7 +295,7 @@ def newer(p):
     p.that("it is put aside, and only the one that runs is kept", len(left) == 1, left)
     alone = lambda: [f for f in os.listdir(folder) if f.endswith(".exe")] == ["weaveros.exe"]  # noqa: E731
     p.that("and there is one program to open", alone(), os.listdir(folder))
-    p.that("a newer terminal is told of, and this one goes on", t.until(lambda: "A newer terminal is built" in t.said()) and t.enter("status", "guests connected"), t.said()[-200:])
+    p.that("a newer terminal is told of, and this one goes on", t.until(lambda: "A newer terminal is built" in t.said()) and t.enter("status", "Here now"), t.said()[-200:])
     shutil.copyfile(TRY, os.path.join(folder, "weaveros-root.exe"))  # as an older build left one there
     t.type("quit"), t.until(lambda: t.row()), t.key(ENTER)
     p.that("`quit` ends it", t.until(lambda: not t.running()))

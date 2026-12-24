@@ -293,7 +293,11 @@ def _build(p, tell):
         return True, "built in %d s" % (time.monotonic() - began)
     with open(log, encoding="utf-8", errors="replace") as f:
         lines = [line.rstrip() for line in f if line.strip()]
-    wrong = [line.strip() for line in lines if re.search(r"\berror\b|CMake Error|fatal", line, re.I)] or lines
+    wrong = []
+    for i, line in enumerate(lines):
+        if re.search(r"\berror\b|CMake Error|fatal", line, re.I):  # CMake says where on one line, and what on the next
+            wrong += [each.strip() for each in lines[i:i + (2 if line.startswith("CMake Error") else 1)]]
+    wrong = wrong or lines
     return False, "it was not built. What went wrong first, of what is in %s:\n    %s" % (log, "\n    ".join(line[:200] for line in wrong[:4]))
 
 
@@ -304,7 +308,9 @@ def look_folder(p):
     if gone:
         return Row("folder", "This folder", WRONG, "not whole: %s%s" % (gone[0], " is missing" if len(gone) == 1 else " and %d more are missing" % (len(gone) - 1)), Mend(
             "The programs in this folder need each other. This is what is left when one file is taken out of the .zip, or a virus scanner takes one away.",
-            hand="unpack the whole .zip once more, into a folder of its own such as C:\\WeaverOS. If the same file goes again, look into what your virus scanner says about it"))
+            hand=("open the installer that you had it from once more: it puts each file there again, and all you made stays"
+                  if os.path.isfile(os.path.join(p.repo, "unins000.exe")) else "unpack the whole .zip once more, into a folder of its own such as C:\\WeaverOS") +
+                 ". If the same file goes again, look into what your virus scanner says about it"))
     words = "whole"
     if p.system.blocked(p.terminal()):
         words += "; Windows asks before it opens it, as it is not signed: `More info`, `Run anyway`"
@@ -427,8 +433,8 @@ def look_name(p):
     got, bad = read_json(p.settings)
     if bad or (got is not None and not isinstance(got, dict)):
         return Row("name", title, WRONG, "the terminal's settings cannot be read", Mend(
-            "They have your name, your hotkey and which agent gets what you write; the terminal leaves the file as it is and asks you each time.",
-            "Sets the file aside, beside where it was. You are asked your name next, and the hotkey is the usual one.", _aside(p.settings), "or mend it: " + p.settings))
+            "They have your name and which agent gets what you write; the terminal leaves the file as it is and asks you each time.",
+            "Sets the file aside, beside where it was. You are asked your name next.", _aside(p.settings), "or mend it: " + p.settings))
     persons = p.named(True)
     if name and name in persons:
         return Row("name", title, DONE, name)
@@ -455,7 +461,7 @@ def _call(p, name):
         return False, said
     now, _ = read_json(p.settings)
     now = now if isinstance(now, dict) else {}
-    write_json(p.settings, {"hotkey": "Ctrl+Alt+backtick", "prose_to": "", **now, "name": name})
+    write_json(p.settings, {"prose_to": "", **now, "name": name})
     return True, "you are " + name
 
 
@@ -505,7 +511,7 @@ def look_session(p):
     stopped = os.path.exists(p.at("keeper.stop"))
     words = "stopped" if stopped else "not running" if os.path.exists(p.at("session.out")) else "not started yet"
     return Row("session", title, MISSING, words, Mend(
-        "The session is the one program that your applications live in. After your PC was off, it is started by hand: WeaverOS puts nothing into your sign-in.",
+        "The session is the one program that your applications live in. After your PC was off, it starts when you open WeaverOS: nothing of it starts with Windows.",
         "Starts it, and its keeper, a small program that starts it again should it end.", lambda _, tell: _start(p, tell)))
 
 

@@ -6,6 +6,8 @@
 // Linux no program takes a key for itself: the desktop's own settings call `weaveros --show`, and that is heard on a
 // socket (window_linux.cpp).
 
+#include <zengine/types.hpp>
+
 #include <cstdint>
 #include <filesystem>
 #include <functional>
@@ -17,6 +19,11 @@ namespace terminal {
 /// Tell the terminal of this data folder that is up already to show itself. False when none is. `as_hotkey`: what the
 /// hotkey does, so one that is in front is put away.
 bool show_the_other(const std::filesystem::path& data, bool as_hotkey = false);
+/// The program of the terminal of this data folder that is open now, or nothing: for an installer, which wants its place.
+std::filesystem::path the_other(const std::filesystem::path& data);
+/// Ask that one to `quit`, as if it were typed there: whether it is gone within these seconds. It stays while something
+/// runs in one of its tabs.
+bool quit_the_other(const std::filesystem::path& data, double seconds);
 
 /// The words after `--run` on this program's own command line, as they were given.
 std::string after_run();
@@ -30,6 +37,20 @@ void before_windows(bool panel);
 bool quit_is_the_systems();
 /// How much larger than usual all that this program draws is to be, where the window's own sizes do not say it: on X11.
 double larger();
+/// The same with the size of the letters that the person set, of which 16 is the usual one.
+inline double letters_larger = 1;
+inline double drawn_larger() { return larger() * letters_larger; }
+
+/// Where on the screen it comes up, as the person set it (docs/options.md).
+struct Opening {
+  std::string at = "top"; ///< or bottom, left, right, middle
+  int height = 40, width = 100; ///< in hundredths of the screen
+  bool main_screen = false; ///< and not the one the mouse is on
+  bool above = true;        ///< it stays in front of other windows
+  bool operator==(const Opening&) const = default;
+};
+/// That on a screen, of which `room` is what no bar of the desktop's takes.
+zen::Rectangle place_on(const zen::Rectangle& room, const Opening& how);
 
 class Panel {
 public:
@@ -43,7 +64,9 @@ public:
 
   /// "Ctrl+Alt+Space". What is wrong with it, or nothing. On Linux nothing is done with it.
   std::string hotkey(const std::string& keys);
-  /// Over the screen the mouse is on, across its top.
+  /// How it comes up from now on. One that is up goes there at once.
+  void opens(const Opening& how);
+  /// Over the screen the mouse is on, across its top, or as `opens` has it.
   bool show(); ///< false: there is no window yet
   /// Over the screen with this point on it: where the terminal was whose place it takes.
   bool show_at(std::int64_t x, std::int64_t y);
@@ -51,6 +74,10 @@ public:
   void put_away();
   /// The hotkey was pressed while it was in front: it is to be put away, which is Zengine's to do.
   bool to_hide();
+  /// It was asked to quit (quit_the_other).
+  bool to_quit();
+  /// It was asked to while it was out of sight, and does not: whoever asked sees why.
+  void come_up();
   /// At each update: whether an Enter that was down as the window came up has been let go since.
   void look();
   /// Whether Enter is a key pressed for what is on the window: not one that was down already when

@@ -45,20 +45,21 @@ std::string joined(const loom::Cell::Array& texts) {
 }
 
 Lines show_status(const loom::Value& v) {
-  Lines out{std::format("session {}, process {}, since {} ({}), {}", text(v, "home"), whole(v, "pid"), text(v, "started"),
-                        text(v, "loom"), yes(v, "developer") ? "developer mode" : "asks a person")};
-  const std::string guests = joined(list(v, "guests"));
-  out.push_back("guests connected: " + (guests.empty() ? "none" : guests));
-  for (const loom::Cell& w : list(v, "weaves")) out.push_back("  weave " + w.as_text());
+  Lines out{std::format("WeaverOS runs since {}, and {}", text(v, "started"),
+                        yes(v, "developer") ? "is in developer mode: what is loaded runs without asking you." : "asks you before anything new runs.")};
+  out.push_back(list(v, "pieces").empty() ? "Nothing is open. `apps` shows what you have, and what you could have." : "In it:");
   for (const loom::Cell& c : list(v, "pieces")) {
     const loom::Value& p = *c.as_message();
-    std::string how;
-    for (const auto& [is, word] : {std::pair{yes(p, "paused"), " paused"}, {yes(p, "rests"), " resting"},
-                                   {yes(p, "watched"), " watched"}, {!yes(p, "shown"), " hidden"}})
-      if (is) how += word;
-    out.push_back(std::format("  {}  step {}, {}'s{}", text(p, "name"), whole(p, "step"), text(p, "owner"), how));
-    if (const std::string trouble = text(p, "trouble"); !trouble.empty()) out.push_back("    TROUBLE: " + trouble);
+    const std::string trouble = text(p, "trouble");
+    std::string how = !trouble.empty() ? "in trouble" : !yes(p, "shown") ? "put away" : yes(p, "paused") ? "paused" : "open";
+    if (yes(p, "watched")) how += ", and takes each newer build";
+    out.push_back(std::format("  {:<16} {}", text(p, "name"), how));
+    if (!trouble.empty()) out.push_back("    TROUBLE: " + trouble);
   }
+  for (const loom::Cell& w : list(v, "weaves")) out.push_back("  " + w.as_text() + ", with no window");
+  const std::string guests = joined(list(v, "guests"));
+  out.push_back("Here now: " + (guests.empty() ? "nobody" : guests) + ".");
+  out.push_back(std::format("What it keeps is in {}. It is process {}.", text(v, "home"), whole(v, "pid")));
   return out;
 }
 Lines show_apps(const loom::Value& v) { return lines_of(text(v, "words")); } // the session's own words, which an agent is told too
@@ -150,10 +151,11 @@ constexpr const char *desk = "living.desk", *mail = "living.mail", *store = "liv
 
 const std::vector<Command>& commands() {
   static const std::vector<Command> all{
-      {"status", "the session, its pieces and who is connected", desk, "living.AskStatus", {}, show_status},
-      {"load", "load a piece's library into the session", desk, "living.Load",
+      {"status", "what runs, how it is, and who is here", desk, "living.AskStatus", {}, show_status},
+      {"load", "open an application from the file that a build made, while you work on it", desk, "living.Load",
        {{"name"}, {"path", What::Path}, {"assets", What::Path, "", false, "--assets"}, {"watch", What::Flag, "", false, "--watch"}}},
-      {"apps", "the applications: what is installed, whether it is open, what it keeps; or all of one", desk, "living.LookApps", {{"name", What::Word, "", false}}, show_apps},
+      {"apps", "your applications, and those you could have; or all of one", desk, "living.LookApps", {{"name", What::Word, "", false}}, show_apps},
+      {"get", "have an application from the list, or a newer one of what you have: it is fetched from GitHub, and you are asked before it runs. `get` alone looks for newer ones, and changes nothing", desk, "living.Get", {{"name", What::Word, "", false}}, nullptr, 3600},
       {"take", "put in an application that somebody built, from its .zip, or a newer one of it; it runs once you allow it", desk, "living.Take", {{"path", What::Path}}, nullptr, 300},
       {"launch", "open an application that is installed, or show its window again", desk, "living.Launch", {{"name"}}},
       {"close", "close an application or a piece, what it keeps put down first. `close` alone is `quit`", desk, "living.Unload", {{"name"}}},
@@ -213,6 +215,7 @@ const std::vector<Command>& commands() {
       {"shutdown", "end the session; its keeper starts it again", desk, "living.Shutdown", {{"why", What::Rest}}},
 
       // What needs no session, done here or by weaveros.py.
+      {"begin", "what there is to begin with: the tutorial, and applications you could have, to choose from", "", "", {}},
       {"start", "start the session, and its keeper", "", "", {}},
       {"stop", "end the session and its keeper", "", "", {}},
       {"restart", "begin the session and this terminal anew, with what they keep: the newest of each runs then", "", "", {}},
@@ -222,12 +225,15 @@ const std::vector<Command>& commands() {
       {"pass", "let an agent in from an account of this machine's that is its own: a file that account alone takes", "", "", {{"name"}, {"account", What::Word, "", false}}},
       {"prose-to", "who plain words go to", "", "", {{"name"}}},
       {"call-me", "another name for you", "", "", {{"name"}}},
+      {"config", "what you can set, what is set and what is wrong in your config.txt; or all about one", "", "", {{"option", What::Rest, "", false}}},
+      {"config open", "your config.txt, to write in: every option is in it with its sentence. What you save counts at once", "", "", {}},
+      {"config renew", "the same file made anew, when there are options that it does not have yet: what you set is in it, and the old one is kept", "", "", {}},
       {"share-log", "let someone else read your own log", "", "", {{"name"}}},
       {"log stop", "stop following a log", "", "", {}},
       {"clear", "an empty screen", "", "", {}},
       {"quit", "close the terminal; the session goes on. `exit` and `close` are the same word", "", "", {}},
       {"quit now", "the same, and what still runs in its tabs ends", "", "", {}},
-      {"help", "the commands, or what one of them wants", "", "", {{"command", What::Word, "", false}}},
+      {"help", "the words you need first; about one of them; or `help all` of them", "", "", {{"command", What::Word, "", false}}},
   };
   return all;
 }

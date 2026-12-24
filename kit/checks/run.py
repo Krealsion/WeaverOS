@@ -48,7 +48,7 @@ FOLDERS = ("kit/checks", "kit/mcp", "kit/wake", "kit/log", "kit/setup", "kit/git
 #: says who somebody is, where their session is, or how their shell is set up.
 KEPT = ("PATH PATHEXT SYSTEMROOT WINDIR SYSTEMDRIVE COMSPEC OS PROGRAMFILES PROGRAMFILES(X86) PROGRAMW6432 COMMONPROGRAMFILES COMMONPROGRAMFILES(X86) "
         "COMMONPROGRAMW6432 PROGRAMDATA ALLUSERSPROFILE PUBLIC COMPUTERNAME USERNAME USERDOMAIN NUMBER_OF_PROCESSORS PROCESSOR_ARCHITECTURE "
-        "PROCESSOR_IDENTIFIER PROCESSOR_LEVEL PROCESSOR_REVISION CMAKE_BUILD_PARALLEL_LEVEL WEAVEROS_TEST_PORTS "
+        "PROCESSOR_IDENTIFIER PROCESSOR_LEVEL PROCESSOR_REVISION CMAKE_BUILD_PARALLEL_LEVEL CXX CC CMAKE_GENERATOR WEAVEROS_TEST_PORTS "
         "USER LOGNAME SHELL LANG LC_ALL TZ XDG_RUNTIME_DIR DBUS_SESSION_BUS_ADDRESS").split()
 
 
@@ -144,8 +144,8 @@ def environment(folder, name, ports):
     home, tmp = os.path.join(folder, "home"), os.path.join(folder, "tmp")
     for each in (tmp, os.path.join(home, "AppData", "Local"), os.path.join(home, "AppData", "Roaming")) if system.WINDOWS else (tmp, home):
         os.makedirs(each)
-    env.update(HOME=home, WEAVEROS_CHECK=name, WEAVEROS_CHECK_PORTS=",".join(map(str, ports)), WEAVEROS_CHECK_PATIENCE="%g" % own.PATIENCE,
-               PATH=os.path.dirname(sys.executable) + os.pathsep + env.get("PATH", ""), PYTHONDONTWRITEBYTECODE="1", PYTHONUTF8="1",
+    env.update(HOME=home, WEAVEROS_CHECK=name, WEAVEROS_MAY_END_WITH_ME="1", WEAVEROS_CHECK_PORTS=",".join(map(str, ports)), WEAVEROS_CHECK_PATIENCE="%g" % own.PATIENCE,
+               PATH=env["PATH"] if not system.WINDOWS and os.path.dirname(sys.executable) in env["PATH"].split(os.pathsep) else os.path.dirname(sys.executable) + os.pathsep + env.get("PATH", ""), PYTHONDONTWRITEBYTECODE="1", PYTHONUTF8="1",
                GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="safe.directory", GIT_CONFIG_VALUE_0="*", GIT_TERMINAL_PROMPT="0")
     if system.WINDOWS:
         env.update(TEMP=tmp, TMP=tmp, USERPROFILE=home, LOCALAPPDATA=os.path.join(home, "AppData", "Local"), APPDATA=os.path.join(home, "AppData", "Roaming"),
@@ -413,6 +413,7 @@ def main(words=None):
         s.reconfigure(errors="replace")
     out = sys.stderr if a.json else sys.stdout
     tell = lambda line: print(line, file=out, flush=True)  # noqa: E731
+    os.environ.update(built.where.needs().env())  # the build and the checks find what `make` finds: a CMake that was fetched, a GCC that is called g++-14
     logs = os.path.join(a.checks, "logs") if a.checks else LOGS
     last = os.path.join(logs, "last.json")
 

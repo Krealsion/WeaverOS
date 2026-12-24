@@ -108,12 +108,50 @@ bool show_the_other(const fs::path& data, bool as_hotkey) {
   return heard;
 }
 
+namespace {
+/// The terminal of this data folder that is open, spoken to: its socket, or -1, and its process.
+int spoken_to(const fs::path& data, pid_t* process) {
+  sockaddr_un to{};
+  if (!address(ear_of(data), &to)) return -1;
+  const int s = ::socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0);
+  if (s < 0) return -1;
+  ucred who{};
+  socklen_t n = sizeof who;
+  if (::connect(s, reinterpret_cast<const sockaddr*>(&to), sizeof to) != 0 || !mine(s) || ::getsockopt(s, SOL_SOCKET, SO_PEERCRED, &who, &n) != 0) return ::close(s), -1;
+  *process = who.pid;
+  return s;
+}
+} // namespace
+
+fs::path the_other(const fs::path& data) {
+  pid_t process = 0;
+  const int s = spoken_to(data, &process);
+  if (s < 0) return {};
+  ::close(s);
+  std::error_code none;
+  return fs::read_symlink("/proc/" + std::to_string(process) + "/exe", none);
+}
+
+bool quit_the_other(const fs::path& data, double seconds) {
+  pid_t process = 0;
+  const int s = spoken_to(data, &process);
+  if (s < 0) return true;
+  (void)::send(s, "quit ", 5, MSG_NOSIGNAL);
+  ::close(s);
+  for (double waited = 0; waited < seconds; waited += 0.05) {
+    if (::kill(process, 0) != 0) return true;
+    ::usleep(50'000);
+  }
+  return false;
+}
+
 struct Panel::Impl {
   std::string title;
   SDL_WindowID window = 0;
-  bool away = false, enter_was_down = false;
+  bool away = false, quit = false, enter_was_down = false;
   Uint64 came_up = 0;
   int times = 0;
+  Opening how;
 
   fs::path ear;
   int listens = -1, stop = ::eventfd(0, EFD_CLOEXEC);
@@ -145,11 +183,7 @@ struct Panel::Impl {
     SDL_Window* w = the_window();
     if (!w) return false;
     if (on_x11()) { // over the screen the mouse is on, across its top
-      SDL_DisplayID screen = SDL_GetDisplayForPoint(&here);
-      if (!screen) screen = SDL_GetPrimaryDisplay();
-      SDL_Rect r{0, 0, 1280, 800};
-      SDL_GetDisplayUsableBounds(screen, &r);
-      SDL_SetWindowSize(w, r.w, r.h * 2 / 5), SDL_SetWindowPosition(w, r.x, r.y);
+      put_at(w, here);
     } else if (times > 0 && !in_front()) {
       // On Wayland it is the desktop that says where, and how large it was the person. A window that stands behind another
       // is not let forward there; one that comes up is, and it is also then that SDL hands on what the desktop gave the
@@ -159,6 +193,18 @@ struct Panel::Impl {
     SDL_ShowWindow(w), SDL_RaiseWindow(w);
     away = false, came_up = SDL_GetTicks(), ++times;
     return true;
+  }
+  void put_at(SDL_Window* w, SDL_Point here) {
+    SDL_DisplayID screen = how.main_screen ? 0 : SDL_GetDisplayForPoint(&here);
+    if (!screen) screen = SDL_GetPrimaryDisplay();
+    SDL_Rect r{0, 0, 1280, 800};
+    SDL_GetDisplayUsableBounds(screen, &r);
+    const zen::Rectangle at = place_on({double(r.x), double(r.y), double(r.w), double(r.h)}, how);
+    SDL_SetWindowAlwaysOnTop(w, how.above);
+    // Its frame goes first: as SDL takes one away it gives the window the size back that it last heard of, and with it would
+    // undo the one that is said here, now and then (X11_SetWindowBordered, SDL 3.4).
+    SDL_SetWindowBordered(w, false), SDL_SyncWindow(w);
+    SDL_SetWindowSize(w, int(at.width), int(at.height)), SDL_SetWindowPosition(w, int(at.x), int(at.y));
   }
   /// It is in sight from when it has the keyboard, which the desktop may take a while for.
   static bool SDLCALL look(void* self, SDL_Event* e) {
@@ -204,6 +250,7 @@ struct Panel::Impl {
             [](void* given) {
               const std::unique_ptr<std::string> what(static_cast<std::string*>(given));
               if (!up) return;
+              if (what->starts_with("quit")) return void(up->quit = true);
               // SDL gives it to the desktop as the window is shown, and takes it out again.
               if (const std::size_t at = what->find(' ') + 1; at < what->size()) SDL_setenv_unsafe("XDG_ACTIVATION_TOKEN", what->c_str() + at, 1);
               what->starts_with("hotkey") ? up->toggle() : void(up->show());
@@ -258,6 +305,12 @@ Panel::~Panel() {
 }
 
 std::string Panel::hotkey(const std::string&) { return {}; }
+void Panel::opens(const Opening& how) {
+  if (std::exchange(_->how, how) == how || !on_x11()) return; // on Wayland no program puts itself anywhere
+  std::int64_t x = 0, y = 0;
+  where(&x, &y);
+  if (SDL_Window* w = _->the_window(); w && !(SDL_GetWindowFlags(w) & SDL_WINDOW_HIDDEN)) _->put_at(w, {int(x), int(y)});
+}
 bool Panel::show() { return _->show(); }
 bool Panel::show_at(std::int64_t x, std::int64_t y) { return _->show_over({int(x), int(y)}); }
 void Panel::where(std::int64_t* x, std::int64_t* y) {
@@ -267,6 +320,8 @@ void Panel::where(std::int64_t* x, std::int64_t* y) {
 }
 void Panel::put_away() { _->away = true; }
 bool Panel::to_hide() { return std::exchange(_->away, false); }
+bool Panel::to_quit() { return std::exchange(_->quit, false); }
+void Panel::come_up() {}
 void Panel::look() {
   if (SDL_GetTicks() - _->came_up < 300 || _->enter_was_down) _->enter_was_down = _->enter_is_down();
 }
@@ -335,6 +390,17 @@ const Place& Place::here() {
 
 void delete_those_before() {} // a program that runs is no hindrance here: a newer one is put in its place, and it goes on
 
+const char* had_back() { return "opening WeaverOS once more brings it back."; }
+std::string called_here() {
+  const passwd* me = ::getpwuid(::getuid());
+  if (!me) return {};
+  // The whole name of the account, where it has one: up to its first comma, and of that the first word.
+  std::string whole = me->pw_gecos ? me->pw_gecos : "";
+  whole = whole.substr(0, whole.find_first_of(", "));
+  if (whole.empty()) whole = me->pw_name;
+  return std::ranges::all_of(whole, [](unsigned char c) { return std::isalnum(c) || c == '-' || c == '_'; }) ? whole : std::string{};
+}
+
 fs::path python() {
   static const fs::path found = []() -> fs::path {
     const Found f = find_program("python3", "/");
@@ -346,6 +412,22 @@ fs::path python() {
 unsigned long own_process() { return (unsigned long)::getpid(); }
 void first_size(int* wide, int* tall) { *wide = 1200, *tall = 720; }
 
+std::string open_text(const fs::path& file) {
+  const std::string name = file.string();
+  char* const args[] = {const_cast<char*>("xdg-open"), const_cast<char*>(name.c_str()), nullptr};
+  posix_spawnattr_t how;
+  ::posix_spawnattr_init(&how);
+  ::posix_spawnattr_setflags(&how, POSIX_SPAWN_SETSID);
+  posix_spawn_file_actions_t files;
+  ::posix_spawn_file_actions_init(&files);
+  ::posix_spawn_file_actions_addclosefrom_np(&files, 3);
+  pid_t id = 0;
+  const int no = ::posix_spawnp(&id, args[0], &files, &how, args, environ);
+  ::posix_spawn_file_actions_destroy(&files), ::posix_spawnattr_destroy(&how);
+  if (no != 0) return std::string("there is no xdg-open here, which opens a text with what the person has for it: ") + std::strerror(no);
+  std::thread([id] { (void)::waitpid(id, nullptr, 0); }).detach();
+  return {};
+}
 std::string begin_apart(const std::vector<std::string>& words) {
   std::vector<std::string> all{Place::here().file.string()};
   all.insert(all.end(), words.begin(), words.end());

@@ -151,7 +151,8 @@ class Seat:
         self.program, self.data, self.home, self.desktop = program, data, home, desktop
         self.told = os.path.join(data, "told-%s.json" % name)
         self.out = os.path.join(data, "terminal-%s.txt" % name)
-        self.env = {"WEAVEROS_DATA": data, "WEAVEROS_HOME": home, "WEAVEROS_TERMINAL_TOLD": self.told}
+        self.env = {"WEAVEROS_DATA": data, "WEAVEROS_HOME": home, "WEAVEROS_TERMINAL_TOLD": self.told,
+                    "WEAVEROS_SET_START_SESSION": "no"}  # what a keeper starts is on the desktop of whoever is logged on
         self.more = list(more)
         self.process = self.pid = self.tid = None
 

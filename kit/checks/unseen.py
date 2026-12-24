@@ -76,7 +76,7 @@ class X11(Display):
         super().__init__()
         # Its number: one that nobody has, and far from those that a desktop's own are given.
         for n in [number] if number is not None else range(100 + own.number() * 10, 2000):
-            if os.path.exists("/tmp/.X11-unix/X%d" % n) or os.path.exists("/tmp/.X%d-lock" % n):
+            if os.path.exists("/tmp/.X11-unix/X%d" % n) or os.path.exists("/tmp/.X%d-lock" % n) or self.elsewhere(n):
                 continue
             self.number = n
             self.server = self.begin("Xvfb", ":%d" % n, "-screen", "0", size + "x24", "-nolisten", "tcp", "-noreset")
@@ -86,8 +86,19 @@ class X11(Display):
         self.env["DISPLAY"] = ":%d" % self.number
         if scale != 1:
             subprocess.run(["xrdb", "-merge"], input="Xft.dpi: %d\n" % (96 * scale), env=self.env, text=True)
-        self.begin("openbox")
-        until(lambda: self.ask("xdotool", "get_desktop"), 5)  # the window manager is there
+        # The window manager is there when it says so itself. A window that knocks while openbox is still starting may stand
+        # before it for minutes: it is read into a queue of openbox's own, and what waits there it forgets as it goes to sleep,
+        # until X says anything else, such as a key (obt/xqueue.c of 3.6.1: `x_source_prepare` asks X alone).
+        up = os.path.join(self.folder, "openbox-is-up")
+        self.begin("openbox", "--startup", "touch '%s'" % up)
+        until(lambda: os.path.exists(up), 5)
+
+    @staticmethod
+    def elsewhere(number):
+        """Whether another Linux of the same WSL has a display of that number. They share the one space of such names that is
+        no folder, and a program asks there first: its windows would be on that display, and the window manager on this."""
+        with open("/proc/net/unix", encoding="utf-8", errors="replace") as f:
+            return any(line.rstrip().endswith("@/tmp/.X11-unix/X%d" % number) for line in f)
 
     @staticmethod
     def owner(number):
@@ -349,8 +360,8 @@ class Hands:
 class Person:
     """Who answers the session's dialog on such a display, by real presses in it. The dialog tells where its buttons are
     (WEAVEROS_ASK_TOLD) and hears nothing from here."""
-    TITLE = "The living session asks you"
-    BUTTONS = {"allow": 101, "rebuilds": 102, "deny": 103, "seen": 201, "notnow": 0}
+    TITLE = "WeaverOS asks you"
+    BUTTONS = {"allow": 101, "rebuilds": 102, "deny": 103, "seen": 201, "notnow": 0, "no": 111, "more": 301, "less": 302}
 
     def __init__(self, display, folder):
         self.display, self.told = display, os.path.join(folder, "asked.json")
@@ -401,7 +412,7 @@ class Person:
             self.display.click(self.TITLE, b["x"] + b["w"] / 2, b["y"] + b["h"] / 2, **how)
         else:
             self.display.key(self.TITLE, *["Tab"] * ((i + 1) % len(told["buttons"]) or len(told["buttons"])), "Return", **how)
-        return until(lambda: (lambda s: not s or (s["question"], s["warning"]) != (told["question"], told["warning"]))(self.sees()), 5)
+        return until(lambda: (lambda s: not s or (s["question"], s["warning"], s["first"]) != (told["question"], told["warning"], told["first"]))(self.sees()), 5)
 
 
 KINDS = {"x11": X11, "wayland": Wayland}

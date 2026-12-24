@@ -117,7 +117,7 @@ def main():
         os.makedirs(os.path.join(data, "terminal"))
         with open(os.path.join(data, "terminal", "settings.json"), "w") as f:
             json.dump({"name": "joshua", "prose_to": "vision"}, f)
-        plain = dict(g.env, WEAVEROS_DATA=data, WEAVEROS_HOME=s.home)
+        plain = dict(g.env, WEAVEROS_DATA=data, WEAVEROS_HOME=s.home, WEAVEROS_SET_START_SESSION="no")
         env = dict(plain, WEAVEROS_TERMINAL_TOLD=os.path.join(data, "told.json"), WEAVEROS_ASK_TOLD=os.path.join(data, "asked.json"))
 
         def begin(*words, env=env):
@@ -134,7 +134,7 @@ def main():
         g.type("status")
         until(lambda: "AskStatus" in told().get("row", ""), 5)
         g.key(ENTER)
-        c.that("a line goes to the session and is answered", until(lambda: "guests connected: joshua" in told().get("said", ""), 5), told())
+        c.that("a line goes to the session and is answered", until(lambda: "Here now: joshua" in told().get("said", ""), 5), told())
 
         # ---- a question, while the person types ----
         s.guest("load", "counter", s.lib(PIECE, "counter.so"))

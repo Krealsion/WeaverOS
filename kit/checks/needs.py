@@ -3,7 +3,7 @@ each maker's page and for each maker's program: nothing real is fetched or insta
 yes, that no answer but yes changes anything, that what is fetched is opened only when it is what its maker published, and
 that what went wrong half way is said with what is there.
 
-For kit/needs/. The real thing, from the makers themselves, is by hand (docs/needs.md, "Trying it").
+For kit/needs/. The real thing, from the makers themselves, is by hand.
 """
 CHECK = {"seconds": 60, "needs": ["nothing"], "parts": {"list": {}, "yes": {}, "wrong": {}, "tab": {"needs": ["windows"]}}}
 
@@ -13,6 +13,7 @@ import io
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -152,18 +153,18 @@ class Pc:
         except OSError:
             return ""
 
-    def says(self, *words, typed=None):
+    def says(self, *words, typed=None, needs=NEEDS):
         """The helper, as a person starts it, with these keys typed: (exit code, what it said)."""
         with open(os.path.join(self.top, "list.json"), "w", encoding="utf-8") as f:
             json.dump(self.list, f)
-        env = {k: v for k, v in os.environ.items() if not k.startswith(("WEAVEROS", "PYTHON", "LIVING"))}
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("WEAVEROS", "PYTHON", "LIVING")) and k not in ("CXX", "CC", "CMAKE_GENERATOR")}
         env.update(WEAVEROS_NEEDS_LIST=os.path.join(self.top, "list.json"), WEAVEROS_DATA=self.data, PYTHONUTF8="1")
         if WINDOWS:
             env["PATH"] = self.bin
-            line = [os.path.join(os.environ["SystemRoot"], "System32", "cmd.exe"), "/d", "/c", os.path.join(NEEDS, "needs.cmd")]
+            line = [os.path.join(os.environ["SystemRoot"], "System32", "cmd.exe"), "/d", "/c", os.path.join(needs, "needs.cmd")]
         else:
             env["PATH"] = self.bin + ":" + self.tools()
-            line = ["/bin/sh", os.path.join(NEEDS, "needs.sh")]
+            line = ["/bin/sh", os.path.join(needs, "needs.sh")]
         r = subprocess.run([*line, *words], input=typed or "", capture_output=True, text=True, encoding="utf-8", errors="replace", env=env, timeout=120)
         return r.returncode, r.stdout + r.stderr
 
@@ -225,6 +226,37 @@ def the_list(maker):
     c.that("on one line, with no row in a row: the installer finds a row by its id and reads to its end", said.strip().count("\n") == 0 and said.count("}") == len(all_) + 1 and said.isascii(), said)
     code, said = pc.says(typed="\n")
     c.that("without a purpose it shows everything and what it is good for, and Enter changes nothing", code == 3 and "The other" in said and "2 missing, 14 MB" in said and pc.files() == before, (code, said))
+    if "apt" in MANAGERS:
+        the_parts(maker), the_shell(maker)
+
+
+def the_parts(maker):
+    """Where apt has it too old or not at all, as Ubuntu 24.04 has no SDL 3, what it is built from is as good."""
+    pc = Pc("needs-parts", maker)
+    pc.has("apt", offers="1.8.7")  # of its parts too, which have versions of their own
+    parts = [os.path.join(pc.top, "include", each) for each in ("one.h", "two.h")]
+    pc.list["all"].append({**pc.list["all"][0], "id": "made", "name": "The made", "at_least": "3.2", "found_by": {"file": [os.path.join(pc.top, "made.h")], "or_all": parts}, "from": {"apt": ["made-dev"]}, "or": {"apt": ["one-dev", "two-dev"]}})
+    code, said = pc.says("--only", "made", "--dry-run")
+    c.that("what it is built from is got, whatever versions that has", code == 4 and "install -y one-dev two-dev" in flat(said) and "too old" not in said, said)
+    os.makedirs(os.path.dirname(parts[0]))
+    for n, each in enumerate(parts):
+        open(each, "w").close()
+        code, said = pc.says("--only", "made", "--dry-run")
+        c.that("and with all of that there nothing is missing" if n else "one part alone is not all of it", (code == 0) == bool(n), (code, said))
+
+
+def the_shell(maker):
+    """What CMake does not find by itself is told to it: a GCC that came as g++-14 alone, its C, and Ninja."""
+    pc = Pc("needs-shell", maker)
+    pc.list["all"].append({**pc.list["all"][0], "id": "gcc", "at_least": "14", "found_by": {"program": "g++", "says": "-dumpfullversion", "also": ["g++-15", "g++-14"]}})
+    pc.list["all"].append({**pc.list["all"][0], "id": "wasi-sdk", "found_by": {"folder": "wasi-sdk-34"}})
+    for each, says in (("g++-14", "14.2.0"), ("gcc-14", "14.2.0"), ("ninja", "1.11.1")):
+        program(pc.bin, each, says)
+    code, said = pc.says("--shell")
+    c.that("a compiler that is called g++-14 alone is told to CMake, and Ninja", code == 0 and all(w in said.splitlines() for w in ("export CXX=g++-14", "export CC=gcc-14", "export CMAKE_GENERATOR=Ninja")), said)
+    program(pc.bin, "g++", "15.2.0")
+    code, said = pc.says("--shell")
+    c.that("and one that CMake finds itself is left to it", code == 0 and "CXX" not in said and "CC=" not in said, said)
 
 
 def the_yes(maker):
@@ -244,6 +276,24 @@ def the_yes(maker):
     pc.has(MANAGERS[0])
     code, said = pc.says("build", typed="1\n\n")
     c.that("a row that is left out is not got, and the other is", code == 0 and not pc.noted() and os.path.isfile(pc.tool()), (code, said, pc.noted()))
+    # As the builder's installer leaves it: the tools beside weaveros.exe, and this helper there twice.
+    pc = Pc("needs-brought", maker)
+    pc.has(MANAGERS[0])
+    installed = os.path.join(pc.top, "Programs", "WeaverOS")
+    for at in (installed, os.path.join(installed, "source", "WeaverOS")):
+        shutil.copytree(NEEDS, os.path.join(at, "kit", "needs"), ignore=shutil.ignore_patterns("__pycache__"))
+        for each in ("where.py", "system.py"):
+            shutil.copy(os.path.join(NEEDS, "..", each), os.path.join(at, "kit", each))
+    pc.says("--only", "tool", "--yes")
+    shutil.move(os.path.join(pc.data, "tools"), os.path.join(installed, "tools"))
+    for at in (installed, os.path.join(installed, "source", "WeaverOS")):
+        code, said = pc.says("--only", "tool", "--dry-run", needs=os.path.join(at, "kit", "needs"))
+        c.that("tools that lie about beside no WeaverOS are not taken for its own (%s)" % os.path.basename(at), code == 4, (code, said))
+    with open(os.path.join(installed, "weaveros.exe" if WINDOWS else "weaveros"), "w"):
+        pass
+    for at in (installed, os.path.join(installed, "source", "WeaverOS")):
+        code, said = pc.says("--only", "tool", "--dry-run", needs=os.path.join(at, "kit", "needs"))
+        c.that("what the installer brought along is found, from %s" % os.path.relpath(at, pc.top), code == 0 and "All of it is there." in said, (code, said))
     pc = Pc("needs-script", maker)
     pc.has(MANAGERS[0])
     code, said = pc.says("--only", "tool", "--yes")

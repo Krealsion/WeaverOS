@@ -77,7 +77,9 @@ exit /b 0
 set "CODE=1"
 echo.
 echo The programs in this folder need each other. This is what is left when one file is taken out of the .zip, or a virus
-echo scanner takes one away. Unpack the whole .zip once more, into a folder of its own such as C:\WeaverOS.
+echo scanner takes one away.
+if exist "%HERE%unins000.exe" echo Open the installer that you had it from once more: it puts each file there again, and all you made stays.
+if not exist "%HERE%unins000.exe" echo Unpack the whole .zip once more, into a folder of its own such as C:\WeaverOS.
 goto end
 
 :clone

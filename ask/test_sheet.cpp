@@ -12,7 +12,7 @@ using ask::Sheet;
 namespace {
 constexpr int allow = 101, rebuilds = 102, deny = 103;
 ask::Question question(std::string content = "What: a piece, with a window of its own\nBuild: 00\n") {
-  return {"The living session asks you", "ada asks to run the piece 'counter', which is NATIVE", std::move(content),
+  return {"WeaverOS asks you", "ada asks to run the piece 'counter', which is NATIVE", std::move(content),
           {{allow, "Allow this build\nThis build only: a rebuild asks again", true}, {rebuilds, "Allow its rebuilds until tomorrow\nAny build", true}, {deny, "Deny\nRefused"}},
           "Nothing is decided"};
 }
@@ -129,7 +129,7 @@ ZEN_TEST("a warning takes its room from the words, and moves no button out of th
   s.draw(g, 1);
   std::string all;
   for (const zen::Mark& m : zen::read_ink(g.take_ink())) all += m.text + " ";
-  for (const char* words : {"The living session asks you", "NATIVE", "Allow this build", "a rebuild asks again", "Deny", "Cancel", "A program pressed that"}) ZEN_CHECK(all.find(words) != std::string::npos);
+  for (const char* words : {"WeaverOS asks you", "NATIVE", "Allow this build", "a rebuild asks again", "Deny", "Cancel", "A program pressed that"}) ZEN_CHECK(all.find(words) != std::string::npos);
 }
 
 ZEN_TEST("one that comes up again hears nothing at first, and has forgotten what was pressed in it") {

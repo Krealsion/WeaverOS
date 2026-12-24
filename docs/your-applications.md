@@ -2,33 +2,73 @@
 
 ## Summary
 
-What runs in WeaverOS with a window of its own is an application of yours: you put it in once, and call it by its
-name from then on. This page is about its whole life, in the words you type in [the terminal](terminal.md). It assumes that
-somebody gave you a .zip with one in it. How such a .zip is made stands in
-[starting out](start.md#hand-a-piece-to-somebody).
+An application is put in once, and called by its name from then on. This page is about its whole life, in the words you type in WeaverOS: how you
+have one, from the list or from a .zip that somebody gave you, how you get a newer one or go back, and how you are rid of it.
 
 | To | Type |
 |---|---|
-| see what there is | `apps`, or `apps garden` for all of one |
-| put one in, or a newer one | `take "C:\Users\ada\Downloads\garden.zip"` |
+| see what you have, and what you could have | `apps`, or `apps garden` for all of one |
+| have one of these, or a newer one | `get garden` |
+| look whether there is a newer one of anything | `get` |
+| put one in from a .zip that somebody gave you | `take "C:\Users\ada\Downloads\garden.zip"` |
 | open it, or bring its window back | `launch garden` |
 | close it | `close garden` |
 | return to the version before | `back garden` |
 | be rid of it | `drop garden` |
 
-A name may be typed in large or small letters. `open` is another word: it opens a text program. `close` with nothing
-after it closes the terminal.
+`close` with nothing after it closes WeaverOS's own window.
 
-## Put one in
+## Have one from the list
 
-`take` unpacks the .zip, and the session's dialog asks you before anything of it runs. Its first line says which of two
-kinds it is. A **boxed** one has its window and what it keeps, and reaches nothing else of yours. A **native** one is a program, and can do
-on your PC what you can. [What that means](start.md#boxed-and-native) is worth reading once.
+With nothing in it yet, `apps` shows what you could have:
 
-Say yes, and it is installed, and opens. Say no, and nothing of it is left. Until you answer, no other .zip by that name is
-taken: your answer is about the one you read of.
+```text
+No application is here yet.
 
-An address (`https://...`) is not taken yet. Fetch the .zip with your browser, and `take` what that saves.
+To be had, by `get <name>`; each asks you before it runs:
+  field  The Field  Tower defense: hire recruits, send them where the foes come by, and hold the keep.
+  realm  The Realm  Four heroes, a keep and a dark land: plan each turn, and play it second by second.
+```
+
+`get realm` fetches the newest one from its page on GitHub. A window of the session then asks you whether it may run, and says from
+which page and which release it is. Say yes, and it opens. You need no account there.
+
+- **`get realm` once more** looks whether there is a newer one, and puts that in the place of the one you have, once you said
+  yes to it. `get` alone looks for all that you have, and changes nothing.
+- **Nobody on the network is asked before you type `get`.** What is asked then is GitHub, which hears which page is wanted and the
+  address that your network has. The name of the program goes along, `WeaverOS`, and nothing that says who you are.
+- **From a page that is not in the list**: `get https://github.com/ada/garden`, with the address as your browser shows it. Once you said yes to it,
+  the list has it as well, in `places.json` in the session's home. Know whose page it is: what is there is theirs.
+
+| It says | What it is |
+|---|---|
+| `not to be had yet, or not for you` | nobody has put anything there yet, or its maker keeps it private. GitHub says the same of both |
+| `no release yet: there is only its source` | it is not finished. Who [builds](start.md) can have it all the same |
+| `is ... now` | the page has another name, or somebody else has it. Take it from there only when you know who that is |
+| `could not show that it is GitHub` | somebody stands between you and GitHub, as the network of a hotel or an office may |
+| `answers no more for now` | many have asked from your network. It says when to try again |
+| `its sum (sha256) is another` | what came is not what its maker put there. It was thrown away |
+| `wants WeaverOS ...` | it was made for a newer WeaverOS than yours |
+
+## Put one in from a .zip
+
+`take` unpacks the .zip, and then a window asks you, as below, before anything of it runs. A .zip that is elsewhere on the web your browser
+fetches, and `take` puts in what that saves.
+
+## What the window asks you
+
+It says in a few lines what comes in, where it is from, and what it can do. There are two kinds. A **boxed** one has its window and what it
+keeps, and reaches nothing else of yours. A **native** one is a program, and can do on your PC what you can: the window then has a yellow sign, and says
+so. [What that means](agents.md#what-asks-you) is worth reading once. A line that begins with **CAREFUL** is a reason to say no, unless you know better.
+
+- **Yes** installs it, and it opens.
+- **No** leaves nothing of it here. It is a no for now: ask for it again yourself, by `get` or `take`, and you are asked again. No agent can bring it up meanwhile.
+- **Cancel**, Escape or Enter decide nothing: it waits, and asks again when it is opened, or when the session starts.
+- **More about it** has all that is known, such as its build and where its files are, and two more answers. One is for who builds: its rebuilds may run for a day.
+  The other is **Deny**, a no for good: whatever is called so stays out, whoever asks, until you take that back [as root](terminal.md#root).
+
+When an agent asked for it, the window says that first, and its No is the one for good. Until you answer, no other .zip by that name is taken: your answer is
+about the one you read of.
 
 ## See what there is
 
@@ -42,7 +82,8 @@ whose newer version waits for your answer. What runs from the folder it was buil
 
 ## A newer one
 
-`take` the newer .zip. The dialog names both versions, and says so when the one you take is older. Until you answer, the one you have goes on.
+`get garden` fetches it, or `take` the newer .zip. The window names both versions, and says so when the one that comes is older, or comes from
+elsewhere than the one you have. Until you answer, the one you have goes on.
 Say no, and it stays. Say yes, and the newer one runs in its place, with what the other kept.
 
 Was the other better? `back garden` returns to it, with what is kept now, and `back garden` once more brings the newer one again. If
@@ -60,7 +101,7 @@ how much, and does nothing until you say one of these:
 - `drop garden --keep` leaves what it kept. Whatever is put in as `garden` later goes on with that.
 - `drop garden --delete-kept` deletes it. There is no way back.
 
-What you **denied** stays denied. You take that back [as root](terminal.md#root).
+What you **denied**, under "More about it" or when an agent asked, stays denied. You take that back [as root](terminal.md#root).
 
 ## When something is wrong
 
@@ -74,16 +115,26 @@ What you **denied** stays denied. You take that back [as root](terminal.md#root)
 2,000 files or 2 GB, and one that was built for another version of WeaverOS. It says which, and what you had stays as it was. If the power goes while you put in, upgrade or take out,
 the next start finishes that or undoes it.
 
+## What `get` guards you from, and what not
+
+- **It refuses** an address that is not GitHub's or not `https`, a page that sends it on to anybody else, a page that is under another name now, a file that is not what its release says (its
+  sum, size, name, version, or whether it is boxed), and a .zip that unpacks to more than 2 GB. Nothing of these is left on your PC.
+- **The window tells you**, and leaves it to you: which page and release it is from; that it comes from elsewhere than the one you have, or is not the one that WeaverOS's list means; that its name is nearly another's, as `rea1m` is; and that it is
+  native.
+- **The box holds** what runs then, whoever made it: it reaches no network, starts no program, and reads none of your files but its own.
+- **Nothing tells you whether its maker means well.** If somebody has got into a maker's GitHub account, what they put there has the right sum too. A boxed one can then show you what it likes in its own window, so type no password into it. A native one can do
+  what you can.
+
 ## What an agent may do
 
-An agent may look, put in, open, close and go back. Every new build waits for your answer in the dialog, whoever asks. Only you
-take an application out, and only you say `--as-it-was`, as both lose something of yours. Only you put in one whose code is allowed
-already and whose files are others, since nobody would ask you about those, and only you take a .zip from another PC.
+An agent may look, put in, open, close and go back, and `get` what the list has by its name. Every new build waits for your answer, whoever asks. Only you name another address, as one
+can carry words out. Only you take an application out, say `--as-it-was`, take a .zip from another PC, and put in one whose code you allowed already and whose files are others.
 
 ## Closing summary
 
 You should now be able to do the following:
 
-- Put an application in, and say what your yes and your no do.
+- See what you could have, have it, and look whether there is a newer one.
+- Put an application in, and say what your yes, your no and the no under "More about it" do.
 - Upgrade one, and return to the version before.
 - Close one, open it again, and take it out with or without what it kept.

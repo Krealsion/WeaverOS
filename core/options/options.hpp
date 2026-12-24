@@ -1,0 +1,112 @@
+#pragma once
+
+// What the person set in `<data>/config.txt`, one row for each option, and what counts where they said nothing. The
+// options, with their sentences, are in kit/options.json; kit/options.py does the same as this for what is Python, and
+// kit/checks/options.py holds the two against each other.
+//
+//     const living::Options said = living::Options::read(data / "config.txt");
+//     if (said.yes("sound")) ...
+//
+// A name that is not in the list does not compile. No program writes into the file once it is there: what a program
+// notes for itself is kept elsewhere. Nothing that decides who may do what is an option (docs/options.md).
+
+#include <cstdint>
+#include <filesystem>
+#include <map>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace living {
+
+/// A row of kit/options.json.
+struct Option {
+  const char *name, *group, *kind, *value, *counts, *says, *on;
+  std::int64_t least, most;
+  const char* one_of; ///< with `|` between them
+};
+struct Group {
+  const char *id, *title;
+};
+
+} // namespace living
+
+#include <options_list.hpp> // made from kit/options.json
+
+namespace living {
+
+/// One of the options, by its name, and of the kind that is asked for: looked up as this is compiled.
+template <char Kind> // 'y': yes or no; 'n': a whole number; 'w': words, whatever they are
+struct Named {
+  std::size_t at = 0;
+  consteval Named(const char* name) {
+    while (std::string_view(list::options[at].name) != name) ++at; // past the end: there is no such option in kit/options.json
+    const std::string_view kind = list::options[at].kind;
+    if ((Kind == 'y') != (kind == "yes-no") || (Kind == 'n') != (kind == "whole")) throw "it is of another kind in kit/options.json";
+  }
+};
+
+class Options {
+public:
+  /// Where a value comes from. The later goes before the earlier.
+  enum class From { Itself, File, Environment, Switch };
+  struct Value {
+    std::string words;
+    From from = From::Itself;
+    int row = 0;       ///< of the file
+    std::string where; ///< of a switch, when it is not one of this program's own
+  };
+  struct Said {
+    int row = 0; ///< of the file; 0: it is not about a row
+    std::string words;
+  };
+
+  /// `switches`: "letters=20" each, as `--set` was given them. A file that is not there, or cannot be read, sets nothing.
+  static Options read(const std::filesystem::path& file, const std::vector<std::string>& switches = {});
+
+  bool yes(Named<'y'> o) const { return _values[o.at].words == "yes"; }
+  std::int64_t whole(Named<'n'> o) const;
+  const std::string& words(Named<'w'> o) const { return _values[o.at].words; }
+  /// What a switch of another program settles: `where` says which, as in "--sound in session.args".
+  void settle(Named<'y'> o, bool yes, std::string where) { _values[o.at] = {yes ? "yes" : "no", From::Switch, 0, std::move(where)}; }
+
+  /// What is wrong, each with what was perhaps meant and what counts meanwhile.
+  const std::vector<Said>& troubles() const { return _troubles; }
+  /// What is not wrong, and perhaps not meant so: a value behind a #, one that stands there twice.
+  const std::vector<Said>& hints() const { return _hints; }
+  /// As a sentence: "config.txt, row 12: ...".
+  std::string sentence(const Said& said) const;
+  /// The options that are not in the file, not even behind a #: they came after it was made.
+  std::vector<std::string> newer() const;
+  const std::filesystem::path& file() const { return _file; }
+  bool there() const { return _there; }
+
+  /// All of it, or a group, or all about one, in rows for a person to read; `wrong`: with what is wrong.
+  std::string shown(const std::string& what = {}, bool wrong = true) const;
+  /// What is other now than it was: "letters is 20 now", with when that counts.
+  std::vector<std::string> since(const Options& before) const;
+
+  /// The file as it is made: every option with its sentence, behind a #, but for those in `set`.
+  static std::string made(const std::map<std::string, std::string>& set = {}, const std::vector<std::string>& not_understood = {});
+  /// The same with all that this one sets, for a file that was made before there were some of them.
+  std::string made_anew() const;
+
+  const Value& value(std::size_t at) const { return _values[at]; }
+
+private:
+  void take(const std::string& bytes);
+  void take_row(int row, const std::string& words);
+  std::filesystem::path _file;
+  bool _there = false;
+  std::vector<Value> _values, _in; ///< what counts; and what the file says, also where something else goes before it
+  std::vector<Said> _troubles, _hints;
+  std::vector<bool> _in_file;
+  std::vector<Said> _behind; ///< a # with another value than it has by itself, by the option's place
+  std::vector<std::string> _not_understood;
+};
+
+/// The file for a session at this home: beside it, when it is the `session` of a data folder. A home elsewhere, as one that
+/// is tried out, has none, and nothing of the person's is taken there.
+std::filesystem::path options_of_home(const std::filesystem::path& home);
+
+} // namespace living

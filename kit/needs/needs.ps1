@@ -1,4 +1,4 @@
-# needs: looks at what WeaverOS wants from outside, and gets what is missing once the person said yes (docs/needs.md).
+# needs: looks at what WeaverOS wants from outside, and gets what is missing once the person said yes (docs/setup.md).
 #
 # This is all of it on Windows, in the PowerShell that every Windows has, as Python is one of the things it gets: needs.cmd
 # starts it, and so do needs.py and the terminal's word `needs`. On Linux needs.py does the same. What there is to get, from
@@ -60,6 +60,12 @@ function And-List($words) { $w = @($words); if ($w.Count -lt 2) { "$w" } else { 
 
 $data = if ($env:WEAVEROS_DATA) { $env:WEAVEROS_DATA } else { Join-Path $env:USERPROFILE '.weaveros' }
 $tools = Join-Path $data 'tools'
+# And what the builder's installer brought along, beside weaveros.exe: this file is in it twice, as it runs and as source.
+$places = @($tools)
+foreach ($up in '..\..', '..\..\..\..') {
+  $top = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot $up))
+  if ((Test-Path -LiteralPath (Join-Path $top 'weaveros.exe')) -and (Test-Path -LiteralPath (Join-Path $top 'tools'))) { $places += Join-Path $top 'tools' }
+}
 
 function Renew-Path {
   # What was installed since this window was opened is on the PATH of new windows alone.
@@ -108,7 +114,7 @@ function Files-Of($n) {
   $from = $n.fetch.'windows-x64'
   if ($from.unpack) {
     $kind = $from.unpack -replace '-[0-9.]+$', ''
-    foreach ($folder in @(Get-ChildItem -LiteralPath $tools -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -match ('^' + [regex]::Escape($kind) + '-[0-9.]+$') } | Sort-Object Name -Descending)) {
+    foreach ($folder in @($places | Where-Object { Test-Path -LiteralPath $_ } | ForEach-Object { Get-ChildItem -LiteralPath $_ -Directory } | Where-Object { $_.Name -match ('^' + [regex]::Escape($kind) + '-[0-9.]+$') } | Sort-Object Name -Descending)) {
       $file = Join-Path (Join-Path $folder.FullName $from.programs) "$($f.program).exe"
       if (Test-Path -LiteralPath $file) { @{ file = $file; more = '' } }
     }
@@ -120,7 +126,7 @@ function Look($n) {
   $f = $n.found_by
   if ($f.visual_studio) { return Look-Studio $n }
   if ($f.folder) {
-    foreach ($folder in @($env:LIVING_WASI_SDK, (Join-Path $tools $f.folder)) | Where-Object { $_ }) {
+    foreach ($folder in @(@($env:LIVING_WASI_SDK) + @($places | ForEach-Object { Join-Path $_ $f.folder }) | Where-Object { $_ })) {
       if (Test-Path -LiteralPath (Join-Path $folder 'bin\clang++.exe')) { return @{ state = 'here'; version = [string]$n.at_least; at = $folder } }
     }
     return @{ state = 'missing' }

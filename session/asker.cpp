@@ -65,7 +65,8 @@ std::vector<std::string> Asker::remarks() {
   return std::exchange(_remarks, {});
 }
 
-std::vector<Button> buttons_of(const Question& q) {
+std::vector<Button> buttons_of(const Question& q, bool first) {
+  if (first) return {{allow_build, q.first.yes}, {q.first.for_now ? no_for_now : deny, q.first.no}};
   const auto or_else = [](const std::string& a, const char* b) { return a.empty() ? std::string(b) : a; };
   if (q.seed) return {{allow_build, or_else(q.allow, "Allow them\nEach build that runs now, as it is; a rebuild asks again")}, {deny, "Not now\nNothing is recorded"}};
   std::vector<Button> out{{allow_build, or_else(q.allow, "Allow this build\nThis build only: a rebuild asks again")}};
@@ -103,7 +104,11 @@ void Asker::work() {
 
 Choice Asker::from_file(const Question& q) {
   {
-    fs::path asked = _answer_file;
+    fs::path asked = _answer_file, whole = _answer_file;
+    std::ofstream out(whole += ".question", std::ios::binary | std::ios::trunc); // what it says, whole: the last one
+    if (q.first) out << q.first.bold << "\n\n" << q.first.plain << "\n\n[" << q.first.yes << "]\n[" << q.first.no << "]\n\nMore about it:\n\n";
+    out << q.instruction << "\n\n" << q.content << '\n';
+    out.close();
     std::ofstream(asked += ".asked", std::ios::binary | std::ios::app)
         << q.id << ' ' << q.key << '\n';
   }
@@ -123,6 +128,7 @@ Choice Asker::from_file(const Question& q) {
       const Choice c = what == "allow"      ? Choice::AllowBuild
                        : what == "rebuilds" ? Choice::AllowRebuilds
                        : what == "deny"     ? Choice::Deny
+                       : what == "no" && q.first ? choice_of(buttons_of(q, true).back().id, q.seed)
                                             : Choice::NotNow;
       _used.insert(n);
       return c;

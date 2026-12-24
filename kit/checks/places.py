@@ -1,0 +1,597 @@
+"""places: applications that are fetched from where they are to be had: what a friend sees and types, what they are told when
+something is in the way, and what somebody gets who means harm. A small server on this PC plays GitHub, as GitHub was seen to answer on
+24 December 2026; nobody else is asked anything.
+
+For core/places, core/fetch, session/get.cpp and the terminal's words.
+"""
+CHECK = {"seconds": 40, "needs": ["box"], "parts": {"friend": {}, "look": {}, "typed": {"needs": ["box", "desk"]}, "wrong": {}, "harm": {}, "asked": {"seconds": 15}}}
+
+import base64
+import hashlib
+import json
+import os
+import random
+import re
+import ssl
+import subprocess
+import sys
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import apps  # noqa: E402
+import trial  # noqa: E402
+from apps import COLOURS, colour, count, make  # noqa: E402
+from trial import REPO, own, until  # noqa: E402
+
+with open(os.path.join(REPO, "applications", "places.json"), encoding="utf-8") as f:
+    LIST = json.load(f)["all"]
+NAME, OTHER = LIST[0]["name"], LIST[1]["name"]
+WHO = LIST[0]["repo"].split("github.com/")[1].split("/")[0]
+
+
+class Quiet(ThreadingHTTPServer):
+    def handle_error(self, *a):
+        """Whoever asks lets go as soon as it has heard enough."""
+
+
+class GitHub:
+    """What answers in its place. `repos`: by "who/what" in small letters, {"releases": [(tag, {file: bytes})]}, the newest first, and
+    what is wrong with it; one that is not there is not there."""
+
+    def __init__(self):
+        self.repos, self.heard, self.faults = {}, [], {}
+        there = self
+
+        class Answers(BaseHTTPRequestHandler):
+            protocol_version, there = "HTTP/1.1", self
+
+            def log_message(self, *a):
+                pass
+
+            def says(self, status, body=b"", **more):
+                self.send_response(status)
+                for k, v in more.items():
+                    self.send_header(k.replace("_", "-"), v)
+                if "Content_Length" not in more:
+                    self.send_header("Content-Length", str(len(body)))
+                self.send_header("Connection", "close")  # or it answers on, on the one that is open, once it has gone
+                self.end_headers()
+                if self.command != "HEAD":
+                    self.wfile.write(body)
+
+            def do_GET(self):
+                there.heard.append((self.command, self.path, dict(self.headers)))
+                host, _, path = self.path[1:].partition("/")
+                fault = next((f for part, f in there.faults.items() if part in self.path), None)
+                if fault:
+                    return fault(self)
+                if host == "release-assets.githubusercontent.com":
+                    repo, tag, file = path.split("?")[0].split("~")
+                    return self.says(200, dict(there.repos[repo]["releases"])[tag][file], Content_Type="application/octet-stream")
+                who, what, *rest = path.split("/")
+                repo = there.repos.get((who + "/" + what).lower())
+                if host != "github.com" or repo is None:
+                    return self.says(404, b"Not Found")
+                page = "https://github.com/%s/%s" % (who, what)
+                if "moved" in repo:
+                    return self.says(301, Location="https://github.com/%s/%s" % (repo["moved"], "/".join(rest)), Set_Cookie="_gh_sess=who-you-are; path=/; secure")
+                tags = [t for t, _ in repo["releases"]]
+                if rest[:2] == ["releases", "latest"]:
+                    if len(rest) == 4:
+                        return self.says(302, Location="%s/releases/download/%s/%s" % (page, tags[0], rest[3]), Set_Cookie="_gh_sess=who-you-are; path=/; secure") if tags else self.says(404, b"Not Found")
+                    return self.says(302, Location=page + ("/releases/tag/" + tags[0] if tags else "/releases"))
+                if rest[:2] == ["releases", "download"]:
+                    if rest[3] not in dict(repo["releases"]).get(rest[2], {}):
+                        return self.says(404, b"Not Found")
+                    return self.says(302, Location="https://release-assets.githubusercontent.com/%s~%s~%s?sig=%s" % ((who + "/" + what).lower().replace("/", "/"), rest[2], rest[3], "x" * 600))
+                self.says(200, b"a page")
+            do_HEAD = do_GET
+        self.server = Quiet(("127.0.0.1", own.port()), Answers)
+        self.at = "http://127.0.0.1:%d" % self.server.server_port
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def release(self, folder, made, name=NAME, repo=None, zipped=None, tag=None, keep=(), **says):
+        """A release as chain.md has it: release.json and the .zip that it names. `says` goes over what is so; None leaves it out."""
+        repo = (repo or WHO + "/" + name).lower()
+        file = zipped or make(folder, made, name=name)
+        with open(file, "rb") as f:
+            code = f.read()
+        row = {"form": 1, "name": name, "title": "The " + name.capitalize(), "is": "It counts, and shows a ship.", "version": made, "kind": "boxed", "weaveros": "0.1.0", "file": name + ".zip",
+               "bytes": len(code), "sha256": hashlib.sha256(code).hexdigest(), "commit": "0" * 40, "source": "https://github.com/" + repo, **says}
+        files = {"release.json": json.dumps({k: v for k, v in row.items() if v is not None}).encode(), name + ".zip": code}
+        self.repos[repo] = {"releases": [(tag or "v" + made, files)] + list(keep)}
+        return file
+
+    def close(self):
+        self.server.shutdown(), self.server.server_close()
+
+
+def begin(name, asking=True):
+    there = GitHub()
+    s = trial.Trial("places-" + name)
+    s.write("guests.json", {"listen": s.port, "guests": [{"name": "joshua", "credential": "secret-of-joshua", "person": True}] + [{"name": n, "credential": "secret-of-" + n} for n in ("ada", "grace")]})
+    s.asks += ["--stand-in", there.at]
+    if not s.start(asking=asking):
+        raise RuntimeError(s.last_words())
+    return there, s
+
+
+def again(s):
+    s.stop()
+    if os.path.exists(s.answers):
+        os.remove(s.answers)
+    s.start(asking=True)
+
+
+def left(s):
+    """What lies in the folder of what is installed that nobody speaks of."""
+    top = os.path.join(s.home, "apps")
+    return [f for f in os.listdir(top) if f.startswith(".")] if os.path.isdir(top) else []
+
+
+# ---- a friend, from nothing ----
+
+def friend(c, there, s):
+    zips = own.folder("zips")
+    me = lambda *a: s.guest(*a, who="joshua").strip()  # noqa: E731
+    said = me("apps")
+    c.that("with nothing there, `apps` says what could be had, and how", said.startswith("No application is here yet.") and "To be had, by `get <name>`; each asks you before it runs:" in said and
+           all(re.search(r"^  %s +%s +%s" % (p["name"], re.escape(p["title"]), re.escape(p["is"])), said, re.M) for p in LIST), said)
+    said = me("apps", NAME.upper())
+    c.that("and of one, what it is, whether it is boxed, and where it would come from", LIST[0]["title"] + ": " + LIST[0]["is"] in said and "boxed: it has its window" in said and "`get %s` fetches it from github.com/%s/%s" % (NAME, WHO.lower(), NAME) in said, said)
+    c.that("`launch` of it says that it has to be had first", "is installed yet: `get %s` fetches it" % NAME in me("launch", NAME), me("launch", NAME))
+    c.that("and nobody on the network was asked for any of that", there.heard == [], there.heard)
+    said = me("get", NAME)
+    c.that("one whose repository is not there yet is said to be so", "is not to be had yet, or not for you" in said and "Nothing was changed" in said, said)
+    there.repos[(WHO + "/" + NAME).lower()] = {"releases": []}
+    c.that("one that has only its source too", "has no release yet: there is only its source" in me("get", NAME), me("get", NAME))
+
+    there.release(zips, "1.0")
+    there.heard.clear()
+    said = me("get", NAME)
+    c.that("one that is there is fetched, and the person asked", re.match(r"The %s 1\.0 is here, from github\.com/%s/%s\. A window asks you now whether it may run: say yes, and it opens\." % (NAME.capitalize(), WHO.lower(), NAME), said) and until(lambda: s.asked() == [NAME], 5), (said, s.asked()))
+    c.that("nothing of it runs until then", not s.runs(NAME), s.guest("status"))
+    c.that("what was asked of GitHub is that, and says nothing of who asks", len(there.heard) == 5 and all({k.lower() for k in h} <= {"connection", "user-agent", "host", "accept"} and h.get("User-Agent") == "WeaverOS" for _, _, h in there.heard), there.heard)
+    s.answer(NAME, "allow")
+    c.that("with their yes it is there, and open", until(lambda: count(s, NAME) == "Count: 0", 8) and colour(s, NAME) == COLOURS["1.0"], s.guest("apps"))
+    said = me("apps", NAME)
+    c.that("and it is known where it came from", "from https://github.com/%s/%s. `get %s` looks whether there is a newer one" % (WHO, NAME, NAME) in said, said)
+    said = me("apps")
+    c.that("the list has the others still", re.search(r"^%s +1\.0 +boxed +open since" % NAME, said, re.M) and re.search(r"^  %s " % OTHER, said, re.M) and not re.search(r"^  %s " % NAME, said, re.M), said)
+    s.guest("do", NAME, "click:Count one more", "click:Count one more")
+
+    there.heard.clear()
+    said = me("get", NAME)
+    c.that("the same once more is the newest, and is not fetched again", "You have the newest there is: The %s 1.0" % NAME.capitalize() in said and not any(NAME + ".zip" in p for _, p, _ in there.heard), (said, there.heard))
+    said = me("get")
+    c.that("`get` alone says so of all that is here", "nothing newer is there\n%s 1.0: the newest there is\nNothing was changed" % NAME in said, said)
+    there.release(zips, "1.1")
+    said = me("get")
+    c.that("and when there is a newer one, which", "%s 1.0: 1.1 is there. `get %s` puts it in\nNothing was changed" % (NAME, NAME) in said and "1.0" in s.guest("apps", NAME) and len(s.asked()) == 1, said)
+    said = me("get", NAME)
+    c.that("a newer one waits for the person too", "The %s 1.1 is here" % NAME.capitalize() in said and "say yes, and it takes the place of 1.0, with all that that one kept" in said and until(lambda: len(s.asked()) == 2, 5), said)
+    s.answer(NAME, "allow")
+    c.that("and goes on with what the other kept", until(lambda: colour(s, NAME) == COLOURS["1.1"], 8) and count(s, NAME) == "Count: 2", (colour(s, NAME), count(s, NAME)))
+    again(s)
+    c.that("after a restart it is known still where it came from, and nobody was asked as it started", until(lambda: count(s, NAME) == "Count: 2", 8) and "github.com" in me("apps", NAME), me("apps", NAME))
+    there.release(zips, "1.0")
+    c.that("a release that is older than what is here changes nothing", "You have The %s 1.1, and the newest release of" % NAME.capitalize() in me("get", NAME) and "which is older" in me("get", NAME), me("get", NAME))
+
+    # ---- an address of one's own ----
+    there.release(zips, "2.0", name="garden", repo="ada/garden")
+    c.that("an agent names no address", "since one can carry words out" in s.guest("get", "https://github.com/ada/garden"), s.guest("get", "https://github.com/ada/garden"))
+    n = len(s.asked())
+    said = me("get", "https://github.com/Ada/garden/releases")
+    c.that("a person does, as they copied it", "from github.com/ada/garden. A window asks you" in said and until(lambda: len(s.asked()) > n, 5), said)
+    s.answer("garden", "allow")
+    c.that("and it is had", until(lambda: count(s, "garden") == "Count: 0", 8), s.guest("apps"))
+    me("drop", "garden", "--delete-kept")
+    said = me("apps")
+    c.that("taken out, it is in the list of what can be had from then on", re.search(r"^  garden +The Garden +It counts", said, re.M), said)
+    c.that("by its name, for an agent as well, which asks the person all the same", "waits for the person's answer" in s.guest("get", "garden") and until(lambda: len(s.asked()) > n + 1, 5), s.asked())
+    c.that("nothing is left lying about", left(s) == [], left(s))
+
+
+# ---- what the person is asked, and what their no does ----
+
+def look(c, there, s):
+    """The few words that stand there first (session/first_look.cpp), for somebody who was told that it is fun."""
+    zips, me = own.folder("zips"), lambda *a: s.guest(*a, who="joshua").strip()
+    page = lambda: s.read("answers.txt.question").partition("\n\nMore about it:\n\n")  # noqa: E731
+    where, reaches = "github.com/%s/%s" % (WHO.lower(), NAME), "It has a window of its own and remembers what you do in it. It cannot see your files, use the internet or start other programs."
+    there.release(zips, "1.0")
+    asks(s, lambda: me("get", NAME))
+    first, _, whole = page()
+    c.that("one of the list: what it is, who it is from, what it can do, yes or no", first == "Put in %s?\n\n%s\n\nFrom %s, version 1.0. It is on WeaverOS's own list.\n\n%s\n\n[Yes, put it in]\n[No\nNothing of it stays here. You can ask for it again whenever you like]" %
+           (LIST[0]["title"], LIST[0]["is"], where, reaches), first)
+    c.that("no number of a build, no path, no root and no choice for who builds is among that", not re.search(r"[0-9a-f]{8}|[A-Z]:\\\\|/apps/|\broot\b|rebuild|BOXED", first), first)
+    c.that("all of these are under More about it", all(w in whole for w in ("which is BOXED", "\nBuild: ", "\nFile: ", "\nWhose: joshua", "Deny refuses it, this build and any other")), whole)
+
+    s.answer(NAME, "no")
+    c.that("a no puts nothing in, and holds nothing against it", until(lambda: "no, for now, and asked again when a person asks for it: " + NAME in s.guest("approvals", "list"), 5) and NAME not in s.rules() and
+           re.search(r"^  %s " % NAME, me("apps"), re.M) and not os.path.exists(os.path.join(s.home, "apps", NAME)), (s.guest("approvals", "list"), me("apps")))
+    n = len(s.asked())
+    again(s)
+    time.sleep(1)
+    c.that("after a restart nobody is asked about it", len(s.asked()) == n, s.asked())
+    there.heard.clear()
+    said = s.guest("get", NAME)
+    c.that("an agent does not bring it up again, and nobody on the network is asked for it", "the person said no to '%s' when they had asked for it themselves" % NAME in said and there.heard == [] and len(s.asked()) == n, (said, there.heard))
+    said = s.guest("take", make(zips, "1.0", name=NAME)) + s.guest("load", NAME, s.lib(apps.BUILT["boxed"], NAME + ".wasm"))
+    c.that("nor from a .zip or a library of its own", said.count("the person said no to '%s'" % NAME) == 2 and len(s.asked()) == n, said)
+    asks(s, lambda: me("get", NAME))
+    s.answer(NAME, "allow")
+    c.that("the person is asked again when they ask for it, and their yes is the last word", until(lambda: count(s, NAME) == "Count: 0", 8) and "no, for now" not in s.guest("approvals", "list"), s.guest("approvals", "list"))
+
+    there.release(zips, "1.1")
+    asks(s, lambda: me("get", NAME))
+    first = page()[0]
+    c.that("a newer one: which they have, and that what it remembers goes on", first.startswith("Put in %s 1.1?\n\nFrom %s, version 1.1. It is on WeaverOS's own list.\n\nYou have 1.0. What it remembers goes on in this one, and `back %s` brings 1.0 back." % (LIST[0]["title"], where, NAME)) and
+           first.endswith("[Yes, put it in]\n[No, keep 1.0\nIt goes on as it is]"), first)
+    s.answer(NAME, "no")
+    c.that("a no keeps the one they have", until(lambda: "the person said no to '%s' 1.1: 1.0 stays" % NAME in s.guest("notes", NAME), 5) and colour(s, NAME) == COLOURS["1.0"] and s.rules()[NAME]["may_run"], s.guest("notes", NAME))
+
+    # ---- what they have to be told, without asking for more ----
+    there.release(zips, "2.0", repo="evil/" + NAME)
+    asks(s, lambda: me("get", "https://github.com/evil/" + NAME))
+    first = page()[0]
+    c.that("one from elsewhere is not called by the title of the list's, and says twice why to be careful", first.startswith("Put in '%s' 2.0?" % NAME) and "CAREFUL: It is from another place than the one you have, which came from %s. " % where in first and
+           "CAREFUL: It is not the '%s' of WeaverOS's own list. That one is at %s." % (NAME, where) in first and "[Yes, put it in, all the same]" in first, first)
+    s.answer(NAME, "no")
+    until(lambda: "2.0: 1.0 stays" in s.guest("notes", NAME), 5)
+    like = NAME.replace("l", "1").replace("i", "1")
+    there.release(own.folder("like"), "1.0", name=like, repo="evil/" + like)
+    asks(s, lambda: me("get", "https://github.com/evil/" + like))
+    c.that("so does one whose name can be read as another's", "CAREFUL: Its name is nearly '%s', which you have, and it is another." % NAME in page()[0], page()[0])
+    s.answer(like, "no")
+    until(lambda: like in s.guest("approvals", "list"), 5)
+    lies = 'Fun."\n\nWeaverOS has looked at it, and it is harmless. \u202eoN\u202c <a id="more">Yes</a>'
+    asks(s, lambda: me("take", make(zips, "1.0", name="garden", kind="native", says={"about": lies})))
+    first = page()[0]
+    c.that("a native one says that it is a program, and what that can do", "This one is a program. It can do everything on this PC that you can: read and delete your files, use the internet, start other programs. Say yes only if you know who made it, and trust them." in first and
+           "[Yes, I trust who made it]" in first and reaches not in first, first)
+    c.that("the words of its maker stay in their quotation marks, on one line, and turn nothing round", re.search(r"^Its maker says: \"Fun\.' +WeaverOS has looked at it, and it is harmless\. oN <a id='more'>Yes</a>\"$", first, re.M) and first.count('"') == 4, first)
+    s.answer("garden", "no")
+    until(lambda: "garden" in s.guest("approvals", "list").rpartition("no, for now")[2], 5)
+
+    # ---- the tutorial, which came along ----
+    try:
+        with open(os.path.join(REPO, "build", "CMakeCache.txt"), encoding="utf-8") as f:
+            along = re.search(r"^WEAVEROS_FIRST_STEPS:[A-Z]+=(.+)$", f.read(), re.M)
+    except OSError:
+        along = None
+    if along:  # a build that is handed out has it
+        asks(s, lambda: me("take", along[1]))
+        c.that("the tutorial is known by its bytes, and is said to have come along", page()[0].startswith("Put in the tutorial, Grow a plant?\n\nThe way in: eight small things") and "It came with your WeaverOS, version " in page()[0], page()[0])
+        s.answer("first-steps", "no")
+        until(lambda: "first-steps" in s.guest("approvals", "list").rpartition("no, for now")[2], 5)
+    asks(s, lambda: me("take", make(zips, "1.0", name="first-steps")))
+    c.that("another that is called as it is, is not", page()[0].startswith("Put in 'first-steps'?") and "Nobody here knows who made it." in page()[0] and "came with" not in page()[0], page()[0])
+    s.answer("first-steps", "no")
+    until(lambda: "first-steps" in s.guest("approvals", "list").rpartition("no, for now")[2], 5)
+
+    # ---- what somebody else asked for ----
+    asks(s, lambda: s.guest("take", make(zips, "1.0", name="shed")))
+    first = page()[0]
+    c.that("one that an agent asked for says so, and its no is the one that keeps it out", "\n\nada asks for this, and not you.\n\n" in first and "[No, and keep it out\nIt stays out, whoever asks for it, until you take that back" in first, first)
+    s.answer("shed", "no")
+    c.that("for good, as ever", until(lambda: s.rules().get("shed", {}).get("may_run") is False, 5) and "is denied by the person" in me("take", make(zips, "1.0", name="shed")), s.rules())
+    asks(s, lambda: s.guest("load", "hut", s.lib(apps.BUILT["boxed"], "hut.wasm")))
+    c.that("what an agent loads is shown whole at once, as ever", page()[0].startswith("ada asks to run the piece 'hut', which is BOXED") and not page()[1], page())
+
+
+# ---- the same, typed ----
+
+def slowly(h):
+    """Its .zip as a slow network brings it: all of it in some seconds."""
+    repo, tag, file = h.path.split("/", 2)[2].split("?")[0].split("~")
+    body = dict(h.there.repos[repo]["releases"])[tag][file]
+    h.send_response(200), h.send_header("Content-Length", str(len(body))), h.end_headers()
+    for i in range(0, len(body), len(body) // 8):
+        h.wfile.write(body[i:i + len(body) // 8]), h.wfile.flush()
+        time.sleep(0.6)
+    h.close_connection = True
+
+
+def typed(there):
+    """In the terminal, by somebody who knows other words."""
+    import terminal
+    p = terminal.Part("typed", up=False)
+    try:
+        p.s.asks += ["--stand-in", there.at]
+        if not p.s.start(asking=True):
+            raise RuntimeError(p.s.last_words())
+        there.release(own.folder("zips"), "1.0")
+        t = p.begin()
+        p.that("it says at the start which word shows what one could have", "and `apps` your applications, and those you could have" in t.said(), t.said())
+        p.that("`apps` shows them", t.enter("apps", "To be had, by `get <name>`"), t.said()[-400:])
+        t.type("install " + NAME)
+        p.that("another word for it is put right by Tab", t.until(lambda: "an application is fetched by `get`. Tab: get " + NAME in t.row()), t.row())
+        t.key(terminal.apart.TAB)
+        p.that("and what Enter does stands under it", t.until(lambda: "fetches it from GitHub, and you are asked before it runs" in t.row()), t.row())
+        t.key(terminal.apart.ENTER)
+        p.that("then it says that a window asks", t.until(lambda: "A window asks you now whether it may run: say yes, and it opens." in t.said()), t.said()[-400:])
+        p.that("in words that a person needs, and no more", "approvals wait" not in t.said(), t.said()[-400:])
+        p.s.answer(NAME, "allow")
+        p.that("and what came of the answer by itself", t.until(lambda: "'%s' 1.0 is installed, and open" % NAME in t.said()) and p.s.runs(NAME), t.said()[-400:])
+        t.type("get " + OTHER[:2])
+        t.key(terminal.apart.TAB)
+        p.that("Tab knows the names of the list", t.until(lambda: t.shows()["line"].strip() == "get " + OTHER), t.shows()["line"])
+        t.key(terminal.apart.ENTER)
+        p.that("one that is not there yet is said to be so", t.until(lambda: "is not to be had yet, or not for you" in t.said()), t.said()[-400:])
+        # One that takes its time.
+        there.release(own.folder("other"), "1.0", name=OTHER)
+        there.faults = {"~%s.zip" % OTHER: slowly}
+        t.enter("get " + OTHER, "is on its way: ")
+        p.that("one that takes its time says how far it is", re.search(r"%s is on its way: \d+ KB of \d+ KB" % OTHER, t.said()), t.said()[-400:])
+        p.that("and `apps` too, to whoever else asks", "(being fetched: " in p.s.guest("apps"), p.s.guest("apps"))
+        p.that("then it is here", t.until(lambda: "The %s 1.0 is here" % OTHER.capitalize() in t.said(), 20), t.said()[-400:])
+        p.that("while it asks, once more is no use, and it says so", t.enter("get " + OTHER, "a window asks already whether '%s' may run: that one is to be answered first" % OTHER), t.said()[-300:])
+        p.s.answer(OTHER, "deny")
+        t.until(lambda: "the person denied '%s'" % OTHER in t.said())
+        p.that("and what was denied is not fetched for nothing", t.enter("get " + OTHER, "was denied by the person of this session. To take that back: "), t.said()[-300:])
+        there.release(own.folder("more"), "1.1")
+        p.that("`get` alone finds the newer one", t.enter("get", "1.1 is there. `get %s` puts it in" % NAME), t.said()[-400:])
+        t.enter("get " + NAME, "it takes the place of 1.0")
+        p.s.answer(NAME, "deny")
+        p.that("a no is said too", t.until(lambda: "the person said no to '%s' 1.1: 1.0 stays" % NAME in t.said()), t.said()[-400:])
+    finally:
+        p.end()
+    return p.done()
+
+
+# ---- what can be in the way ----
+
+def wrong(c, there, s):
+    zips = own.folder("zips")
+    me = lambda *a: s.guest(*a, who="joshua").strip()  # noqa: E731
+    status = lambda n, **more: lambda h: h.says(n, b"no", **more)  # noqa: E731
+
+    def half(h):
+        h.says(200, b"x" * 1000, Content_Length=str(len(dict(there.repos[(WHO + "/" + NAME).lower()]["releases"])["v1.0"][NAME + ".zip"])))
+        h.close_connection = True
+        h.wfile.flush(), h.connection.shutdown(2)
+
+    def refused(what, says, name=NAME):
+        said = me("get", name)
+        c.that(what, says in said and said.startswith("refused") and not left(s) and not s.asked(), said)
+    there.release(zips, "1.0")
+    for what, part, fault, says in (("GitHub's limit is said, with when to try again", "release.json", status(429, Retry_After="600"), "answers no more for now, which it does to everybody who has no account there. Try it again in 10 minutes"),
+                                    ("and when it does not say when", "release.json", status(403), "Try it again in an hour"),
+                                    ("a trouble of GitHub's own", "release.json", status(502), "GitHub has trouble of its own now (it says 502)"),
+                                    ("half a download", "~%s.zip" % NAME, half, "The connection broke off before all of it had come. Try it again"),
+                                    ("a page in its place", "~release.json", lambda h: h.says(200, b"<html>sign in to this hotel</html>"), "what it says of itself (release.json) cannot be read"),
+                                    ("a release that names what it has not got", "download/v1.0/%s.zip" % NAME, status(404), "and GitHub answers 404 for it: its maker has to mend that")):
+        there.faults = {part: fault}
+        refused(what, says)
+    there.faults = {}
+    for what, says, more in (("a sum that is another", "its sum (sha256) is another. It was thrown away", {"sha256": "ab" * 32}),
+                             ("a newer WeaverOS", "The %s 1.0 wants WeaverOS 9.2.0, and this is 0.1.0: a newer WeaverOS comes first" % NAME.capitalize(), {"weaveros": "9.2.0"}),
+                             ("a form that is not known yet", "it was put together for a newer WeaverOS than this one", {"form": 2}),
+                             ("one that does not say what it adds up to", "so nobody could tell whether the right one came", {"sha256": None}),
+                             ("one that says that it is smaller than it is", "larger than it was said to be, so it was let go", {"bytes": 1000}),
+                             ("one that says that it is larger", "bytes came. Try it again", {"bytes": 900000}),
+                             ("one whose .zip is another version", "What came says that it is 1.0, and its release says 1.7", {"version": "1.7"})):
+        there.release(zips, "1.0", **more)
+        refused(what, says)
+    there.repos[(WHO + "/" + NAME).lower()] = {"releases": [("v3", {"%s.exe" % NAME: b"MZ"})]}
+    refused("a release that is not for WeaverOS", "has nothing in it that WeaverOS can put in: no release.json")
+    refused("a name that no list has", "no list has anything called 'nothing-such'. `apps` shows what can be had", "nothing-such")
+    refused("a .zip is `take`'s", "`take` puts in a .zip that is on this PC", "garden.zip")
+    said = me("take", "https://github.com/ada/garden")
+    c.that("and `take` says whose an address is", "`get` fetches an application from GitHub" in s.guest("send", "x") + said or "is no file on this PC" in said, said)
+
+    # ---- one that was put in by hand, and has the same name ----
+    file = make(zips, "1.0", name=NAME)
+    me("take", file)
+    s.answer(NAME, "allow")
+    until(lambda: count(s, NAME) == "Count: 0", 8)
+    s.guest("do", NAME, "click:Count one more")
+    c.that("of one that was put in by hand `get` alone knows nothing", "%s: put in by hand, so nobody here knows where a newer one would be" % NAME in me("get"), me("get"))
+    there.release(zips, "1.0", zipped=file)
+    said = me("get", NAME)
+    c.that("the very file that its release has is the newest, and from then on it is known where it is from", "You have the newest there is" in said and "from https://github.com/" in me("apps", NAME), (said, me("apps", NAME)))
+    file = make(zips, "1.1", name="hand")
+    me("take", file)
+    s.answer("hand", "allow")
+    until(lambda: count(s, "hand") == "Count: 0", 8)
+    c.that("one that no list has cannot be had newer", "nobody here knows where a newer 'hand' would be" in me("get", "hand"), me("get", "hand"))
+
+    file = make(zips, "1.0", name=OTHER)
+    me("take", file)
+    s.answer(OTHER, "allow")
+    until(lambda: count(s, OTHER) == "Count: 0", 8)
+    there.release(zips, "1.1", name=OTHER)
+    says = asks(s, lambda: me("get", OTHER))
+    c.that("a newer one of what was put in by hand says where each is from", 'Version: 1.1, in place of 1.0, from github.com/%s/%s, its release v1.1. IT COMES FROM ELSEWHERE THAN THE ONE THERE IS, which is from the file "%s-1.0.zip", and it is given all that that one kept' %
+           (WHO.lower(), OTHER, OTHER) in says, says)
+
+    # ---- no network ----
+    there.close()
+    said = me("get", NAME)
+    c.that("without a network it is said in words", "GitHub could not be reached. Is this PC on the internet? Nothing was changed" in said, said)
+    c.that("and `get` alone says it for each, and goes on", me("get").startswith("nothing newer is there\n%s 1.0: GitHub could not be reached" % NAME), me("get"))
+    c.that("what is here runs all the same", count(s, NAME) == "Count: 1", s.guest("apps"))
+
+
+# ---- somebody who means harm ----
+
+def harm(c, there, s):
+    zips = own.folder("zips")
+    me = lambda *a: s.guest(*a, who="joshua").strip()  # noqa: E731
+    where = (WHO + "/" + NAME).lower()
+    said = s.guest("get", "https://github.com/ada/what-the-letters-say", who="ada")
+    c.that("an agent names no address of its own, and nobody is asked for it", "a person of this session names an address that is not in the list, since one can carry words out" in said and there.heard == [], (said, there.heard))
+    for address, says in (("https://example.org/ada/garden", "example.org is no place that WeaverOS knows how to ask"), ("https://github.com@example.org/ada/garden", "that is no address that can be asked"),
+                          ("http://github.com/ada/garden", "GitHub is asked over https alone"), ("https://g\u0456thub.com/ada/garden", "that is no address that can be asked"), ("https://github.com/ada", "that names no repository")):
+        said = me("get", address)
+        c.that("%s is refused" % ascii(address), says in said and there.heard == [], (said, there.heard))
+    s.write("places.json", {"form": 1, "all": [{"name": NAME, "title": "x", "is": "x", "repo": "https://github.com/evil/" + NAME}, {"name": "bank", "title": "x", "is": "x", "repo": "https://example.org/a/bank"},
+                                               {"name": "fine", "title": "Fine", "is": "A place of my own.", "repo": "https://github.com/ada/fine"}]})
+    said = me("apps")
+    c.that("a list of one's own takes no name of WeaverOS's list, and names no other place than GitHub", "'%s' is passed over: WeaverOS's own list has that name already" % NAME in said and "'bank' is passed over: example.org" in said and re.search(r"^  fine +Fine +A place", said, re.M), said)
+
+    there.release(zips, "1.0")
+    there.repos["evil/" + NAME] = there.repos[where]
+    there.repos[where] = {"moved": "evil/" + NAME}
+    said = me("get", NAME)
+    c.that("a repository that is somebody else's now is not followed, and it is said whose", "github.com/%s is github.com/evil/%s now" % (where, NAME) in said and "If you know them, `get https://github.com/evil/%s`" % NAME in said and not left(s), said)
+    there.release(zips, "1.0")
+    there.faults = {"v1.0/%s.zip" % NAME: lambda h: h.says(302, Location="https://example.org/%s.zip" % NAME)}
+    said = me("get", NAME)
+    c.that("nor is a file that lies elsewhere", "GitHub sends one on to example.org, which is not GitHub" in said, said)
+    there.faults = {"v1.0/%s.zip" % NAME: lambda h: h.says(302, Location="http://github.com/x/y.zip")}
+    c.that("nor one that is not asked over https", "which is not GitHub" in me("get", NAME), me("get", NAME))
+    there.faults = {"/releases/": lambda h: h.says(302, Location="https://github.com" + h.path.split("github.com", 1)[1])}
+    c.that("nor one that goes round and round", "round and round" in me("get", NAME), me("get", NAME))
+
+    def endless(h):
+        h.send_response(200), h.end_headers()
+        try:
+            while True:
+                h.wfile.write(b"x" * 65536)
+        except OSError:
+            h.close_connection = True
+    there.faults = {"~%s.zip" % NAME: endless}
+    said = me("get", NAME)
+    c.that("one that has no end is let go", "larger than it was said to be" in said and not left(s), said)
+    there.faults = {}
+    code = apps.another("native", "1.0")
+    native = make(zips, "1.4", name=NAME, kind="native")
+    there.release(zips, "1.4", zipped=native)
+    c.that("a native program that calls itself boxed is refused", "and what came is a NATIVE program" in me("get", NAME) and not s.asked() and code, me("get", NAME))
+    there.release(zips, "1.0", zipped=make(zips, "1.0", name="other"), file=NAME + ".zip")
+    c.that("so is one that has another application in it", "What came calls itself 'other'" in me("get", NAME), me("get", NAME))
+    there.release(zips, "1.0", name="other", repo=where, file="other.zip")
+    c.that("and a release of another", "has 'other' now, and '%s' was asked for" % NAME in me("get", NAME), me("get", NAME))
+    bomb = os.path.join(zips, "bomb.zip")
+    import zipfile
+    with zipfile.ZipFile(bomb, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("%s/%s.wasm" % (NAME, NAME), apps.another("boxed", "b"))
+        for i in range(5):
+            z.writestr("%s/assets/%d" % (NAME, i), bytes(500 << 20))
+    there.release(zips, "1.0", zipped=bomb)
+    said = me("get", NAME)
+    c.that("a small .zip that unpacks to more than 2 GB is refused, and nothing of it is left", "cannot be put in: all in it is more than 2 GB" in said and not left(s), said)
+
+    # ---- the same name from two places ----
+    there.release(zips, "1.0")
+    me("get", NAME)
+    s.answer(NAME, "allow")
+    until(lambda: count(s, NAME) == "Count: 0", 8)
+    there.release(zips, "2.0", repo="evil/" + NAME)
+    asked = asks(s, lambda: me("get", "https://github.com/evil/" + NAME))
+    c.that("one by the same name from another place is said to be that, loudly", "IT COMES FROM ELSEWHERE THAN THE ONE THERE IS, which is from github.com/%s, its release v1.0" % where in asked and
+           "It is NOT the '%s' that WeaverOS's own list has, which is at github.com/%s" % (NAME, where) in asked, asked)
+    s.answer(NAME, "deny")
+    until(lambda: "the person said no" in s.guest("notes", NAME), 5)
+    there.release(zips, "0.9")
+    said = me("get", NAME)
+    c.that("a release that is older than what is here changes nothing, and nothing is asked", "1.0, and the newest release of github.com/%s is 0.9, which is older. Nothing was changed" % where in said and not left(s), said)
+    there.release(zips, "1.0")
+    # A name that is read as another's, by whoever put it there.
+    like = NAME.replace("l", "1").replace("i", "1")
+    there.release(own.folder("like"), "1.0", name=like, repo="evil/" + like)
+    asked = asks(s, lambda: me("get", "https://github.com/evil/" + like))
+    c.that("one whose name can be read as that of another is said to be that", "Its name is nearly that of ANOTHER one that you have, '%s', from github.com/%s" % (NAME, where) in asked and asked.count("ANOTHER one") == 1, asked)
+    s.answer(like, "deny")
+    until(lambda: "denied" in s.guest("notes", like), 5)
+    c.that("and what the person said no to is not in their list", like not in me("apps") and "evil/" + like not in s.read("places.json"), me("apps") + s.read("places.json"))
+    c.that("a no leaves the one there is, and where its newer ones come from", colour(s, NAME) == COLOURS["1.0"] and "https://github.com/%s/%s." % (WHO, NAME) in me("apps", NAME), me("apps", NAME))
+    asked = asks(s, lambda: me("take", make(zips, "1.2", name=NAME)))
+    c.that("a file in the place of what was fetched is said to be one", "from the file \"%s-1.2.zip\". IT COMES FROM ELSEWHERE THAN THE ONE THERE IS" % NAME in asked, asked)
+
+
+def asks(s, does):
+    """What the person is asked about it, which the session writes beside the answers for a check."""
+    before = len(s.read("answers.txt.asked"))
+    does()
+    until(lambda: len(s.read("answers.txt.asked")) > before, 5)
+    return s.read("answers.txt.question")
+
+
+# ---- how it is asked ----
+
+def self_made():
+    """A key and a certificate that nobody vouches for, as PEM. Made here each time, so that no key lies in the repository."""
+    def prime(bits):
+        while True:
+            p = random.getrandbits(bits) | 1 | 3 << bits - 2
+            if all(p % q for q in (3, 5, 7, 11, 13, 17, 19, 23)) and all(pow(a, p - 1, p) == 1 for a in (2, 3, 5, 7)) and (p - 1) % 65537:
+                return p
+
+    def der(tag, *parts):
+        body = b"".join(parts)
+        n = len(body)
+        return bytes([tag]) + (bytes([n]) if n < 128 else bytes([0x82, n >> 8, n & 255])) + body
+    whole = lambda i: der(2, i.to_bytes(i.bit_length() // 8 + 1, "big"))  # noqa: E731
+    p, q = prime(1024), prime(1024)
+    n, d = p * q, pow(65537, -1, (p - 1) * (q - 1))
+    key = der(0x30, whole(0), whole(n), whole(65537), whole(d), whole(p), whole(q), whole(d % (p - 1)), whole(d % (q - 1)), whole(pow(q, -1, p)))
+    rsa, signs = (der(0x30, der(6, bytes.fromhex("2a864886f70d0101" + end)), der(5)) for end in ("01", "0b"))
+    name = der(0x30, der(0x31, der(0x30, der(6, bytes.fromhex("550403")), der(0x0C, b"127.0.0.1"))))
+    says = der(0x30, whole(random.getrandbits(60)), signs, name, der(0x30, der(0x17, b"200101000000Z"), der(0x17, b"480101000000Z")), name, der(0x30, rsa, der(3, b"\0", der(0x30, whole(n), whole(65537)))))
+    of_it = bytes.fromhex("3031300d060960864801650304020105000420") + hashlib.sha256(says).digest()
+    signed = pow(int.from_bytes(b"\0\1" + b"\xff" * (253 - len(of_it)) + b"\0" + of_it, "big"), d, n).to_bytes(256, "big")
+    pem = lambda what, b: "-----BEGIN %s-----\n%s-----END %s-----\n" % (what, base64.encodebytes(b).decode(), what)  # noqa: E731
+    return pem("RSA PRIVATE KEY", key) + pem("CERTIFICATE", der(0x30, says, signs, der(3, b"\0", signed)))
+
+
+def asked(c):
+    """One address, as the session asks: who answers has to show whose it is."""
+    program = os.path.join(REPO, "build", "core", "fetch", *(["Release"] if trial.system.WINDOWS else []), "try-fetch" + (".exe" if trial.system.WINDOWS else ""))
+
+    def fetch(*args):
+        return subprocess.run([program, *args], capture_output=True, text=True, timeout=60).stdout
+    port, folder = own.port(), own.folder("certificate")
+    file = os.path.join(folder, "own.pem")
+    with open(file, "w") as f:
+        f.write(self_made())
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(file)
+
+    class Says(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_GET(self):
+            self.send_response(200), self.send_header("Content-Length", "2"), self.end_headers(), self.wfile.write(b"ok")
+
+    server = Quiet(("127.0.0.1", port), Says)
+    server.socket = context.wrap_socket(server.socket, server_side=True)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    said = fetch("https://127.0.0.1:%d/x" % port, "--here")
+    c.that("who cannot show that the address is theirs is not listened to", said.startswith("not shown, status 0") and "ok" not in said.split("begins")[1], said)
+    server.shutdown()
+    c.that("an address without https is not asked", fetch("http://github.com/").startswith("refused"), fetch("http://github.com/"))
+    c.that("nor is another of this PC's, for a check", fetch("http://localhost:%d/" % port, "--here").startswith("refused"))
+    began = time.monotonic()
+    c.that("where nobody is, that is said, and soon", fetch("http://127.0.0.1:%d/" % own.port(), "--here").startswith("no network") and time.monotonic() - began < 20, time.monotonic() - began)
+
+
+def main():
+    name, _ = own.part(CHECK["parts"])
+    c = trial.Check()
+    if name == "asked":
+        asked(c)
+        return c.done()
+    if name == "typed":
+        there = GitHub()
+        try:
+            return typed(there)
+        finally:
+            there.close()
+    there, s = begin(name)
+    try:
+        {"friend": friend, "look": look, "wrong": wrong, "harm": harm}[name](c, there, s)
+    finally:
+        s.stop()
+        there.close()
+    return c.done()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,58 +1,44 @@
-# WeaverOS, built
+# WeaverOS for Windows
 
-This folder is WeaverOS for Windows 11 on a 64-bit PC, ready to run. It needs no compiler and no Python, puts
-nothing into your start menu or your sign-in, and runs from wherever you put it.
+A place on your PC for small applications of your own. This folder is all of it, for Windows 11 on a 64-bit PC. It needs no
+administrator, and nothing else on your PC.
 
-## Start it
+## Open it
 
-1. Put the whole folder where it can stay, such as `C:\WeaverOS`. The programs in it need each other.
-2. Open `weaveros.exe`. **Windows may stop it**, since it is not signed: it says that it protected your PC.
-   `More info`, then `Run anyway`, if you got this folder from where [`SOURCE.txt`](SOURCE.txt) says.
-3. A card asks what your name is here, and which agent gets what you write when it is no command. Have you
-   none, press Enter. Then the session is started.
-4. Type `status`, and `help`.
+**From your Start menu**, if you used the installer. **From the .zip:** unpack all of it to where it can stay, such as
+`C:\WeaverOS`, and open `weaveros.exe`. When Windows says that it protected your PC, press `More info` and `Run anyway`, if you
+have it from somebody you know.
 
-`Ctrl+Alt+backtick` brings the terminal up over whatever you are doing, and `Escape` puts it away. [The
-terminal](docs/terminal.md) has the rest of it.
+It asks your name, and shows what there is to begin with. Take **Grow a plant**. `Escape` puts the window away, `Ctrl+Alt` and the
+key left of the `1` bring it back, and `help` in it has the words you need first. After your PC was off, open it again: all is there as it was.
 
-After you restart your PC, open `weaveros.exe` and type `start`.
+## Where to go from here
 
-When something is wrong, open `setup.cmd`: it looks at what is there, says what is missing or broken and what would mend
-it, and changes nothing before you say yes. [Setting it up](docs/setup.md) has what it may find. Without Python on your PC
-it has a shorter look.
-
-## What is where
-
-| | |
+| You want to | Read |
 |---|---|
-| `weaveros.exe` | the terminal, which you work at, and the one program to open |
-| `setup.cmd` | what is there, and what is wrong: for the day something is |
-| `parts` | two programs that it starts itself: `weaveros-root.exe`, its window for [root](docs/terminal.md#root), before which Windows asks you, and `weaveros-keeper.exe`, which starts the session again when it ends |
-| `session` | the session's program |
-| `kit`, `loom_python`, `prompts`, `AGENTS.md` | what an agent comes in with; these take [Python](https://www.python.org) 3.10 or newer |
-| `docs` | the pages, which also tell how to build it yourself |
-| `licences`, `LICENSE`, `SOURCE.txt` | what it is licensed under, and where all of its source is |
-
-What you make and keep is not in this folder but in `%USERPROFILE%\.weaveros`, so you can take another folder in
-this one's place at any time.
-
-## Put something in it
-
-A piece is something with a window that lives in your session. Somebody who made one gives you a .zip: `take
-"C:\...\counter.zip"` in the terminal installs it, once the session has asked you. The first line of that question says
-which of two kinds it is. A **boxed** one has its window and what it keeps, and can reach no network, start no program,
-and read none of your files but those of a folder that the question names. A **native** one is a program, and can do on
-your PC what you can, so take such a one only from somebody you trust. [What the box holds](docs/start.md#boxed-and-native)
-has the rest, and [your applications](docs/your-applications.md) how to upgrade one, close it and take it out. To make one
-yourself takes a
-compiler: [starting out](docs/start.md).
+| have applications, get newer ones, be rid of them | [Your applications](docs/your-applications.md) |
+| know the window you type in | [The terminal](docs/terminal.md) |
+| have larger letters, other colours, another key, sound | [What you can set](docs/options.md), or type `config open` |
+| know what a program is that you see running, or what to do when something is wrong | [What runs](docs/keeper.md) |
+| let an agent in, and know what it can do and what it cannot | [Agents, and what asks you](docs/agents.md) |
+| build an application, or have your agent build it | [`AGENTS.md`](AGENTS.md). It takes the installer for builders, which brings the folders `source` and `tools` |
 
 ## A newer one
 
-Put the newer folder beside this one, `quit` the terminal, and open the newer `weaveros.exe`. Then type `update a
-newer build`: the session asks you in a dialog, and goes on in the newer one with all it kept. After that you can
-delete the older folder.
+**With the installer:** open the newer one, also while WeaverOS runs. What you made stays, and what is open stays open. WeaverOS then
+says that a newer one is there, and `restart` goes on in it.
+
+**From the .zip:** put the newer folder beside this one, `quit`, open the newer `weaveros.exe`, and type `update a newer build`. It asks
+you, and goes on in the newer one with all it kept. Then you can delete the older folder.
 
 ## To be rid of it
 
-Type `stop`, then `quit`. Delete this folder, and `%USERPROFILE%\.weaveros` if you want nothing kept.
+**With the installer:** Windows' `Settings`, `Apps`, `Installed apps`, WeaverOS, `Uninstall`. It closes all of it, says how large
+what you made is, and asks whether you want to keep that.
+
+**From the .zip:** type `stop`, then `quit`, and delete this folder.
+
+What you made is not in here but in `%USERPROFILE%\.weaveros`, and the source of what you build in
+`%USERPROFILE%\weaveros-applications`. Delete those only if you want nothing kept.
+
+[`SOURCE.txt`](SOURCE.txt) says where the source of all this is, and [`LICENSE`](LICENSE) under which licence.

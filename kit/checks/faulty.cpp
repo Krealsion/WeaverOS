@@ -49,10 +49,11 @@ public:
   void on(const Tell& m, loom::Mail&) {
     void* volatile nowhere = nullptr;
     void (*volatile nothing)() = nullptr;
+    void* (*volatile fill)(void*, int, std::size_t) = std::memset; // called so, no compiler leaves it out: GCC 14 does, as nobody reads what it writes
     switch (m.by) {
     case 1: *static_cast<volatile int*>(nowhere) = 1; break;
     case 2: nothing(); break;
-    case 3: std::memset(nowhere, 1, std::size_t(100'000 + state_.n)); break;
+    case 3: fill(nowhere, 1, std::size_t(100'000 + state_.n)); break;
     case 4: state_.n = deep(nullptr); break;
     case 5: std::abort(); break;
     case 6: std::thread([] { throw std::runtime_error("nobody catches it"); }).join(); break;

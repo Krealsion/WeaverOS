@@ -22,20 +22,32 @@
 
 namespace living {
 
-/// What the person chose. `NotNow` is a dialog closed without a choice: nothing is decided.
-enum class Choice { NotNow, AllowBuild, AllowRebuilds, Deny };
+/// What the person chose. `NotNow` is a dialog closed without a choice: nothing is decided, and it is asked again. `No` is
+/// a no to what they had asked for themselves: it is not done, and nothing is held against their asking again.
+enum class Choice { NotNow, AllowBuild, AllowRebuilds, Deny, No };
 
 /// The dialog's buttons, and what each says. A dialog closed, or ended by anything else, decides nothing;
 /// "allow everything running" has no denial, and its last button is "Not now".
 /// Enter alone chooses none of them: it puts the question off, since the person may have been pressing
 /// it for something else as the dialog came up.
-inline constexpr int allow_build = 101, allow_rebuilds = 102, deny = 103;
+inline constexpr int allow_build = 101, allow_rebuilds = 102, deny = 103, no_for_now = 111;
 inline Choice choice_of(int pressed, bool seed) {
   if (pressed == allow_build) return Choice::AllowBuild;
   if (pressed == allow_rebuilds && !seed) return Choice::AllowRebuilds;
   if (pressed == deny && !seed) return Choice::Deny;
+  if (pressed == no_for_now && !seed) return Choice::No;
   return Choice::NotNow;
 }
+
+/// What stands there first, in few and plain words, where a question has that (first_look.cpp). "More about it" shows
+/// the whole of it, and an answer is about the same request on either page.
+struct FirstLook {
+  std::string bold, plain; ///< empty: there is none, and the whole is shown at once
+  std::string yes, no;     ///< its two buttons
+  bool warns = false;      ///< it is to be read twice
+  bool for_now = false;    ///< its no is `Choice::No`; otherwise it is `Deny`
+  explicit operator bool() const { return !bold.empty(); }
+};
 
 /// One question for the person.
 struct Question {
@@ -49,6 +61,7 @@ struct Question {
   std::string allow;       ///< its yes, in words of its own; empty: of "allow everything running"
   std::string deny;        ///< what its no does, in words of its own; empty: refuses all that is called so
   std::string later;       ///< what it comes to when it is put off, for a dialog that says so
+  FirstLook first;
 };
 
 /// A button and what it says: what it does, and under that what it comes to.
@@ -56,8 +69,8 @@ struct Button {
   int id = 0;
   std::string words;
 };
-/// The question's buttons but for Cancel, the same on each system.
-std::vector<Button> buttons_of(const Question& q);
+/// The question's buttons but for Cancel, the same on each system: those of its first look, or of the whole.
+std::vector<Button> buttons_of(const Question& q, bool first = false);
 
 struct Answer {
   int id = 0;
@@ -69,8 +82,8 @@ struct Answer {
 class Asker {
 public:
   /// `answer_file` empty: a dialog for each question. Otherwise the test seam: each question is
-  /// written to `<answer_file>.asked` as "<id> <key>", and answered by the first line of the answer
-  /// file not used yet that reads "<id or key> allow|rebuilds|deny|notnow".
+  /// written to `<answer_file>.asked` as "<id> <key>", its words to `<answer_file>.question`, and answered by the first line of the answer
+  /// file not used yet that reads "<id or key> allow|rebuilds|deny|no|notnow", `no` being that of the first look.
   explicit Asker(std::filesystem::path answer_file);
   /// A dialog still open is closed unanswered, and the thread is joined.
   ~Asker();

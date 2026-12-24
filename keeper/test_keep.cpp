@@ -135,6 +135,7 @@ bool shows_a_window(unsigned long id) {
 } // namespace
 
 ZEN_TEST("one that is started apart shows no window: who closed it would end the keeper") {
+  ::SetEnvironmentVariableW(L"WEAVEROS_MAY_END_WITH_ME", L"1"); // from an agent's shell too: it is ended below
   std::string why;
   const unsigned long id = keeper::started_apart(R"(C:\Windows\System32\ping.exe)", {"-n", "30", "127.0.0.1"}, R"(C:\Windows)", &why);
   const keeper::Process it(id);
@@ -146,5 +147,14 @@ ZEN_TEST("one that is started apart shows no window: who closed it would end the
   it.end(); // at once, though it would go on for a while
   (void)it.wait();
   ZEN_CHECK(!it.alive());
+}
+
+ZEN_TEST("where all that is started is held and ends with whoever asked, it is not, and why is said") {
+  ::SetEnvironmentVariableW(L"WEAVEROS_MAY_END_WITH_ME", nullptr);
+  const HANDLE job = ::CreateJobObjectW(nullptr, nullptr); // as an agent's program makes one for its shell
+  ZEN_CHECK(job && ::AssignProcessToJobObject(job, ::GetCurrentProcess()));
+  std::string why;
+  ZEN_CHECK_SAME(keeper::started_apart(R"(C:\Windows\System32\ping.exe)", {"-n", "1", "127.0.0.1"}, R"(C:\Windows)", &why), 0ul);
+  ZEN_CHECK(why.find("Open WeaverOS from the Start menu") != std::string::npos);
 }
 #endif

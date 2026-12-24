@@ -22,6 +22,7 @@ extern "C" { // which glibc's own header forgets to say
 }
 
 #include <cerrno>
+#include <cstdint>
 #include <chrono>
 #include <cstring>
 #include <format>
@@ -47,6 +48,17 @@ std::vector<char*> taken(const fs::path& program, const std::vector<std::string>
 }
 constexpr unsigned long by_signal = 1000;    ///< and the signal's number: more than any program ends with itself
 constexpr unsigned long unseen = 0xFFFFFFFF; ///< Linux tells how a process ended to the one that started it
+/// `pidfd_info` and what goes with it, as Linux has it for ever, and as the headers of the system that this is built on may not
+/// have it yet: that is an old one on purpose (release/linux), and the one it runs on is newer.
+struct About {
+  std::uint64_t mask, cgroup;
+  std::uint32_t ids[11];
+  std::int32_t exit_code;
+  static constexpr std::uint64_t ended = 1 << 3;
+  static const unsigned long ask;
+};
+static_assert(sizeof(About) == 64);
+const unsigned long About::ask = _IOWR(0xFF, 11, About);
 unsigned long how(int status) { return WIFSIGNALED(status) ? by_signal + (unsigned long)WTERMSIG(status) : (unsigned long)WEXITSTATUS(status); }
 } // namespace
 
@@ -105,14 +117,15 @@ unsigned long Process::wait() const {
     // No child of this one: a keeper before this one started it. Its end is waited for all the same.
     pollfd p{int(_h), POLLIN, 0};
     while (::poll(&p, 1, -1) < 0 && errno == EINTR) {}
-#if defined(PIDFD_INFO_EXIT) // from Linux 6.15 on, how it ended is told to whoever holds it, once it is laid to rest
+    // From Linux 6.15 on, how it ended is told to whoever holds it, once it is laid to rest.
     for (int tries = 0; tries < 40; ++tries) {
-      pidfd_info about{};
-      about.mask = PIDFD_INFO_EXIT;
-      if (::ioctl(int(_h), PIDFD_GET_INFO, &about) == 0 && (about.mask & PIDFD_INFO_EXIT) != 0) return how(about.exit_code);
+      About about{};
+      about.mask = About::ended;
+      if (::ioctl(int(_h), About::ask, &about) != 0) {
+        if (errno == ENOTTY || errno == EINVAL) break; // an older one
+      } else if ((about.mask & About::ended) != 0) return how(about.exit_code);
       std::this_thread::sleep_for(std::chrono::milliseconds(50));
     }
-#endif
     return unseen;
   }
   return info.si_code == CLD_EXITED ? (unsigned long)info.si_status : by_signal + (unsigned long)info.si_status;

@@ -3,12 +3,16 @@
     python weaveros.py setup               all of it, one thing after another, each said before it is done
     python weaveros.py check               only look: what is there, what is wrong, and what would mend it
     python weaveros.py new <name>          a small application of your own to begin from, beside this clone
+    python weaveros.py source <name>       the source of an application, with all that it stands on, shown and asked first
     python weaveros.py make <folder>       build such an application, for the box, and say how it is loaded
+    python weaveros.py try <folder> ...    begin it where no screen shows it, play it, and say what it shows
     python weaveros.py needs [<for what>]  what WeaverOS wants from outside; gets what is missing, once you say yes
     python weaveros.py install             fetch Loom and Zengine, build the session, put it in place
     python weaveros.py start | stop | status
     python weaveros.py add <name>          let a guest in: a person or an agent, by a name
+    python weaveros.py config              what you can set, what is set, and what is wrong in your config.txt
     python weaveros.py test                try it all, each check in a home of its own; `test --help` has the rest
+    python weaveros.py release             all that is handed out, made from commits: `release --help` has the rest
     python weaveros.py update --as <name>  build again, and put the new core into the running session; a
                                            terminal that is open goes on, and says that a newer one is built
 
@@ -55,8 +59,15 @@ def make(*targets):
         print("weaveros: there is no CMake here, 4.2 or newer: `%s weaveros.py needs build` gets it" % ("python" if system.WINDOWS else "python3"), file=sys.stderr)
         return False
     folder = os.path.join(HERE, "build")
-    steps = [["cmake", "-S", HERE, "-B", folder],
-             ["cmake", "--build", folder, "--config", "Release", "--parallel", str(os.cpu_count() or 4)]]
+    more, at_once = [], os.cpu_count() or 4
+    if not system.WINDOWS:
+        sys.path.insert(0, os.path.join(HERE, "kit", "setup"))
+        import linux
+        at_once = linux.at_once()
+        if not os.path.isfile(os.path.join(folder, "CMakeCache.txt")):
+            more = ["-DCMAKE_BUILD_TYPE=Release"]
+    steps = [["cmake", "-S", HERE, "-B", folder, *more],
+             ["cmake", "--build", folder, "--config", "Release", "--parallel", str(at_once)]]
     if targets:
         steps[1] += ["--target", *targets]
     for step in steps:
@@ -79,10 +90,22 @@ def new(a):
     return code
 
 
+def source(a):
+    sys.path.insert(0, os.path.join(HERE, "kit", "setup"))
+    import source as fetcher
+    return fetcher.source(a.what, a.into, a.yes, a.show, tuple(a.also), a.home)
+
+
 def make_it(a):
     sys.path.insert(0, os.path.join(HERE, "kit", "setup"))
     import made
     return made.make(a.folder, HERE, native=a.native, who=a.who, home=a.home, define=a.define)
+
+
+def try_it(a):
+    sys.path.insert(0, os.path.join(HERE, "kit", "setup"))
+    import tried
+    return tried.try_it(a.folder, HERE, a.acts)
 
 
 def needs(a):
@@ -195,10 +218,27 @@ def test(words):
     return run.main(words)
 
 
+def release(words):
+    sys.path.insert(0, os.path.join(HERE, "release"))
+    import release as maker
+    return maker.main(words)
+
+
+def config(words):
+    import options
+    return options.main(words)
+
+
 def main():
     sys.stdout.reconfigure(line_buffering=True)  # in the terminal too, where what is written here is read as it comes
+    if sys.argv[1:2] == ["config"]:  # and so are this one's (kit/options.py)
+        return config(sys.argv[2:])
     if sys.argv[1:2] == ["test"]:  # its words are its own (kit/checks/run.py)
         return test(sys.argv[2:])
+    if sys.argv[1:2] == ["release"]:  # and so are these (release/release.py)
+        return release(sys.argv[2:])
+    if sys.argv[1:2] == ["needs"]:  # and these, of which the first may begin with a dash (kit/needs)
+        return where.needs().main(sys.argv[2:])
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     p.add_argument("--home", default=where.HOME, help="the session's home (default: %(default)s)")
     sub = p.add_subparsers(dest="command", required=True)
@@ -207,16 +247,27 @@ def main():
     sub.add_parser("check", help="only look, and say what is wrong")
     s = sub.add_parser("new", help="a small application of your own to begin from")
     s.add_argument("name")
-    s.add_argument("--in", dest="into", default="", help="the folder to make it in (default: the one this clone is in)")
+    s.add_argument("--in", dest="into", default="", help="the folder to make it in (default: `weaveros-applications` in your own folder, where WeaverOS was installed; else the one this clone is in)")
+    s = sub.add_parser("source", help="the source of an application, with all that it stands on")
+    s.add_argument("what", help="a name of the list (applications/places.json), an https:// address, or a folder of yours")
+    s.add_argument("--in", dest="into", default="", help="the folder to put it in (default: the one this clone is in)")
+    s.add_argument("--show", action="store_true", help="only say what it would be")
+    s.add_argument("--yes", action="store_true", help="fetch it without asking")
+    s.add_argument("--also", action="append", default=[], metavar="HOST", help="a host beside github.com that may be asked; may be given again")
     s = sub.add_parser("make", help="build an application that `new` began")
     s.add_argument("folder", help="its folder, or its name when that is beside this clone")
     s.add_argument("--native", action="store_true", help="for this system alone, and not for the box: it can then do what you can")
     s.add_argument("--as", dest="who", default="", help="load it into the session too, as this guest")
     s.add_argument("-D", dest="define", action="append", default=[], metavar="NAME=VALUE", help="for its CMakeLists.txt; may be given again")
+    s = sub.add_parser("try", help="begin one that was built where no screen shows it, play it, and say what it shows")
+    s.add_argument("folder", help="as for `make`")
+    s.add_argument("acts", nargs="*", metavar="act", help='what a player does, such as click:Add type:Ada press:Enter')
     s = sub.add_parser("needs", help="what WeaverOS wants from outside, and getting it", add_help=False)
     s.add_argument("words", nargs=argparse.REMAINDER)
     sub.add_parser("build", help="the first half of `install`: build, and put nothing in place")
+    sub.add_parser("config", help="what you can set, and what is set: `config <option>`, `config open`")
     sub.add_parser("test", help="try all of it, each check in a home of its own")
+    sub.add_parser("release", help="make all that is handed out, from commits, and publish nothing")
     sub.add_parser("install")
     sub.add_parser("start")
     sub.add_parser("status")
@@ -245,7 +296,7 @@ def main():
         if a.command == "start" and os.path.isdir(os.path.join(a.home, "program")) and not os.path.isfile(os.path.join(a.home, where.KEEPER)):
             keep(a, "install", "--from", where.built())
         return keep(a, a.command)
-    return {"setup": set_up, "check": set_up, "new": new, "make": make_it, "needs": needs, "build": build, "install": install, "add": add, "pass": pass_for, "stop": stop, "update": update}[a.command](a)
+    return {"setup": set_up, "check": set_up, "new": new, "source": source, "make": make_it, "try": try_it, "needs": needs, "build": build, "install": install, "add": add, "pass": pass_for, "stop": stop, "update": update}[a.command](a)
 
 
 if __name__ == "__main__":

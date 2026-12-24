@@ -4,6 +4,7 @@
 #include <zen/serialize.hpp>
 #include <zen/terminal/composer.hpp>
 #include <zen/terminal/input_lex.hpp>
+#include <options.hpp>
 #include <zengine/assets.hpp>
 #include <zengine/words.hpp>
 
@@ -82,7 +83,7 @@ std::string bare(std::string path) {
 /// garden" is a letter to an agent. Nothing, when it is none of them; `why` says what it is.
 std::string meant_of_application(const std::string& line, const std::vector<Word>& words, const Around& a, std::string* why) {
   static constexpr std::pair<const char*, const char*> others[] = {
-      {"install", "take"}, {"add", "take"}, {"get", "take"}, {"unzip", "take"}, {"upgrade", "take"}, {"update", "take"},
+      {"install", "get"}, {"add", "get"}, {"download", "get"}, {"fetch", "get"}, {"unzip", "take"}, {"upgrade", "get"}, {"update", "get"},
       {"uninstall", "drop"}, {"remove", "drop"}, {"delete", "drop"}, {"erase", "drop"}, {"start", "launch"}, {"show", "launch"},
       {"stop", "close"}, {"quit", "close"}, {"exit", "close"}, {"kill", "close"}, {"undo", "back"}, {"revert", "back"}, {"restore", "back"}, {"downgrade", "back"}, {"rollback", "back"}};
   const std::string all = bare(trimmed(line));
@@ -93,9 +94,14 @@ std::string meant_of_application(const std::string& line, const std::vector<Word
   const auto other = std::ranges::find_if(others, [&](const auto& each) { return first == each.first; });
   if (other == std::end(others) || words.size() < 2) return {};
   const std::string ours = other->second, rest = bare(trimmed(line.substr(words[1].begin)));
-  if (ours == "take" && small(rest).ends_with(".zip")) return *why = "a .zip is put in by `take`", "take \"" + rest + "\"";
-  if (words.size() != 2 || first == "add" || !a.installed || !a.installed(words[1].text)) return {};
-  if (ours == "take") return *why = "a newer '" + words[1].text + "' is put in from its .zip, by `take`", "take <path>";
+  if ((ours == "take" || ours == "get") && small(rest).ends_with(".zip")) return *why = "a .zip is put in by `take`", "take \"" + rest + "\"";
+  if (words.size() != 2) return {};
+  const std::string& what = words[1].text;
+  if (ours == "get" && small(what).find("github.com/") != std::string::npos) return *why = "an application is fetched by `get`", "get " + what;
+  const bool here = a.installed && a.installed(what);
+  // `add` lets somebody into the session, and whoever is called as an application is may be meant.
+  if (ours == "get" && first != "add" && (here || (a.offered && a.offered(what)))) return *why = here ? "a newer '" + what + "' is fetched by `get`" : "an application is fetched by `get`", "get " + what;
+  if (first == "add" || !here) return {};
   return *why = "'" + words[1].text + "' is an application, and the word for that is `" + ours + "`", ours + " " + words[1].text;
 }
 
@@ -115,7 +121,8 @@ std::shared_ptr<const loom::Schema> shape_for(Resolved& r, const Around& a, cons
 Resolved prose(Resolved r, const std::string& words, const Around& a) {
   r.prose = true;
   if (trimmed(words).empty()) return wrong(std::move(r), "there are no words after the >");
-  if (a.prose_to.empty()) return wrong(std::move(r), "plain words go to nobody yet", "prose-to <name>");
+  // Who writes a sentence here without an agent has tried a word, and wants to know which there are.
+  if (a.prose_to.empty()) return wrong(std::move(r), "that is no word WeaverOS knows, and no agent is here yet to read sentences", "help");
   if (!a.prose_wrong.empty()) return wrong(std::move(r), a.prose_wrong, a.prose_right);
   if (words.size() > most_text) return wrong(std::move(r), std::format("{} letters are too many for one letter; {} go", words.size(), most_text));
   if (zen::detail::whole_text(words) != words) return wrong(std::move(r), "some of it is no text, and would not arrive as it is");
@@ -502,6 +509,7 @@ Row row_of(const Resolved& r) {
     else if (const loom::Cell* c = v.at(i)) out.does += " " + name + "=" + as_typed(*c);
   }
   out.does += last;
+  if (r.command && r.command->word == "get") out.faint = r.message->get("name")->as_text().empty() ? "asks GitHub whether there is a newer one of what you have, and changes nothing" : "fetches it from GitHub, and you are asked before it runs";
   if (r.command && r.command->word == "root") out.faint = "Windows asks you first; then root's own red window comes up over this one";
   return out;
 }
@@ -547,8 +555,13 @@ std::vector<std::string> completions(const std::string& typed, const Aliases& al
     } else if (place < by_place.size()) {
       const Wants& w = *by_place[place];
       if (w.what == Wants::What::Path && there.files) add(there.files(begun));
-      else if (w.field == "name" || w.field == "piece" || w.field == "to") add(there.names);
+      else if (w.field == "name" || w.field == "piece" || w.field == "to") {
+        if (c->word == "get" || c->word == "apps") add(there.offers);
+        add(there.names);
+      }
       else if (w.field == "role") add(there.roles);
+      else if (w.field == "option")
+        for (const living::Option& each : living::list::options) may.push_back(each.name);
       else if (w.field == "command")
         for (const Command& each : commands()) may.push_back(each.word);
     }

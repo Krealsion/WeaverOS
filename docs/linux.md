@@ -2,52 +2,83 @@
 
 ## Summary
 
-WeaverOS is made for Windows, and most of it runs on Linux: the session, what keeps it up, the terminal, the dialog in
-which you decide what runs, and the tools by which an agent and a program reach it. There is no root there yet, and no
-hotkey that WeaverOS takes for itself. This page says how to set it up, what differs, and what it guards less well. It
-assumes that you have read [starting out](start.md).
+WeaverOS is made for Windows first, and nearly all of it runs on Linux too. There is no root there yet, and no key that WeaverOS takes for
+itself. This page says how you have it there, what is another way than on Windows, and what it guards less well. What is not here is
+as the other pages say.
 
 ## Set it up
 
-It is built and tried on Ubuntu 26.04 with GCC 15.2, CMake 4.2 and SDL 3.4, on x86-64. GCC 14 is the oldest that
-has a chance, and no other processor has one. Its windows are tried on GNOME 50, on sway, and under X11 with openbox; each
-without a screen, and not at a desk yet.
+It runs on 64-bit PCs with an Intel or AMD processor, and a Linux with glibc 2.38 and the C++ library of GCC 13, or newer
+ones: Ubuntu from 24.04 on, Debian from 13, Fedora from 39. Its windows are tried on GNOME 50, on sway, and under X11 with
+openbox, on displays that no screen shows, and not at a desk yet.
+
+### Built already
+
+Three files are handed out for Linux: `install.sh`, and beside it `weaveros_<version>_amd64.deb` and
+`weaveros-<version>-linux-x64.tar.gz`. Put them in one folder, and type there:
 
 ```bash
-sudo apt install g++ cmake ninja-build git python3 libsdl3-dev libdecor-0-plugin-1-gtk
+sh install.sh
 ```
+
+It says what it would do on your system, with the very lines, and does it once you press Enter:
+
+| | It takes | What it does | To undo it |
+|---|---|---|---|
+| On Ubuntu and Debian, if you may be the administrator | the .deb | `apt` puts it into `/opt/weaveros`, for everybody | `sudo apt remove weaveros` |
+| Elsewhere, and by `sh install.sh --for-me` | the .tar.gz | puts it into `~/.local/opt/weaveros`, for you | `sh ~/.local/opt/weaveros/install.sh --remove` |
+
+Then `weaveros` opens the terminal, and so does your desktop's menu. `--dry-run` shows all of it and does nothing.
+
+What you make is in `~/.weaveros`, which neither touches. A session that runs while a newer one is put over it goes on as it was,
+in its own copy: `update a newer build` in the terminal has it go on in the newer one.
+
+### From a clone
+
+It takes GCC 14 or newer, CMake, Ninja and SDL 3. The setup gets what is missing, once you say yes: by your system's own packages,
+and CMake from its maker where your system's is too old.
+
 ```bash
 python3 weaveros.py setup
 ```
 
-The setup goes through the rest one by one, [as on Windows](setup.md), and names the program to open at its end:
-`build/weaveros/weaveros` in your clone.
+It goes through the rest one by one, [as on Windows](setup.md), and names the program to open at its end:
+`build/weaveros/weaveros` in your clone. Ubuntu 24.04 has no SDL 3; there it is built along, from the source that
+`weaveros.json` names.
+
+An application of your own is built by `python3 weaveros.py make <folder>`, which finds what the setup got. That is not on your `PATH`:
+on Ubuntu 24.04 the compiler is called `g++-14`, and CMake lies in `~/.weaveros/tools`. For CMake by hand, as in
+[a project by hand](start.md#a-project-by-hand), this tells the shell that you are in, from the folder of your clone:
+
+```bash
+eval "$(python3 weaveros.py needs --shell)"
+```
+
+### In WSL
+
+WeaverOS runs in WSL on Windows 11, and its windows come up on Windows' desktop. That was tried on a display that nobody sees,
+and not on the desktop itself. The .deb puts it into Windows' Start menu too, under the name of your Linux.
+
+WSL puts a Linux to sleep some seconds after the last window or shell of it is closed, and the session ends then: what is kept is
+put down first. Opening the terminal starts it again.
+
+### Where it is
 
 The session's home is `~/.weaveros/session`. `session.args` in it holds more words for the session, one a line:
 `--headless` leaves out the windows of pieces, for a machine that has no desktop. Without it a session that
 finds no display does not begin, and its keeper tries again, at least once a minute. Under X11 it ends when the display
 goes, once what is kept is put down; on Wayland it goes on without windows until its next start.
 
-What you type in the terminal a script says to [the guest tool](../kit/guest/README.md), and
-[the harness](../kit/mcp/README.md) works for an agent as it does on Windows:
-
-```bash
-python3 kit/guest/guest.py --as ada load counter ~/counter/build/counter.so --watch
-```
-
 ## What is there, and what is not
 
 | Part | On Linux |
 |---|---|
-| The session: native and boxed pieces, weaves, what they keep, mail, the lock, the log, a new core | as on Windows. A boxed piece is the same file there and here |
-| [Applications](your-applications.md) | as on Windows: `take`, `launch`, `close`, `back`, `drop`. A .zip with a boxed one is the same file there and here |
-| Windows of pieces | on X11 and on Wayland |
-| The keeper, `weaveros.py`, the guest tool, the harness, `logs.py` | as on Windows |
+| [Applications](your-applications.md) | as on Windows: `get`, `take`, `launch`, `close`, `back`, `drop`. A .zip with a boxed one is the same file there and here. `get` fetches by libcurl, which most systems have; where it is not there, `get` says so, and all else goes on |
+| The windows of applications | on X11 and on Wayland |
+| The keeper, `weaveros.py`, the agents' tools, the git windows | as on Windows |
 | The dialog | the same questions, words and answers, in a window of its own ([below](#the-dialog)) |
 | Root | none. `allow` and `revoke` are root's, and cannot be said. `lift grace` is a person's to say, in the terminal or by the guest tool, and the dialog asks you whether it is to be |
 | [The terminal](terminal.md), its tabs and windows, and [the setup](setup.md) | the same words; [below](#the-terminal) is what differs |
-| The hotkey | none that is taken: a key of your desktop's calls `weaveros --show` |
-| A folder that is handed out built | none |
 | Waking a Claude Code session for a letter | written, and tried with a program that stands in for it alone |
 
 ## What it guards, where that differs
@@ -73,9 +104,9 @@ Fedora. Give it a clone of its own, or keep yours where others may read, in `/sr
 
 - **A key to bring it up.** No program takes one for itself here. In your desktop's settings, under the keyboard's own
   shortcuts, let a key of your choice run `<your clone>/build/weaveros/weaveros --show`: it brings the terminal up, and puts
-  it away when it is in front. `hotkey` in `settings.json` says nothing here.
-- **Where it stands.** On X11 it lies across the top of the screen the mouse is on, as on Windows. On Wayland the desktop
-  places every window, so it is one like any other there, with a frame. Closing it puts it away, and a second start shows it
+  it away when it is in front. The option `hotkey` does nothing here.
+- **Where it stands.** On X11 it lies across the top of the screen the mouse is on, as on Windows, or where [your options](options.md) say. On
+  Wayland the desktop places every window, so it is one like any other there, with a frame, and those options do nothing. Closing it puts it away, and a second start shows it
   again; `quit` ends it, and so does the system when it asks, by `SIGTERM`.
 - **Programs.** `run bash`, `run htop`, `run vim notes.txt`. A program is found on your `PATH`, never in the folder it runs
   in, and is started as it is: words may stand in `'...'` and `"..."`, and `~/` is your own folder. What a shell would do,
@@ -97,13 +128,13 @@ sandbox too; on Wayland none, unless you or your compositor let it.
 It comes up by itself, over what you are doing, and works with the keyboard alone: Tab goes from one answer to the next,
 Enter takes the one that is marked, Escape puts it off. It begins at Cancel, so that no one key allows anything, and
 hears nothing in its first moment nor while somebody goes on typing. When its words do not fit, Page Down shows the
-rest, and nothing can be allowed before.
+rest, and nothing can be allowed before. What you put in by `get` or `take` is asked about in few words, as on Windows, with the rest behind "More about it".
 
 When nobody can see it, as there is no display or its screen is gone, what waits goes on waiting. `approvals list` says
 so, and why, and it is tried again, at least once a minute. A session that was started where there is no display, or
 whose display is gone since, finds the one of your desktop.
 
-What it holds against is what [Windows' does](start.md#what-the-dialog-holds): no guest and no boxed piece can answer it.
+What it holds against is what [Windows' does](agents.md#what-asks-you): no guest and no boxed piece can answer it.
 Against a program that runs as you it is no fence, on either system. An agent whose word you would not take for yours has
 an account of its own: `pass`. Know what differs:
 
@@ -140,5 +171,10 @@ and so has the decision. `presses` says how it stands, and `presses refuse` take
 In WSL the session's door is Windows' `127.0.0.1` as well, at the same port. Give it another than a session on Windows
 has: `--listen` at the first `add`, or `listen` in `guests.json`.
 
-A piece that brings the session down is named on both; Linux names one also when it used up the stack or ended the
-program itself, which Windows does not.
+## Closing summary
+
+You should now be able to do the following:
+
+- Have WeaverOS on your Linux or in WSL, get a newer one, and be rid of it.
+- Bring its window up by a key of your desktop's.
+- Say what differs from Windows, and what a program that runs as you could do to the question.

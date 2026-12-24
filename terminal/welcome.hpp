@@ -1,6 +1,7 @@
 #pragma once
 
-// The first start's two questions, on a card over the terminal. It drops in and glows, and for a
+// The first start's question, on a card over the terminal: what one is called; and, where agents are let in already, which
+// of them gets what one writes, with a last look at both. The card drops in and glows, and for a
 // moment takes no key, since whoever opened the terminal may be typing already, and what they type is
 // meant as a command. Nothing is kept before a last look at what was understood.
 
@@ -37,6 +38,8 @@ private:
   LineEditor* _line = nullptr;
   int _came_up = 0;
   bool _up = false; ///< a session runs already
+  std::string _called; ///< what this PC calls them: Enter alone takes it
+  bool _agents = false; ///< some are let in
 };
 
 } // namespace terminal

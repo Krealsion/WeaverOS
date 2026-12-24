@@ -38,8 +38,8 @@ this one's place at any time.
 
 ## Put something in it
 
-A piece is something with a window that lives in your session. Somebody who made one gives you a .zip: `take
-"C:\...\counter.zip"` in the terminal installs it, once the session has asked you. The first line of that question says
+A piece is something with a window that lives in your session. In the terminal, `apps` shows what you could have, and `get realm` fetches one
+of these from GitHub. Or somebody who made one gives you a .zip: `take "C:\...\counter.zip"` installs that. Either way the session asks you first. The first line of that question says
 which of two kinds it is. A **boxed** one has its window and what it keeps, and can reach no network, start no program,
 and read none of your files but those of a folder that the question names. A **native** one is a program, and can do on
 your PC what you can, so take such a one only from somebody you trust. [What the box holds](docs/start.md#boxed-and-native)

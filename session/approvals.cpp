@@ -67,6 +67,7 @@ std::string what_it_is(const Request& r) {
 }
 
 std::string build_words(const Request& r) {
+  if (r.rebuild && r.build == r.pinned) return std::format("build {}, allowed before, and now with the files in {}; boxed", brief(r.build), r.folder);
   if (r.rebuild)
     return std::format("build {}, a rebuild: the build allowed before was {}", brief(r.build),
                        brief(r.pinned));
@@ -132,9 +133,12 @@ loom::AdmissionPolicy Session::approvals_policy() {
       if (rule == nullptr || rule->may_run) {
         for (const loom::host::PendingDecision& p : _store.pending())
           if (p.artifact == req.name && p.content_id == req.build.content_id())
-            _undecided = Undecided{req.name, p.content_id, p.pinned, rule != nullptr, is_boxed(path_of(req.path))};
+            _undecided = Undecided{req.name, p.content_id, p.pinned, rule != nullptr, is_boxed(path_of(req.path)), _asking_folder};
       }
       _store.clear_pending();
+    } else if (v.admitted && asking && !folder_allowed(req.name, _asking_folder, _asking_library)) {
+      _undecided = Undecided{req.name, req.build.content_id(), req.build.content_id(), true, true, _asking_folder};
+      return loom::AdmissionVerdict::refuse("the person has not said that it may be handed the files in " + _asking_folder);
     }
     return v;
   };
@@ -163,7 +167,7 @@ bool Session::hold(Request r, std::string* words) {
     r.build = _undecided->build;
     r.pinned = _undecided->pinned;
     r.rebuild = _undecided->rebuild && !_undecided->pinned.empty();
-    r.boxed = _undecided->boxed;
+    r.boxed = _undecided->boxed, r.folder = _undecided->folder;
     _undecided.reset();
   }
   r.at = at_text(now_seconds());
@@ -236,13 +240,14 @@ void Session::ask_person(Request& r) {
     what = "a new build of the session itself, in which every piece and weave comes back";
     break;
   }
-  q.content = std::format("What: {}\nBuild: {}\n      ({})\nFile: {}\nWhose: {}; asked {}\n\n",
-                          what, r.build, build_words(r), r.file,
+  q.content = std::format("What: {}\nBuild: {}\n      ({})\nFile: {}\n{}Whose: {}; asked {}\n\n",
+                          what, r.build, build_words(r), r.file, r.folder.empty() ? "" : "Its files: all in " + r.folder + "\n",
                           r.owner.empty() ? "nobody's" : r.owner, r.at);
   q.content += r.kind == Request::Kind::Core
                    ? "If allowed, this core runs the session: what it lets run is its to say."
                : r.boxed
-                   ? "Boxed: it can read no file of yours, reach no network and start no program. It has its window and what it "
+                   ? (r.folder.empty() ? std::string("Boxed: it can read no file of yours") : "Boxed: it is handed what is in the folder above, up to 8 MB, and can read no other file of yours") +
+                     ", reach no network and start no program. It has its window and what it "
                      "keeps. On the session's bus it may say " + bus_words(r) + "."
                    : std::string(r.was_boxed ? "THE BUILD THAT RUNS NOW IS BOXED, AND THIS ONE IS NOT. " : "") +
                      "If allowed, its code runs inside the session's process, and can do on this machine whatever you "
@@ -254,7 +259,7 @@ void Session::ask_person(Request& r) {
                            at_text(now_seconds() + day, "%Y-%m-%d %H:%M"), r.boxed ? "BOXED " : "", r.name, r.owner);
   q.notify = r.asker + " asks to run '" + r.name + "'. Choose in the dialog.";
   r.question = q.id;
-  _asked[q.id] = {r.artifact, r.name, r.build, r.boxed};
+  _asked[q.id] = {r.artifact, r.name, r.build, r.boxed, r.folder};
   _asker->ask(std::move(q));
 }
 
@@ -340,7 +345,7 @@ void Session::approvals_turn() {
       std::string names, trouble;
       std::size_t count = 0;
       const auto allow = [&](const std::string& artifact, const std::string& name,
-                             const std::string& build, bool boxed) {
+                             const std::string& build, bool boxed, const std::string& folder) {
         Decision rule;
         if (const Decision* had = _store.find(artifact)) rule = *had;
         rule.artifact = artifact;
@@ -356,11 +361,13 @@ void Session::approvals_turn() {
         } else if (!_store.put(rule, &why)) {
           trouble += " " + name + ": " + why + ";";
         } else {
+          if (!folder.empty()) _folders[artifact] = folder;
           names += (names.empty() ? "" : ", ") + name + " " + brief(rule.content_id);
           ++count;
         }
       };
-      for (const Seed::Row& row : seed.rows) allow(row.artifact, row.name, row.build, row.boxed); // what they were shown
+      for (const Seed::Row& row : seed.rows) allow(row.artifact, row.name, row.build, row.boxed, row.folder); // what they were shown
+      write_rebuilds();
       std::string words = std::format(
           "the person allowed everything running: {} decision(s) recorded ({})", count, names);
       if (!trouble.empty()) words += "; not recorded:" + trouble;
@@ -428,6 +435,7 @@ bool Session::decide(Request r, Choice choice, const std::string& how, Asked sho
   // Kept beside the home too: no older copy of it takes a denial back.
   if (choice == Choice::Deny) _denied[r.artifact] = at_text(now_seconds());
   if (choice == Choice::Deny || _denied.erase(r.artifact) > 0) (void)write_decisions(&why);
+  if (rule.may_run && !shown.folder.empty()) _folders[r.artifact] = shown.folder, write_rebuilds();
   if (choice == Choice::AllowRebuilds) {
     std::erase_if(_rebuilds, [&](const Rebuilds& b) { return b.artifact == r.artifact && b.owner == r.owner; });
     const std::int64_t until = now_seconds() + day;
@@ -466,14 +474,14 @@ bool Session::ask_seed(const std::string& asker, std::string* words) {
   std::string list;
   std::vector<Seed::Row> rows;
   const auto add = [&](const char* kind, const std::string& artifact, const std::string& name, const std::string& owner,
-                       const fs::path& running, bool boxed) {
-    rows.push_back({artifact, name, loom::file_content_id_or_empty(utf8(running)), boxed});
-    list += std::format("  the {} '{}', {}'s, build {}, {}\n", kind, name, owner, brief(rows.back().build), boxed ? "boxed" : "native");
+                       const fs::path& running, bool boxed, const std::string& folder) {
+    rows.push_back({artifact, name, loom::file_content_id_or_empty(utf8(running)), boxed, folder});
+    list += std::format("  the {} '{}', {}'s, build {}, {}{}\n", kind, name, owner, brief(rows.back().build), boxed ? "boxed" : "native", folder.empty() ? "" : ", handed the files in " + folder);
   };
   for (const auto& p : _pieces)
-    if (p->id.valid()) add("piece", p->name, p->name, p->owner, p->running, p->boxed);
+    if (p->id.valid()) add("piece", p->name, p->name, p->owner, p->running, p->boxed, p->boxed ? real_folder(p->assets_folder) : "");
   for (const auto& w : _weaves)
-    if (w->id.valid()) add("weave", "weave." + w->name, w->name, w->owner, w->running, w->boxed);
+    if (w->id.valid()) add("weave", "weave." + w->name, w->name, w->owner, w->running, w->boxed, "");
   const std::size_t count = rows.size();
   if (count == 0) return *words = "nothing runs now, so there is nothing to allow", false;
   Question q;
@@ -568,7 +576,7 @@ std::string Session::approvals_list() const {
 // ---- "rebuilds until", kept beside the standing decisions ----
 
 void Session::read_rebuilds() {
-  _rebuilds.clear();
+  _rebuilds.clear(), _folders.clear();
   std::ifstream in(_options.home / "approvals.json", std::ios::binary);
   if (!in) return;
   const std::string bytes((std::istreambuf_iterator<char>(in)), {});
@@ -576,6 +584,9 @@ void Session::read_rebuilds() {
   const zen::Kept* rows = all ? all->find("rebuilds") : nullptr;
   if (!rows || !rows->list())
     return note("", "approvals.json is not a list of rebuilds; none is taken", true);
+  if (const zen::Kept* folders = all->find("folders"); folders && folders->map())
+    for (const auto& [artifact, folder] : *folders->map())
+      if (folder.as_text()) _folders[artifact] = *folder.as_text();
   for (const zen::Kept& row : *rows->list()) {
     const auto text = [&](const char* key) {
       const zen::Kept* k = row.find(key);
@@ -606,6 +617,9 @@ void Session::write_rebuilds() {
   }
   zen::Kept all(zen::Kept::Map{});
   all["rebuilds"] = zen::Kept(std::move(rows));
+  zen::Kept folders(zen::Kept::Map{});
+  for (const auto& [artifact, folder] : _folders) folders[artifact] = folder;
+  all["folders"] = std::move(folders);
   const fs::path file = _options.home / "approvals.json", tmp = file.string() + ".tmp";
   {
     std::ofstream out(tmp, std::ios::binary | std::ios::trunc);

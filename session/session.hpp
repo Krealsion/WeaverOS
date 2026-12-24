@@ -115,6 +115,7 @@ struct Request {
   std::string file, build, pinned, at;
   bool rebuild = false; ///< of one allowed before, as `pinned`
   bool boxed = false;   ///< `build` runs in Loom's box: told of the bytes that were judged, and not of what is at `file` since
+  std::string folder;   ///< boxed: where the files are that it is handed; empty when it is handed none
   bool was_boxed = false; ///< what runs under this name now does: a native build in its place can do far more
   msg::Load load;
   msg::LoadWeave weave;
@@ -127,6 +128,7 @@ struct Request {
 struct Asked {
   std::string artifact, name, build;
   bool boxed = false;
+  std::string folder;
 };
 
 /// "Allow its rebuilds until": any build of `artifact` that `owner` loads, until then.
@@ -568,6 +570,12 @@ private:
   void held_up(Piece& p, double ms);                   ///< by one step or one picture of it
   void stop(Piece& p, const std::string& why, const std::string& note);
   void hand_files(Piece& p); ///< to one in the box
+  /// The folder that `folder` is, whatever leads there; empty when there is none.
+  static std::string real_folder(const fs::path& folder);
+  /// Whether this boxed piece may be handed what is in there: its own, which is `assets` beside its library, or the
+  /// one the person said yes to. Whoever loads a piece names its folder, and can name any.
+  bool folder_allowed(const std::string& artifact, const std::string& folder, const fs::path& library) const;
+  void asking_for(const std::string& owner, const fs::path& copy, const fs::path& library, const fs::path& folder); ///< what the policy is asked about next
   void tell_traps();         ///< which of them stopped on a fault, and go on
   void step(Piece& p, int times);
   fs::path copy_of(const std::string& name, const fs::path& file);
@@ -685,9 +693,13 @@ private:
   struct Undecided {
     std::string artifact, build, pinned;
     bool rebuild = false, boxed = false;
+    std::string folder;
   };
   std::optional<Undecided> _undecided;
   std::string _asking_owner; ///< whose load the policy is asked about now
+  std::string _asking_folder; ///< and which folder's files it would be handed, when it is boxed; empty for any other
+  fs::path _asking_library;   ///< and where its library is, beside which its own are
+  std::map<std::string, std::string> _folders; ///< the one the person let each boxed piece be handed, by artifact (approvals.json)
   std::set<std::string> _let_in; ///< by developer mode, and not yet asked what they may say
   struct Seed {
     int question = 0;
@@ -695,6 +707,7 @@ private:
     struct Row {
       std::string artifact, name, build;
       bool boxed = false;
+      std::string folder;
     };
     std::vector<Row> rows; ///< what the person was shown, by its build
   };

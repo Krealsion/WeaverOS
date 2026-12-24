@@ -262,6 +262,124 @@ def words_of_a_kind(c, boxed_from):
         p.end()
 
 
+def files_of_a_kind(c, boxed_from):
+    """A boxed piece can read no file, and is handed those of one folder. Which, the person is told and says yes to, as whoever loads it names it."""
+    p = root.Part("boxed-files", 7757, asking=True)
+    s = p.s
+
+    def folder(*at):
+        f = os.path.join(p.data, *at)
+        os.makedirs(f)
+        with open(os.path.join(f, "secret.txt"), "w") as to:
+            to.write("what is in " + at[-1])
+        return f
+
+    def junction(at, to):
+        subprocess.run(["cmd", "/c", "mklink", "/J", at, to], capture_output=True, check=True)
+
+    def reads(n, who="ada"):
+        s.guest("do", n, "press:R", who=who)
+        time.sleep(0.4)
+        return (s.guest("read", n, who=who).splitlines() + ["", ""])[1]
+    real = lambda f: os.path.realpath(f)  # noqa: E731
+    try:
+        theirs, more = folder("theirs"), folder("more")
+        w = p.root()
+
+        # ---- what is beside it is its own ----
+        own = folder("made", "nice", "assets")
+        nice = os.path.join(os.path.dirname(own), "nice.wasm")
+        shutil.copyfile(boxed_from, nice)
+        s.guest("load", "nice", nice, who="grace")
+        row = w.line("allow nice")
+        c.that("root is shown which files it is handed", real(own) in row[2], row)
+        s.answer("nice", "allow")
+        until(lambda: s.runs("nice"), 6)
+        c.that("it is handed what is in `assets` beside it", reads("nice") == "what is in assets", s.guest("read", "nice"))
+
+        # ---- another folder is another question ----
+        s.guest("unload", "nice", who="grace")
+        said = s.guest("load", "nice", nice, "--assets", theirs, who="grace")
+        c.that("the same build with another folder is asked about", "waits for the person" in said and until(lambda: s.asked().count("nice") == 2, 4) and not s.runs("nice"), (said, s.asked()))
+        c.that("and it is said which", real(theirs) in said and real(theirs) in w.line("allow nice")[2], said)
+        s.answer("nice", "allow")
+        until(lambda: s.runs("nice"), 6)
+        c.that("allowed, it has that one", reads("nice") == "what is in theirs", s.guest("read", "nice"))
+        s.guest("unload", "nice", who="grace")
+        said = s.guest("load", "nice", nice, "--assets", theirs, who="grace")
+        c.that("and is asked about no more", "is loaded" in said and s.asked().count("nice") == 2, said)
+        s.guest("unload", "nice", who="grace")
+        said = s.guest("load", "nice", nice, "--assets", more, who="grace")
+        c.that("a third is", "waits for the person" in said, said)
+        s.answer("nice", "notnow")
+        s.guest("unload", "nice", who="grace")
+
+        # ---- a folder that leads elsewhere is that other one ----
+        os.rename(own, own + ".was")
+        junction(own, more)
+        said = s.guest("load", "nice", nice, who="grace")
+        c.that("`assets` that leads elsewhere is what it leads to", "waits for the person" in said and real(more) in said, said)
+        os.rmdir(own)
+        junction(own, folder("fourth"))
+        n = s.asked().count("nice")
+        s.answer("nice", "allow")
+        c.that("and the yes is to that, and not to where it leads by then", until(lambda: s.asked().count("nice") == n + 1, 6) and not s.runs("nice"), s.guest("approvals", "list"))
+        s.answer("nice", "notnow")
+        s.guest("unload", "nice", who="grace")
+        os.rmdir(own)
+        os.rename(own + ".was", own)
+        s.guest("load", "nice", nice, who="grace")
+        until(lambda: s.runs("nice"), 6)
+        os.rename(own, own + ".was")
+        junction(own, folder("late"))
+        s.guest("do", "nice", "press:T")  # it is made anew, and handed its files again
+        until(lambda: "goes on from what it last kept" in s.guest("notes", "nice"), 5)
+        c.that("nor is it handed what is there once it runs", "late" not in reads("nice") and "its files" in s.guest("notes", "nice"), (s.guest("read", "nice"), s.guest("notes", "nice")))
+        os.rmdir(own)
+        os.rename(own + ".was", own)
+        inside = os.path.join(own, "deeper")
+        junction(inside, theirs)
+        with open(os.path.join(own, "secret.txt"), "w") as f:
+            f.write("own again")
+        s.guest("reload", "nice")
+        until(lambda: reads("nice") == "own again", 6)
+        s.guest("do", "nice", "press:B")
+        time.sleep(0.4)
+        c.that("nor what a link in it leads to", "there is no deeper/secret.txt" in s.guest("read", "nice"), s.guest("read", "nice"))
+        os.rmdir(inside)
+
+        # ---- a native one's folder is no boxed one's ----
+        turn = s.lib(PIECE, "turn.dll")
+        s.guest("load", "turn", turn, "--assets", theirs)
+        s.answer("turn", "rebuilds")
+        until(lambda: s.runs("turn"), 6)
+        said = s.guest("reload", "turn", nice)
+        c.that("a boxed build in a native one's place is handed that folder once it is asked about", "waits for the person" in said and real(theirs) in said, said)
+        s.answer("turn", "notnow")
+
+        # ---- "rebuilds", and a restart ----
+        s.guest("load", "days", s.lib(boxed_from, "days.wasm"), "--assets", theirs)
+        s.answer("days", "rebuilds")
+        until(lambda: s.runs("days"), 6)
+        another(os.path.join(s.home, "libs", "days.wasm"))
+        said = s.guest("reload", "days")
+        c.that("\"rebuilds\" are with the folder that was read about", "new code is running" in said and reads("days") == "what is in theirs", said)
+        s.guest("unload", "days")
+        said = s.guest("load", "days", os.path.join(s.home, "libs", "days.wasm"), "--assets", more)
+        c.that("and with no other", "waits for the person" in said, said)
+        s.answer("days", "notnow")
+        s.guest("load", "days", os.path.join(s.home, "libs", "days.wasm"), "--assets", theirs)
+        w.close()
+        s.guest("shutdown", "to see it come back", who="joshua")
+        s.proc.wait(10)
+        s.write("answers.txt", "")
+        n = len(s.asked())
+        p.start()
+        c.that("after a restart it is handed them still, and nobody is asked", until(lambda: s.runs("days"), 8) and reads("days") == "what is in theirs" and len(s.asked()) == n, (s.guest("status"), s.asked()[n:]))
+    finally:
+        p.end()
+
+
 def main():
     c = trial.Check()
     os.environ["SDL_VIDEO_DRIVER"] = "dummy"  # its clipboard is its own, whatever goes wrong here
@@ -414,6 +532,7 @@ def main():
 
     kinds(c, boxed_from)
     words_of_a_kind(c, boxed_from)
+    files_of_a_kind(c, boxed_from)
 
     # ---- a session of an agent's own asks nobody, and boxed is boxed there too ----
     s = trial.Trial(7757, "boxed-own")

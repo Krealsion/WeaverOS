@@ -124,7 +124,8 @@ asks about, and `who counter` says it later.
 
 A boxed piece is the same source. This is what it has to do without:
 
-- **Files.** It is given what is in its `assets` as it begins, 8 MB at most; pictures and sounds do not count. It keeps
+- **Files.** It is given what is in its `assets` as it begins, 8 MB at most; pictures and sounds do not count. That is the
+  folder beside it, or the one that `--assets` names: then the dialog says which, and another one is asked about anew. It keeps
   things with `ZEN_KEEP`, `ZEN_REMEMBER` and saves, 4 MB of those.
 - **Windows' fonts.** It has the one Zengine carries, and those in its `assets`.
 - **Much time or memory.** An update may take 200 million instructions, some tens of milliseconds, and all of it 64 MB. What

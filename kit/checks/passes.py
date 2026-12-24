@@ -143,6 +143,35 @@ def main():
         c.that("and it lies in no folder of this one any more", not os.path.exists(file) and os.path.exists(os.path.join(theirs, "passes", "vision.json")))
         c.that("however it is written", "guests connected: vision" in there("--as", "Vision", "status"), there("--as", "Vision", "status"))
         c.that("from then on its name is enough", "guests connected: vision" in there("--as", "vision", "status"), there("--as", "vision", "status"))
+        if not system.WINDOWS:  # which does not tell whose program listens (docs/linux.md)
+            kept = os.path.join(theirs, "passes", "vision.json")
+            with open(kept, encoding="utf-8") as f:
+                before = f.read()
+            # Another account's program where the session was: this account's own stands in for it, as the pass says that
+            # the session is somebody else's.
+            heard = []
+            with socket.create_server(("127.0.0.1", 0)) as stranger:
+                stranger.settimeout(0.5)
+                with open(kept, "w", encoding="utf-8") as f:
+                    json.dump(dict(json.loads(before), of=os.getuid() + 1, listen="127.0.0.1:%d" % stranger.getsockname()[1]), f)
+
+                def listens_for_it():
+                    while True:
+                        try:
+                            with stranger.accept()[0] as one:
+                                one.settimeout(1)
+                                heard.append(one.recv(4096))
+                        except TimeoutError:
+                            pass
+                        except OSError:
+                            return
+                threading.Thread(target=listens_for_it, daemon=True).start()
+                said = there("--as", "vision", "status")
+                locked = there("show", "--as", "vision", script=os.path.join(REPO, "kit", "lock.py"))
+            c.that("where another account's program listens in the session's place, no secret is said to it", not any(heard) and "account" in said and "nothing was said" in said, (heard, said, locked))
+            with open(kept, "w", encoding="utf-8") as f:
+                f.write(before)
+            c.that("and at its own door it is in as before", "guests connected: vision" in there("--as", "vision", "status"), there("--as", "vision", "status"))
         s.guest("post", "vision", "are you there?", who="joshua")
         c.that("letters reach it", "joshua -> vision: are you there?" in there("--as", "vision", "mail"), there("--as", "vision", "mail"))
         there("--as", "vision", "post", "joshua", "I am")

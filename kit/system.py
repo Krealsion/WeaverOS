@@ -88,6 +88,35 @@ def _windows_processes():
     return out
 
 
+def who_listens(port):
+    """The number of the account whose program listens on this port of this machine's own address; None when nobody
+    does, or it cannot be told, as on Windows. Any account may listen on a port that is free, and be taken for whoever
+    had it before."""
+    if WINDOWS:
+        return None
+    here = {"0100007F", "0" * 8, "0" * 32, "0" * 16 + "FFFF00000100007F"}  # 127.0.0.1, all of them, and both once more in IPv6's
+    for table in ("/proc/net/tcp", "/proc/net/tcp6"):
+        try:
+            with open(table, encoding="ascii") as f:
+                rows = [line.split() for line in f][1:]
+        except OSError:
+            continue
+        for row in rows:
+            address, _, number = row[1].partition(":")
+            if row[3] == "0A" and int(number, 16) == port and address in here:
+                return int(row[7])
+    return None
+
+
+def account_name(number):
+    """What an account is called."""
+    try:
+        import pwd
+        return pwd.getpwuid(number).pw_name
+    except (ImportError, KeyError):
+        return "number %d" % number
+
+
 def start_apart(args):
     """This Python with these words, in a process that ends with nobody: not with whoever asked, and not with what
     holds them. What came of it, in words."""

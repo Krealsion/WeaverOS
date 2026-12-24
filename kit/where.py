@@ -50,6 +50,20 @@ def pass_of(name, home=""):
         return None
 
 
+def strangers_door(endpoint, home="", own=None):
+    """Why no secret is said at this door: another account of this machine listens there, and not the one whose session's
+    home, or whose pass (`own`), says that this is its door. Empty when it is that one, or when it cannot be told."""
+    try:
+        whose = own.get("of") if own else os.stat(os.path.join(home, "door.json")).st_uid
+        there = system.who_listens(int(endpoint.rpartition(":")[2]))
+    except (OSError, ValueError):
+        return ""
+    if system.WINDOWS or whose is None or there is None or there == whose:
+        return ""
+    return "a program of the account '%s' listens at %s, and the session is one of '%s': nothing was said to it. It may be waiting for your secret" % (
+        system.account_name(there), endpoint, system.account_name(whose))
+
+
 def _written(key, repo=REPO):
     try:
         with open(os.path.join(repo, "build", "where-Release.json"), encoding="utf-8") as f:

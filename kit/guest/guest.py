@@ -24,6 +24,7 @@ prints the answer and leaves. The words are the session's own (`session/living.h
     python guest.py ... log find "<words>" | show <n> | follow | note "<words>"  [--of <person>]
     python guest.py ... hold <agent>|all ["<why>"]
     python guest.py ... lift <name>
+    python guest.py ... presses [allow | refuse]
     python guest.py take-pass <file>
     python guest.py ... shutdown "<why: it is written down, and it costs everyone>"
     python guest.py ... approvals list | seed-running ["<why>"] | wait <name>
@@ -42,6 +43,9 @@ goes. A guest asks and waits; it cannot answer.
 The shared log is what happened in the session and what its agents noted in it for each other: every guest
 may read all of it. A person's own log is theirs, and its readers' as the guests file names them. Only a
 person holds an agent, and lifting a hold or a denial is root's: `root` in the terminal opens that.
+
+`presses` is about the dialog on Linux under X11, where any program can press in it: `presses allow` is a person's word
+that they have seen its warning, and takes such presses from then on, their own from another machine among them.
 
 A guest that runs under a Windows account of its own cannot read the session's home. It comes in by a pass:
 the person makes one (`pass <name>` in the terminal), and `take-pass <file>`, run in that account, puts it
@@ -288,6 +292,8 @@ def parser():
     hd.add_argument("name")
     hd.add_argument("why", nargs="*")
     sub.add_parser("lift", help="a person's word: lift a hold or a denial. On Linux the session's dialog asks whether it is to be; on Windows it is root's, and this says how").add_argument("name")
+    pr = sub.add_parser("presses", help="whether the session's dialog on Linux takes what a program presses in it; `allow` is a person's word that they have seen its warning, and `refuse` takes that back")
+    pr.add_argument("how", nargs="?", default="", choices=["", "allow", "refuse"])
     sub.add_parser("take-pass", help="put a pass the person made into this account's own folder").add_argument("file")
     sd = sub.add_parser("shutdown", help="end the session; its keeper starts it again")
     sd.add_argument("why")
@@ -386,6 +392,8 @@ def run(c, args):
         print(said(ask(c, "living.Hold", {"name": args.name, "why": " ".join(args.why)}, t)))
     elif args.command == "lift":
         print(said(ask(c, "living.Lift", {"name": args.name}, max(t, 900.0))))
+    elif args.command == "presses":
+        print(said(ask(c, "living.Presses", {"how": args.how}, t)))
     elif args.command == "log":
         return read_log(c, args, t)
     elif args.command == "approvals":

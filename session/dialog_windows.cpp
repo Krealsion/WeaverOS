@@ -99,6 +99,8 @@ HRESULT CALLBACK on_dialog(HWND hwnd, UINT what, WPARAM, LPARAM, LONG_PTR data) 
 
 } // namespace
 
+const bool Asker::tells_programs = false;
+
 Choice Asker::show(const Question& q) {
   const std::wstring title = L"The living session asks you";
   const std::wstring instruction = wide(q.instruction), content = wide(q.content);

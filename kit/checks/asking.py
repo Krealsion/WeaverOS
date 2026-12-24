@@ -24,14 +24,14 @@ TITLE = unseen.Person.TITLE
 class Asked:
     """A session whose dialog comes up on a display."""
 
-    def __init__(self, display, more=("--dialog-takes-programs",), windows="--headless"):
+    def __init__(self, display, more=(), windows="--headless"):
         self.s = trial.Trial("asking", guests=("joshua", "ada", "grace"))
         rows = json.loads(self.s.read("guests.json"))
         rows["guests"][0]["person"] = True
         self.s.write("guests.json", rows)
         self.start(display, more, windows)
 
-    def start(self, display, more=("--dialog-takes-programs",), windows="--headless"):
+    def start(self, display, more=(), windows="--headless"):
         self.p = unseen.Person(display, self.s.home)
         door = os.path.join(self.s.home, "door.json")
         if os.path.exists(door):
@@ -161,33 +161,92 @@ def falls(c):
 
 
 def programs(c):
-    """X11 tells whether a program pressed. A Wayland compositor that lets one press at all tells nobody."""
+    """X11 tells whether a program pressed. What it presses is refused, and warned of loudly, until a person says that they
+    have seen that: at the machine in the dialog, and from elsewhere as who they are. A Wayland compositor that lets a
+    program press at all tells nobody."""
     d = unseen.X11()
-    a = Asked(d, more=())
+    a = Asked(d)
+    s = a.s
+    log = lambda: s.read("session.log")  # noqa: E731
+    sees = lambda: a.p.sees() or {}  # noqa: E731
+
+    def beside():
+        """What is written down of it, beside the home."""
+        try:
+            with open(s.home + ".decisions.json", encoding="utf-8") as f:
+                return json.load(f).get("presses") or {}
+        except OSError:
+            return {}
+
+    def tried():
+        return log().count("TROUBLE a program pressed a button or a key in the dialog about ")
+
+    def by_xdotool(key, choice, **how):
+        return a.p.answers(key, choice, program=True, **how)
+
+    def up(key, warning, takes=False):
+        """That question, or the warning before it, ready; and whether it takes a program's presses."""
+        return until(lambda: (lambda now: now.get("key") == key and now["warning"] is warning and now["takes"] is takes and now["ready"])(sees()), 6)
     try:
+        said = s.guest("presses", "allow", who="joshua")
+        c.that("before there was a warning nobody has seen it", "refused" in said and "no program has pressed" in said, said)
         a.load("counter")
         a.p.waits_for("counter")
-        def tried():
-            return a.s.read("session.log").count("TROUBLE a program pressed a button or a key in the dialog about 'counter'")
-
-        def untouched():
-            seen = a.p.sees()
-            return seen and seen["focus"] == 0 and not a.s.rules() and "put off" not in a.list()
-        b = a.p.sees()["buttons"][0]
-        d.key(TITLE, "Tab", "Return")
-        d.click(TITLE, b["x"] + 40, b["y"] + 10)
-        heard = until(tried, 3)
-        time.sleep(1)
-        c.that("under X11 what a program presses is not taken", untouched(), (a.p.sees(), a.s.rules()))
-        c.that("and that it tried is written down", heard, a.s.read("session.log")[-600:])
+        b = sees()["buttons"][0]
+        d.key(TITLE, "Tab", "Return", program=True)
+        d.click(TITLE, b["x"] + 40, b["y"] + 10, program=True)
+        c.that("under X11 what a program presses is not taken", until(tried, 3) and own.stays(lambda: sees() and not s.rules() and "put off" not in a.list(), 1), (sees(), s.rules()))
+        c.that("a warning is there instead, before the question: what happened, and what it means", up("counter", True) and "A PROGRAM PRESSED HERE" in sees()["says"] and
+               "answer in your place" in sees()["says"] and [x["words"] for x in sees()["buttons"]] == ["I have seen this: take such presses from now on", "Back to the question"], sees())
+        c.that("and that it tried is written down", tried(), log()[-600:])
+        d.picture(os.path.join(s.home, "a-program-pressed.png"))
         before = tried()
-        for name in ("Tab", "Return"):
-            d.send(TITLE, name)
-            time.sleep(1)  # so that the keyboard is still, and nothing but who pressed can be why
-        c.that("nor what one sends to the window alone, past the keyboard", untouched() and tried() > before, (a.p.sees(), a.s.rules(), tried(), before))
-        d.picture(os.path.join(a.s.home, "a-program-pressed.png"))
+        b = sees()["buttons"][0]  # `I have seen this`
+        d.key(TITLE, "Tab", "Return", program=True)
+        d.click(TITLE, b["x"] + 40, b["y"] + 10, program=True)
+        d.send(TITLE, "Tab")
+        time.sleep(1)  # so that the keyboard is still, and nothing but who pressed can be why
+        d.send(TITLE, "Return")
+        c.that("no program says that it was seen: by the keyboard, by the mouse, or past them", own.stays(lambda: sees().get("warning") and not beside() and not s.rules(), 1.5) and tried() > before, (sees(), beside()))
+        a.p.waits_for("counter")
+        d.key(TITLE, "Return")  # a hand, at `Back to the question`
+        c.that("a hand at the machine gets back to the question, and nothing is taken or decided", up("counter", False) and not beside() and not s.rules(), (sees(), beside()))
+        d.key(TITLE, "Tab", program=True)
+        c.that("the warning is not in the way of the same question a second time", own.stays(lambda: sees().get("warning") is False and sees()["focus"] == 0, 1.5), sees())
+
+        # ---- who has no hands there says it as who they are ----
+        said = s.guest("presses", "allow", who="ada")
+        c.that("an agent cannot say that it was seen", "only a person" in said and not beside(), said)
+        said = s.guest("presses", "allow", who="joshua")
+        c.that("a person can, hears what it means, and it is written down", "any program's too" in said and beside().get("by") == "joshua" and "TROUBLE joshua has seen the warning" in log(), (said, beside(), log()[-500:]))
+        c.that("from then on a program's press is taken, in the dialog that was up already too", up("counter", False, takes=True) and by_xdotool("counter", "allow") and until(lambda: s.runs("counter"), 5), (sees(), s.guest("status")))
+        c.that("the log has that answer as a program's", "a program's press answered the dialog's question about 'counter': yes. No keyboard or mouse of this machine did" in log() and "as joshua had seen the warning" in log(), log()[-700:])
+        c.that("and so has the decision", "by a program's press in the session's dialog" in s.rules().get("counter", {}).get("note", ""), s.rules())
+        a.load("second")
+        c.that("the next question is answered so at once, with no warning", by_xdotool("second", "deny") and until(lambda: s.rules().get("second", {}).get("may_run") is False, 3) and "about 'second': no." in log(), (s.rules(), log()[-400:]))
+        a.load("third")
+        c.that("and a hand's press is a person's still", a.p.answers("third", "allow") and until(lambda: s.runs("third"), 5) and "question about 'third'" not in log() and
+               "by the person in the session's dialog" in s.rules().get("third", {}).get("note", ""), (s.rules(), log()[-400:]))
+
+        # ---- once, for this home, until it is taken back ----
+        s.stop()
+        a.start(d)
+        a.load("fourth")
+        c.that("it is so after a restart too", by_xdotool("fourth", "allow") and until(lambda: s.runs("fourth"), 5), (sees(), beside()))
+        said = [s.guest("presses", who="ada"), a.list(), s.guest("presses", "refuse", who="ada"), s.guest("presses", "refuse", who="joshua")]
+        c.that("everybody is told that it is so and who said it, and a person alone takes it back", "as joshua had seen" in said[0] and "as joshua had seen" in said[1] and "only a person" in said[2] and
+               "refused again" in said[3] and not beside(), said)
+        a.load("fifth")
+        a.p.waits_for("fifth")
+        d.key(TITLE, "Tab", program=True)
+        c.that("then it is refused and warned of as at first", up("fifth", True) and not beside(), sees())
+
+        # ---- and at the machine, in the dialog itself ----
+        c.that("a hand at the machine says in the dialog that it was seen", a.p.answers("fifth", "seen") and until(lambda: "at this machine" in beside().get("by", ""), 3), (sees(), beside()))
+        c.that("which answers nothing: the question goes on", up("fifth", False, takes=True) and "fifth" not in s.rules(), (sees(), s.rules()))
+        c.that("and is answered by a program's press then", by_xdotool("fifth", "allow") and until(lambda: s.runs("fifth"), 5), sees())
     finally:
-        a.s.stop()
+        s.stop()
         d.end()
 
 

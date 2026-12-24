@@ -61,7 +61,7 @@ What was not run is said too, with why. These are not on every PC:
 - **The box.** Its checks take a wasi-sdk, which you [give to the build once](start.md#hand-a-piece-to-somebody):
   `cmake -S . -B build "-DLIVING_WASI_SDK=C:\src\wasi-sdk-34.0-x86_64-windows"`.
 - **Linux' programs in the terminal** take WSL with `htop`, `vim`, `less` and `nano` in it.
-- **The dialog and the terminal on Linux** take displays that no screen shows: `sudo apt install xvfb openbox xdotool
+- **The dialog and the terminal on Linux** take displays that no screen shows: `sudo apt install xvfb openbox xdotool xinput
   imagemagick x11-utils x11-xserver-utils xclip` for X11, and `sudo apt install sway grim wtype wl-clipboard` for Wayland.
   What runs in the terminal's tabs there is `htop`, `vim`, `less`, `nano` and `tmux`. GNOME itself is tried where
   `gnome-shell` and `python3-gi` are.

@@ -5,7 +5,8 @@
 // A held agent's connections are closed and it is turned away at the door, in words; it is not woken
 // (kit/wake), and new code it writes under a watched piece of its own is left alone. Only a person
 // holds: a guest that the guests file says is one. Lifting gives something back, so it is root's
-// (decide.cpp). What root took from anybody's speech is kept here as well.
+// (decide.cpp). What root took from anybody's speech is kept here as well; and that a person has seen the warning about
+// programs that press in the dialog, which is taken back here too, and by no older copy given back.
 
 #include "session.hpp"
 #include "small.hpp"
@@ -59,6 +60,10 @@ void Session::read_decisions() {
       if (!_store.put(rule, &why)) throw std::runtime_error("what '" + artifact + "' may say could not be put back: " + why);
       note("", "loom-authority.json let '" + artifact + "' say something else than root did: it is as root set it", true);
     }
+  if (const zen::Kept* seen = all->find("presses"); seen && seen->map()) {
+    _presses = {text_at(*seen, "by"), text_at(*seen, "at")};
+    note("", "the dialog takes what programs press in it, since " + _presses->at + ", as " + _presses->by + " had seen the warning: `presses refuse` takes that back", false);
+  }
   for (const HeldBack& h : _held_back) note("", "held by " + h.by + " since " + h.at + ": " + h.name, false);
   for (const auto& [artifact, at] : _denied) {
     const loom::host::AuthorityRule* now = _store.find(artifact);
@@ -86,6 +91,11 @@ bool Session::write_decisions(std::string* words) {
     zen::Kept row(zen::Kept::List{});
     for (const std::string& r : rules) row.push(r);
     speech[artifact] = std::move(row);
+  }
+  if (_presses) {
+    zen::Kept seen(zen::Kept::Map{});
+    seen["by"] = _presses->by, seen["at"] = _presses->at;
+    all["presses"] = std::move(seen);
   }
   all["held"] = std::move(held), all["denied"] = std::move(denied), all["speech"] = std::move(speech);
   if (write_file(decisions_file(), all.to_text())) return true;

@@ -34,7 +34,7 @@ struct Set {
     using namespace living;
     know<msg::AskStatus, msg::Load, msg::Reload, msg::Unload, msg::LoadWeave, msg::UnloadWeave, msg::Do, msg::Drive, msg::TakePicture,
          msg::Read, msg::ReadNotes, msg::Keep, msg::HandOver, msg::Shutdown, mail::Post, mail::Take, store::Put, store::Get, store::Keys,
-         store::Drop, msg::LookApprovals, msg::AskSeed, msg::AwaitApproval, msg::Who, msg::Hold, msg::Lift, msg::OpenRoot, msg::Take, msg::Launch, msg::Back, msg::Drop, msg::LookApps, log::Look, log::Show, log::Write>();
+         store::Drop, msg::LookApprovals, msg::AskSeed, msg::AwaitApproval, msg::Who, msg::Hold, msg::Lift, msg::Presses, msg::OpenRoot, msg::Take, msg::Launch, msg::Back, msg::Drop, msg::LookApps, log::Look, log::Show, log::Write>();
     around.aliases = &aliases;
     around.standing = {true, "joshua", "", 7};
     around.prose_to = "vision";

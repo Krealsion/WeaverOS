@@ -357,7 +357,16 @@ void Session::approvals_turn() {
     _in_the_way = why;
     note("", why.empty() ? "the person's dialog is shown now" : "the person's dialog cannot be shown: " + why + ". What waits goes on waiting, and it is tried again", !why.empty());
   }
+  if (std::string words; _asker->seen() && !_presses) take_presses(true, "whoever sits at this machine, in the dialog itself,", &words);
   for (const Answer& a : _asker->answers()) {
+    // Whose hand it was goes with it: into the log, and into what is written down of the decision.
+    const std::string hand = a.by_program ? "by a program's press in the session's dialog" : "by the person in the session's dialog";
+    if (a.by_program) {
+      const std::string about = _liftings.contains(a.id) ? "lifting what was decided about '" + _liftings[a.id].name + "'" : _seed && a.id == _seed->question ? "everything running" : _asked.contains(a.id) ? "'" + _asked[a.id].name + "'" : "what is over";
+      const char* said = a.choice == Choice::AllowBuild ? "yes" : a.choice == Choice::AllowRebuilds ? "yes, and to its rebuilds" : a.choice == Choice::Deny ? "no" : "not now";
+      note("", "a program's press answered the dialog's question about " + about + ": " + said + ". No keyboard or mouse of this machine did" +
+                   (_presses ? "; such presses are taken since " + _presses->at + ", as " + _presses->by + " had seen the warning" : std::string()), false);
+    }
     const bool allowing = a.choice == Choice::AllowBuild || a.choice == Choice::AllowRebuilds;
     if (_liftings.contains(a.id)) {
       lift_answered(a.id, a.choice == Choice::AllowBuild);
@@ -384,8 +393,7 @@ void Session::approvals_turn() {
         rule.trust_rebuilds = false;
         rule.content_id = build;
         rule.send = speech_for(artifact, boxed);
-        rule.note = std::format("allowed by the person with everything running at {}, at {}'s ask",
-                                at_text(now_seconds()), seed.asker);
+        rule.note = std::format("allowed {} with everything running at {}, at {}'s ask", hand, at_text(now_seconds()), seed.asker);
         std::string why;
         if (rule.content_id.empty()) {
           trouble += " " + name + ": its build could not be read;";
@@ -419,7 +427,7 @@ void Session::approvals_turn() {
       if (const Decision* had = _store.find(about.artifact)) rule = *had;
       rule.artifact = about.artifact, rule.content_id = about.build;
       rule.may_run = false, rule.trust_rebuilds = false;
-      rule.note = std::format("denied by the person in the session's dialog at {}", at_text(now_seconds()));
+      rule.note = std::format("denied {} at {}", hand, at_text(now_seconds()));
       std::string why;
       const bool put = _store.put(rule, &why);
       _denied[rule.artifact] = at_text(now_seconds()), end_rebuilds(rule.artifact);
@@ -438,7 +446,7 @@ void Session::approvals_turn() {
     }
     if (a.choice == Choice::Deny && said_no(*it)) continue;
     std::string words;
-    (void)decide(*it, a.choice, "by the person in the session's dialog at " + at_text(now_seconds()), about, &words);
+    (void)decide(*it, a.choice, hand + " at " + at_text(now_seconds()), about, &words);
   }
 }
 
@@ -575,6 +583,7 @@ std::string Session::approvals_list() const {
                           "let in and noted\n"
                         : "developer mode is off: what has no decision waits for the person's "
                           "dialog\n";
+  if (_presses) out += "the dialog takes what programs press in it, since " + _presses->at + ", as " + _presses->by + " had seen the warning\n";
   out += "waiting for the person:\n";
   if (_requests.empty() && !_seed) out += "  nothing\n";
   // The dialog has one question at a time. The terminal counts both kinds, by these words.

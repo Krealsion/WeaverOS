@@ -307,6 +307,46 @@ void Session::lift_answered(int question, bool yes) {
   tell(_desk_id, Answered{"lift " + l.name, done, words});
 }
 
+// The warning itself is in the dialog (ask/main.cpp), where a hand at this machine can say that it was read. Who has none
+// there, but works from another machine or with keys on the screen, can do nothing in it that a program could not. So they
+// say it as who they are, a person among the session's guests, and after the warning alone. That is no proof that it was
+// they: a program that runs as they do can type in the terminal too, or read their secret. There is none to be had, as
+// all that such a person can do goes through a program. But none comes in by a press in the dialog, or by mistake: it has to
+// read the warning, and to say in the person's name that they did.
+bool Session::presses(loom::WeaveId sender, const std::string& how, std::string* words) {
+  if (!Asker::tells_programs) return *words = "nothing here tells a program's press from yours, so the dialog takes both", false;
+  const std::string since = _presses ? "since " + _presses->at + ", as " + _presses->by + " had seen the warning" : "";
+  if (how.empty()) {
+    *words = _presses ? "the dialog takes what a program presses in it, " + since + "; `presses refuse` takes that back"
+                      : "what a program presses in the dialog is refused, where that can be told: under X11. The first time the dialog warns of it; `presses allow` then says that you have seen that";
+    return true;
+  }
+  std::string by;
+  if (!person(sender, &by)) return *words = "only a person of this session says that: a guest with \"person\": true in guests.json", false;
+  if (how != "allow" && how != "refuse") return *words = "`presses`, `presses allow` or `presses refuse`, and not '" + how + "'", false;
+  if ((how == "allow") == _presses.has_value()) return *words = _presses ? "it is so already, " + since : "it is so already: they are refused", true;
+  if (how == "allow" && !_asker->warned()) return *words = "no program has pressed in the dialog since this session began, so there was no warning that you could have seen: it comes with the first such press", false;
+  return take_presses(how == "allow", by, words), true;
+}
+
+void Session::take_presses(bool yes, const std::string& by, std::string* words) {
+  _presses.reset();
+  if (yes) _presses = {by, local_time()};
+  std::string wrong;
+  const bool lasts = write_decisions(&wrong);
+  _asker->take_programs(yes);
+  *words = yes ? "from now on the dialog takes what a program presses in it, in this session's home, until `presses refuse`. Yours from afar, and any program's too: each answer that is given so stands in the log as a program's"
+               : "from now on what a program presses in the dialog is refused again, and warned of";
+  note("", by + (yes ? " has seen the warning about programs that press in the dialog: " : " takes it back: ") + *words, yes); // to be found among the troubles
+  if (!lasts) *words += "\nIT WILL NOT LAST A RESTART: " + wrong;
+}
+
+void Desk::on(const msg::Presses& m, loom::Mail& mail) {
+  std::string words;
+  if (_s->presses(mail.sender(), m.how, &words)) (void)mail.answer(loom::Result{words});
+  else (void)mail.answer(loom::Refused{words});
+}
+
 void Desk::on(const msg::Lift& m, loom::Mail& mail) {
   if (!RootPipe::there) {
     std::string words;

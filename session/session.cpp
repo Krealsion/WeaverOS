@@ -356,9 +356,9 @@ Session::Session(Options options)
                  utf8(_options.approvals_answers) + ", not asked in a dialog", true);
   }
   _asker = std::make_unique<Asker>(_options.approvals_answers);
-  _asker->take_programs(_options.programs_answer);
   read_rebuilds();
   read_decisions();
+  _asker->take_programs(_presses.has_value());
 
   _display_gone = std::make_unique<DisplayGone>([this] {
     note("", "the display that its windows are on has gone, and the session ends by it; what is kept is put down first", true);

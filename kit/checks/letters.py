@@ -153,8 +153,8 @@ def main():
         said = says("living.log", "living.log.Write", of="", words=much, tag=0)
         c.that("nor does a note fill the log", "at most" in said and size("session.log") - before < 2000, (said, size("session.log") - before))
         says("living.lock", "living.lock.Take", why=much, minutes=1, while_connected=False, take_over=False, tag=0)
-        # Any library will do: it is no core, and the one that runs goes on.
-        says("living.desk", "living.HandOver", why=much, core=a.listener)
+        # The core that runs, once more: nobody here is a person, so anybody may ask for that.
+        says("living.desk", "living.HandOver", why=much, core=os.path.join(os.path.dirname(a.program), where.CORE))
         time.sleep(3)
         c.that("nor why somebody does something", size("session.log") - before < 40_000 and size("lock.json") < 2000, (size("session.log") - before, size("lock.json")))
     finally:

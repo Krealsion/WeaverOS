@@ -82,6 +82,7 @@ def main():
         c.that("who can look for themselves is told what is wrong", "is a folder" in said[0] and "is no library" in said[1] and "there is no folder at" in said[2] and digest not in said[1], said)
         said = say("Load", name="a", path=s.lib(PIECE, "e.dll"), assets=os.path.join(theirs, "none"), watch=False)
         c.that("and the other not that there is no such folder", "there is no folder" not in said, said)
+        s.answer("a", "notnow")
         s.guest("unload", "a")
         c.that("and the person is asked about none of the files", [q for q in s.asked() if q != "a"] == ["runs"] and "'a'" not in s.guest("approvals", "list"), s.asked())
         c.that("nor is one that runs disturbed", s.runs("runs"), s.guest("status"))

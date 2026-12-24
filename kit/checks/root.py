@@ -337,6 +337,20 @@ def guests(p):
     p.that("the shared log says so, and by which rule", until(lambda: "refused ada's living.Answered v1 to 'living.desk': a guest speaks to" in p.s.guest("log", "50"), 3), p.s.guest("log", "20"))
     said = p.raw("ada", "living.piece.counter", "zengine.ShowBoxes", {"on": False})
     p.that("it does reach what is loaded, at its role", "CapabilityDenied" not in said, said)
+    p.s.guest("load", "mine", p.s.lib(PIECE, "mine.dll"), who="grace")
+    for name, times in (("counter", 3), ("mine", 7)):
+        p.s.guest("do", name, *["press:Space"] * times)
+    time.sleep(0.6)
+    p.s.guest("keep")
+    with open(os.path.join(p.s.home, "held", "mine.held"), "rb") as f:
+        mine = f.read()
+    said = p.raw("grace", "living.piece.counter", "zengine.Recall", {"kept": mine[mine.index(b"ZK1"):]})
+    time.sleep(0.5)
+    now = p.s.guest("read", "counter").splitlines()[:1]
+    p.that("but no piece is given another's state by a guest", "CapabilityDenied" in said and now == ["Count: 3"], (now, said))
+    said = {n: p.raw("grace", "living.piece.counter", "zengine." + n, f) for n, f in (("Step", {"number": 1, "dt": 1.0, "times": 600, "width": 9.0, "height": 9.0, "events": []}), ("Closing", {}), ("Files", {"files": []}), ("AssetsChanged", {}))}
+    p.that("nor told what the session alone tells it", all("CapabilityDenied" in x for x in said.values()), said)
+    p.s.guest("unload", "mine")
     p.s.guest("unload", "counter")
     said = p.s.guest("shutdown", "I would like to", who="ada")
     p.that("an agent does not end the session where there is a person", "only a person" in said and p.s.proc.poll() is None, said)

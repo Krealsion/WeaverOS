@@ -3,12 +3,10 @@ nothing else. With toy repositories, whose other side is a folder beside them; n
 """
 CHECK = {"seconds": 60, "needs": ["git"], "parts": {"review": {}, "commit": {}, "pulls": {}, "chain": {}, "reads": {}, "looks": {}, "sends": {}, "window": {}, "hostile": {}}}
 
-import http.server
 import os
 import queue
 import subprocess
 import sys
-import threading
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -273,8 +271,7 @@ def sends(c):
     c.go(steps)
     c.that("it is there, and git knows it from now on", t.there("recipes", "a/new-one") == steps[0].repository.sha and t.git("recipes", "rev-parse", "--abbrev-ref", "@{upstream}") == "origin/a/new-one", steps[0].said)
     # who has to sign in
-    refuser = http.server.ThreadingHTTPServer(("127.0.0.1", own.port()), Refuses)
-    threading.Thread(target=refuser.serve_forever, daemon=True).start()
+    refuser = toys.refuser(own.port())
     try:
         t.repository("private", remote=False)
         t.git("private", "remote", "add", "origin", "http://127.0.0.1:%d/x.git" % refuser.server_port)
@@ -292,20 +289,6 @@ def sends(c):
         c.that("and in the terminal it is the same line, with git free to ask", line[1:] == step.line[1:] and "GIT_TERMINAL_PROMPT" not in env and "GCM_INTERACTIVE" not in env, line)
     finally:
         refuser.shutdown()
-
-
-class Refuses(http.server.BaseHTTPRequestHandler):
-    """A place that wants a name and a password, whatever is asked."""
-
-    def do_GET(self):
-        self.send_response(401)
-        self.send_header("WWW-Authenticate", "Basic realm=\"here\"")
-        self.send_header("Content-Length", "0")
-        self.end_headers()
-    do_POST = do_GET
-
-    def log_message(self, *_):
-        pass
 
 
 class Hands:
@@ -384,6 +367,17 @@ def window(c):
     c.that("then it goes: all three are there", "All of it is there" in text and t.there("loom") == late and t.there("weaveros") == here["weaveros"] and t.there("zengine") == here["zengine"], text)
     text = h.press("r")
     c.that("and the list says so", h.hub.pages[1:] == [] and "all of it is there" in text and not h.hub.picked, text)
+    # `r` while it still looks: what changed after that look began is seen, too
+    h.hub.look_again()
+    t.write("notes/late.txt", "x\n")
+    late = h.hub.jobs.queue[0][0]
+    late()      # it has looked already, and nobody heard of it yet
+    h.hub.hears(("key", "r"), h.at + 1)
+    seen = [0]
+    was_look, repos.repo.found_in = repos.repo.found_in, lambda *a, **k: seen.__setitem__(0, seen[0] + 1) or was_look(*a, **k)
+    h.settle()
+    repos.repo.found_in = was_look
+    c.that("`r` that is pressed while it looks is not lost: it looks once more", seen[0] == 2, seen)
     # one with something in it to look at first
     text = h.press(h.letter("garden"), "p")
     c.that("a warning stands on top, with its file and row", "Look at these 2 things first" in text and "settings.py:1" in text and "ghp_\u2026" in text and "a1B2c3" not in text, text)

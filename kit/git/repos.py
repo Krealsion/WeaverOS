@@ -65,6 +65,7 @@ class Hub(Window):
         super().__init__(name)
         self.folders, self.named, self.kept_in = list(folders), list(repositories), kept
         self.all, self.shown, self.picked, self.letters = [], [], [], {}
+        self.once_again = False
         self.since, self.since_when, self.asked_last = "", 0, time.monotonic()
         self.looks, self.asking, self.first, self.looking, self.pc = {}, set(), {}, False, looking.ThisPC()
         self.places, self.no_gh, self.me = {}, "", ""      # for `pulls`: what is open in each, why nobody can be asked, and who asks
@@ -80,9 +81,10 @@ class Hub(Window):
         self.look_again()
 
     def look_again(self):
-        if self.looking:
+        if self.looking:      # what changed since that began would not be seen: once more, when it is through
+            self.once_again = True
             return
-        self.looking, was = True, [r.folder for r in self.picked]
+        self.looking, self.once_again, was = True, False, [r.folder for r in self.picked]
 
         def found():
             out = folders_of(self)
@@ -143,19 +145,22 @@ class Hub(Window):
         else:
             self.all.append(r)
         if self.waiting:
-            return
+            return None
         # All are here: they stand in one order now, and each keeps its letter, whatever is heard of them after this.
         self.looking = False
         self.order()
+        if self.once_again:
+            self.picked = [r for r in self.all if r.folder in was and not sending.cannot(r)]
+            return self.look_again()
         if self.name == "pulls":
-            self.ask_places()
-            return
+            return self.ask_places()
         self.picked = [r for r in self.all if r.folder in was and not sending.cannot(r)]
         for r in self.all:
             if r.remote and r.branch and r.sha and not r.wrong and not self.since and self.name != "commit":
                 self.ask(r)
             else:
                 self.look_through(r)
+        return None
 
     def order(self):
         def rank(r):

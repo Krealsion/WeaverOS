@@ -301,7 +301,7 @@ class Merge(Question):
         out.append(([(" ", ""), ("d  ", "key"), ("[x] " if self.delete else "[ ] ", "ask" if self.delete else "dim"), ("and takes the branch %s away there" % plain(p.head), "")], ("delete",), None))
         out += own("", width) + [([(" the checks: ", "dim")] + checks_in_words(p) + [("   " + decided(p)[0], decided(p)[1])], None, None)] + own("", width)
         out += [([(" ", ""), (l, "key")], None, None) for l in wrapped(sending.as_typed(reviewing.merge_line(p, self.way, self.delete)), max(width - 3, 20), "  ")]
-        out += own("It merges the commit %s, which is the one that you looked at. If something was added since, GitHub does not merge it." % p.sha[:9], width, "dim") + own("", width) + own("%s go in:" % many(len(self.commits), "commit").capitalize(), width, "dim")
+        out += own("It merges the commit %s, which is the one that you looked at. If something was added since, GitHub does not merge it." % p.sha[:9], width, "dim") + own("", width) + own("%s in:" % ("1 commit goes" if len(self.commits) == 1 else "%d commits go" % len(self.commits)), width, "dim")
         return out + [([("   " + sha[:9] + "  ", "dim"), (plain(title), ""), ("  " + ", ".join(who), "dim")], None, None) for sha, title, _, who in self.commits]
 
     def enter(self, opens):

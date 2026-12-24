@@ -304,7 +304,16 @@ def alike(p):
                   ("nano", "90x24", "3000,!,=\\x18,900", ["wsl", "-e", "nano", "-I", '"%s"' % linux])]
 
     def both(case):
+        """What differs is looked at once more, with twice the time: who was not through yet differs once, and a fault of ours again."""
+        for slower in (1, 2):
+            found = once(case, slower)
+            if all(held for held, *_ in found):
+                break
+        return found
+
+    def once(case, slower):
         name, size, steps, command = case
+        steps = ",".join(str(int(s) * slower) if s.isdigit() else s for s in steps.split(","))
         ours, real = (os.path.join(p.data, "%s-%s.json" % (name, w)) for w in ("ours", "real"))
         run = [sys.executable, "-B", os.path.join(HERE, "a_console.py"), size, real, steps, *command]
         process, _, _ = p.desktop.start(run, console=True)

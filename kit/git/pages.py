@@ -52,7 +52,7 @@ class List(Page):
         if w.looking and not w.shown:
             return out + own("Looking for repositories\u2026", width, "dim")
         if not w.shown:
-            return out + own("No repository is known here yet.", width, "strong") + own("", width) + own("`+` names a folder: every repository in it, and in the folders under it, stands here from then on.", width)
+            return out + [row for why in w.closed for row in own(why[0].upper() + why[1:] + ".", width, "ask")] + own("No repository is known here yet.", width, "strong") + own("", width) + own("`+` names a folder: every repository in it, and in the folders under it, stands here from then on.", width)
         names, branches = (min(max(cells(x) for x in some), most) for some, most in (([r.name for r in w.shown], max(width // 5, 12)), ([r.branch or "" for r in w.shown], max(width // 6, 8))))
         if w.name == "commits":
             new = [r for r in w.shown if r.commits]
@@ -72,7 +72,7 @@ class List(Page):
             out.append(([(" ", ""), (w.letter(r) + " ", "key"), (" ", ""), (sign, "ask" if r in w.picked else "dim"), (name + " " * (names - cells(name)), "strong"), ("  " + branch + " " * (branches - cells(branch)), "place"),
                          ("  \u2192 " + end_of(plain(where_to(r)), room) if r.address and room > 11 else "", "dim")], ("repository", r), [(say, ink), (" \u2026" if r in w.asking else "", "going")]))
             out += self.more(r, why, width, now)
-        return out + own("", width) + own("%s, in %s. `+` names another folder." % (many(len(w.shown), "repository", "repositories"), " and ".join(end_of(f, 50) for f in w.folders) or "the folder that this was started in"), width, "dim")
+        return out + own("", width) + [row for why in w.closed for row in own(why[0].upper() + why[1:] + ".", width, "ask")] + own("%s, in %s. `+` names another folder." % (many(len(w.shown), "repository", "repositories"), " and ".join(end_of(f, 50) for f in w.folders) or "the folder that this was started in"), width, "dim")
 
     @staticmethod
     def open_files(r):

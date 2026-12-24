@@ -42,7 +42,7 @@ def quiet_ssh(environ, own=""):
 
 
 def environment(asks=False, own_ssh=""):
-    env = {k: v for k, v in os.environ.items() if k not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_EXTERNAL_DIFF", "GIT_PAGER")}
+    env = {k: v for k, v in os.environ.items() if k not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_EXTERNAL_DIFF", "GIT_PAGER", "GIT_TERMINAL_PROMPT", "GCM_INTERACTIVE")}      # who asks to sign in is asked, whatever stood there
     if not asks:
         env.update({"GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never", "GIT_ASKPASS": "", "SSH_ASKPASS": "", **quiet_ssh(env, own_ssh)})
     return {**env, "LC_ALL": "C", "LANGUAGE": "en"}      # its words are looked at here
@@ -413,6 +413,17 @@ def files_of(said):
 # ---- where they are --------------------------------------------------------------------------------
 
 PASSED = re.compile(r"(build.*|out|dist|node_modules|_deps|\.git|\.venv|venv|__pycache__|\$recycle\.bin|system volume information|appdata|windows|program files.*)", re.I)
+
+
+def cannot_look(folder):
+    """Why nobody can look into a folder, or ""."""
+    try:
+        with os.scandir(folder):
+            return ""
+    except PermissionError:
+        return "this account may not look into %s" % folder
+    except OSError as e:
+        return "%s is not there: %s" % (folder, e.strerror or e)
 
 
 def found_in(folder, deep=4, most=4000):

@@ -4,6 +4,7 @@ import os
 import queue
 import re
 import subprocess
+import sys
 import threading
 import time
 
@@ -415,8 +416,9 @@ class Window:
                 code = subprocess.call(line[0], env=env)
             except OSError as e:
                 code = str(e)
-            print("\nBack in a moment\u2026", flush=True)
-            time.sleep(1.2)
+            if code:      # why it went wrong is to be read, and stands here alone
+                print("\nIt ended with %s. Enter goes back to the window." % code, flush=True)
+                sys.stdin.readline()
         finally:
             terminal.__enter__()
         self.version += 1

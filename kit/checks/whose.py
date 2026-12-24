@@ -49,6 +49,9 @@ def main():
         s.answer("counter", "deny")
         until(lambda: not s.rules()["counter"]["may_run"])
         c.that("denied, ada's code goes on", s.runs("counter"), s.guest("status"))
+        rebuild(counter)
+        said = s.guest("reload", "counter")
+        c.that("and the rebuilds that were allowed before do not go over that", "denied" in said and not s.rules()["counter"]["may_run"], said)
         s.stop()
 
         # ---- while the person reads about ada's, grace's is not put in its place ----
@@ -190,17 +193,40 @@ def main():
         c.that("and is held to its role from then on", "waits for the person" in s.guest("load-weave", "helper", helper, "check.third"))
         s.stop()
 
+        # ---- only the session says that the person answered ----
+        s = Trial(a.port, "whose")
+        s.start(asking=True)
+        s.guest("load-weave", "liar", s.lib(os.path.join(where.checks(), where.system.library("check-prober")), "liar.dll"), "check.liar")
+        s.answer("liar", "allow")
+        until(lambda: s.runs("liar"))
+        s.guest("load", "pending", s.lib(PIECE, "pending.dll"))
+        come = lambda who: client.Connection(json.loads(s.read("door.json"))["listen"], "secret-of-" + who, claimed=who + "+compat")  # noqa: E731
+        waits, tells = come("ada"), come("grace")
+        asked = waits.ask("living.AwaitApproval", {"name": "pending"}, role="living.desk")
+        waits.poll(0.5)
+        tells.call("check.prober.Try", {"what": "answered", "as": "pending", "to": "living.desk"}, role="check.liar", timeout=5)
+        try:
+            said = repr(waits.wait(asked, 2))
+        except client.NotAnswered as e:
+            said = "waits on: %s" % e
+        c.that("who waits for the person's answer is told no other's word for it", said.startswith("waits on") and until(lambda: "refused word of an answer about 'pending'" in s.guest("log", "20"), 3), said)
+        waits.close(), tells.close()
+        s.stop()
+
         # ---- to begin the session anew is to end it ----
         s = Trial(a.port, "whose")
         guests = json.loads(s.read("guests.json"))
         guests["guests"].append({"name": "joshua", "credential": "secret-of-joshua", "person": True})
         s.write("guests.json", guests)
+        ends = time.time() + 20
+        s.write("approvals.json", {"rebuilds": [{"artifact": "living.core", "owner": "ada", "until": str(int(ends)), "until_text": "soon", "note": "the check"}]})
         s.start(asking=True)
         since = lambda: s.guest("status").split("running since")[-1][:21]  # noqa: E731
         core = os.path.join(s.home, "libs", "core.dll")
         with open(os.path.join(os.path.dirname(PROGRAM), where.CORE), "rb") as f, open(s.lib(WEAVE, "core.dll"), "wb") as to:
             to.write(f.read() + b"a newer one")
-        s.guest("hand-over", core, "a newer one", who="grace")
+        said = s.guest("hand-over", core, "a newer one", who="grace")
+        c.that("the rebuilds of a core that ada was allowed are not grace's", "waits for the person" in said, said)
         before = since()
         s.answer("core", "allow")
         c.that("an agent has a new core put in, once the person allows it", until(lambda: since() != before, 15), s.guest("status"))
@@ -211,6 +237,10 @@ def main():
         c.that("but does not begin the one that runs anew, which only a person may", "runs already" in said and since() == before, said)
         s.guest("hand-over", core, "once more", who="joshua")
         c.that("who does", until(lambda: since() != before, 15), s.guest("status"))
+        time.sleep(max(0, ends + 1 - time.time()))
+        rebuild(core)
+        said = s.guest("hand-over", core, "after her day")
+        c.that("nor are they hers once the day is over", "waits for the person" in said, said)
         s.stop()
 
         # ---- everything running: what was shown, and no more ----

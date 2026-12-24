@@ -407,6 +407,11 @@ def files_of_a_kind(c, boxed_from, port):
         until(lambda: s.runs("turn"), 6)
         said = s.guest("reload", "turn", nice)
         c.that("a boxed build in a native one's place is handed that folder once it is asked about", "waits for the person" in said and real(theirs) in said, said)
+        s.answer("turn", "rebuilds")
+        until(lambda: "piece, boxed" in s.guest("who", "turn"), 6)
+        trial.rebuild(turn)
+        said = s.guest("reload", "turn", turn)
+        c.that("\"rebuilds\" of the boxed one ends those of the native one that were allowed before", "waits for the person" in said and "piece, boxed" in s.guest("who", "turn"), said)
         s.answer("turn", "notnow")
 
         # ---- "rebuilds", and a restart ----

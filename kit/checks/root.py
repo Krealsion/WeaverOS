@@ -297,7 +297,7 @@ def speech(p):
     p.s.guest("do", "counter", "press:Space")
     time.sleep(1)
     p.that("and is heard again", p.s.guest("log", "400").count("counter's zengine.Picture") == n)
-    for line, says in (("allow counter zengine.Picture", "has no destination"), ("allow counter any shape -> role living.desk", "cannot be expressed"), ("allow nobody", "nothing here is called"),
+    for line, says in (("allow counter zengine.Picture", "has no destination"), ("allow counter any shape -> role living.desk", "cannot be expressed"), ("allow nobody", "nothing here is called"), ("allow counter observe any shape", "not what is seen"), ("allow counter observe Tick v1", "not what is seen"),
                        ("revoke counter Nothing v1 -> any target", "has no rule"), ("allow counter zengine.Picture v1 -> role zengine.screen", "may say that already")):
         row = w.line(line)
         p.that("`%s` does nothing, and says why" % line, not row[1] and says in row[2], row)
@@ -324,6 +324,27 @@ def speech(p):
     p.start()
     p.that("an older home put back gives no word back", until(lambda: "may say: nothing" in p.s.guest("who", "counter"), 5), p.s.guest("who", "counter"))
     p.that("nor lets what was denied run", "other" not in p.s.guest("status").split("pieces")[-1] or "denied" in p.s.guest("approvals", "list"), p.s.guest("approvals", "list"))
+    # Through a stand-in of its own a weave says no more than it may say itself.
+    prober, w = os.path.join(trial.where.checks(), trial.where.system.library("check-prober")), p.root()
+    for n in ("one", "two"):
+        p.s.guest("load-weave", n, p.s.lib(prober, n + "-prober.dll"), "check." + n)
+        w.do("allow " + n, "is loaded")
+
+    def tries(who, what, at=""):
+        try:
+            return p.me.call("check.prober.Try", {"what": what, "as": at, "to": ""}, role="check." + who, timeout=2)["heard"]
+        except Exception:  # noqa: BLE001 - one that may say nothing answers nothing
+            return None
+        finally:
+            time.sleep(0.4)
+    tries("one", "stand", "place.one"), tries("two", "stand", "place.two")
+    before = tries("one", "")
+    tries("two", "say", "place.two")
+    p.that("what a weave says through its stand-in is heard", tries("one", "") == before + 1, (before, tries("one", "")))
+    w.do("revoke two", "from now on")
+    w.do("allow two living.weaves.Say v1 -> role place.two", "from now on")
+    tries("two", "say", "place.two")
+    p.that("and no more once the weave may not say it", tries("one", "") == before + 1, (before, tries("one", ""), p.s.guest("log", "8")))
 
 
 def guests(p):

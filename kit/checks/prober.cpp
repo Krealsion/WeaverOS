@@ -33,11 +33,19 @@ struct Told {
   ZENGINE_SHAPE(Told, "check.prober.Told", 1, ZEN_FIELDS(stood, heard, begun, seconds));
 };
 
+/// The session's word to its desk that a person answered (session.hpp), said by one that is not the session.
+struct Answered {
+  std::string name;
+  bool ok = false;
+  std::string words;
+  ZENGINE_SHAPE(Answered, "living.Answered", 1, ZEN_FIELDS(name, ok, words));
+};
+
 class Prober final
     : public loom::WeaveBase<
           Prober, Nothing, loom::Accept<Try, weaves::Stood, weaves::Heard, weaves::Begins, weaves::Beat>,
           loom::Emit<Told, Pong, weaves::Stand, weaves::Leave, weaves::Say, weaves::Heard,
-                     weaves::Begins, weaves::Beat, weaves::KeepMe>> {
+                     weaves::Begins, weaves::Beat, weaves::KeepMe, Answered>> {
 public:
   void on(const weaves::Stood& m, loom::Mail&) {
     _told.stood.push_back(m.as + (m.ok ? ": stands" : ": " + m.words));
@@ -61,6 +69,7 @@ public:
     if (m.what == "begins") mail.send_to_role(m.to, weaves::Begins{m.as, "prober"});
     if (m.what == "beat") mail.publish(weaves::Beat{1000});
     if (m.what == "keep") mail.send_to_role(weaves::role, weaves::KeepMe{});
+    if (m.what == "answered") mail.send_to_role(m.to, Answered{m.as, true, "allowed, says a weave"});
     (void)mail.answer(_told);
   }
 

@@ -111,13 +111,29 @@ an account of its own: `pass`. Know what differs:
   may come to lie over it. A few compositors, sway among them, let any program of yours type into others. The dialog
   takes Wayland where there is one.
 - **On X11** every program that may open a window can press, read and cover all others, also one in a sandbox. The dialog
-  can tell a press that a program made in X11's own way, as `xdotool` does, and does not take it, says so, and the log
-  says it too. That tells you of an agent that worked your desktop to get on. It stops nobody who means harm, and does not
-  know one that has made itself a keyboard of the machine's, as `ydotool` does where it is let. If the program is yours, as from another
-  machine or for keys on the screen, `--dialog-takes-programs` in `session.args` lets it.
+  can tell a press that a program makes as `xdotool` does. The first time nothing of it is taken, and a red warning says
+  what that means: [below](#when-a-program-presses). That tells you of an agent that worked your desktop to get on. It
+  stops nobody who means harm: such a program can press in your keyboard's own name, which X11 lets it, or make itself a
+  keyboard as `ydotool` does, and nothing tells that from you.
 
 A screen reader hears of the question by the desktop's notification, for which there is `libnotify-bin`; it cannot read
 the dialog itself yet.
+
+### When a program presses
+
+Such a press may be yours. A program that carries your keys over from another machine, or shows you keys on the screen,
+presses as any other does, and nobody can tell the two apart. So the dialog warns you, once, and takes them all as soon as
+you say that you have seen it:
+
+- **At this machine**, by the button in the warning, with its keyboard or its mouse. Another press on it counts for nothing.
+- **From elsewhere**, by `presses allow`: in the terminal, or by the guest tool, `python3 kit/guest/guest.py --as ada presses allow`.
+  It is a person's word alone, and is taken after a warning only. It is no proof that it was you: a program that runs as you
+  can type in the terminal too, or read your secret. But none comes in by a press in the dialog, or by mistake: it has to
+  read the warning, and to say in your name that you did.
+
+From then on any program's press in the dialog is an answer of yours, in this home and after restarts; it is written down
+beside the home, in `<home>.decisions.json`, with who said so and when. The log has each answer that was given so as a program's,
+and so has the decision. `presses` says how it stands, and `presses refuse` takes it back: then the next one is warned of again.
 
 ## Good to know
 

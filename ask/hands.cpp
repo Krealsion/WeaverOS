@@ -26,6 +26,8 @@ struct Hands::Impl {
 #undef X
   Display* own = nullptr; ///< a connection beside SDL's: what each device does is told to it, whoever has the keyboard
   int input = 0, dropped = 0;
+  bool takes = false, now = false; ///< `now`: what SDL is about to hear is a program's
+  std::deque<bool> whose;          ///< of each press in SDL's queue
   struct Pressed {
     Time time;
     int which, device;
@@ -75,6 +77,7 @@ struct Hands::Impl {
 
   static bool SDLCALL look(void* self, XEvent* e) {
     Impl& me = *static_cast<Impl*>(self);
+    me.now = false;
     int device = 0;
     if (e->type == KeyPress) device = me.device_of(e->xkey.time, int(e->xkey.keycode));
     else if (e->type == ButtonPress) device = me.device_of(e->xbutton.time, int(e->xbutton.button));
@@ -82,11 +85,18 @@ struct Hands::Impl {
       if (e->xcookie.data) device = static_cast<const XIDeviceEvent*>(e->xcookie.data)->sourceid; // SDL has read it before it asks
     } else return true;
     if (!e->xany.send_event && !me.is_none(device)) return true;
-    ++me.dropped;
-    return false;
+    me.now = me.takes;
+    return me.takes || (++me.dropped, false);
+  }
+  /// SDL puts what it made of that into its queue before it asks for the next, and says so here.
+  static bool SDLCALL queued(void* self, SDL_Event* e) {
+    Impl& me = *static_cast<Impl*>(self);
+    if (e->type == SDL_EVENT_KEY_DOWN || e->type == SDL_EVENT_MOUSE_BUTTON_DOWN) me.whose.push_back(me.now);
+    return true;
   }
   ~Impl() {
     SDL_SetX11EventHook(nullptr, nullptr);
+    SDL_RemoveEventWatch(queued, this);
     if (own) XCloseDisplay(own);
   }
 };
@@ -94,8 +104,16 @@ struct Hands::Impl {
 Hands::Hands() : _(std::make_unique<Impl>()) {
   const char* driver = SDL_GetCurrentVideoDriver();
   if (driver && std::strcmp(driver, "x11") == 0 && _->open()) SDL_SetX11EventHook(Impl::look, _.get());
+  SDL_AddEventWatch(Impl::queued, _.get());
 }
 Hands::~Hands() = default;
 int Hands::dropped() const { return _->dropped; }
+void Hands::take(bool yes) { _->takes = yes; }
+bool Hands::a_program() {
+  if (_->whose.empty()) return false;
+  const bool yes = _->whose.front();
+  _->whose.pop_front();
+  return yes;
+}
 
 } // namespace ask

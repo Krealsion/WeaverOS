@@ -90,14 +90,14 @@ void Asker::work() {
     if (_stop) return;
     const Question q = std::move(_queue.front());
     _queue.pop_front();
-    _showing = q.id;
+    _showing = q.id, _by_program = false;
     lock.unlock();
     const Choice c = _answer_file.empty() ? show(q) : from_file(q);
     lock.lock();
     _showing = 0;
     if (_stop) return; // closed by the session's end: not an answer
     if (_dropped == q.id) continue;
-    _answered.push_back({q.id, c});
+    _answered.push_back({q.id, c, _by_program});
   }
 }
 

@@ -33,7 +33,7 @@ class Session(Trial):
         if display:
             import unseen
             self.dialog = unseen.Person(display, self.home)
-            self.env, self.asks = self.dialog.env, ["--dialog-takes-programs"]
+            self.env, self.asks = self.dialog.env, []
             threading.Thread(target=self.watch, daemon=True).start()
 
     def watch(self):
@@ -133,6 +133,11 @@ def main():
                and rules.get("weave.inbox", {}).get("content_id") == build_of(inbox)
                and all(r.get("may_run") for r in rules.values()) and "2 decision(s)" in out,
                out + json.dumps(rules))
+
+        # ---- a program's press in the dialog: asking.py has what comes of it where it is told from a person's ----
+        said = [s.guest("presses", "allow"), "since" in s.guest("approvals", "list").split("waiting for")[0]]
+        c.that("that programs may press in the dialog is said by a person, and on Windows it cannot be said at all",
+               ("nothing here tells a program's press from yours" if os.name == "nt" else "only a person") in said[0] and not said[1], said)
         s.stop()
 
         # ---- developer mode off: what was seeded comes back without a question ----

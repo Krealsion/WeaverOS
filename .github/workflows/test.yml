@@ -59,7 +59,7 @@ jobs:
       - if: runner.os == 'Linux'
         run: >-
           sudo apt-get update && sudo apt-get install -y ninja-build libsdl3-dev
-          xvfb openbox xdotool imagemagick x11-utils x11-xserver-utils xclip sway grim wtype wl-clipboard
+          xvfb openbox xdotool xinput imagemagick x11-utils x11-xserver-utils xclip sway grim wtype wl-clipboard
           htop vim less nano tmux
       - run: |
           echo '{"zengine": {"from": "path", "path": "../zengine"}}' > weaveros.local.json

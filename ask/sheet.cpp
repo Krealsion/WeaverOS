@@ -14,7 +14,7 @@ using zen::Rectangle;
 using zen::Vector2;
 
 namespace {
-constexpr double edge = 20, gap = 8, title_size = 13, instruction_size = 19, content_size = 14, big_size = 16, small_size = 12.5, warned_size = 13;
+constexpr double edge = 20, gap = 8, title_size = 13, instruction_size = 19, content_size = 14, big_size = 16, small_size = 12.5, remark_size = 13;
 const zen::Font& font() { return *zen::Font::basic(); }
 double height(const std::string& words, double size, double width) { return font().measure(words, size, width).y; }
 } // namespace
@@ -24,7 +24,7 @@ Sheet::Sheet(Question q) : _q(std::move(q)) {
     const std::size_t line = std::min(c.words.find('\n'), c.words.size());
     _boxes.push_back({c.id, {}, c.words.substr(0, line), line < c.words.size() ? c.words.substr(line + 1) : "", c.allows});
   }
-  _boxes.push_back({cancel, {}, "Cancel", _q.later, false});
+  _boxes.push_back({cancel, {}, _q.cancel, _q.later, false});
   _focus = _boxes.size() - 1;
 }
 
@@ -36,7 +36,7 @@ double Sheet::said(double width) const {
 double Sheet::below(double width) const {
   double all = 2 * gap;
   for (const Box& b : _boxes) all += gap + 16 + font().line_height(big_size) + (_small_too && !b.small.empty() ? height(b.small, small_size, width - 2 * edge - 28) : 0);
-  if (!_warned.empty()) all += gap + height(_warned, warned_size, width - 2 * edge);
+  if (!_remark.empty()) all += gap + height(_remark, remark_size, width - 2 * edge);
   return all + edge - gap;
 }
 
@@ -54,7 +54,7 @@ void Sheet::arrange(Vector2 size) {
   if (size.y - below(size.x) - edge < least) _small_too = false;
   double y = std::max(edge, size.y - below(size.x));
   _words = {edge, edge, size.x - 2 * edge, std::max(0.0, y - edge)};
-  if (!_warned.empty()) y += gap + height(_warned, warned_size, size.x - 2 * edge);
+  if (!_remark.empty()) y += gap + height(_remark, remark_size, size.x - 2 * edge);
   y += 2 * gap;
   for (Box& b : _boxes) {
     const double h = 16 + font().line_height(big_size) + (_small_too && !b.small.empty() ? height(b.small, small_size, size.x - 2 * edge - 28) : 0);
@@ -117,7 +117,8 @@ void Sheet::wheel(double by, double now) {
 void Sheet::draw(zen::Graphics& g, double now) const {
   const zen::Theme t;
   const bool is_ready = ready(now);
-  g.clear(t.panel);
+  const Color accent = _q.loud ? zen::colors::white : t.accent, on_accent = _q.loud ? Color::hex(0x8f1420) : t.on_accent;
+  g.clear(_q.loud ? Color::hex(0x8f1420) : t.panel);
   {
     const auto within = g.clipped(_words);
     double y = _words.y - _at;
@@ -128,29 +129,29 @@ void Sheet::draw(zen::Graphics& g, double now) const {
       }
       y += gap;
     };
-    say(_q.title, title_size, t.accent);
+    say(_q.title, title_size, accent);
     say(_q.instruction, instruction_size, zen::colors::white);
-    say(_q.content, content_size, t.text);
+    say(_q.content, content_size, _q.loud ? zen::colors::white : t.text);
   }
   if (const double last = _all - _words.height; last > 1) {
     const double h = std::max(24.0, _words.height * _words.height / _all), y = _words.y + (_words.height - h) * _at / last;
-    g.fill_rectangle({_size.x - 9, y, 4, h}, t.accent, 2);
+    g.fill_rectangle({_size.x - 9, y, 4, h}, accent, 2);
     if (!_seen_whole) {
       const Rectangle bar{0, _words.y + _words.height - 22, _size.x, 22};
-      g.fill_rectangle(bar, t.accent);
-      g.draw_text("There is more: Page Down. Until you have seen it, nothing is allowed", bar, 13, t.on_accent);
+      g.fill_rectangle(bar, accent);
+      g.draw_text("There is more: Page Down. Until you have seen it, nothing is allowed", bar, 13, on_accent);
     }
   }
-  if (!_warned.empty()) {
+  if (!_remark.empty()) {
     double y = _words.y + _words.height + gap;
-    for (const std::string_view line : font().lines(_warned, warned_size, _size.x - 2 * edge)) g.draw_text(line, {edge, y}, warned_size, Color::hex(0xffb4b4)), y += font().line_height(warned_size);
+    for (const std::string_view line : font().lines(_remark, remark_size, _size.x - 2 * edge)) g.draw_text(line, {edge, y}, remark_size, Color::hex(0xffb4b4)), y += font().line_height(remark_size);
   }
   for (std::size_t i = 0; i < _boxes.size(); ++i) {
     const Box& b = _boxes[i];
     const bool can = is_ready && may(b.id), under = can && b.where.contains(_mouse);
     const auto faint = g.faded(can ? 1 : 0.45);
     g.fill_rectangle(b.where, i == _held && under ? t.line : under ? t.raised.lighter(0.08) : t.raised, 6);
-    if (i == _focus) g.draw_rectangle(b.where, t.accent, 2, 6);
+    if (i == _focus) g.draw_rectangle(b.where, accent, 2, 6);
     g.draw_text(b.big, {b.where.x + 14, b.where.y + 8}, big_size, t.text);
     double y = b.where.y + 8 + font().line_height(big_size);
     if (_small_too)

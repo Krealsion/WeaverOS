@@ -31,6 +31,8 @@ struct Question {
   std::string title, instruction, content;
   std::vector<Choice> choices; ///< without Cancel, which is always there
   std::string later;           ///< what Cancel comes to
+  std::string cancel = "Cancel"; ///< what it is called
+  bool loud = false;           ///< a warning, which is not to be taken for a question like the others
 };
 
 enum class Key { Next, Before, Press, Escape, Down, Up, PageDown, PageUp, Other };
@@ -51,8 +53,8 @@ public:
   /// made smaller as it comes up than it asked to be, as a desktop that lays windows side by side does.
   void shown(double now);
 
-  /// It came up.
-  void appeared(double now) { _from = _keys_from = now + first_moment; }
+  /// It came up; or it came up again, from behind another: with the keyboard at Cancel, and hearing nothing at first.
+  void appeared(double now) { _from = _keys_from = now + first_moment, _held = none, _focus = _boxes.size() - 1, _chosen.reset(); }
   /// It was given the keyboard, which somebody may be typing on: the window they typed in closed, say.
   void focused(double now) { _keys_from = std::max(_keys_from, now + first_moment); }
   bool ready(double now) const { return now >= _from; }          ///< for the mouse
@@ -64,8 +66,8 @@ public:
   void mouse(zen::Vector2 at) { _mouse = at; }
   void button(bool down, zen::Vector2 at, double now);
   void wheel(double by, double now);
-  /// Something else than a person pressed it: said in the sheet from then on.
-  void not_a_person(std::string words) { _warned = std::move(words), arrange(_size); }
+  /// Said between the words and the buttons from then on.
+  void remark(std::string words) { _remark = std::move(words), arrange(_size); }
 
   std::optional<int> chosen() const { return _chosen; }
   int focus() const { return _boxes[_focus].id; }
@@ -85,7 +87,7 @@ private:
   void scroll(double by);
 
   Question _q;
-  std::string _warned;
+  std::string _remark;
   std::vector<Box> _boxes; ///< Cancel last
   std::size_t _focus = 0, _held = none;
   static constexpr std::size_t none = std::size_t(-1);

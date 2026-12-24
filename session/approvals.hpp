@@ -62,6 +62,7 @@ std::vector<Button> buttons_of(const Question& q);
 struct Answer {
   int id = 0;
   Choice choice = Choice::NotNow;
+  bool by_program = false; ///< a program's press gave it, as far as that can be told
 };
 
 /// Asks the person, one question at a time, on a thread of its own.
@@ -91,8 +92,15 @@ public:
   std::string in_the_way();
   /// What is to be written down about it since the last time this was asked.
   std::vector<std::string> remarks();
-  /// Let programs press in it, for who has only such hands: on Linux under X11, where that can be told.
+
+  // ---- a program's press in the dialog: on Linux under X11, where it can be told from a hand's ----
+  static const bool tells_programs; ///< whether this system tells it at all
+  /// From now on such presses are taken, or refused, also in the dialog that is up.
   void take_programs(bool yes) { _programs = yes; }
+  /// One was refused since this session began, and the dialog said loudly what that means.
+  bool warned() const { return _warned; }
+  /// Since the last time this was asked, a hand at this machine said in the dialog that the warning was read.
+  bool seen() { return _seen.exchange(false); }
 
 private:
   void work();
@@ -109,7 +117,8 @@ private:
   bool _stop = false;
   std::string _in_the_way;
   std::vector<std::string> _remarks;
-  std::atomic<bool> _programs = false;
+  std::atomic<bool> _programs = false, _warned = false, _seen = false;
+  bool _by_program = false; ///< the answer that is given now
   std::thread _worker; ///< last, so that everything it uses is made before it starts
 };
 

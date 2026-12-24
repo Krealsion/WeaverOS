@@ -82,6 +82,7 @@ public:
   Window(const Window&) = delete;
   Window& operator=(const Window&) = delete;
 
+  void say(const std::string& words) { (void)!::send(_door, words.data(), words.size(), MSG_NOSIGNAL); }
   /// What it said within a tenth of a second, or nothing. `gone`: it says no more.
   std::string heard(bool* gone) {
     pollfd p{_door, POLLIN, 0};
@@ -99,21 +100,35 @@ private:
 
 } // namespace
 
+const bool Asker::tells_programs = true;
+
 Choice Asker::show(const Question& q) {
   int wait = 0;
+  using Clock = std::chrono::steady_clock;
+  Clock::time_point remarked{}; // one that goes on pressing fills no log
   while (true) {
     std::string why;
     bool gone = false;
     {
-      Window window(q, _programs, &why);
+      bool takes = _programs;
+      Window window(q, takes, &why);
       while (why.empty()) {
-        const std::string said = window.heard(&gone);
+        if (_programs != takes) takes = !takes, window.say(takes ? "take" : "refuse");
+        std::string said = window.heard(&gone);
+        const bool by_program = said.ends_with(" program") && said != "a program";
+        if (by_program) said.resize(said.size() - std::strlen(" program"));
         std::lock_guard lock(_m);
         if (_stop || _dropped == q.id) return Choice::NotNow;
         if (said == "up") _in_the_way.clear(), wait = 0;
-        else if (said == "put off") return Choice::NotNow;
-        else if (said.starts_with("pressed ")) return choice_of(std::atoi(said.c_str() + 8), q.seed);
-        else if (said == "a program") _remarks.push_back("a program pressed a button or a key in the dialog about '" + q.key + "', and it was not taken: only the person answers");
+        else if (said == "put off") return _by_program = by_program, Choice::NotNow;
+        else if (said.starts_with("pressed ")) return _by_program = by_program, choice_of(std::atoi(said.c_str() + 8), q.seed);
+        else if (said == "a program") {
+          _warned = true;
+          if (Clock::now() - remarked < std::chrono::milliseconds(900)) continue;
+          remarked = Clock::now();
+          _remarks.push_back("a program pressed a button or a key in the dialog about '" + q.key + "', and it was not taken: the dialog says what that means");
+        }
+        else if (said == "seen") _seen = true;
         else if (said.starts_with("cannot ")) why = said.substr(7);
         else if (gone) why = "its window went before it was answered";
       }

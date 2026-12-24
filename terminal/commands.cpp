@@ -196,6 +196,7 @@ const std::vector<Command>& commands() {
       {"open", "the same in a window of its own, which goes on without this one", "", "", {{"program", What::Rest}}},
       {"hold", "turn an agent away, or `all` of them, until you lift it", desk, "living.Hold", {{"name"}, {"why", What::Rest, "", false}}},
       {"lift", root_is_there ? "root's: lifts a hold or a denial; type `root` first" : "lift a hold or a denial, once you say so in the session's dialog", desk, "living.Lift", {{"name"}}, nullptr, root_is_there ? 30.0 : 900.0},
+      {"presses", "whether the session's dialog on Linux takes what a program presses in it; `allow`, once you have seen its warning, and `refuse`", desk, "living.Presses", {{"how", What::Word, "", false}}},
       {"root", root_is_there ? "the host's own console, for what is to be allowed, denied, lifted or watched; Windows asks you first" : "the host's own console: there is none on Linux yet", desk, "living.OpenRoot", {}, show_root},
       {"approvals", "what waits for you, and what is decided", desk, "living.LookApprovals", {}},
       {"approvals list", "the same", desk, "living.LookApprovals", {}},

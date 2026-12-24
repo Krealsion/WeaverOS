@@ -367,7 +367,7 @@ class Desk : public loom::WeaveBase<
                               msg::Read, msg::ReadNotes, msg::AskStatus, msg::Keep, msg::Shutdown,
                               msg::HandOver, Stepped,
                               msg::LookApprovals, msg::AskSeed, msg::AwaitApproval, Answered,
-                              msg::Who, msg::Hold, msg::Lift, msg::OpenRoot,
+                              msg::Who, msg::Hold, msg::Lift, msg::Presses, msg::OpenRoot,
                               msg::Take, msg::Launch, msg::Back, msg::Drop, msg::LookApps>,
                  loom::Emit<msg::Done, msg::Pictured, msg::Words, msg::Word, msg::Notes, msg::Note,
                             msg::Status, msg::PieceStatus, msg::Someones, msg::RootOpens, msg::Apps, loom::Result, loom::Refused, zen::msg::Begin,
@@ -396,6 +396,7 @@ public:
   void on(const msg::Who& m, loom::Mail& mail);
   void on(const msg::Hold& m, loom::Mail& mail);
   void on(const msg::Lift& m, loom::Mail& mail);
+  void on(const msg::Presses& m, loom::Mail& mail);
   void on(const msg::OpenRoot& m, loom::Mail& mail);
   void on(const msg::Take& m, loom::Mail& mail);
   void on(const msg::Launch& m, loom::Mail& mail);
@@ -439,7 +440,6 @@ public:
     fs::path approvals_answers;
     unsigned root_least = 0; ///< for a test session alone, as above: the level root's door asks for
     double root_idle = 0;    ///< and the seconds root stays open without a line
-    bool programs_answer = false; ///< the dialog takes what a program presses, where that is told: the person's own word
     int listen = 7766;      ///< the door's port in a guests file this start writes
     double after = 0;       ///< end after this many seconds, for a test; 0 runs until told
     std::optional<zen::ClockSet> clock; ///< for a test: what the clock on the wall says to the pieces as it starts
@@ -555,6 +555,9 @@ public:
   /// Where there is no root, the person is asked in the dialog whether a hold or a denial is lifted.
   bool ask_lift(loom::WeaveId sender, const std::string& name, std::string* words);
   void lift_answered(int question, bool yes);
+  /// Whether programs' presses in the dialog are taken, said by a guest (living.Presses). False: `words` say why not.
+  bool presses(loom::WeaveId sender, const std::string& how, std::string* words);
+  void take_presses(bool yes, const std::string& by, std::string* words);
   /// What root's line would do, in words; false when it can do nothing, and then why, and what would.
   bool root_would(RootLine::What what, const std::string& name, const std::string& rule, std::string* does, std::string* right) const;
   bool root_does(RootLine::What what, const std::string& name, const std::string& rule, const std::string& by, std::string* words);
@@ -769,6 +772,10 @@ private:
   ToldToEnd _told;
   std::unique_ptr<DisplayGone> _display_gone;
   std::string _in_the_way; ///< why the dialog was last said not to be seen
+  struct Seen {
+    std::string by, at;
+  };
+  std::optional<Seen> _presses; ///< who has seen the warning about programs' presses, which are taken since; kept beside the home
   /// What a person asked to have lifted, where the dialog is what asks (decide.cpp), by its question.
   struct Lifting {
     std::string name, by, does;

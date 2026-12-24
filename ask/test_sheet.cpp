@@ -123,11 +123,31 @@ ZEN_TEST("words that had room before it was on the screen, and have none there, 
 
 ZEN_TEST("a warning takes its room from the words, and moves no button out of the window") {
   Sheet s = up(question(), {Sheet::wide, 480});
-  s.not_a_person("A program pressed that, and neither a keyboard nor a mouse of this machine: it was not taken.");
+  s.remark("A program pressed that, and neither a keyboard nor a mouse of this machine: it was not taken.");
   for (const Sheet::Box& b : s.boxes()) ZEN_CHECK(b.where.y + b.where.height <= 480);
   zen::Graphics g({Sheet::wide, 480}, nullptr);
   s.draw(g, 1);
   std::string all;
   for (const zen::Mark& m : zen::read_ink(g.take_ink())) all += m.text + " ";
   for (const char* words : {"The living session asks you", "NATIVE", "Allow this build", "a rebuild asks again", "Deny", "Cancel", "A program pressed that"}) ZEN_CHECK(all.find(words) != std::string::npos);
+}
+
+ZEN_TEST("one that comes up again hears nothing at first, and has forgotten what was pressed in it") {
+  Sheet s = up();
+  s.button(true, middle(s, allow), 5);
+  ZEN_CHECK_SAME(s.focus(), allow);
+  s.appeared(6); // something else was in front of it
+  s.button(false, middle(s, allow), 6.1), s.key(Key::Press, false, 6.2);
+  ZEN_CHECK(!s.chosen() && s.focus() == ask::cancel);
+  s.key(Key::Next, false, 8), s.key(Key::Press, false, 8.1);
+  ZEN_CHECK(s.chosen() == allow);
+}
+
+ZEN_TEST("a warning says what its own Cancel is, and allows nothing before it was read") {
+  ask::Question q = question("What it means.\n" + std::string(3000, 'w'));
+  q.loud = true, q.cancel = "Back to the question";
+  Sheet s = up(q, {Sheet::wide, 480});
+  ZEN_CHECK_SAME(s.boxes().back().big, std::string("Back to the question"));
+  s.shown(1), click(s, middle(s, allow), 5);
+  ZEN_CHECK(!s.chosen() && !s.seen_whole());
 }

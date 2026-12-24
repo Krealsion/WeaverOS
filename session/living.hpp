@@ -198,6 +198,14 @@ struct Lift {
   ZENGINE_SHAPE(Lift, "living.Lift", 1, ZEN_FIELDS(name));
 };
 
+/// Whether the dialog takes what a program presses in it: `how` empty says how that stands. `allow` is a person's word that
+/// they have seen the dialog's warning about it, and `refuse` takes that back. On Linux under X11, where a program's press can
+/// be told from a hand's.
+struct Presses {
+  std::string how;
+  ZENGINE_SHAPE(Presses, "living.Presses", 1, ZEN_FIELDS(how));
+};
+
 /// Make a way into root for the person who asks (session/root.cpp): a pipe, which is there for two
 /// minutes, and which only a window that Windows' own prompt let through gets in by. Nobody who is no
 /// person of the session is given one.

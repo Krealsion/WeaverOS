@@ -69,7 +69,7 @@ class Display:
 
 
 class X11(Display):
-    needs, how = ("Xvfb", "openbox", "xdotool", "import", "xrdb", "xwininfo"), "`sudo apt install xvfb openbox xdotool imagemagick x11-utils x11-xserver-utils`"
+    needs, how = ("Xvfb", "openbox", "xdotool", "import", "xrdb", "xwininfo", "xinput"), "`sudo apt install xvfb openbox xdotool xinput imagemagick x11-utils x11-xserver-utils`"
     name = "x11"
 
     def __init__(self, size="1280x900", scale=1, number=None):
@@ -100,9 +100,29 @@ class X11(Display):
     def window(self, title):
         return (self.ask("xdotool", "search", "--onlyvisible", "--name", title).split() or [""])[-1]
 
-    def key(self, title, *names):
+    def by_hand(self, *presses):
+        """Presses of the keyboard and the mouse that this display has, one after the other: ("keyboard", <Linux' number of
+        the key>, down) or ("mouse", <button>, down). X11 lets a program press in the name of any device that is there, and
+        then nothing tells it from the device: here that is how a person at the machine is played. `xdotool` presses as what
+        it is."""
+        x, i, t = (ctypes.CDLL(n) for n in ("libX11.so.6", "libXi.so.6", "libXtst.so.6"))
+        x.XOpenDisplay.restype = i.XOpenDevice.restype = ctypes.c_void_p
+        d = ctypes.c_void_p(x.XOpenDisplay(self.env["DISPLAY"].encode()))
+        device = {n: ctypes.c_void_p(i.XOpenDevice(d, ctypes.c_ulong(int(self.ask("xinput", "list", "--id-only", "Xvfb " + n))))) for n in {p[0] for p in presses}}
+        for which, n, down in presses:
+            press, code = (t.XTestFakeDeviceKeyEvent, n + 8) if which == "keyboard" else (t.XTestFakeDeviceButtonEvent, n)
+            press(d, device[which], ctypes.c_uint(code), int(down), None, 0, ctypes.c_ulong(0))
+            x.XSync(d, 0)
+            time.sleep(0.03)
+        x.XCloseDisplay(d)
+
+    def key(self, title, *names, program=False):
+        """`program`: pressed by a program, as `xdotool` does it, and not by who sits there."""
         for name in names:
-            self.ask("xdotool", "key", name)
+            if program:
+                self.ask("xdotool", "key", name)
+            else:
+                self.by_hand(("keyboard", KEYS[name], True), ("keyboard", KEYS[name], False))
             time.sleep(0.03)
 
     def send(self, title, name):
@@ -121,9 +141,11 @@ class X11(Display):
         x.XSync(d, 0)
         x.XCloseDisplay(d)
 
-    def click(self, title, x, y, button=1):
+    def click(self, title, x, y, button=1, program=False):
         self.ask("xdotool", "mousemove", "--window", self.window(title), str(int(x)), str(int(y)))
         time.sleep(0.05)
+        if not program and button <= 3:  # that mouse has no wheel
+            return self.by_hand(("mouse", button, True), ("mouse", button, False))
         self.ask("xdotool", "mousedown", str(button))
         time.sleep(0.04)
         self.ask("xdotool", "mouseup", str(button))
@@ -328,7 +350,7 @@ class Person:
     """Who answers the session's dialog on such a display, by real presses in it. The dialog tells where its buttons are
     (WEAVEROS_ASK_TOLD) and hears nothing from here."""
     TITLE = "The living session asks you"
-    BUTTONS = {"allow": 101, "rebuilds": 102, "deny": 103, "notnow": 0}
+    BUTTONS = {"allow": 101, "rebuilds": 102, "deny": 103, "seen": 201, "notnow": 0}
 
     def __init__(self, display, folder):
         self.display, self.told = display, os.path.join(folder, "asked.json")
@@ -351,12 +373,12 @@ class Person:
         s = self.sees()
         return s if s and s["key"] == key and s["ready"] else None
 
-    def answers(self, key, choice, seconds=10):
+    def answers(self, key, choice, seconds=10, program=False):
         """By the keyboard and by the mouse, one time so and one time so. Whether the dialog went for it: it is pressed once
-        more where nothing came of it, as a person does, and that is said."""
+        more where nothing came of it, as a person does, and that is said. `program`: under X11, by a program's presses."""
         for tries in range(1, 4):
             question = (self.sees() or {}).get("question")
-            if self._pressed(key, choice, seconds):
+            if self._pressed(key, choice, seconds, {"program": True} if program else {}):
                 if tries > 1:
                     print("late    the dialog took press %d for '%s' of %s, and not the first" % (tries, choice, key), flush=True)
                 return True
@@ -365,7 +387,7 @@ class Person:
                 return False
         return False
 
-    def _pressed(self, key, choice, seconds):
+    def _pressed(self, key, choice, seconds, how):
         if not self.waits_for(key, seconds):
             return False
         self.display.front(self.TITLE)
@@ -376,10 +398,10 @@ class Person:
         self.by_mouse = not self.by_mouse
         if self.by_mouse:
             b = told["buttons"][i]
-            self.display.click(self.TITLE, b["x"] + b["w"] / 2, b["y"] + b["h"] / 2)
+            self.display.click(self.TITLE, b["x"] + b["w"] / 2, b["y"] + b["h"] / 2, **how)
         else:
-            self.display.key(self.TITLE, *["Tab"] * ((i + 1) % len(told["buttons"]) or len(told["buttons"])), "Return")
-        return until(lambda: (lambda s: not s or s["question"] != told["question"])(self.sees()), 5)
+            self.display.key(self.TITLE, *["Tab"] * ((i + 1) % len(told["buttons"]) or len(told["buttons"])), "Return", **how)
+        return until(lambda: (lambda s: not s or (s["question"], s["warning"]) != (told["question"], told["warning"]))(self.sees()), 5)
 
 
 KINDS = {"x11": X11, "wayland": Wayland}

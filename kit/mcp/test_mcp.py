@@ -1,27 +1,19 @@
-"""test_mcp: the Loom MCP server tried end to end, over stdio as a harness speaks to it.
-
-    python kit/mcp/test_mcp.py --shared <a session home>
-
-The session must be running, with the mail weave (`living.mail`), and with `ada` and `grace` in
-its guests.json. Two servers are started, as ada and as grace; ada's own Loom is started in a home
-under .own/check-mcp (port 7787, or `--port`) and stopped again at the end. Not the shared session: it sends
-letters and makes a Loom.
+"""test_mcp: the Loom MCP server tried end to end, over stdio as a harness speaks to it: as ada, as grace, and as one that
+is not told whom it serves, at a session of its own. Ada's own Loom is started for her, and stopped again at the end.
 """
+CHECK = {"seconds": 40}
 
-import argparse
 import json
 import os
-import shutil
 import subprocess
 import sys
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-CHECKOUT = os.path.normpath(os.path.join(HERE, "..", ".."))
-sys.dont_write_bytecode = True
-sys.path.insert(0, os.path.join(CHECKOUT, "kit"))
-import system  # noqa: E402
-import where  # noqa: E402
+sys.path.insert(0, os.path.join(HERE, "..", "checks"))
+import own as its  # noqa: E402 - `own` is an agent's own Loom here
+import trial  # noqa: E402
+from trial import REPO as CHECKOUT, system, where  # noqa: E402
 
 
 def kept_apart(home):
@@ -65,27 +57,20 @@ class Mcp(object):
 
     def close(self):
         self.p.stdin.close()
-        self.p.wait(10)
+        self.p.wait(60)
 
 
 def main():
-    a = argparse.ArgumentParser()
-    a.add_argument("--shared", required=True)
-    a.add_argument("--port", type=int, default=7787, help="the first of the four for the agents' own Looms")
-    args = a.parse_args()
-    port = args.port
-    shared = os.path.abspath(args.shared)
-    own = os.path.join(CHECKOUT, ".own", "check-mcp")
-    shutil.rmtree(own, ignore_errors=True)
-    held = failed = 0
-
-    def check(what, ok, said=""):
-        nonlocal held, failed
-        print(("ok      " if ok else "FAILED  ") + what + ("" if ok else "\n        " + said))
-        held, failed = held + bool(ok), failed + (not ok)
-
+    c = its.Check()
+    check = c.that
+    s = trial.Trial("mcp")
+    if not s.start():
+        raise RuntimeError(s.read("said.txt"))
+    shared, port, others = s.home, its.port(), its.port()  # only ada's own Loom is ever started
+    homes = its.folder("own")
+    own = os.path.join(homes, "check-mcp")
     ada = Mcp("ada", shared, own, port)
-    grace = Mcp("grace", shared, os.path.join(CHECKOUT, ".own", "check-mcp-grace"), port + 1)
+    grace = Mcp("grace", shared, os.path.join(homes, "grace"), others)
     began = time.time()
     try:
         init = ada.ask("initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
@@ -116,7 +101,7 @@ def main():
               "ada -> grace on timeline: from the mcp" in text, text)
         text, _ = grace.tool("inbox")
         check("and once read it is not new again", text.startswith("no letters"), text)
-        grace2 = Mcp("grace", shared, os.path.join(CHECKOUT, ".own", "check-mcp-grace2"), port + 3)
+        grace2 = Mcp("grace", shared, os.path.join(homes, "grace2"), others)
         try:
             grace2.ask("initialize", {"protocolVersion": "2025-06-18"})
             text, _ = grace2.tool("inbox")
@@ -185,7 +170,7 @@ def main():
         text, _ = ada.tool("inbox", wait_seconds=2)
         waited = time.monotonic() - t0
         check("an inbox with nothing new waits, then says so", text.startswith("no letters")
-              and 1.5 < waited < 6, "%s after %.1f s" % (text, waited))
+              and 1.5 < waited and its.soon(t0, 6), "%s after %.1f s" % (text, waited))
 
         text, bad = ada.tool("send", line="frobnicate the widget")
         check("a line nobody knows is a refusal in words, and the server lives on",
@@ -197,19 +182,19 @@ def main():
               not bad and "check-mcp" in text, text)
         text, bad = ada.tool("send", line="status", **{"as": "grace"})
         check("a server registered for one agent speaks as no other", bad and "speaks as nobody else" in text, text)
-        only = Mcp("grace", shared, os.path.join(CHECKOUT, ".own", "check-mcp-only"), port + 3, "--shared-only")
+        only = Mcp("grace", shared, os.path.join(homes, "only"), others, "--shared-only")
         try:
             only.ask("initialize", {"protocolVersion": "2025-06-18"})
             refused = [only.tool("send", line=l) for l in ("loom start", "universe make x", "on own status", "status")]
             check("with --shared-only it starts and reaches no other session", [bad for _, bad in refused] ==
-                  [True, True, True, False] and not os.path.exists(os.path.join(CHECKOUT, ".own", "check-mcp-only", where.KEEPER)),
+                  [True, True, True, False] and not os.path.exists(os.path.join(homes, "only", where.KEEPER)),
                   str(refused))
             text, bad = only.tool("send", line="keep note where: in the shared session")
             text2, _ = only.tool("context")
             check("and keeps its house in the shared one", not bad and "where: in the shared session" in text2, text + text2)
         finally:
             only.close()
-        anon = Mcp(None, shared, os.path.join(CHECKOUT, ".own", "check-mcp-anon"), port + 2)
+        anon = Mcp(None, shared, os.path.join(homes, "anon"), others)
         try:
             anon.ask("initialize", {"protocolVersion": "2025-06-18"})
             text, bad = anon.tool("send", line="status")
@@ -234,12 +219,12 @@ def main():
             print("loom stop: %s" % e)
         ada.close()
         grace.close()
+        s.stop()
     pending = os.path.join(where.DATA, "wake", "pending")
     tried = [f for f in (os.listdir(pending) if os.path.isdir(pending) else [])
              if os.path.getmtime(os.path.join(pending, f)) >= began]
     check("letters in a trial session wake nobody", not tried, str(tried))
-    print("%d of %d held" % (held, held + failed))
-    return 1 if failed else 0
+    return c.done()
 
 
 if __name__ == "__main__":

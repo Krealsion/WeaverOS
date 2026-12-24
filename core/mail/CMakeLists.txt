@@ -2,7 +2,7 @@
 # mail weave itself is the session's (session/mail.cpp). On Zengine, for the shapes.
 add_library(living-mail STATIC post_office.cpp mail.hpp)
 target_include_directories(living-mail PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(living-mail PUBLIC zengine)
+target_link_libraries(living-mail PUBLIC zengine PRIVATE living-home)
 if(COMMAND zen_detail_same_runtime)
   zen_detail_same_runtime(living-mail)
 endif()

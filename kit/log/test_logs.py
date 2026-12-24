@@ -1,17 +1,17 @@
 """test_logs: what logs.py holds of a log and shows of it, with no session and no terminal.
-
-    python kit/log/test_logs.py
 """
+CHECK = {"seconds": 10}
 
 import io
 import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "..", "checks"))
+import own  # noqa: E402
+
+sys.path.insert(0, HERE)
 import logs  # noqa: E402
-import trial  # noqa: E402
 
 
 def entries(first, last, words="words %d", by="ada"):
@@ -23,7 +23,7 @@ def shown(v, width=60, height=10):
 
 
 def main():
-    check = trial.Check()
+    check = own.Check()
     v = logs.View("")
     v.replace(entries(1, 50))
     check.that("it stands at the last", v.chosen()["n"] == 50 and "#50" in shown(v)[-1] and len(shown(v)) == 10, shown(v))

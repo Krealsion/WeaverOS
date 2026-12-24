@@ -1,40 +1,32 @@
-"""test_universe: a parallel universe made, diverged, stopped and dropped, end to end.
-
-    python kit/mcp/test_universe.py --shared <a session home of your own, running, with check-piece loaded as counter>
-
-It copies from the home it is given (not the shared session: it asks that home to `keep`), runs
-this checkout's own build, and leaves nothing behind: the universe `t-<pid>` is dropped at the end.
+"""test_universe: a parallel universe made out of a session, diverged from it, stopped, started and dropped; and what the
+merge rule takes for a change of a message's shape.
 """
+CHECK = {"seconds": 40}
 
-import argparse
 import json
 import os
 import subprocess
 import sys
-import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-CHECKOUT = os.path.normpath(os.path.join(HERE, "..", ".."))
-sys.dont_write_bytecode = True
-sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(HERE, "..", "checks"))
+import trial  # noqa: E402
+from trial import PIECE, REPO as CHECKOUT, own, until  # noqa: E402
 
+sys.path.insert(0, HERE)
 import universe  # noqa: E402
 from universe import system  # noqa: E402
 
 
 def main():
-    a = argparse.ArgumentParser()
-    a.add_argument("--shared", required=True)
-    a.add_argument("--port", type=int, default=universe.FIRST_PORT, help="the first it may take")
-    args = a.parse_args()
-    universe.FIRST_PORT = args.port
-    shared = os.path.abspath(args.shared)
-    held = failed = 0
-
-    def check(what, ok, said=""):
-        nonlocal held, failed
-        print(("ok      " if ok else "FAILED  ") + what + ("" if ok else "\n        " + str(said)))
-        held, failed = held + bool(ok), failed + (not ok)
+    c = own.Check()
+    check = c.that
+    s = trial.Trial("universe")
+    if not s.start():
+        raise RuntimeError(s.read("said.txt"))
+    s.guest("load", "counter", s.lib(PIECE, "check-piece.dll"))
+    until(lambda: "Count: 0" in s.guest("read", "counter"), 5)
+    universe.FIRST_PORT, shared = own.port(), s.home
 
     def read(home_args, piece):
         p = subprocess.run([sys.executable, os.path.join(CHECKOUT, "kit", "guest", "guest.py")] +
@@ -42,10 +34,8 @@ def main():
         return [l for l in p.stdout.splitlines() if l.strip()]
 
     # The merge rule's shape comparison: what goes on the wire, nothing else.
-    import tempfile
-
     def tree(body):
-        d = tempfile.mkdtemp(prefix="shapes-")
+        d = own.folder("shapes")
         os.makedirs(os.path.join(d, "session"))
         with open(os.path.join(d, "session", "x.hpp"), "w") as f:
             f.write(body)
@@ -66,6 +56,7 @@ def main():
         check("shapes: %s is %s" % (what, "a change" if want else "no change"), got == want, got)
 
     u = universe.Universes("ada", CHECKOUT, shared)
+    u.root = own.folder("universes")  # and not in this clone, where they are somebody's
     name = "t-%d" % os.getpid()
     home = u.home(name)
     try:
@@ -102,19 +93,16 @@ def main():
         said = u.stop(name)
         check("stopped: its keeper starts it no more", not u.ask(name, ["status"], 3)[1], said)
         said = u.start(name)
-        for _ in range(40):  # its window has words from its first picture on
-            mine3, _ = u.ask(name, ["read", "counter"])
-            if mine3.strip():
-                break
-            time.sleep(0.25)
+        until(lambda: u.ask(name, ["read", "counter"])[0].strip(), 10)  # its window has words from its first picture on
+        mine3, _ = u.ask(name, ["read", "counter"])
         check("started again, as it was left", mine3.splitlines()[:1] == mine2.splitlines()[:1],
               (mine3.splitlines()[:1], mine2.splitlines()[:1]))
     finally:
         if os.path.exists(home):
             print(u.drop(name))
+        s.stop()
     check("dropped: its folder is gone", not os.path.exists(home))
-    print("%d of %d held" % (held, held + failed))
-    return 1 if failed else 0
+    return c.done()
 
 
 if __name__ == "__main__":

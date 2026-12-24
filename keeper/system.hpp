@@ -3,6 +3,7 @@
 // What the keeper asks of the system it runs on. Each system has a half of its own: system_windows.cpp,
 // system_linux.cpp. Nothing here knows of a session but by the folder and the program it is told.
 
+#include <cstdint>
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -24,6 +25,10 @@ public:
   unsigned long id() const { return _id; }
   std::string program() const; ///< its file's name, in small letters
   bool alive() const;
+  /// When it began, as the system writes that down for itself: the same however often it is asked, and another for each
+  /// other process that is given this number, before the machine was started again or after. Empty when it cannot be told.
+  std::string began() const;
+  std::int64_t began_at() const; ///< that, in seconds since 1970, to a few; 0 when it cannot be told
   unsigned long wait() const;  ///< until it ends: how, as `named` says it
 
 private:
@@ -38,6 +43,8 @@ void speak_utf8(); ///< what this prints is read as that
 
 /// Keep this file for this process alone, until it ends, however it ends. False: another has it.
 bool hold(const fs::path& file);
+/// Whether some program keeps it so, as a session keeps `session.lock` in its home for as long as it runs.
+bool held(const fs::path& file);
 
 /// Start a program that ends when it wants to, with no window of its own, in `folder`, what it says going onto the
 /// end of `out`. Its number, or 0 and why.

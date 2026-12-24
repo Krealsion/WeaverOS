@@ -13,7 +13,7 @@ install; `where.py` says where it finds the session and what was built.
 | `wake/wake.py`, `wake/fresh.py` | wakes an agent's Claude Code session for a letter, or starts a fresh one |
 | `prompts/compose.py` | puts an agent's prompt together from [its parts](../prompts/README.md) |
 | [`mutate/mutate.py`](mutate/README.md) | shows that a test can go red |
-| `checks/` | tries the session, the keeper and the tools end to end ([contributing](../CONTRIBUTING.md#build-and-test) lists them) |
+| `checks/` | tries the session, the keeper and the tools end to end: `python weaveros.py test` ([how](../docs/testing.md)) |
 
 ## Taking turns
 

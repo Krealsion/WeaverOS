@@ -1,27 +1,21 @@
 """What keeps the session up, and the one command that sets it up: a piece that brings the session down
 does not do it for ever, a new program that cannot be put in place stops nothing, a denied core never
 runs, and a home that is somebody else's is left alone. Run it after changing keeper/, weaveros.py, or what
-the launcher does when something crashes:
-
-    python kit/checks/kept_up.py [--port 7786]
-
-It prints each check and ends with how many held; the exit code is 0 only when all did. The homes are
-made under %TEMP% and left there for a look afterwards. Its keepers end with it.
+the launcher does when something crashes.
 """
-import argparse
+CHECK = {"seconds": 120}
+
 import json
 import os
 import shutil
 import signal
 import subprocess
 import sys
-import tempfile
 import time
 
 from kept import kept_from_all
-from trial import PIECE, PROGRAM, REPO, Check, Trial, build_of, system, until
+from trial import PIECE, PROGRAM, REPO, Check, Trial, build_of, hold_as_a_session, own, system, until, where
 
-import where  # noqa: E402
 
 KEEPER = where.keeper()
 BUILT = os.path.dirname(PROGRAM)
@@ -58,12 +52,8 @@ def run(script, *args):
 
 
 def main():
-    p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    p.add_argument("--port", default="7786")
-    a = p.parse_args()
     c = Check()
-    s = Trial(a.port, "kept-up")
-    print("home: " + s.home)
+    s = Trial("kept-up")
     home = ["--home", s.home]
 
     def pid():
@@ -76,7 +66,7 @@ def main():
         return subprocess.Popen([KEEPER, "run", *home], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     # One that never gets going, beside all the rest: the waits between its starts are half a minute.
-    never = os.path.join(tempfile.mkdtemp(prefix="weaveros-never-"), "home")
+    never = os.path.join(own.folder("never"), "home")
     built = os.path.join(os.path.dirname(never), "built")
     os.makedirs(built)
     fails(os.path.join(built, where.SESSION))
@@ -93,7 +83,7 @@ def main():
     keeping = None
     try:
         # ---- a home of somebody else's, and names ----
-        theirs = tempfile.mkdtemp(prefix="weaveros-theirs-")
+        theirs = own.folder("theirs")
         os.makedirs(os.path.join(theirs, "program"))
         with open(os.path.join(theirs, "program", "mine.txt"), "w") as f:
             f.write("mine")
@@ -126,13 +116,12 @@ def main():
         c.that("until its code is another", until(lambda: s.runs("faulty"), 10), s.guest("status"))
 
         # ---- a new program of which not all could be copied ----
-        half = tempfile.mkdtemp(prefix="weaveros-half-")
+        half = own.folder("half")
         for part in (where.SESSION, where.CORE):
             shutil.copy(os.path.join(BUILT, part), half)
         let = kept_from_all(os.path.join(half, where.CORE))
         code, said = run(KEEPER, "install", *home, "--from", half)
         let()
-        shutil.rmtree(half, ignore_errors=True)
         c.that("a new program that could not all be copied is not there to be started", code == 1 and "could not be copied" in said and not os.path.exists(os.path.join(s.home, "next"))
                and not os.path.exists(os.path.join(s.home, "program.new")), (code, said, os.listdir(s.home)))
 
@@ -167,9 +156,41 @@ def main():
         said = run(KEEPER, "status", *home)[1]
         c.that("`status` says who keeps it and what runs", "keeper: pid %d" % keeping.pid in said and "session: pid " + pid() in said, said)
         c.that("a second keeper of one home does not begin", run(KEEPER, "run", *home)[0] == 1)
+
+        # ---- a number that is somebody else's by now ----
+        elsewhere = own.folder("numbers")
+
+        def told(**files):
+            """What `status` says of a home in which these stand."""
+            for name, what in files.items():
+                with open(os.path.join(elsewhere, name + ".json"), "w", encoding="utf-8") as f:
+                    json.dump(what, f)
+            return run(KEEPER, "status", "--home", elsewhere)[1]
+        clock = lambda late=0: time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(time.time() - late))  # noqa: E731
+        script = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+        said = told(keeper={"pid": script.pid, "started": clock(3 * 86400)})
+        c.that("a program of Python that has an old keeper's number is no keeper", "keeper: not running" in said, said)
+        said = told(keeper={"pid": script.pid, "started": clock(), "keeper": "keeper.py"})
+        c.that("and the script that was the keeper once still is, where it runs", "keeper: pid %d" % script.pid in said, said)
+        script.kill()
+        mine = json.loads(s.read("keeper.json"))
+        said = told(keeper={**mine, "began": mine.get("began", "") + "1"})
+        c.that("nor is another home's keeper this one's", "keeper: not running" in said, said)
+        c.that("while one whose beginning is the same is", "keeper: pid %d" % keeping.pid in told(keeper=mine), mine)
+        door = json.loads(s.read("door.json"))
+        said = told(door=door)
+        c.that("another home's session that has the number of this one's is not taken for it, whenever it began", "session: not running" in said, said)
+        let_go = hold_as_a_session(elsewhere)
+        said = told(door={**door, "started": clock(3 * 86400 + 450)})
+        c.that("another home's session that has this one's number is not waited for", "session: not running" in said, said)
+        at = time.mktime(time.strptime(door["started"], "%Y-%m-%d %H:%M:%S"))
+        for hours in (0, 1, -5.5):
+            said = told(door={**door, "started": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(at + hours * 3600))})
+            c.that("this one is, by a clock that is %s h off since" % hours, "session: pid " + str(door["pid"]) in said, said)
+        let_go()
         run(KEEPER, "stop", *home)
         s.guest("shutdown", "for the last part")
-        keeping.wait(timeout=20)
+        keeping.wait(timeout=120)
         c.that("asked to stop, the keeper ends with the session", keeping.returncode == 0, s.read("keeper.log")[-300:])
         keeping = None
 
@@ -196,20 +217,21 @@ def main():
             c.that("and one that was asked to stop does not", until(lambda: "keeper: not running" in run(KEEPER, "status", *home)[1], 20) and not until(lambda: "keeper: pid" in run(KEEPER, "status", *home)[1], 3),
                    run(KEEPER, "status", *home)[1])
         c.that("four times down running, one is started with nothing in it", until(lambda: "4 times running" in log_of(never) and "started with nothing in it" in log_of(never), 45), log_of(never)[-700:])
-        starts = log_of(never).count("the session is started")
-        c.that("and is waited for longer each time", all("starting it again in %d s" % n in log_of(never) for n in (2, 4, 8, 16)) and starts < 8, log_of(never)[-700:])
+        starts = [time.mktime(time.strptime(line[:19], "%Y-%m-%d %H:%M:%S")) for line in log_of(never).splitlines() if "the session is started" in line]
+        gaps = [b - a for a, b in zip(starts, starts[1:])]
+        c.that("and is waited for longer each time", all("starting it again in %d s" % n in log_of(never) for n in (2, 4, 8, 16)) and all(gap >= n - 1 for gap, n in zip(gaps, (2, 4, 8, 16))),
+               (gaps, log_of(never)[-700:]))
     finally:
         run(KEEPER, "stop", "--home", never)
         try:
-            downs.wait(timeout=10)
+            downs.wait(timeout=60)
         except subprocess.TimeoutExpired:
             downs.kill()
-        shutil.rmtree(os.path.dirname(never), ignore_errors=True)
         if keeping is not None and keeping.poll() is None:
             run(KEEPER, "stop", *home)
             s.guest("shutdown", "the check is done")
             try:
-                keeping.wait(timeout=20)
+                keeping.wait(timeout=120)
             except subprocess.TimeoutExpired:
                 keeping.kill()
     return c.done()

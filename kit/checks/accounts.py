@@ -1,11 +1,13 @@
 """accounts: what a session on Linux keeps from the machine's other accounts, tried with three real ones: the person, an
 agent that has a pass, and a stranger. For core/secret, keeper/, session/main.cpp, kit/where.py and kit/guest.
 
-    sudo python3 kit/checks/accounts.py [--port 7709] [--accounts <person>,<agent>,<stranger>]
+    sudo python3 kit/checks/accounts.py [--accounts <person>,<agent>,<stranger>]
 
 It is for root, as it makes the three accounts and takes them away again, with all that is theirs; those that are named
 have to be there, and stay. What it needs of this checkout is copied to where each of them can read it.
 """
+CHECK = {"needs": ["linux", "root"]}
+
 import argparse
 import json
 import os
@@ -16,10 +18,8 @@ import tempfile
 import threading
 import time
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, HERE)
-import trial  # noqa: E402
-from trial import REPO, until, where  # noqa: E402
+import trial
+from trial import REPO, own, until, where
 
 LISTENS = """import socket, sys
 s = socket.create_server(("127.0.0.1", int(sys.argv[1]))); s.settimeout(8); print("listens", flush=True)
@@ -34,9 +34,9 @@ except OSError: pass
 
 def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    p.add_argument("--port", type=int, default=7709)
     p.add_argument("--accounts", default="")
     a = p.parse_args()
+    port = own.port()
     if trial.system.WINDOWS or os.geteuid() != 0:
         print("accounts: this is for Linux, and for root: it makes accounts", file=sys.stderr)
         return 2
@@ -88,7 +88,7 @@ def main():
     try:
         # ---- a home that the session makes ----
         home = os.path.join(shared, "home")
-        sh(person, "umask 000; %s -B %s --home %s add ada --person --listen %d" % (sys.executable, os.path.join(here, "weaveros.py"), home, a.port))
+        sh(person, "umask 000; %s -B %s --home %s add ada --person --listen %d" % (sys.executable, os.path.join(here, "weaveros.py"), home, port))
         s = session(home, 60)
         c.that("the session is up", s.poll() is None and "guests connected: ada" in guest(person, "--home", home, "--as", "ada", "status"), said())
         seen = sh(stranger, "ls %s; cat %s/guests.json" % (home, home))
@@ -98,8 +98,8 @@ def main():
         c.that("and no file in it with a secret or a log is open to others by itself", inside and not secret, secret)
 
         # ---- a pass ----
-        own = os.path.join(os.path.expanduser("~" + person), "weaveros-try-tmp")
-        made = sh(person, "mkdir -p %s; TMPDIR=%s %s -B %s --home %s pass grace %s; rmdir %s" % (own, own, sys.executable, os.path.join(here, "weaveros.py"), home, agent, own))  # as an agent's shell has one
+        tmp = os.path.join(os.path.expanduser("~" + person), "weaveros-try-tmp")
+        made = sh(person, "mkdir -p %s; TMPDIR=%s %s -B %s --home %s pass grace %s; rmdir %s" % (tmp, tmp, sys.executable, os.path.join(here, "weaveros.py"), home, agent, tmp))  # as an agent's shell has one
         file = made.rsplit('"', 2)[-2] if "take-pass" in made else ""
         c.that("a pass is read by the account it is for, and by no other", "Permission denied" in sh(stranger, "cat " + file) and '"credential"' in sh(agent, "cat " + file), made)
         c.that("which comes in by it", "guests connected: grace" in guest(agent, "take-pass", file) and "guests connected: grace" in guest(agent, "--as", "grace", "status"), made)
@@ -107,9 +107,9 @@ def main():
         guest(person, "--home", home, "--as", "ada", "shutdown", "a try")
         s.wait(15)
         heard = []
-        takes = threading.Thread(target=lambda: heard.append(says(stranger, sys.executable, "-c", LISTENS, str(a.port))))
+        takes = threading.Thread(target=lambda: heard.append(says(stranger, sys.executable, "-c", LISTENS, str(port))))
         takes.start()
-        until(lambda: trial.system.who_listens(a.port) is not None)
+        until(lambda: trial.system.who_listens(port) is not None)
         told = guest(person, "--home", home, "--as", "ada", "status"), guest(agent, "--as", "grace", "status")
         late = session(home, 5)
         late.wait(15)
@@ -117,9 +117,9 @@ def main():
         c.that("whoever takes the session's port while it is down is told no secret", "listens" in heard[0] and "heard" not in heard[0] and all("nothing was said" in t for t in told), (heard, told))
         # The terminal comes in by itself, over and over, for as long as it is open; and with no window it does so too.
         heard.clear()
-        takes = threading.Thread(target=lambda: heard.append(says(stranger, sys.executable, "-c", LISTENS, str(a.port))))
+        takes = threading.Thread(target=lambda: heard.append(says(stranger, sys.executable, "-c", LISTENS, str(port))))
         takes.start()
-        until(lambda: trial.system.who_listens(a.port) is not None)
+        until(lambda: trial.system.who_listens(port) is not None)
         data = os.path.join(shared, "data")
         sh(person, """umask 077; mkdir -p %s/terminal; echo '{"name": "ada", "prose_to": ""}' > %s/terminal/settings.json""" % (data, data))
         told = says(person, "env", "WEAVEROS_DATA=" + data, "WEAVEROS_HOME=" + home, "WEAVEROS_TERMINAL_TOLD=%s/told.json" % data, os.path.join(here, "weaveros", "weaveros"), "--headless", "--silent", "--after", "4")
@@ -131,16 +131,16 @@ def main():
 
         # ---- a folder that was there before, and open ----
         for n, (what, lay) in enumerate((("a file that they can read", "touch guests.json.tmp; chmod 666 guests.json.tmp"), ("a link to one of the person's", "ln -s %s guests.json.tmp" % os.path.join(shared, "precious")),
-                                         ("guests of their own", """echo '{"listen": "%d", "guests": [{"name": "mallory", "credential": "x", "person": true}]}' > guests.json""" % a.port))):
+                                         ("guests of their own", """echo '{"listen": "%d", "guests": [{"name": "mallory", "credential": "x", "person": true}]}' > guests.json""" % port))):
             there = os.path.join(shared, "open-%d" % n)
             sh(person, "echo mine > %s; mkdir -m 777 %s; chmod 777 %s" % (os.path.join(shared, "precious"), there, there))
             sh(stranger, "cd %s; %s" % (there, lay))
-            words = weaveros(there, "add", "ada", "--person", "--listen", str(a.port))
+            words = weaveros(there, "add", "ada", "--person", "--listen", str(port))
             with open(os.path.join(shared, "precious"), encoding="utf-8") as f:
                 c.that("nothing is written where another account laid %s" % what, stranger in words and "may come in" not in words and f.read() == "mine\n", words)
             s = session(there, 3)
             c.that("and no session begins there", s.wait(15) == 1 and not os.path.exists(os.path.join(there, "door.json")), said())
-        weaveros(os.path.join(shared, "beside"), "add", "ada", "--person", "--listen", str(a.port))
+        weaveros(os.path.join(shared, "beside"), "add", "ada", "--person", "--listen", str(port))
         sh(stranger, "echo '{}' > %s" % os.path.join(shared, "beside.decisions.json"))
         s = session(os.path.join(shared, "beside"), 3)
         c.that("nor one whose decisions another account wrote", s.wait(15) == 1 and stranger in said(), said())

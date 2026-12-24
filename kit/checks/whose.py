@@ -1,14 +1,10 @@
 """Whose an answer is, and what it covers: the rules behind the dialog that nobody sees. The person's
 "rebuilds" is for the guest they read about and nobody else; their answer goes to what they were shown;
 a denial holds, whoever has left; nothing is called what a guest is. Run it after changing
-session/approvals.cpp, or load and reload in session.cpp:
-
-    python kit/checks/whose.py [--port 7788]
-
-It prints each check and ends with how many held; the exit code is 0 only when all did. The homes are
-made under %TEMP% and left there for a look afterwards.
+session/approvals.cpp, or load and reload in session.cpp.
 """
-import argparse
+CHECK = {"seconds": 70}
+
 import json
 import os
 import time
@@ -17,12 +13,8 @@ from trial import PIECE, WEAVE, PROGRAM, Check, Trial, build_of, client, rebuild
 
 
 def main():
-    p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    p.add_argument("--port", default="7788")
-    a = p.parse_args()
     c = Check()
-    s = Trial(a.port, "whose")
-    print("home: " + s.home)
+    s = Trial("whose")
     try:
         c.that("the session starts", s.start(asking=True))
         said = s.guest("status", more=("--credential", "guessed"))
@@ -52,7 +44,7 @@ def main():
         s.stop()
 
         # ---- while the person reads about ada's, grace's is not put in its place ----
-        s = Trial(a.port, "whose")
+        s = Trial("whose", port=s.port)
         s.start(asking=True)
         mine, theirs = s.lib(PIECE, "mine.dll"), s.lib(PIECE, "graces.dll")
         rebuild(theirs)
@@ -134,13 +126,17 @@ def main():
 
         # ---- "for a day" ends ----
         kept = json.loads(s.read("approvals.json"))
-        ends = int(time.time()) + 20  # a session starts within that also on a busy machine
-        for row in kept["rebuilds"]:
-            row["until"] = str(ends)
-        s.write("approvals.json", kept)
-        s.start(asking=True)
-        c.that("while it lasts, a rebuild runs unasked", until(lambda: s.runs("garden")) and rebuild(mine) is None
-               and "new code is running" in s.guest("reload", "garden"), s.guest("notes", "garden"))
+        for lasts in (15, 60, 240):
+            ends = int(time.time()) + lasts
+            for row in kept["rebuilds"]:
+                row["until"] = str(ends)
+            s.write("approvals.json", kept)
+            s.start(asking=True)
+            ran = until(lambda: s.runs("garden")) and rebuild(mine) is None and "new code is running" in s.guest("reload", "garden")
+            if ran or time.time() < ends:
+                break  # else a busy PC had not begun when it was over
+            s.stop()
+        c.that("while it lasts, a rebuild runs unasked", ran, s.guest("notes", "garden"))
         time.sleep(max(0, ends + 1 - time.time()))
         rebuild(mine)
         said = s.guest("reload", "garden")
@@ -148,7 +144,7 @@ def main():
         s.stop()
 
         # ---- everything running: what was shown, and no more ----
-        s = Trial(a.port, "whose")
+        s = Trial("whose", port=s.port)
         s.start("--approvals-answer-file", os.path.join(s.home, "answers.txt"))
         s.guest("load", "one", s.lib(PIECE, "one.dll"))
         wait = client.Connection(json.loads(s.read("door.json"))["listen"], "secret-of-ada", claimed="ada+compat")

@@ -139,7 +139,8 @@ class Place:
         return pid if self.system.program_of(pid).startswith(program) else 0
 
     def session_runs(self):
-        return self._process("door.json", self.system.session_parts[0])
+        """Its process. Its number alone may be another home's session by now, and that one does not hold this home."""
+        return self._process("door.json", self.system.session_parts[0]) if self.system.held(self.at("session.lock")) else 0
 
     def keeper_runs(self):
         return self._process("keeper.json", os.path.splitext(self.system.keeper)[0])

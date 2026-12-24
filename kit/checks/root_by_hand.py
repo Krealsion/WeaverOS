@@ -7,10 +7,13 @@ it. While root is open a script tries to get into its window, as root.py does at
 Escape once, while that window is in front: if it went through, root would close. What it found is printed, and
 written into the file.
 """
+CHECK = {"needs": ["windows", "person"]}
+
 import ctypes as C
 import ctypes.wintypes as W
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -18,7 +21,9 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import root  # noqa: E402
-from trial import PIECE, until  # noqa: E402
+from trial import PIECE, own, until  # noqa: E402
+
+own.PATIENCE = 1  # what is waited for here is a person
 
 u, k = C.WinDLL("user32", use_last_error=True), C.WinDLL("kernel32", use_last_error=True)
 u.FindWindowW.restype = u.GetForegroundWindow.restype = W.HWND
@@ -76,13 +81,13 @@ def main():
         print(found[-1], flush=True)
     print("A dark terminal comes down from the top of your screen. In it, type\n\n    root\n\nand press Enter, and say yes to Windows. In the red window that comes, wait three seconds; then type\n\n"
           "    allow counter\n\nand press Enter, and then press Escape: the red window goes and the dark one stays. In that, type\n\n    quit\n\nand press Enter.\n", flush=True)
-    p = root.Part("hand", 7748, asking=True, more=())
+    p = root.Part("hand", asking=True, more=())
     t = None
     try:
         p.s.guest("load", "counter", p.s.lib(PIECE, "counter.dll"))
         os.makedirs(os.path.join(p.data, "terminal"))
         with open(os.path.join(p.data, "terminal", "settings.json"), "w") as f:
-            json.dump({"name": "joshua", "prose_to": "vision", "hotkey": "Ctrl+Alt+Shift+F19"}, f)
+            json.dump({"name": "joshua", "prose_to": "vision", "hotkey": own.hotkey()}, f)
         env = {key: v for key, v in os.environ.items() if key != "WEAVEROS_TERMINAL_TOLD"}
         t = subprocess.Popen([root.TERMINAL], env={**env, "WEAVEROS_DATA": p.data, "WEAVEROS_HOME": p.s.home})
         window = lambda: u.FindWindowW("weaveros-root", None)  # noqa: E731
@@ -110,6 +115,7 @@ def main():
         if t:
             t.kill()
         p.end()
+        shutil.rmtree(p.data, ignore_errors=True)
         if len(sys.argv) > 1:
             with open(sys.argv[1], "w", encoding="utf-8") as f:
                 f.write("\n".join(found) + "\n")

@@ -7,7 +7,7 @@ add_library(living-core SHARED core.cpp core_api.h session.cpp store.cpp mail.cp
             turns.cpp stand_ins.cpp speech.cpp boxed.cpp root.cpp root.hpp root_pipe.hpp decide.cpp system.hpp logs.cpp holds.cpp apps.cpp small.hpp session.hpp living.hpp weaves.hpp approvals.cpp
             asker.cpp approvals.hpp)
 target_link_libraries(living-core PRIVATE zengine-player living-held living-store living-mail living-log living-apps
-                      living-secret loom::bridge loom::host-policy loom::console terminal-line
+                      living-home living-secret loom::bridge loom::host-policy loom::console terminal-line
                       zengine-warnings)
 # What is asked of the system has a half for each: the person's dialog, the way into root, and the rest.
 if(WIN32)
@@ -26,7 +26,7 @@ if(MSVC) # getenv is asked on one thread, at the start
 endif()
 
 add_executable(living-session main.cpp core_api.h launch.hpp names.hpp small.hpp)
-target_link_libraries(living-session PRIVATE living-secret zengine-warnings)
+target_link_libraries(living-session PRIVATE living-home living-secret zengine-warnings)
 if(WIN32)
   target_sources(living-session PRIVATE launch_windows.cpp)
 else()

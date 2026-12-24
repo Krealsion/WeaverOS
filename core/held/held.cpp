@@ -1,6 +1,8 @@
 #include "held.hpp"
 #include "upgrade.hpp"
 
+#include <replace.hpp>
+
 #include <chrono>
 #include <format>
 #include <fstream>
@@ -59,8 +61,8 @@ std::string write_whole(const fs::path& file, std::string_view bytes) {
   if (const int f = ::open(writing.c_str(), O_WRONLY | O_CLOEXEC); f >= 0) (void)::fsync(f), (void)::close(f);
 #endif
   std::error_code bad;
-  fs::rename(writing, file, bad); // a reader sees the old or the new
-  if (bad) return std::format("{} could not take the place of {}: {}", writing.string(), file.string(), bad.message());
+  if (!replaced([&] { return fs::rename(writing, file, bad), !bad; }))
+    return std::format("{} could not take the place of {}: {}", writing.string(), file.string(), bad.message());
   return {};
 }
 

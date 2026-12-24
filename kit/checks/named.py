@@ -1,19 +1,13 @@
 """named: whatever way a weave brings the session down, it is named, and the session comes back without waiting for
 anybody. The session's launcher writes its library down as the process goes (session/launch_windows.cpp,
 session/launch_linux.cpp), and the next start reads it.
-
-    python kit/checks/named.py [--port 7785]
-
-It prints each check and ends with how many held; the exit code is 0 only when all did.
 """
-import argparse
+CHECK = {"seconds": 40}
+
 import os
-import subprocess
 import sys
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, HERE)
-from trial import REPO, Check, Trial, system, until, where  # noqa: E402
+from trial import REPO, Check, Trial, own, system, until, where
 
 sys.path.insert(0, os.path.join(REPO, "kit", "mcp"))
 import agent  # noqa: E402 - the MCP's own client, for telling a role
@@ -26,12 +20,10 @@ UNNAMED = (4, 5, 6) if system.WINDOWS else ()
 
 
 def main():
-    p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    p.add_argument("--port", default="7785")
-    a = p.parse_args()
+    port = own.port()
     c = Check()
     for way, what in WAYS:
-        s = Trial(a.port, "named")
+        s = Trial("named", port=port)
         try:
             s.start()
             s.guest("load-weave", "faulty", s.lib(FAULTY, system.library("faulty")), "check.faulty")
@@ -40,10 +32,7 @@ def main():
                 loom.call("Tell", {"by": way}, "check.faulty", timeout=2)
             except Exception:  # noqa: BLE001 - it goes down as it is asked
                 pass
-            try:
-                s.proc.wait(20)
-            except subprocess.TimeoutExpired:
-                pass
+            until(lambda: s.proc.poll() is not None, 20)
             c.that("%s ends the session" % what, s.proc.poll() not in (None, 0), s.proc.poll())
             s.start()
             said = s.guest("notes", "faulty")

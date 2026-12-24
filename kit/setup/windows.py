@@ -112,6 +112,17 @@ def program_of(pid):
         k.CloseHandle(ctypes.c_void_p(h))
 
 
+def held(file):
+    """Whether a program holds this file for itself, as a session holds `session.lock` in its home for as long as it runs."""
+    try:
+        with open(file, "rb"):
+            return False
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+
+
 def blocked(file):
     """Whether Windows has marked it as come from elsewhere, and asks before it opens it."""
     try:

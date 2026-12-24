@@ -3,7 +3,7 @@
     python a_console.py <columns>x<rows> <file to write> <steps> <command...>
 
 It is started with a console of its own (CREATE_NEW_CONSOLE), on a desktop that is not shown. The steps are
-try-program's: `600` waits, `=q` types, `!` writes down the cells."""
+try-program's: `600` waits, `~q` waits until q stands there and nothing more comes, `=q` types, `!` writes down the cells."""
 import ctypes as C
 import ctypes.wintypes as W
 import json
@@ -40,6 +40,7 @@ k.GetConsoleScreenBufferInfo.argtypes = [W.HANDLE, C.POINTER(Info)]
 k.SetConsoleScreenBufferSize.argtypes = [W.HANDLE, Coord]
 k.ReadConsoleOutputW.argtypes = [W.HANDLE, C.POINTER(CharInfo), Coord, Coord, C.POINTER(Box)]
 k.WriteConsoleInputW.argtypes = [W.HANDLE, C.POINTER(Key), W.DWORD, C.POINTER(W.DWORD)]
+k.CloseHandle.argtypes = [W.HANDLE]
 k.SetConsoleWindowInfo.argtypes = [W.HANDLE, W.BOOL, C.POINTER(Box)]
 u = C.WinDLL("user32")
 
@@ -56,13 +57,27 @@ def main():
         k.GetConsoleScreenBufferInfo(out, C.byref(info))
         time.sleep(0.05)  # in its first moment a console may still give itself another size
     p, shots = subprocess.Popen(" ".join(command)), []
+
+    def look():
+        now = k.CreateFileW("CONOUT$", 0xC0000000, 3, None, 3, 0, None)  # the one shown, of maybe two
+        k.GetConsoleScreenBufferInfo(now, C.byref(info))
+        left, top = info.window.left, info.window.top
+        cells, box = (CharInfo * (columns * rows))(), Box(left, top, left + columns - 1, top + rows - 1)
+        k.ReadConsoleOutputW(now, cells, Coord(columns, rows), Coord(0, 0), C.byref(box))
+        k.CloseHandle(now)
+        return cells, left, top
     for step in steps:
-        if step == "!":
-            now = k.CreateFileW("CONOUT$", 0xC0000000, 3, None, 3, 0, None)  # the one shown, of maybe two
-            k.GetConsoleScreenBufferInfo(now, C.byref(info))
-            left, top = info.window.left, info.window.top
-            cells, box = (CharInfo * (columns * rows))(), Box(left, top, left + columns - 1, top + rows - 1)
-            k.ReadConsoleOutputW(now, cells, Coord(columns, rows), Coord(0, 0), C.byref(box))
+        if step.startswith("~"):
+            last, seen, end = time.monotonic(), None, time.monotonic() + 60
+            while time.monotonic() < end and p.poll() is None:
+                now = [(c.letter, c.attributes) for c in look()[0]] + [(info.cursor.x, info.cursor.y)]
+                if now != seen:
+                    last, seen = time.monotonic(), now
+                elif time.monotonic() > last + 0.4 and step[1:] in "".join(c[0] for c in now[:-1]):
+                    break
+                time.sleep(0.02)
+        elif step == "!":
+            cells, left, top = look()
             shots.append({"rows": [[[c.letter if not c.attributes & 0x200 else "", c.attributes & 0xFF] for c in cells[y * columns:(y + 1) * columns]] for y in range(rows)],
                           "x": info.cursor.x - left, "y": info.cursor.y - top, "size": [info.window.right - left + 1, info.window.bottom - top + 1]})
         elif step.startswith("="):

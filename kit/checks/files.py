@@ -1,25 +1,20 @@
 """files: a piece's pictures and sounds, changed by whoever makes it while the piece runs, in a session of its own: a
 native piece and a boxed one, watched and not.
 
-    cmake --build build --config Release --target boxed-piece boxed-piece-box
-    python kit/checks/files.py [--port 7711]
-
 For what the session does with a piece's files (session/session.cpp, boxed.cpp) and what the piece itself does with
-them (Zengine's src/stage.cpp, player/watch.cpp). Without the boxed build it tries the native one alone, and says so.
+them (Zengine's src/stage.cpp, player/watch.cpp).
 """
-import argparse
+CHECK = {"seconds": 60, "parts": {"native": {}, "boxed": {"needs": ["box"]}}}
+
 import os
 import re
 import struct
 import sys
 import time
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, HERE)
-import trial  # noqa: E402
-import where  # noqa: E402
-from boxed import BUILT, pixel, png  # noqa: E402
-from trial import until  # noqa: E402
+import trial
+from boxed import BUILT, pixel, png
+from trial import own, until, where
 
 ORANGE, BLUE, GREEN = (255, 128, 32), (32, 64, 255), (32, 200, 64)
 
@@ -30,11 +25,8 @@ def wav(samples=480):
 
 
 def main():
-    p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    p.add_argument("--port", default="7711")
-    a = p.parse_args()
     c = trial.Check()
-    s = trial.Trial(a.port, "files")
+    s = trial.Trial("files")
     made = os.path.join(s.home, "made")
 
     def put(name, what):
@@ -56,12 +48,7 @@ def main():
     def row(piece):
         return next((l for l in s.guest("status").splitlines() if l.split()[:1] == [piece]), "")
 
-    kinds = [("native", os.path.join(where.checks(), where.system.library("boxed-piece")))]
-    box = os.path.join(BUILT, "boxed-piece.wasm")
-    if os.path.exists(box):
-        kinds.append(("boxed", box))
-    else:
-        print("there is no boxed-piece.wasm in %s, so the native one is tried alone" % BUILT)
+    kinds = [own.part({"native": os.path.join(where.checks(), where.system.library("boxed-piece")), "boxed": os.path.join(BUILT, "boxed-piece.wasm")})]
     try:
         if not s.start():
             raise RuntimeError(s.read("said.txt"))
@@ -149,8 +136,7 @@ def main():
             os.remove(os.path.join(assets, "ship.png"))
             until(lambda: "TROUBLE" in row(seen), 4)
             s.guest("drive", seen, "again")
-            time.sleep(0.5)
-            c.that("%s: but for what still is wrong" % kind, "TROUBLE: There is no picture called ship.png" in row(seen), row(seen))
+            c.that("%s: but for what still is wrong" % kind, until(lambda: "TROUBLE: There is no picture called ship.png" in row(seen), 3), row(seen))
             put("ship.png", png(48, 24, ORANGE))
             c.that("%s: and not once that is there" % kind, until(lambda: shown(seen) == ORANGE and "TROUBLE" not in row(seen), 4), (shown(seen), row(seen)))
             s.guest("do", seen, "press:E")

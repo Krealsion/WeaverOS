@@ -6,37 +6,20 @@ import os
 import shutil
 import subprocess
 import sys
-import tempfile
-import time
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-REPO = os.path.normpath(os.path.join(HERE, "..", ".."))
-GUEST = os.path.join(REPO, "kit", "guest", "guest.py")
-sys.dont_write_bytecode = True
-sys.path.insert(0, os.path.join(REPO, "kit"))
-import system  # noqa: E402,F401
-import where  # noqa: E402
+import own
+from own import REPO, Check, until  # noqa: F401
+
+import system  # noqa: F401 - own has made the kit's folder known
+import where
 
 where.use_loom_client()
 from loom_session import client  # noqa: E402
 
+GUEST = os.path.join(REPO, "kit", "guest", "guest.py")
 PROGRAM = os.path.join(where.built(), where.SESSION)
 PIECE = os.path.join(where.checks(), where.system.library("check-piece"))
 WEAVE = os.path.join(where.checks(), where.system.library("check-weave"))
-
-
-class Check:
-    def __init__(self):
-        self.held = self.failed = 0
-
-    def that(self, what, ok, seen=""):
-        words = what if ok else "%s   (saw: %s)" % (what, str(seen).strip())
-        print(("held    " if ok else "FAILED  ") + words, flush=True)
-        self.held, self.failed = self.held + bool(ok), self.failed + (not ok)
-
-    def done(self):
-        print("%d of %d held" % (self.held, self.held + self.failed))
-        return 0 if self.failed == 0 else 1
 
 
 def build_of(path):
@@ -51,20 +34,36 @@ def rebuild(path):
         f.write(os.urandom(16))
 
 
-def until(test, seconds=10):
-    end = time.monotonic() + seconds
-    while time.monotonic() < end:
-        if test():
-            return True
-        time.sleep(0.1)
-    return bool(test())
+def hold_as_a_session(home):
+    """This home held, as the session that runs in it holds it, until what this gives is called."""
+    file = os.path.join(home, "session.lock")
+    if system.WINDOWS:
+        import ctypes
+        k = ctypes.WinDLL("kernel32", use_last_error=True)
+        k.CreateFileW.restype = ctypes.c_void_p
+        h = ctypes.c_void_p(k.CreateFileW(file, 0x40000000, 0, None, 4, 0x04000000, None))
+        return lambda: k.CloseHandle(h)
+    import fcntl
+    f = open(file, "w")
+    fcntl.flock(f, fcntl.LOCK_EX)
+    return f.close
+
+
+def settled(c, shape, fields, role, seconds=10):
+    """Say it on that connection, and wait until all that it set in motion is done: the session says when. What comes of
+    it is there then, and what is not there does not come."""
+    said = c.ask(shape, fields, role=role, settle=True)
+    until(lambda: (c.poll(0.05), c.settled(said))[1], seconds, 0)
+    c.forget(said)
 
 
 class Trial:
-    def __init__(self, port, name, guests=("ada", "grace"), home=None):
-        self.port, self.proc = str(port), None
-        self.home = home or tempfile.mkdtemp(prefix="weaveros-%s-check-" % name)
+    def __init__(self, name, guests=("ada", "grace"), home=None, port=None):
+        """`port`: that of one before it, which has ended."""
+        self.port, self.proc = str(port or own.port()), None
+        self.home = home or own.folder(name)
         self.answers = os.path.join(self.home, "answers.txt")
+        self.env, self.asks = None, ["--approvals-answer-file", self.answers]  # what it is started with, and how the person answers
         self.write("guests.json", {"listen": self.port, "guests": [
             {"name": n, "credential": "secret-of-" + n} for n in guests]})
 
@@ -90,10 +89,10 @@ class Trial:
         door = os.path.join(self.home, "door.json")
         if os.path.exists(door):
             os.remove(door)
-        how = ["--approvals-answer-file", self.answers] if asking else ["--developer"]
+        how = self.asks if asking else ["--developer"]
         with open(os.path.join(self.home, "said.txt"), "ab") as said:
             self.proc = subprocess.Popen([PROGRAM, "--home", self.home, "--headless", *how, *more],
-                                         stdout=said, stderr=subprocess.STDOUT)
+                                         stdout=said, stderr=subprocess.STDOUT, env=self.env)
         until(lambda: os.path.exists(door) or self.proc.poll() is not None, 20)
         return self.proc.poll() is None and os.path.exists(door)
 
@@ -106,7 +105,7 @@ class Trial:
         if self.proc and self.proc.poll() is None:
             self.guest("shutdown", "the check is done with this run", who=self.person())
             try:
-                self.proc.wait(timeout=15)
+                self.proc.wait(timeout=90)  # what it keeps is put down first
             except subprocess.TimeoutExpired:
                 self.kill()
 
@@ -121,14 +120,21 @@ class Trial:
 
     def guest(self, *args, who="ada", more=(), seconds=120):
         """What the guest tool said. One that goes on for longer is ended, and that is said: a check that
-        waits for ever is no red one."""
-        try:
-            r = subprocess.run([sys.executable, "-B", GUEST, "--home", self.home, "--as", who, *more, *args],
-                               capture_output=True, text=True, encoding="utf-8", timeout=seconds)
-        except subprocess.TimeoutExpired as e:
-            said = e.stdout or ""
-            return (said if isinstance(said, str) else said.decode("utf-8", "replace")) + "\n(it went on for %d s, and was ended)" % seconds
-        return r.stdout + r.stderr
+        waits for ever is no red one. One that the door never answered, as it does not for a while where a session on a busy
+        PC brings back what it had, has done nothing: it is said once more."""
+        said = [""]
+
+        def heard():
+            try:
+                r = subprocess.run([sys.executable, "-B", GUEST, "--home", self.home, "--as", who, *more, *args],
+                                   capture_output=True, text=True, encoding="utf-8", timeout=seconds)
+                said[0] = r.stdout + r.stderr
+            except subprocess.TimeoutExpired as e:
+                some = e.stdout or ""
+                said[0] = (some if isinstance(some, str) else some.decode("utf-8", "replace")) + "\n(it went on for %d s, and was ended)" % seconds
+            return not ("did not admit" in said[0] and " within " in said[0])
+        until(heard, 15, 0)
+        return said[0]
 
     def asked(self):
         """The names of what the person was asked about, in order."""

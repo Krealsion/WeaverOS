@@ -33,6 +33,10 @@ unsigned long who_listens(std::uint16_t port);
 /// The account whose program that is, when it is another one than this; empty when it is not, or nobody can tell.
 std::string stranger_listens(std::uint16_t port);
 
+/// Whether some program has this file open to write into it: what is in it now may be half of what it is to be. False
+/// where that cannot be told, as on a disk of another machine.
+bool written_to(const std::filesystem::path& file);
+
 /// Hears the system ask this process to end, for as long as it is there. Linux asks before it ends a program, as
 /// the machine goes down say, and what is kept is put down first. Windows asks nothing of one like this.
 class ToldToEnd {

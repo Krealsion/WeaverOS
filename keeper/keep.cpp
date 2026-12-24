@@ -110,7 +110,7 @@ int keep(const fs::path& home) {
   // One keeper a home: the one that holds keeper.lock.
   if (!hold(home / "keeper.lock")) return std::fprintf(stderr, "keeper: another keeper is keeping %s\n", utf8(home).c_str()), 1;
   Kept card(Kept::Map{});
-  card["pid"] = std::int64_t(own_number()), card["started"] = local_time(), card["keeper"] = utf8(own_program());
+  card["pid"] = std::int64_t(own_number()), card["began"] = Process(own_number()).began(), card["started"] = local_time(), card["keeper"] = utf8(own_program());
   (void)living::write_file(home / "keeper.json", card.to_text());
   say(home, std::format("the keeper starts (pid {}), keeping {}", own_number(), utf8(home)));
 

@@ -62,13 +62,13 @@ struct HeldBack {
   std::string name, by, why, at;
 };
 /// A library that is another than the one that runs, as it was at the last look. It is taken once it is the same at two
-/// looks, so that one that is still being written is left be: Linux gives half of it to whoever asks, and Windows gives
-/// it as soon as whoever writes it lets go for a moment.
+/// looks and nobody has it open to write into, so that one that is still being written is left be: a PC gives half of it to
+/// whoever asks, however long whoever writes it is held up, and between two writers it is let go for a moment.
 struct Newer {
   fs::file_time_type stamp{};
   std::uintmax_t size = 0;
-  bool stands(fs::file_time_type now, std::uintmax_t large) {
-    if (size == large && stamp == now) return size = 0, true;
+  bool stands(const fs::path& file, fs::file_time_type now, std::uintmax_t large) {
+    if (size == large && stamp == now && !written_to(file)) return size = 0, true;
     return stamp = now, size = large, false;
   }
 };

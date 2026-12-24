@@ -1,24 +1,19 @@
 """gnome: the terminal and the session's dialog on GNOME itself, which most Linux desktops are. Its shell runs without a
 screen, on a bus and in a home of its own, and gets its keys by its own interface for a hand from afar. What is tried is
 what GNOME alone decides: which window has the keyboard, and which may come forward.
-
-    python3 kit/checks/gnome.py [--port 7748] [--pictures <folder>]
-
-It wants gnome-shell and python3-gi: apt install --no-install-recommends gnome-shell python3-gi
 """
-import argparse
+CHECK = {"seconds": 60, "needs": ["linux", "gnome"]}
+
 import json
 import os
-import shutil
 import subprocess
 import sys
-import tempfile
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import trial  # noqa: E402
-from trial import PIECE, PROGRAM, REPO, system, until  # noqa: E402
+from trial import PIECE, PROGRAM, REPO, own, until  # noqa: E402
 
 WEAVEROS = os.path.join(REPO, "build", "weaveros", "weaveros")
 TAB, ENTER, CTRL, SHIFT = 15, 28, 29, 42
@@ -31,7 +26,7 @@ class Gnome:
     def __init__(self, size="1280x900"):
         from gi.repository import Gio, GLib
         self.GLib = GLib
-        self.folder = tempfile.mkdtemp(prefix="weaveros-gnome-")
+        self.folder = own.folder("gnome")
         home = os.path.join(self.folder, "home")
         self.env = {k: v for k, v in os.environ.items() if k not in ("DISPLAY", "WAYLAND_DISPLAY", "PULSE_SERVER")}
         self.env.update(XDG_RUNTIME_DIR=self.folder, HOME=home, XDG_CONFIG_HOME=home + "/.config", XDG_CACHE_HOME=home + "/.cache", XDG_DATA_HOME=home + "/.local/share", LIBGL_ALWAYS_SOFTWARE="1",
@@ -92,9 +87,6 @@ class Gnome:
     def titles(self):
         return self.does("global.get_window_actors().map(a => a.meta_window.get_title())")
 
-    def picture(self, to):
-        self.call(self.SHELL + ".Screenshot", "/org/gnome/Shell/Screenshot", self.SHELL + ".Screenshot", "Screenshot", self.GLib.Variant("(bbs)", (False, False, os.path.abspath(to))))
-
     def end(self):
         self.shell.terminate()
         try:
@@ -103,25 +95,11 @@ class Gnome:
             self.shell.kill()
             self.shell.wait()
         os.kill(self.bus, 15)
-        shutil.rmtree(self.folder, ignore_errors=True)
 
 
 def main():
-    p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    p.add_argument("--port", type=int, default=7748)
-    p.add_argument("--pictures", default="")
-    a = p.parse_args()
-    if system.WINDOWS:
-        return print("gnome: there is none on Windows") or 2
     c = trial.Check()
-    try:
-        import gi  # noqa: F401
-    except ImportError:
-        gi = None
-    if not shutil.which("gnome-shell") or not gi:
-        c.that("GNOME can be tried here", False, "not installed: gnome-shell or python3-gi")
-        return c.done()
-    g, s = Gnome(), trial.Trial(a.port, "gnome", guests=("joshua", "vision", "ada"))
+    g, s = Gnome(), trial.Trial("gnome", guests=("joshua", "vision", "ada"))
     data, more = s.home + ".data", []
 
     def shows(name):
@@ -160,9 +138,6 @@ def main():
         # ---- a question, while the person types ----
         s.guest("load", "counter", s.lib(PIECE, "counter.so"))
         c.that("the dialog comes up over it with the keyboard", until(lambda: asks().get("ready") and "asks you" in g.front(), 10) and asks()["driver"] == "wayland", (g.titles(), g.front(), asks()))
-        if a.pictures:
-            time.sleep(0.5)
-            g.picture(os.path.join(a.pictures, "gnome-asks.png"))
         g.key(TAB)
         g.key(ENTER)
         c.that("and is answered by the keyboard alone", until(lambda: s.runs("counter"), 5) and s.rules()["counter"]["may_run"], (asks(), s.rules()))
@@ -178,9 +153,6 @@ def main():
         time.sleep(1)
         show()
         c.that("and from behind that one `--show` brings the terminal to the front", until(lambda: g.front() == "WeaverOS", 5), g.front())
-        if a.pictures:
-            time.sleep(0.5)
-            g.picture(os.path.join(a.pictures, "gnome-terminal.png"))
         t.terminate()
         c.that("it ends when the system asks", t.wait(8) == 0, t.returncode)
     finally:
@@ -190,7 +162,6 @@ def main():
                 each.kill()
             each.wait()
         g.end()
-        shutil.rmtree(data, ignore_errors=True)
     return c.done()
 
 

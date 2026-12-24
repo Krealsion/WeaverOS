@@ -2,52 +2,46 @@
 path, with no Python and no compiler to be found, no home yet, and nothing said about where WeaverOS's source
 is. It is set up by its own first questions, used, and followed by a newer one.
 
-    cmake --build build --config Release --target weaveros-ship
-    python kit/checks/ship.py
-
 For cmake/ship.cmake, keeper/ and terminal/chore.cpp. Its windows are on a desktop that is not shown. The
 session it starts is made headless by `session.args`, as Windows starts the keeper where the person is.
 """
+CHECK = {"seconds": 120, "needs": ["windows", "ship", "box"]}
+
 import json
 import os
 import shutil
 import subprocess
 import sys
-import tempfile
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import apart  # noqa: E402
+import hold  # noqa: E402
 import trial  # noqa: E402
 from root import Shown  # noqa: E402
-from trial import REPO, until  # noqa: E402
+from trial import REPO, own, until  # noqa: E402
 
 SHIPPED = os.path.join(REPO, "build", "ship", "weaveros")
 WINDOWS = os.environ["SystemRoot"]
 
 
 def ours(folder):
-    """What runs from this folder: (process, program, its command line)."""
-    r = subprocess.run(["powershell", "-NoProfile", "-Command", "[Console]::OutputEncoding = [Text.Encoding]::UTF8; Get-CimInstance Win32_Process | Where-Object ExecutablePath | ForEach-Object { '{0}|{1}' -f $_.ProcessId, $_.ExecutablePath }"],
-                       capture_output=True, text=True, encoding="utf-8")
-    rows = [line.split("|", 1) for line in r.stdout.splitlines() if "|" in line]
-    return [(int(p), f) for p, f in rows if os.path.normcase(f).startswith(os.path.normcase(folder))]
+    """What runs from this folder: (process, program)."""
+    rows = [(pid, said.split("\n")[-1]) for pid, said in hold.everybody().items()]
+    return [(pid, f) for pid, f in rows if os.path.normcase(f).startswith(os.path.normcase(folder))]
 
 
 def main():
     c = trial.Check()
-    if not os.path.exists(os.path.join(SHIPPED, "weaveros.exe")):
-        print("there is no %s: build the target weaveros-ship first" % SHIPPED)
-        return 1
-    top = os.path.realpath(tempfile.mkdtemp(prefix="weaveros-ship-"))
+    top = own.folder("ship")
     first, newer, profile = (os.path.join(top, n) for n in ("Programme d'\u00e9t\u00e9", "newer", "a person"))
     shutil.copytree(SHIPPED, first)
     home = os.path.join(profile, ".weaveros", "session")
     for d in (os.path.join(profile, "tmp"), home):
         os.makedirs(d)
     with open(os.path.join(home, "guests.json"), "w") as f:  # a port of its own, so that nobody's is taken; no guest yet
-        json.dump({"listen": "7751", "guests": []}, f)
+        json.dump({"listen": str(own.port()), "guests": []}, f)
     with open(os.path.join(home, "session.args"), "w") as f:
         f.write("--headless\n--developer\n")
     env = {"USERPROFILE": profile, "LOCALAPPDATA": profile, "APPDATA": profile, "TEMP": os.path.join(profile, "tmp"), "TMP": os.path.join(profile, "tmp"),
@@ -61,7 +55,7 @@ def main():
 
     def tool(folder, *args, who="vision"):
         r = subprocess.run([sys.executable, "-B", os.path.join(folder, "kit", "guest", "guest.py"), "--home", home, "--as", who, *args], capture_output=True, text=True, encoding="utf-8", cwd=top,
-                           env={k: v for k, v in os.environ.items() if not k.startswith(("WEAVEROS", "PYTHON"))}, timeout=60)
+                           env={k: v for k, v in os.environ.items() if not k.startswith(("WEAVEROS", "PYTHON"))}, timeout=120)
         return r.stdout + r.stderr
     t, card = terminal(first, "first"), lambda says: t.until(lambda: says in t.shows().get("card", "") and "(waits)" not in t.shows()["card"], 8)  # noqa: E731
     seats = [t]
@@ -124,7 +118,7 @@ def main():
         t.clear()
 
         # A newer one beside it.
-        t.enter("quit", "nothing says this", 0.1)
+        t.gives("quit")
         t.until(lambda: not t.running(), 8)
         shutil.copytree(SHIPPED, newer)
         trial.rebuild(os.path.join(newer, "session", "living-core.dll"))
@@ -171,7 +165,7 @@ def main():
                "a new session program is in place" in open(os.path.join(home, "keeper.log"), encoding="utf-8").read() and trial.build_of(os.path.join(home, "program", "living-core.dll")) == build, tool(newer, "status"))
         c.that("and is not put in twice", t.enter("update once more", "this build runs already", 30), t.said()[-300:])
         c.that("`stop` ends all of it", t.enter("stop", "stop: done", 20) and until(lambda: not ours(home), 15), (t.said()[-300:], ours(home)))
-        t.enter("quit", "nothing says this", 0.1)
+        t.gives("quit")
         c.that("and `quit` the terminal: nothing is left running", until(lambda: not ours(top), 8), ours(top))
     finally:
         for each in seats:
@@ -179,8 +173,6 @@ def main():
         for p, _ in ours(top):
             subprocess.run(["taskkill", "/F", "/PID", str(p)], capture_output=True)
         desktop.close()
-        time.sleep(0.5)
-        shutil.rmtree(top, ignore_errors=True)
     return c.done()
 
 

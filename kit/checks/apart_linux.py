@@ -2,10 +2,7 @@
 names. The keys are the display's own, so what is tried is all the way that a person's take. What the terminal shows is read
 from the file it writes when `WEAVEROS_TERMINAL_TOLD` names one.
 
-Which display: `WEAVEROS_CHECK_ON`, x11 (as long as nothing is said) or wayland. Besides what unseen.py wants:
-
-    apt install xclip                   # for X11
-    apt install wtype wl-clipboard      # for Wayland
+Which display: `WEAVEROS_CHECK_ON`, x11 (as long as nothing is said) or wayland.
 """
 import json
 import os
@@ -14,6 +11,7 @@ import signal
 import subprocess
 import time
 
+import own
 import unseen
 
 # As Windows' checks call them; here they are the names of X11's keys.
@@ -104,12 +102,7 @@ class Seat:
         return {}
 
     def until(self, test, seconds=8):
-        end = time.monotonic() + seconds
-        while time.monotonic() < end:
-            if test():
-                return True
-            time.sleep(0.03)
-        return bool(test())
+        return bool(own.until(test, seconds, 0.03))
 
     def key(self, code, *with_, again=0, up=True):
         """A key down and up, with others held; `again`: it is held for so many times that it repeats."""

@@ -3,6 +3,7 @@
 #include <arpa/inet.h>
 #include <dirent.h>
 #include <dlfcn.h>
+#include <fcntl.h>
 #include <netinet/in.h>
 #include <pwd.h>
 #include <signal.h>
@@ -10,6 +11,7 @@
 #include <unistd.h>
 
 #include <atomic>
+#include <cerrno>
 #include <cstdlib>
 #include <cstring>
 #include <format>
@@ -75,6 +77,15 @@ unsigned long who_listens(std::uint16_t port) {
     }
   }
   return 0;
+}
+
+// Linux leases a file to read only while nobody has it open to write.
+bool written_to(const std::filesystem::path& file) {
+  const int f = ::open(file.c_str(), O_RDONLY | O_CLOEXEC | O_NONBLOCK);
+  if (f < 0) return false;
+  const bool busy = ::fcntl(f, F_SETLEASE, F_RDLCK) < 0 && errno == EAGAIN;
+  ::close(f); // and the lease with it
+  return busy;
 }
 
 Wake::Wake() : _h(::eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC)) {}

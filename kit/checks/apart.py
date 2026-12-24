@@ -11,6 +11,8 @@ import subprocess
 import time
 from concurrent.futures import ThreadPoolExecutor
 
+import own
+
 u = C.WinDLL("user32", use_last_error=True)
 k = C.WinDLL("kernel32", use_last_error=True)
 
@@ -60,6 +62,24 @@ class _Data(C.Structure):
     _fields_ = [("what", C.c_void_p), ("size", W.DWORD), ("at", C.c_char_p)]
 
 
+def on_screen(folder):
+    """The titles of the windows that a person sees at this PC, of programs that run from this folder."""
+    import hold
+    u.OpenDesktopW.restype, u.OpenDesktopW.argtypes = W.HANDLE, [W.LPCWSTR, W.DWORD, W.BOOL, W.DWORD]
+    seen, said, desk = [], hold.everybody(), u.OpenDesktopW("Default", 0, False, 0x0041)
+
+    def each(w, _):
+        owner, title = W.DWORD(), C.create_unicode_buffer(300)
+        u.GetWindowThreadProcessId(W.HWND(w), C.byref(owner))
+        if u.IsWindowVisible(W.HWND(w)) and os.path.normcase(said.get(owner.value, "").split("\n")[-1]).startswith(os.path.normcase(folder)):
+            u.GetWindowTextW(W.HWND(w), title, 300)
+            seen.append(title.value)
+        return True
+    u.EnumDesktopWindows(desk, _EACH(each), 0)
+    u.CloseDesktop(desk)
+    return seen
+
+
 class Desktop:
     def __init__(self, name, for_low=False):
         """`for_low`: a program at Low integrity gets onto it too, as it does onto a person's own."""
@@ -74,7 +94,7 @@ class Desktop:
         # A window hears only what a thread of its own desktop sends it.
         self.there = ThreadPoolExecutor(1, initializer=lambda: u.SetThreadDesktop(self.handle))
 
-    def start(self, args, env=None, out=os.devnull, console=False):
+    def start(self, args, env=None, out=os.devnull, console=False, cwd=None):
         """Start it there; (process handle, pid, thread id). `console`: with a console of its own, and what it
         says in that."""
         with open(out, "wb") as f:
@@ -82,9 +102,10 @@ class Desktop:
             s, p = _Startup(), _Process()
             s.cb, s.desktop, s.flags = C.sizeof(_Startup), self.name, 0 if console else 0x100
             s.o = s.e = None if console else msvcrt.get_osfhandle(f.fileno())
-            block = "\0".join("%s=%s" % kv for kv in {**os.environ, **(env or {})}.items()) + "\0\0"
+            # What has a real window here has it by the system's own driver, whatever whoever runs this has set for others.
+            block = "\0".join("%s=%s" % kv for kv in {**os.environ, **(env or {})}.items() if kv[0].upper() != "SDL_VIDEO_DRIVER") + "\0\0"
             if not k.CreateProcessW(None, C.create_unicode_buffer(subprocess.list2cmdline(args)), None, None, not console, 0x410 if console else 0x400,
-                                    C.create_unicode_buffer(block), None, C.byref(s), C.byref(p)):
+                                    C.create_unicode_buffer(block), cwd, C.byref(s), C.byref(p)):
                 raise OSError("it could not be started: Windows' error %d" % C.get_last_error())
         return p.process, p.pid, p.tid
 
@@ -195,12 +216,7 @@ class Seat:
         return {}
 
     def until(self, test, seconds=8):
-        end = time.monotonic() + seconds
-        while time.monotonic() < end:
-            if test():
-                return True
-            time.sleep(0.03)
-        return bool(test())
+        return bool(own.until(test, seconds, 0.03))
 
     def ear(self):
         """The window that is never shown and hears the hotkey, a second start, and us."""
@@ -278,12 +294,16 @@ class Seat:
     def said(self):
         return self.shows().get("said", "")
 
-    def enter(self, words, sees=None, seconds=10):
-        """Type a line and enter it once the row says something of it; whether `sees` then came up after it."""
-        before = len(self.said())
+    def gives(self, words):
+        """Type a line and enter it once the row says something of it."""
         self.type(words)
         self.until(lambda: self.row() and "asking the session" not in self.row())
         self.key(ENTER)
+
+    def enter(self, words, sees=None, seconds=10):
+        """The same; whether `sees` then came up after it."""
+        before = len(self.said())
+        self.gives(words)
         return self.until(lambda: (sees or words.split("\n")[0]) in self.said()[before:], seconds)
 
     def hotkey(self):

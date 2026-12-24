@@ -1,10 +1,15 @@
 """programs_linux: text programs in the terminal's tabs and in windows of their own, on Linux: what programs.py is on Windows.
 Each part has a session, a data folder and a display that no screen shows (apart_linux.py).
 
-    python3 kit/checks/programs_linux.py [--on x11|wayland] [<part> ...]
-
-`alike` runs programs in `tmux` too, and compares the screens cell by cell. It wants htop, vim, less, nano and tmux.
+`alike` runs programs in `tmux` too, and compares the screens cell by cell.
 """
+CHECK = {"seconds": 60, "needs": ["linux", "x11", "texts"], "parts": {
+    "programs": {}, "steers": {}, "window": {}, "flood": {}, "children": {}, "alike": {}, "logs": {}, "anew": {}, "double": {},
+    "programs-wayland": {"needs": ["linux", "wayland", "texts"]}, "steers-wayland": {"needs": ["linux", "wayland", "texts"]},
+    "window-wayland": {"needs": ["linux", "wayland", "texts"]}, "flood-wayland": {"needs": ["linux", "wayland", "texts"]},
+    "children-wayland": {"needs": ["linux", "wayland", "texts"]}, "logs-wayland": {"needs": ["linux", "wayland", "texts"]},
+    "anew-wayland": {"needs": ["linux", "wayland", "texts"]}, "double-wayland": {"needs": ["linux", "wayland", "texts"]}}}
+
 import json
 import os
 import shutil
@@ -16,22 +21,25 @@ from concurrent.futures import ThreadPoolExecutor
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import apart_linux as apart  # noqa: E402
-import trial  # noqa: E402
 from apart_linux import C, CTRL, END, ENTER, ESCAPE, SHIFT, TAB, V, W  # noqa: E402
 from terminal import PROGRAM, Part  # noqa: E402
-from trial import REPO, system, until  # noqa: E402
+from trial import REPO, own, until  # noqa: E402
 
 TRY = os.path.join(REPO, "build", "terminal", "try-program")
 
 
 def with_words(words):
-    """The processes, but for this one, whose command line has this in it."""
-    out = []
+    """The processes of this check, but for this one, whose command line has this in it. The same part may be tried
+    beside this one, on the other display."""
+    out, ours = [], ("WEAVEROS_CHECK_PORTS=%s\0" % os.environ.get("WEAVEROS_CHECK_PORTS", "")).encode()
     for n in os.listdir("/proc"):
         if n.isdigit() and int(n) != os.getpid():
             try:
                 with open("/proc/%s/cmdline" % n, "rb") as f:
                     line = f.read().replace(b"\0", b" ").decode("utf-8", "replace")
+                with open("/proc/%s/environ" % n, "rb") as f:
+                    if ours not in f.read() + b"\0":
+                        continue
                 with open("/proc/%s/stat" % n) as f:
                     ended = f.read().rpartition(")")[2].split()[0] in "ZX"
             except OSError:
@@ -438,7 +446,7 @@ def alike(p):
     with ThreadPoolExecutor(4) as pool:
         for found in pool.map(both, cases):
             for ok, what, seen in found:
-                p.lines.append((ok, what, str(seen)))
+                p.that(what, ok, seen)
 
 
 def double(p):
@@ -472,42 +480,10 @@ def the_logs(p):
     windows.the_logs(p)
 
 
-PARTS = {"programs": (programs, 7731, {}), "steers": (steers, 7732, {}), "window": (own_window, 7733, {}), "flood": (flood, 7734, {}), "children": (children, 7735, {}),
-         "alike": (alike, 7737, {"up": False}), "logs": (the_logs, 7738, {}), "anew": (anew, 7739, {"up": False}), "double": (double, 7736, {})}
-
-
-def one(name):
-    what, port, how = PARTS[name]
-    p, began = None, time.monotonic()
-    try:
-        p = Part("programs-" + name, port, **how)
-        what(p)
-        p.lines.append((True, "(it took %.0f s)" % (time.monotonic() - began), ""))
-        return p.lines
-    except Exception as e:  # noqa: BLE001
-        return (p.lines if p else []) + [(False, "%s went through" % name, "%s: %s" % (type(e).__name__, e))]
-    finally:
-        if p:
-            p.end()
-
-
-def main():
-    names = sys.argv[1:]
-    if "--on" in names:
-        at = names.index("--on")
-        os.environ["WEAVEROS_CHECK_ON"] = names[at + 1]
-        del names[at:at + 2]
-    check = trial.Check()
-    names = names or list(PARTS)
-    with ThreadPoolExecutor(3) as pool:
-        for name, found in zip(names, pool.map(one, names)):
-            print("-- " + name, flush=True)
-            for ok, what, seen in found:
-                check.that(what, ok, seen)
-    return check.done()
+PARTS = {"programs": (programs, {}), "steers": (steers, {}), "window": (own_window, {}), "flood": (flood, {}), "children": (children, {}),
+         "alike": (alike, {"up": False}), "logs": (the_logs, {}), "anew": (anew, {"up": False}), "double": (double, {})}
+PARTS.update({name + "-wayland": part for name, part in PARTS.items()})
 
 
 if __name__ == "__main__":
-    if system.WINDOWS:
-        sys.exit("programs_linux: this is Linux' own; Windows has programs.py")
-    sys.exit(main())
+    sys.exit(own.tried(Part, PARTS))

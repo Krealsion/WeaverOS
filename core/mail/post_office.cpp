@@ -2,6 +2,7 @@
 // through a file beside it, so a letter is either kept or not, never half.
 #include "mail.hpp"
 
+#include <replace.hpp>
 #include <zengine/kept.hpp>
 
 #include <algorithm>
@@ -205,8 +206,8 @@ bool PostOffice::write(std::string* words) const {
     out << all.to_text();
     if (!out.flush()) return *words = "the mail could not be written to " + next.string(), false; // a full disk says so here
   }
-  fs::rename(next, _folder / "letters.json", e);
-  if (e) return *words = "the mail could not be kept: " + e.message(), false;
+  if (!replaced([&] { return fs::rename(next, _folder / "letters.json", e), !e; }))
+    return *words = "the mail could not be kept: " + e.message(), false;
   return true;
 }
 

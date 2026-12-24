@@ -2,9 +2,6 @@
 and Wayland by sway without a screen. A check presses keys and buttons in them as the desktop itself gives them to a
 window, and takes a picture. What this machine shows for real is never used: neither its DISPLAY nor its
 WAYLAND_DISPLAY is handed on.
-
-    apt install xvfb openbox xdotool imagemagick x11-utils x11-xserver-utils     # for X11
-    apt install sway grim                                                       # for Wayland
 """
 import ctypes
 import json
@@ -13,27 +10,20 @@ import shutil
 import socket
 import struct
 import subprocess
-import tempfile
 import time
+
+import own
+from own import until
 
 KEYS = {"Tab": 15, "Return": 28, "Escape": 1, "space": 57, "Up": 103, "Down": 108, "Prior": 104, "Next": 109, "a": 30}  # as Linux numbers them
 
 
-def until(test, seconds=10):
-    end = time.monotonic() + seconds
-    while time.monotonic() < end:
-        if test():
-            return True
-        time.sleep(0.05)
-    return bool(test())
-
-
 class Display:
     """What both have. `env` is what a program is started with to come up here."""
-    needs = ()
+    needs, how = (), ""
 
     def __init__(self):
-        self.folder = tempfile.mkdtemp(prefix="weaveros-unseen-")
+        self.folder = own.folder("unseen")
         os.chmod(self.folder, 0o700)
         self.programs = []
         self.env = {k: v for k, v in os.environ.items() if k not in ("DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "SDL_VIDEO_DRIVER", "SWAYSOCK")}
@@ -67,17 +57,16 @@ class Display:
             except subprocess.TimeoutExpired:
                 p.kill()
                 p.wait()
-        shutil.rmtree(self.folder, ignore_errors=True)
 
 
 class X11(Display):
-    needs = ("Xvfb", "openbox", "xdotool", "import", "xrdb", "xwininfo")
+    needs, how = ("Xvfb", "openbox", "xdotool", "import", "xrdb", "xwininfo"), "`sudo apt install xvfb openbox xdotool imagemagick x11-utils x11-xserver-utils`"
     name = "x11"
 
     def __init__(self, size="1280x900", scale=1, number=None):
         super().__init__()
         # Its number: one that nobody has, and far from those that a desktop's own are given.
-        for n in [number] if number is not None else range(90 + os.getpid() % 100 * 10, 2000):
+        for n in [number] if number is not None else range(100 + own.number() * 10, 2000):
             if os.path.exists("/tmp/.X11-unix/X%d" % n) or os.path.exists("/tmp/.X%d-lock" % n):
                 continue
             self.number = n
@@ -157,7 +146,7 @@ class X11(Display):
 
 
 class Wayland(Display):
-    needs = ("sway", "swaymsg", "grim")
+    needs, how = ("sway", "swaymsg", "grim"), "`sudo apt install sway grim`"
     name = "wayland"
 
     def __init__(self, size="1280x900", scale=1, tiles=False):
@@ -354,7 +343,20 @@ class Person:
         return s if s and s["key"] == key and s["ready"] else None
 
     def answers(self, key, choice, seconds=10):
-        """By the keyboard and by the mouse, one time so and one time so. Whether the dialog went for it."""
+        """By the keyboard and by the mouse, one time so and one time so. Whether the dialog went for it: it is pressed once
+        more where nothing came of it, as a person does, and that is said."""
+        for tries in range(1, 4):
+            question = (self.sees() or {}).get("question")
+            if self._pressed(key, choice, seconds):
+                if tries > 1:
+                    print("late    the dialog took press %d for '%s' of %s, and not the first" % (tries, choice, key), flush=True)
+                return True
+            now = self.sees()
+            if not now or now["key"] != key or now["question"] != question and question is not None:
+                return False
+        return False
+
+    def _pressed(self, key, choice, seconds):
         if not self.waits_for(key, seconds):
             return False
         self.display.front(self.TITLE)

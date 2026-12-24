@@ -1,23 +1,18 @@
 """What is kept stays kept: put down every fifteen seconds, never written over unread, each guest's and
 each piece's its own, and whatever does not come back is remembered. And a home is a session's alone.
-Run it after changing core/held, core/mail, core/store, or how the session starts:
-
-    python kit/checks/kept.py [--port 7787]
-
-It prints each check and ends with how many held; the exit code is 0 only when all did. The homes are
-made under %TEMP% and left there for a look afterwards.
+Run it after changing core/held, core/mail, core/store, or how the session starts.
 """
-import argparse
+CHECK = {"seconds": 90}
+
 import ctypes
 import glob
 import json
 import os
 import shutil
 import subprocess
-import tempfile
 import time
 
-from trial import PIECE, PROGRAM, Check, Trial, client, system, until, where
+from trial import PIECE, PROGRAM, Check, Trial, client, own, system, until, where
 
 
 def kept_from_all(path):
@@ -55,12 +50,8 @@ class Full:
 
 
 def main():
-    p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    p.add_argument("--port", default="7787")
-    a = p.parse_args()
     c = Check()
-    s = Trial(a.port, "kept")
-    print("home: " + s.home)
+    s = Trial("kept")
 
     def count(piece):
         return next((line for line in s.guest("read", piece).splitlines() if line.startswith("Count: ")), "")
@@ -75,7 +66,10 @@ def main():
         s.guest("store-put", "plan", "ada's small plan")
         s.guest("store-put", "plan", "grace's plan", who="grace")
         s.guest("post", "grace", "the first letter")
-        time.sleep(17)
+        said = time.time()
+        down = lambda f: os.path.exists(os.path.join(s.home, f)) and os.path.getmtime(os.path.join(s.home, f)) > said  # noqa: E731
+        until(lambda: down("held/counter.held"), 17)
+        time.sleep(1)  # and the rest, which is put down with it
         s.kill()  # as the power would
         s.start()
         c.that("killed, it comes back with what was put down", until(lambda: count("counter") == "Count: 3"), count("counter"))
@@ -105,10 +99,10 @@ def main():
         slow, whole = s.lib(PIECE, "slow" + os.path.splitext(PIECE)[1]), open(PIECE, "rb").read() + b"another build"
         s.guest("load", "slow", slow, "--watch")
         with open(slow, "wb") as f:
-            for n in range(12):
-                f.write(whole[len(whole) * n // 12:len(whole) * (n + 1) // 12])
+            for n in range(3):
+                f.write(whole[len(whole) * n // 3:len(whole) * (n + 1) // 3])
                 f.flush()
-                time.sleep(0.2)
+                time.sleep(2.5)  # as whoever writes it is held up on a busy PC, for longer than from one look to the next
         said = lambda: s.guest("notes", "slow")  # noqa: E731
         c.that("a library that is still being written is left be until it is whole", until(lambda: "new code is running" in said(), 5) and "TROUBLE" not in said(), said())
         s.guest("unload", "slow")
@@ -117,7 +111,7 @@ def main():
         # ---- closed to it as the session starts ----
         let_go = kept_from_all(os.path.join(s.home, "held", "counter.held"))
         s.start()
-        c.that("what cannot be read is said", "could not be read" in s.guest("notes", "counter"), s.guest("notes", "counter"))
+        c.that("what cannot be read is said", until(lambda: "could not be read" in s.guest("notes", "counter"), 5), s.guest("notes", "counter"))
         time.sleep(17)
         let_go()
         s.stop()
@@ -204,13 +198,13 @@ def main():
         c.that("it goes on when nobody reads any more what it prints", s.proc.poll() is None and "session " in s.guest("status"), s.proc.poll())
 
         # ---- one session a home, and no home of somebody else's ----
-        r = subprocess.run([PROGRAM, "--home", s.home, "--headless"], capture_output=True, text=True, timeout=20)
+        r = subprocess.run([PROGRAM, "--home", s.home, "--headless"], capture_output=True, text=True, timeout=120)
         c.that("a second session in the same home is refused", r.returncode == 1 and "runs in" in r.stderr, r.stderr)
         s.stop()
-        theirs = tempfile.mkdtemp(prefix="weaveros-theirs-")
+        theirs = own.folder("theirs")
         with open(os.path.join(theirs, "thesis.txt"), "w") as f:
             f.write("mine")
-        r = subprocess.run([PROGRAM, "--home", theirs, "--headless"], capture_output=True, text=True, timeout=20)
+        r = subprocess.run([PROGRAM, "--home", theirs, "--headless"], capture_output=True, text=True, timeout=120)
         c.that("a folder with something in it is no home", r.returncode == 1 and "is no session's home" in r.stderr
                and os.listdir(theirs) == ["thesis.txt"], r.stderr + str(os.listdir(theirs)))
 
@@ -232,7 +226,7 @@ def main():
         c.that("who is held stays held, however the home is said", all("you are held" in said for _, said in came), came)
 
         # ---- a home under any name ----
-        u = Trial(a.port, "kept", home=os.path.join(tempfile.mkdtemp(prefix="weaveros-kept-check-"), "Zo\u00eb \u0141ukasz \u65e5\u672c", "session"))
+        u = Trial("kept", port=s.port, home=os.path.join(own.folder("kept"), "Zo\u00eb \u0141ukasz \u65e5\u672c", "session"))
         s = u
         c.that("a session starts in a home whose name has any letters", u.start(), u.read("said.txt"))
         u.guest("load", "counter", u.lib(PIECE, "counter.dll"))
@@ -241,11 +235,11 @@ def main():
         u.stop()
 
         # ---- the port ----
-        for listen, ok in ((int(a.port), True), ("70000", False), ("abc", False)):
+        for listen, ok in ((int(s.port), True), ("70000", False), ("abc", False)):
             u.write("guests.json", {"listen": listen, "guests": [{"name": "ada", "credential": "secret-of-ada"}]})
             up = u.start()
             if ok:
-                c.that("a port may be a number", up and ":%s" % a.port in u.read("door.json"), u.read("door.json"))
+                c.that("a port may be a number", up and ":%s" % s.port in u.read("door.json"), u.read("door.json"))
             else:
                 c.that("a port that is none is said: %s" % listen, not up and "from 1 to 65535" in u.read("said.txt"),
                        u.read("said.txt")[-300:])

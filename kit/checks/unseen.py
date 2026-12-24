@@ -356,8 +356,8 @@ class Hands:
 class Person:
     """Who answers the session's dialog on such a display, by real presses in it. The dialog tells where its buttons are
     (WEAVEROS_ASK_TOLD) and hears nothing from here."""
-    TITLE = "The living session asks you"
-    BUTTONS = {"allow": 101, "rebuilds": 102, "deny": 103, "seen": 201, "notnow": 0}
+    TITLE = "WeaverOS asks you"
+    BUTTONS = {"allow": 101, "rebuilds": 102, "deny": 103, "seen": 201, "notnow": 0, "no": 111, "more": 301, "less": 302}
 
     def __init__(self, display, folder):
         self.display, self.told = display, os.path.join(folder, "asked.json")
@@ -408,7 +408,7 @@ class Person:
             self.display.click(self.TITLE, b["x"] + b["w"] / 2, b["y"] + b["h"] / 2, **how)
         else:
             self.display.key(self.TITLE, *["Tab"] * ((i + 1) % len(told["buttons"]) or len(told["buttons"])), "Return", **how)
-        return until(lambda: (lambda s: not s or (s["question"], s["warning"]) != (told["question"], told["warning"]))(self.sees()), 5)
+        return until(lambda: (lambda s: not s or (s["question"], s["warning"], s["first"]) != (told["question"], told["warning"], told["first"]))(self.sees()), 5)
 
 
 KINDS = {"x11": X11, "wayland": Wayland}

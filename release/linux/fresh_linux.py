@@ -364,7 +364,7 @@ class Trial:
             began = time.monotonic()
             self.d.enter()
             self.questions += ["Where do you want to begin? (Enter: the tutorial)", "the session's dialog: may the tutorial run?"]
-            self.that("the tutorial is chosen, and the session asks in its dialog", self.d.by_hand("The living session asks you", "Tab", "Return"), self.told())
+            self.that("the tutorial is chosen, and the session asks in its dialog", self.d.by_hand("WeaverOS asks you", "Tab", "Return"), self.told())
             self.that("allowed, it opens", until(lambda: self.d.ask("xdotool search --onlyvisible --name ^First")[1], 20), (self.told(), self.d.ask("xdotool search --onlyvisible --name . getwindowname %@")[1]))
             self.rows.append(("the tutorial, chosen and allowed, until it is open", time.monotonic() - began))
             time.sleep(1.5)
@@ -400,7 +400,7 @@ class Trial:
         self.that("the terminal that is open says that a newer one is there", until(lambda: "A newer terminal is built" in self.everything(), 20), self.everything())
         began = time.monotonic()
         self.d.enter("update a newer build")
-        self.that("`update` asks in the session's dialog", self.d.by_hand("The living session asks you", "Tab", "Return"))
+        self.that("`update` asks in the session's dialog", self.d.by_hand("WeaverOS asks you", "Tab", "Return"))
         self.picture("update")
         self.that("and nothing is called refused that only waits", "efused" not in self.everything(), self.everything())
         self.that("allowed, the session runs the newer one, and is the same process still", until(lambda: "the new core runs, and everything came back in it" in self.everything(), 60) and runs().split('"pid"')[-1][:12] == before.split('"pid"')[-1][:12], self.everything())

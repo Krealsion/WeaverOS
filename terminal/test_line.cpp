@@ -284,7 +284,7 @@ ZEN_TEST("who knows other words for applications is told the ones here, and writ
     ZEN_CHECK_SAME(std::string(line) + ": " + meant(line), std::string(line) + ": " + right);
   // What is said to somebody stays so, and what has another meaning keeps it.
   for (const char* line : {"remove the second row", "delete field", "install it when you are done", "show me the garden", "I put it into garden.zip"}) ZEN_CHECK_SAME(std::string(line) + ": " + meant(line), std::string(line) + ": sent");
-  ZEN_CHECK(s("uninstall garden").kind == Resolved::Kind::Near); // which may still go as a letter
+  for (const char* line : {"uninstall garden", "stop garden", "take C:\\my files\\garden.zip"}) ZEN_CHECK(s(line).kind == Resolved::Kind::Near); // so Tab puts it in, and it may still go as a letter
   ZEN_CHECK_SAME(s.row("take C:\\garden.zip"), std::string("ask @living.desk living.Take path=C:\\garden.zip"));
   ZEN_CHECK_SAME(s.row("take https://example.org/garden.zip"), std::string("ask @living.desk living.Take path=https://example.org/garden.zip"));
 }

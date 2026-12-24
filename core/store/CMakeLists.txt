@@ -8,7 +8,7 @@ if(COMMAND zen_detail_same_runtime)
   zen_detail_same_runtime(living-store)
 endif()
 
-if(COMMAND zen_add_test)
+if(PROJECT_IS_TOP_LEVEL AND COMMAND zen_add_test) # a piece's ctest has the piece's own
   zen_add_test(test-living-store test_store.cpp)
   target_link_libraries(test-living-store PRIVATE living-store)
 endif()

@@ -109,6 +109,16 @@ says what can be kept.
 
 When something goes wrong, `notes counter` says what.
 
+A [test](https://github.com/Krealsion/Zengine/blob/main/docs/testing-a-game.md) plays the piece without a window. Two more
+lines in `CMakeLists.txt` make one of a `test.cpp`:
+
+```cmake
+enable_testing()
+zen_add_test(test-counter test.cpp)
+```
+
+Build the target `test-counter`, and `ctest --test-dir build -C Release` runs it.
+
 ## Where a piece differs from a game
 
 [Zengine's guides](https://github.com/Krealsion/Zengine/blob/main/docs/README.md) hold for a piece as they do for a

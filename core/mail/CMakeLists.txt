@@ -7,7 +7,7 @@ if(COMMAND zen_detail_same_runtime)
   zen_detail_same_runtime(living-mail)
 endif()
 
-if(COMMAND zen_add_test)
+if(PROJECT_IS_TOP_LEVEL AND COMMAND zen_add_test) # a piece's ctest has the piece's own
   zen_add_test(test-living-mail test_mail.cpp)
   target_link_libraries(test-living-mail PRIVATE living-mail)
 endif()

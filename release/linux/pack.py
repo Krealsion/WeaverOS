@@ -22,9 +22,10 @@ REPO = os.path.normpath(os.path.join(HERE, "..", ".."))
 PROGRAMS = {"weaveros", "parts/weaveros-keeper", "session/living-session", "session/weaveros-ask"}
 
 #: What the package cannot do without: the C and C++ libraries of the system it was built on or newer, and what SDL looks
-#: for as it opens a window, and letters that are all as wide. SDL and Wasmtime themselves are in it. Checked on a fresh one of each by `fresh_linux.py`.
+#: for as it opens a window, letters that are all as wide, and by what `get` fetches an application. SDL and Wasmtime themselves are in it. Checked on a fresh one of each by `fresh_linux.py`.
 DEPENDS = ("libc6 (>= %s), libstdc++6 (>= %s), libgcc-s1, libwayland-client0, libwayland-cursor0, libwayland-egl1, libxkbcommon0, "
            "libx11-6, libxext6, libxcursor1, libxi6, libxfixes3, libxrandr2, "
+           "libcurl4t64 | libcurl4 | libcurl3t64-gnutls | libcurl3-gnutls, ca-certificates, "
            "fonts-dejavu-mono | fonts-liberation | fonts-liberation-mono | fonts-noto-mono | fonts-ubuntu")
 #: What apt gets with it unless it is told not to: a frame for its windows on GNOME, a quick drawing of them, what an agent
 #: comes in with, and a word beside the clock when the session asks.

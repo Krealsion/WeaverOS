@@ -166,7 +166,7 @@ if [ -n "$cxx" ] && ! grep -q "GLIBCXX_$libstdcxx_wanted" "$cxx" 2>/dev/null; th
   stop "The C++ library of $called is older than WeaverOS can run with: this takes that of GCC 13 or newer."
 fi
 
-# What its windows need of the system, and what they are better with: the library, and what brings it by apt, dnf, zypper and
+# What it needs of the system, for its windows and to fetch by, and what they are better with: the library, and what brings it by apt, dnf, zypper and
 # pacman. SDL, which opens the windows, looks for them itself as it starts, so nothing else would say that one is not there.
 needed="" better="" missing=""
 brings() { # apt's, dnf's, zypper's, pacman's
@@ -185,6 +185,9 @@ needs libXcursor.so.1 libxcursor1 libXcursor libXcursor1 libxcursor
 needs libXi.so.6 libxi6 libXi libXi6 libxi
 needs libXfixes.so.3 libxfixes3 libXfixes libXfixes3 libxfixes
 needs libXrandr.so.2 libxrandr2 libXrandr libXrandr2 libxrandr
+# What `get` fetches an application with, and whom it believes that it speaks with the right one.
+is_there libcurl-gnutls.so.4 || needs libcurl.so.4 libcurl4 libcurl libcurl4 curl
+if [ ! -e /etc/pki/tls/certs/ca-bundle.crt ] && [ -z "$(ls -A /etc/ssl/certs 2>/dev/null)" ]; then missing="$missing certificates" needed="$needed ca-certificates"; fi
 # Letters that are all as wide, which its rows and columns want. Those that Zengine knows by name (machine_fonts.cpp).
 mono=$(find /usr/share/fonts /usr/local/share/fonts "$share/fonts" "$HOME/.fonts" -name 'DejaVuSansMono*' -o -name 'LiberationMono*' -o -name 'NotoSansMono*' -o -name 'UbuntuSansMono*' \
   -o -name 'UbuntuMono*' -o -name 'AdwaitaMono*' -o -name 'SourceCodePro*' -o -name 'CascadiaMono*' 2>/dev/null | head -n 1)
@@ -312,16 +315,16 @@ if [ $as_package = yes ]; then
 else
   if [ -n "$needed" ]; then
     if may_be_root; then
-      row "Gets what its windows need and is not here, from your system's own packages: a few MB. An administrator does that, so it may ask for your password." "$update_line$as_root$(get_line "$needed")" what_is_needed
+      row "Gets what it needs and is not here, from your system's own packages: a few MB. An administrator does that, so it may ask for your password." "$update_line$as_root$(get_line "$needed")" what_is_needed
       needed_row=$count
     else
-      say "  First: what its windows need is not all here, and to get it takes an administrator. Without it no window of WeaverOS may open."
+      say "  First: what it needs is not all here, and to get that takes an administrator. Without it no window of WeaverOS may open."
       say "  Missing:$missing"
       say "  This line gets it, said by an administrator:  $(get_line "$needed")"
       say ""
     fi
   elif [ -n "$missing" ]; then
-    say "  First: what its windows need is not all here, and this does not know how your system gets it. Missing:$missing"
+    say "  First: what it needs is not all here, and this does not know how your system gets it. Missing:$missing"
     say ""
   fi
   if [ -n "$better" ] && may_be_root; then

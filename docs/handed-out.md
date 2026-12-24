@@ -9,8 +9,9 @@ administrator, and nothing else on your PC.
 `C:\WeaverOS`, and open `weaveros.exe`. When Windows says that it protected your PC, press `More info` and `Run anyway`, if you
 have it from somebody you know.
 
-It asks your name, and shows what there is to begin with. Take **Grow a plant**. `Escape` puts the window away, `Ctrl+Alt` and the
-key left of the `1` bring it back, and `help` in it has the words you need first. After your PC was off, open it again: all is there as it was.
+It asks your name, and shows what there is to begin with. Take **Grow a plant**, and say yes when WeaverOS asks: nothing new runs here before
+you do. `Escape` puts the window away, `Ctrl+Alt` and the key left of the `1` bring it back, and `help` in it has the words you need first. After
+your PC was off, open it again: all is there as it was.
 
 ## Where to go from here
 

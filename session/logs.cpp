@@ -22,19 +22,19 @@ log::Book* Session::log_for(loom::WeaveId sender, const std::string& of, bool wr
   if (of.empty()) return _log.get();
   // Who reads a person's log is in the guests file, and may have been written there since.
   read_guests(true);
+  const auto named_by = [&](const Guest& person) { return std::ranges::any_of(person.readers, [&](const std::string& each) { return same_name(each, *by); }); };
   if (of == "root" && !write && *kind == "guests") {
     const auto me = _guests.find(*by);
-    const bool reads = (me != _guests.end() && me->second.person) || std::ranges::any_of(_guests, [&](const auto& p) { return p.second.person && p.second.readers.contains(*by); });
+    const bool reads = (me != _guests.end() && me->second.person) || std::ranges::any_of(_guests, [&](const auto& p) { return p.second.person && named_by(p.second); });
     if (reads) return &root_log();
   }
-  const auto g = _guests.find(of);
-  const bool theirs = *kind == "guests" && *by == of;
-  if (g != _guests.end() && g->second.person && *kind == "guests" && (theirs || (!write && g->second.readers.contains(*by)))) {
-    auto& book = _own_logs[of];
+  const auto g = guest_named(of);
+  if (g != _guests.end() && g->second.person && *kind == "guests" && (g->first == *by || (!write && named_by(g->second)))) {
+    auto& book = _own_logs[g->first];
     if (!book) {
       std::error_code bad;
       fs::create_directories(_options.home / "private", bad);
-      book = std::make_unique<log::Book>(_options.home / "private" / (of + ".log"));
+      book = std::make_unique<log::Book>(_options.home / "private" / (g->first + ".log"));
     }
     return book.get();
   }

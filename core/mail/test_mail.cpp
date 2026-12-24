@@ -138,3 +138,54 @@ ZEN_TEST("a writer is told which of its letters someone it named has not read") 
   (void)po.post("alan", {.to = "ada", .text = "yours"}, "now", &said);
   ZEN_CHECK_SAME(po.unread("ada", 0).letters.size(), std::size_t(1));
 }
+
+ZEN_TEST("a name is one, however its capitals are written, and so is a conversation's") {
+  Root r;
+  PostOffice po(r.dir);
+  std::string words;
+  po.post("ada", {"vision, Grace", "Timeline", "one", 0}, "", &words);
+  ZEN_CHECK_SAME(po.take("Vision", {}).letters.size(), std::size_t(1));
+  ZEN_CHECK_SAME(po.take("grace", {}).letters.size(), std::size_t(1));
+  ZEN_CHECK_SAME(po.take("alan", {0, "timeline", 0}).letters.size(), std::size_t(1));
+  ZEN_CHECK_SAME(po.take("alan", {}).letters.size(), std::size_t(0));
+  ZEN_CHECK_SAME(with_names("ada,, Vision all", [](const std::string& n) { return "<" + n + ">"; }), std::string("<ada>,, <Vision> <all>"));
+}
+
+ZEN_TEST("what was sent to another spelling of a name is unread until it is taken, though its reader is past it") {
+  Root r;
+  std::string words;
+  {
+    PostOffice po(r.dir);
+    po.post("ada", {"Vision", "", "one", 0}, "", &words);
+    po.take("Vision", {-1, "", 0});
+    // As it was kept while each spelling was a name of its own: the cursor went past what nobody had been shown.
+    std::ofstream(r.dir / "letters.json", std::ios::binary)
+        << R"({"last": 4, "cursors": {"Vision": 4, "grace": 4}, "letters": [{"n": 1, "from": "ada", "to": "Vision", "text": "one"},)"
+        << R"({"n": 2, "from": "ada", "to": "vision,grace", "text": "two"}, {"n": 3, "from": "ada", "to": "VISION", "text": "three"}, {"n": 4, "from": "ada", "to": "all", "text": "four"}]})";
+  }
+  {
+    PostOffice po(r.dir);
+    ZEN_CHECK_SAME(po.unread("ada", 0).words, std::string("sent, not read yet: #2 by vision; #3 by VISION"));
+    ZEN_CHECK_SAME(po.unread("Vision", 0).letters.size(), std::size_t(2));
+    ZEN_CHECK_SAME(po.unread("grace", 0).letters.size(), std::size_t(0));
+    const Letters t = po.take("Vision", {-1, "", 0});
+    ZEN_CHECK_SAME(t.letters.size(), std::size_t(2));
+    ZEN_CHECK_SAME(t.letters[0].to, std::string("Vision,grace")); // written down as its reader has it
+    ZEN_CHECK_SAME(t.next, std::int64_t(4));
+  }
+  PostOffice again(r.dir);
+  ZEN_CHECK_SAME(again.take("Vision", {-1, "", 0}).letters.size(), std::size_t(0));
+  ZEN_CHECK(again.unread("ada", 0).words.empty());
+}
+
+ZEN_TEST("who is written otherwise from now on goes on where it was") {
+  Root r;
+  PostOffice po(r.dir);
+  std::string words;
+  po.post("ada", {"vision", "", "one", 0}, "", &words);
+  po.take("vision", {-1, "", 0});
+  po.post("ada", {"vision", "", "two", 0}, "", &words);
+  const Letters t = po.take("Vision", {-1, "", 0});
+  ZEN_CHECK_SAME(t.letters.size(), std::size_t(1));
+  ZEN_CHECK_SAME(po.take("Vision", {-1, "", 0}).letters.size(), std::size_t(0));
+}

@@ -7,7 +7,8 @@
 //
 // A letter goes `to` one name, to several (`ada,grace`), or to `all`. One with an `about` is in a
 // conversation of that name, which anyone may read whole and join by writing into it; one without
-// is for its readers only.
+// is for its readers only. Names that differ in capitals alone are one: a letter is written down as
+// to whom its readers are called here, and Posted says so when nobody is called that.
 //
 // That a letter was kept is published as Kept, said as `living.mail`, with who it is from and to
 // and never its words. A weave that brings letters to someone who is no reader here asks for the
@@ -26,6 +27,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -136,6 +138,8 @@ struct Letters {
 bool for_reader(const Letter& l, const std::string& reader);
 /// The names a letter's `to` says: split at commas and spaces.
 std::vector<std::string> names_in(const std::string& to);
+/// `to` with each of its names as `written` gives it, and what is between them as it was.
+std::string with_names(const std::string& to, const std::function<std::string(const std::string&)>& written);
 
 /// The letters, kept in `<folder>/letters.json`.
 class PostOffice {
@@ -157,6 +161,7 @@ public:
   std::int64_t last() const { return _last; }
   /// Letter `n`, while it is kept.
   const Letter* letter(std::int64_t n) const;
+  /// Where `reader` is. One whose name was written otherwise until now goes on from there.
   std::int64_t cursor(const std::string& reader) const;
   /// What is wrong with the letters on the disk, or was when they were read; empty when nothing.
   const std::string& trouble() const { return _trouble; }
@@ -167,6 +172,10 @@ private:
   bool _ready = false;
   std::string _trouble;
   Letters looked(const std::string& reader, const Take& t) const;
+  /// Where the cursor of just this spelling is.
+  std::int64_t at(const std::string& name) const;
+  /// Whether `reader` has been handed `l`, or wrote it, and is past it.
+  bool taken(const Letter& l, const std::string& reader) const;
   bool write(std::string* words) const;
   std::filesystem::path _folder;
   std::vector<Letter> _letters;

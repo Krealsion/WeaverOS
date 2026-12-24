@@ -84,7 +84,7 @@ def main():
 
         # ---- nothing, said as nothing ----
         for line, said in ((["notes", "bx"], "nothing is noted of 'bx'"), (["mail"], "(no letters)"), (["store-get", "k"], "nothing is kept under 'k'"),
-                           (["post", "garce", "hello"], "garce (no guest is called so here)")):
+                           (["post", "garce", "hello"], "kept, but nobody here is called 'garce', so nobody reads that until somebody is (the guests: ada, grace)")):
             got, out = guest(*line)
             c.that("%-34s %s" % (" ".join(line), said), got == 0 and said in out, out)
         wrong(["log", "5", "words"], "log [<how many>] | find <words>", code=2)

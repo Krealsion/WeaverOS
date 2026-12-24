@@ -256,6 +256,7 @@ private:
   struct Telling {
     std::int64_t tag = 0;
     std::string from, to;
+    std::vector<std::string> nobody; ///< the names in `to` that nobody has here
     std::vector<mail::Taken> taken;
     loom::DeferredAnswer answer; ///< a guest's; a piece or weave hears a reply, at `reply_to`
     loom::WeaveId reply_to;
@@ -490,7 +491,13 @@ public:
   std::vector<std::pair<loom::WeaveId, std::string>> connected() const;
   bool is_person(const std::string& name) const { return _guests.contains(name) && _guests.at(name).person; }
   /// Whether `name` reads mail here: a guest the guests file names, or one here now.
-  bool reads(const std::string& name) const;
+  bool reads(const std::string& name) const { return !called(name).empty(); }
+  /// How whoever is meant by `name` is called here, whose name may differ in capitals from it: a guest, a piece, a weave,
+  /// or `all`. Empty when that is nobody.
+  std::string called(const std::string& name) const;
+  /// `to` as a letter to them is kept, with those who are nobody here in `nobody`. The guests file is read again before,
+  /// as somebody may have been let in since.
+  std::string addressed(const std::string& to, std::vector<std::string>* nobody);
   /// The step at which what was put in reaches the piece.
   std::int64_t give(Piece& p, const std::vector<std::string>& doing, std::string* trouble);
   bool picture(Piece& p, msg::Pictured* out, std::string* trouble);
@@ -538,6 +545,9 @@ public:
   bool hold_back(const std::string& name, const std::string& by, const std::string& why, std::string* words);
   /// The hold this name is under, or null.
   const HeldBack* held_back(const std::string& name) const;
+  /// The guest that is meant by `name`: names that differ in capitals alone are one.
+  std::map<std::string, Guest>::const_iterator guest_named(const std::string& name) const;
+  std::string guest_names() const; ///< all of them, for whoever named one that is none
   /// One of this name, or everyone who is here.
   msg::Someones who_is(const std::string& name);
 

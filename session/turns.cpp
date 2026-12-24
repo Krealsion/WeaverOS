@@ -141,8 +141,8 @@ turns::Lock Session::lock_take(const std::string& who, const turns::Take& m) {
                                                         kMostMinutes);
   Holding h = read_lock(home);
   std::string words;
-  if (h.held() && h.who == who) {
-    h.until_at = now + minutes * 60, h.until = local(h.until_at);
+  if (h.held() && same_name(h.who, who)) {
+    h.who = who, h.until_at = now + minutes * 60, h.until = local(h.until_at);
     h.while_connected = m.while_connected;
     if (!write_lock(home, h, &words)) return said(h, m.tag, false, words);
     return said(h, m.tag, true, "you hold it already: " + describe(h, now) + "; until " + h.until);
@@ -174,7 +174,7 @@ turns::Lock Session::lock_give(const std::string& who, std::int64_t tag) {
   const std::int64_t now = epoch();
   const Holding h = read_lock(home);
   if (!h.held()) return said(h, tag, false, "lock: nobody holds it");
-  if (h.who != who)
+  if (!same_name(h.who, who))
     return said(h, tag, false, "lock: it is not yours; it is held by " + describe(h, now));
   std::error_code e;
   fs::remove(home / "lock.json", e);
@@ -204,7 +204,7 @@ void Session::lock_turn(double seconds) {
     bool seen = false;
     if (_door)
       for (const loom::Connection& c : _door->connections())
-        if (c.established_name == h.who) seen = true;
+        if (same_name(c.established_name, h.who)) seen = true;
     _holder_unseen = seen ? 0 : _holder_unseen + gone;
     if (_holder_unseen >= kUnseenSeconds) why = "its holder's connection went";
   }

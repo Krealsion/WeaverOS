@@ -118,8 +118,8 @@ def main():
         text, bad = ada.tool("inbox", wait_seconds="soon")
         check("and a wait that is no number is refused in words", bad and "wait_seconds is a number of seconds" in text and "Traceback" not in text, text)
         text, _ = ada.tool("send", line="tell alan are you there")
-        check("a letter to someone not here says it waits for them",
-              "not here now, it waits for them: alan" in text, text)
+        check("a letter to nobody says so",
+              "nobody here is called 'alan'" in text, text)
 
         text, bad = ada.tool("send", line="ask @living.mail living.mail.Take 0 timeline 5")
         check("a word to any role, its fields by their order, answered",

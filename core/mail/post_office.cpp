@@ -3,6 +3,7 @@
 #include "mail.hpp"
 
 #include <replace.hpp>
+#include <small.hpp>
 #include <zengine/kept.hpp>
 
 #include <algorithm>
@@ -16,17 +17,20 @@ namespace fs = std::filesystem;
 
 namespace living::mail {
 
+std::string with_names(const std::string& to, const std::function<std::string(const std::string&)>& written) {
+  std::string out;
+  for (std::size_t i = 0; i < to.size();) {
+    const std::size_t end = std::min(to.find_first_of(", ", i), to.size());
+    if (end > i) out += written(to.substr(i, end - i));
+    if (end < to.size()) out += to[end];
+    i = end + 1;
+  }
+  return out;
+}
+
 std::vector<std::string> names_in(const std::string& to) {
   std::vector<std::string> out;
-  std::string cur;
-  for (char c : to + ",") {
-    if (c == ',' || c == ' ') {
-      if (!cur.empty()) out.push_back(cur);
-      cur.clear();
-    } else {
-      cur.push_back(c);
-    }
-  }
+  (void)with_names(to, [&](const std::string& name) { return out.emplace_back(name); });
   return out;
 }
 
@@ -38,10 +42,8 @@ std::string text_of(const zen::Kept& row, const char* name) {
 } // namespace
 
 bool for_reader(const Letter& l, const std::string& reader) {
-  if (l.from == reader) return true;
-  for (const std::string& n : names_in(l.to))
-    if (n == reader || n == "all") return true;
-  return false;
+  if (same_name(l.from, reader)) return true;
+  return std::ranges::any_of(names_in(l.to), [&](const std::string& n) { return same_name(n, reader) || same_name(n, "all"); });
 }
 
 PostOffice::PostOffice(fs::path folder) : _folder(std::move(folder)) { (void)ready(); }
@@ -114,26 +116,49 @@ std::int64_t PostOffice::post(const std::string& from, const Post& p, const std:
   return l.n;
 }
 
+std::int64_t PostOffice::at(const std::string& name) const {
+  const auto found = std::ranges::find(_cursors, name, &std::pair<std::string, std::int64_t>::first);
+  return found == _cursors.end() ? 0 : found->second;
+}
+
 std::int64_t PostOffice::cursor(const std::string& reader) const {
+  if (const std::int64_t n = at(reader)) return n;
+  std::int64_t most = 0;
   for (const auto& [name, n] : _cursors)
-    if (name == reader) return n;
-  return 0;
+    if (same_name(name, reader)) most = std::max(most, n);
+  return most;
+}
+
+bool PostOffice::taken(const Letter& l, const std::string& reader) const {
+  if (l.n > cursor(reader)) return false;
+  // Each spelling was a name of its own once: a cursor went past letters to another one, and nobody was handed them. So
+  // one counts as handed over by the cursor of the name that stands in it; `take` writes that as its reader has it.
+  bool named = false;
+  for (const std::string& n : names_in(l.to)) {
+    if (same_name(n, "all")) return true;
+    if (!same_name(n, reader)) continue;
+    if (at(n) >= l.n) return true;
+    named = true;
+  }
+  return !named || same_name(l.from, reader);
 }
 
 Letters PostOffice::take(const std::string& reader, const Take& t) {
   if (!ready()) return {t.tag, t.since < 0 ? 0 : t.since, {}, _trouble};
-  if (t.since >= 0) return looked(reader, t);
-  Take from = t;
-  from.since = cursor(reader);
-  Letters out = looked(reader, from);
-  if (out.next != from.since) {
-    bool found = false;
-    for (auto& [name, n] : _cursors)
-      if (name == reader) n = out.next, found = true;
-    if (!found) _cursors.emplace_back(reader, out.next);
-    std::string words;
-    if (!write(&words)) out.words = words;
+  Letters out = looked(reader, t);
+  if (t.since >= 0) return out;
+  bool changed = out.next != at(reader);
+  for (Letter& l : out.letters) {
+    const std::string to = with_names(l.to, [&](const std::string& n) { return same_name(n, reader) ? reader : n; });
+    if (to == l.to) continue;
+    l.to = std::ranges::find(_letters, l.n, &Letter::n)->to = to;
+    changed = true;
   }
+  if (!changed) return out;
+  if (const auto mine = std::ranges::find(_cursors, reader, &std::pair<std::string, std::int64_t>::first); mine != _cursors.end()) mine->second = out.next;
+  else _cursors.emplace_back(reader, out.next);
+  std::string words;
+  if (!write(&words)) out.words = words;
   return out;
 }
 
@@ -143,15 +168,15 @@ const Letter* PostOffice::letter(std::int64_t n) const {
 }
 
 Letters PostOffice::unread(const std::string& reader, std::int64_t tag) const {
-  Letters out = looked(reader, Take{cursor(reader), "", tag});
-  std::erase_if(out.letters, [&](const Letter& l) { return l.from == reader; }); // it knows what it wrote
-  // What it wrote that someone it named has not read yet: past that one's cursor.
+  Letters out = looked(reader, Take{-1, "", tag});
+  std::erase_if(out.letters, [&](const Letter& l) { return same_name(l.from, reader); }); // it knows what it wrote
+  // What it wrote that someone it named has not read yet: past the cursor of the name as it stands there.
   std::vector<std::string> waiting;
   for (const Letter& l : _letters) {
-    if (l.from != reader) continue;
+    if (!same_name(l.from, reader)) continue;
     std::string who;
     for (const std::string& n : names_in(l.to))
-      if (n != "all" && n != reader && cursor(n) < l.n) who += (who.empty() ? "" : ", ") + n;
+      if (!same_name(n, "all") && !same_name(n, reader) && at(n) < l.n) who += (who.empty() ? "" : ", ") + n;
     if (!who.empty()) waiting.push_back(std::format("#{} by {}", l.n, who));
   }
   constexpr std::size_t said = 10; // the newest; the rest counted
@@ -169,16 +194,16 @@ Letters PostOffice::unread(const std::string& reader, std::int64_t tag) const {
 Letters PostOffice::looked(const std::string& reader, const Take& t) const {
   Letters out;
   out.tag = t.tag;
-  out.next = t.since;
+  out.next = t.since < 0 ? cursor(reader) : t.since;
   for (const Letter& l : _letters) {
-    if (l.n <= t.since) continue;
-    if (t.about.empty() ? !for_reader(l, reader) : l.about != t.about) continue;
+    if (t.since < 0 ? taken(l, reader) : l.n <= t.since) continue;
+    if (t.about.empty() ? !for_reader(l, reader) : !same_name(l.about, t.about)) continue;
     if (out.letters.size() == kTaken) {
       out.words = "more after these: ask again from next";
       break;
     }
     out.letters.push_back(l);
-    out.next = l.n;
+    out.next = std::max(out.next, l.n);
   }
   // Nothing more for this reader: next is the newest number, so a reader asking again hears only
   // what is newer than now.

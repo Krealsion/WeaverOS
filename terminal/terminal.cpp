@@ -342,7 +342,7 @@ void Terminal::do_it(const Resolved& r) {
   if (r.message->schema().name() == "living.mail.Post") {
     std::stringstream names(r.message->get("to")->as_text());
     for (std::string n; std::getline(names, n, ',');)
-      if (good_name(trimmed(n)) && trimmed(n) != _settings.name) it.wake.push_back(trimmed(n));
+      if (good_name(trimmed(n)) && small(trimmed(n)) != small(_settings.name)) it.wake.push_back(trimmed(n));
   }
 }
 

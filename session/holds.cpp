@@ -94,8 +94,18 @@ bool Session::write_decisions(std::string* words) {
   return false;
 }
 
+std::map<std::string, Guest>::const_iterator Session::guest_named(const std::string& name) const {
+  return std::ranges::find_if(_guests, [&](const auto& g) { return same_name(g.first, name); });
+}
+
+std::string Session::guest_names() const {
+  std::string all;
+  for (const auto& [name, g] : _guests) all += (all.empty() ? "" : ", ") + name;
+  return short_of(all, 400);
+}
+
 const HeldBack* Session::held_back(const std::string& name) const {
-  const auto g = _guests.find(name);
+  const auto g = guest_named(name);
   if (g != _guests.end() && g->second.person) return nullptr; // a person holds agents, and is none
   const auto at = std::ranges::find_if(_held_back, [&](const HeldBack& h) { return h.name == "all" || same_name(h.name, name); });
   return at == _held_back.end() ? nullptr : &*at;
@@ -180,9 +190,10 @@ void Desk::on(const msg::Hold& m, loom::Mail& mail) {
   (void)mail.answer(loom::Result{words});
 }
 
-bool Session::hold_back(const std::string& name, const std::string& by, const std::string& why, std::string* words) {
-  const auto g = _guests.find(name);
-  if (name != "all" && g == _guests.end()) return *words = "no guest is called '" + name + "' here", false;
+bool Session::hold_back(const std::string& asked, const std::string& by, const std::string& why, std::string* words) {
+  const auto g = guest_named(asked);
+  const std::string name = same_name(asked, "all") ? "all" : g != _guests.end() ? g->first : "";
+  if (name.empty()) return *words = "no guest is called '" + asked + "' here; the guests are " + guest_names(), false;
   if (g != _guests.end() && g->second.person) return *words = "'" + name + "' is a person, and a hold is for agents", false;
   if (std::ranges::any_of(_held_back, [&](const HeldBack& h) { return same_name(h.name, name); })) return *words = "'" + name + "' is held already", false;
   _held_back.push_back({name, by, short_of(why, 1000), local_time()});

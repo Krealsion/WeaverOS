@@ -109,7 +109,7 @@ bool Session::root_would(What what, const std::string& name, const std::string& 
 
   if (what == What::Lift) {
     if (held != _held_back.end())
-      return *does = std::format("lifts the hold on {}, held by {} since {}: {} may come in again, be woken, and do what it could before", name == "all" ? "every agent" : "'" + name + "'", held->by, held->at, name == "all" ? "whoever is not held by name" : "it"), true;
+      return *does = std::format("lifts the hold on {}, held by {} since {}: {} may come in again, be woken, and do what it could before", held->name == "all" ? "every agent" : "'" + held->name + "'", held->by, held->at, held->name == "all" ? "whoever is not held by name" : "it"), true;
     if (denied) return *does = "takes back your denial of '" + name + "': its next load asks you, as anything new does; nothing is allowed by this", true;
     return no("'" + name + "' is neither held nor denied");
   }
@@ -202,7 +202,7 @@ bool Session::root_does(What what, const std::string& name, const std::string& r
       const HeldBack was = *held;
       _held_back.erase(held);
       if (!write_decisions(words)) return _held_back.push_back(was), false;
-      *words = name == "all" ? "every agent may come in again, but for those held by name" : "'" + name + "' may come in again";
+      *words = was.name == "all" ? "every agent may come in again, but for those held by name" : "'" + was.name + "' may come in again";
     } else {
       const std::string at = _denied.contains(artifact) ? _denied[artifact] : "";
       _denied.erase(artifact);

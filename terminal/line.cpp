@@ -339,7 +339,7 @@ std::string harmless(const std::string& s, bool lines) {
 }
 
 bool good_name(const std::string& s) {
-  return !s.empty() && s.size() <= 64 && s != "all" && std::ranges::all_of(s, [](char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_'; });
+  return !s.empty() && s.size() <= 64 && small(s) != "all" && std::ranges::all_of(s, [](char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_'; });
 }
 
 std::string usual(const std::string& line) {

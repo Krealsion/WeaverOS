@@ -47,7 +47,7 @@ Kept read_kept(const fs::path& file) {
 unsigned long number(const std::string& s) { return std::strtoul(s.c_str(), nullptr, 10); }
 
 bool good_name(const std::string& s) {
-  return !s.empty() && s.size() <= 60 && s != "all" && s != "root" && std::ranges::all_of(s, [](char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-'; });
+  return !s.empty() && s.size() <= 60 && !same_name(s, "all") && !same_name(s, "root") && std::ranges::all_of(s, [](char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-'; });
 }
 constexpr const char* name_rule = "a guest's name is letters, digits, - and _ (and not `all` or `root`)";
 

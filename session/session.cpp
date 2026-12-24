@@ -510,7 +510,7 @@ void Session::read_guests(bool again) {
     // The mail and the lock know who asks by the name alone, so a guest is called nothing that is loaded.
     const bool loaded = std::ranges::any_of(_pieces, [&](const auto& x) { return same_name(x->name, name); }) ||
                         std::ranges::any_of(_weaves, [&](const auto& x) { return same_name(x->name, name); });
-    if (!good_name(name) || name == "all" || name == "root" || twin != guests.end() || loaded) {
+    if (!good_name(name) || same_name(name, "all") || same_name(name, "root") || twin != guests.end() || loaded) {
       note("", "guest '" + name + "' in guests.json is passed over: " +
                    (twin != guests.end() ? "'" + twin->first + "' is a guest already, and names that differ in case alone are one"
                     : loaded             ? std::string("something that is loaded here is called so")

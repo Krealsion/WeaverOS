@@ -9,7 +9,7 @@ as the other pages say.
 ## Set it up
 
 It runs on 64-bit PCs with an Intel or AMD processor, and a Linux with glibc 2.38 and the C++ library of GCC 13, or newer
-ones: Ubuntu from 24.04 on, Debian from 13, Fedora from 39. Its windows are tried on GNOME 50, on sway, and under X11 with
+ones: Ubuntu from 24.04 on, Debian from 13, Fedora from 39. Its windows are tried on GNOME 46 and 50, on sway, and under X11 with
 openbox, on displays that no screen shows, and not at a desk yet.
 
 ### Built already
@@ -47,7 +47,7 @@ It goes through the rest one by one, [as on Windows](setup.md), and names the pr
 `weaveros.json` names.
 
 An application of your own is built by `python3 weaveros.py make <folder>`, which finds what the setup got. That is not on your `PATH`:
-on Ubuntu 24.04 the compiler is called `g++-14`, and CMake lies in `~/.weaveros/tools`. For CMake by hand, as in
+on Ubuntu 24.04 the compiler is called `g++-14`, and what came from its maker lies in `~/.weaveros/tools`. For CMake by hand, as in
 [a project by hand](start.md#a-project-by-hand), this tells the shell that you are in, from the folder of your clone:
 
 ```bash

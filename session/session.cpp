@@ -572,12 +572,15 @@ bool Session::load_absent(const std::string& name, loom::Mail* mail, std::string
   return ok;
 }
 
-void Session::allow_again(const std::string& artifact, const fs::path& running) {
+void Session::allow_again(const std::string& artifact, const fs::path& running, bool boxed) {
   const loom::host::AuthorityRule* now = _store.find(artifact);
   const std::string build = loom::file_content_id_or_empty(utf8(running));
   if (now == nullptr || !now->may_run || build.empty() || now->content_id == build) return;
   loom::host::AuthorityRule before = *now;
   before.content_id = build;
+  // What it could say, and not what the one that came to nothing would have: that may have been of the other kind.
+  before.send = speech_for(artifact, boxed);
+  if (const auto was = _stood.find(artifact); was != _stood.end() && was->second.content_id == build && !_speech.contains(artifact)) before.send = was->second.send;
   before.note = "the build before one that was allowed and could not be loaded; it had been allowed itself";
   std::string why;
   if (!_store.put(before, &why)) note("", artifact + ": the build before could not be allowed again: " + why, true);
@@ -620,8 +623,6 @@ bool Session::load(const msg::Load& m, const std::string& owner, loom::Mail* mai
   p->screen = std::make_unique<zen::Screen>(zen::Screen::Options{_options.headless, 0, 0, true}, p->assets.get());
   p->shelf = std::make_unique<zen::Shelf>(_options.home / "saves" / Held::file_name(m.name));
   p->sounder = std::make_unique<zen::Sounder>(p->assets.get(), !_options.sound || _options.headless);
-  _asking_owner = owner;
-  _undecided.reset();
   try {
     p->running = copy_of(p->name, p->file);
   } catch (const fs::filesystem_error& e) {
@@ -629,6 +630,7 @@ bool Session::load(const msg::Load& m, const std::string& owner, loom::Mail* mai
   }
   const bool coming = is_next(m.name, p->file); // a version of what is installed that never ran here
   if (coming) keep_for_back(m.name);
+  asking_for(owner, p->running, p->file, p->assets_folder);
   const loom::LoadResult r = _kernel->load(m.name, utf8(p->running), piece_role_prefix + m.name);
   say_policy_notes();
   if (r.ok && coming && !begins(r.id)) { // and it takes nobody's place then
@@ -715,8 +717,7 @@ bool Session::reload(const std::string& name, const std::string& path, loom::Mai
     if (p->screen->wished()) p->screen->painter().forget_pictures();
   };
   const double from = now_ms();
-  _asking_owner = owner;
-  _undecided.reset();
+  asking_for(owner, fresh, file, coming ? file.parent_path() / "assets" : p->assets_folder);
   const loom::ReloadResult r = _kernel->reload_from(name, utf8(fresh));
   say_policy_notes();
   if (!r.reloaded && _undecided && _undecided->artifact == name) {
@@ -743,8 +744,8 @@ bool Session::reload(const std::string& name, const std::string& path, loom::Mai
     std::string failed;
     if (!l.ok) {
       failed = l.error.empty() ? r.error : l.error;
-      allow_again(name, before);
-      _asking_owner = p->owner;
+      allow_again(name, before, p->boxed);
+      asking_for(p->owner, before, p->file, p->assets_folder);
       l = _kernel->load(name, utf8(before), role);
       say_policy_notes();
       if (!l.ok) {
@@ -869,8 +870,7 @@ bool Session::load_weave(const msg::LoadWeave& m, const std::string& owner, std:
   w->file = fs::absolute(file);
   w->stamp = fs::last_write_time(w->file, bad);
   w->size = fs::file_size(w->file, bad);
-  _asking_owner = owner;
-  _undecided.reset();
+  asking_for(owner, {}, {}, {});
   do w->running = _options.home / "running" / std::format("weave-{}-{}{}", m.name, ++_copies, utf8(w->file.extension()));
   while (fs::exists(w->running));
   try {
@@ -944,8 +944,7 @@ bool Session::reload_weave(Service& w, const std::string& path, std::string* wor
     w.size = fs::file_size(file, bad);
   }
   const std::string kernel_name = "weave." + w.name;
-  _asking_owner = owner;
-  _undecided.reset();
+  asking_for(owner, {}, {}, {});
   const loom::ReloadResult r = _kernel->reload_from(kernel_name, utf8(fresh));
   say_policy_notes();
   if (!r.reloaded && _undecided && _undecided->artifact == kernel_name) {
@@ -982,8 +981,8 @@ bool Session::reload_weave(Service& w, const std::string& path, std::string* wor
   if (!l.ok) {
     const std::string failed = l.error.empty() ? r.error : l.error;
     fs::remove(fresh, bad);
-    allow_again(kernel_name, before);
-    _asking_owner = w.owner;
+    allow_again(kernel_name, before, w.boxed);
+    asking_for(w.owner, {}, {}, {});
     l = _kernel->load(kernel_name, utf8(before), w.role);
     say_policy_notes();
     if (l.ok) {

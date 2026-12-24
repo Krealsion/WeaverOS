@@ -7,6 +7,7 @@ when it does what it should not. The same file runs on every system.
 For session/speech.cpp, decide.cpp, approvals.cpp and session.cpp, and cmake/LivingBox.cmake, which takes a wasi-sdk
 (-DLIVING_WASI_SDK).
 """
+import json
 import os
 import shutil
 import struct
@@ -19,7 +20,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import trial  # noqa: E402
 import where  # noqa: E402
-from trial import PIECE, REPO, until  # noqa: E402
+from trial import PIECE, REPO, WEAVE, until  # noqa: E402
 import root  # noqa: E402
 
 BUILT = os.path.join(REPO, "build", "pieces")
@@ -53,6 +54,330 @@ def module_that_wants(name):
         return bytes([kind, len(body)]) + body
     text = lambda t: bytes([len(t)]) + t.encode()  # noqa: E731
     return b"\0asm\x01\0\0\0" + part(1, b"\x01\x60\x00\x01\x7f") + part(2, b"\x01" + text("wasi_snapshot_preview1") + text(name) + b"\x00\x00")
+
+
+def another(path):
+    """Another build of the same module: a part of its own that says nothing, as what stands after a module's end is no module."""
+    body = b"\x03try" + os.urandom(16)
+    with open(path, "ab") as f:
+        f.write(b"\0" + bytes([len(body)]) + body)
+
+
+def put(source, path):
+    """Those bytes in that file's place, whatever it is called: a module is told by its first bytes, and never by its name."""
+    shutil.copyfile(source, path + ".next")
+    os.replace(path + ".next", path)
+
+
+def kinds(c, boxed_from):
+    """The person reads whether it is boxed or native, and their answer is about that and nothing else, whatever lies in the file by then."""
+    s = trial.Trial(7757, "boxed-kinds")
+    ANY = "any shape"
+    says = lambda n: s.guest("who", n)  # noqa: E731
+    asked = lambda n, times: until(lambda: s.asked().count(n) == times, 8)  # noqa: E731
+
+    def waits_native(n):
+        """It does not run, and a second question is up, which says what it is."""
+        return asked(n, 2) and not s.runs(n) and any("'%s'" % n in l and "; native" in l or "'%s'" % n in l and "a rebuild" in l for l in s.guest("approvals", "list").splitlines())
+
+    try:
+        s.start(asking=True)
+        for how, change in (("asked for again as a native one", lambda n, f: s.guest("load", n, s.lib(PIECE, n + "-native.dll"))), ("made native on the disk", lambda n, f: put(PIECE, f))):
+            for answer in ("rebuilds", "allow"):
+                n = "%s-%s" % (answer, "again" if "again" in how else "disk")
+                file = s.lib(boxed_from, n + ".wasm")
+                s.guest("load", n, file)
+                asked(n, 1)
+                change(n, file)
+                s.answer(n, answer)
+                c.that("%s while the person reads that it is boxed: \"%s\" lets no native one in" % (how, answer), waits_native(n), (s.asked(), s.guest("approvals", "list")))
+                c.that("and what is written down is what a window needs", s.rules()[n]["send"] and not any(ANY in r for r in s.rules()[n]["send"]) and s.rules()[n]["content_id"] == trial.build_of(boxed_from), s.rules()[n])
+                s.answer(n, "notnow")
+                until(lambda: "put off" in s.guest("approvals", "list").split(n)[-1], 3)
+                put(boxed_from, file)
+                s.guest("load", n, file)
+                c.that("the boxed one that was allowed runs, and says no more than that", until(lambda: s.runs(n), 6) and "piece, boxed" in says(n) and "zengine.Picture" in says(n) and ANY not in says(n), says(n))
+        s.stop()
+        s.write("answers.txt", "")  # it is read from its beginning again
+        s.start(asking=True)
+        n = "rebuilds-disk"
+        until(lambda: s.runs(n), 8)
+        times = s.asked().count(n)
+        said = s.guest("reload", n, s.lib(PIECE, n + "-late.dll"))
+        c.that("after a restart those rebuilds are of a boxed one still", "waits for the person" in said and "piece, boxed" in says(n), said)
+        s.answer(n, "notnow"), asked(n, times + 1)
+        another(os.path.join(s.home, "libs", n + ".wasm"))
+        said = s.guest("reload", n)
+        c.that("and a boxed rebuild is let in by them, unasked", "new code is running" in said and s.asked().count(n) == times + 1 and ANY not in says(n), said)
+
+        # ---- new code for what runs, and what it was on the disk ----
+        file = s.lib(boxed_from, "runs.wasm")
+        s.guest("load", "runs", file, "--watch")
+        s.answer("runs", "allow")
+        until(lambda: s.runs("runs"), 6)
+        another(file)
+        asked("runs", 2)
+        put(PIECE, file)
+        until(lambda: any("'runs'" in l and trial.build_of(PIECE)[:8] in l for l in s.guest("approvals", "list").splitlines()), 5)
+        s.answer("runs", "rebuilds")
+        c.that("new code for a boxed one that runs, made native while the person reads: it goes on boxed", asked("runs", 3) and until(lambda: "piece, boxed" in says("runs"), 3) and ANY not in says("runs"), (s.asked(), says("runs")))
+        s.answer("runs", "notnow")
+
+        # ---- the other way ----
+        for answer in ("allow", "rebuilds"):
+            n = "native-" + answer
+            file = s.lib(PIECE, n + ".dll")
+            s.guest("load", n, file)
+            asked(n, 1)
+            put(boxed_from, file)
+            s.answer(n, answer)
+            until(lambda: s.rules().get(n), 5)
+            if answer == "allow":
+                asked(n, 2), s.answer(n, "notnow")
+                put(PIECE, file)
+                until(lambda: "put off" in s.guest("approvals", "list").split(n)[-1], 3)
+                s.guest("load", n, file)
+                c.that("a native one that was read about says what was read, whatever the file was as the person answered", until(lambda: s.runs(n), 5) and ANY in says(n), says(n))
+            else:
+                c.that("\"rebuilds\" of a native one lets a boxed one in, which says what a window needs", until(lambda: s.runs(n), 5) and "piece, boxed" in says(n) and ANY not in says(n), says(n))
+
+        # ---- weaves ----
+        for answer in ("rebuilds", "allow"):
+            n = "weave-" + answer
+            file = s.lib(boxed_from, n + ".wasm")
+            s.guest("load-weave", n, file, "check." + n)
+            asked(n, 1)
+            put(WEAVE, file)
+            s.answer(n, answer)
+            c.that("a weave made native while the person reads that it is boxed: \"%s\" lets no native one in" % answer, waits_native(n), (s.asked(), s.guest("approvals", "list")))
+            c.that("and the boxed one may say nothing", s.rules().get("weave." + n, {}).get("send") == [], s.rules().get("weave." + n))
+            s.answer(n, "notnow")
+
+        # ---- the dialog says what was read into the session, and not what is in the file a moment later ----
+        n = "quick"
+        file, running = os.path.join(s.home, "libs", n + ".dll"), os.path.join(s.home, "running")
+        shutil.copyfile(PIECE, file)
+        with open(file, "ab") as f:
+            f.write(bytes(400 << 20))
+        whole, build = os.path.getsize(file), trial.build_of(file)
+        os.replace(file, file + ".native")
+        os.link(file + ".native", file)
+        shutil.copyfile(boxed_from, file + ".boxed")
+        s.guest("status")
+        asks = subprocess.Popen([sys.executable, "-B", trial.GUEST, "--home", s.home, "--as", "ada", "load", n, file], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        copied = lambda: [f for f in os.listdir(running) if f.startswith("piece-" + n) and os.path.getsize(os.path.join(running, f)) == whole]  # noqa: E731
+        end = time.monotonic() + 60
+        while not copied() and time.monotonic() < end:
+            pass
+        while time.monotonic() < end:  # once the session is through with the file, and reads its copy
+            try:
+                os.replace(file + ".boxed", file)
+                break
+            except OSError:
+                pass
+        asks.wait(60)
+        listed = [l for l in s.guest("approvals", "list").splitlines() if "'%s'" % n in l]
+        c.that("a native one whose file is a boxed one a moment later is asked about as native", listed and build[:8] in listed[0] and "; native" in listed[0], listed)
+        s.answer(n, "allow")
+        asked(n, 2)
+    finally:
+        s.stop()
+        shutil.rmtree(s.home, ignore_errors=True)
+
+    # ---- "allow everything running", when a boxed one was given new code while that was read ----
+    s = trial.Trial(7757, "boxed-seed")
+    try:
+        s.start("--approvals-answer-file", s.answers)
+        file = s.lib(boxed_from, "seeded.wasm")
+        s.guest("load", "seeded", file)
+        wait = trial.client.Connection(json.loads(s.read("door.json"))["listen"], "secret-of-ada", claimed="ada+compat")
+        wait.ask("living.AskSeed", {"why": "the check"}, role="living.desk", fire=True)
+        until(lambda: "seed" in s.asked())
+        another(file)
+        s.guest("reload", "seeded")
+        s.answer("seed", "allow")
+        until(lambda: "seeded" in s.rules(), 5)
+        may = s.rules().get("seeded", {}).get("send", [ANY])
+        c.that("everything running is allowed: a boxed one says what a window needs", any("zengine.Picture" in r for r in may) and not any(ANY in r for r in may), may)
+        wait.close()
+    finally:
+        s.stop()
+        shutil.rmtree(s.home, ignore_errors=True)
+
+
+def words_of_a_kind(c, boxed_from):
+    """What one may say goes by whether it is boxed or native as it runs, whatever was written down for another build under its name."""
+    ANY = "any shape"
+    p = root.Part("boxed-words", 7757, asking=True)
+    s = p.s
+    says = lambda n: s.guest("who", n)  # noqa: E731
+    wants = os.path.join(s.home, "libs", "wants.wasm")
+    try:
+        w = p.root()
+        for n, source in (("old", boxed_from), ("mine", PIECE), ("turned", boxed_from)):
+            s.guest("load", n, s.lib(source, n + ".lib"))
+            w.do("allow " + n, "is loaded")
+        s.guest("load-weave", "helper", s.lib(WEAVE, "helper.lib"), "check.helper")
+        w.do("allow helper", "is loaded")
+        with open(wants, "wb") as f:
+            f.write(module_that_wants("path_open"))
+
+        # ---- new code of the other kind, allowed, that cannot be loaded ----
+        for n in ("mine", "helper"):
+            s.guest("reload", n, wants)
+            said = w.do("allow " + n, "could not be loaded")
+            c.that("%s, native, goes on when a boxed build in its place cannot be loaded, and may say what it could" % n, "the old code goes on" in said and "boxed" not in says(n).splitlines()[0] and ANY in says(n), (said, says(n)))
+        bad = os.path.join(s.home, "libs", "bad.dll")
+        with open(bad, "w") as f:
+            f.write("this is no library")
+        s.guest("reload", "turned", bad)
+        s.answer("turned", "deny")
+        until(lambda: not s.rules()["turned"]["may_run"])
+        w.do("lift turned", "taken back")
+        s.guest("reload", "turned", bad)
+        said = w.do("allow turned", "could not be loaded")
+        c.that("a boxed one goes on when a native build in its place cannot be loaded, and may say no more than it could", "the old code goes on" in said and "piece, boxed" in says("turned") and ANY not in says("turned") and "zengine.Picture" in says("turned"), (said, says("turned")))
+
+        # ---- a home from before a boxed one's words were its own ----
+        w.close()
+        s.guest("shutdown", "to put an older file back", who="joshua")
+        s.proc.wait(10)
+        file = json.loads(s.read("loom-authority.json"))
+        for r in file["fields"]["rules"]:
+            if r["artifact"] == "old":
+                r["send"] = [ANY + " -> any target"]
+        s.write("loom-authority.json", file), s.write("answers.txt", "")
+        p.start()
+        until(lambda: s.runs("old"), 8)
+        c.that("a boxed one whose decision lets it say anything, which root never said, says what a window needs", "piece, boxed" in says("old") and ANY not in says("old") and "zengine.Picture" in says("old"), says("old"))
+        w = p.root()
+        row = w.line("revoke old zengine.Copy v1 -> role zengine.screen")
+        c.that("and root is shown that", row[1] and "may not say `zengine.Copy" in row[2] and ANY not in row[2], row)
+        w.enter(row)
+        until(lambda: "zengine.Copy" not in says("old"), 4)
+        c.that("and takes one word of it back, and gives none", "zengine.Copy" not in says("old") and "zengine.Picture" in says("old") and ANY not in says("old"), says("old"))
+        w.do("allow old any shape -> any target", "from now on")
+        c.that("what root itself lets a boxed one say, it may say", until(lambda: ANY in says("old"), 4), says("old"))
+    finally:
+        p.end()
+
+
+def files_of_a_kind(c, boxed_from):
+    """A boxed piece can read no file, and is handed those of one folder. Which, the person is told and says yes to, as whoever loads it names it."""
+    p = root.Part("boxed-files", 7757, asking=True)
+    s = p.s
+
+    def folder(*at):
+        f = os.path.join(p.data, *at)
+        os.makedirs(f)
+        with open(os.path.join(f, "secret.txt"), "w") as to:
+            to.write("what is in " + at[-1])
+        return f
+
+    def junction(at, to):
+        subprocess.run(["cmd", "/c", "mklink", "/J", at, to], capture_output=True, check=True)
+
+    def reads(n, who="ada"):
+        s.guest("do", n, "press:R", who=who)
+        time.sleep(0.4)
+        return (s.guest("read", n, who=who).splitlines() + ["", ""])[1]
+    real = lambda f: os.path.realpath(f)  # noqa: E731
+    try:
+        theirs, more = folder("theirs"), folder("more")
+        w = p.root()
+
+        # ---- what is beside it is its own ----
+        own = folder("made", "nice", "assets")
+        nice = os.path.join(os.path.dirname(own), "nice.wasm")
+        shutil.copyfile(boxed_from, nice)
+        s.guest("load", "nice", nice, who="grace")
+        row = w.line("allow nice")
+        c.that("root is shown which files it is handed", real(own) in row[2], row)
+        s.answer("nice", "allow")
+        until(lambda: s.runs("nice"), 6)
+        c.that("it is handed what is in `assets` beside it", reads("nice") == "what is in assets", s.guest("read", "nice"))
+
+        # ---- another folder is another question ----
+        s.guest("unload", "nice", who="grace")
+        said = s.guest("load", "nice", nice, "--assets", theirs, who="grace")
+        c.that("the same build with another folder is asked about", "waits for the person" in said and until(lambda: s.asked().count("nice") == 2, 4) and not s.runs("nice"), (said, s.asked()))
+        c.that("and it is said which", real(theirs) in said and real(theirs) in w.line("allow nice")[2], said)
+        s.answer("nice", "allow")
+        until(lambda: s.runs("nice"), 6)
+        c.that("allowed, it has that one", reads("nice") == "what is in theirs", s.guest("read", "nice"))
+        s.guest("unload", "nice", who="grace")
+        said = s.guest("load", "nice", nice, "--assets", theirs, who="grace")
+        c.that("and is asked about no more", "is loaded" in said and s.asked().count("nice") == 2, said)
+        s.guest("unload", "nice", who="grace")
+        said = s.guest("load", "nice", nice, "--assets", more, who="grace")
+        c.that("a third is", "waits for the person" in said, said)
+        s.answer("nice", "notnow")
+        s.guest("unload", "nice", who="grace")
+
+        # ---- a folder that leads elsewhere is that other one ----
+        os.rename(own, own + ".was")
+        junction(own, more)
+        said = s.guest("load", "nice", nice, who="grace")
+        c.that("`assets` that leads elsewhere is what it leads to", "waits for the person" in said and real(more) in said, said)
+        os.rmdir(own)
+        junction(own, folder("fourth"))
+        n = s.asked().count("nice")
+        s.answer("nice", "allow")
+        c.that("and the yes is to that, and not to where it leads by then", until(lambda: s.asked().count("nice") == n + 1, 6) and not s.runs("nice"), s.guest("approvals", "list"))
+        s.answer("nice", "notnow")
+        s.guest("unload", "nice", who="grace")
+        os.rmdir(own)
+        os.rename(own + ".was", own)
+        s.guest("load", "nice", nice, who="grace")
+        until(lambda: s.runs("nice"), 6)
+        os.rename(own, own + ".was")
+        junction(own, folder("late"))
+        s.guest("do", "nice", "press:T")  # it is made anew, and handed its files again
+        until(lambda: "goes on from what it last kept" in s.guest("notes", "nice"), 5)
+        c.that("nor is it handed what is there once it runs", "late" not in reads("nice") and "its files" in s.guest("notes", "nice"), (s.guest("read", "nice"), s.guest("notes", "nice")))
+        os.rmdir(own)
+        os.rename(own + ".was", own)
+        inside = os.path.join(own, "deeper")
+        junction(inside, theirs)
+        with open(os.path.join(own, "secret.txt"), "w") as f:
+            f.write("own again")
+        s.guest("reload", "nice")
+        until(lambda: reads("nice") == "own again", 6)
+        s.guest("do", "nice", "press:B")
+        time.sleep(0.4)
+        c.that("nor what a link in it leads to", "there is no deeper/secret.txt" in s.guest("read", "nice"), s.guest("read", "nice"))
+        os.rmdir(inside)
+
+        # ---- a native one's folder is no boxed one's ----
+        turn = s.lib(PIECE, "turn.dll")
+        s.guest("load", "turn", turn, "--assets", theirs)
+        s.answer("turn", "rebuilds")
+        until(lambda: s.runs("turn"), 6)
+        said = s.guest("reload", "turn", nice)
+        c.that("a boxed build in a native one's place is handed that folder once it is asked about", "waits for the person" in said and real(theirs) in said, said)
+        s.answer("turn", "notnow")
+
+        # ---- "rebuilds", and a restart ----
+        s.guest("load", "days", s.lib(boxed_from, "days.wasm"), "--assets", theirs)
+        s.answer("days", "rebuilds")
+        until(lambda: s.runs("days"), 6)
+        another(os.path.join(s.home, "libs", "days.wasm"))
+        said = s.guest("reload", "days")
+        c.that("\"rebuilds\" are with the folder that was read about", "new code is running" in said and reads("days") == "what is in theirs", said)
+        s.guest("unload", "days")
+        said = s.guest("load", "days", os.path.join(s.home, "libs", "days.wasm"), "--assets", more)
+        c.that("and with no other", "waits for the person" in said, said)
+        s.answer("days", "notnow")
+        s.guest("load", "days", os.path.join(s.home, "libs", "days.wasm"), "--assets", theirs)
+        w.close()
+        s.guest("shutdown", "to see it come back", who="joshua")
+        s.proc.wait(10)
+        s.write("answers.txt", "")
+        n = len(s.asked())
+        p.start()
+        c.that("after a restart it is handed them still, and nobody is asked", until(lambda: s.runs("days"), 8) and reads("days") == "what is in theirs" and len(s.asked()) == n, (s.guest("status"), s.asked()[n:]))
+    finally:
+        p.end()
 
 
 def main():
@@ -204,6 +529,10 @@ def main():
         c.that("it comes back after a restart, with its count", until(lambda: "Count: 2" in words("box"), 8), words("box"))
     finally:
         p.end()
+
+    kinds(c, boxed_from)
+    words_of_a_kind(c, boxed_from)
+    files_of_a_kind(c, boxed_from)
 
     # ---- a session of an agent's own asks nobody, and boxed is boxed there too ----
     s = trial.Trial(7757, "boxed-own")

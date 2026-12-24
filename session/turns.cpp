@@ -99,7 +99,7 @@ bool write_lock(const fs::path& home, const Holding& h, std::string* words) {
   {
     std::ofstream out(next, std::ios::binary | std::ios::trunc);
     out << k.to_text();
-    if (!out) return *words = "the lock could not be written", false;
+    if (!out.flush()) return *words = "the lock could not be written", false;
   }
   std::error_code e;
   fs::rename(next, home / "lock.json", e);

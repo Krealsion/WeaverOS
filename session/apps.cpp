@@ -102,7 +102,8 @@ std::string Session::came_in(const std::string& name) {
 void Session::forget_decision(const std::string& artifact) {
   std::string why;
   if (const loom::host::AuthorityRule* rule = _store.find(artifact); rule && rule->may_run && !_store.forget(artifact, &why)) note("", "what was decided about '" + artifact + "' could not be forgotten: " + why, true);
-  if (std::erase_if(_rebuilds, [&](const Rebuilds& r) { return r.artifact == artifact; })) write_rebuilds();
+  const bool folder = _folders.erase(artifact) > 0;
+  if (std::erase_if(_rebuilds, [&](const Rebuilds& r) { return r.artifact == artifact; }) || folder) write_rebuilds();
   if (_speech.erase(artifact)) (void)write_decisions(&why);
 }
 
@@ -119,8 +120,8 @@ void Session::nothing_came(const std::string& name) {
   if (!a || !a->next) return;
   const std::string is = a->next.called(), why = a->now ? "; " + a->now.called() + " goes on" : ", and nothing of it is left";
   // It may have been allowed, and not have begun all the same.
-  if (const Piece* p = piece_named(a->name)) allow_again(a->name, p->running);
-  else if (a->now) allow_again(a->name, _apps.library_of(*a, a->now));
+  if (const Piece* p = piece_named(a->name)) allow_again(a->name, p->running, p->boxed);
+  else if (a->now) allow_again(a->name, _apps.library_of(*a, a->now), a->now.boxed);
   else forget_decision(a->name);
   std::string bad;
   const std::string whose = a->name; // `a` may go

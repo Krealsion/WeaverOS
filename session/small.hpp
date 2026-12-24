@@ -55,15 +55,18 @@ inline std::string short_of(const std::string& words, std::size_t most) {
   return words.substr(0, most) + "...";
 }
 
-/// Written beside and moved into place, so that a reader never finds half of it.
+/// Written beside and moved into place, so that a reader never finds half of it. False when the disk would not take all
+/// of it: then what was there before is there still.
 inline bool write_file(const fs::path& p, const std::string& bytes) {
   const fs::path tmp = p.string() + ".tmp";
+  std::error_code e;
+  bool whole = false;
   {
     std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
     out.write(bytes.data(), std::streamsize(bytes.size()));
-    if (!out) return false;
+    whole = bool(out.flush()); // until then a full disk has said nothing
   }
-  std::error_code e;
+  if (!whole) return fs::remove(tmp, e), false;
   fs::rename(tmp, p, e);
   return !e;
 }

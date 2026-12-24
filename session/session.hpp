@@ -117,13 +117,21 @@ struct Request {
   std::string asker;    ///< who asked this time
   std::string file, build, pinned, at;
   bool rebuild = false; ///< of one allowed before, as `pinned`
-  bool boxed = false;   ///< it runs in Loom's box (small.hpp)
+  bool boxed = false;   ///< `build` runs in Loom's box: told of the bytes that were judged, and not of what is at `file` since
+  std::string folder;   ///< boxed: where the files are that it is handed; empty when it is handed none
   bool was_boxed = false; ///< what runs under this name now does: a native build in its place can do far more
   msg::Load load;
   msg::LoadWeave weave;
   std::string reload_path;
-  int question = 0;        ///< the question shown or queued; 0 when none is
-  std::string asked_build; ///< the build that question is about
+  int question = 0;        ///< the question shown or queued, which `_asked` says the facts of; 0 when none is
+};
+
+/// What a question says it is about. Its answer is about this and nothing else, though what waits be gone or another
+/// by then.
+struct Asked {
+  std::string artifact, name, build;
+  bool boxed = false;
+  std::string folder;
 };
 
 /// "Allow its rebuilds until": any build of `artifact` that `owner` loads, until then.
@@ -585,6 +593,12 @@ private:
   void held_up(Piece& p, double ms);                   ///< by one step or one picture of it
   void stop(Piece& p, const std::string& why, const std::string& note);
   void hand_files(Piece& p); ///< to one in the box
+  /// The folder that `folder` is, whatever leads there; empty when there is none.
+  static std::string real_folder(const fs::path& folder);
+  /// Whether this boxed piece may be handed what is in there: its own, which is `assets` beside its library, or the
+  /// one the person said yes to. Whoever loads a piece names its folder, and can name any.
+  bool folder_allowed(const std::string& artifact, const std::string& folder, const fs::path& library) const;
+  void asking_for(const std::string& owner, const fs::path& copy, const fs::path& library, const fs::path& folder); ///< what the policy is asked about next
   void tell_traps();         ///< which of them stopped on a fault, and go on
   void step(Piece& p, int times);
   fs::path copy_of(const std::string& name, const fs::path& file);
@@ -603,7 +617,7 @@ private:
   std::string brought_down(bool* weave);
   /// The person allowed a new build that could not be loaded: the one before it, which they had
   /// allowed too, is the one allowed again.
-  void allow_again(const std::string& artifact, const fs::path& running);
+  void allow_again(const std::string& artifact, const fs::path& running, bool boxed);
   bool keep_core(const fs::path& core, const std::string& build, fs::path* kept, std::string* words);
   void look_for_new_code();
   void open_door();
@@ -641,6 +655,8 @@ private:
   /// pinned before it is judged, an approved piece may say what its decision says, and a load
   /// refused for want of a decision is marked so that it is held (`_undecided`).
   loom::AdmissionPolicy approvals_policy();
+  /// Records what is decided about a build. What stood for another until now is kept in mind for `allow_again`.
+  bool put_for_build(const loom::host::AuthorityRule& next, std::string* why);
   /// Whether developer mode lets this in without asking the person; said when it does.
   bool let_in(const loom::AdmissionRequest& req);
   /// Hold a load the policy refused for want of a decision, and ask the person. Always false: the
@@ -657,15 +673,17 @@ private:
   bool drop_request(const std::string& name, Request::Kind kind);
   bool request_waits(const std::string& name) const;
   /// The person decided about what waits: recorded, and what waited is tried or refused. `how`: "by the
-  /// person in the session's dialog at ...". `build`: the one they were shown.
+  /// person in the session's dialog at ...". `shown`: the build they were shown, and whether it is boxed.
   /// Both are copies: what waits is taken out as it is decided.
-  bool decide(Request r, Choice choice, const std::string& how, std::string build, std::string* words);
+  bool decide(Request r, Choice choice, const std::string& how, Asked shown, std::string* words);
   void root_turn();
   std::string artifact_named(const std::string& name) const;
   /// What a build that is allowed for the first time may say: anything, but for what root made of it.
-  /// One in the box may say what a window is made of, at its first and in developer mode too; `file`: its library.
-  std::vector<std::string> first_speech(const std::string& artifact, const fs::path& file) const;
-  std::vector<std::string> speech_for(const std::string& artifact, const fs::path& file) const;   ///< this build, once it is allowed
+  /// One in the box may say what a window is made of, at its first and in developer mode too. Which it is, is told
+  /// with its build, and is not looked up in a file that may be another by now.
+  std::vector<std::string> first_speech(const std::string& artifact, bool boxed) const;
+  std::vector<std::string> speech_for(const std::string& artifact, bool boxed) const;   ///< such a build, once it is allowed
+  bool runs_boxed(const std::string& artifact) const; ///< whether what runs of it now does
   static std::vector<std::string> what_a_window_needs(); ///< what a boxed piece may say, until root gives it more
   void unmount(Piece& p);
   /// The name its standing decision is under: a piece's, a weave's, or for a stand-in its weave's.
@@ -702,6 +720,7 @@ private:
   std::map<std::string, std::unique_ptr<log::Book>> _own_logs; ///< by whose, <home>/private/
   std::vector<HeldBack> _held_back;
   std::map<std::string, std::string> _denied; ///< what the person denied, by artifact, and when
+  std::map<std::string, loom::host::AuthorityRule> _stood; ///< the decision before the last, by artifact
   std::map<std::string, std::vector<std::string>> _speech; ///< what each may say, where root set it, by artifact
   std::unique_ptr<log::Book> _root_log;       ///< <home>/private/root.log
   std::unique_ptr<Wake> _root_wake;
@@ -732,26 +751,27 @@ private:
   /// Set by the policy when a load it refused waits on a decision: which, and about what build.
   struct Undecided {
     std::string artifact, build, pinned;
-    bool rebuild = false;
+    bool rebuild = false, boxed = false;
+    std::string folder;
   };
   std::optional<Undecided> _undecided;
   std::string _asking_owner; ///< whose load the policy is asked about now
+  std::string _asking_folder; ///< and which folder's files it would be handed, when it is boxed; empty for any other
+  fs::path _asking_library;   ///< and where its library is, beside which its own are
+  std::map<std::string, std::string> _folders; ///< the one the person let each boxed piece be handed, by artifact (approvals.json)
   std::set<std::string> _let_in; ///< by developer mode, and not yet asked what they may say
   struct Seed {
     int question = 0;
     std::string asker;
     struct Row {
       std::string artifact, name, build;
-      fs::path running;
+      bool boxed = false;
+      std::string folder;
     };
     std::vector<Row> rows; ///< what the person was shown, by its build
   };
   std::optional<Seed> _seed;
-  /// What each question not answered yet is about, though its request be gone.
-  struct Asked {
-    std::string artifact, name, build;
-  };
-  std::map<int, Asked> _asked;
+  std::map<int, Asked> _asked; ///< each question that is not answered yet
   fs::path _next_core;                 ///< set when a hand-over was asked
   store::Spaces _spaces;
   mail::PostOffice _post;

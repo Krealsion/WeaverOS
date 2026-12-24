@@ -145,6 +145,9 @@ struct Panel::Impl {
     SDL_Window* w = the_window();
     if (!w) return false;
     if (on_x11()) { // over the screen the mouse is on, across its top
+      // Its frame goes first: as SDL takes one away it gives the window the size back that it last heard of, and with it would
+      // undo the one that is said here, now and then (X11_SetWindowBordered, SDL 3.4).
+      SDL_SetWindowBordered(w, false), SDL_SyncWindow(w);
       SDL_DisplayID screen = SDL_GetDisplayForPoint(&here);
       if (!screen) screen = SDL_GetPrimaryDisplay();
       SDL_Rect r{0, 0, 1280, 800};

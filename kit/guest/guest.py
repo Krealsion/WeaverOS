@@ -128,15 +128,12 @@ def come_in(name, home="", credential=None, say=lambda words: None):
     home = home or where.HOME
     for attempt in range(1, ADMIT_TRIES + 1):
         try:
-            where.its_door(endpoint, home, where.pass_of(name, home))  # before each: it may have ended since the last
-        except where.NotItsDoor as e:
-            raise NoWay(str(e) if not e.down else NOBODY % (endpoint, home))
-        try:
-            c = client.Connection(endpoint, credential, claimed=name + "+compat",
-                                  admit_timeout=ADMIT_SECONDS)
+            c = where.connection(endpoint, credential, name + "+compat", ADMIT_SECONDS, home, where.pass_of(name, home))
             if attempt > 1:
                 say("admitted on try %d; before it: %s" % (attempt, last))
             return c
+        except where.NotItsDoor as e:
+            raise NoWay(str(e) if not e.down else NOBODY % (endpoint, home))
         except client.Denied as e:
             last = str(e)
             if "within" not in last:

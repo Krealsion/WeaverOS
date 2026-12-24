@@ -261,7 +261,7 @@ or with `--checkout` and a clone of its own to write in. A letter wakes it there
 [any other](../kit/mcp/README.md#being-woken).
 
 While your session is down, a program of any account may listen at its port. So before a guest says its secret, it asks the
-system who listens there, and says nothing to a program that is not your session: it tells you which one it is. A pass that
+system who took its connection, and says nothing to a program that is not your session: it tells you which one it is. A pass that
 was made before this was asked lets nobody in any more, and says so: make another, by `pass grace`. (`WEAVEROS_ANY_DOOR=1` in
 a guest's surroundings asks nothing, for who knows better, as for a door that is passed on from another machine.)
 

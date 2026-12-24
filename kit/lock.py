@@ -56,14 +56,11 @@ def ask_session(home, who, shape, fields):
         return None
     where.use_loom_client()
     try:
-        where.its_door(endpoint, home, own)
+        c = where.connection(endpoint, credential, who + "+compat", 2.5, home, own)
     except where.NotItsDoor as e:
         if not e.down:
             print("lock: %s" % e, file=sys.stderr)
         return None
-    try:
-        from loom_session import client
-        c = client.Connection(endpoint, credential, claimed=who + "+compat", admit_timeout=2.5)
     except Exception:
         return None
     try:

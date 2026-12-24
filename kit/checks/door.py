@@ -22,6 +22,8 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import trial  # noqa: E402
+sys.path.insert(0, os.path.join(trial.REPO, "kit", "guest"))
+import guest  # noqa: E402
 from trial import GUEST, REPO, system, until  # noqa: E402
 
 
@@ -36,7 +38,8 @@ class Sits:
             self.s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         self.s.bind(("127.0.0.1", int(port)))
         self.s.listen()
-        threading.Thread(target=self.sits, daemon=True).start()
+        self.t = threading.Thread(target=self.sits, daemon=True)
+        self.t.start()
 
     def sits(self):
         while True:
@@ -56,7 +59,12 @@ class Sits:
         return self
 
     def __exit__(self, *_):
+        try:
+            self.s.shutdown(socket.SHUT_RDWR)  # Linux lets one that waits in accept wait on, and the port with it
+        except OSError:
+            pass
         self.s.close()
+        self.t.join(2)
 
 
 def main():
@@ -160,6 +168,56 @@ def main():
             json.dump(old, f)
         c.that("the next session is known by both again", s.start() and "guests connected: ada" in s.guest("status") and "guests connected: vision" in runs("kit/guest/guest.py", "--as", "vision", "status"),
                runs("kit/guest/guest.py", "--as", "vision", "status"))
+
+        # ---- another took the port between the question and the connection ----
+        asked, told = system.who_listens, []
+        sits = []
+
+        def then_it_goes(port):
+            """The session is there as it is asked about; it ends, and another has its port before the connection is made."""
+            there = asked(port)
+            if there is not None and not sits:
+                s.kill()
+                sits.append(Sits(port))
+            return there
+        system.who_listens = then_it_goes
+        if not system.WINDOWS:  # both are this account's here: the one that sits there is said to be another's
+            took, system.who_took = system.who_took, lambda connection: took(connection) + 1
+        try:
+            guest.come_in("ada", s.home).close()
+        except guest.NoWay as e:
+            told.append(str(e))
+        finally:
+            system.who_listens = asked
+        c.that("nor to one that took the port between the question and the connection", sits and not sits[0].heard and told and "nothing was said to it" in told[0], (sits and sits[0].heard, told))
+        for each in sits:
+            each.__exit__()
+        # And one that listens for moments alone, while a guest comes again and again.
+        over, moments = threading.Event(), []
+
+        def for_moments():
+            while not over.is_set():
+                try:
+                    with Sits(a.port) as it:
+                        moments.append(it)
+                        time.sleep(0.004)
+                except OSError:
+                    pass
+                time.sleep(0.004)
+        threading.Thread(target=for_moments, daemon=True).start()
+        end, tries = time.monotonic() + 8, 0
+        while time.monotonic() < end:
+            tries += 1
+            try:
+                guest.come_in("ada", s.home).close()
+            except guest.NoWay:
+                pass
+        over.set()
+        time.sleep(0.6)
+        if not system.WINDOWS:
+            system.who_took = took
+        c.that("nor to one that listens for moments alone, however often one comes", len(moments) > 10 and tries > 10 and not any(it.heard for it in moments), (len(moments), tries, [it.heard for it in moments if it.heard][:1]))
+        s.start()
 
         # ---- the inbox of a Claude Code session, to which a wake says a token ----
         inbox = r"\\.\pipe\weaveros-door-%d" % os.getpid() if system.WINDOWS else os.path.join(theirs, "inbox")

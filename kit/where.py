@@ -63,10 +63,33 @@ class NotItsDoor(Exception):
         self.down = down
 
 
-def its_door(endpoint, home="", own=None):
-    """Nothing, when it is the session of this home, or the one this pass (`own`) lets in to, that listens there; else a
-    NotItsDoor. A guest says its secret in its first message, and any account may listen on a port that is free: this is
-    asked before each. core/door has the same in C++, and says what each system tells of another account's programs.
+def connection(endpoint, credential, claimed, seconds, home="", own=None):
+    """Loom's connection to the session of this home, or the one that this pass (`own`) lets in to, as that guest; or a
+    NotItsDoor. Who listens there is asked before anything is begun, and who took the connection once it stands, before the
+    first word, which is the secret: that is the question that counts, as another may listen for moments alone."""
+    from loom_session import client
+
+    class AtItsDoor(client.Connection):
+        @property
+        def channel(self):
+            return self._channel
+
+        @channel.setter
+        def channel(self, made):  # Loom's client connects, keeps it here, and only then says its Hello
+            try:
+                its_door(endpoint, home, own, made.sock)
+            except NotItsDoor:
+                made.close()
+                raise
+            self._channel = made
+    its_door(endpoint, home, own)
+    return AtItsDoor(endpoint, credential, claimed=claimed, admit_timeout=seconds)
+
+
+def its_door(endpoint, home="", own=None, taken=None):
+    """Nothing, when it is the session of this home, or the one this pass (`own`) lets in to, that listens there, or has the
+    other end of a connection that stands (`taken`, a socket); else a NotItsDoor. A guest says its secret in its first message, and any account may listen on a port that is free: this is
+    asked for each. core/door has the same in C++, and says what each system tells of another account's programs.
     WEAVEROS_ANY_DOOR=1 asks nothing, for who knows better."""
     if os.environ.get("WEAVEROS_ANY_DOOR") == "1":
         return
@@ -83,7 +106,9 @@ def its_door(endpoint, home="", own=None):
             same = system.began(pid) == str(began) if began else not own and system.ours(pid)
         except (OSError, ValueError, KeyError, TypeError) as e:
             wrong = "%s cannot be read (%s)" % (file, e)
-    there = system.who_listens(port)  # last, as it may be another in a moment
+    there = system.who_took(taken) if taken else system.who_listens(port)  # last, as it may be another in a moment
+    if there is None and taken:
+        raise NotItsDoor("who took the connection to %s cannot be told%s" % (endpoint, NOTHING))
     if there is None:
         raise NotItsDoor("nobody listens at %s" % endpoint, down=True)
     if system.WINDOWS:
@@ -94,10 +119,10 @@ def its_door(endpoint, home="", own=None):
                "is not the session that has its door there, %d" % pid if there != pid else
                "has the number of the session, and began at another time" if began else
                "whose it is cannot be told, as the session is from before it wrote that down")
-        raise NotItsDoor("the process %d listens at %s, and %s%s" % (there, endpoint, why, NOTHING) + (WAITS if pid and (began or there != pid) else ""))
+        raise NotItsDoor("the process %d is at %s, and %s%s" % (there, endpoint, why, NOTHING) + (WAITS if pid and (began or there != pid) else ""))
     whose = own.get("of") if own else os.stat(file).st_uid
     if there != whose:
-        raise NotItsDoor("a program of the account '%s' listens at %s, and %s%s" % (system.account_name(there), endpoint, "the session is one of '%s'" % system.account_name(whose) if whose is not None else
+        raise NotItsDoor("a program of the account '%s' is at %s, and %s%s" % (system.account_name(there), endpoint, "the session is one of '%s'" % system.account_name(whose) if whose is not None else
                          "whose session it is, this pass does not say: have the person make another, `pass %s`" % own.get("name"), NOTHING) + (WAITS if whose is not None else ""))
 
 

@@ -25,10 +25,21 @@ namespace {
 struct Listens {
   std::uint16_t port = 0;
 #if defined(_WIN32)
-  SOCKET s = INVALID_SOCKET;
+  using Socket = SOCKET;
 #else
-  int s = -1;
+  using Socket = int;
 #endif
+  Socket s;
+  static std::uint16_t port_of(Socket of) {
+    sockaddr_in at{};
+#if defined(_WIN32)
+    int n = sizeof at;
+#else
+    socklen_t n = sizeof at;
+#endif
+    (void)::getsockname(of, reinterpret_cast<sockaddr*>(&at), &n);
+    return ::ntohs(at.sin_port);
+  }
   explicit Listens(bool all = false) {
 #if defined(_WIN32)
     WSADATA data;
@@ -38,13 +49,7 @@ struct Listens {
     sockaddr_in at{};
     at.sin_family = AF_INET, at.sin_addr.s_addr = ::htonl(all ? INADDR_ANY : INADDR_LOOPBACK);
     ZEN_CHECK(::bind(s, reinterpret_cast<const sockaddr*>(&at), sizeof at) == 0 && ::listen(s, 1) == 0);
-#if defined(_WIN32)
-    int n = sizeof at;
-#else
-    socklen_t n = sizeof at;
-#endif
-    (void)::getsockname(s, reinterpret_cast<sockaddr*>(&at), &n);
-    port = ::ntohs(at.sin_port);
+    port = port_of(s);
   }
   ~Listens() { (void)closesocket(s); }
 };
@@ -75,8 +80,29 @@ ZEN_TEST("who listens is found, on this machine's own address and on all it has,
   }
   std::uint16_t port = 0;
   { port = Listens().port; }
+  ZEN_CHECK(!living::who_took(port, port));
   ZEN_CHECK_SAME(living::who_listens(port), 0ul);
   ZEN_CHECK(living::not_its_door({file.path, port, std::to_string(me()), living::began(me())}).starts_with("nobody listens"));
+}
+
+ZEN_TEST("a connection that stands is known by whoever took it, and not by who listens") {
+  const File file;
+  const Listens there;
+  Listens::Socket mine = ::socket(AF_INET, SOCK_STREAM, 0);
+  sockaddr_in at{};
+  at.sin_family = AF_INET, at.sin_addr.s_addr = ::htonl(INADDR_LOOPBACK), at.sin_port = ::htons(there.port);
+  ZEN_CHECK(::connect(mine, reinterpret_cast<const sockaddr*>(&at), sizeof at) == 0);
+  const std::uint16_t from = Listens::port_of(mine);
+  const Listens::Socket taken = ::accept(there.s, nullptr, nullptr);
+#if defined(_WIN32)
+  ZEN_CHECK_SAME(living::who_took(there.port, from).value_or(0), me());
+#else
+  ZEN_CHECK_SAME(living::who_took(there.port, from).value_or(0), (unsigned long)::getuid());
+#endif
+  const Door door{file.path, there.port, std::to_string(me()), living::began(me())};
+  ZEN_CHECK_SAME(living::not_its_door(door, from), std::string());
+  ZEN_CHECK(living::not_its_door(door, std::uint16_t(from - 1)).find("nothing was said") != std::string::npos); // another's, which nobody has
+  (void)closesocket(taken), (void)closesocket(mine);
 }
 
 #if defined(_WIN32)

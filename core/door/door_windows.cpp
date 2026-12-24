@@ -14,28 +14,48 @@
 
 namespace living {
 
-// Loom's door refuses a port that is taken, but cannot say by whom; the session looks first, so that its
-// refusal names the process.
-unsigned long who_listens(std::uint16_t port) {
+namespace {
+/// Each row of the table that Windows has of its sockets, those that listen or those that are connected, until `test` has
+/// found what it looks for. False when there is no such table to be had.
+template <class Test>
+bool each_row(TCP_TABLE_CLASS which, Test test) {
   ULONG size = 0;
-  (void)::GetExtendedTcpTable(nullptr, &size, FALSE, AF_INET, TCP_TABLE_OWNER_PID_LISTENER, 0);
+  (void)::GetExtendedTcpTable(nullptr, &size, FALSE, AF_INET, which, 0);
   std::vector<std::uint64_t> room;
   DWORD got = ERROR_INSUFFICIENT_BUFFER;
   for (int tries = 0; got == ERROR_INSUFFICIENT_BUFFER && tries < 5; ++tries) {
     room.assign(size / sizeof(std::uint64_t) + 64, 0); // it may have grown since it was asked
     size = ULONG(room.size() * sizeof(std::uint64_t));
-    got = ::GetExtendedTcpTable(room.data(), &size, FALSE, AF_INET, TCP_TABLE_OWNER_PID_LISTENER, 0);
+    got = ::GetExtendedTcpTable(room.data(), &size, FALSE, AF_INET, which, 0);
   }
-  if (got != NO_ERROR) return 0; // not known: the door is tried
+  if (got != NO_ERROR) return false;
   const auto& table = *reinterpret_cast<const MIB_TCPTABLE_OWNER_PID*>(room.data());
-  unsigned long any = 0;
-  for (DWORD i = 0; i < table.dwNumEntries; ++i) {
-    const MIB_TCPROW_OWNER_PID& row = table.table[i];
-    if (::ntohs(u_short(row.dwLocalPort)) != port) continue;
-    if (row.dwLocalAddr == ::htonl(INADDR_LOOPBACK)) return row.dwOwningPid; // who comes to 127.0.0.1 is given to this one
-    if (row.dwLocalAddr == INADDR_ANY) any = row.dwOwningPid;                // and to that one when there is no such
-  }
-  return any;
+  for (DWORD i = 0; i < table.dwNumEntries; ++i)
+    if (test(table.table[i], ::ntohs(u_short(table.table[i].dwLocalPort)))) break;
+  return true;
+}
+} // namespace
+
+// Loom's door refuses a port that is taken, but cannot say by whom; the session looks first, so that its
+// refusal names the process.
+unsigned long who_listens(std::uint16_t port) {
+  unsigned long found = 0;
+  (void)each_row(TCP_TABLE_OWNER_PID_LISTENER, [&](const MIB_TCPROW_OWNER_PID& row, std::uint16_t local) {
+    if (local != port) return false;
+    if (row.dwLocalAddr == INADDR_ANY) found = row.dwOwningPid;
+    if (row.dwLocalAddr != ::htonl(INADDR_LOOPBACK)) return false;
+    return found = row.dwOwningPid, true; // who comes to 127.0.0.1 is given to this one, whoever listens on all there are
+  });
+  return found;
+}
+
+std::optional<unsigned long> who_took(std::uint16_t port, std::uint16_t from) {
+  std::optional<unsigned long> found;
+  (void)each_row(TCP_TABLE_OWNER_PID_CONNECTIONS, [&](const MIB_TCPROW_OWNER_PID& row, std::uint16_t local) {
+    if (local != port || ::ntohs(u_short(row.dwRemotePort)) != from || row.dwRemoteAddr != ::htonl(INADDR_LOOPBACK) || row.dwOwningPid == 0) return false;
+    return found = row.dwOwningPid, true; // whose the listener is, also before it has taken it
+  });
+  return found;
 }
 
 std::string stranger_listens(std::uint16_t) { return {}; }
@@ -86,15 +106,16 @@ bool ours(unsigned long process) {
 }
 } // namespace
 
-std::string not_its_door(const Door& door) {
+std::string not_its_door(const Door& door, std::uint16_t from) {
   // A number is given again once its process is gone, and who starts enough programs is given it: so its beginning too. A
   // session from before that was written down is the person's own program, or is not told.
   const unsigned long pid = std::strtoul(door.pid.c_str(), nullptr, 10);
   const bool same = door.began.empty() ? ours(pid) : began(pid) == door.began;
-  const unsigned long there = who_listens(door.port); // last, as it may be another in a moment
+  const unsigned long there = from ? who_took(door.port, from).value_or(0) : who_listens(door.port); // last, as it may be another in a moment
   if (there != 0 && there == pid && same) return {};
+  if (there == 0 && from) return std::format("who took the connection to 127.0.0.1:{} cannot be told, and nothing was said", door.port);
   if (there == 0) return std::format("nobody listens at 127.0.0.1:{}, where the session was: it is not running now", door.port);
-  const std::string stranger = std::format("the process {} listens at 127.0.0.1:{}, and ", there, door.port), nothing = ": nothing was said to it", waits = nothing + ". It may be waiting for your secret";
+  const std::string stranger = std::format("the process {} is at 127.0.0.1:{}, and ", there, door.port), nothing = ": nothing was said to it", waits = nothing + ". It may be waiting for your secret";
   if (there != pid) return stranger + "is not the session that has its door there, " + (door.pid.empty() ? "which does not say its number" : door.pid) + waits;
   if (!door.began.empty()) return stranger + "has the number of the session, and began at another time" + waits;
   return stranger + "whose it is cannot be told, as the session is from before it wrote that down" + nothing;

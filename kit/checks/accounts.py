@@ -31,6 +31,29 @@ try:
 except OSError: pass
 """
 
+# One that listens for moments alone, so that who asks who listens there mostly sees nobody.
+MOMENTS = """import socket, sys, time
+end, n, heard = time.monotonic() + float(sys.argv[2]), 0, b""
+while time.monotonic() < end:
+    s = socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    try:
+        s.bind(("127.0.0.1", int(sys.argv[1]))); s.listen(); n += 1; s.settimeout(0.004)
+        c, _ = s.accept(); c.settimeout(0.3); heard += c.recv(4096); c.close()
+    except OSError: pass
+    s.close(); time.sleep(0.002)
+print("moments", n, "heard", heard)
+"""
+COMES = """import sys, time
+sys.path.insert(0, sys.argv[1])
+import guest
+end, n = time.monotonic() + float(sys.argv[4]), 0
+while time.monotonic() < end:
+    n += 1
+    try: guest.come_in(sys.argv[2], sys.argv[3]).close()
+    except guest.NoWay: pass
+print("came", n)
+"""
+
 
 def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
@@ -109,11 +132,23 @@ def main():
         takes.start()
         until(lambda: trial.system.who_listens(a.port) is not None)
         told = guest(person, "--home", home, "--as", "ada", "status"), guest(agent, "--as", "grace", "status")
-        late = session(home, 5)
-        late.wait(15)
         takes.join()
         c.that("whoever takes the session's port while it is down is told no secret", "listens" in heard[0] and "heard" not in heard[0] and all("nothing was said" in t for t in told), (heard, told))
-
+        lines = []
+        kit = os.path.join(here, "kit", "guest")
+        those = [threading.Thread(target=lambda each=each: lines.append(says(*each))) for each in (
+            (stranger, sys.executable, "-c", MOMENTS, str(a.port), "20"), (person, sys.executable, "-B", "-c", COMES, kit, "ada", home, "19"), (agent, sys.executable, "-B", "-c", COMES, kit, "grace", "", "19"))]
+        for t in those:
+            t.start()
+        for t in those:
+            t.join()
+        c.that("nor is one that listens for moments alone", any("moments" in l and l.strip().endswith("heard b''") for l in lines) and sum(l.startswith("came") for l in lines) == 2, lines)
+        with_port = threading.Thread(target=lambda: says(stranger, sys.executable, "-c", LISTENS, str(a.port)))
+        with_port.start()
+        until(lambda: trial.system.who_listens(a.port) is not None)
+        late = session(home, 5)
+        late.wait(15)
+        with_port.join()
         c.that("and the session that finds them there says whose program it is", late.returncode == 1 and stranger in said(), said())
 
         # ---- a folder that was there before, and open ----

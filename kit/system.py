@@ -102,8 +102,24 @@ def who_listens(port):
     return _windows_listener(port) if WINDOWS else _linux_listener(port)
 
 
-def _linux_listener(port):
-    here = ("0100007F", "0" * 8, "0" * 32, "0" * 16 + "FFFF00000100007F")  # 127.0.0.1, all of them, and both once more in IPv6's
+def who_took(connection):
+    """Who has the other end of this connection of ours to this machine: a process on Windows, an account on Linux, as
+    above. None when nobody took it within two seconds, or it cannot be told."""
+    port, own = connection.getpeername()[1], connection.getsockname()[1]
+    if WINDOWS:  # whose the listener is, also before it has taken it
+        return next((process for address, here, there, process in _windows_sockets(4) if (here, there) == (port, own) and address == b"\x7f\0\0\1" and process), None)
+    import time
+    for tries in range(400):  # until a program has taken it, it is nobody's: a session does at once
+        if tries:
+            time.sleep(0.005)
+        for address, here, there, state, account, number in _linux_sockets():
+            if state != "0A" and (here, there) == (port, own) and number != "0":
+                return account
+    return None
+
+
+def _linux_sockets():
+    """(address, port, the other end's port, state, account, the number that Linux gives it) of each socket of TCP."""
     for table in ("/proc/net/tcp", "/proc/net/tcp6"):
         try:
             with open(table, encoding="ascii") as f:
@@ -111,13 +127,17 @@ def _linux_listener(port):
         except OSError:
             continue
         for row in rows:
-            address, _, number = row[1].partition(":")
-            if row[3] == "0A" and int(number, 16) == port and address in here:
-                return int(row[7])
-    return None
+            address, _, port = row[1].partition(":")
+            yield address, int(port, 16), int(row[2].partition(":")[2], 16), row[3], int(row[7]), row[9]
 
 
-def _windows_listener(port):
+def _linux_listener(port):
+    here = ("0100007F", "0" * 8, "0" * 32, "0" * 16 + "FFFF00000100007F")  # 127.0.0.1, all of them, and both once more in IPv6's
+    return next((account for address, own, _, state, account, _ in _linux_sockets() if state == "0A" and own == port and address in here), None)
+
+
+def _windows_sockets(which):
+    """(address, port, the other end's port, process) of those that listen (3) or those that are connected (4)."""
     import ctypes
     import socket
     import struct
@@ -125,21 +145,18 @@ def _windows_listener(port):
     for _ in range(6):  # it may have grown since it was asked how large it is
         room = ctypes.create_string_buffer(size.value + 4096)
         size.value = len(room)
-        got = ask(room, ctypes.byref(size), False, socket.AF_INET, 3, 0)  # TCP_TABLE_OWNER_PID_LISTENER
+        got = ask(room, ctypes.byref(size), False, socket.AF_INET, which, 0)
         if got != 122:  # ERROR_INSUFFICIENT_BUFFER
             break
-    if got != 0:
-        return None
-    every = None
-    for n in range(struct.unpack_from("<I", room)[0]):  # MIB_TCPROW_OWNER_PID: state, address, port, its peer's two, process
-        address, number, process = struct.unpack_from("<4x4sI8xI", room, 4 + n * 24)
-        if socket.ntohs(number & 0xFFFF) != port:
-            continue
-        if address == b"\x7f\0\0\1":  # who comes to 127.0.0.1 is given to this one
-            return process
-        if address == b"\0\0\0\0":    # and to that one when there is no such
-            every = process
-    return every
+    if got == 0:
+        for n in range(struct.unpack_from("<I", room)[0]):  # MIB_TCPROW_OWNER_PID: state, address, port, its peer's two, process
+            address, port, there, process = struct.unpack_from("<4x4sI4xII", room, 4 + n * 24)
+            yield address, socket.ntohs(port & 0xFFFF), socket.ntohs(there & 0xFFFF), process
+
+
+def _windows_listener(port):
+    at = {address: process for address, here, _, process in _windows_sockets(3) if here == port}
+    return at.get(b"\x7f\0\0\1", at.get(b"\0\0\0\0"))  # who comes to 127.0.0.1 is given to the first, whoever listens on all
 
 
 def began(pid):

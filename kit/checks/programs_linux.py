@@ -441,13 +441,39 @@ def alike(p):
                 p.lines.append((ok, what, str(seen)))
 
 
+def double(p):
+    """At double size, which X11 and Wayland say each in its own way."""
+    d = apart.Desktop("double", scale=2, size="2560x1600")
+    t = apart.Seat(PROGRAM, p.data, p.home, d, "double")
+    w = apart.Seat(PROGRAM, p.data, p.home, d, "own", more=["--run", "sh -c 'stty size; cat'"])
+    points = 2 if d.kind == "x11" else 1  # X11 counts pixels, and Wayland its own points, two pixels each
+    try:
+        t.start()
+        t.until(t.let_in)
+        run(t, "sh -c 'stty size; cat'")
+        t.until(lambda: screen(t).strip())
+        tall, wide = t.shows()["cell"]
+        rows, columns = map(int, screen(t).split()[:2])
+        x, y, across, down = t.window()[3]
+        p.that("letters are as large as they are elsewhere", 18 * points <= tall <= 20 * points and 9 * points <= wide <= 10.5 * points, (tall, wide))
+        p.that("and the program is told how many fit", abs(columns * wide - across) < 40 * points and rows * tall < down, (rows, columns, t.window()[3]))
+        w.start_program()
+        w.until(lambda: screen(w).strip())
+        rows, columns = map(int, screen(w).split()[:2])
+        p.that("a window of its own has as much room as at usual size", 95 <= columns <= 108 and 28 <= rows <= 34, (rows, columns))
+    finally:
+        w.end()
+        t.end()
+        d.close()
+
+
 def the_logs(p):
     import programs as windows  # the part is the same there
     windows.the_logs(p)
 
 
 PARTS = {"programs": (programs, 7731, {}), "steers": (steers, 7732, {}), "window": (own_window, 7733, {}), "flood": (flood, 7734, {}), "children": (children, 7735, {}),
-         "alike": (alike, 7737, {"up": False}), "logs": (the_logs, 7738, {}), "anew": (anew, 7739, {"up": False})}
+         "alike": (alike, 7737, {"up": False}), "logs": (the_logs, 7738, {}), "anew": (anew, 7739, {"up": False}), "double": (double, 7736, {})}
 
 
 def one(name):

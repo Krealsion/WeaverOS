@@ -5,8 +5,8 @@ weave hears that one was kept and never its words, and is handed one only when i
 the session has no reader for. Run it after changing session/mail.cpp or core/mail, with the
 listener built (`cmake --build build --config Release --target mail-listener`):
 
-    python kit/checks/letters.py [--program build/session/Release/living-session.exe]
-                                 [--listener build/core/mail/Release/mail-listener.dll]
+    python kit/checks/letters.py [--program <living-session>]
+                                 [--listener <mail-listener>]
                                  [--port 7794]
 
 It prints each check and ends with how many held; the exit code is 0 only when all did. The home
@@ -47,9 +47,8 @@ class Check:
 def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     p.add_argument("--program",
-                   default=os.path.join(where.built(), "living-session.exe"))
-    p.add_argument("--listener", default=os.path.join(REPO, "build", "core", "mail", "Release",
-                                                      "mail-listener.dll"))
+                   default=os.path.join(where.built(), where.SESSION))
+    p.add_argument("--listener", default=where.mail_listener())
     p.add_argument("--port", default="7794")
     a = p.parse_args()
     for need, target in ((a.program, "living-session"), (a.listener, "mail-listener")):

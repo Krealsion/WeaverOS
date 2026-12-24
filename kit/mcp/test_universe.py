@@ -7,8 +7,6 @@ this checkout's own build, and leaves nothing behind: the universe `t-<pid>` is 
 """
 
 import argparse
-import ctypes
-import ctypes.wintypes as wt
 import json
 import os
 import subprocess
@@ -21,23 +19,15 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, HERE)
 
 import universe  # noqa: E402
-
-
-def in_job(pid):
-    k = ctypes.WinDLL("kernel32")
-    k.OpenProcess.restype = wt.HANDLE
-    h = k.OpenProcess(0x1000, False, pid)
-    inside = wt.BOOL()
-    ok = h and k.IsProcessInJob(h, None, ctypes.byref(inside))
-    if h:
-        k.CloseHandle(h)
-    return bool(inside.value) if ok else None
+from universe import system  # noqa: E402
 
 
 def main():
     a = argparse.ArgumentParser()
     a.add_argument("--shared", required=True)
+    a.add_argument("--port", type=int, default=universe.FIRST_PORT, help="the first it may take")
     args = a.parse_args()
+    universe.FIRST_PORT = args.port
     shared = os.path.abspath(args.shared)
     held = failed = 0
 
@@ -106,8 +96,8 @@ def main():
             pid = int(json.load(f)["pid"])
         with open(os.path.join(home, "keeper.json"), encoding="utf-8") as f:
             keeper = int(json.load(f)["pid"])
-        check("kept by a keeper, both in no job (it outlives the app)",
-              in_job(pid) is False and in_job(keeper) is False, (in_job(pid), in_job(keeper)))
+        check("kept by a keeper, and both end with nobody (it outlives the app)",
+              system.is_apart(pid) and system.is_apart(keeper), (system.is_apart(pid), system.is_apart(keeper)))
         check("listed", name in u.status())
         said = u.stop(name)
         check("stopped: its keeper starts it no more", not u.ask(name, ["status"], 3)[1], said)

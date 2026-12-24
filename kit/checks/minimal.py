@@ -3,7 +3,7 @@ of its own, with no guests file and no weave or piece loaded. It says how a gues
 one added as it says, it answers `status`, the mail, the lock and `approvals list`, and ends when it
 is asked. Run it after changing what the session holds or how it starts:
 
-    python kit/checks/minimal.py [--program build/session/Release/living-session.exe]
+    python kit/checks/minimal.py [--program <living-session>]
                                  [--port 7796]
 
 It prints each check and ends with how many held; the exit code is 0 only when all did. The home
@@ -43,7 +43,7 @@ class Check:
 def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     p.add_argument("--program",
-                   default=os.path.join(where.built(), "living-session.exe"))
+                   default=os.path.join(where.built(), where.SESSION))
     p.add_argument("--port", default="7796")
     a = p.parse_args()
     home = tempfile.mkdtemp(prefix="weaveros-minimal-check-")

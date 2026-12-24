@@ -2,11 +2,13 @@
 when it does what it should not. The same file runs on every system.
 
     cmake --build build --config Release --target boxed-piece-box check-piece-box
-    python kit/checks/boxed.py
+    python kit/checks/boxed.py [--port 7757]
 
 For session/speech.cpp, decide.cpp, approvals.cpp and session.cpp, and cmake/LivingBox.cmake, which takes a wasi-sdk
-(-DLIVING_WASI_SDK).
+(-DLIVING_WASI_SDK). Where there is no root, on Linux until now, the person answers by the test seam alone, and what root
+would have shown of a piece is not tried.
 """
+import argparse
 import os
 import shutil
 import struct
@@ -20,7 +22,9 @@ sys.path.insert(0, HERE)
 import trial  # noqa: E402
 import where  # noqa: E402
 from trial import PIECE, REPO, until  # noqa: E402
-import root  # noqa: E402
+ROOT = where.system.WINDOWS
+if ROOT:
+    import root  # noqa: E402
 
 BUILT = os.path.join(REPO, "build", "pieces")
 
@@ -55,7 +59,39 @@ def module_that_wants(name):
     return b"\0asm\x01\0\0\0" + part(1, b"\x01\x60\x00\x01\x7f") + part(2, b"\x01" + text("wasi_snapshot_preview1") + text(name) + b"\x00\x00")
 
 
+class Answered:
+    """A session such as root.Part makes, for where there is no root: `do("allow box", ...)` is the person's answer to
+    the question that is up."""
+
+    def __init__(self, name, port):
+        self.s = trial.Trial(port, name)
+        self.s.write("guests.json", {"listen": self.s.port, "guests": [
+            {"name": "joshua", "credential": "secret-of-joshua", "person": True}, {"name": "ada", "credential": "secret-of-ada"}]})
+        self.start()
+
+    def start(self):
+        if not self.s.start(asking=True):
+            raise RuntimeError(self.s.read("said.txt")[-800:])
+
+    def root(self):
+        return self
+
+    def do(self, line, _done=""):
+        said, name = line.split()
+        self.s.answer(name, said)
+        return self.s.guest("approvals", "wait", name)
+
+    def words(self):
+        return self.s.guest("approvals", "list")
+
+    def end(self):
+        self.s.stop()
+
+
 def main():
+    a = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    a.add_argument("--port", type=int, default=7757)
+    port = a.parse_args().port
     c = trial.Check()
     os.environ["SDL_VIDEO_DRIVER"] = "dummy"  # its clipboard is its own, whatever goes wrong here
     missing = [n for n in ("boxed-piece.wasm", "check-piece.wasm") if not os.path.exists(os.path.join(BUILT, n))]
@@ -63,7 +99,7 @@ def main():
         print("there is no %s in %s: build the targets boxed-piece-box and check-piece-box, with -DLIVING_WASI_SDK" % (" and no ".join(missing), BUILT))
         return 1
     boxed_from = os.path.join(BUILT, "boxed-piece.wasm")
-    p = root.Part("boxed", 7757, asking=True)
+    p = root.Part("boxed", port, asking=True) if ROOT else Answered("boxed", port)
     s = p.s
     words = lambda n: s.guest("read", n).strip().splitlines()  # noqa: E731
     count = lambda n: int((words(n) or ["Count: -1"])[0].split(": ")[-1])  # noqa: E731
@@ -81,9 +117,12 @@ def main():
         # ---- what the person is told, and what it may say ----
         said = s.guest("load", "box", boxed)
         c.that("it waits for the person, as anything new does", "waits for the person" in said and "; boxed" in said, said)
-        row = w.line("allow box")
-        c.that("who is asked is told that it is boxed", row[1] and row[2].startswith("BOXED: ") and "any shape" not in row[2] and "zengine.Picture" in row[2], row)
-        w.enter(row)
+        if ROOT:
+            row = w.line("allow box")
+            c.that("who is asked is told that it is boxed", row[1] and row[2].startswith("BOXED: ") and "any shape" not in row[2] and "zengine.Picture" in row[2], row)
+            w.enter(row)
+        else:
+            w.do("allow box")
         c.that("it is loaded", until(lambda: s.runs("box"), 8), w.words())
         who = s.guest("who", "box")
         c.that("`who` says so", "piece, boxed" in who and "zengine.WindowWays" not in who and "any shape" not in who, who)
@@ -159,8 +198,10 @@ def main():
         # ---- boxed is what was allowed, and no native build gets in under that ----
         shutil.copyfile(PIECE, os.path.join(folder, "box.dll"))
         said = s.guest("reload", "box", os.path.join(folder, "box.dll"))
-        row = w.line("allow box")
-        c.that("a native build in its place is asked about, and it is said what that means", "waits for the person" in said and row[2].startswith("NATIVE, and it was boxed until now: "), (said, row))
+        c.that("a native build in its place is asked about", "waits for the person" in said, said)
+        if ROOT:
+            row = w.line("allow box")
+            c.that("and it is said what that means", row[2].startswith("NATIVE, and it was boxed until now: "), row)
         c.that("and the boxed one goes on meanwhile", "piece, boxed" in s.guest("who", "box"), s.guest("who", "box"))
         s.answer("box", "notnow")  # one question at a time
         s.guest("load", "third", os.path.join(folder, "other.wasm"))
@@ -170,6 +211,8 @@ def main():
         said = s.guest("reload", "third", os.path.join(folder, "third.dll"))
         c.that("\"allow its rebuilds\", given to a boxed piece, lets no native one in", "waits for the person" in said and "piece, boxed" in s.guest("who", "third"), said)
 
+        if not ROOT:
+            s.answer("third", "notnow")  # one question at a time, and no root to go past it
         s.guest("load", "fourth", s.lib(PIECE, "fourth.dll"))
         w.do("allow fourth", "is loaded")
         native = s.guest("who", "fourth")
@@ -184,7 +227,7 @@ def main():
             with open(wants, "wb") as f:
                 f.write(module_that_wants(call))
             s.guest("load", call, wants)
-            w.enter(w.line("allow " + call))  # as root: the dialog has another question up
+            w.do("allow " + call, "")
             c.that("a module that asks for %s is not opened, though it was allowed" % call, until(lambda: call in s.guest("notes", call) and "wasi_snapshot_preview1" in s.guest("notes", call), 5) and not s.runs(call), (s.guest("notes", call), s.guest("log", "5")))
         large = os.path.join(folder, "large.wasm")
         with open(large, "wb") as f:
@@ -192,8 +235,9 @@ def main():
         said = s.guest("load", "large", large)
         c.that("one that is far too large is not looked at", "at most 16 MB" in said and "at most 16 MB" in s.guest("load-weave", "large", large, "check.large"), said)
         s.guest("load-weave", "quiet", os.path.join(folder, "other.wasm"), "check.quiet")
-        row = w.line("allow quiet")
-        c.that("a boxed weave may say nothing, until root gives it a word", row[1] and row[2].startswith("BOXED: ") and "may say nothing" in row[2], row)
+        if ROOT:
+            row = w.line("allow quiet")
+            c.that("a boxed weave may say nothing, until root gives it a word", row[1] and row[2].startswith("BOXED: ") and "may say nothing" in row[2], row)
 
         # ---- a restart ----
         s.guest("shutdown", "to see it come back", who="joshua")
@@ -206,7 +250,7 @@ def main():
         p.end()
 
     # ---- a session of an agent's own asks nobody, and boxed is boxed there too ----
-    s = trial.Trial(7757, "boxed-own")
+    s = trial.Trial(port, "boxed-own")
     try:
         s.start()
         os.makedirs(os.path.join(s.home, "libs", "assets"))
@@ -233,12 +277,14 @@ def main():
         s.stop()
 
     # ---- a session whose program is from before the box, with a newer core in it ----
-    s = trial.Trial(7757, "boxed-old")
+    if not where.system.WINDOWS:  # there the box is in the core, so that none is without it
+        return c.done()
+    s = trial.Trial(port, "boxed-old")
     program, built = os.path.join(s.home, "program"), os.path.dirname(trial.PROGRAM)
     os.makedirs(program)
     for n in ("living-session.exe", "living-core.dll", "SDL3.dll"):
         shutil.copyfile(os.path.join(built, n), os.path.join(program, n))
-    now, trial.PROGRAM = trial.PROGRAM, os.path.join(program, "living-session.exe")
+    now, trial.PROGRAM = trial.PROGRAM, os.path.join(program, where.SESSION)
     try:
         s.start()
         box = s.lib(boxed_from, "box.wasm")

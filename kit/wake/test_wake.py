@@ -50,19 +50,25 @@ def main():
               "a commit's words", all(a.endswith(")") and ("*" not in a or a == "Bash(git commit -m:*)") for a in shell)
               and not any(w in " ".join(shell) for w in ("fetch", "rebase", "diff", "push")), shell)
         check("and it reads its checkout alone", "Read(./**)" in allow and "Read" not in allow, allow)
-        # Claude's desktop app deletes its older copies as it updates: what a setup names goes stale.
+        # Claude's desktop app deletes its older copies as it updates: what a setup names goes stale. Elsewhere the one
+        # on the PATH is all there is.
         import fresh
         app, there, path = os.path.join(home, "app"), os.environ.get("LOCALAPPDATA", ""), os.environ["PATH"]
         exes = [os.path.join(app, "Claude-Data", "one", "claude-code", v, "ab12", "claude.exe") for v in ("2.1.99", "2.1.355", "2.1.100")]
+        if not fresh.system.WINDOWS:
+            exes = [os.path.join(app, at, "claude") for at in ("named", "on-the-path")]
         for exe in exes:
             os.makedirs(os.path.dirname(exe))
             open(exe, "w").close()
+            os.chmod(exe, 0o755)
         gone = exes[0] + ".gone"
         fresh.HOME, setup = home, os.path.join(home, "agents", "hopper.json")
         wake._write(setup, {"fresh": True, "claude": gone, "checkout": home, "state": "s.md"})
         try:
             os.environ["LOCALAPPDATA"] = app
-            check("a claude.exe that is named and there is taken", fresh.find_claude(exes[0]) == exes[0], fresh.find_claude(exes[0]))
+            if not fresh.system.WINDOWS:
+                os.environ["PATH"] = os.path.dirname(exes[1])
+            check("one that is named and there is taken", fresh.find_claude(exes[0]) == exes[0], fresh.find_claude(exes[0]))
             check("one that is gone, or not named, gives way to the newest there is",
                   fresh.setup_of("hopper")["claude"] == fresh.find_claude() == exes[1], fresh.setup_of("hopper"))
             os.environ["LOCALAPPDATA"], os.environ["PATH"] = os.path.join(home, "no-app"), home

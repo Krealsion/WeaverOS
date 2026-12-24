@@ -9,6 +9,7 @@ made under %TEMP% and left there for a look afterwards.
 """
 import argparse
 import ctypes
+import glob
 import json
 import os
 import shutil
@@ -16,14 +17,19 @@ import subprocess
 import tempfile
 import time
 
-from trial import PIECE, PROGRAM, Check, Trial, client, until
+from trial import PIECE, PROGRAM, Check, Trial, client, system, until
 
 
-def held_open(path):
-    """The file at `path`, held so that nobody else can open it: its handle."""
+def kept_from_all(path):
+    """The file at `path`, such that nobody can open it until what this gives is called. On Windows another program holds
+    it, as one may; Linux knows no such hold, and there its mode says so."""
+    if not system.WINDOWS:
+        os.chmod(path, 0)
+        return lambda: [os.chmod(f, 0o600) for f in glob.glob(path + "*")]  # it may have been moved aside, as it was
     k = ctypes.WinDLL("kernel32", use_last_error=True)
     k.CreateFileW.restype = ctypes.c_void_p
-    return ctypes.c_void_p(k.CreateFileW(path, 0x80000000, 0, None, 3, 0, None)), k
+    file = ctypes.c_void_p(k.CreateFileW(path, 0x80000000, 0, None, 3, 0, None))
+    return lambda: k.CloseHandle(file)
 
 
 def main():
@@ -57,12 +63,12 @@ def main():
         c.that("and are listed as they were given", s.guest("store-keys").split() == ["Plan", "plan"], s.guest("store-keys"))
         s.stop()
 
-        # ---- held by another program as the session starts ----
-        file, k = held_open(os.path.join(s.home, "held", "counter.held"))
+        # ---- closed to it as the session starts ----
+        let_go = kept_from_all(os.path.join(s.home, "held", "counter.held"))
         s.start()
         c.that("what cannot be read is said", "could not be read" in s.guest("notes", "counter"), s.guest("notes", "counter"))
         time.sleep(17)
-        k.CloseHandle(file)
+        let_go()
         s.stop()
         kept = os.listdir(os.path.join(s.home, "held"))
         aside = [n for n in kept if n.startswith("counter.held.unread-")]

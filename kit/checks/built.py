@@ -51,7 +51,7 @@ def _files(folder, kind):
     """What of this source goes into what is built, by its path in it."""
     listed = [f for f in _git(folder, "ls-files", "-co", "--exclude-standard", "-z").split("\0") if f]
     if kind == "ship":  # the pages and the kit are in it, but for what is only for trying WeaverOS itself (cmake/ship.cmake)
-        return [f for f in listed if not f.startswith((".github/", "kit/mutate/", "weaveros.py", "README.md", "CONTRIBUTING.md")) and
+        return [f for f in listed if not f.startswith((".github/", "kit/mutate/", "docs/pictures/", "weaveros.py", "README.md", "CONTRIBUTING.md")) and
                 not (f.endswith(".py") and (f.startswith("kit/checks/") or os.path.basename(f).startswith("test_")))]
     return [f for f in listed if not f.startswith(NOT_BUILT) and not f.endswith((".md", ".py", ".cmd")) or f.startswith("python/")]
 

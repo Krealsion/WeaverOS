@@ -6,7 +6,7 @@ For session/speech.cpp, decide.cpp, approvals.cpp and session.cpp, and cmake/Liv
 would have shown or taken back is not tried.
 """
 CHECK = {"seconds": 60, "needs": ["box"], "parts": {
-    "life": {"seconds": 120}, "kinds": {}, "seed": {}, "words": {"needs": ["box", "windows"]}, "files": {}, "watched": {}, "own": {}, "clock": {"seconds": 90}, "crowded": {"seconds": 120}, "old": {"needs": ["box", "windows"]}}}
+    "life": {"seconds": 120}, "kinds": {}, "seed": {}, "words": {"needs": ["box", "windows"]}, "files": {}, "watched": {}, "own": {}, "clock": {"seconds": 90}, "crowded": {"seconds": 150}, "asleep": {"seconds": 120}, "old": {"needs": ["box", "windows"]}}}
 
 import json
 import os
@@ -766,9 +766,13 @@ class Crowd:
     def __enter__(self):
         return self
 
-    def __exit__(self, *_):
-        for p in self.all:
+    def thin(self, to):
+        while len(self.all) > to:
+            p = self.all.pop()
             p.kill(), p.wait()
+
+    def __exit__(self, *_):
+        self.thin(0)
         trial.on_cores(self.pid, range(os.cpu_count()))
 
 
@@ -776,7 +780,7 @@ def beside_others(c, boxed_from):
     """On a PC that is busy with other programs: a game is not blamed for them, and one that never ends is stopped all the same."""
     p = part("crowded")
     s = p.s
-    held = "it held up all the others"
+    held, overtaken = "it held up all the others", "took more than two seconds by the clock"
     step = lambda: int(next((line.split()[2] for line in s.guest("status").splitlines() if line.split()[:2] == ["box", "step"]), -1))  # noqa: E731
     try:
         w = p.root()
@@ -785,19 +789,56 @@ def beside_others(c, boxed_from):
             w.do("allow " + name, "is loaded")
         c.that("two run", until(lambda: s.runs("box") and s.runs("other"), 8), s.guest("status"))
         s.guest("do", "box", "press:Y")
-        with Crowd(s.proc.pid):
+        with Crowd(s.proc.pid) as crowd:
             c.that("a game that has some to do goes on, however little of the processor it gets", own.stays(lambda: held not in s.guest("notes", "box"), 40, 2), s.guest("notes", "box"))
             before = step()
             c.that("and it moves", until(lambda: step() > before + 5 > 5, 5), (before, step(), s.guest("status")))
             c.that("and the others have their turn", s.guest("read", "other").startswith("Count: 0"), s.guest("read", "other"))
             s.guest("do", "box", "press:Y")
+            crowd.thin(1)  # the less it has of the processor the longer it takes, and that is no part of this
+            ends = lambda: [w for w in (held, overtaken) for _ in range(s.guest("notes", "box").count(w))]  # noqa: E731
+            so_far, began = len(ends()), time.monotonic()
             s.guest("do", "box", "press:H")
-            began = time.monotonic()
-            c.that("one that leaves nobody any time is stopped there too", until(lambda: held in s.guest("notes", "box"), 90), s.guest("notes", "box"))
-            print("(it was stopped after %.0f s)" % (time.monotonic() - began))
+            # Where others are at it as well, a step may take so long that the box ends it: then it is free of what it did.
+            c.that("one that leaves nobody any time is stopped there too", until(lambda: len(ends()) > so_far, 20), "after %.0f s, %d steps on:\n%s" % (time.monotonic() - began, step() - before, s.guest("notes", "box")))
+            print("(it was stopped after %.0f s, as %s)" % (time.monotonic() - began, ends()[so_far:]))
         s.guest("reload", "box")
         s.guest("do", "box", "press:L")
         c.that("one that never ends stops on a fault, and goes on from what it kept", until(lambda: "it stopped on a fault" in s.guest("notes", "box"), 5) and until(lambda: s.runs("box"), 5), s.guest("notes", "box"))
+    finally:
+        p.end()
+
+
+def while_the_pc_sleeps(c, boxed_from):
+    """The clock goes on while a laptop is asleep, and a game may be in the middle of a step then: that is no fault of it."""
+    p = part("asleep")
+    s = p.s
+    notes = lambda: s.guest("notes", "box")  # noqa: E731
+    step = lambda: int(next((line.split()[2] for line in s.guest("status").splitlines() if line.split()[:2] == ["box", "step"]), -1))  # noqa: E731
+    fell = lambda: notes().count("goes on from")  # noqa: E731
+
+    def asleep(seconds):
+        """In the middle of a step, as nearly all of the time is one. What was not kept is gone where the step was ended, and so is what makes it long."""
+        before = fell()
+        trial.suspend(s.proc.pid, True)
+        time.sleep(seconds)
+        trial.suspend(s.proc.pid, False)
+        time.sleep(1)
+        if fell() > before:
+            s.guest("do", "box", "press:Q")
+        return fell()
+    try:
+        w = p.root()
+        s.guest("load", "box", s.lib(boxed_from, "box.wasm"))
+        w.do("allow box", "is loaded")
+        until(lambda: s.runs("box"), 8)
+        s.guest("do", "box", "press:Q")
+        asleep(24)
+        before = step()
+        c.that("a game that was in a step as the PC went to sleep goes on when it wakes", until(lambda: step() > before + 5 > 5, 5), (before, step(), notes()))
+        tries = next((n for n in range(1, 25) if asleep(2.3) >= 6), 0)
+        before = step()
+        c.that("also after many times", tries and until(lambda: step() > before + 5 > 5, 5) and "stopped on a fault" not in notes(), (tries, step(), notes()))
     finally:
         p.end()
 
@@ -826,7 +867,7 @@ def without_the_box(c, boxed_from):
 
 
 #: `words` is Windows' alone as root is, which lifts, and takes a word back.
-PARTS = {"life": life, "kinds": kinds, "seed": seed, "words": words_of_a_kind, "files": files_of_a_kind, "watched": watched_files, "own": of_an_agent, "clock": what_day, "crowded": beside_others, "old": without_the_box}
+PARTS = {"life": life, "kinds": kinds, "seed": seed, "words": words_of_a_kind, "files": files_of_a_kind, "watched": watched_files, "own": of_an_agent, "clock": what_day, "crowded": beside_others, "asleep": while_the_pc_sleeps, "old": without_the_box}
 
 
 def main():

@@ -21,6 +21,7 @@ using living::utf8;
 using zen::Kept;
 
 Course::Next Course::ended(unsigned long code, double up) {
+  if (code == living::no_display) return ++_quick, Next{std::min(most_wait, std::pow(2.0, _quick)), false, _quick}; // it says nothing of a piece, nor of the program
   _down = code != 0 && up < soon ? _down + 1 : 0;
   if (code == 0 || up >= quick) return _quick = 0, _fresh = false, Next{}; // asked to end is no failure, however soon
   ++_quick;
@@ -88,6 +89,7 @@ std::string brought_down(unsigned long code, const std::vector<std::string>& log
     if (l.find(" TROUBLE ") != std::string::npos) trouble = words_of(l);
   }
   if (code == 0) return asked.empty() ? "it ended by itself, asked by nobody" : asked;
+  if (code == living::no_display) return "there is no display for the windows of its pieces; `--headless` in session.args does without them";
   const std::string last = log.empty() ? "" : "; its last words: " + words_of(log.back());
   return named(code, trouble.empty()) + (trouble.empty() ? last : "; its last trouble: " + trouble);
 }

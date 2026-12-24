@@ -395,7 +395,7 @@ class Agent(object):
             return {}
 
     def _keep_seen(self, seen):
-        os.makedirs(self.own, exist_ok=True)
+        system.private_folder(self.own)
         with open(self._seen_path(), "w", encoding="utf-8") as f:
             json.dump(seen, f, indent=1)
 
@@ -954,7 +954,7 @@ class Agent(object):
                 raise Said("a universe is made from own or from shared, and not from '%s'" % opts["from"])
             if "branch" in opts:
                 # Minutes of building: made apart, said in <name>.making.log, seen in status.
-                os.makedirs(them.root, exist_ok=True)
+                system.private_folder(them.root)
                 log = os.path.join(them.root, name + ".making.log")
                 argv = [sys.executable, "-B", os.path.join(HERE, "universe.py"), "--as", self.who,
                         "--checkout", self.checkout, "--shared", self.shared, "make", name,
@@ -981,7 +981,7 @@ class Agent(object):
             Aliases().add(phrase, line, "own")  # tried before it is kept
         except re.error as e:
             raise Said("that phrase cannot be one: %s" % e)
-        os.makedirs(self.own, exist_ok=True)
+        system.private_folder(self.own)
         with open(os.path.join(self.own, "aliases.txt"), "a", encoding="utf-8") as f:
             f.write("%s = %s\n" % (phrase.strip(), line.strip()))
         self.aliases.add(phrase, line, "own")
@@ -1151,7 +1151,7 @@ class Agent(object):
         """The agent's own Loom, kept by the keeper: started apart from this server, its harness and
         the app it runs under (as the shared session's keeper is), and started again
         whenever it ends, until `loom stop`."""
-        os.makedirs(self.own, exist_ok=True)
+        system.private_folder(self.own)
         guests = os.path.join(self.own, "guests.json")
         if not os.path.exists(guests):
             # Its own guests file, before its first start: its own port, and this agent alone.

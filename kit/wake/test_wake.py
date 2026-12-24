@@ -44,6 +44,17 @@ def main():
             except ValueError:
                 check("nobody is called %r" % name[:10], True)
         import fresh
+        if not fresh.system.WINDOWS:  # where a folder says of itself who may look into it
+            before, data = os.umask(0o022), wake.HOME
+            try:
+                wake.HOME = os.path.join(home, "data", "wake")
+                wake._ran("a try")
+                wake._write(os.path.join(home, "other", "wake", "sessions", "1.json"), {"token": "x"})
+                modes = [oct(os.stat(os.path.join(home, *f)).st_mode & 0o777) for f in (("data",), ("data", "wake"), ("other",), ("other", "wake"), ("other", "wake", "sessions"))]
+            finally:
+                wake.HOME = data
+                os.umask(before)
+            check("what is kept for the wakes is closed to other accounts, and all that is above it", modes == ["0o700"] * 5, modes)
         allow, _, _ = fresh.tools({"checkout": home, "state": "reports/x-state.md"})
         shell = [a for a in allow if a.startswith("Bash(")]
         check("a fresh wake's git writes no file, reaches nothing and runs nothing: each command is whole, but for "

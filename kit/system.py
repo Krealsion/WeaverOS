@@ -25,14 +25,22 @@ def is_library(file):
     return file.lower().endswith(library(""))
 
 
+def private_folder(folder):
+    """That folder, and those above it that are not there yet, made so that no other account looks into them: what is
+    said, done and kept in them is this one's. On Windows a person's own folder sees to that; on Linux many a system
+    lets every account read there."""
+    before = None if WINDOWS else os.umask(0o077)
+    try:
+        os.makedirs(folder, exist_ok=True)
+    finally:
+        if before is not None:
+            os.umask(before)
+
+
 def made_private(path, text):
     """Written so that no other account can read it, not for a moment. On Windows that is what the folder it goes
     into says, and a person's own folder says so; on Linux a file says it of itself."""
-    folder = os.path.dirname(os.path.abspath(path))
-    if WINDOWS:
-        os.makedirs(folder, exist_ok=True)
-    else:
-        os.makedirs(folder, mode=0o700, exist_ok=True)
+    private_folder(os.path.dirname(os.path.abspath(path)))
     beside = "%s.%d.next" % (path, os.getpid())
     with open(os.open(beside, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8", newline="\n") as f:
         f.write(text)
@@ -86,6 +94,35 @@ def _windows_processes():
         ok = k.Process32NextW(snap, ctypes.byref(e))
     k.CloseHandle(snap)
     return out
+
+
+def who_listens(port):
+    """The number of the account whose program listens on this port of this machine's own address; None when nobody
+    does, or it cannot be told, as on Windows. Any account may listen on a port that is free, and be taken for whoever
+    had it before."""
+    if WINDOWS:
+        return None
+    here = {"0100007F", "0" * 8, "0" * 32, "0" * 16 + "FFFF00000100007F"}  # 127.0.0.1, all of them, and both once more in IPv6's
+    for table in ("/proc/net/tcp", "/proc/net/tcp6"):
+        try:
+            with open(table, encoding="ascii") as f:
+                rows = [line.split() for line in f][1:]
+        except OSError:
+            continue
+        for row in rows:
+            address, _, number = row[1].partition(":")
+            if row[3] == "0A" and int(number, 16) == port and address in here:
+                return int(row[7])
+    return None
+
+
+def account_name(number):
+    """What an account is called."""
+    try:
+        import pwd
+        return pwd.getpwuid(number).pw_name
+    except (ImportError, KeyError):
+        return "number %d" % number
 
 
 def start_apart(args):

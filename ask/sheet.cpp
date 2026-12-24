@@ -68,7 +68,10 @@ void Sheet::arrange(Vector2 size) {
 void Sheet::scroll(double by) {
   const double last = std::max(0.0, _all - _words.height);
   _at = std::clamp(_at + by, 0.0, last);
-  if (_words.height > 0 && _at >= last - 1) _seen_whole = true;
+}
+
+void Sheet::shown(double now) {
+  if (ready(now) && _words.height > 0 && _at >= _all - _words.height - 1) _seen_whole = true;
 }
 
 bool Sheet::may(int id) const {

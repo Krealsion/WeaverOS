@@ -12,11 +12,13 @@ import argparse
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
 import time
 
+from kept import kept_from_all
 from trial import PIECE, PROGRAM, REPO, Check, Trial, build_of, system, until
 
 import where  # noqa: E402
@@ -123,6 +125,17 @@ def main():
             f.write(b"another build")
         c.that("until its code is another", until(lambda: s.runs("faulty"), 10), s.guest("status"))
 
+        # ---- a new program of which not all could be copied ----
+        half = tempfile.mkdtemp(prefix="weaveros-half-")
+        for part in (where.SESSION, where.CORE):
+            shutil.copy(os.path.join(BUILT, part), half)
+        let = kept_from_all(os.path.join(half, where.CORE))
+        code, said = run(KEEPER, "install", *home, "--from", half)
+        let()
+        shutil.rmtree(half, ignore_errors=True)
+        c.that("a new program that could not all be copied is not there to be started", code == 1 and "could not be copied" in said and not os.path.exists(os.path.join(s.home, "next"))
+               and not os.path.exists(os.path.join(s.home, "program.new")), (code, said, os.listdir(s.home)))
+
         # ---- a new program, and the folder it goes to in use ----
         run(KEEPER, "install", *home, "--from", BUILT)
         out_of_the_way = in_the_way(s.home)
@@ -159,6 +172,29 @@ def main():
         keeping.wait(timeout=20)
         c.that("asked to stop, the keeper ends with the session", keeping.returncode == 0, s.read("keeper.log")[-300:])
         keeping = None
+
+        # ---- where systemd keeps the keeper ----
+        if not system.WINDOWS and subprocess.run(["systemctl", "--user", "show-environment"], capture_output=True).returncode == 0:
+            def kept_by():
+                try:
+                    return int(json.loads(s.read("keeper.json"))["pid"])
+                except (ValueError, KeyError):
+                    return 0
+            os.remove(os.path.join(s.home, "door.json"))
+            run(KEEPER, "start", *home)
+            c.that("started apart, it keeps the session up", until(lambda: pid(), 20), log_of(s.home)[-500:])
+            with open("/proc/%d/cgroup" % kept_by()) as f:
+                unit = f.read().strip().rsplit("/", 1)[-1]
+            says = subprocess.run(["systemctl", "--user", "show", "--property=OOMPolicy", "--value", unit], capture_output=True, text=True).stdout.strip()
+            c.that("and is not ended with a session that has used up the memory", says == "continue", (unit, says))
+            before, was = pid(), kept_by()
+            os.kill(was, signal.SIGKILL)
+            c.that("a keeper that is killed comes back, and the session with it", until(lambda: kept_by() != was and pid() not in ("", before) and "session " in s.guest("status"), 20),
+                   run(KEEPER, "status", *home)[1])
+            run(KEEPER, "stop", *home)
+            s.guest("shutdown", "for the last part")
+            c.that("and one that was asked to stop does not", until(lambda: "keeper: not running" in run(KEEPER, "status", *home)[1], 20) and not until(lambda: "keeper: pid" in run(KEEPER, "status", *home)[1], 3),
+                   run(KEEPER, "status", *home)[1])
         c.that("four times down running, one is started with nothing in it", until(lambda: "4 times running" in log_of(never) and "started with nothing in it" in log_of(never), 45), log_of(never)[-700:])
         starts = log_of(never).count("the session is started")
         c.that("and is waited for longer each time", all("starting it again in %d s" % n in log_of(never) for n in (2, 4, 8, 16)) and starts < 8, log_of(never)[-700:])

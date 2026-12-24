@@ -18,6 +18,9 @@ inline constexpr const char* keeper_program = "weaveros-keeper" LIVING_PROGRAM;
 inline constexpr const char* library_end = LIVING_LIBRARY;
 inline constexpr const char* ask_program = "weaveros-ask"; ///< the dialog on Linux; on Windows it is the core's own
 
+/// How the session ends when there is no display for the windows of its pieces: no fault of theirs, nor of a new program.
+inline constexpr int no_display = 3;
+
 /// All that the session's program is, where it is built and in a home. What else is beside it where it is built,
 /// such as its tests, stays there. On Linux SDL is the system's own.
 inline constexpr const char* session_parts[] = {

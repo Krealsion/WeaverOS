@@ -504,7 +504,7 @@ def look_session(p):
     title = "The session"
     pid, name = p.session_runs(), p.name()
     if pid:
-        if not name or name not in p.named(True):
+        if not name or name not in p.named(True) or not where.loom_client():  # what would ask it comes with the build
             return Row("session", title, DONE, "it runs (process %d)" % pid)
         code, said = p.run([sys.executable, "-B", os.path.join(where.REPO, "kit", "guest", "guest.py"), "--home", p.home, "--as", name, "status"])
         if code == 0:

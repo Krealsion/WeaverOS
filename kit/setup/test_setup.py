@@ -172,6 +172,17 @@ def main():
                            env={**os.environ, "PYTHONIOENCODING": "ascii:strict", "WEAVEROS_DATA": os.path.join(top, "none")})
         check("it can be read where there are no signs but ASCII's", "WeaverOS: what is here" in r.stdout and "Traceback" not in r.stderr, r.stdout + r.stderr)
 
+        # ---- a session that runs, and a clone that is not built (again) ----
+        s = stand_in(top)
+        s.program_of = lambda pid: s.session_parts[0]
+        p = clone(s)
+        write(p.home, "door.json", {"pid": 7}), write(p.home, "guests.json", {"listen": 1, "guests": [{"name": "ada", "credential": "x", "person": True}]})
+        write(p.data, "terminal/settings.json", {"name": "ada"})
+        built, look.where.loom_client = look.where.loom_client, lambda: ""
+        row = look.look_session(p)
+        look.where.loom_client = built
+        check("a session that cannot be asked yet is not said to give no answer", row.state == look.DONE and row.words == "it runs (process 7)", row)
+
         # ---- the two systems ----
         asked = {k for k in vars(windows) if not k.startswith("_") and k not in ("ctypes", "json", "os", "shutil", "subprocess", "sys")}
         check("linux.py answers all that windows.py does", asked <= set(vars(linux)), asked - set(vars(linux)))

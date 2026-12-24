@@ -45,6 +45,11 @@ List read(const std::string& text, bool own);
 std::string text_of(const std::vector<Place>& all);
 /// The list that comes with WeaverOS: applications/places.json, as it was when this was built.
 std::string came_with();
+/// WeaverOS's tutorial, which is handed out with it as a .zip and is in no list. Its sum (sha256), as it was when this was
+/// built; empty: this was built without one, and nothing is known to be it.
+inline constexpr const char* tutorial_title = "Grow a plant";
+inline constexpr const char* tutorial_is = "The way in: eight small things to do, and you know how WeaverOS works.";
+std::string tutorial_sum();
 
 /// "Krealsion/realm" out of an address as a person copies one, from its first page or from deeper in. Nothing, and why, for any
 /// other address.

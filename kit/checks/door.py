@@ -203,7 +203,7 @@ def main():
                 time.sleep(0.004)
         threading.Thread(target=for_moments, daemon=True).start()
         end, tries = time.monotonic() + 8, 0
-        while time.monotonic() < end:
+        while time.monotonic() < end or (tries <= 10 and time.monotonic() < end + 60):  # on a busy PC each takes a second and more
             tries += 1
             try:
                 guest.come_in("ada", s.home).close()

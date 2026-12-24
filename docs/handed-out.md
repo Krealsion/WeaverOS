@@ -33,6 +33,7 @@ it has a shorter look.
 | `parts` | two programs that it starts itself: `weaveros-root.exe`, its window for [root](docs/terminal.md#root), before which Windows asks you, and `weaveros-keeper.exe`, which starts the session again when it ends |
 | `session` | the session's program |
 | `kit`, `loom_python`, `prompts`, `AGENTS.md` | what an agent comes in with; these take [Python](https://www.python.org) 3.10 or newer |
+| `source`, `tools` | only from the installer for builders: WeaverOS's source, and what an application is built with. [`AGENTS.md`](AGENTS.md) says how |
 | `docs` | the pages. [What runs](docs/keeper.md) says what each program is that you see in the Task Manager, and how it ends |
 | `licences`, `LICENSE`, `SOURCE.txt` | what it is licensed under, and where all of its source is |
 
@@ -41,14 +42,14 @@ this one's place at any time.
 
 ## Put something in it
 
-A piece is something with a window that lives in your session. Somebody who made one gives you a .zip: `take
-"C:\...\counter.zip"` in the terminal installs it, once the session has asked you. The first line of that question says
+A piece is something with a window that lives in your session. In the terminal, `apps` shows what you could have, and `get realm` fetches one
+of these from GitHub. Or somebody who made one gives you a .zip: `take "C:\...\counter.zip"` installs that. Either way the session asks you first. The first line of that question says
 which of two kinds it is. A **boxed** one has its window and what it keeps, and can reach no network, start no program,
 and read none of your files but those of a folder that the question names. A **native** one is a program, and can do on
 your PC what you can, so take such a one only from somebody you trust. [What the box holds](docs/start.md#boxed-and-native)
 has the rest, and [your applications](docs/your-applications.md) how to upgrade one, close it and take it out. To make one
-yourself takes a
-compiler: [starting out](docs/start.md).
+yourself, or to have an agent make it, takes the installer for builders, which has the source and what builds it. [`AGENTS.md`](AGENTS.md)
+has the way on one page, and [starting out](docs/start.md) the rest.
 
 ## A newer one
 

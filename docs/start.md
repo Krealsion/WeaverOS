@@ -215,6 +215,27 @@ Its version is that of your `project` line, `project(counter VERSION 1.1 LANGUAG
 `take` says whether it is boxed. **A native one is a program**, and can do on their PC what they can, so they should take
 one only from somebody they trust.
 
+## Have the source of one
+
+To change an application that is there already, or to build one that has no release yet:
+
+```powershell
+python weaveros.py source realm
+```
+
+`realm` is a name of the list that comes with WeaverOS; an address like `https://github.com/ada/garden` does as well. It looks at the
+repository, and at each library that it stands on and that those stand on in turn, and shows all of it before anything is there: which commit of
+what, from where, and to which folder. Say `y`, and the application is beside this clone, on its branch, for you to work on. The libraries
+are in `stands-on` there, a folder for each commit, once for all that stand on it. At the end it says the line that builds it.
+
+- **Fetching runs nothing of it. Building does**: a `CMakeLists.txt` is a program, and can do what you can. Build what you know the makers of.
+- **`--show`** ends after it has said what it would be. **`python weaveros.py source ..\realm`** looks at a folder that you have: after a
+  `git pull` it fetches what that wants now, and what is there is not fetched again, so that it goes without a network too.
+- **You work on a library and a game at once?** Write `stands-on.local.json` beside the game's `CMakeLists.txt`. Git leaves it alone, and
+  the folder it names is used as it stands: `{"on": {"zengine-parts": {"path": "../zengine-parts"}}}`
+- **Two that want different commits of one library** get the later one, if it has the other in it, and it says so. If neither has, nothing is fetched, and
+  you read who wants which.
+
 ## Let an agent in
 
 An agent is a guest like you, with a name of its own. In the terminal:
@@ -314,7 +335,8 @@ running session's place, once you allow it. A new terminal is built too, and ope
 was on it; when something runs in a tab, `restart now` does that later. `restart` by itself begins the session and the
 terminal [anew](terminal.md#anew-without-closing-anything), with nothing to stop or to open by hand. The program to
 open is always `build\weaveros\weaveros.exe`. Every piece closes and comes back with what it kept. What a piece holds and does not keep, such as an open file, is gone,
-as after a restart. A core that cannot be loaded gives way to the one before it, and one you deny
+and one that was paused goes on, as after a restart. The new core takes over whenever you allow it, also hours later; leave the
+terminal open until then, as it puts the program in for the next start as well. A core that cannot be loaded gives way to the one before it, and one you deny
 never runs.
 
 ## When something goes down
@@ -330,6 +352,10 @@ A native piece can also stand still, as in a loop that never ends. Then every wi
 Mend the loop and build first, as the piece would do it again. Then type `restart now`: it ends such a session, and
 begins it anew with what was kept. A boxed piece that takes too long is ended by the box, and holds up nobody.
 
+A virus scanner may take the keeper away, as one does with programs it does not know. The session goes on, and nobody would
+start it again. The terminal says so, and `start` puts the keeper back. When it goes again, look in Windows Security under
+"Protection history": there you see what was taken, and can bring it back.
+
 ## Closing summary
 
 You should now be able to do the following:
@@ -339,6 +365,7 @@ You should now be able to do the following:
 - Change a piece while it runs, and say what of it goes on.
 - Say what a boxed piece cannot do, and when a native one is right.
 - Hand a piece to somebody who builds nothing, and put in one of theirs.
+- Have the source of an application with what it stands on, and say when code of it begins to run.
 - Let an agent in, hold it, and say what the dialog does not protect you from.
 - Say what happens to a piece that crashes, and how it comes back.
 

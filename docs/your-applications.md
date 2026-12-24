@@ -29,8 +29,8 @@ With nothing in it yet, `apps` shows what you could have:
 No application is here yet.
 
 To be had, by `get <name>`; each asks you before it runs:
-  realm  The Realm  Build a realm out of an empty map, and see what becomes of it.
-  field  The Field  A tower defense: hold the field against what comes over it.
+  field  The Field  Tower defense: hire recruits, send them where the foes come by, and hold the keep.
+  realm  The Realm  Four heroes, a keep and a dark land: plan each turn, and play it second by second.
 ```
 
 `get realm` fetches the newest one from its page on GitHub. A window of the session then asks you whether it may run, and says from

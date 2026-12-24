@@ -70,6 +70,11 @@ zen::Rectangle place_on(const zen::Rectangle& room, const Opening& how) {
   return {room.x + x, room.y + y, w, h};
 }
 
+zen::Key key_with(char letter, zen::Key usual) {
+  const SDL_Scancode at = SDL_GetScancodeFromKey(SDL_Keycode(letter), nullptr);
+  return at == SDL_SCANCODE_UNKNOWN ? usual : zen::Key(at); // both are numbered as USB does it
+}
+
 void copy_words(const std::string& words) { SDL_SetClipboardText(words.c_str()); }
 
 void caret_is_at(const zen::Rectangle& where) {

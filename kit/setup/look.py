@@ -304,7 +304,9 @@ def look_folder(p):
     if gone:
         return Row("folder", "This folder", WRONG, "not whole: %s%s" % (gone[0], " is missing" if len(gone) == 1 else " and %d more are missing" % (len(gone) - 1)), Mend(
             "The programs in this folder need each other. This is what is left when one file is taken out of the .zip, or a virus scanner takes one away.",
-            hand="unpack the whole .zip once more, into a folder of its own such as C:\\WeaverOS. If the same file goes again, look into what your virus scanner says about it"))
+            hand=("open the installer that you had it from once more: it puts each file there again, and all you made stays"
+                  if os.path.isfile(os.path.join(p.repo, "unins000.exe")) else "unpack the whole .zip once more, into a folder of its own such as C:\\WeaverOS") +
+                 ". If the same file goes again, look into what your virus scanner says about it"))
     words = "whole"
     if p.system.blocked(p.terminal()):
         words += "; Windows asks before it opens it, as it is not signed: `More info`, `Run anyway`"

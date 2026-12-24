@@ -327,7 +327,9 @@ std::string called_here() {
 }
 
 std::filesystem::path python() {
-  static const std::filesystem::path found = []() -> std::filesystem::path {
+  static std::filesystem::path found;
+  if (!found.empty()) return found; // none is looked for again: one may have come since
+  found = []() -> std::filesystem::path {
     wchar_t at[4096] = {};
     if (::SearchPathW(nullptr, L"python", L".exe", 4096, at, nullptr) == 0) return {};
     std::error_code none;

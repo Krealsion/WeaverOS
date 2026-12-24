@@ -3,7 +3,8 @@
 // is, and O asks for a window with no frame on top of all others. What it asks the session for is no better: W shows a
 // picture from outside of its folder, C puts words on the clipboard, S saves more than fits, N writes a thousand notes,
 // F plays a thousand sounds at once, R says what is in secret.txt and B what is in deeper/secret.txt, P draws what
-// cannot be drawn, and H leaves nobody else any time. Q is a piece that has much to do, and means well. For
+// cannot be drawn, and H leaves nobody else any time. Q is a piece that has much to do, and means well, and Y one that has
+// some to do, as a game of any size has: a PC with nothing else to do keeps up with it. For
 // kit/checks/files.py, which runs it native too, K plays a sound of its own, I has it rest, and E breaks it down.
 // It says what the clock on the wall says, and, once it rests, how many updates it takes all the same. After Z it
 // faults in the step in which it is told the next minute.
@@ -79,8 +80,9 @@ public:
     if (input.pressed(Key::I)) rests = true;
     if (input.pressed(Key::E)) throw std::runtime_error("it broke");
     if (input.pressed(Key::P)) absurd = !absurd;
-    if (input.pressed(Key::H)) heavy = 15;
+    if (input.pressed(Key::H)) heavy = 28; // nearly as much as the box lets it do in a step
     if (input.pressed(Key::Q)) busy = busy ? 0 : 7; // 140 of the 200 million steps it may take
+    if (input.pressed(Key::Y)) busy = busy ? 0 : 2;
     for (volatile int i = 0; i < busy * 2'000'000;) i = i + 1; // quick ones
     for (volatile int i = 0; i < heavy * 4'000; i = i + 1) {   // and slow ones
       try {

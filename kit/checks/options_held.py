@@ -24,8 +24,10 @@ import options  # noqa: E402  (kit/options.py)
 #: Folders of WeaverOS's own source.
 SOURCES = ("ask", "cmake", "core", "keeper", "kit", "session", "terminal", "")
 #: Words of the environment that are the system's, a compiler's or another program's, and mean here what they mean everywhere.
-NOT_OURS = set("""PATH HOME USERPROFILE LOCALAPPDATA USERNAME SHELL LANG LC_ALL LC_CTYPE TERM DISPLAY WAYLAND_DISPLAY XDG_RUNTIME_DIR XDG_ACTIVATION_TOKEN DESKTOP_STARTUP_ID SystemRoot
-ProgramFiles ProgramFiles(x86) PROCESSOR_ARCHITECTURE PROCESSOR_ARCHITEW6432 WT_SESSION SDL_VIDEO_DRIVER CLAUDE_CODE_MESSAGING_SOCKET CLAUDE_CODE_MESSAGING_TOKEN CLAUDE_CODE_SESSION_ID""".split())
+NOT_OURS = set("""PATH COMPUTERNAME GIT_AUTHOR_EMAIL GIT_SSH GIT_SSH_COMMAND NoDefaultCurrentDirectoryInExePath HOME USERPROFILE LOCALAPPDATA
+USERNAME SHELL LANG LC_ALL LC_CTYPE TERM DISPLAY WAYLAND_DISPLAY XDG_RUNTIME_DIR XDG_ACTIVATION_TOKEN DESKTOP_STARTUP_ID SystemRoot ProgramFiles
+ProgramFiles(x86) PROCESSOR_ARCHITECTURE PROCESSOR_ARCHITEW6432 WT_SESSION SDL_VIDEO_DRIVER CLAUDE_CODE_MESSAGING_SOCKET CLAUDE_CODE_MESSAGING_TOKEN
+CLAUDE_CODE_SESSION_ID""".split())
 #: What would open a door, or decide who may do what: it is asked where it is decided, and never an option (docs/options.md).
 DOORS = "developer listen port guest guests person persons reader readers allow approve approvals deny root presses desk shell program editor credential secret unasked".split()
 KINDS = {"yes-no": set(), "whole": {"least", "most"}, "choice": {"one_of"}, "words": set(), "folder": set(), "keys": set()}
@@ -102,7 +104,7 @@ def wrong_in(all_, code, page, tried=None):
             asked.setdefault("".join(name), f)
     listed = [e["name"] for e in all_["environment"] + all_["for_tests"]]
     for name, f in sorted(asked.items()):
-        if name not in NOT_OURS and name not in listed:
+        if name not in NOT_OURS and name not in listed and not name.startswith("GIT_"):  # which are Git's
             out.append("%s asks the environment for %s, which is on no list" % (f, name))
     for name in listed:
         if "<" not in name and not any(re.search(r"\b%s\b" % name, t) for f, t in (tried or ours).items() if f != "kit/options.json"):

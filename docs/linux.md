@@ -76,7 +76,7 @@ python3 kit/guest/guest.py --as ada load counter ~/counter/build/counter.so --wa
 | Part | On Linux |
 |---|---|
 | The session: native and boxed pieces, weaves, what they keep, mail, the lock, the log, a new core | as on Windows. A boxed piece is the same file there and here |
-| [Applications](your-applications.md) | as on Windows: `take`, `launch`, `close`, `back`, `drop`. A .zip with a boxed one is the same file there and here |
+| [Applications](your-applications.md) | as on Windows: `get`, `take`, `launch`, `close`, `back`, `drop`. A .zip with a boxed one is the same file there and here. `get` fetches by libcurl, which most systems have; where it is not there, `get` says so, and all else goes on |
 | Windows of pieces | on X11 and on Wayland |
 | The keeper, `weaveros.py`, the guest tool, the harness, `logs.py` | as on Windows |
 | The dialog | the same questions, words and answers, in a window of its own ([below](#the-dialog)) |

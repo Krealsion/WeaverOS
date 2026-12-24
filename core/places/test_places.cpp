@@ -67,6 +67,12 @@ ZEN_TEST("the list that comes with WeaverOS is whole, and says of each what it i
   for (const Place& p : all.all) ZEN_CHECK(p.title != p.name && !p.is.empty() && p.is.size() <= 90 && p.kind == "boxed");
 }
 
+ZEN_TEST("a name that could be read as another's is told, and one that is only near it is not") {
+  for (const char* like : {"rea1m", "Reaim", "the-realm", "re-alm", "reallm", "realrn"}) ZEN_CHECK(alike(like, "realm"));
+  for (const char* other : {"realm", "Realm", "real", "realms", "dream", "field"}) ZEN_CHECK(!alike(other, "realm"));
+  ZEN_CHECK(alike("wind0vvs", "windows"));
+}
+
 ZEN_TEST("a release says what there is, or nothing is taken from it") {
   ZEN_CHECK_SAME(release("", ""), std::string("realm 1.2.0"));
   ZEN_CHECK_SAME(release("form", "2"), std::string("it was put together for a newer WeaverOS than this one"));

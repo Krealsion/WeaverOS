@@ -81,7 +81,7 @@ def sources():
 
 
 def look(tutorial):
-    """{id: (where it is, its commit, that commit's day)}, and what stands in the way of making anything of them."""
+    """{id: (where it is, its commit, that commit's day and second)}, and what stands in the way of making anything of them."""
     with open(os.path.join(REPO, "weaveros.json"), encoding="utf-8") as f:
         named = json.load(f)
     rows, found, wrong = sources(), {}, []
@@ -94,8 +94,8 @@ def look(tutorial):
         if not os.path.exists(os.path.join(where, ".git")):
             wrong.append("%s is not at %s, or is no Git repository%s" % (called, where, "" if id in ("WeaverOS", TUTORIAL) else ": `python weaveros.py build` fetches it"))
             continue
-        commit, day = git(where, "log", "-1", "--format=%H %cs").split()
-        found[id] = (where, commit, day)
+        commit, day, second = git(where, "log", "-1", "--format=%H %cs %ct").split()
+        found[id] = (where, commit, day, int(second))
         changed = git(where, "status", "--porcelain").splitlines()
         if changed:
             wrong.append("%s at %s has what is not committed:\n    %s%s" % (called, where, "\n    ".join(changed[:8]), "\n    and %d more" % (len(changed) - 8) if len(changed) > 8 else ""))
@@ -140,14 +140,27 @@ def size_of(folder):
     return sum(os.path.getsize(os.path.join(folder, f)) for f in files_of(folder))
 
 
-def packed(folder, called, to, day):
-    """As a .zip with one folder in it. The same files give the same .zip: one order, and one time for all of them."""
+def zipped(files, to, at):
+    """A .zip of these, {name in it: its bytes}. The same files give the same .zip: one order, and one time for all of them."""
     with zipfile.ZipFile(to, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
-        for f in files_of(folder):
-            row = zipfile.ZipInfo("%s/%s" % (called, f), (day.year, day.month, day.day, 0, 0, 0))
+        for name in sorted(files):
+            row = zipfile.ZipInfo(name, at.timetuple()[:6])
             row.compress_type, row.external_attr, row.create_system = zipfile.ZIP_DEFLATED, 0o644 << 16, 3
-            with open(os.path.join(folder, f), "rb") as g:
-                z.writestr(row, g.read())
+            z.writestr(row, files[name]())
+
+
+def packed(folder, called, to, at):
+    """The folder as a .zip with one folder in it, by this name."""
+    def read(f):
+        with open(os.path.join(folder, f), "rb") as g:
+            return g.read()
+    zipped({"%s/%s" % (called, f): (lambda f=f: read(f)) for f in files_of(folder)}, to, at)
+
+
+def of_one_time(folder, at):
+    """Each file says that it is from then: an installer keeps that, and a terminal that is open knows by it that another is there."""
+    for f in files_of(folder):
+        os.utime(os.path.join(folder, f), (at.timestamp(), at.timestamp()))
 
 
 def sha(file):
@@ -180,7 +193,7 @@ def notes(v, found, linux, tried, to):
     with open(os.path.join(HERE, "notes.md"), encoding="utf-8") as f:
         text = f.read()
     for mark, value in (("version", v), ("linux", linux.strip() or "There is none for Linux in this one."), ("tried", tried),
-                        ("commits", "\n".join("- %s: commit `%s`, of %s" % (NAMES[id], commit, day) for id, (_, commit, day) in found.items()))):
+                        ("commits", "\n".join("- %s: commit `%s`, of %s" % (NAMES[id], commit, day) for id, (_, commit, day, _) in found.items()))):
         text = text.replace("{%s}" % mark, value)
     with open(to, "w", encoding="utf-8", newline="\n") as f:
         f.write(text)
@@ -192,7 +205,7 @@ def make(a):
     v = version()
     found, wrong = look(a.tutorial)
     print("WeaverOS %s, of" % v)
-    for id, (_, commit, day) in found.items():
+    for id, (_, commit, day, _) in found.items():
         print("  %-13s %s  %s" % (NAMES[id], commit[:12], day))
     iscc = compiler_of_installers(a.inno) if os.name == "nt" else ""
     if os.name != "nt":
@@ -210,6 +223,7 @@ def make(a):
     if a.look:
         print("Nothing was made, as --look says.")
         return 0
+    at = datetime.datetime.fromtimestamp(max(second for *_, second in found.values()), datetime.timezone.utc)
     began = time.monotonic()
     step = lambda what: print("[%4d s] %s" % (time.monotonic() - began, what), flush=True)  # noqa: E731
 
@@ -218,7 +232,7 @@ def make(a):
     work = emptied(os.path.join(REPO, "build", "release"))
     log, env = os.path.join(work, "release.log"), dict(os.environ)
     clone, build = os.path.join(work, "WeaverOS"), os.path.join(work, "WeaverOS", "build")
-    for id, (where, commit, _) in found.items():
+    for id, (where, commit, _, _) in found.items():
         take(where, commit, os.path.join(work, id))
     row = sources()["wasmtime"]
     local = {n: {"from": "path", "path": "../" + n} for n in ("loom", "zengine")}
@@ -233,6 +247,10 @@ def make(a):
         here = os.path.join(work, TUTORIAL)
         said("cmake", "-S", here, "-B", os.path.join(here, "build"), "-DWEAVEROS_DIR=" + clone.replace("\\", "/"), "-DLIVING_WASI_SDK=" + os.path.abspath(a.wasi).replace("\\", "/"), log=log, env=env)
         said("cmake", "--build", os.path.join(here, "build"), "--config", "Release", "--target", TUTORIAL + "-zip", *jobs, log=log, env=env)
+        made = os.path.join(here, "build", "pieces", TUTORIAL + ".zip")
+        with zipfile.ZipFile(made) as z:  # as the build made it, but for the time of each file
+            inside = {n: z.read(n) for n in z.namelist() if not n.endswith("/")}
+        zipped({n: (lambda n=n: inside[n]) for n in inside}, made, at)
         commits.append("-DWEAVEROS_FIRST_STEPS=" + os.path.join(here, "build", "pieces", TUTORIAL + ".zip").replace("\\", "/"))
     step("WeaverOS")
     said("cmake", "-S", clone, "-B", build, "-DWEAVEROS_REPEATABLE=ON", *commits, log=log, env=env)
@@ -256,26 +274,28 @@ def make(a):
     os.makedirs(dist, exist_ok=True)
     for f in filter(ours, os.listdir(dist)):
         os.remove(os.path.join(dist, f))
-    day = datetime.date.fromisoformat(max(day for _, _, day in found.values()))
     name = "weaveros-%s-windows-x64" % v
-    packed(ship, "WeaverOS", os.path.join(dist, name + ".zip"), day)
+    packed(ship, "WeaverOS", os.path.join(dist, name + ".zip"), at)
     source = os.path.join(work, "source")
-    for id, (where, commit, _) in found.items():  # once more, as the commits have them, with nothing built in there
+    for id, (where, commit, _, _) in found.items():  # once more, as the commits have them, with nothing built in there
         take(where, commit, os.path.join(source, id))
-    packed(source, "weaveros-%s-source" % v, os.path.join(dist, "weaveros-%s-source.zip" % v), day)
+    packed(source, "weaveros-%s-source" % v, os.path.join(dist, "weaveros-%s-source.zip" % v), at)
 
     step("the installers")
     builder = os.path.join(work, "builder")
     for_who_builds(source, os.path.normpath(os.path.join(REPO, row["path"])) if row.get("from") == "path" else os.path.join(build, "_deps", "weaveros-wasmtime-src"), builder)
+    of_one_time(ship, at), of_one_time(builder, at)
     helper = os.path.join(work, "helper")
     shutil.copytree(os.path.join(clone, "kit", "needs"), helper, ignore=shutil.ignore_patterns("*.sh", "*.py", "__pycache__"))
     needs_rows(os.path.join(clone, "kit", "needs"), os.path.join(helper, "needs.rows"))
+    of_one_time(helper, at)
     listed = os.path.join(work, "files.txt")
     for kind, more in (("", ""), ("builder-", builder)):
         with open(listed, "w", encoding="utf-8-sig", newline="\r\n") as f:
             f.write("".join(x.replace("/", "\\") + "\n" for x in files_of(ship) + (["source/" + y for y in files_of(more)] if more else [])))
+        os.utime(listed, (at.timestamp(), at.timestamp()))
         large = size_of(ship) + (size_of(more) if more else 0)
-        said(iscc, "-q", "-dVersion=" + v, "-dShip=" + ship, "-dFiles=" + listed, "-dHelper=" + helper, "-dStamp=" + day.isoformat(), "-dShipSize=%d MB" % round(large / 1e6), "-O" + dist,
+        said(iscc, "-q", "-dVersion=" + v, "-dShip=" + ship, "-dFiles=" + listed, "-dHelper=" + helper, "-dStamp=" + at.date().isoformat(), "-dMegabytes=%d" % round(large / 1e6), "-O" + dist,
              *(["-dSource=" + more] if more else []), os.path.join(clone, "release", "windows", "weaveros.iss"), log=log)
         if not os.path.isfile(os.path.join(dist, "%s-%ssetup.exe" % (name, kind))):
             raise No("Inno Setup said that all is well, and made no %s-%ssetup.exe" % (name, kind))

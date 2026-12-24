@@ -65,6 +65,20 @@ def suspend(pid, on):
     ctypes.WinDLL("kernel32").CloseHandle(ctypes.c_void_p(h))
 
 
+def on_cores(pid, cores):
+    """That process on these cores of the processor alone."""
+    if not system.WINDOWS:
+        return os.sched_setaffinity(pid, cores)
+    import ctypes
+    k = ctypes.WinDLL("kernel32")
+    k.OpenProcess.restype = ctypes.c_void_p
+    h = ctypes.c_void_p(k.OpenProcess(0x1200, False, int(pid)))
+    ok = k.SetProcessAffinityMask(h, ctypes.c_size_t(sum(1 << n for n in cores)))
+    k.CloseHandle(h)
+    if not ok:
+        raise OSError("the cores of process %d could not be set" % pid)
+
+
 def no_library(path):
     """A file that begins as a library does and is none: a session looks no further before the person is asked, and it cannot be loaded."""
     with open(path, "wb") as f:

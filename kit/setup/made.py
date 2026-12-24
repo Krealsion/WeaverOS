@@ -14,6 +14,8 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.normpath(os.path.join(HERE, "..")))
+sys.path.insert(0, HERE)
+import new  # noqa: E402
 import where  # noqa: E402
 from system import WINDOWS  # noqa: E402
 
@@ -26,8 +28,8 @@ def say(words, wrong=False):
 
 
 def find(folder, repo):
-    """Its folder: as it was said, or beside the clone, where `new` makes them."""
-    for each in (folder, os.path.join(repo, "..", folder)):
+    """Its folder: as it was said, or where `new` makes them."""
+    for each in (folder, os.path.join(new.beside(repo), folder)):
         if os.path.isfile(os.path.join(each, "CMakeLists.txt")):
             return os.path.abspath(each)
     return ""
@@ -71,8 +73,9 @@ def make(folder, repo, native=False, who="", home="", define=()):
             if code:
                 return code
             continue
-        say("Load it once, in WeaverOS's terminal; from then on its window changes whenever this is said again:\n     " + " ".join('"%s"' % w if re.search(r"[\s\\]", w) else w for w in load))
-        say("To hand it to somebody: %s, which they `take`." % os.path.join(pieces, name + ".zip"))
+        say("See it without a screen:\n     %s weaveros.py try %s" % (PYTHON, folder if " " not in folder else '"%s"' % folder))
+        say("Open it while it is being made, in WeaverOS's terminal: its window then changes whenever it is built.\n     " + " ".join('"%s"' % w if re.search(r"[\s\\]", w) else w for w in load))
+        say("Put it in once it is finished, there too, or hand it to somebody who does:\n     take \"%s\"" % os.path.join(pieces, name + ".zip"))
     return 0
 
 

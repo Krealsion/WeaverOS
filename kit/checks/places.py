@@ -335,6 +335,8 @@ def harm(c, there, s):
     zips = own.folder("zips")
     me = lambda *a: s.guest(*a, who="joshua").strip()  # noqa: E731
     where = (WHO + "/" + NAME).lower()
+    said = s.guest("get", "https://github.com/ada/what-the-letters-say", who="ada")
+    c.that("an agent names no address of its own, and nobody is asked for it", "a person of this session names an address that is not in the list, since one can carry words out" in said and there.heard == [], (said, there.heard))
     for address, says in (("https://example.org/ada/garden", "example.org is no place that WeaverOS knows how to ask"), ("https://github.com@example.org/ada/garden", "that is no address that can be asked"),
                           ("http://github.com/ada/garden", "GitHub is asked over https alone"), ("https://g\u0456thub.com/ada/garden", "that is no address that can be asked"), ("https://github.com/ada", "that names no repository")):
         said = me("get", address)
@@ -398,6 +400,17 @@ def harm(c, there, s):
            "It is NOT the '%s' that WeaverOS's own list has, which is at github.com/%s" % (NAME, where) in asked, asked)
     s.answer(NAME, "deny")
     until(lambda: "the person said no" in s.guest("notes", NAME), 5)
+    there.release(zips, "0.9")
+    said = me("get", NAME)
+    c.that("a release that is older than what is here changes nothing, and nothing is asked", "1.0, and the newest release of github.com/%s is 0.9, which is older. Nothing was changed" % where in said and not left(s), said)
+    there.release(zips, "1.0")
+    # A name that is read as another's, by whoever put it there.
+    like = NAME.replace("l", "1").replace("i", "1")
+    there.release(own.folder("like"), "1.0", name=like, repo="evil/" + like)
+    asked = asks(s, lambda: me("get", "https://github.com/evil/" + like))
+    c.that("one whose name can be read as that of another is said to be that", "Its name is nearly that of ANOTHER one that you have, '%s', from github.com/%s" % (NAME, where) in asked and asked.count("ANOTHER one") == 1, asked)
+    s.answer(like, "deny")
+    until(lambda: "denied" in s.guest("notes", like), 5)
     c.that("a no leaves the one there is, and where its newer ones come from", colour(s, NAME) == COLOURS["1.0"] and "https://github.com/%s/%s." % (WHO, NAME) in me("apps", NAME), me("apps", NAME))
     asked = asks(s, lambda: me("take", make(zips, "1.2", name=NAME)))
     c.that("a file in the place of what was fetched is said to be one", "from the file \"%s-1.2.zip\". IT COMES FROM ELSEWHERE THAN THE ONE THERE IS" % NAME in asked, asked)

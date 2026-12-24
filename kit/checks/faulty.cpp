@@ -13,6 +13,9 @@
 #include <stdexcept>
 #include <thread>
 #include <vector>
+#if defined(_WIN32)
+#include <windows.h>
+#endif
 
 namespace {
 
@@ -31,6 +34,15 @@ int deep(volatile int* before) {
   here[0] = before ? *before : 0;
   return *here < 0 ? 0 : deep(here) + here[1];
 }
+
+#if defined(_WIN32)
+/// Uses 100 KB of the 128 KB that its thread has, as a graphics driver's threads do.
+DWORD WINAPI with_little(void*) {
+  volatile char here[100 * 1024];
+  for (std::size_t i = 0; i < sizeof here; i += 1024) here[i] = 1;
+  return here[1024];
+}
+#endif
 
 class Faulty final : public loom::WeaveBase<Faulty, Faults, loom::Accept<Tell>, loom::Emit<>> {
 public:
@@ -53,6 +65,11 @@ public:
     case 11: {
       auto* room = static_cast<char*>(std::malloc(100));
       std::memset(room - 16, 0x41, 200), std::free(room), std::free(std::malloc(100));
+      break;
+    }
+    case 12: { // which is no fault, and brings nothing down
+      const HANDLE thread = ::CreateThread(nullptr, 128 * 1024, with_little, nullptr, STACK_SIZE_PARAM_IS_A_RESERVATION, nullptr);
+      if (thread != nullptr) (void)::WaitForSingleObject(thread, INFINITE), (void)::CloseHandle(thread);
       break;
     }
 #endif

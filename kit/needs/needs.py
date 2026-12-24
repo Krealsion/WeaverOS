@@ -53,6 +53,13 @@ def tools():
     return os.path.join(where.DATA, "tools")
 
 
+def places():
+    """Where what was fetched is looked for: that folder, and `tools` beside weaveros.exe, which the builder's installer
+    brings along. The kit is in such a WeaverOS twice, as it runs and as source."""
+    tops = [os.path.normpath(os.path.join(HERE, *up)) for up in ((os.pardir,) * 2, (os.pardir,) * 4)]
+    return [tools()] + [os.path.join(top, "tools") for top in tops if os.path.isfile(os.path.join(top, "weaveros.exe" if WINDOWS else "weaveros")) and os.path.isdir(os.path.join(top, "tools"))]
+
+
 # ---- for the other tools ----
 
 def look(*purposes, only=()):
@@ -79,11 +86,12 @@ def _own(name, n=None):
     """Among what this helper fetched: the newest."""
     n = n or next((r for r in the_list()["all"] if r["found_by"].get("program") == name), None)
     f = (n or {}).get("fetch", {}).get(SYSTEM, {})
-    if not f.get("unpack") or not os.path.isdir(tools()):
+    if not f.get("unpack"):
         return ""
     kind = re.sub(r"-[0-9.]+$", "", f["unpack"])
-    for folder in sorted((d for d in os.listdir(tools()) if re.fullmatch(re.escape(kind) + r"-[0-9.]+", d)), key=lambda d: [int(p) for p in re.findall(r"\d+", d)], reverse=True):
-        file = os.path.join(tools(), folder, f.get("programs", "."), name + (".exe" if WINDOWS else ""))
+    found = [(d, place) for place in places() if os.path.isdir(place) for d in os.listdir(place) if re.fullmatch(re.escape(kind) + r"-[0-9.]+", d)]
+    for folder, place in sorted(found, key=lambda each: [int(p) for p in re.findall(r"\d+", each[0])], reverse=True):
+        file = os.path.join(place, folder, f.get("programs", "."), name + (".exe" if WINDOWS else ""))
         if os.path.isfile(file):
             return os.path.normpath(file)
     return ""
@@ -103,7 +111,7 @@ def program(name):
 def box_compiler():
     """The wasi-sdk's folder, or ""."""
     n = next(r for r in the_list()["all"] if r["id"] == "wasi-sdk")
-    for folder in (os.environ.get("LIVING_WASI_SDK"), os.path.join(tools(), n["found_by"]["folder"])):
+    for folder in (os.environ.get("LIVING_WASI_SDK"), *(os.path.join(place, n["found_by"]["folder"]) for place in places())):
         if folder and os.path.isfile(os.path.join(folder, "bin", "clang++" + (".exe" if WINDOWS else ""))):
             return folder
     return ""
@@ -115,7 +123,7 @@ def env():
     found = [os.path.dirname(f) for f in map(program, ("cmake", "ninja", "git", "gh")) if f]
     here = os.path.normcase(out.get("PATH", "")).split(os.pathsep)
     fresh = [d for d in dict.fromkeys(found) if os.path.normcase(d) not in here]
-    old = [d for d in dict.fromkeys(found) if d.startswith(tools())]  # one that was fetched goes before one that is too old
+    old = [d for d in dict.fromkeys(found) if d.startswith(tuple(places()))]  # one that was fetched goes before one that is too old
     out["PATH"] = os.pathsep.join(old + [d for d in fresh if d not in old] + [out.get("PATH", "")])
     if box_compiler():
         out["LIVING_WASI_SDK"] = box_compiler()

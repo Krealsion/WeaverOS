@@ -135,7 +135,7 @@ def changes(p):
     t = p.begin()
     # 04: under a line that stays, the alias, the answer it names, the target and the session change
     t.type("go")
-    p.that("an alias shows what it comes down to", t.until(lambda: "living.AskStatus" in t.row()), t.row())
+    p.that("an alias shows what it comes down to", t.until(lambda: "ask @living.desk living.AskStatus" in t.row()), t.row())
     p.write("aliases.txt", "go = keep\ntrace {n} = notes --since {n}\nkey Ctrl+L = who\n")
     p.that("04 an alias edited under the line is shown as changed", t.until(lambda: "CHANGED" in t.row() and "living.Keep" in t.row()), t.row())
     before = t.said()
@@ -157,10 +157,10 @@ def changes(p):
     t.clear()
     # a session that is another one, under a line that was ready
     t.type("status")
-    t.until(lambda: "living.AskStatus" in t.row())
+    t.until(lambda: "ask @living.desk living.AskStatus" in t.row())
     p.s.stop()
     p.s.start()
-    t.until(lambda: "living.AskStatus" in t.row() and t.let_in())
+    t.until(lambda: "ask @living.desk living.AskStatus" in t.row() and t.let_in())
     n = t.said().count("ask @living.desk living.AskStatus")
     t.clear()
     p.that("no line was entered by a session that came back", t.said().count("ask @living.desk living.AskStatus") == n, t.said())
@@ -198,7 +198,7 @@ def answers(p):
     p.that("05 an agent's words decide nothing", not p.s.rules().get("counter", {}).get("may_run"), p.s.rules())
     # 06: away, and a key that is held as it comes up
     t.type("status")
-    t.until(lambda: "AskStatus" in t.row())
+    t.until(lambda: "ask @living.desk living.AskStatus" in t.row())
     t.key(apart.ESCAPE)
     p.that("Escape puts it away", t.until(lambda: not t.shown()), t.window())
     p.s.guest("load", "second", p.s.lib(PIECE, "second" + LIB), who="grace")

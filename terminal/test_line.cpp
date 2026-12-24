@@ -237,7 +237,7 @@ ZEN_TEST("with no session, or nobody to write to, a line says so and goes nowher
     ZEN_CHECK_SAME(s(typed).wrong, "no session is up here");
     ZEN_CHECK(s.sends_nothing(typed));
   }
-  ZEN_CHECK(s("start").kind == Kind::Local); // what brings one up needs none
+  ZEN_CHECK(s("start").kind == Kind::Local && s("restart").kind == Kind::Local); // what brings one up needs none
 }
 
 ZEN_TEST("words that could not arrive as they are typed are not sent") {

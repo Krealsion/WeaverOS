@@ -52,6 +52,7 @@ or `log`, before you do it again. A command that failed never turns into a lette
 | `hold <agent> [<why>]`, `hold all` | turn an agent away until you lift it |
 | `root` | [the host's own console](#root), where holds and denials are lifted too |
 | `take <zip>` | put in [a piece that somebody built](start.md#hand-a-piece-to-somebody), once you allow it |
+| `restart` | the session and this terminal anew: [below](#anew-without-closing-anything) |
 | `start`, `stop`, `update <why>`, `add <name>` | the session itself, and who may come in. In a clone `update` builds first |
 | `pass <name> [<account>]` | let an agent in from [a Windows account of its own](start.md#an-agent-with-a-windows-account-of-its-own) |
 | `prose-to <name>`, `share-log <name>`, `call-me <name>` | who plain words go to; who else may read your own log; another name for you |
@@ -86,11 +87,21 @@ that has ended leaves its last screen, and `Enter` closes the tab.
 `open` does the same in a window of its own. That window is another process: it stays when the terminal is
 closed, and what goes wrong in one takes no other down.
 
-Tabs go on while the session is stopped, started or updated. When a newer terminal is built, the one that is
-open goes on as it was and says so; `quit` and open it again to have the new one.
+Tabs go on while the session is stopped, started or updated. They end with the terminal, also when another takes its place.
 
 A program is no guest of the session. It speaks to it only as any other program does, by a guest's name and
 secret.
+
+## Anew, without closing anything
+
+`restart` ends the session and begins it again, with its keeper, and then opens the terminal anew over the one that is
+there. It takes two or three seconds. What was loaded comes back with what it kept, agents that were connected come in again
+by themselves, and the terminal has all that was on it, the line you were typing too. Numbers go on, but what `$r3` held
+is gone. The newest build of each runs from then on.
+
+- When something still runs in a tab, `restart` names it and does nothing. `restart now` ends it.
+- When the newer terminal does not open, the one you have goes on, and says why.
+- After `update`, a newer terminal opens in the same way by itself, unless something runs in a tab.
 
 ## Root
 
@@ -196,6 +207,7 @@ You should now be able to do the following:
 
 - Say what a line will do before you press Enter, and send plain words to an agent.
 - Run a program in a tab or in a window, and get back to your own line.
+- Begin all of it anew with one word, and say what that ends.
 - Make an alias, and a key for it.
 - Find something again in the shared log, and in your own.
 - Open root, see that it is the one you opened, and take a word back from a running piece.

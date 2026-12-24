@@ -15,6 +15,7 @@ struct Place {
   std::filesystem::path programs; ///< where a program that is run begins: the person's own folder
   std::filesystem::path beside;   ///< the folder this program is in
   std::filesystem::path told;     ///< for a check: what the window shows is written here too
+  static inline unsigned long again = 0; ///< the terminal whose place this one takes, by its process
   static inline bool unseen = false; ///< `--headless`: it has no window, and takes no hotkey
   static const Place& here();
   std::filesystem::path own() const { return data / "terminal"; }

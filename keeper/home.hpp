@@ -34,6 +34,7 @@ Done core(const fs::path& home, const fs::path& from);
 /// Start the keeper from the home's own copy, apart from whoever asks, unless one is keeping that home.
 Done start(const fs::path& home);
 Done status(const fs::path& home);
+bool is_kept(const fs::path& home); ///< whether a keeper keeps it now
 /// The session is started no more once it ends, and then the keeper ends too.
 Done stop(const fs::path& home);
 

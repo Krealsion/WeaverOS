@@ -173,16 +173,23 @@ Terminal::Terminal() {
   }
   _in_history = _history.size();
   if (!_settings.wrong.empty()) say(Said::By::Trouble, "", _settings.wrong);
-  if (const std::string wrong = Place::unseen ? "" : _panel->hotkey(_settings.hotkey); !wrong.empty())
-    say(Said::By::Trouble, "", wrong + ". \"hotkey\" in " + utf8(place.own() / "settings.json") + " says which it is.");
+  if (Place::again) { // what was on the one before, at once; its name, its key and what it did meanwhile when it is gone
+    _before = std::make_unique<Before>(Place::again);
+    if (Carried from; Carried::read(&from)) take_over(from);
+  } else take_hotkey();
   // A command's word as a name was meant as the command, by who had not seen that they were asked.
   _welcome = !good_name(_settings.name) || is_reserved(small(_settings.name)) || !_settings.asked_prose;
   if (wchar_t me[4096]; ::GetModuleFileNameW(nullptr, me, 4096) > 0) {
     std::error_code none;
     _own_stamp = fs::last_write_time(me, none);
   }
-  begin_link();
+  if (!_before) begin_link();
   look_at_files();
+}
+
+void Terminal::take_hotkey() {
+  if (const std::string wrong = Place::unseen ? "" : _panel->hotkey(_settings.hotkey); !wrong.empty())
+    say(Said::By::Trouble, "", wrong + ". \"hotkey\" in " + utf8(Place::here().own() / "settings.json") + " says which it is.");
 }
 
 void Terminal::begin_link() {
@@ -220,9 +227,11 @@ Resolved Terminal::resolved() {
 }
 
 void Terminal::update(double dt) {
+  if (_before && waits_for_the_one_before()) return;
   if (_updates < 3 && ++_updates == 3) _panel->show(); // its window is made by now, and has lost its frame
   if (_welcome && _updates == 3) _welcome = false, push<Welcome>();
   const bool covered = !card.empty();
+  if (_next) return look_at_next(), void(_panel->to_hide()); // the other one is coming up over it: it stays until then
   if (!covered && _panel->to_hide()) window_ways.hide = true;
   _looked += dt, _by_itself += dt;
   if (_looked > 0.5) _looked = 0, look_at_files();
@@ -336,6 +345,11 @@ void Terminal::do_here(const Resolved& r) {
     return exit();
   }
   if (word == "quit now") return exit();
+  if (word == "restart" || word == "restart now") {
+    if (const std::string names = still_running(); word == "restart" && !names.empty())
+      return say(Said::By::Trouble, "", "These still run in tabs, and would end with the terminal: " + names + ". `restart now` ends them.");
+    return then_kit("restart", {"restart", "--as", _settings.name});
+  }
   if (word == "help") {
     std::string out;
     if (const Command* c = r.given.empty() ? nullptr : command_named(r.given.front())) out = usage(*c) + "\n" + c->help;
@@ -542,13 +556,10 @@ void Terminal::draw(Graphics& g) {
 }
 
 void Terminal::look_at_files() {
-  if (wchar_t me[4096]; !_newer_said && ::GetModuleFileNameW(nullptr, me, 4096) > 0) {
-    std::error_code none;
-    const auto stamp = fs::last_write_time(me, none);
-    if (!none && _own_stamp != fs::file_time_type{} && stamp != _own_stamp) {
-      _newer_said = true;
-      say(Said::By::Terminal, "", "A newer terminal is built. `quit` and open it again to use it.");
-    }
+  // While `update` is at it, it is not whole yet; and then it is opened, or said there.
+  if (!_newer_said && std::ranges::none_of(_errands, [](const auto& e) { return e->what() == "update"; }) && newer_is_built()) {
+    _newer_said = true;
+    say(Said::By::Terminal, "", "A newer terminal is built. `restart` opens it in this one's place.");
   }
   const fs::path own = Place::here().own();
   std::map<fs::path, fs::file_time_type> stamps;
@@ -578,10 +589,81 @@ void Terminal::look_at_errands() {
     if (const auto code = e->ended()) {
       if (*code != 0) say(Said::By::Trouble, e->what(), std::format("it ended with {}", *code));
       else if (e->what() != "wake") say(Said::By::Terminal, e->what(), "done");
+      if (*code == 0 && e->what() == "restart") _again = true;
+      if (*code == 0 && e->what() == "update" && newer_is_built()) {
+        _newer_said = true;
+        if (const std::string names = still_running(); names.empty()) _again = true;
+        else say(Said::By::Terminal, "", "A newer terminal is built too, and opens when nothing runs in tabs any more: " + names + ". `restart` then, or `restart now`, which ends them.");
+      }
       e.reset();
     }
   }
   std::erase(_errands, nullptr);
+  if (_again && !_next && _todo.empty() && std::ranges::none_of(_errands, [](const auto& e) { return e->what() != "wake"; })) begin_again();
+}
+
+// ---- a newer terminal in this one's place ----
+
+bool Terminal::newer_is_built() const {
+  wchar_t me[4096];
+  if (::GetModuleFileNameW(nullptr, me, 4096) == 0) return false;
+  std::error_code none;
+  const auto stamp = fs::last_write_time(me, none);
+  return !none && _own_stamp != fs::file_time_type{} && stamp != _own_stamp;
+}
+
+Carried Terminal::carried() {
+  Carried c;
+  c.said.assign(_back->all().begin(), _back->all().end());
+  c.own.assign(_own_waiting.begin(), _own_waiting.end());
+  c.line = _text, c.next_label = _next_label;
+  if (_follow) c.follows = _follow->of, c.follows_from = _follow->next;
+  _panel->where(&c.x, &c.y);
+  return c;
+}
+
+void Terminal::take_over(const Carried& from) {
+  _back->clear();
+  for (const Said& each : from.said) _back->say(each);
+  _own_waiting.assign(from.own.begin(), from.own.end());
+  _next_label = int(from.next_label);
+  _follow.reset();
+  if (from.follows_from >= 0) _follow = {from.follows, from.follows_from};
+  if (_text != from.line) _line->set(from.line);
+  _at = {from.x, from.y};
+}
+
+void Terminal::begin_again() {
+  _again = false;
+  if (Place::unseen || !carried().write()) return say(Said::By::Trouble, "", "The newer terminal is not opened: what is here could not be handed to it. `quit`, and open it again.");
+  _next = std::make_unique<Next>();
+}
+
+void Terminal::look_at_next() {
+  switch (_next->look()) {
+  case Next::Is::Opening: return;
+  case Next::Is::Up:
+    (void)carried().write(); // as it is now, to the last letter
+    return exit();
+  case Next::Is::Failed:
+    say(Said::By::Trouble, "", "The newer terminal did not open: " + _next->why() + ". This one goes on.");
+    _next.reset();
+    Carried::forget();
+  }
+}
+
+bool Terminal::waits_for_the_one_before() {
+  if (_updates < 3) {
+    if (++_updates == 3) _panel->show_at(_at.first, _at.second), _before->i_am_up();
+    return true;
+  }
+  if (!_before->gone()) return true;
+  _before.reset();
+  if (Carried from; Carried::read(&from)) take_over(from);
+  Carried::forget();
+  take_hotkey();
+  begin_link();
+  return false;
 }
 
 void Terminal::look_at_arrivals() {
@@ -809,6 +891,7 @@ void Terminal::write_told() {
   const fs::path& file = Place::here().told;
   if (file.empty()) return;
   Kept all(Kept::Map{});
+  all["process"] = std::int64_t(::GetCurrentProcessId());
   all["row"] = root.find("row")->words();
   all["line"] = _text;
   all["standing"] = root.find("standing")->words();

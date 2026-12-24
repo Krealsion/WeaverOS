@@ -138,9 +138,36 @@ def main():
         t.until(lambda: "update: done" in t.said(), 10), t.until(t.let_in, 10)
         shutil.rmtree(first, ignore_errors=True)
         c.that("the older folder can be deleted", not os.path.exists(first), os.listdir(first) if os.path.exists(first) else "")
-        before = [p for p, f in ours(home) if f.endswith("living-session.exe")]
-        tool(newer, "shutdown", "to see it come back", who="maria")
-        c.that("after a restart the newer program runs", until(lambda: [p for p, f in ours(home) if f.endswith("living-session.exe")] not in ([], before) and t.let_in(), 30) and
+        # `restart`: all of it anew, with nothing to stop or to open by hand.
+        up = lambda: sorted(p for p, _ in ours(home))  # noqa: E731 the session and its keeper
+        before, pid = up(), t.pid
+        t.type("run cmd /k prompt $G"), t.until(lambda: "runs in a tab" in t.row()), t.key(apart.ENTER)
+        t.until(lambda: ">" in t.shows().get("screen", ""), 10), t.key(apart.TAB, apart.CTRL), t.until(lambda: not t.shows()["front"])
+        c.that("`restart` names what runs in a tab, and ends nothing", t.enter("restart", "would end with the terminal: ") and up() == before and t.running(), t.said()[-300:])
+        t.key(apart.TAB, apart.CTRL), t.until(lambda: t.shows()["front"]), t.key(26, apart.CTRL, apart.SHIFT), t.until(lambda: not t.shows()["front"])
+        program, aside = os.path.join(newer, "weaveros.exe"), os.path.join(top, "aside.exe")
+        t.enter("restart", "began"), time.sleep(0.2)
+        os.rename(program, aside), shutil.copy(os.path.join(WINDOWS, "System32", "whoami.exe"), program)  # one that does not come up
+        c.that("a terminal that does not open leaves the one that is there", t.until(lambda: "did not open: it ended with 1" in t.said(), 60) and t.running() and t.pid == pid and t.until(t.let_in, 15) and t.enter("status", "guests connected"), t.said()[-500:])
+        c.that("the session and its keeper are others", up() and not set(up()) & set(before), (before, up()))
+        os.remove(program), shutil.copy(aside, program)
+        t.type("run cmd /k prompt $G"), t.until(lambda: "runs in a tab" in t.row()), t.key(apart.ENTER)
+        t.until(lambda: ">" in t.shows().get("screen", ""), 10), t.key(apart.TAB, apart.CTRL), t.until(lambda: not t.shows()["front"])
+        began = time.monotonic()
+        t.enter("restart now", "began"), t.type("half a line")
+        c.that("one that opens takes its place, and the one before ends", t.became_another() and t.pid != pid, t.shows())
+        print("        (the session and the terminal were anew after %.1f s)" % (time.monotonic() - began - 0.5))
+        c.that("`restart now` ends what ran in tabs", not t.shows()["tabs"], t.shows()["tabs"])
+        c.that("with all that was on it, the line too", t.until(t.let_in, 15) and "the new core runs" in t.said() and t.shows()["line"] == "half a line", (t.shows()["line"], t.said()[-300:]))
+        c.that("and nothing left of how it went over", not os.path.exists(os.path.join(profile, ".weaveros", "terminal", "again.json")))
+        t.clear()
+        c.that("it is put away, and comes up again", t.shown() and (t.key(apart.ESCAPE), t.until(lambda: not t.shown(), 4))[1] and (t.hotkey(), t.until(t.shown, 4))[1], t.window())
+        time.sleep(0.5)
+        pid = t.pid
+        os.remove(aside), os.rename(program, aside), shutil.copy(aside, program), os.utime(program)
+        t.enter("update with a newer terminal", "began", 30)
+        c.that("`update` opens a newer terminal by itself", t.became_another() and t.pid != pid and t.until(t.let_in, 15), t.said()[-400:])
+        c.that("after a restart the newer program runs", until(lambda: t.let_in(), 30) and
                "a new session program is in place" in open(os.path.join(home, "keeper.log"), encoding="utf-8").read() and trial.build_of(os.path.join(home, "program", "living-core.dll")) == build, tool(newer, "status"))
         c.that("and is not put in twice", t.enter("update once more", "this build runs already", 30), t.said()[-300:])
         c.that("`stop` ends all of it", t.enter("stop", "stop: done", 20) and until(lambda: not ours(home), 15), (t.said()[-300:], ours(home)))

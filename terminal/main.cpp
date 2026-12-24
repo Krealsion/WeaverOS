@@ -8,6 +8,7 @@
 #include <main.hpp>
 
 #include <cstdio>
+#include <cstdlib>
 #include <string>
 
 loom::WeaveId zen_mount_game(loom::Switchboard& bus);
@@ -24,10 +25,16 @@ int main(int argc, char** argv) {
       argv[argc] = nullptr;
       return zen::player_main(argc, argv, {"weaveros-program", &mount_program_window, ""});
     }
+    if (std::string(argv[i]) == "--again" && i + 1 < argc) { // in another one's place (again.hpp)
+      terminal::Place::again = std::strtoul(argv[i + 1], nullptr, 10);
+      for (int k = i; k + 2 <= argc; ++k) argv[k] = argv[k + 2]; // the last of them is the null at the end
+      argc -= 2, --i;
+      continue;
+    }
     if (std::string(argv[i]) == "--headless" || std::string(argv[i]) == "--picture") alone = false;
   }
   terminal::Place::unseen = !alone;
-  if (alone && terminal::show_the_other(terminal::Place::here().data)) return 0;
+  if (alone && !terminal::Place::again && terminal::show_the_other(terminal::Place::here().data)) return 0;
   if (alone) terminal::delete_those_before();
   terminal::take_all_keys(true);
   return zen::player_main(argc, argv, {"weaveros", &zen_mount_game, ""});

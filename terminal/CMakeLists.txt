@@ -22,7 +22,7 @@ target_link_libraries(test-line PRIVATE terminal-line living-mail living-store l
 zen_add_test(test-pane test_pane.cpp pane.cpp editor.cpp)
 target_link_libraries(test-pane PRIVATE terminal-line terminal-cells)
 
-add_executable(weaveros main.cpp terminal.cpp welcome.cpp pane.cpp program_window.cpp editor.cpp window.cpp errand.cpp chore.cpp)
+add_executable(weaveros main.cpp terminal.cpp welcome.cpp pane.cpp program_window.cpp editor.cpp window.cpp errand.cpp chore.cpp again.cpp)
 target_link_libraries(weaveros PRIVATE terminal-line terminal-cells weaveros-home zengine-player zengine-warnings user32 shell32 ole32)
 zen_detail_same_runtime(weaveros)
 zen_detail_utf8_names(weaveros)

@@ -111,7 +111,8 @@ std::optional<Keeping> keeping(const fs::path& home) {
   if (id == 0) return {};
   const Process p(id);
   const std::string program = p.alive() ? p.program() : "";
-  if (program != own_program && !program.starts_with("python")) return {};
+  // One that runs while a newer keeper is put into the home has another name since (`install`), and is the keeper still.
+  if (!program.starts_with("weaveros-keeper") && !program.starts_with("python")) return {};
   return Keeping{id, text_at(k, "started")};
 }
 
@@ -291,6 +292,8 @@ Done start(const fs::path& home) {
   if (id == 0) return {1, "keeper: it could not be started apart: " + why};
   return {0, std::format("{}the keeper is started apart (pid {}); it writes to {}", words, id, utf8(home / "keeper.log"))};
 }
+
+bool is_kept(const fs::path& home) { return keeping(home).has_value(); }
 
 Done status(const fs::path& home) {
   const auto k = keeping(home);

@@ -3,6 +3,7 @@
 // The terminal: what is typed, the row that says what it comes to, and what came of it. The person
 // speaks in it as You, an ordinary guest of the session.
 
+#include "again.hpp"
 #include "aliases.hpp"
 #include "editor.hpp"
 #include "errand.hpp"
@@ -66,6 +67,7 @@ private:
 
   void enter();
   void begin_link();
+  void take_hotkey();
   void do_it(const Resolved& r);
   void do_here(const Resolved& r);
   // ---- programs, each in a tab ----
@@ -77,6 +79,13 @@ private:
   std::string still_running() const; ///< their names, or nothing
   zen::Rectangle area() const; ///< where a program in front is drawn
   void look_at_files();
+  // ---- a newer terminal in this one's place (again.hpp) ----
+  bool newer_is_built() const;
+  void begin_again();            ///< once nothing is under way
+  void look_at_next();
+  Carried carried();
+  void take_over(const Carried& from);
+  bool waits_for_the_one_before(); ///< while it does, nothing is to be done here
   void look_at_arrivals();
   void look_at_errands();
   void ask_by_itself();
@@ -126,6 +135,10 @@ private:
   zen::Layout* _head = nullptr;
   std::filesystem::file_time_type _own_stamp{};
   bool _newer_said = false;
+  bool _again = false;          ///< asked for: it is begun as soon as the errands are done
+  std::unique_ptr<Next> _next;
+  std::unique_ptr<Before> _before;
+  std::pair<std::int64_t, std::int64_t> _at{0, 0}; ///< where that one was
   Standing _stood;
   There _there;
   std::size_t _waiting = 0;

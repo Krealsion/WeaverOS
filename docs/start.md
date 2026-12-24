@@ -257,9 +257,10 @@ the session. `who <name>` says what one may say, and what is refused is in the s
 ## Newer code for the session itself
 
 After you change WeaverOS, or pull a newer one, `update <why>` in the terminal. It builds, and puts the new core in the
-running session's place, once you allow it. A new terminal is built too: the one that is open goes on, and says when to
-open it again. The program to open is always `build\weaveros\weaveros.exe`; as the newer one opens, it deletes those
-before it. Every piece closes and comes back with what it kept. What a piece holds and does not keep, such as an open file, is gone,
+running session's place, once you allow it. A new terminal is built too, and opens over the one you have, with all that
+was on it; when something runs in a tab, `restart now` does that later. `restart` by itself begins the session and the
+terminal [anew](terminal.md#anew-without-closing-anything), with nothing to stop or to open by hand. The program to
+open is always `build\weaveros\weaveros.exe`. Every piece closes and comes back with what it kept. What a piece holds and does not keep, such as an open file, is gone,
 as after a restart. A core that cannot be loaded gives way to the one before it, and one you deny
 never runs.
 

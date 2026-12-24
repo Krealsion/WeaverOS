@@ -199,6 +199,8 @@ const std::vector<Command>& commands() {
       // What needs no session, done here or by weaveros.py.
       {"start", "start the session, and its keeper", "", "", {}},
       {"stop", "end the session and its keeper", "", "", {}},
+      {"restart", "begin the session and this terminal anew, with what they keep: the newest of each runs then", "", "", {}},
+      {"restart now", "the same, and what still runs in tabs ends", "", "", {}},
       {"update", "build, and put the new core into the running session", "", "", {{"why", What::Rest}}},
       {"add", "let someone into the session, by a name", "", "", {{"name"}}},
       {"pass", "let an agent in from a Windows account of its own: a file that account alone takes", "", "", {{"name"}, {"account", What::Word, "", false}}},

@@ -114,11 +114,14 @@ struct Panel::Impl {
   }
   void toggle() { in_front() || root_in_front() ? void(away = true) : void(show()); }
   bool show() {
-    if (!the_window()) return false;
     POINT mouse{};
     ::GetCursorPos(&mouse);
+    return show_over(mouse);
+  }
+  bool show_over(POINT here) {
+    if (!the_window()) return false;
     MONITORINFO screen{sizeof screen};
-    ::GetMonitorInfoW(::MonitorFromPoint(mouse, MONITOR_DEFAULTTOPRIMARY), &screen);
+    ::GetMonitorInfoW(::MonitorFromPoint(here, MONITOR_DEFAULTTOPRIMARY), &screen);
     const RECT& r = screen.rcMonitor;
     const int tall = (r.bottom - r.top) * 2 / 5;
     ::SetWindowPos(window, HWND_TOPMOST, r.left, r.top, r.right - r.left, tall, SWP_SHOWWINDOW);
@@ -167,6 +170,12 @@ std::string Panel::hotkey(const std::string& keys) {
   return {};
 }
 bool Panel::show() { return _->show(); }
+bool Panel::show_at(std::int64_t x, std::int64_t y) { return _->show_over({LONG(x), LONG(y)}); }
+void Panel::where(std::int64_t* x, std::int64_t* y) {
+  RECT r{};
+  if (_->the_window()) ::GetWindowRect(_->window, &r);
+  *x = (r.left + r.right) / 2, *y = (r.top + r.bottom) / 2;
+}
 bool Panel::to_hide() { return std::exchange(_->away, false); }
 int Panel::times_up() const { return _->times; }
 std::string Panel::root_trouble() {

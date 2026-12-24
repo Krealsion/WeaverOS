@@ -160,6 +160,18 @@ class Seat:
         w = self.window()
         return bool(w and w[2])
 
+    def became_another(self, seconds=30):
+        """Another terminal took this one's place (`restart`): from now on it is the one that is meant."""
+        was = self.process
+        if not self.until(lambda: self.shows().get("process") not in (None, self.pid), seconds):
+            return False
+        self.pid = self.shows()["process"]
+        self.process = k.OpenProcess(0x100000 | 0x1000 | 1, False, self.pid)  # to wait for it, to ask about it, to end it
+        w = self.window()
+        self.tid = u.GetWindowThreadProcessId(W.HWND(w[0]), None) if w else None
+        time.sleep(0.5)  # an Enter in the first moment is not taken
+        return k.WaitForSingleObject(W.HANDLE(was), 5000) == 0
+
     def running(self):
         return self.process is not None and k.WaitForSingleObject(W.HANDLE(self.process), 0) == 0x102
 

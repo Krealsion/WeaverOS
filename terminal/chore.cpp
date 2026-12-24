@@ -107,6 +107,25 @@ int stop(const fs::path& home, const std::string& as) {
   return a.ok ? 0 : 1;
 }
 
+/// The session ended and begun again, with its keeper: from then on the newest of each runs. What was loaded comes back
+/// with what it kept.
+int restart(const fs::path& home, const fs::path& from, const std::string& as) {
+  if (!keeper::running_session(home)) return start(home, from);
+  {
+    Talk talk(home, as);
+    if (!talk.let_in(10)) return say("the session is up, and did not let '" + as + "' in to begin it anew: " + talk.why()), 1;
+    if (const keeper::Done d = keeper::stop(home); d.code) return told(d);
+    const Talk::Answer a = talk.ask(living::desk_role, living::msg::Shutdown{"`restart` in the terminal"});
+    if (!a.ok) return say(a.words), (void)keeper::start(home), 1; // kept as it was
+  }
+  const auto end = Clock::now() + std::chrono::seconds(30);
+  while ((keeper::running_session(home) || keeper::is_kept(home)) && Clock::now() < end) std::this_thread::sleep_for(std::chrono::milliseconds(50));
+  if (const keeper::Done d = keeper::start(home); d.code) return told(d);
+  Talk back(home, as);
+  if (!back.let_in(30)) return say("the session did not come back within 30 seconds: keeper.log in " + utf8(home) + " says why. `start` tries it again"), 1;
+  return say("the session is back, and what was loaded in it, with what it kept"), 0;
+}
+
 /// The core and the program that are here, into the running session, once the person allows it.
 int update(const fs::path& home, const fs::path& from, const std::string& as, const std::string& why) {
   const std::string build = core_of(from);
@@ -244,11 +263,12 @@ int chore(const std::vector<std::string>& args) {
   const Place& place = Place::here();
   if (what == "start") return start(home, place.session);
   if (what == "stop") return stop(home, as);
+  if (what == "restart") return restart(home, place.session, as);
   if (what == "update") return update(home, place.session, as, why);
   if (what == "take") return take(home, path_of(guest.name), as);
   if (what == "add") return told(keeper::add(home, guest));
   if (what == "pass") return told(keeper::pass(home, guest.name, account, "python \"" + utf8(place.source / "kit" / "guest" / "guest.py") + "\""));
-  return say("weaveros --chore start|stop|add|pass|update|take"), 2;
+  return say("weaveros --chore start|stop|restart|add|pass|update|take"), 2;
 }
 
 } // namespace terminal

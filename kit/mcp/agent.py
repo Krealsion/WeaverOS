@@ -16,6 +16,11 @@ terminal and the guest tool already use, after the aliases have made common phra
     lock [take <why> | release]                      the shared session's lock
     keep plan|open|decision|note <name>: <words>     the context house, kept in your own Loom
     done <name>                                      take an open item out of the house
+    log [N] [trouble] [<words>] | find <words> | show <n> | note <words>     the shared log
+    report [toc | read|edit|append <section> | of <who>]    your report; `docs new` begins it
+    docs [list | toc <doc> | read <doc>[#<section>] | search <words> | ...]  the manuals
+    universe make <name> [...] | list | status|start|stop|drop <name>        a copy of the session, apart
+    missing <what you needed>                        what this tool lacks, counted for everyone
     loom start [windowed] | stop | status | update    your own Loom, kept apart by the keeper
     alias <phrase> = <line>                          a phrase of your own, kept in your own Loom
     on shared|own|<home> <line>                      say a line to another Loom than the shared one
@@ -61,6 +66,10 @@ FIRST_PORT = 7781
 ONLY_SHARED = ("this server was started with --shared-only: it reaches the shared session and no other, "
                "where the person decides what runs")
 CONTEXT_KINDS = ("plan", "open", "decision", "note")
+
+
+#: The lines there are, for whoever asks: as this file's first words have them.
+LINES = ("any line of the guest tool: %s\n" % ", ".join(guest.lines()) + __doc__.partition("spells it\n")[2].partition("\n\n")[0])
 
 
 class Said(Exception):
@@ -261,11 +270,14 @@ class Loom(object):
 
     def guest_line(self, argv, timeout=30.0):
         """A guest.py command, as guest.py spells it, over the kept connection: what it printed."""
-        try:
-            args = guest.parser().parse_args(["--home", self.home, "--as", self.who,
-                                              "--timeout", str(timeout)] + argv)
-        except SystemExit:
-            raise Said("guest.py does not know that line: " + " ".join(argv))
+        said, args = _caught(lambda: guest.parser().parse_args(["--home", self.home, "--as", self.who, "--timeout", str(timeout)] + argv))
+        if args == 0:  # `read -h`
+            return said.strip(), True
+        if isinstance(args, int):  # no line of the guest tool's: what is wrong with it is the last thing it said
+            why = said.strip().splitlines()[-1].partition("error: ")[2]
+            meant = re.search(r"maybe you meant ('[\w-]+')", why)
+            raise Said("%s: %s; `%s -h` says what it takes" % (" ".join(argv), why, argv[0]) if argv[0] in guest.lines() else
+                       "guest.py does not know '%s'%s; `help` lists the lines there are" % (argv[0], ": %s, maybe?" % meant.group(1) if meant else ""))
         for attempt in (1, 2):
             c = self.connection()
             try:
@@ -358,6 +370,9 @@ class Agent(object):
         universe = os.path.join(self.checkout, ".universes", name)
         if os.path.isfile(os.path.join(universe, "universe.json")):
             return universe  # a universe of this agent's, by its name
+        if not os.path.isdir(name):
+            raise Said("there is no universe called '%s', and no session's home: a line goes to `own`, to `shared`, to a universe that "
+                       "`universe list` names, or to a home by its path" % name)
         return os.path.abspath(name)
 
     def loom(self, name="shared"):
@@ -386,7 +401,7 @@ class Agent(object):
 
     def send(self, line, home="shared", text=None):
         """Say one line; what came back, in words. A line that cannot be said raises Said. text:
-        words of many lines the line writes (`docs new|edit|append|add`)."""
+        words of many lines the line writes (`docs new|edit|append|add`, `report`, `talk write`, `tell`)."""
         line, through = self.aliases.expand(line.strip())
         lead = ("(%s: %s)\n" % (" -> ".join(through), line)) if through else ""
         m = re.match(r"^on\s+(\S+)\s+(.+)$", line, re.S)
@@ -400,6 +415,10 @@ class Agent(object):
         if line.split(None, 2)[:2] in (["talk", "write"], ["talk", "draft"]):
             return lead + self.talk_write(line.split(None, 2)[1], line.split(None, 2)[2:] and
                                           line.split(None, 2)[2] or "", text)
+        if (text or "").strip():
+            if first != ["tell"]:  # left out without a word, it would be thought said
+                raise Said("`text` goes with `tell`, `talk write`, `report` and `docs`, and `%s` has no use for it: nothing was done" % line)
+            line += "\n" + text.strip()
         return lead + self._said(line, home)
 
     def docs(self, rest, text=None):
@@ -503,6 +522,8 @@ class Agent(object):
             return "\n".join(self._where_i_am())
         verb, _, more = rest.partition(" ")
         doc = "reports/%s.md" % self.who
+        if verb in ("toc", "read", "edit", "append", "add") and not os.path.isfile(os.path.join(self.checkout, doc)):
+            raise Said("you have no report yet: `docs new %s <title>`, with its first words as text, begins it" % doc)
         if verb == "toc":
             return self.docs("toc " + doc)
         if verb == "read":
@@ -615,6 +636,10 @@ class Agent(object):
             return self.log(rest)
         if verb == "missing":
             return self.missing(rest)
+        if verb in ("help", "?"):
+            return LINES
+        if verb == "on":
+            raise Said("on own|shared|<universe>|<home> <line>")
         argv = [t for t, _ in toks]
         out, ok = self.loom(home).guest_line(argv)
         return out if ok else "refused or not answered:\n" + out
@@ -790,6 +815,8 @@ class Agent(object):
             return words
         if rest == "all":
             return "\n".join(self._notes()[-15:])
+        if rest:
+            raise Said("talk [all | read <note>] | talk write|draft <title>, with the note's words as text")
         unread = self.unread_talk()
         if not unread:
             return "no talk notes by others since you last looked"
@@ -859,6 +886,8 @@ class Agent(object):
 
     def _done(self, rest):
         name = rest.strip()
+        if not name:
+            raise Said("done <name>: `context` says what the house keeps")
         for kind in CONTEXT_KINDS:
             key = "context/%s/%s" % (kind, name)
             if key in self._store(["store-keys", "context/"]).splitlines():
@@ -909,8 +938,18 @@ class Agent(object):
                 return getattr(them, verb)(args[0])
             if not args:
                 raise Said("universe make <name> ...")
-            name, opts = args[0], dict(zip(args[1::2], args[2::2]))
-            windowed = "windowed" in args
+            name, more, opts, windowed = args[0], args[1:], {}, False
+            while more:
+                word = more.pop(0)
+                if word == "windowed":
+                    windowed = True
+                elif word in ("from", "branch", "pieces") and more:
+                    opts[word] = more.pop(0)
+                else:
+                    raise Said("universe make %s [from own|shared] [branch <ref>] [pieces <a,b>|none] [windowed]: '%s' is none of these%s" % (
+                        name, word, ", or wants a word after it" if word in ("from", "branch", "pieces") else ""))
+            if opts.get("from", "own") not in ("own", "shared"):
+                raise Said("a universe is made from own or from shared, and not from '%s'" % opts["from"])
             if "branch" in opts:
                 # Minutes of building: made apart, said in <name>.making.log, seen in status.
                 os.makedirs(them.root, exist_ok=True)
@@ -1059,7 +1098,7 @@ class Agent(object):
                       encoding="utf-8") as f:
                 lines = f.read().splitlines()
         except OSError:
-            return ["(no report)"]
+            return ["(no report)" if who else "(no report yet: `docs new reports/%s.md <title>`, with its first words as text, begins it)" % self.who]
         # Each agent words its place its own way; the first of these marks where it begins.
         marks = ("Where I am", "Doing now", "## Now", "Coming back")
         start = next((i for i, l in enumerate(lines) if any(m in l for m in marks)), 0)

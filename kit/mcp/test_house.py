@@ -121,8 +121,7 @@ def main():
         check("log <words>", a.send("log garden").endswith("garden: loaded"))
 
         a.send("missing build and show only the errors")
-        other = agent.Agent("grace", checkout, shared=shared)
-        other.send("missing build, show only errors")
+        agent.Agent("grace", checkout, shared=shared).send("missing build, show only errors")
         out = a.send("missing")
         check("missing: kept for everyone, counted, flagged when asked again",
               "2  build show only errors" in out and "a command is owed here" in out, out)
@@ -151,6 +150,23 @@ def main():
                             ("a 1 yes b", "no more fields, for 'b'"), ("piece=a piece=b", "is words, and there is more than one of it"), ("piece=[a b]", "more than one of it")):
             check("what is wrong with a line is said: " + line, words in read(notes, line), read(notes, line))
         check("also of a list that does not end", "no ] ends it" in read(do, "box doing=[a b"), read(do, "box doing=[a b"))
+
+        # ---- a line that is wrong ----
+        for who, line, text, words in (
+                (a, "stauts", None, ("does not know 'stauts'", "'status'", "`help`")), (a, "read", None, ("required: piece", "`read -h`")),
+                (a, "status", "a long text", ("`status` has no use for it", "nothing was done")), (a, "on nowhere status", None, ("no universe called 'nowhere'", "`universe list`")),
+                (a, "on own", None, ("on own|shared|<universe>|<home> <line>",)), (a, "talk rae", None, ("talk [all | read <note>]",)), (a, "done", None, ("done <name>",)),
+                (a, "universe make x windowed from here", None, ("from own or from shared, and not from 'here'",)),
+                (a, "universe make x windowed form shared", None, ("'form' is none of these",)), (a, "universe make x from", None, ("wants a word after it",)),
+                (other, "report append where", "words", ("you have no report yet", "`docs new reports/grace.md <title>`"))):
+            try:
+                said = "it was done: %s" % who.send(line, text=text)
+            except agent.Said as e:
+                said = str(e)
+            check("wrong, and told so: " + line, all(w in said for w in words), said)
+        said = a.send("help")
+        check("help: every line there is, the guest tool's too", all(w in said for w in ("send @<role>", "universe make", "load-weave", "report [")), said)
+        check("and `read -h` says what one takes", "piece" in a.send("read -h"))
 
         # ---- a universe that is not there ----
         for verb in ("status", "start", "stop", "drop"):

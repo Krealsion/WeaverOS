@@ -137,6 +137,11 @@ def main():
         text, _ = ada.tool("send", line="status")
         check("and once read, its writer is owed nothing about it",
               "by grace" not in text, text[-300:])
+        text, bad = ada.tool("send", line="tell grace two lines:", text="one\nand another")
+        text2, _ = grace.tool("inbox")
+        check("a letter goes on with the words given as text", not bad and "two lines:\none\nand another" in text2, text + text2)
+        text, bad = ada.tool("inbox", wait_seconds="soon")
+        check("and a wait that is no number is refused in words", bad and "wait_seconds is a number of seconds" in text and "Traceback" not in text, text)
         text, _ = ada.tool("send", line="tell alan are you there")
         check("a letter to someone not here says it waits for them",
               "not here now, it waits for them: alan" in text, text)

@@ -269,7 +269,7 @@ python weaveros.py source realm
 `realm` is a name of the list that comes with WeaverOS; an address like `https://github.com/ada/garden` does as well. It looks at the
 repository, and at each library that it stands on and that those stand on in turn, and shows all of it before anything is there: which commit of
 what, from where, and to which folder. Say `y`, and the application is beside this clone, on its branch, for you to work on. The libraries
-are in `stands-on` there, a folder for each commit, once for all that stand on it. At the end it says the line that builds it.
+are in `stands-on` there, a folder for each commit, once for all that stand on it. At the end it says the line that builds it, `python weaveros.py make ..\realm`, which fetches nothing any more.
 
 - **Fetching runs nothing of it. Building does**: a `CMakeLists.txt` is a program, and can do what you can. Build what you know the makers of.
 - **`--show`** ends after it has said what it would be. **`python weaveros.py source ..\realm`** looks at a folder that you have: after a

@@ -164,9 +164,9 @@ int update(const fs::path& home, const fs::path& from, const std::string& as, co
   const keeper::Done core = keeper::core(home, from);
   if (core.code) return give(), told(core);
   Talk::Answer a = talk.ask(living::desk_role, living::msg::HandOver{why, core.words}, 120);
-  say(a.words);
-  if (a.words.find("waits for the person's decision") != std::string::npos) {
-    say("waiting up to 15 minutes for your answer in the session's dialog");
+  if (a.words.find("waits for the person's decision") == std::string::npos) say(a.words);
+  else { // no refusal yet, though the session answers so: it is their own to say
+    say("the session asks you in its dialog whether it may, and this waits up to 15 minutes for your answer");
     a = talk.ask(living::desk_role, living::msg::AwaitApproval{"core"}, 900);
     say(a.words);
   }

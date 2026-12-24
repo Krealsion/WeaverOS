@@ -22,6 +22,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tarfile
 import time
 import urllib.request
 
@@ -201,7 +202,7 @@ def build(a):
             lines.append("git -C '%s' diff --binary HEAD | git -C %s apply --allow-empty" % (there(folder), name))
     lines += ["""echo '{"loom": {"from": "path", "path": "../loom"}, "zengine": {"from": "path", "path": "../zengine"}}' > weaveros/weaveros.local.json""", "cd weaveros",
               "export CC=gcc CXX=g++-14 CMAKE_BUILD_PARALLEL_LEVEL=%d SOURCE_DATE_EPOCH=$(git log -1 --format=%%ct)" % a.cores,
-              "cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DWEAVEROS_OWN_SDL=ON > conf.txt 2>&1 || { tail -30 conf.txt; exit 1; }",
+              "cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DWEAVEROS_OWN_SDL=ON %s> conf.txt 2>&1 || { tail -30 conf.txt; exit 1; }" % ("-DWEAVEROS_FIRST_STEPS='%s' " % there(a.tutorial) if a.tutorial else ""),
               "cmake --build build --target weaveros-ship > build.txt 2>&1 || { grep -E 'error|FAILED' build.txt | head -20; exit 1; }",
               "python3 release/linux/pack.py build/ship/weaveros --to dist", "cp dist/* '%s/'" % there(a.to)]
     os.makedirs(a.to, exist_ok=True)
@@ -228,6 +229,8 @@ class Display:
         return r.returncode, r.stdout.strip()
 
     def enter(self, words=""):
+        if words == "Escape":
+            return self.ask("xdotool key Escape")
         self.ask("sh -c '%sxdotool key Return'" % ("xdotool type --delay 15 \"%s\"; sleep 0.4; " % words if words else ""))
 
     def by_hand(self, title, *keys):
@@ -346,17 +349,27 @@ class Trial:
         if not self.that("`weaveros` opens, and asks for a name", card("What is your name?"), self.s.run("cat ~/opened.txt", user=PERSON)[1]):
             return False
         self.rows.append(("`weaveros` typed, until its card is there", time.monotonic() - began))
+        self.questions += ["What is your name? (Enter: as the account is called)"]
         self.picture("card")
-        self.d.enter(PERSON)
-        self.that("then for an agent", card("Which agent"), self.told())
-        self.d.enter()
-        self.that("and says that it starts a session", card("one is started now"), self.told())
-        self.questions += ["What is your name?", "Which agent do you want to talk to? (Enter: nobody yet)", "Is this right? (Enter: yes)"]
         began = time.monotonic()
         self.d.enter()
-        up = until(lambda: "the session let you in" in json.dumps(self.told().get("said", "")), 40)
+        self.that("that is all it asks, and shows what there is to begin with", card("Where do you want to begin?"), self.told())
+        up = until(lambda: "the session let you in as %s" % PERSON in self.everything(), 40)
         self.rows.append(("the session, until it lets one in", time.monotonic() - began))
-        self.that("the session is started, and lets them in", up, self.told())
+        self.that("the session is started meanwhile, and lets them in", up, self.told())
+        self.picture("begin")
+        if self.a.tutorial:
+            began = time.monotonic()
+            self.d.enter()
+            self.questions += ["Where do you want to begin? (Enter: the tutorial)", "the session's dialog: may the tutorial run?"]
+            self.that("the tutorial is chosen, and the session asks in its dialog", self.d.by_hand("The living session asks you", "Tab", "Return"), self.told())
+            self.that("allowed, it opens", until(lambda: self.d.ask("xdotool search --onlyvisible --name ^First")[1], 20), (self.told(), self.d.ask("xdotool search --onlyvisible --name . getwindowname %@")[1]))
+            self.rows.append(("the tutorial, chosen and allowed, until it is open", time.monotonic() - began))
+            time.sleep(1.5)
+            self.picture("tutorial")
+            self.s.run("DISPLAY=:%d weaveros" % NUMBER, user=PERSON)  # opening it once more brings it back, as it went away for that window
+        else:
+            self.d.enter("Escape")
         return self.status() and up
 
     def where(self):
@@ -439,6 +452,9 @@ class Trial:
 def try_all(a):
     a.files = a.files and os.path.abspath(a.files)
     todo = [(s, w) for s in (a.only.split(",") if a.only else SYSTEMS) for w in (a.ways.split(",") if a.ways else WAYS[s]) if w in WAYS[s]]
+    if a.files:  # whether the tutorial came along decides what the first start shows
+        with tarfile.open(next(os.path.join(a.files, f) for f in os.listdir(a.files) if f.endswith("-linux-x64.tar.gz"))) as t:
+            a.tutorial = any(n.endswith("/pieces/first-steps.zip") for n in t.getnames())
     display = Display(tools(a.work))
     try:
         held = {(s, w): Trial(s, w, a, display).go() for s, w in todo}
@@ -465,6 +481,7 @@ def main():
     b.add_argument("--to", required=True)
     b.add_argument("--loom", help="its clone (else ../loom)")
     b.add_argument("--zengine", help="its clone (else ../zengine)")
+    b.add_argument("--tutorial", help="first-steps.zip, built for the box, which comes along")
     b.add_argument("--cores", type=int, default=os.cpu_count() or 4)
     b.add_argument("--new", action="store_true", help="in a system made anew, as for a release")
     b.add_argument("--changed", action="store_true", help="also what is not committed, for trying it")

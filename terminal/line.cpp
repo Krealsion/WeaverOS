@@ -4,6 +4,7 @@
 #include <zen/serialize.hpp>
 #include <zen/terminal/composer.hpp>
 #include <zen/terminal/input_lex.hpp>
+#include <options.hpp>
 #include <zengine/assets.hpp>
 #include <zengine/words.hpp>
 
@@ -82,7 +83,7 @@ std::string bare(std::string path) {
 /// garden" is a letter to an agent. Nothing, when it is none of them; `why` says what it is.
 std::string meant_of_application(const std::string& line, const std::vector<Word>& words, const Around& a, std::string* why) {
   static constexpr std::pair<const char*, const char*> others[] = {
-      {"install", "take"}, {"add", "take"}, {"get", "take"}, {"unzip", "take"}, {"upgrade", "take"}, {"update", "take"},
+      {"install", "get"}, {"add", "get"}, {"download", "get"}, {"fetch", "get"}, {"unzip", "take"}, {"upgrade", "get"}, {"update", "get"},
       {"uninstall", "drop"}, {"remove", "drop"}, {"delete", "drop"}, {"erase", "drop"}, {"start", "launch"}, {"show", "launch"},
       {"stop", "close"}, {"quit", "close"}, {"exit", "close"}, {"kill", "close"}, {"undo", "back"}, {"revert", "back"}, {"restore", "back"}, {"downgrade", "back"}, {"rollback", "back"}};
   const std::string all = bare(trimmed(line));
@@ -93,9 +94,14 @@ std::string meant_of_application(const std::string& line, const std::vector<Word
   const auto other = std::ranges::find_if(others, [&](const auto& each) { return first == each.first; });
   if (other == std::end(others) || words.size() < 2) return {};
   const std::string ours = other->second, rest = bare(trimmed(line.substr(words[1].begin)));
-  if (ours == "take" && small(rest).ends_with(".zip")) return *why = "a .zip is put in by `take`", "take \"" + rest + "\"";
-  if (words.size() != 2 || first == "add" || !a.installed || !a.installed(words[1].text)) return {};
-  if (ours == "take") return *why = "a newer '" + words[1].text + "' is put in from its .zip, by `take`", "take <path>";
+  if ((ours == "take" || ours == "get") && small(rest).ends_with(".zip")) return *why = "a .zip is put in by `take`", "take \"" + rest + "\"";
+  if (words.size() != 2) return {};
+  const std::string& what = words[1].text;
+  if (ours == "get" && small(what).find("github.com/") != std::string::npos) return *why = "an application is fetched by `get`", "get " + what;
+  const bool here = a.installed && a.installed(what);
+  // `add` lets somebody into the session, and whoever is called as an application is may be meant.
+  if (ours == "get" && first != "add" && (here || (a.offered && a.offered(what)))) return *why = here ? "a newer '" + what + "' is fetched by `get`" : "an application is fetched by `get`", "get " + what;
+  if (first == "add" || !here) return {};
   return *why = "'" + words[1].text + "' is an application, and the word for that is `" + ours + "`", ours + " " + words[1].text;
 }
 
@@ -353,6 +359,8 @@ bool is_reserved(const std::string& word) {
   return command_named(word) || std::ranges::find(own_words, word, [](const char* w) { return std::string(w); }) != std::end(own_words);
 }
 
+bool opens_in_a_tab(const std::string& word) { return word == "logs" || word == "push" || word == "commits" || word == "needs"; }
+
 // ---- a line ----
 
 Resolved resolve(const std::string& typed, const Around& a) {
@@ -393,16 +401,18 @@ Resolved resolve(const std::string& typed, const Around& a) {
   bool open = false;
   const std::vector<Word> words = words_of(line, &open);
   const std::string first = words.front().quoted ? "" : words.front().text;
-  const bool said = first == "close" && words.size() > 2; // "close the door, please"
+  const bool said = (first == "close" && words.size() > 2) // "close the door, please", and "push the branch when it is done"
+                    || ((first == "push" || first == "commits") && words.size() > 1 && !words[1].text.starts_with("-"));
   if (std::string why, right = through.empty() ? meant_of_application(line, words, a, &why) : ""; !right.empty())
     return right.ends_with("<path>") ? wrong(std::move(r), std::move(why), std::move(right)) : nearly(std::move(r), std::move(why), std::move(right));
   if (is_reserved(first) && !said) {
     if (trimmed(line).find('\n') != std::string::npos) return wrong(std::move(r), "a command is one line, and this is more", as_prose(typed));
-    if (first == "run" || first == "open" || first == "logs") { // `logs` is one of WeaverOS's own
-      if (words.size() < 2 && first != "logs") return wrong(std::move(r), "'" + first + "' wants a program", first + " <program> ...");
-      r.own_window = first == "open", r.given = {trimmed(line.substr(first == "logs" ? 0 : words[1].begin))};
+    const bool own = opens_in_a_tab(first);
+    if (first == "run" || first == "open" || own) {
+      if (words.size() < 2 && !own) return wrong(std::move(r), "'" + first + "' wants a program", first + " <program> ...");
+      r.own_window = first == "open", r.given = {trimmed(line.substr(own ? 0 : words[1].begin))};
       if (const Found found = a.find ? a.find(r.given.front()) : Found{zen::detail::path_of(r.given.front()).native(), {}, {}}; found.line.empty())
-        return first != "logs" && words.size() == 2 && a.installed && a.installed(words[1].text) ? wrong(std::move(r), "'" + words[1].text + "' is an application, and `" + first + "` is for text programs", "launch " + words[1].text) : wrong(std::move(r), found.wrong, found.right);
+        return !own && words.size() == 2 && a.installed && a.installed(words[1].text) ? wrong(std::move(r), "'" + words[1].text + "' is an application, and `" + first + "` is for text programs", "launch " + words[1].text) : wrong(std::move(r), found.wrong, found.right);
       else r.start = found.line;
       r.kind = Kind::Program;
       return r;
@@ -471,6 +481,7 @@ Row row_of(const Resolved& r) {
     else if (const loom::Cell* c = v.at(i)) out.does += " " + name + "=" + as_typed(*c);
   }
   out.does += last;
+  if (r.command && r.command->word == "get") out.faint = r.message->get("name")->as_text().empty() ? "asks GitHub whether there is a newer one of what you have, and changes nothing" : "fetches it from GitHub, and you are asked before it runs";
   if (r.command && r.command->word == "root") out.faint = "Windows asks you first; then root's own red window comes up over this one";
   return out;
 }
@@ -516,8 +527,13 @@ std::vector<std::string> completions(const std::string& typed, const Aliases& al
     } else if (place < by_place.size()) {
       const Wants& w = *by_place[place];
       if (w.what == Wants::What::Path && there.files) add(there.files(begun));
-      else if (w.field == "name" || w.field == "piece" || w.field == "to") add(there.names);
+      else if (w.field == "name" || w.field == "piece" || w.field == "to") {
+        if (c->word == "get" || c->word == "apps") add(there.offers);
+        add(there.names);
+      }
       else if (w.field == "role") add(there.roles);
+      else if (w.field == "option")
+        for (const living::Option& each : living::list::options) may.push_back(each.name);
       else if (w.field == "command")
         for (const Command& each : commands()) may.push_back(each.word);
     }

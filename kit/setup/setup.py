@@ -82,7 +82,7 @@ class Page:
 def look_at_all(p, page, known):
     """Each row, shown as soon as it is known. What was there once is not looked at again: `known` has it."""
     rows = []
-    p.status = ""
+    p.status, p.wanted = "", None
     for each in look.looks(p):
         id = each.__name__.removeprefix("look_")
         row = known.get(id)
@@ -94,7 +94,7 @@ def look_at_all(p, page, known):
                 row = look.Row(id, id.capitalize(), WRONG, "could not be looked at: %s" % e)
         if row is None:
             continue
-        if row.state == DONE and id in ("system", "python", "git", "compiler", "cmake", "sources"):
+        if row.state == DONE and id in ("system", "sources", *(n["id"] for n in p.helper.wanted_for("build"))):
             known[id] = row
         rows.append(row)
         page.row(row)
@@ -116,6 +116,12 @@ def go_through(p, page):
             r = open_[0] if open_ and not any(r.state in (MISSING, WRONG) for r in rows) else None
         if r is None:
             return rows, True
+        if r.mend.itself:  # the helper: it shows what it would get, and asks
+            page.wipe()
+            act(p, page, r, "")
+            passed |= {each.id for each in rows if each.mend and each.mend.itself}  # what it did not get now was left out, or did not go
+            rows = None
+            continue
         said = offer(page, r)
         if said == "q":
             return rows, False
@@ -165,6 +171,8 @@ def act(p, page, r, answer):
         ok, words = r.mend.act(answer, page.tell)
     except OSError as e:
         ok, words = False, str(e)
+    if r.mend.itself and not words:  # it said so itself
+        return ok
     page.say("  " + (words or "done" if ok else "That did not go: %s" % (words or "it did not say why")))
     return ok
 

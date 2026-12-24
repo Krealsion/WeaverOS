@@ -10,13 +10,17 @@
 #include "errand.hpp"
 #include "line.hpp"
 #include "link.hpp"
+#include "look.hpp"
 #include "pane.hpp"
 #include "place.hpp"
 #include "window.hpp"
 
+#include <options.hpp>
 #include <zengine.hpp>
 
 #include <chrono>
+#include <places.hpp>
+
 #include <deque>
 #include <filesystem>
 #include <map>
@@ -26,9 +30,11 @@
 
 namespace terminal {
 
-/// What the person settled, in <data>/terminal/settings.json.
+/// What the person settled by a command, in <data>/terminal/settings.json, which is this program's to write. What they set
+/// by hand is in their own config.txt, which is not (core/options).
 struct Settings {
-  std::string name, prose_to, hotkey = "Ctrl+Alt+backtick";
+  std::string name, prose_to;
+  std::string hotkey; ///< from before there was a config.txt: it is taken along into that
   std::string desk; ///< where the desk is, whole
   std::string desk_known; ///< the rights of its folder that the person saw and pressed Enter for
   bool asked_prose = false; ///< it was asked once who plain words go to
@@ -36,6 +42,9 @@ struct Settings {
   static Settings read(const std::filesystem::path& file);
   std::string write(const std::filesystem::path& file) const; ///< what went wrong, or nothing
 };
+
+/// Where applications are to be had: the list that comes with WeaverOS, and the person's own.
+std::vector<living::places::Place> places_known();
 
 class Terminal : public zen::GameState {
   struct Tab;
@@ -55,6 +64,14 @@ public:
   bool enter_counts() { return _panel->enter_counts(); }
   bool to_hide() { return _panel->to_hide(); }
   int times_up() const { return _panel->times_up(); }
+
+  // ---- for what one can have, on its card (shelf.hpp) ----
+  bool is_new() const { return _new; } ///< the first questions were answered just now
+  bool has_it(const std::string& name) const;
+  /// Put it in, or open it when it is in: the line for that is entered as soon as the session is there.
+  void have(const struct ToHave& one);
+  bool is_under_way() const { return !_goes_for.empty(); } ///< until it is open, or is not to be
+  const std::string& why_not() const { return _why_not; }  ///< it is not to be; nothing when it opened
   std::string card; ///< what the card says, for a check
 
 private:
@@ -74,6 +91,14 @@ private:
   void enter();
   void begin_link();
   void take_hotkey();
+  // ---- the person's config.txt ----
+  std::string make_options(); ///< when there is none, with what settings.json had of it. What went wrong, or nothing
+  living::Options read_options() const;
+  void go_by_options();       ///< all that counts at once
+  void lay_out(double larger); ///< than usual, all of it
+  void letters_for_now(int size); ///< by Ctrl and the wheel, plus, minus or 0; 0: as the person's file has them
+  void look_at_options();
+  void config(const Resolved& r);
   void do_it(const Resolved& r);
   void do_here(const Resolved& r);
   // ---- programs, each in a tab ----
@@ -155,7 +180,9 @@ private:
   void then_kit(const std::string& what, std::vector<std::string> args);
   void set_name(const std::string& name);
   void ended(const Arrival& a, const Asked& asked);
-  Resolved resolved();
+  Resolved resolved() { return resolved(_text); }
+  Resolved resolved(const std::string& text);
+  void look_at_wants();
   void say(Said::By by, std::string who, std::string words);
   void put_right();
   void complete();
@@ -163,6 +190,11 @@ private:
   void write_told();
 
   Settings _settings;
+  living::Options _options;
+  std::filesystem::file_time_type _options_stamp{}, _options_next{}; ///< read; and seen, but it may be half written yet
+  std::string _hotkey; ///< that is asked of the system
+  int _letters = 16; ///< as they are now
+  std::optional<std::chrono::steady_clock::time_point> _letters_since; ///< they are other than the file has them, and it is not said yet
   Aliases _aliases;
   std::unique_ptr<Panel> _panel;
   std::unique_ptr<Link> _link;
@@ -228,6 +260,11 @@ private:
   std::uint64_t _letters_ask = 0, _approvals_ask = 0, _follow_ask = 0;
   std::map<std::filesystem::path, std::filesystem::file_time_type> _stamps;
   bool _welcome = false; ///< the first questions are still to be asked
+  bool _new = false, _shelf = false; ///< they were answered; and what one can have is to be shown next
+  std::string _wants;     ///< a line that waits for the session
+  std::string _goes_for;  ///< when this one opens, the terminal makes room
+  std::string _why_not;   ///< it did not
+  bool _room = false;     ///< it did: this is to be put away
   Reader _reader;
   std::uint64_t _reader_ask = 0;
   std::vector<std::pair<std::string, std::string>> _awaited; ///< what waits for the person since they loaded it: its answer's label, and its name

@@ -1,0 +1,19 @@
+{
+  "form": 1,
+  "all": [
+    {
+      "name": "field",
+      "title": "The Field",
+      "is": "Hire recruits, and hold your keep against waves of foes, on five maps.",
+      "kind": "boxed",
+      "repo": "https://github.com/Krealsion/field"
+    },
+    {
+      "name": "realm",
+      "title": "The Realm",
+      "is": "Four heroes and a keep: plan each turn in secret, and dare a little more.",
+      "kind": "boxed",
+      "repo": "https://github.com/Krealsion/realm"
+    }
+  ]
+}

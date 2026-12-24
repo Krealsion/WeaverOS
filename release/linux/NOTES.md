@@ -4,5 +4,5 @@ Linux into one folder, and type `sh install.sh` there. It says what it would do,
 
 It is younger on Linux than on Windows: there is no root, and no key that brings the terminal up unless you give it one in your
 desktop's settings. It was tried on displays that no screen shows, and nobody has sat in front of it yet. In WSL its windows come
-up on Windows' desktop; there the session ends a little after the last window or shell of that Linux is closed, and `start`
-starts it again.
+up on Windows' desktop; there the session ends a little after the last window or shell of that Linux is closed, and opening
+the terminal starts it again.

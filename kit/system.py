@@ -223,20 +223,47 @@ def account_name(number):
 
 
 def start_apart(args):
-    """This Python with these words, in a process that ends with nobody: not with whoever asked, and not with what
-    holds them. What came of it, in words."""
+    """This Python with these words, in a process that goes on when whoever asked has ended. What came of it, in words:
+    also when it may not, as what holds them does not let go."""
     return _windows_apart(args) if WINDOWS else _linux_apart(args)
 
 
 def _windows_apart(args):
-    """Through WMI: in no job."""
+    """As any program starts another, out of the job it is held in where that lets go. An agent's own program may hold on
+    to all that is started in it: then this ends with that program, at the latest."""
     quiet = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
-    line = subprocess.list2cmdline([quiet if os.path.isfile(quiet) else sys.executable, *args])
-    ps = ("$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments "
-          "@{CommandLine=$env:WAKE_LINE}; '{0} {1}' -f $r.ReturnValue, $r.ProcessId")
-    got = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps],
-                         capture_output=True, text=True, env=dict(os.environ, WAKE_LINE=line), **NO_WINDOW)
-    return (got.stdout or got.stderr).strip()
+    line, n = [quiet if os.path.isfile(quiet) else sys.executable, *args], subprocess.DEVNULL
+    flags = 0x00000008 | 0x00000200  # with no console, and no Ctrl+C from this one's
+    for more, words in ((0x01000000, ""), (0, ", and ends with what started it at the latest")):  # CREATE_BREAKAWAY_FROM_JOB
+        try:
+            return "0 %d%s" % (subprocess.Popen(line, stdin=n, stdout=n, stderr=n, close_fds=True, env=_windows_environment(), cwd=os.path.expanduser("~"), creationflags=flags | more).pid, words)
+        except PermissionError as e:
+            why = e
+    return "1 %s" % why
+
+
+def _windows_environment():
+    """The person's own, as Windows has it, and not what this program was given: an agent's has words in it that are for
+    that agent alone."""
+    import ctypes
+    from ctypes import wintypes
+    k, env, user = ctypes.windll.kernel32, ctypes.windll.userenv, ctypes.windll.advapi32
+    k.GetCurrentProcess.restype = wintypes.HANDLE
+    token, block, out = wintypes.HANDLE(), ctypes.c_void_p(), {}
+    if not user.OpenProcessToken(wintypes.HANDLE(k.GetCurrentProcess()), 0x0008 | 0x0002, ctypes.byref(token)):
+        return None
+    try:
+        if not env.CreateEnvironmentBlock(ctypes.byref(block), token, False):
+            return None
+        at = block.value
+        while row := ctypes.wstring_at(at):
+            name, _, value = row[1:].partition("=")
+            out[row[0] + name] = value
+            at += 2 * (len(row) + 1)
+        env.DestroyEnvironmentBlock(block)
+        return out
+    finally:
+        k.CloseHandle(token)
 
 
 def _linux_apart(args):

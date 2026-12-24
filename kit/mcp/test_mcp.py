@@ -17,7 +17,7 @@ from trial import REPO as CHECKOUT, system, where  # noqa: E402
 
 
 def kept_apart(home):
-    """Whether the Loom at home has a keeper, and neither ends with the app that started this test."""
+    """Whether the Loom at home has a keeper, and neither ends with the app that started this test, where that lets go."""
     try:
         with open(os.path.join(home, "keeper.json")) as f:
             keeper = json.load(f)["pid"]
@@ -25,7 +25,7 @@ def kept_apart(home):
             loom = int(json.load(f)["pid"])
     except (OSError, ValueError, KeyError):
         return False
-    return system.is_apart(keeper) and system.is_apart(loom)
+    return system.is_apart(keeper) and system.is_apart(loom) or not system.is_apart(os.getpid())
 
 
 class Mcp(object):

@@ -38,8 +38,8 @@ in its own copy: `update a newer build` in the terminal has it go on in the newe
 
 ### From a clone
 
-What Ubuntu, Debian and Fedora have in their own packages will do: GCC 14 or newer, CMake 3.28 or newer, Ninja. The setup gets
-what is missing, each with the line it says before:
+It takes GCC 14 or newer, CMake, Ninja and SDL 3. The setup gets what is missing, once you say yes: by your system's own packages,
+and CMake from its maker where your system's is older than 4.2.
 
 ```bash
 python3 weaveros.py setup
@@ -55,7 +55,7 @@ WeaverOS runs in WSL on Windows 11, and its windows come up on Windows' desktop.
 and not on the desktop itself. The .deb puts it into Windows' Start menu too, under the name of your Linux.
 
 WSL puts a Linux to sleep some seconds after the last window or shell of it is closed, and the session ends then: what is kept is
-put down first. Open the terminal again and type `start`.
+put down first. Opening the terminal starts it again.
 
 ### Where it is
 
@@ -109,9 +109,9 @@ Fedora. Give it a clone of its own, or keep yours where others may read, in `/sr
 
 - **A key to bring it up.** No program takes one for itself here. In your desktop's settings, under the keyboard's own
   shortcuts, let a key of your choice run `<your clone>/build/weaveros/weaveros --show`: it brings the terminal up, and puts
-  it away when it is in front. `hotkey` in `settings.json` says nothing here.
-- **Where it stands.** On X11 it lies across the top of the screen the mouse is on, as on Windows. On Wayland the desktop
-  places every window, so it is one like any other there, with a frame. Closing it puts it away, and a second start shows it
+  it away when it is in front. The option `hotkey` does nothing here.
+- **Where it stands.** On X11 it lies across the top of the screen the mouse is on, as on Windows, or where [your options](options.md) say. On
+  Wayland the desktop places every window, so it is one like any other there, with a frame, and those options do nothing. Closing it puts it away, and a second start shows it
   again; `quit` ends it, and so does the system when it asks, by `SIGTERM`.
 - **Programs.** `run bash`, `run htop`, `run vim notes.txt`. A program is found on your `PATH`, never in the folder it runs
   in, and is started as it is: words may stand in `'...'` and `"..."`, and `~/` is your own folder. What a shell would do,

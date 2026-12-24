@@ -9,6 +9,8 @@ install; `where.py` says where it finds the session and what was built.
 | [`guest/guest.py`](guest/README.md) | one ask of the session, from a terminal: load, read, press, picture, notes, mail |
 | `log/logs.py` | the session's logs, to look through and follow, in a terminal ([how](../docs/terminal.md#the-logs)) |
 | [`mcp/loom_mcp.py`](mcp/README.md) | the same and more for an agent's harness, over MCP |
+| `git/repos.py` | your repositories: what was not sent yet, and the sending of it after your yes ([how](../docs/git.md)) |
+| `options.py`, `options.json` | what the person may set, with a sentence for each: [the page](../docs/options.md) |
 | `lock.py` | the one lock over the shared session |
 | `wake/wake.py`, `wake/fresh.py` | wakes an agent's Claude Code session for a letter, or starts a fresh one |
 | `prompts/compose.py` | puts an agent's prompt together from [its parts](../prompts/README.md) |

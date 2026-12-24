@@ -242,6 +242,21 @@ struct Take {
   ZENGINE_SHAPE(Take, "living.Take", 1, ZEN_FIELDS(path));
 };
 
+/// Fetch an application from its place, which a list names (core/places), or an address on GitHub, which only a person says, and put
+/// it in as Take does; or a newer one of what is here. No name: look whether there is a newer one of anything that is
+/// here, and change nothing. Answered once it is here and runs or waits, or why it is not.
+struct Get {
+  std::string name;
+  ZENGINE_SHAPE(Get, "living.Get", 1, ZEN_FIELDS(name));
+};
+
+/// To whoever said Get, before the answer, when that takes its time: what is on its way, and how far it is.
+struct OnItsWay {
+  std::string name, words;
+  std::int64_t came = 0, of = 0; ///< bytes
+  ZENGINE_SHAPE(OnItsWay, "living.OnItsWay", 1, ZEN_FIELDS(name, words, came, of));
+};
+
 /// Open what is installed: begin it, or show its window again. `Unload` closes it.
 struct Launch {
   std::string name;
@@ -279,14 +294,22 @@ struct App {
   std::int64_t keeps = 0;             ///< bytes
   bool installed = false;             ///< or it runs from the folder it was built in
   std::string by, at, from;           ///< who put it in, when, and out of which .zip
+  std::string place;                  ///< where it was fetched: its page on GitHub. Empty when somebody gave the .zip
   std::string file;                   ///< its library
   std::string before, next;           ///< the version before; one that waits for the person
-  ZENGINE_SHAPE(App, "living.App", 1, ZEN_FIELDS(name, version, about, source, kind, state, since, trouble, keeps, installed, by, at, from, file, before, next));
+  ZENGINE_SHAPE(App, "living.App", 2, ZEN_FIELDS(name, version, about, source, kind, state, since, trouble, keeps, installed, by, at, from, place, file, before, next));
+};
+/// What a list names and is not here: `get` has it.
+struct Offer {
+  std::string name, title, is, kind, place;
+  bool own = false; ///< a person added it
+  ZENGINE_SHAPE(Offer, "living.Offer", 1, ZEN_FIELDS(name, title, is, kind, place, own));
 };
 struct Apps {
   std::vector<App> all;
+  std::vector<Offer> to_be_had;
   std::string words; ///< the same as a person reads it
-  ZENGINE_SHAPE(Apps, "living.Apps", 1, ZEN_FIELDS(all, words));
+  ZENGINE_SHAPE(Apps, "living.Apps", 2, ZEN_FIELDS(all, to_be_had, words));
 };
 
 // ---- approvals: a guest asks and waits; only the person decides, in the session's own dialog ----

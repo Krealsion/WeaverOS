@@ -1,0 +1,158 @@
+{
+  "form": 1,
+  "about": "What WeaverOS wants from outside. docs/needs.md says what each word here means. Checked against the lists of winget, apt, dnf, pacman and zypper on 2026-12-24.",
+  "purposes": [
+    {"id": "run", "says": "to use WeaverOS"},
+    {"id": "agents", "says": "to have an agent in it, such as Claude Code"},
+    {"id": "git", "says": "for the git windows: push, commit, pull requests"},
+    {"id": "applications", "says": "to build applications of your own that run in the box"},
+    {"id": "native", "says": "to build native applications"},
+    {"id": "build", "says": "to build WeaverOS itself"}
+  ],
+  "all": [
+    {
+      "id": "libdecor", "short": "libdecor", "name": "libdecor", "kind": "optional", "on": "linux", "purposes": ["run"],
+      "for": "It draws the bar on top of a window on a Wayland desktop that leaves that to the program, as GNOME does.",
+      "without": ["windows have no bar to move or close them by, on such a desktop"],
+      "found_by": {"library": "libdecor-0.so.0"},
+      "from": {"apt": ["libdecor-0-plugin-1-gtk"], "dnf": ["libdecor"], "pacman": ["libdecor"], "zypper": ["libdecor"]},
+      "administrator": {"apt": true, "dnf": true, "pacman": true, "zypper": true},
+      "megabytes": 1, "on_disk": 1, "licence": "MIT", "page": "https://gitlab.freedesktop.org/libdecor/libdecor"
+    },
+    {
+      "id": "notify", "short": "notify-send", "name": "notify-send", "kind": "optional", "on": "linux", "purposes": ["run"],
+      "for": "With it the session's question is also said beside the clock, for when another window lies over it.",
+      "without": ["a question that waits for you is not said beside the clock"],
+      "found_by": {"program": "notify-send"},
+      "from": {"apt": ["libnotify-bin"], "dnf": ["libnotify"], "pacman": ["libnotify"], "zypper": ["libnotify-tools"]},
+      "administrator": {"apt": true, "dnf": true, "pacman": true, "zypper": true},
+      "megabytes": 1, "on_disk": 1, "licence": "LGPL-2.1", "page": "https://gitlab.gnome.org/GNOME/libnotify"
+    },
+    {
+      "id": "python", "short": "Python", "name": "Python", "at_least": "3.10", "kind": "optional", "purposes": ["agents", "git", "applications", "native", "build"],
+      "for": "The tools that an agent comes in with are written in it, and so are the git windows and the maker of new applications.",
+      "without": ["no agent can come in", "`push` and the other git windows do not open", "`new`, which begins an application of your own, does not run", "the setup has a shorter look"],
+      "found_by": {"program": "python3", "windows": ["py -3", "python"], "says": "--version"},
+      "from": {"winget": "Python.Python.3.14", "apt": ["python3"], "dnf": ["python3"], "pacman": ["python"], "zypper": ["python3"]},
+      "winget_more": "--scope user --custom InstallLauncherAllUsers=0",
+      "fetch": {"windows-x64": {
+        "version": "3.14.11", "url": "https://www.python.org/ftp/python/3.14.11/python-3.14.11-amd64.exe", "bytes": 33396784,
+        "sha256": "6151191bc5710e215e92edd214056313415330105e563c8028b78054539dabae", "signed_by": "Python Software Foundation",
+        "installer": "/quiet InstallAllUsers=0 InstallLauncherAllUsers=0 PrependPath=1 Include_test=0", "undo": "Settings, Apps, Python 3.14.11 (64-bit), Uninstall"}},
+      "administrator": {"winget": false, "fetch": false, "apt": true, "dnf": true, "pacman": true, "zypper": true},
+      "megabytes": 32, "on_disk": 120, "licence": "PSF-2.0", "page": "https://www.python.org/downloads"
+    },
+    {
+      "id": "claude", "short": "Claude Code", "name": "Claude Code", "kind": "optional", "purposes": ["agents"],
+      "for": "An agent: you tell it in plain words what you want, and it builds it in WeaverOS. It takes an account with Anthropic. Others that speak MCP can come in as well.",
+      "without": ["nobody builds for you: you do it yourself, or let another agent in"],
+      "found_by": {"program": "claude", "says": "--version"},
+      "from": {"winget": "Anthropic.ClaudeCode"},
+      "administrator": {"winget": false},
+      "megabytes": 240, "on_disk": 240, "licence": "Anthropic's own terms", "page": "https://code.claude.com/docs/en/setup"
+    },
+    {
+      "id": "git", "short": "Git", "name": "Git", "at_least": "2.30", "kind": "optional", "purposes": ["git", "build"],
+      "for": "It keeps every step of what you make, and carries it to GitHub and back.",
+      "without": ["`push`, `commit` and the other git windows have nothing to show", "WeaverOS cannot be fetched and built from its source"],
+      "found_by": {"program": "git", "says": "--version", "windows_files": ["%ProgramFiles%\\Git\\cmd\\git.exe", "%LOCALAPPDATA%\\Programs\\Git\\cmd\\git.exe"]},
+      "from": {"winget": "Git.Git", "apt": ["git"], "dnf": ["git"], "pacman": ["git"], "zypper": ["git"]},
+      "winget_more": "--scope user",
+      "fetch": {"windows-x64": {
+        "version": "2.56.1.2", "url": "https://github.com/git-for-windows/git/releases/download/v2.56.1.windows.2/Git-2.56.1.2-64-bit.exe", "bytes": 75244576,
+        "sha256": "4666c08263a3d9e2b2631cc27a4b4b4fac67ce9815470b8fe10219dc09bd8b1f", "signed_by": "Johannes Schindelin",
+        "installer": "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /CURRENTUSER", "undo": "Settings, Apps, Git, Uninstall"}},
+      "administrator": {"winget": false, "fetch": false, "apt": true, "dnf": true, "pacman": true, "zypper": true},
+      "megabytes": 72, "on_disk": 350, "licence": "GPL-2.0", "page": "https://git-scm.com/downloads"
+    },
+    {
+      "id": "gh", "short": "gh", "name": "GitHub's own tool, gh", "at_least": "2.40", "kind": "optional", "purposes": ["git"],
+      "for": "It opens a pull request, and brings in those of others for you to read. It signs in with your browser.",
+      "without": ["pull requests are opened in your browser, and not from here"], "first": "fetch",
+      "found_by": {"program": "gh", "says": "--version", "windows_files": ["%ProgramFiles%\\GitHub CLI\\gh.exe"]},
+      "from": {"winget": "GitHub.cli", "apt": ["gh"], "dnf": ["gh"], "pacman": ["github-cli"], "zypper": ["gh"]},
+      "fetch": {"windows-x64": {
+        "version": "2.99.0", "url": "https://github.com/cli/cli/releases/download/v2.99.0/gh_2.99.0_windows_amd64.zip", "bytes": 15101526,
+        "sha256": "ea040d0ba03176440d13481caf67f742236c3b38ce1d4442a9da37e9bb98d8f2", "unpack": "gh-2.99.0", "programs": "bin"}},
+      "administrator": {"winget": true, "fetch": false, "apt": true, "dnf": true, "pacman": true, "zypper": true},
+      "megabytes": 15, "on_disk": 45, "licence": "MIT", "page": "https://cli.github.com"
+    },
+    {
+      "id": "cmake", "short": "CMake", "name": "CMake", "at_least": "4.2", "kind": "build", "purposes": ["applications", "native", "build"],
+      "for": "It tells the compiler what to build, and in which order.",
+      "without": ["nothing can be built here, neither an application of yours nor WeaverOS"], "first": "fetch",
+      "found_by": {"program": "cmake", "says": "--version", "windows_files": ["%ProgramFiles%\\CMake\\bin\\cmake.exe"]},
+      "from": {"winget": "Kitware.CMake", "apt": ["cmake"], "dnf": ["cmake"], "pacman": ["cmake"], "zypper": ["cmake"]},
+      "winget_more": "--installer-type wix",
+      "fetch": {
+        "windows-x64": {"version": "4.5.2", "url": "https://github.com/Kitware/CMake/releases/download/v4.5.2/cmake-4.5.2-windows-x86_64.zip", "bytes": 56586402,
+          "sha256": "146cb18047db605762c0ac1297fc52236d6d03ac0b866a40bbd680534d96d01d", "unpack": "cmake-4.5.2", "top": "cmake-4.5.2-windows-x86_64", "programs": "bin"},
+        "linux-x64": {"version": "4.5.2", "url": "https://github.com/Kitware/CMake/releases/download/v4.5.2/cmake-4.5.2-linux-x86_64.tar.gz", "bytes": 66999551,
+          "sha256": "0a00a79ae6bf9f829d9b88a9b1a770db7a5d6fc188cc18cdec698916ec9c257a", "on_disk": 215, "unpack": "cmake-4.5.2", "top": "cmake-4.5.2-linux-x86_64", "programs": "bin"}},
+      "administrator": {"winget": true, "fetch": false, "apt": true, "dnf": true, "pacman": true, "zypper": true},
+      "megabytes": 54, "on_disk": 160, "licence": "BSD-3-Clause", "page": "https://cmake.org/download"
+    },
+    {
+      "id": "ninja", "short": "Ninja", "name": "Ninja", "at_least": "1.10", "kind": "build", "purposes": ["applications"],
+      "linux": {"purposes": ["applications", "native", "build"]},
+      "for": "It runs the compiler, as many times at once as your PC can.",
+      "without": ["an application for the box is built only where Visual Studio's tools are"], "first": "fetch",
+      "found_by": {"program": "ninja", "says": "--version"},
+      "from": {"winget": "Ninja-build.Ninja", "apt": ["ninja-build"], "dnf": ["ninja-build"], "pacman": ["ninja"], "zypper": ["ninja"]},
+      "fetch": {"windows-x64": {"version": "1.13.2", "url": "https://github.com/ninja-build/ninja/releases/download/v1.13.2/ninja-win.zip", "bytes": 291570,
+        "sha256": "07fc8261b42b20e71d1720b39068c2e14ffcee6396b76fb7a795fb460b78dc65", "unpack": "ninja-1.13.2", "programs": "."}},
+      "administrator": {"winget": false, "fetch": false, "apt": true, "dnf": true, "pacman": true, "zypper": true},
+      "megabytes": 1, "on_disk": 1, "licence": "Apache-2.0", "page": "https://ninja-build.org"
+    },
+    {
+      "id": "wasi-sdk", "short": "wasi-sdk", "name": "The compiler for the box, wasi-sdk 34", "at_least": "34", "kind": "build", "purposes": ["applications"],
+      "for": "It turns what you write into an application for the box: walled off from the PC, and one file for Windows and Linux.",
+      "without": ["applications for the box cannot be built here; native ones can"], "first": "fetch",
+      "found_by": {"folder": "wasi-sdk-34"},
+      "from": {},
+      "fetch": {
+        "windows-x64": {"version": "34.0", "url": "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-34/wasi-sdk-34.0-x86_64-windows.tar.gz", "bytes": 619003408,
+          "sha256": "cccb5c323a9b34f0349a9b09e8804a0a7632c68c3310f4b5f437ed57d7e71d8f", "unpack": "wasi-sdk-34", "top": "wasi-sdk-34.0-x86_64-windows",
+          "take": ["VERSION", "bin/clang++.exe", "bin/wasm-ld.exe", "bin/llvm-ar.exe", "bin/libxml2.dll", "lib/clang/*", "share/cmake/*", "share/wasi-sysroot/include/wasm32-wasip1/*", "share/wasi-sysroot/include/c++/*", "share/wasi-sysroot/lib/wasm32-wasip1/*"]},
+        "linux-x64": {"version": "34.0", "url": "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-34/wasi-sdk-34.0-x86_64-linux.tar.gz", "bytes": 192383077,
+          "sha256": "b761e3a0721dbae9c09a0059e5fdb2bf917d1b4a8a7b430fb3b5aafb0984b2c4", "on_disk": 640, "unpack": "wasi-sdk-34", "top": "wasi-sdk-34.0-x86_64-linux"}},
+      "administrator": {"fetch": false},
+      "megabytes": 591, "on_disk": 200, "licence": "Apache-2.0 with LLVM's exception", "page": "https://github.com/WebAssembly/wasi-sdk/releases/tag/wasi-sdk-34"
+    },
+    {
+      "id": "compiler", "short": "Compiler", "name": "Visual Studio's build tools 2026", "at_least": "18", "kind": "build", "on": "windows", "purposes": ["native", "build"],
+      "for": "Microsoft's compiler, without Visual Studio itself: it turns source into programs for Windows.",
+      "without": ["WeaverOS itself and native applications cannot be built here; applications for the box can"],
+      "found_by": {"visual_studio": ["Microsoft.VisualStudio.Component.VC.Tools.x86.x64"]},
+      "from": {"winget": "Microsoft.VisualStudio.BuildTools"},
+      "parts": ["Microsoft.VisualStudio.Component.VC.Tools.x86.x64", "Microsoft.VisualStudio.Component.Windows11SDK.26100"],
+      "winget_more": "--override \"--passive --wait --norestart --add Microsoft.VisualStudio.Component.VC.Tools.x86.x64 --add Microsoft.VisualStudio.Component.Windows11SDK.26100\"",
+      "fetch": {"windows-x64": {"version": "2026", "url": "https://aka.ms/vs/18/stable/vs_buildtools.exe", "bytes": 0, "sha256": "", "signed_by": "Microsoft Corporation",
+        "installer": "--passive --wait --norestart --add Microsoft.VisualStudio.Component.VC.Tools.x86.x64 --add Microsoft.VisualStudio.Component.Windows11SDK.26100",
+        "undo": "Settings, Apps, Visual Studio Build Tools 2026, Uninstall"}},
+      "administrator": {"winget": true, "fetch": true},
+      "megabytes": 1250, "on_disk": 3900, "minutes": 15, "licence": "Microsoft's: free for one's own work and for open source", "page": "https://visualstudio.microsoft.com/downloads/#build-tools-for-visual-studio-2026"
+    },
+    {
+      "id": "gcc", "short": "Compiler", "name": "GCC", "at_least": "14", "kind": "build", "on": "linux", "purposes": ["native", "build"],
+      "for": "The compiler: it turns source into programs.",
+      "without": ["WeaverOS itself and native applications cannot be built here"],
+      "found_by": {"program": "g++", "says": "-dumpfullversion", "also": ["g++-15", "g++-14"]},
+      "or": {"apt": ["g++-14"]}, "from": {"apt": ["g++"], "dnf": ["gcc-c++"], "pacman": ["gcc"], "zypper": ["gcc-c++"]},
+      "administrator": {"apt": true, "dnf": true, "pacman": true, "zypper": true},
+      "megabytes": 65, "on_disk": 250, "licence": "GPL-3.0", "page": "https://gcc.gnu.org/install/binaries.html"
+    },
+    {
+      "id": "sdl3-dev", "short": "SDL 3 (dev)", "name": "SDL 3, to build with", "at_least": "3.2", "kind": "build", "on": "linux", "purposes": ["native", "build"],
+      "for": "What opens the windows, as the compiler reads it.",
+      "without": ["WeaverOS itself and native applications cannot be built here"],
+      "found_by": {"file": ["/usr/include/SDL3/SDL.h", "/usr/local/include/SDL3/SDL.h"],
+        "or_all": ["/usr/include/X11/extensions/Xext.h", "/usr/include/X11/extensions/XInput2.h", "/usr/include/xkbcommon/xkbcommon.h", "/usr/include/wayland-client.h", "/usr/include/EGL/egl.h"]},
+      "or": {"apt": ["libx11-dev", "libxext-dev", "libxcursor-dev", "libxi-dev", "libxfixes-dev", "libxrandr-dev", "libxss-dev", "libxtst-dev", "libxkbcommon-dev", "libwayland-dev", "libdecor-0-dev",
+        "libegl-dev", "libgl-dev", "libgles-dev", "libdbus-1-dev", "libpulse-dev", "libasound2-dev"]},
+      "from": {"apt": ["libsdl3-dev"], "dnf": ["SDL3-devel"], "pacman": ["sdl3"], "zypper": ["SDL3-devel"]},
+      "administrator": {"apt": true, "dnf": true, "pacman": true, "zypper": true},
+      "megabytes": 2, "on_disk": 10, "licence": "Zlib", "page": "https://www.libsdl.org"
+    }
+  ]
+}

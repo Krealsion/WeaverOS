@@ -320,6 +320,7 @@ Scrollback::Place Scrollback::at(Vector2 where) const {
 void Scrollback::on_press(Vector2 where) { _from = _to = at(where); }
 void Scrollback::on_drag(Vector2 where) { _to = at(where); }
 bool Scrollback::on_wheel(Vector2 by) {
+  if (ctrl && on_larger) return on_larger(by.y > 0 ? 1 : by.y < 0 ? -1 : 0), true;
   const double rows = by.y * 3;
   const std::size_t most_up = _rows.size() > in_view() ? _rows.size() - in_view() : 0;
   _up = std::size_t(std::clamp(double(_up) + rows, 0.0, double(most_up)));

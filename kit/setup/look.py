@@ -23,7 +23,6 @@ sys.path.insert(0, os.path.normpath(os.path.join(HERE, "..")))
 import where  # noqa: E402
 
 DONE, MISSING, WRONG, EXTRA = "done", "missing", "wrong", "extra"  # EXTRA: not there, and all works without it
-PYTHON = (3, 10)
 NAME = re.compile(r"[A-Za-z0-9_-]{1,60}\Z")
 
 
@@ -35,6 +34,7 @@ class Mend:
     hand: str = ""                            # the line, or the way, for the person to do it
     asks: str = ""                            # what to ask for, when `act` wants an answer; `default` is Enter's
     default: str = ""
+    itself: bool = False                      # `act` shows what it will do and asks for itself, so nothing is asked before it
 
 
 @dataclass
@@ -75,7 +75,9 @@ def set_aside(file):
 class Place:
     """The one WeaverOS that is looked at: its folder, the session's home, and the person's own folder."""
 
-    def __init__(self, system, repo=where.REPO, home=where.HOME, data=where.DATA, listen=0):
+    def __init__(self, system, repo=where.REPO, home=where.HOME, data=where.DATA, listen=0, helper=None):
+        self.helper = helper or where.needs()  # what is wanted from outside, and getting it: kit/needs
+        self.wanted = None                     # what it said last of what it takes to build
         self.system, self.repo, self.home, self.data, self.listen = system, repo, os.path.abspath(home), data, listen
         self.cloned = os.path.isfile(os.path.join(repo, "CMakeLists.txt"))
         self.settings = os.path.join(data, "terminal", "settings.json")
@@ -149,10 +151,7 @@ class Place:
 
     def env(self):
         """For what is started: this home, and the programs that were installed while this window was open already."""
-        out = dict(os.environ, WEAVEROS_HOME=self.home, WEAVEROS_DATA=self.data)
-        found = [os.path.dirname(f) for f in map(self.system.which, ("cmake", "git")) if f]
-        out["PATH"] = os.pathsep.join(dict.fromkeys(found + [out.get("PATH", "")]))
-        return out
+        return {**self.helper.env(), "WEAVEROS_HOME": self.home, "WEAVEROS_DATA": self.data}
 
     def run(self, args, seconds=60, **more):
         """(its exit code, what it said). One that cannot be started, or takes too long, has no code."""
@@ -165,60 +164,34 @@ class Place:
 
 # ---- what is needed to build ----
 
-def _version(words):
-    m = re.search(r"\d+(?:\.\d+)+", words or "")
-    return tuple(int(n) for n in m.group(0).split(".")[:3]) if m else ()
-
-
-def _dots(version):
-    return ".".join(map(str, version))
-
-
-def _to_get(p, what, why):
-    line, page, size = p.system.get(what)
-
-    def act(_, tell):
-        code = subprocess.run(line, shell=True).returncode  # it says itself how far it is, and the system asks for what it needs
-        return code == 0, "" if code == 0 else "it ended with %d. By hand: %s" % (code, page)
-    if line:
-        return Mend(why, "Runs this (%s; your system may ask you first):\n    %s" % (size, line), act, hand="or get it from " + page)
-    return Mend(why, hand="get it from " + page + ", and run this again in a new window")
-
-
-def _tool(p, id, title, why, found, words):
-    if found:
-        return Row(id, title, DONE, words)
-    if p.is_built():
-        return Row(id, title, EXTRA, words + "; only building WeaverOS again takes it")
-    return Row(id, title, MISSING, words, _to_get(p, id, why))
-
-
 def look_system(p):
     ok, words = p.system.system()
     return Row("system", "This PC", DONE if ok else WRONG, words, None if ok else Mend("WeaverOS was made for another kind of system.", hand="there is nothing to be done about it here"))
 
 
-def look_python(p):
-    v = sys.version_info
-    return Row("python", "Python", DONE if v >= PYTHON else WRONG, _dots(v[:3]), None if v >= PYTHON else _to_get(p, "python", "The tools an agent comes in with take %s or newer." % _dots(PYTHON)))
+def tool_looks(p):
+    """A look for each thing that building WeaverOS takes, as needs.json lists them. The helper looks at all of them at once,
+    says why each is wanted, and gets those that are missing in one go."""
+    def look_for(n):
+        def look(p):
+            if p.wanted is None:
+                p.wanted = {r["id"]: r for r in p.helper.look("build")}
+            r = p.wanted.get(n["id"], {"state": "not known"})
+            words = r.get("called") or r.get("version") or "here" if r["state"] == "here" else "%s is here, and %s is wanted" % (r["version"], n["at_least"]) if r["state"] == "old" else "not here"
+            if r["state"] == "here":
+                return Row(n["id"], n["short"], DONE, words)
+            if p.is_built():
+                return Row(n["id"], n["short"], EXTRA, words + "; only building WeaverOS again takes it")
+            return Row(n["id"], n["short"], MISSING, words, Mend("", act=lambda _, tell: _get_wanted(p), itself=True))
+        look.__name__ = "look_" + n["id"]
+        return look
+    return [look_for(n) for n in p.helper.wanted_for("build")]
 
 
-def look_git(p):
-    program = p.system.which("git")
-    code, said = p.run([program, "--version"]) if program else (None, "")
-    return _tool(p, "git", "Git", "Git fetches the source of two libraries that WeaverOS is made with, Loom and Zengine.", code == 0, _dots(_version(said)) if code == 0 else "not here")
-
-
-def look_compiler(p):
-    ok, words = p.system.compiler()
-    return _tool(p, "compiler", "Compiler", "A compiler turns source into programs. WeaverOS is built from its source, and so are the applications you make.", ok, words)
-
-
-def look_cmake(p):
-    program = p.system.which("cmake")
-    code, said = p.run([program, "--version"]) if program else (None, "")
-    v = _version(said) if code == 0 else ()
-    return _tool(p, "cmake", "CMake", "CMake tells the compiler what to build, and in which order.", v >= p.system.cmake, _dots(v) if v >= p.system.cmake else "%s is here, and WeaverOS takes %s" % (_dots(v), _dots(p.system.cmake)) if v else "not here")
+def _get_wanted(p):
+    code = p.helper.get("build")
+    p.wanted = None
+    return code == 0, ""
 
 
 def _holds(folder, name):
@@ -258,7 +231,7 @@ def look_sources(p):
             if not _holds(folder, name):
                 return Row("sources", title, WRONG, "there is no %s at %s" % (called, folder), _to_name(p, name, called, "weaveros.local.json says that %s is there, and it is not." % called))
         elif of.get("from") == "fetch" and not os.path.isfile(os.path.join(p.repo, "build", "_deps", "weaveros-%s-src" % name, "CMakeLists.txt")):
-            git = p.system.which("git")
+            git = p.helper.program("git")
             if not git:
                 return Row("sources", title, MISSING, "Git fetches them", None)
             code, said = p.run([git, "ls-remote", str(of.get("repo", "")), "HEAD"], 30, env=dict(p.env(), GIT_TERMINAL_PROMPT="0", GCM_INTERACTIVE="never", GIT_ASKPASS="", SSH_ASKPASS=""))
@@ -296,6 +269,8 @@ def look_built(p):
     if p.is_built():
         return Row("built", title, DONE, "built")
     some = any(os.path.isfile(f) for f in p.programs())
+    if any(r["state"] != "here" for r in (p.wanted or {}).values()):
+        return Row("built", title, WRONG if some else MISSING, ("built in part" if some else "not built yet") + "; that takes what is missing above")
     return Row("built", title, WRONG if some else MISSING, "built in part" if some else "not built yet", Mend(
         "WeaverOS is there as source, and its programs are made from that once.",
         "Builds them into the folder `build`: a few minutes, about half a GB, and the processor is busy. What it says goes into build\\setup.log.".replace("\\", os.sep), lambda _, tell: _build(p, tell)))
@@ -452,8 +427,8 @@ def look_name(p):
     got, bad = read_json(p.settings)
     if bad or (got is not None and not isinstance(got, dict)):
         return Row("name", title, WRONG, "the terminal's settings cannot be read", Mend(
-            "They have your name, your hotkey and which agent gets what you write; the terminal leaves the file as it is and asks you each time.",
-            "Sets the file aside, beside where it was. You are asked your name next, and the hotkey is the usual one.", _aside(p.settings), "or mend it: " + p.settings))
+            "They have your name and which agent gets what you write; the terminal leaves the file as it is and asks you each time.",
+            "Sets the file aside, beside where it was. You are asked your name next.", _aside(p.settings), "or mend it: " + p.settings))
     persons = p.named(True)
     if name and name in persons:
         return Row("name", title, DONE, name)
@@ -480,7 +455,7 @@ def _call(p, name):
         return False, said
     now, _ = read_json(p.settings)
     now = now if isinstance(now, dict) else {}
-    write_json(p.settings, {"hotkey": "Ctrl+Alt+backtick", "prose_to": "", **now, "name": name})
+    write_json(p.settings, {"prose_to": "", **now, "name": name})
     return True, "you are " + name
 
 
@@ -530,7 +505,7 @@ def look_session(p):
     stopped = os.path.exists(p.at("keeper.stop"))
     words = "stopped" if stopped else "not running" if os.path.exists(p.at("session.out")) else "not started yet"
     return Row("session", title, MISSING, words, Mend(
-        "The session is the one program that your applications live in. After your PC was off, it is started by hand: WeaverOS puts nothing into your sign-in.",
+        "The session is the one program that your applications live in. After your PC was off, it starts when you open WeaverOS: nothing of it starts with Windows.",
         "Starts it, and its keeper, a small program that starts it again should it end.", lambda _, tell: _start(p, tell)))
 
 
@@ -632,5 +607,5 @@ def claude_line(p, name):
 
 def looks(p):
     """The looks, in the order in which each builds on those before it."""
-    tools = [look_git, look_compiler, look_cmake, look_sources, look_built] if p.cloned else [look_folder]
-    return [look_system, look_python, *tools, look_home, look_name, look_session, look_loaded, look_terminal, look_agent]
+    tools = [*tool_looks(p), look_sources, look_built] if p.cloned else [look_folder]
+    return [look_system, *tools, look_home, look_name, look_session, look_loaded, look_terminal, look_agent]

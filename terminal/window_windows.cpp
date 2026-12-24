@@ -10,6 +10,7 @@
 #define NOMINMAX
 #include <windows.h>
 
+#include <lm.h>
 #include <objbase.h>
 #include <shellapi.h>
 
@@ -27,7 +28,7 @@
 namespace terminal {
 
 namespace {
-constexpr UINT show_yourself = WM_APP + 1;
+constexpr UINT show_yourself = WM_APP + 1, quit_yourself = WM_APP + 2;
 constexpr int the_hotkey = 1;
 
 /// One name for each data folder, so that a terminal tried out in another is another terminal.
@@ -48,6 +49,31 @@ bool show_the_other(const std::filesystem::path& data, bool as_hotkey) {
   return ::PostMessageW(other, show_yourself, as_hotkey, 0) != FALSE;
 }
 
+std::filesystem::path the_other(const std::filesystem::path& data) {
+  DWORD process = 0;
+  if (const HWND other = other_of(data)) ::GetWindowThreadProcessId(other, &process);
+  const HANDLE p = process ? ::OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, process) : nullptr;
+  if (!p) return {};
+  wchar_t file[4096] = {};
+  DWORD n = 4096;
+  const BOOL ok = ::QueryFullProcessImageNameW(p, 0, file, &n);
+  ::CloseHandle(p);
+  return ok ? std::filesystem::path(file) : std::filesystem::path();
+}
+
+bool quit_the_other(const std::filesystem::path& data, double seconds) {
+  const HWND other = other_of(data);
+  if (!other) return true;
+  DWORD process = 0;
+  ::GetWindowThreadProcessId(other, &process);
+  const HANDLE p = ::OpenProcess(SYNCHRONIZE, FALSE, process);
+  (void)::PostMessageW(other, quit_yourself, 0, 0);
+  // Its files are free once the process is over, which is a little after its window is gone.
+  const bool gone = p && ::WaitForSingleObject(p, DWORD(seconds * 1000)) == WAIT_OBJECT_0;
+  if (p) ::CloseHandle(p);
+  return gone;
+}
+
 struct Panel::Impl {
   /// What came of starting root's window; its own, as Windows' prompt may outlast this one.
   struct Rooting {
@@ -59,14 +85,16 @@ struct Panel::Impl {
   HWND ear = nullptr, window = nullptr;
   bool tried = false;
   std::deque<std::string> typed; ///< by a check; SDL holds on to the letters until they are read
-  bool away = false, enter_was_down = false;
+  bool away = false, quit = false, enter_was_down = false;
   ULONGLONG came_up = 0;
   int times = 0;
+  Opening how;
 
   static LRESULT CALLBACK hear(HWND w, UINT m, WPARAM a, LPARAM b) {
     auto* self = reinterpret_cast<Impl*>(::GetWindowLongPtrW(w, GWLP_USERDATA));
     if (self && m == WM_HOTKEY) return self->toggle(), 0;
     if (self && m == show_yourself) return a ? self->toggle() : void(self->show()), 0;
+    if (self && m == quit_yourself) return self->quit = true, 0;
     if (self && self->tried && m == WM_COPYDATA) return self->take(*reinterpret_cast<const COPYDATASTRUCT*>(b)), TRUE;
     return ::DefWindowProcW(w, m, a, b);
   }
@@ -117,15 +145,19 @@ struct Panel::Impl {
   }
   bool show_over(POINT here) {
     if (!the_window()) return false;
-    MONITORINFO screen{sizeof screen};
-    ::GetMonitorInfoW(::MonitorFromPoint(here, MONITOR_DEFAULTTOPRIMARY), &screen);
-    const RECT& r = screen.rcMonitor;
-    const int tall = (r.bottom - r.top) * 2 / 5;
-    ::SetWindowPos(window, HWND_TOPMOST, r.left, r.top, r.right - r.left, tall, SWP_SHOWWINDOW);
+    if (how.main_screen) here = {0, 0}; // which is the main one's corner, wherever the others are
+    put_at(here);
     ::SetForegroundWindow(window);
     away = false, came_up = ::GetTickCount64(), ++times;
     enter_was_down = ::GetAsyncKeyState(VK_RETURN) < 0;
     return true;
+  }
+  void put_at(POINT here) {
+    MONITORINFO screen{sizeof screen};
+    ::GetMonitorInfoW(::MonitorFromPoint(here, MONITOR_DEFAULTTOPRIMARY), &screen);
+    const RECT& r = screen.rcWork; // the taskbar stays in sight
+    const zen::Rectangle at = place_on({double(r.left), double(r.top), double(r.right - r.left), double(r.bottom - r.top)}, how);
+    ::SetWindowPos(window, how.above ? HWND_TOPMOST : HWND_NOTOPMOST, int(at.x), int(at.y), int(at.width), int(at.height), SWP_SHOWWINDOW);
   }
 };
 
@@ -166,6 +198,12 @@ std::string Panel::hotkey(const std::string& keys) {
   if (!::RegisterHotKey(_->ear, the_hotkey, with, key)) return "the hotkey " + keys + " is another program's";
   return {};
 }
+void Panel::opens(const Opening& how) {
+  if (std::exchange(_->how, how) == how || !_->the_window() || !::IsWindowVisible(_->window)) return;
+  RECT r{};
+  ::GetWindowRect(_->window, &r);
+  _->put_at(how.main_screen ? POINT{0, 0} : POINT{(r.left + r.right) / 2, (r.top + r.bottom) / 2});
+}
 bool Panel::show() { return _->show(); }
 bool Panel::show_at(std::int64_t x, std::int64_t y) { return _->show_over({LONG(x), LONG(y)}); }
 void Panel::where(std::int64_t* x, std::int64_t* y) {
@@ -174,6 +212,7 @@ void Panel::where(std::int64_t* x, std::int64_t* y) {
   *x = (r.left + r.right) / 2, *y = (r.top + r.bottom) / 2;
 }
 bool Panel::to_hide() { return std::exchange(_->away, false); }
+bool Panel::to_quit() { return std::exchange(_->quit, false); }
 void Panel::look() {
   if (_->enter_was_down) _->enter_was_down = ::GetAsyncKeyState(VK_RETURN) < 0;
 }
@@ -250,8 +289,8 @@ const Place& Place::here() {
 void delete_those_before() {
   namespace fs = std::filesystem;
   const Place& at = Place::here();
-  if (at.source == at.beside) return; // handed out built: nothing is built here, and what is around is not ours
   std::error_code none;
+  if (at.source == at.beside) return void(fs::remove_all(at.beside / "aside", none)); // where the installer puts one that is open
   bool one_runs = false;
   for (const auto& each : fs::directory_iterator(at.beside.parent_path() / "aside", none)) {
     std::error_code runs;
@@ -265,6 +304,26 @@ void delete_those_before() {
     std::error_code runs;
     if (name.ends_with(L".exe") && (name.starts_with(L"weaveros-") || name.starts_with(L"weaveros.before-"))) fs::remove(each.path(), runs);
   }
+}
+
+const char* had_back() { return "Ctrl+Alt and the key left of the 1 bring it back."; }
+std::string called_here() {
+  wchar_t name[256] = {}, folded[512] = {};
+  DWORD n = 256;
+  if (!::GetUserNameW(name, &n)) return {};
+  // The whole name of the account, where it has one: of a Microsoft account the other is its first five letters.
+  std::wstring whole = name;
+  if (USER_INFO_10* about = nullptr; ::NetUserGetInfo(nullptr, name, 10, reinterpret_cast<BYTE**>(&about)) == NERR_Success && about) {
+    if (about->usri10_full_name && *about->usri10_full_name) whole = about->usri10_full_name;
+    ::NetApiBufferFree(about);
+  }
+  whole = whole.substr(0, whole.find(L' '));
+  ::FoldStringW(MAP_COMPOSITE, whole.c_str(), -1, folded, 512); // each accent for itself, to be left out
+  std::string out;
+  for (const wchar_t* c = folded; *c; ++c)
+    if (*c < 128 && (std::isalnum(int(*c)) || *c == L'-' || *c == L'_')) out += char(*c);
+    else if (*c < 0x300 || *c > 0x36f) return {}; // in other letters than a name here may have
+  return out;
 }
 
 std::filesystem::path python() {
@@ -288,6 +347,13 @@ std::filesystem::path python() {
 
 unsigned long own_process() { return ::GetCurrentProcessId(); }
 void first_size(int* wide, int* tall) { *wide = ::GetSystemMetrics(SM_CXSCREEN), *tall = ::GetSystemMetrics(SM_CYSCREEN) * 2 / 5; }
+std::string open_text(const std::filesystem::path& file) {
+  const auto done = reinterpret_cast<INT_PTR>(::ShellExecuteW(nullptr, L"open", file.c_str(), nullptr, nullptr, SW_SHOWNORMAL));
+  if (done > 32) return {};
+  // Nothing opens a .txt by itself here: Windows' own editor is there all the same.
+  const auto plain = reinterpret_cast<INT_PTR>(::ShellExecuteW(nullptr, L"open", L"notepad.exe", (L"\"" + file.wstring() + L"\"").c_str(), nullptr, SW_SHOWNORMAL));
+  return plain > 32 ? std::string{} : std::format("Windows opened nothing for it: error {}", done);
+}
 std::string begin_apart(const std::vector<std::string>& words) {
   // The last is a program's own line (`--run`), which goes as it is.
   std::wstring line = L"\"" + Place::here().file.wstring() + L"\"";

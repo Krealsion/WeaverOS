@@ -1145,7 +1145,7 @@ class Agent(object):
     def _keeper(self, *argv):
         """The keeper (keeper/), from the own home's copy once it is installed: what it said, and
         whether it was content."""
-        code, said = where.keep(argv[0], self.own, *argv[1:], repo=self.checkout)
+        code, said = where.keep(argv[0], self.own, *argv[1:], repo=self.checkout, may_end_with_me=True)
         return said, code == 0
 
     def _start_own(self, headless):

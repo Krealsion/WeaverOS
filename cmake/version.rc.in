@@ -1,5 +1,6 @@
 // What Windows shows about the program: in its properties, and in the prompt for one with higher rights.
 #include <winver.h>
+1 ICON "@icon@"
 1 VERSIONINFO
 FILEVERSION @PROJECT_VERSION_MAJOR@,@PROJECT_VERSION_MINOR@,@PROJECT_VERSION_PATCH@,0
 PRODUCTVERSION @PROJECT_VERSION_MAJOR@,@PROJECT_VERSION_MINOR@,@PROJECT_VERSION_PATCH@,0
@@ -10,6 +11,7 @@ BEGIN
   BEGIN
     BLOCK "040904B0"
     BEGIN
+      VALUE "CompanyName", "Krealsion"
       VALUE "FileDescription", "@described@"
       VALUE "FileVersion", "@PROJECT_VERSION@"
       VALUE "ProductName", "WeaverOS"

@@ -17,6 +17,11 @@ set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON) # the session is a library, and all it is made of goes into it
+option(WEAVEROS_REPEATABLE "The same source gives the same programs, byte for byte: with no time in them, and no name of who built them" OFF)
+if(WEAVEROS_REPEATABLE AND MSVC)
+  add_compile_options(/Brepro)
+  add_link_options(/Brepro "/PDBALTPATH:%_PDB%")
+endif()
 enable_testing() # each library's cases, run with ctest from the build folder
 
 include(cmake/sources.cmake)
@@ -24,11 +29,20 @@ weaveros_source(loom loom_source)
 weaveros_source(zengine zengine_source)
 # A piece that is a WebAssembly module runs in Loom's box, which Wasmtime is: it reaches its window and what it
 # is let say, and no file, no network and no program.
-weaveros_archive(wasmtime wasmtime_folder)
-set(LOOM_ENABLE_WASM ON CACHE BOOL "" FORCE)
+if(LIVING_BOX_ALONE) # box.toolchain.cmake: nothing here is for this system, so what runs a box and opens windows is not wanted
+  set(LOOM_ENABLE_WASM OFF CACHE BOOL "" FORCE)
+  if(NOT TARGET SDL3::SDL3)
+    add_library(SDL3::SDL3 INTERFACE IMPORTED GLOBAL)
+  endif()
+else()
+  weaveros_archive(wasmtime wasmtime_folder)
+  set(LOOM_ENABLE_WASM ON CACHE BOOL "" FORCE)
+endif()
 set(LOOM_WASMTIME_SHARED ON CACHE BOOL "" FORCE) # beside the session, as on Windows, so that a core can be unloaded
 set(LOOM_WASMTIME_DIR "${wasmtime_folder}" CACHE PATH "Where Wasmtime is, as it was built" FORCE)
-include(cmake/sdl.cmake)
+if(NOT LIVING_BOX_ALONE)
+  include(cmake/sdl.cmake)
+endif()
 # Zengine is built with the Loom above, not with the one it would fetch.
 set(ZENGINE_LOOM_DIR "${loom_source}" CACHE PATH "Where Loom's source is" FORCE)
 add_subdirectory("${zengine_source}" zengine EXCLUDE_FROM_ALL)
@@ -36,14 +50,17 @@ if(ZENGINE_ASAN) # -DZENGINE_ASAN=ON: ctest then finds what reads memory that is
   zen_check_memory()
 endif()
 
-foreach(part secret door held home store mail log apps)
-  add_subdirectory(core/${part})
-endforeach()
+if(NOT LIVING_BOX_ALONE)
+  foreach(part secret door held home options store mail log apps fetch places)
+    add_subdirectory(core/${part})
+  endforeach()
+endif()
 set_property(GLOBAL PROPERTY LIVING_LOOM_DIR "${loom_source}")
 include(cmake/LivingPiece.cmake)
 # What Windows says a program is, and its version.
 function(weaveros_described target described)
   if(WIN32)
+    set(icon "${PROJECT_SOURCE_DIR}/release/windows/weaveros.ico")
     configure_file("${PROJECT_SOURCE_DIR}/cmake/version.rc.in" "${CMAKE_CURRENT_BINARY_DIR}/${target}.rc" @ONLY)
     target_sources(${target} PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/${target}.rc")
   endif()
@@ -65,9 +82,12 @@ if(PROJECT_IS_TOP_LEVEL) # a piece's own project takes what is above, and builds
     # The folder that is handed out (docs/handed-out.md): cmake --build build --config Release --target weaveros-ship
     # On Linux it carries its own SDL, so it is made in a build of -DWEAVEROS_OWN_SDL=ON (release/linux/fresh_linux.py).
     set(WEAVEROS_FIRST_STEPS "" CACHE FILEPATH "The tutorial as a .zip, to be handed out with it; empty: without")
+    foreach(each WEAVEROS ZENGINE LOOM)
+      set(${each}_COMMIT "" CACHE STRING "Which commit its source is of, where that is no Git repository; empty: Git is asked")
+    endforeach()
     add_custom_target(weaveros-ship VERBATIM COMMENT ""
       COMMAND "${CMAKE_COMMAND}" "-DFROM=${CMAKE_SOURCE_DIR}" "-DBUILT=${CMAKE_BINARY_DIR}" "-DSESSION=$<TARGET_FILE_DIR:living-session>"
-              "-DTO=${CMAKE_BINARY_DIR}/ship/weaveros" "-DLOOM=${loom_source}" "-DZENGINE=${zengine_source}" "-DWASMTIME=${LOOM_WASMTIME_DIR}" "-DVERSION=${PROJECT_VERSION}" "-DFIRST_STEPS=${WEAVEROS_FIRST_STEPS}"
+              "-DTO=${CMAKE_BINARY_DIR}/ship/weaveros" "-DLOOM=${loom_source}" "-DZENGINE=${zengine_source}" "-DWASMTIME=${LOOM_WASMTIME_DIR}" "-DVERSION=${PROJECT_VERSION}" "-DWEAVEROS_COMMIT=${WEAVEROS_COMMIT}" "-DZENGINE_COMMIT=${ZENGINE_COMMIT}" "-DLOOM_COMMIT=${LOOM_COMMIT}" "-DFIRST_STEPS=${WEAVEROS_FIRST_STEPS}"
               "-DSDL=$<$<NOT:$<BOOL:${WIN32}>>:$<TARGET_FILE:SDL3::SDL3>>" "-DSDL_SOURCE=${sdl_source}"
               -P "${CMAKE_SOURCE_DIR}/cmake/ship.cmake")
     add_dependencies(weaveros-ship weaveros weaveros-keeper living-session loom-python)

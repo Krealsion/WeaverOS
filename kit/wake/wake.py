@@ -424,13 +424,13 @@ def release(a, b, how):
 
 def spawn_deliverer(who):
     """A process of its own that sends what waits for `who` once the gather is over; one at a time
-    per agent (the due file says when). Started apart, as the keeper is, so no job of
-    its starter's (a weave's, the desktop app's) takes it down with it. Replaced in the cases."""
+    per agent (the due file says when). Started apart, so that it goes on when its starter has ended, where what holds
+    that one lets it. Replaced in the cases."""
     _start_apart(["deliver", "--to", who])
 
 
 def _start_apart(args):
-    """`wake.py <args>` in a process that ends with nobody."""
+    """`wake.py <args>` in a process of its own, for as long as it takes."""
     # It has none of this process's environment: it is told where to look.
     _ran("started apart, %s: %s" % (" ".join(args), system.start_apart(
         ["-I", os.path.abspath(__file__), "--data", os.path.dirname(HOME), *args])))

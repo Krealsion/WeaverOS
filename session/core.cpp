@@ -5,6 +5,9 @@
 #include "session.hpp"
 #include "small.hpp"
 
+#include <options.hpp>
+#include <secret.hpp>
+
 #include <SDL3/SDL.h>
 
 #include <cstdio>
@@ -34,6 +37,9 @@ constexpr const char* help = R"(living-session: one Loom session, kept up, holdi
   --root-level medium, --root-seconds <n>
                       for such a test session only: the level root's door asks of the window that
                       comes, and how long root stays open without a line
+  --stand-in <address>
+                      for such a test session only: what is fetched is asked of this server, http://127.0.0.1:<port>,
+                      and never of GitHub
   --cut-at <n>        for such a test session only: end before the n-th change to what is
                       installed, as when the power goes
   --clock <time>      for such a test session only: what the clock on the wall says to the pieces as it
@@ -85,9 +91,13 @@ LIVING_CORE_EXPORT void* living_core_open(int argc, char** argv, int* exit_code)
     else if (a == "--root-level") o.root_least = next() == "medium" ? living::RootPipe::medium : living::RootPipe::high;
     else if (a == "--root-seconds") o.root_idle = std::stod(next());
     else if (a == "--cut-at") o.cut_at = std::stoi(next());
+    else if (a == "--stand-in") o.stand_in = next();
     else if (a == "--help" || a == "-h") return std::printf("%s", help), *exit_code = 0, nullptr;
     else return std::fprintf(stderr, "%s is not something this knows; try --help\n", a.c_str()), nullptr;
   }
+  // What the person set beside this home: a switch goes before it. Another account's file is not theirs.
+  if (const std::filesystem::path file = living::options_of_home(o.home); !file.empty() && living::secret::strangers(file).empty())
+    o.sound = o.sound || living::Options::read(file).yes("sound");
   SDL_SetAppMetadata("living-session", nullptr, nullptr);
   if (o.headless) {
     SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");

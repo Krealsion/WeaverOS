@@ -26,7 +26,9 @@ python3 weaveros.py start
 ```
 
 The session's home is `~/.weaveros/session`. `session.args` in it holds more words for the session, one a line:
-`--headless` leaves out the windows of pieces, for a machine that has no desktop.
+`--headless` leaves out the windows of pieces, for a machine that has no desktop. Without it a session that
+finds no display does not begin, and its keeper tries again, at least once a minute. Under X11 it ends when the display
+goes, once what is kept is put down; on Wayland it goes on without windows until its next start.
 
 What you would type in the terminal is said to [the guest tool](../kit/guest/README.md), and
 [the harness](../kit/mcp/README.md) works for an agent as it does on Windows:
@@ -53,13 +55,18 @@ python3 kit/guest/guest.py --as ada load counter ~/counter/build/counter.so --wa
 
 | | On Windows | On Linux |
 |---|---|---|
-| The home, with every guest's secret | the access list of your own folder | its mode: the session closes its home to other accounts as it starts, and says so when it cannot, as on a disk of Windows' in WSL |
+| The home, with every guest's secret | the access list of your own folder | its mode: the session closes its home to other accounts as it starts, and says so when it cannot, as on a disk of Windows' in WSL. It does not start in a folder of another account's, nor where one put something in while it was open |
 | A pass for another account | a file in the home that this account may open | one in `/tmp`, in a folder that this account alone may enter, by an access list, as it cannot enter your home |
+| The session's port, while the session is down | any account may listen there, and a guest says its secret to it: start the session before you let another account's program run | any account may listen there too; the guest tool, the lock and the harness see that it is another account's, and say nothing to it |
 | A secret said on a command line, `--credential` | seen by you and by administrators | seen by every account of the machine while it runs, unless `/proc` is mounted to hide it. Leave it in `guests.json` or in a pass |
 | That a window is boxed | its title says it | its title says it too; and on Wayland, where a window may have none, `BOXED` and the piece's name stand in its upper left corner, over whatever the piece draws |
 | The dialog, against a program that runs as you | none: it can press it | none: on X11 it can cover it, on both it can change the files behind it |
 | Who can end the session | a program that runs as you | the same, and it is asked first: at `SIGTERM` it puts down what is kept, and ends |
+| The end of its keeper | the session goes on, and a keeper that is started waits on it | where systemd keeps it, the session ends too, and puts down what is kept; a keeper that was killed comes back, and starts it again |
 | The end of your login | the session ends | the session ends with your last login, as systemd's part of it does, unless you `loginctl enable-linger` |
+
+An account that comes in by a pass has to be able to read your clone, and a home folder is closed to it on Ubuntu and
+Fedora. Give it a clone of its own, or keep yours where others may read, in `/srv` say.
 
 ## The dialog
 
@@ -69,8 +76,8 @@ hears nothing in its first moment nor while somebody goes on typing. When its wo
 rest, and nothing can be allowed before.
 
 When nobody can see it, as there is no display or its screen is gone, what waits goes on waiting. `approvals list` says
-so, and why, and it is tried again, at least once a minute. A session that was started where there is no display finds
-the one of your desktop.
+so, and why, and it is tried again, at least once a minute. A session that was started where there is no display, or
+whose display is gone since, finds the one of your desktop.
 
 What it holds against is what [Windows' does](start.md#what-the-dialog-holds): no guest and no boxed piece can answer it.
 Against a program that runs as you it is no fence, on either system. An agent whose word you would not take for yours has
@@ -80,8 +87,9 @@ an account of its own: `pass`. Know what differs:
   may come to lie over it. A few compositors, sway among them, let any program of yours type into others. The dialog
   takes Wayland where there is one.
 - **On X11** every program that may open a window can press, read and cover all others, also one in a sandbox. The dialog
-  can tell a press that came from a program and does not take it, says so, and the log says it too. That tells you of an
-  agent that worked your desktop to get on. It stops nobody who means harm. If the program is yours, as from another
+  can tell a press that a program made in X11's own way, as `xdotool` does, and does not take it, says so, and the log
+  says it too. That tells you of an agent that worked your desktop to get on. It stops nobody who means harm, and does not
+  know one that has made itself a keyboard of the machine's, as `ydotool` does where it is let. If the program is yours, as from another
   machine or for keys on the screen, `--dialog-takes-programs` in `session.args` lets it.
 
 A screen reader hears of the question by the desktop's notification, for which there is `libnotify-bin`; it cannot read

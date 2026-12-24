@@ -749,6 +749,7 @@ private:
   std::unique_ptr<log::Book> _root_log;       ///< <home>/private/root.log
   std::unique_ptr<Wake> _root_wake;
   ToldToEnd _told;
+  std::unique_ptr<DisplayGone> _display_gone;
   std::string _in_the_way; ///< why the dialog was last said not to be seen
   /// What a person asked to have lifted, where the dialog is what asks (decide.cpp), by its question.
   struct Lifting {

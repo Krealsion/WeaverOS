@@ -21,6 +21,8 @@ std::string sha256(const std::string& bytes) {
   return hex(out);
 }
 
+std::string strangers(const std::filesystem::path&) { return {}; }
+std::string strangers_in(const std::filesystem::path&) { return {}; }
 void close_what_is_made() {}
 std::string close_folder(const std::filesystem::path&) { return {}; }
 

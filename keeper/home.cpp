@@ -110,17 +110,27 @@ Done install(const fs::path& home, const fs::path& from) {
   if (!fs::is_regular_file(from / session_program, bad)) return {2, "keeper: there is no " + std::string(session_program) + " in " + utf8(from)};
   fs::create_directories(home, bad);
   const bool first = !fs::is_regular_file(home / "program" / session_program, bad);
-  const fs::path into = home / (first ? "program" : "next");
-  fs::remove_all(into, bad);
-  fs::create_directories(into, bad);
+  // Whole, or not there: a keeper that starts the session meanwhile, or after a disk was full, takes what is in `next`.
+  const fs::path into = home / (first ? "program" : "next"), making = home / "program.new";
+  fs::remove_all(making, bad);
+  fs::create_directories(making, bad);
   for (const char* part : session_parts) {
     if (!fs::is_regular_file(from / part, bad)) continue;
-    fs::copy_file(from / part, into / part, fs::copy_options::overwrite_existing, bad);
-    if (bad) return {1, "keeper: " + utf8(from / part) + " could not be copied into " + utf8(into) + ": " + bad.message()};
-    // What the program that runs never had is put beside it at once: the new core may want it before the next start.
-    std::error_code kept;
-    if (!first && !fs::exists(home / "program" / part, kept)) fs::copy_file(from / part, home / "program" / part, kept);
+    fs::copy_file(from / part, making / part, fs::copy_options::overwrite_existing, bad);
+    if (bad) {
+      const std::string why = bad.message();
+      fs::remove_all(making, bad);
+      return {1, "keeper: " + utf8(from / part) + " could not be copied into " + utf8(home) + ": " + why + ". What was there is there still"};
+    }
   }
+  fs::remove_all(into, bad);
+  if (std::string why; !moved(making, into, &why)) return {1, "keeper: " + utf8(making) + " could not take the place of " + utf8(into) + ": " + why};
+  // What the program that runs never had is put beside it at once: the new core may want it before the next start.
+  for (const char* part : session_parts)
+    if (std::error_code kept; !first && fs::is_regular_file(into / part, kept) && !fs::exists(home / "program" / part, kept)) {
+      fs::copy_file(into / part, home / "program" / part, kept);
+      if (kept) fs::remove(home / "program" / part, bad);
+    }
   // The keeper as well, so that it runs from the home. One that runs there now may be renamed, and goes on.
   if (const fs::path mine = keeper_here(), its = home / keeper_program; !fs::equivalent(mine, its, bad)) {
     if (!fs::is_regular_file(mine, bad)) return {1, "keeper: there is no " + utf8(mine)};

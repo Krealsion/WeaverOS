@@ -13,7 +13,8 @@ namespace keeper {
 ///
 /// One that fails within ten seconds is started again after a wait that grows to a minute; a new program
 /// that does so three times running gives way to the one before it; and when the session goes down four
-/// times running, each time within a minute and a half, it is started with nothing in it.
+/// times running, each time within a minute and a half, it is started with nothing in it. One that finds no display is
+/// waited for alike, and counts for neither.
 class Course {
 public:
   static constexpr double quick = 10, soon = 90, most_wait = 60;

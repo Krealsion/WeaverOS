@@ -83,7 +83,7 @@ int main(int argc, char** argv) {
     if (a == "--core" && i + 1 < argc) {
       core_source = fs::absolute(argv[++i]);
     } else {
-      if (a == "--home" && i + 1 < argc) home = fs::absolute(argv[i + 1]);
+      if (a == "--home" && i + 1 < argc) home = living::home_named(argv[i + 1]);
       args.push_back(argv[i]);
     }
   }
@@ -94,6 +94,8 @@ int main(int argc, char** argv) {
                         home.string().c_str()), 1;
   std::error_code bad;
   living::secret::close_what_is_made(); // the guests' secrets are in the home, and a person's own log
+  if (const std::string theirs = living::secret::strangers_in(home); !theirs.empty())
+    return std::fprintf(stderr, "living-session: %s\n", theirs.c_str()), 1;
   fs::create_directories(home, bad);
   // One session a home: a second would write over what the first keeps.
   if (!launch::hold(home / "session.lock"))

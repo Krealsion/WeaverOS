@@ -90,8 +90,20 @@ int start(const fs::path& home, const fs::path& from) {
   } else if (!keeper::running_session(home) && core_of(from) != core_of(home / "program") && !fs::exists(home / "next", none))
     say("(the session's program is another build than the one here: `update` puts this one in its place)");
   if (!fs::is_regular_file(home / living::keeper_program, none)) // kept by an older one until now
-    if (const int code = told(keeper::install(home, from))) return code;
-  return told(keeper::start(home));
+    if (const keeper::Done d = keeper::install(home, from); d.code) {
+      if (told(d), d.words.find("there is no ") != std::string::npos && d.words.ends_with(living::keeper_program)) say(taken_away);
+      return d.code;
+    }
+  if (const int code = told(keeper::start(home))) return code;
+  // That it was started says little when it is gone a moment later, and no session comes up.
+  const auto end = Clock::now() + std::chrono::seconds(20);
+  for (bool was = false; !keeper::running_session(home) && Clock::now() < end; std::this_thread::sleep_for(std::chrono::milliseconds(100))) {
+    const bool is = keeper::is_kept(home); // not yet, as it begins
+    if (was && !is) break;
+    was = is;
+  }
+  if (!keeper::is_kept(home)) return say(std::string("the keeper is gone again. ") + taken_away), 1;
+  return 0;
 }
 
 /// Whether a session that runs gives no answer, as something in it does not come to an end. Once many have knocked, its
@@ -169,8 +181,8 @@ int update(const fs::path& home, const fs::path& from, const std::string& as, co
   Talk::Answer a = talk.ask(living::desk_role, living::msg::HandOver{why, core.words}, 120);
   say(a.words);
   if (a.words.find("waits for the person's decision") != std::string::npos) {
-    say("waiting up to 15 minutes for your answer in the session's dialog");
-    a = talk.ask(living::desk_role, living::msg::AwaitApproval{"core"}, 900);
+    say("waiting for your answer in the session's dialog, however long that takes");
+    a = talk.ask(living::desk_role, living::msg::AwaitApproval{"core"}, 7 * 24 * 3600); // whenever it takes over, it is put in for the next start as well
     say(a.words);
   }
   if (!a.ok) return give(), 1;

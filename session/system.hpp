@@ -31,6 +31,19 @@ private:
 
 unsigned long own_number(); ///< this process's
 
+/// What was done on this thread since this was made: how long the processor worked at it, and how long that took by the
+/// clock, both in milliseconds. Where other programs want the processor too, the one is far less than the other.
+class Worked {
+public:
+  Worked();
+  double ms() const;
+  double by_clock() const;
+
+private:
+  double _began = 0;
+  std::uint64_t _had = 0;
+};
+
 /// Whether some program has this file open to write into it: what is in it now may be half of what it is to be. False
 /// where that cannot be told, as on a disk of another machine.
 bool written_to(const std::filesystem::path& file);

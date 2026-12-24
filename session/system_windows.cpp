@@ -5,9 +5,33 @@
 #include <windows.h>
 #include <winioctl.h>
 
+#include <algorithm>
+
 namespace living {
 
 unsigned long own_number() { return ::GetCurrentProcessId(); }
+
+namespace {
+double clock_ms() {
+  LARGE_INTEGER now, a_second;
+  ::QueryPerformanceCounter(&now), ::QueryPerformanceFrequency(&a_second);
+  return double(now.QuadPart) * 1000 / double(a_second.QuadPart);
+}
+std::uint64_t cycles() {
+  ULONG64 n = 0;
+  return ::QueryThreadCycleTime(::GetCurrentThread(), &n) ? n : 0;
+}
+} // namespace
+Worked::Worked() : _began(clock_ms()), _had(cycles()) {}
+double Worked::by_clock() const { return clock_ms() - _began; }
+double Worked::ms() const {
+  // Windows says a thread's time in milliseconds only to the nearest 16, and else in cycles, of which it does not say how
+  // many are a millisecond. No thread has more of them than there were: the most that one ever had in a time is all of them.
+  static double in_a_ms = 0;
+  const double had = double(cycles() - _had), took = by_clock();
+  if (took > 0.2) in_a_ms = std::max(in_a_ms, had / took);
+  return in_a_ms > 0 ? std::min(had / in_a_ms, took) : took;
+}
 
 // Whoever will not share it with a writer is refused while there is one.
 bool written_to(const std::filesystem::path& file) {

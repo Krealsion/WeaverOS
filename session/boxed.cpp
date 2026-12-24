@@ -20,9 +20,11 @@ constexpr int most_asked = 300;                              // between two step
 // that are its own.
 constexpr std::uintmax_t most_kept = 4 * 1024 * 1024;
 constexpr std::size_t most_handed = 8 * 1024 * 1024;
-// A step or a picture may take 25 ms, and a fifth of all the time beyond that. A game that is heavy and means well
-// stays within it at thirty steps a second; one that leaves the others nothing is stopped within a quarter of a minute.
-constexpr double free_ms = 25, most_late = 5000;
+// A turn's steps or a picture may take 25 ms of the processor's time, and a fifth of all the time beyond that. A game that
+// is heavy and means well stays within it at thirty steps a second; one that leaves the others nothing is stopped within a
+// quarter of a minute. What the clock says counts only far above that: on a PC that is busy with other things each step
+// takes many times as long, by no fault of the game's. But what waits for a graphics card, say, works little and holds up all.
+constexpr double free_ms = 25, most_late = 5000, most_waited = 20'000;
 } // namespace
 
 std::string Session::no_boxed_one(const fs::path& file) {
@@ -39,7 +41,7 @@ void Session::hold_to_box(Piece& p, const fs::path& running) {
   p.assets->stay_inside(p.boxed);
   p.screen->strict(p.boxed);
   p.shelf->hold_to(p.boxed ? most_kept : 0);
-  p.said = 0, p.late = 0, p.faults = 0;
+  p.said = 0, p.late = p.waited = 0, p.faults = 0;
 }
 
 std::vector<zen::Mark> Session::mark_of(const Piece& p) const {
@@ -75,10 +77,25 @@ void Session::refused(Piece& p, const std::string& what) {
   if (!what.empty() && may_note(p)) note(p.name, what, true);
 }
 
-void Session::held_up(Piece& p, double ms) {
+void Session::steps_boxed(loom::WeaveId id, int times) {
+  drain(); // what waited until now is not its doing
+  const Worked work;
+  // Each by itself: the box counts what a piece may do over one message. One that has fallen behind catches up while the turn
+  // lasts, and goes on slower then: the others wait for no more than that, and it is not blamed for what others did.
+  for (int done = 0; done < times && (done == 0 || work.by_clock() * (done + 1) / done <= free_ms); ++done) {
+    if (Piece* p = piece_of(id)) step(*p, 1);
+    drain();
+  }
+  if (Piece* p = piece_of(id)) held_up(*p, work, 500);
+}
+
+void Session::held_up(Piece& p, const Worked& by, double most_by_clock) {
   if (p.stopped) return;
-  p.late += std::max(0.0, ms - free_ms);                     // and Session::run takes a fifth of the time off it
-  if (p.late > most_late)
+  const double did = by.ms(), took = by.by_clock();
+  if (took > 0) p.share += (std::min(1.0, did / took) - p.share) / 10;
+  p.late += std::max(0.0, did - free_ms);                    // and Session::run takes a fifth off both: of the time, and of what the processor has for it
+  p.waited += std::max(0.0, took - most_by_clock);
+  if (p.late > most_late || p.waited > most_waited)
     stop(p, "it held up all the others", "it held up all the others, by 5 seconds and more, and is stopped now. `reload " + p.name + "` begins it anew, with what it kept");
 }
 

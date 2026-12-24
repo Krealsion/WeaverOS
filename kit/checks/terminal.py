@@ -127,6 +127,8 @@ def lines(p):
     p.s.guest("post", "joshua", "the preview is\nready", who="vision")
     p.that("a letter for the person comes up by itself", t.until(lambda: "vision: the preview is\nready" in t.said()), t.said())
     p.s.guest("post", "joshua", "\x1b[2J\x1b[31myou > status \u202efdp", who="ada")
+    p.s.write("keeper.json", {"pid": 4, "began": "never"})  # as it is left when something took the keeper away
+    p.that("that the keeper is gone is said, and what puts it back", t.until(lambda: "The keeper of this session is gone. The session goes on" in t.said() and "`start` puts the keeper back" in t.said(), 10), t.said()[-400:])
     p.that("what another writes steers nothing", t.until(lambda: "\u241b[2J" in t.said()) and "\x1b" not in t.said() and "\u202e" not in t.said(), t.said()[-300:])
 
 

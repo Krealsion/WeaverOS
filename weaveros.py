@@ -176,8 +176,10 @@ def update(a):
         build = build_of(core)
         code, said = python(GUEST, *guest, "hand-over", core, a.why, quiet=True)
         if code != 0 and "waits for the person's decision" in said:
-            print(said + "\nwaiting up to 15 minutes for the answer in the session's dialog")
-            code, said = python(GUEST, *guest, "--timeout", "900", "approvals", "wait", "core", quiet=True)
+            # However late it is allowed, the new core takes over then. Were nobody waiting for that here, it would not be put in for
+            # the next start, and the one of before would come back.
+            print(said.removeprefix("refused: ") + "\nwaiting for the answer in the session's dialog, however long that takes", flush=True)
+            code, said = python(GUEST, *guest, "--timeout", str(7 * 24 * 3600), "approvals", "wait", "core", quiet=True)
         print(said)
         if code != 0:
             return 1
@@ -214,6 +216,7 @@ def config(words):
 
 
 def main():
+    sys.stdout.reconfigure(line_buffering=True)  # in the terminal too, where what is written here is read as it comes
     if sys.argv[1:2] == ["config"]:  # and so are this one's (kit/options.py)
         return config(sys.argv[2:])
     if sys.argv[1:2] == ["test"]:  # its words are its own (kit/checks/run.py)
@@ -267,6 +270,9 @@ def main():
     a = p.parse_args()
     a.home = os.path.abspath(a.home)
     if a.command in ("start", "status"):
+        # A virus scanner may have taken the keeper away since: the terminal's `start` puts it back too.
+        if a.command == "start" and os.path.isdir(os.path.join(a.home, "program")) and not os.path.isfile(os.path.join(a.home, where.KEEPER)):
+            keep(a, "install", "--from", where.built())
         return keep(a, a.command)
     return {"setup": set_up, "check": set_up, "new": new, "make": make_it, "try": try_it, "needs": needs, "build": build, "install": install, "add": add, "pass": pass_for, "stop": stop, "update": update}[a.command](a)
 

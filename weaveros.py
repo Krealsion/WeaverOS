@@ -3,6 +3,7 @@
     python weaveros.py setup               all of it, one thing after another, each said before it is done
     python weaveros.py check               only look: what is there, what is wrong, and what would mend it
     python weaveros.py new <name>          a small application of your own to begin from, beside this clone
+    python weaveros.py source <name>       the source of an application, with all that it stands on, shown and asked first
     python weaveros.py install             fetch Loom and Zengine, build the session, put it in place
     python weaveros.py start | stop | status
     python weaveros.py add <name>          let a guest in: a person or an agent, by a name
@@ -74,6 +75,12 @@ def new(a):
     code, said = maker.make(a.name, HERE, a.into)
     print(said, file=sys.stdout if code == 0 else sys.stderr)
     return code
+
+
+def source(a):
+    sys.path.insert(0, os.path.join(HERE, "kit", "setup"))
+    import source as fetcher
+    return fetcher.source(a.what, a.into, a.yes, a.show, tuple(a.also), a.home)
 
 
 def build(a):
@@ -192,6 +199,12 @@ def main():
     s = sub.add_parser("new", help="a small application of your own to begin from")
     s.add_argument("name")
     s.add_argument("--in", dest="into", default="", help="the folder to make it in (default: the one this clone is in)")
+    s = sub.add_parser("source", help="the source of an application, with all that it stands on")
+    s.add_argument("what", help="a name of the list (applications/places.json), an https:// address, or a folder of yours")
+    s.add_argument("--in", dest="into", default="", help="the folder to put it in (default: the one this clone is in)")
+    s.add_argument("--show", action="store_true", help="only say what it would be")
+    s.add_argument("--yes", action="store_true", help="fetch it without asking")
+    s.add_argument("--also", action="append", default=[], metavar="HOST", help="a host beside github.com that may be asked; may be given again")
     sub.add_parser("build", help="the first half of `install`: build, and put nothing in place")
     sub.add_parser("test", help="try all of it, each check in a home of its own")
     sub.add_parser("install")
@@ -219,7 +232,7 @@ def main():
     a.home = os.path.abspath(a.home)
     if a.command in ("start", "status"):
         return keep(a, a.command)
-    return {"setup": set_up, "check": set_up, "new": new, "build": build, "install": install, "add": add, "pass": pass_for, "stop": stop, "update": update}[a.command](a)
+    return {"setup": set_up, "check": set_up, "new": new, "source": source, "build": build, "install": install, "add": add, "pass": pass_for, "stop": stop, "update": update}[a.command](a)
 
 
 if __name__ == "__main__":

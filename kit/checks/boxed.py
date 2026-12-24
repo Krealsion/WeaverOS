@@ -10,6 +10,7 @@ For session/speech.cpp, decide.cpp, approvals.cpp and session.cpp, and cmake/Liv
 import os
 import shutil
 import struct
+import subprocess
 import sys
 import time
 import zlib
@@ -17,6 +18,7 @@ import zlib
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import trial  # noqa: E402
+import where  # noqa: E402
 from trial import PIECE, REPO, until  # noqa: E402
 import root  # noqa: E402
 
@@ -188,7 +190,7 @@ def main():
         with open(large, "wb") as f:
             f.write(b"\0asm\x01\0\0\0" + bytes(17 << 20))
         said = s.guest("load", "large", large)
-        c.that("one that is far too large is not looked at", "at most 16 MB" in said, said)
+        c.that("one that is far too large is not looked at", "at most 16 MB" in said and "at most 16 MB" in s.guest("load-weave", "large", large, "check.large"), said)
         s.guest("load-weave", "quiet", os.path.join(folder, "other.wasm"), "check.quiet")
         row = w.line("allow quiet")
         c.that("a boxed weave may say nothing, until root gives it a word", row[1] and row[2].startswith("BOXED: ") and "may say nothing" in row[2], row)
@@ -228,6 +230,26 @@ def main():
         s.start()
         c.that("one that cannot hold what it is given says so, and that is called no fault", until(lambda: "something it did failed" in s.guest("notes", "box"), 6) and "stopped on a fault" not in s.guest("notes", "box") and s.proc.poll() is None, s.guest("notes", "box"))
     finally:
+        s.stop()
+
+    # ---- a session whose program is from before the box, with a newer core in it ----
+    s = trial.Trial(7757, "boxed-old")
+    program, built = os.path.join(s.home, "program"), os.path.dirname(trial.PROGRAM)
+    os.makedirs(program)
+    for n in ("living-session.exe", "living-core.dll", "SDL3.dll"):
+        shutil.copyfile(os.path.join(built, n), os.path.join(program, n))
+    now, trial.PROGRAM = trial.PROGRAM, os.path.join(program, "living-session.exe")
+    try:
+        s.start()
+        box = s.lib(boxed_from, "box.wasm")
+        said = [s.guest("load", "box", box), s.guest("load-weave", "quiet", box, "check.quiet")]
+        c.that("without the box one is refused in words, and the session goes on", all("the box is not with this session yet" in x for x in said) and s.proc.poll() is None, said)
+        put = subprocess.run([where.keeper(), "install", "--home", s.home, "--from", built], capture_output=True, text=True)
+        c.that("an update brings what is missing at once", os.path.exists(os.path.join(program, "wasmtime.dll")), put)
+        c.that("and then it runs, in the same session", "is loaded" in s.guest("load", "box", box) and until(lambda: s.guest("read", "box").startswith("Count: 0"), 5) and s.proc.poll() is None, s.guest("status"))
+        c.that("what is put in is the session and nothing else that was built", sorted(os.listdir(os.path.join(s.home, "next"))) == ["SDL3.dll", "living-core.dll", "living-session.exe", "wasmtime.dll"], os.listdir(os.path.join(s.home, "next")))
+    finally:
+        trial.PROGRAM = now
         s.stop()
     return c.done()
 

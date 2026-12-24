@@ -28,6 +28,7 @@ int main(int argc, char** argv) {
   }
   terminal::Place::unseen = !alone;
   if (alone && terminal::show_the_other(terminal::Place::here().data)) return 0;
+  if (alone) terminal::delete_those_before();
   terminal::take_all_keys(true);
   return zen::player_main(argc, argv, {"weaveros", &zen_mount_game, ""});
 }

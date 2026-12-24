@@ -33,6 +33,8 @@ using zen::Kept;
 
 namespace {
 
+/// All that the session's program is. What else is beside it where it is built, such as its tests, stays there.
+constexpr const char* session_parts[] = {session_program, "living-core.dll", "SDL3.dll", "wasmtime.dll"};
 constexpr const char* python_keeper = "keeper.py"; ///< the one before this: a home may still be kept by it
 
 std::string text_at(const Kept& row, const char* name) {
@@ -146,11 +148,12 @@ unsigned long started_apart(const std::wstring& line, const std::wstring& folder
   return id;
 }
 
-/// The keeper's program: beside whoever asks, or it is itself that.
+/// The keeper's program: among the parts of the terminal that asks, or it is itself that.
 fs::path keeper_here() {
   wchar_t me[4096] = {};
   ::GetModuleFileNameW(nullptr, me, 4096);
-  return fs::path(me).parent_path() / own_program;
+  const fs::path here(me);
+  return ::_wcsicmp(here.filename().c_str(), fs::path(own_program).c_str()) == 0 ? here : here.parent_path() / "parts" / own_program;
 }
 
 } // namespace
@@ -206,11 +209,13 @@ Done install(const fs::path& home, const fs::path& from) {
   const fs::path into = home / (first ? "program" : "next");
   fs::remove_all(into, bad);
   fs::create_directories(into, bad);
-  for (const auto& each : fs::directory_iterator(from, bad)) {
-    const fs::path ending = each.path().extension();
-    if (ending != ".exe" && ending != ".dll") continue;
-    fs::copy_file(each.path(), into / each.path().filename(), fs::copy_options::overwrite_existing, bad);
-    if (bad) return {1, "keeper: " + utf8(each.path()) + " could not be copied into " + utf8(into) + ": " + bad.message()};
+  for (const char* part : session_parts) {
+    if (!fs::is_regular_file(from / part, bad)) continue;
+    fs::copy_file(from / part, into / part, fs::copy_options::overwrite_existing, bad);
+    if (bad) return {1, "keeper: " + utf8(from / part) + " could not be copied into " + utf8(into) + ": " + bad.message()};
+    // What the program that runs never had is put beside it at once: the new core may want it before the next start.
+    std::error_code kept;
+    if (!first && !fs::exists(home / "program" / part, kept)) fs::copy_file(from / part, home / "program" / part, kept);
   }
   // The keeper as well, so that it runs from the home. One that runs there now may be renamed, and goes on.
   if (const fs::path mine = keeper_here(), its = home / own_program; !fs::equivalent(mine, its, bad)) {

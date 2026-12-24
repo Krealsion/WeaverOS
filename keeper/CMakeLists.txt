@@ -10,7 +10,7 @@ target_link_libraries(weaveros-keeper PRIVATE weaveros-home zengine-warnings)
 zen_detail_same_runtime(weaveros-keeper)
 zen_detail_utf8_names(weaveros-keeper)
 weaveros_described(weaveros-keeper "WeaverOS: keeps the session up")
-set_target_properties(weaveros-keeper PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/weaveros/$<0:>" PDB_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+set_target_properties(weaveros-keeper PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/weaveros/parts/$<0:>" PDB_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
 
 zen_add_test(test-keep test_keep.cpp)
 target_link_libraries(test-keep PRIVATE weaveros-home)

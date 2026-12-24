@@ -6,7 +6,7 @@
 # and the same as a .zip beside it.
 file(REMOVE_RECURSE "${TO}")
 file(MAKE_DIRECTORY "${TO}/session")
-foreach(each weaveros.exe weaveros-root.exe weaveros-keeper.exe SDL3.dll licences)
+foreach(each weaveros.exe parts SDL3.dll licences)
   file(COPY "${BUILT}/weaveros/${each}" DESTINATION "${TO}")
 endforeach()
 foreach(each living-session.exe living-core.dll SDL3.dll wasmtime.dll)

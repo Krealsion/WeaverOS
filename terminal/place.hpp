@@ -23,6 +23,9 @@ struct Place {
 /// Python, which the agents' tools take and nothing of the person's does: its file, or empty. The one that Windows
 /// has in its place, which only offers the Store, is none.
 std::filesystem::path python();
+/// In a clone, where a newer terminal is built beside one that is open: those before this one, which are put aside by
+/// aside.cmake, are deleted once they run no more, so that there is one program to open.
+void delete_those_before();
 /// Whole or not at all, whatever happens meanwhile.
 bool write_whole(const std::filesystem::path& file, const std::string& text);
 /// Onto the clipboard.

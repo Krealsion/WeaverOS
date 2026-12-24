@@ -43,7 +43,6 @@ std::string without_name(const std::string& words, const std::string& name) {
 constexpr double dt = 1.0 / 60;
 constexpr std::size_t most_notes = 2000, most_pictures = 200;
 
-constexpr std::uintmax_t most_of_a_module = 16 * 1024 * 1024; // the engine and a game are 1 MB
 
 bool good_name(const std::string& name) {
   if (name.empty() || name.size() > 64) return false;
@@ -533,9 +532,6 @@ fs::path Session::copy_of(const std::string& name, const fs::path& file) {
   fs::path to;
   do to = _options.home / "running" / std::format("piece-{}-{}{}", name, ++_copies, utf8(file.extension()));
   while (fs::exists(to));
-  // Loom compiles a boxed one whole as it opens it, and nothing ends that.
-  if (std::error_code gone; fs::file_size(file, gone) > most_of_a_module && !gone && is_boxed(file))
-    throw fs::filesystem_error(std::format("a boxed one is at most {} MB", most_of_a_module >> 20), file, std::make_error_code(std::errc::file_too_large));
   fs::copy_file(file, to, fs::copy_options::overwrite_existing);
   return to;
 }
@@ -602,6 +598,7 @@ bool Session::load(const msg::Load& m, const std::string& owner, loom::Mail* mai
   const fs::path file = path_of(m.path);
   std::error_code bad;
   if (!fs::is_regular_file(file, bad)) return *words = "there is no library at " + m.path, false;
+  if (*words = no_boxed_one(file); !words->empty()) return false;
 
   auto p = std::make_unique<Piece>();
   p->name = m.name;
@@ -673,6 +670,11 @@ bool Session::reload(const std::string& name, const std::string& path, loom::Mai
   const fs::path file = path.empty() ? p->file : fs::absolute(path_of(path));
   const bool other = file != p->file;
   const std::string owner = other && !asker.empty() ? asker : p->owner;
+  if (*words = no_boxed_one(file); !words->empty()) {
+    if (!other) p->stamp = fs::last_write_time(file, bad), p->size = fs::file_size(file, bad); // looked at, once
+    note(name, "its new code is not taken: " + *words, true);
+    return false;
+  }
   const fs::path before = p->running;
   fs::path fresh;
   try {
@@ -825,6 +827,7 @@ bool Session::load_weave(const msg::LoadWeave& m, const std::string& owner, std:
   const fs::path file = path_of(m.path);
   std::error_code bad;
   if (!fs::is_regular_file(file, bad)) return *words = "there is no library at " + m.path, false;
+  if (*words = no_boxed_one(file); !words->empty()) return false;
 
   auto w = std::make_unique<Service>();
   w->name = m.name, w->role = m.role, w->owner = owner, w->watch = m.watch;
@@ -879,6 +882,11 @@ bool Session::reload_weave(Service& w, const std::string& path, std::string* wor
   const fs::path file = path.empty() ? w.file : fs::absolute(path_of(path)); // as for a piece, in `reload`
   const bool other = file != w.file;
   const std::string owner = other && !asker.empty() ? asker : w.owner;
+  if (*words = no_boxed_one(file); !words->empty()) {
+    if (!other) w.stamp = fs::last_write_time(file, bad), w.size = fs::file_size(file, bad);
+    note(w.name, "its new code is not taken: " + *words, true);
+    return false;
+  }
   const auto taken = [&] {
     const bool told = std::exchange(w.crashes, {}).n != 0 || other;
     if (other) {

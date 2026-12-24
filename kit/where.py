@@ -64,7 +64,7 @@ def built(repo=REPO):
 
 def keeper(repo=REPO):
     """The program that keeps a session up and looks after its home, as this checkout builds it."""
-    return _beside("weaveros-keeper.exe", repo) or _written("keeper", repo) or os.path.join(repo, "build", "weaveros", "weaveros-keeper.exe")
+    return _beside(os.path.join("parts", "weaveros-keeper.exe"), repo) or _written("keeper", repo) or os.path.join(repo, "build", "weaveros", "parts", "weaveros-keeper.exe")
 
 
 def keep(verb, home, *more, repo=REPO):

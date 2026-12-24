@@ -9,9 +9,29 @@
 
 #include <handed.hpp>
 
+#if defined(_WIN32)
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+#endif
+
 namespace living {
 
 namespace {
+constexpr std::uintmax_t most_of_a_module = 16 * 1024 * 1024; // the engine and a game are 1 MB
+
+/// Whether what runs a module is with this session. Its program may be from before there was a box, with a newer core
+/// in it; and to look for it only as the first module is opened would end the session.
+bool box_is_here() {
+#if defined(_WIN32)
+  static HMODULE there = nullptr;
+  if (!there) there = ::LoadLibraryExW(L"wasmtime.dll", nullptr, LOAD_LIBRARY_SEARCH_APPLICATION_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
+  return there != nullptr;
+#else
+  return true;
+#endif
+}
+
 constexpr int most_asked = 300;                              // between two steps: pictures, sounds, saves, words
 // It is given all its files and saves as it begins, and holds each several times while it reads them, in the 64 MB
 // that are its own.
@@ -21,6 +41,15 @@ constexpr std::size_t most_handed = 8 * 1024 * 1024;
 // stays within it at thirty steps a second; one that leaves the others nothing is stopped within a quarter of a minute.
 constexpr double free_ms = 25, most_late = 5000;
 } // namespace
+
+std::string Session::no_boxed_one(const fs::path& file) {
+  if (!is_boxed(file)) return {};
+  std::error_code bad;
+  // Loom compiles it whole as it opens it, and nothing ends that.
+  if (const auto size = fs::file_size(file, bad); !bad && size > most_of_a_module) return std::format("it is boxed, and such a one is at most {} MB", most_of_a_module >> 20);
+  if (!box_is_here()) return "it is boxed, and the box is not with this session yet, whose program is from before it: `stop` and `start` the session, and then load it again";
+  return {};
+}
 
 void Session::hold_to_box(Piece& p, const fs::path& running) {
   if (std::exchange(p.boxed, is_boxed(running)) != p.boxed) p.assets->forget(); // what the other kind was shown

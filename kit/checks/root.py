@@ -488,7 +488,7 @@ def window(p):
         # A library of Windows' name beside it.
         beside = os.path.join(p.data, "beside")
         os.makedirs(beside)
-        shutil.copy(os.path.join(os.path.dirname(TERMINAL), "weaveros-root.exe"), beside)
+        shutil.copy(os.path.join(os.path.dirname(TERMINAL), "parts", "weaveros-root.exe"), beside)
         for n in ("wtsapi32", "version", "uxtheme", "dwmapi", "winsta"):
             shutil.copy(PIECE, os.path.join(beside, n + ".dll"))
         a = p.ask()

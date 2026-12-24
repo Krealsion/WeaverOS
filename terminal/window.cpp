@@ -180,7 +180,7 @@ void Panel::open_root(const std::filesystem::path& beside, const std::string& pi
   const HWND over = _->the_window();
   std::wstring args = L"--pipe " + std::wstring(pipe.begin(), pipe.end()) + L" --session " + std::to_wstring(session) + L" --over " + std::to_wstring(reinterpret_cast<std::uintptr_t>(over));
   if (_->tried) args += L" --told \"" + Place::here().told.wstring() + L".root\"";
-  std::thread([args, over, ask = !_->tried, file = (beside / L"weaveros-root.exe").wstring(), root = _->root] {
+  std::thread([args, over, ask = !_->tried, file = (beside / L"parts" / L"weaveros-root.exe").wstring(), root = _->root] {
     (void)::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
     SHELLEXECUTEINFOW how{sizeof how};
     how.fMask = SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI, how.hwnd = over, how.lpVerb = ask ? L"runas" : L"open", how.lpFile = file.c_str(), how.lpParameters = args.c_str(), how.nShow = SW_SHOWNORMAL;
@@ -254,6 +254,26 @@ const Place& Place::here() {
     return p;
   }();
   return place;
+}
+
+void delete_those_before() {
+  namespace fs = std::filesystem;
+  const Place& at = Place::here();
+  if (at.source == at.beside) return; // handed out built: nothing is built here, and what is around is not ours
+  std::error_code none;
+  bool one_runs = false;
+  for (const auto& each : fs::directory_iterator(at.beside.parent_path() / "aside", none)) {
+    std::error_code runs;
+    fs::remove(each.path(), runs);
+    one_runs |= bool(runs);
+  }
+  if (one_runs) return; // and may want what is beside it
+  // Where they and this one's parts were at first.
+  for (const auto& each : fs::directory_iterator(at.beside, none)) {
+    const std::wstring name = each.path().filename().wstring();
+    std::error_code runs;
+    if (name.ends_with(L".exe") && (name.starts_with(L"weaveros-") || name.starts_with(L"weaveros.before-"))) fs::remove(each.path(), runs);
+  }
 }
 
 std::filesystem::path python() {

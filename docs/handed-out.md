@@ -21,9 +21,8 @@ After you restart your PC, open `weaveros.exe` and type `start`.
 
 | | |
 |---|---|
-| `weaveros.exe` | the terminal, which you work at |
-| `weaveros-root.exe` | its window for [root](docs/terminal.md#root); Windows asks you before it starts |
-| `weaveros-keeper.exe` | starts the session again when it ends |
+| `weaveros.exe` | the terminal, which you work at, and the one program to open |
+| `parts` | two programs that it starts itself: `weaveros-root.exe`, its window for [root](docs/terminal.md#root), before which Windows asks you, and `weaveros-keeper.exe`, which starts the session again when it ends |
 | `session` | the session's program |
 | `kit`, `loom_python`, `prompts`, `AGENTS.md` | what an agent comes in with; these take [Python](https://www.python.org) 3.10 or newer |
 | `docs` | the pages, which also tell how to build it yourself |

@@ -263,7 +263,8 @@ def the_logs(p):
 def newer(p):
     """A terminal built while one runs: it goes on, and says so."""
     folder = os.path.join(p.data, "program")
-    shutil.copytree(os.path.dirname(PROGRAM), folder, ignore=shutil.ignore_patterns("weaveros.*.exe", "licences"))
+    shutil.copytree(os.path.dirname(PROGRAM), folder, ignore=shutil.ignore_patterns("licences", "weaveros-*.exe", "weaveros.before-*"))
+    shutil.copy(os.path.join(REPO, "build", "where-Release.json"), p.data)  # which says that it is a clone
     p.t.program = os.path.join(folder, "weaveros.exe")
     t = p.begin()
     aside = ["cmake", "-DPROGRAM=" + p.t.program.replace("\\", "/"), "-P", os.path.join(REPO, "terminal", "aside.cmake")]
@@ -272,9 +273,16 @@ def newer(p):
         shutil.copyfile(PROGRAM, p.t.program)
         time.sleep(1.1)
     os.utime(p.t.program)
-    left = [f for f in os.listdir(folder) if ".before-" in f]
+    left = os.listdir(os.path.join(p.data, "aside"))
     p.that("it is put aside, and only the one that runs is kept", len(left) == 1, left)
+    alone = lambda: [f for f in os.listdir(folder) if f.endswith(".exe")] == ["weaveros.exe"]  # noqa: E731
+    p.that("and there is one program to open", alone(), os.listdir(folder))
     p.that("a newer terminal is told of, and this one goes on", t.until(lambda: "A newer terminal is built" in t.said()) and t.enter("status", "guests connected"), t.said()[-200:])
+    shutil.copyfile(TRY, os.path.join(folder, "weaveros-root.exe"))  # as an older build left one there
+    t.type("quit"), t.until(lambda: t.row()), t.key(ENTER)
+    p.that("`quit` ends it", t.until(lambda: not t.running()))
+    p.begin()
+    p.that("and the newer one, once it is open, has deleted those before it", until(lambda: not os.listdir(os.path.join(p.data, "aside")) and alone(), 5), (os.listdir(os.path.join(p.data, "aside")), os.listdir(folder)))
 
 
 def alike(p):

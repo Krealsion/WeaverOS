@@ -46,7 +46,7 @@ if(WIN32)
   target_link_libraries(weaveros-root PRIVATE zengine-warnings user32 gdi32 advapi32 wtsapi32)
   set_target_properties(weaveros-root PROPERTIES CXX_STANDARD 23 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF
     MSVC_RUNTIME_LIBRARY MultiThreaded
-    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/weaveros/$<0:>"
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/weaveros/parts/$<0:>"
     PDB_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
   target_compile_definitions(weaveros-root PRIVATE _CRT_SECURE_NO_WARNINGS)
   weaveros_described(weaveros-root "WeaverOS root")

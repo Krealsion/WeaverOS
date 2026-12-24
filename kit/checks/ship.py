@@ -69,6 +69,7 @@ def main():
         said = open(os.path.join(first, "SOURCE.txt")).read()
         c.that("it says where its source is, to the commit", said.count("commit ") == 3 and "not known" not in said, said)
         pages = [os.path.join(d, n) for d, _, names in os.walk(first) for n in names if n.endswith((".md", ".txt", ".py", ".json", ".cmake"))]
+        c.that("there is one program to open", [f for f in os.listdir(first) if f.endswith(".exe")] == ["weaveros.exe"], os.listdir(first))
         c.that("and nothing in it knows where it was built", not [p for p in pages if REPO.replace("\\", "/").lower() in open(p, encoding="utf-8", errors="replace").read().replace("\\", "/").lower()])
         t.start()
         c.that("it starts, and asks who one is", card("What is your name?"), t.shows())

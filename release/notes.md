@@ -30,7 +30,7 @@ Please say so to whoever gave you the file.
 
 1. WeaverOS opens as a dark strip across the top of your screen, and asks your name. Enter takes the one that your PC calls you by.
 2. It shows what there is to begin with. Choose **Grow a plant**: eight small things to do, and you know how it all works.
-3. WeaverOS asks you before anything new runs. Press `Allow this build`.
+3. WeaverOS asks you before anything new runs. Press `Yes, put it in`.
    {sound}
 4. `Escape` puts the strip away, and `Ctrl+Alt` with the key left of the `1` brings it back.
 

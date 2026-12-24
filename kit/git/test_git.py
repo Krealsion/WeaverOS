@@ -1,7 +1,7 @@
 """test_git: what the git windows find in a repository, what they look for before something is sent, and that they send that and
 nothing else. With toy repositories, whose other side is a folder beside them; no terminal.
 """
-CHECK = {"seconds": 60, "needs": ["git"], "parts": {"pulls": {}, "chain": {}, "reads": {}, "looks": {}, "sends": {}, "window": {}, "hostile": {}}}
+CHECK = {"seconds": 60, "needs": ["git"], "parts": {"review": {}, "commit": {}, "pulls": {}, "chain": {}, "reads": {}, "looks": {}, "sends": {}, "window": {}, "hostile": {}}}
 
 import http.server
 import os
@@ -22,8 +22,10 @@ import pullpages  # noqa: E402
 import pulls  # noqa: E402
 import repos  # noqa: E402
 import repository as repo  # noqa: E402
+import reviewing  # noqa: E402
 import sending  # noqa: E402
 import toys  # noqa: E402
+import window as window_  # noqa: E402
 from screen import clip  # noqa: E402
 
 ME = {"krealsion@example.org"}
@@ -166,7 +168,8 @@ def the_looks(c):
     c.that("the gravest first", [l.grave for l in got] == sorted((l.grave for l in got), reverse=True), [l.grave for l in got])
     for words, is_one in (("Co-authored-by: Copilot <x@users.noreply.github.com>", True), ("\U0001f916 Generated with [Claude Code](https://claude.com/claude-code)", True), ("Assisted-by: ChatGPT", True), ("Claude-Session: https://claude.ai/code/session_013Jb", True), ("Copilot-Session: 12", True), ("https://claude.ai/code/session_013Jb", True),
                           ("Cursor: over new code it stays where it was", False), ("The session ends as it began", False), ("Co-Authored-By: Ada <ada@example.org>", False),
-                          ("The agents' prompt for Claude says more", False), ("What was made with care", False), ("Written by hand, again", False)):
+                          ("The agents' prompt for Claude says more", False), ("What was made with care", False), ("<!-- CURSOR_AGENT_PR_BODY_BEGIN -->", True), ("<a href=\"https://cursor.com/agents/bc-0\">open</a>", True), ("This names CURSOR_AGENT_PR_BODY_BEGIN, the marker", False),
+                          ("This message discusses Claude and co-authorship in prose", False), ("The pages that are written by Claude are read by a person", False), ("Written by hand, again", False)):
         c.that("a credit to an AI" + ("" if is_one else ", or not") + ": " + words[:36], bool(looks.CREDIT.search("A title\n\n" + words)) == is_one)
     t.repository("sly")
     t.commit("sly", "Rows that look like git's own", {"a.txt": "++ /dev/null\n%s\n++ b/other.txt\n%s\n-- a/x\n" % (TOKEN, "glpat-" + "x9Y8z7W6v5U4t3S2r1Q0")})
@@ -406,7 +409,7 @@ def window(c):
     c.that("c copies all of it", c.copies and "+# WeaverOS" in c.copies[-1] and "\u2514" not in c.copies[-1], c.copies[-1][:300])
     text = h.press("escape", "escape", "s", "ctrl-u", *"the flood", "enter")
     c.that("words that are no time are said to be none", "no time that git knows" in " ".join(text.split()), text[-300:])
-    for name in ("push", "commits"):
+    for name in ("push", "commits", "commit"):
         h = Hands(name, t.top)
         for size in ((20, 5), (40, 10), (80, 24), (213, 60)):
             h.size = size
@@ -618,7 +621,261 @@ def the_pulls(c):
     c.that("one that does not go to GitHub is told so", "opened at GitHub from here" in h.press("home", "o"), h.draw()[-300:])
 
 
-PARTS = {"pulls": (the_pulls, {}), "chain": (chain, {}), "reads": (reads, {}), "looks": (the_looks, {}), "sends": (sends, {}), "window": (window, {}), "hostile": (hostile, {})}
+def the_commit(c):
+    """What goes into a commit: files, parts of files, the message; and that it is that, and nothing else."""
+    t = c.t
+    rows = ["row %d" % n for n in range(1, 41)]
+    t.repository("garden", {"a.txt": "\n".join(rows) + "\n", "crlf.txt": b"one\r\ntwo\r\nthree\r\n", "old.txt": "x\n", "CONTRIBUTING.md": "# Contributing\n\n## Commits\n\nA commit's message says what holds.\n\n## Other\n\nNothing of it, but for the commits that it is built with.\n"})
+    changed = list(rows)
+    changed[2], changed[30] = "row 3 is another", "row 31 is another"
+    t.write("garden/a.txt", "\n".join(changed) + "\n"), t.write("garden/crlf.txt", b"one\r\nTWO caf\xe9\r\nthree\r\n"), t.write("garden/new/n.txt", "n\n"), t.write("garden/new/m.txt", "m\n")
+    os.remove(t.path("garden", "old.txt"))
+    staged = lambda: t.git("garden", "diff", "--cached", "--name-only").split("\n")  # noqa: E731
+    before = t.git("garden", "rev-parse", "HEAD")
+    h = Hands("commit", t.top)
+    text = h.draw()
+    c.that("the list says what is in no commit yet", "what is changed, and in no commit yet" in text and "4 files" in text, text)      # a new folder is one row there
+    text = h.press(h.letter("garden"))
+    for words in ("a  [ ] a.txt", "new, and unknown to git", "taken out", "0 of 5 files go into it", "There is none yet.", "From CONTRIBUTING.md", "A commit's message says what holds."):
+        c.that("the window has: " + words, words in text, text)
+    c.that("and nothing of the rules that is about something else", "Nothing of it" not in text)
+    files = [p for _, p in h.hub.pages[-1].r.loose]
+    letter = lambda path: pages.LETTERS[files.index(path)]  # noqa: E731
+    text = h.press(letter("new/n.txt"))
+    c.that("a letter takes a file, and git itself knows it", staged() == ["new/n.txt"] and "1 of 5 files go into it" in text, (staged(), text))
+    h.press(letter("new/n.txt"))
+    c.that("and leaves it again; the file stays", staged() == [""] and os.path.isfile(t.path("garden", "new", "n.txt")), staged())
+    # parts of a file
+    h.hub.pages[-1].at = next(i for i, row in enumerate(h.hub.pages[-1].kept[1]) if row[1] == ("file", "a.txt"))
+    text = h.press("enter")
+    c.that("a file opens in the places that changed", text.count("stays out of it") == 2 and "row 3 is another" in text and "row 31 is another" in text, text)
+    text = h.press("s")
+    c.that("one of them is taken", text.count("   goes into the commit") == 1 and "row 31 is another" in t.git("garden", "diff", "--cached") and "row 3 is another" not in t.git("garden", "diff", "--cached"), t.git("garden", "diff", "--cached"))
+    text = h.press("escape")
+    c.that("and that is said of the file", "[~] a.txt" in text and "a part of it goes" in text, text)
+    h.press("enter", "s")
+    text = h.press("a")
+    c.that("each keeps its letter there, too", "a  [x] row" in text and "s  [ ] row" in text, text)
+    h.press("a")
+    c.that("and left again by its letter", t.git("garden", "diff", "--cached") == "", t.git("garden", "diff", "--cached"))
+    h.press("s", "escape")
+    # one with other ends of rows and other letters: byte by byte
+    c.that("rows that end as Windows ends them are shown without a sign for it, and where that is all, it is said", "\u00b7" not in "".join(w for row in window_.change_rows("@@ -1 +1 @@\n-one\r\n+two\r\n", 80) for w, _ in row[0]) and "only the ends" in str(window_.change_rows("@@ -1 +1 @@\n-one\r\n+one\n", 80)))
+    h.hub.pages[-1].at = next(i for i, row in enumerate(h.hub.pages[-1].kept[1]) if row[1] == ("file", "crlf.txt"))
+    h.press("enter", "a", "escape")
+    got = subprocess.run(["git", "show", ":crlf.txt"], cwd=t.path("garden"), env=t.env, capture_output=True).stdout
+    c.that("a part is taken byte by byte, whatever letters it has", got == b"one\r\nTWO caf\xe9\r\nthree\r\n", got)
+    h.press(letter("old.txt"))
+    c.that("a file that was taken out goes, too", "old.txt" in staged(), staged())
+    # the message
+    text = h.press("p")
+    c.that("with no message there is no question, but the line to write it in", h.hub.writing is not None and "no message yet" in text, text[-300:])
+    text = h.press(*"Tidy.", "enter", *"why", "escape")
+    c.that("what of it is not as it should be is said", "After the title comes an empty row" in text and "ends without a point" in text, text)
+    h2 = Hands("commit", t.top)
+    c.that("it is kept, also for the next time", "Tidy." in h2.press(h2.letter("garden")), h2.draw())
+    h.press("m", "ctrl-u", "back", "back", "enter", "enter", *"It was too long.", "escape")
+    text = h.press("p")
+    c.that("before the yes: the line, who, the words, the files", all(w in " ".join(text.split()) for w in ("commit -F -", "on the branch main, by Krealsion <krealsion@example.org>", "It was too long.", "3 files", "crlf.txt", "old.txt")) and "n.txt" not in text, text)
+    c.that("nothing is committed yet", t.git("garden", "rev-parse", "HEAD") == before)
+    c.that("a file opens as it goes into the commit", "+row 31 is another" in h.press("enter") and "row 3 is another" not in h.draw(), h.draw())
+    h.press("escape")
+    # what is added meanwhile does not go along
+    t.git("garden", "add", "new/m.txt")
+    text = h.press("y")
+    c.that("what was added meanwhile is noticed, and nothing committed", "another than you saw" in " ".join(text.split()) and t.git("garden", "rev-parse", "HEAD") == before, text[-400:])
+    h.press("escape", "r", "p")
+    t.git("garden", "reset", "-q", "HEAD", "--", "new/m.txt"), h.press("escape", "r", "p")
+    text = h.press("y")
+    now = t.git("garden", "rev-parse", "HEAD")
+    c.that("after the yes it is there, with just that in it", now != before and t.git("garden", "show", "--format=%B", "--name-only").split() == "Tidy It was too long. a.txt crlf.txt old.txt".split() and "committed: %s" % now[:9] in text, (t.git("garden", "show", "--format=%B", "--name-only"), text[-300:]))
+    c.that("the other part is as it was, in the file alone", "row 3 is another" in t.git("garden", "diff") and "row 31" not in t.git("garden", "diff").replace(" row 31 is another", ""), t.git("garden", "diff"))
+    c.that("the message is used up", repos.Kept().folders == [] and "Tidy" not in h.press("escape"), h.draw())
+    # a secret, and a line that no history here takes
+    t.write("garden/key.txt", "%s\n" % TOKEN)
+    h.press("r")
+    files[:] = [p for _, p in h.hub.pages[-1].r.loose]
+    h.press(letter("key.txt"), "m", *"A key", "enter", "enter", *"Co-Authored-By: Claude <noreply@anthropic.com>", "escape")
+    text = h.press("p")
+    c.that("a secret is found before it is in a commit, and so is a credit to an AI", "A token of GitHub's" in text and "key.txt:1" in text and "credits an AI" in text and TOKEN not in text, text)
+    h.press("y")
+    c.that("and y does not pass them", t.git("garden", "rev-parse", "HEAD") == now)
+    h.press("escape", letter("key.txt"))
+    c.that("each file keeps its letter, whatever is taken", [p for _, p in h.hub.pages[-1].r.loose] == files, [p for _, p in h.hub.pages[-1].r.loose])
+    # a hook that says no
+    hook = t.write("garden/.git/hooks/pre-commit", "#!/bin/sh\necho 'not like this' >&2\nexit 1\n")
+    os.chmod(hook, 0o755)
+    h.press(letter("a.txt"), "m", "ctrl-u", *["back"] * 60, *"Again", "escape", "p")
+    text = h.press("y")
+    c.that("a hook of the person's own is heard, and what it says is there", "not like this" in text and t.git("garden", "rev-parse", "HEAD") == now, text[-300:])
+    os.remove(hook)
+    # the first commit of all, and somebody whom git does not know
+    t.git("", "init", "-q", "first"), t.write("first/x.txt", "x\n")
+    h = Hands("commit", t.path("first"))
+    h.press(h.letter("first"), "*"), h.press("*"), h.press("*", "m", *"It begins", "escape", "p")
+    h.press("y")
+    c.that("the first commit of a repository", t.git("first", "log", "--format=%s") == "It begins" and t.git("first", "show", "--name-only", "--format=") == "x.txt", h.draw())
+    t.write("first/y.txt", "y\n")
+    with open(t.path("nobody"), "w") as f:
+        f.write("[safe]\n\tdirectory = *\n")
+    was, os.environ["GIT_CONFIG_GLOBAL"] = os.environ["GIT_CONFIG_GLOBAL"], t.path("nobody")
+    try:
+        h = Hands("commit", t.path("first"))
+        text = h.press(h.letter("first"), "*", "m", *"Next", "escape", "p")
+        c.that("who is not known to git yet is told how that is mended", "does not know yet who you are" in text and "git config --global user.name" in text, text)
+        h.press("y")
+        c.that("and nothing is committed until then", t.git("first", "log", "--format=%s") == "It begins")
+    finally:
+        os.environ["GIT_CONFIG_GLOBAL"] = was
+    # a merge that is not done
+    t.repository("recipes"), t.commit("recipes", "Bread", {"b.txt": "mine\n"}), t.git("recipes", "switch", "-q", "-c", "other", "HEAD~1"), t.commit("recipes", "Other bread", {"b.txt": "theirs\n"}), t.git("recipes", "merge", "-q", "main", well=False)
+    h = Hands("commit", t.path("recipes"))
+    text = h.press(h.letter("recipes"), "a")
+    c.that("a file with a merge in it that is not done is not taken", "Mend it first" in text and "AA" in t.git("recipes", "status", "--porcelain"), text)
+    c.that("nor is anything committed over it", "not done in every file" in h.press("p"))
+    # from `push`, where such files are seen
+    h = Hands("push", t.path("garden"))
+    c.that("`push` leads there from the files that are not committed", "COMMIT  garden" in h.press("home", "enter", "tab", "tab", "w"), h.draw())
+
+
+DIFF = """diff --git a/src/port.cpp b/src/port.cpp
+index 1111111..2222222 100644
+--- a/src/port.cpp
++++ b/src/port.cpp
+@@ -10,4 +10,5 @@ int open() {
+ // row ten
+-  bind(0);
++  bind(loopback);
++  return 1;
+ // row thirteen
+ }
+diff --git a/old.txt b/old.txt
+deleted file mode 100644
+index 1111111..0000000
+--- a/old.txt
++++ /dev/null
+@@ -1,2 +0,0 @@
+--- a row that looks like a head
+-gone
+"""
+
+
+def the_review(c):
+    """Reading a pull request, answering at its rows, and merging it: with a stand-in for gh, which writes down what it was told."""
+    t, seen = c.t, []
+    pullpages.browse = lambda address: seen.append(address) or True
+    t.github()
+    t.repository("loom", remote=False), t.at_github("loom", "Krealsion/Loom")
+    t.git("loom", "switch", "-q", "-c", "ports")
+    sha = t.commit("loom", "A port in use is refused", {"a.txt": "1\n"})
+    t.git("loom", "switch", "-q", "main")
+    t.repository("weaveros", {"weaveros.json": "{\"loom\": {\"ref\": \"%s\"}}\n" % sha}, remote=False), t.at_github("weaveros", "Krealsion/WeaverOS")
+    t.repository("elsewhere")
+    check = lambda name, end, status="COMPLETED": {"__typename": "CheckRun", "name": name, "status": status, "conclusion": end, "detailsUrl": "https://github.com/x/%s" % name}  # noqa: E731
+    one = {"where": "Krealsion/Loom", "number": 64, "title": "A port in use is refused", "author": {"login": "ada"}, "headRefName": "ports", "headRefOid": sha, "url": "https://github.com/Krealsion/Loom/pull/64", "body": "What a maker met.\r\n\x1b[2JIt \u202esteers.",
+           "statusCheckRollup": [check("linux", "SUCCESS"), check("windows", "FAILURE"), check("slow", "", "IN_PROGRESS")], "diff": DIFF, "comments": [{"id": 5, "path": "src/port.cpp", "line": 11, "side": "RIGHT", "body": "Why not zero?", "user": {"login": "grace"}, "created_at": "2026-12-24T09:00:00Z"}],
+           "commits": [{"oid": sha, "messageHeadline": "A port in use is refused", "messageBody": "Two could listen.", "authors": [{"name": "Ada"}]}]}
+    mine = {**one, "number": 65, "title": "My own", "author": {"login": "Krealsion"}, "isDraft": True, "statusCheckRollup": [], "commits": [], "comments": []}
+    t.gh_state(pulls=[one, mine])
+    pull = lambda n=64: next(p for p in t.gh_state()["pulls"] if p["number"] == n)  # noqa: E731
+    h = Hands("pulls", t.top, size=(130, 44))
+    text = h.draw()
+    for words in ("2 open", "Krealsion/Loom", "#64", "A port in use is refused", "1 red, 1 still running, 1 green", "ada", "Krealsion/WeaverOS", "Nothing is open.", "a draft", "no checks"):
+        c.that("the list has: " + words, words in text, text)
+    c.that("and nothing that does not go to GitHub", "elsewhere" not in text)
+    text = h.press("a")
+    c.that("one of them: who, from where, the checks, its words", all(w in text for w in ("ada", "from ports into main", "\u25b2 windows", "What a maker met.")) and "\x1b" not in text and "\u202e" not in text, text)
+    text = h.press("tab")
+    c.that("what it changes, with the number of each row", "11  +  bind(loopback);" in " ".join(text.split(" ")) or "   11  +  bind(loopback);" in text, text)
+    c.that("and what was said at a row, beneath it", text.index("bind(loopback)") < text.index("Why not zero?") < text.index("return 1;") and "grace" in text, text)
+    rows = reviewing.rows_of(DIFF)
+    c.that("each row has its place: those that go on the left, the others on the right", [(p, n, s) for _, p, n, s in rows if p] == [("src/port.cpp", 10, "RIGHT"), ("src/port.cpp", 11, "LEFT"), ("src/port.cpp", 11, "RIGHT"), ("src/port.cpp", 12, "RIGHT"), ("src/port.cpp", 13, "RIGHT"), ("src/port.cpp", 14, "RIGHT"),
+                                                                                                                                 ("old.txt", 1, "LEFT"), ("old.txt", 2, "LEFT")], [(p, n, s) for _, p, n, s in rows if p])
+    # something is said at two rows
+    page = h.hub.pages[-1]
+
+    def at(row):
+        page.at = next(i for i, x in enumerate(page.kept[1]) if x[1] == ("row", *row))
+    at(("src/port.cpp", 12, "RIGHT"))
+    text = h.press("enter", *"Say why 1.", "escape")
+    c.that("a remark stands under its row, and says that it is not sent", "you, not sent yet" in text and "Say why 1." in text, text)
+    at(("old.txt", 2, "LEFT"))
+    h.press("enter", *"Good.", "enter", *"Gone.", "escape")
+    c.that("nothing was sent by that", not pull().get("reviews"))
+    h2 = Hands("pulls", t.top, size=(130, 44))
+    c.that("they are there again after the window was closed", "Your remarks 2" in h2.press("a"), h2.draw())
+    text = h.press("v")
+    c.that("the answer shows them all, and nothing is chosen yet", "src/port.cpp, row 12" in text and "Say why 1." in text and "(\u25cf)" not in text and "pulls/64/reviews" in text, text)
+    c.that("y wants to know first what it is", "Say first what it is" in h.press("y") and not pull().get("reviews"))
+    h.press("2", "w", *"Nearly.", "escape")
+    text = h.press("y")
+    got = (pull().get("reviews") or [{}])[0]
+    c.that("the review is about the commit that was looked at, with each remark at its row", got == {"commit_id": sha, "event": "REQUEST_CHANGES", "body": "Nearly.", "comments": [
+        {"path": "old.txt", "line": 2, "side": "LEFT", "body": "Good.\nGone."}, {"path": "src/port.cpp", "line": 12, "side": "RIGHT", "body": "Say why 1."}]}, got)
+    c.that("and they are used up", "sent to #64: asks for changes" in text and "Your remarks" in text and "Your remarks 2" not in text and not h.hub.pages[-1].remarks, text)
+    # somebody adds to it meanwhile
+    h.press("v", "1")
+    state = t.gh_state()
+    state["pulls"][0]["headRefOid"] = "b" * 40
+    t.gh_state(pulls=state["pulls"])
+    text = " ".join(h.press("y").split())
+    c.that("what was added since the look is not taken unseen", len(pull()["reviews"]) == 1 and "Something was added to it since you looked" in text and h.hub.pages[-1].p.sha == "b" * 40, text[-400:])
+    # merging
+    text = h.press("g")
+    c.that("before a merge it says what is red, and what still runs", "A check that is red" in text and "windows" in text and "A check that still runs" in text and "a word is asked for" in text, text)
+    c.that("and the very line", "gh pr merge 64 --repo Krealsion/Loom --merge --match-head-commit %s" % ("b" * 40) in " ".join(text.split()), text)
+    h.press("y")
+    c.that("y alone does not pass that", pull().get("state") is None)
+    h.press("n")
+    state = t.gh_state()
+    state["pulls"][0].update(headRefOid=sha, statusCheckRollup=[check("linux", "SUCCESS")])
+    t.gh_state(pulls=state["pulls"])
+    h.press("r"), h.press("g")
+    c.that("with everything green one y is enough", "Look at" not in h.draw() and " y " in h.draw(), h.draw())
+    text = h.press("2")
+    c.that("a way that would lose a commit that is named elsewhere is held", "weaveros" in text and "only a merge commit keeps it" in " ".join(text.split()) and "--squash" in text, text)
+    h.press("1", "d")
+    text = h.press("y")
+    c.that("it is merged, by a merge commit", pull().get("merged") == "--merge" and "#64 is in main now" in text and "pull --ff-only" in text and "--delete-branch" in t.gh_state()["calls"][-2]["words"] + [w for x in t.gh_state()["calls"][-6:] for w in x["words"]], text)
+    c.that("and is not in the list any more", "#64" not in "\n".join(l for l in h.draw().split("\n") if "is in main" not in l), h.draw())
+    # one's own
+    text = h.press("a", "v")
+    c.that("one's own can be talked about, and not taken: GitHub does not let one", text.count("not for one of your own") == 2, text)
+    t.gh_state(refuses="gh: Can not approve your own pull request (HTTP 422)\n")
+    text = " ".join(h.press("1", "y").split())
+    c.that("and what GitHub says to it is said in plain words", "lets nobody take, or refuse, a pull request of their own" in text, text[-300:])
+    t.gh_state(refuses="")
+    # a line that the merge would write into the history
+    state = t.gh_state()
+    state["pulls"][1].update(isDraft=False, body="It is done.\n\n\U0001f916 Generated with [Claude Code](https://claude.com/claude-code)")
+    t.gh_state(pulls=state["pulls"])
+    h.press("escape", "r")
+    text = h.press("g")
+    c.that("a credit to an AI in its text is held, as the merge writes that down", "the merge writes it into the history" in " ".join(text.split()), text)
+    # what gh says is of any shape
+    for said in ([], {}, [5, None], [{"number": "x"}], [{"number": 1, "headRefOid": "zz"}]):
+        try:
+            got = [reviewing.Pull("a/b", p) for p in said if isinstance(p, dict)] if isinstance(said, list) else []
+        except repo.Wrong:
+            got = "said"
+        c.that("what has not its shape is none: %s" % str(said)[:30], got in ([], "said"), got)
+    odd = reviewing.Pull("a/b", {"number": 1, "headRefOid": "a" * 40, "title": 5, "author": "x", "statusCheckRollup": [None, {}, {"state": "ERROR", "context": 7}], "createdAt": 5, "body": None})
+    c.that("and what has other things in it is read as far as it goes", (odd.title, odd.author, [x.state for x in odd.checks]) == ("", "somebody", ["runs", "red"]), (odd.title, odd.author, [x.state for x in odd.checks]))
+    t.gh_state(signed_in=False)
+    h = Hands("pulls", t.top)
+    c.that("with nobody signed in, that is said, with the line that does it", "gh auth login" in h.draw(), h.draw())
+    t.gh_state(signed_in=True, closed_to=["Krealsion/WeaverOS"])
+    h = Hands("pulls", t.top)
+    c.that("one that cannot be asked holds up no other", "Could not resolve to a Repository" in h.draw() and "#65" in h.draw(), h.draw())
+    for size in ((20, 5), (40, 10), (80, 24), (213, 60)):
+        h.size = size
+        h.draw(), h.press("a", "tab", "tab", "tab", "v", "escape", "g", "escape", "escape", "escape")
+        if h.hub.over:
+            h = Hands("pulls", t.top, size=size)
+    c.that("the review can be drawn at every size", True)
+
+
+PARTS = {"review": (the_review, {}), "commit": (the_commit, {}), "pulls": (the_pulls, {}), "chain": (chain, {}), "reads": (reads, {}), "looks": (the_looks, {}), "sends": (sends, {}), "window": (window, {}), "hostile": (hostile, {})}
 
 if __name__ == "__main__":
     sys.exit(own.tried(Git, PARTS))

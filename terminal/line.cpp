@@ -353,7 +353,7 @@ bool is_reserved(const std::string& word) {
   return command_named(word) || std::ranges::find(own_words, word, [](const char* w) { return std::string(w); }) != std::end(own_words);
 }
 
-bool opens_in_a_tab(const std::string& word) { return word == "logs" || word == "push" || word == "commits"; }
+bool opens_in_a_tab(const std::string& word) { return word == "logs" || word == "push" || word == "commit" || word == "commits" || word == "pulls"; }
 
 // ---- a line ----
 
@@ -396,7 +396,7 @@ Resolved resolve(const std::string& typed, const Around& a) {
   const std::vector<Word> words = words_of(line, &open);
   const std::string first = words.front().quoted ? "" : words.front().text;
   const bool said = (first == "close" && words.size() > 2) // "close the door, please", and "push the branch when it is done"
-                    || ((first == "push" || first == "commits") && words.size() > 1 && !words[1].text.starts_with("-"));
+                    || (first != "logs" && opens_in_a_tab(first) && words.size() > 1 && !words[1].text.starts_with("-"));
   if (std::string why, right = through.empty() ? meant_of_application(line, words, a, &why) : ""; !right.empty())
     return right.ends_with("<path>") ? wrong(std::move(r), std::move(why), std::move(right)) : nearly(std::move(r), std::move(why), std::move(right));
   if (is_reserved(first) && !said) {
@@ -430,7 +430,7 @@ Resolved resolve(const std::string& typed, const Around& a) {
   if (!r.through.empty()) return wrong(std::move(r), "'" + r.through.back() + "' comes down to '" + line + "', which is no command", {});
   // A sentence begins with a large letter, and a command never does.
   const bool sentence = words.size() > 1 && !first.empty() && first[0] >= 'A' && first[0] <= 'Z';
-  if (!first.empty() && !sentence) {
+  if (!first.empty() && !sentence && !said) {
     if (const std::string word = meant(first, words.size() == 1, words.size() > 1 && words[1].text.starts_with('@'), aliases); !word.empty()) {
       return nearly(std::move(r), "'" + first + "' is no command, and nearly one", word + line.substr(words.front().end));
     }

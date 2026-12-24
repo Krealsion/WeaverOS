@@ -2,6 +2,8 @@
 
     python kit/git/repos.py push               a window: pick what is to go, look at it, and send it after one yes
     python kit/git/repos.py commits            the same view, to look at: the commits, the files, the changes
+    python kit/git/repos.py commit             what is changed and in no commit yet, and the commit of it after one yes
+    python kit/git/repos.py pulls              the pull requests that are open: to read, to answer at their rows, and to merge
     python kit/git/repos.py push --plain       all that would be done, as text, and nothing is
 
 Repositories are found in the folders that are named with `+` or `--in <folder>`, which are kept, and where this is
@@ -65,7 +67,12 @@ class Hub(Window):
         self.all, self.shown, self.picked, self.letters = [], [], [], {}
         self.since, self.since_when, self.asked_last = "", 0, time.monotonic()
         self.looks, self.asking, self.first, self.looking, self.pc = {}, set(), {}, False, looking.ThisPC()
-        self.push(pages.List(self))
+        self.places, self.no_gh, self.me = {}, "", ""      # for `pulls`: what is open in each, why nobody can be asked, and who asks
+        if name == "pulls":
+            import reviewpages      # here, as that is made of pages.py
+            self.push(reviewpages.Open(self))
+        else:
+            self.push(pages.List(self))
 
     # ---- finding and looking ----
 
@@ -140,9 +147,12 @@ class Hub(Window):
         # All are here: they stand in one order now, and each keeps its letter, whatever is heard of them after this.
         self.looking = False
         self.order()
+        if self.name == "pulls":
+            self.ask_places()
+            return
         self.picked = [r for r in self.all if r.folder in was and not sending.cannot(r)]
         for r in self.all:
-            if r.remote and r.branch and r.sha and not r.wrong and not self.since:
+            if r.remote and r.branch and r.sha and not r.wrong and not self.since and self.name != "commit":
                 self.ask(r)
             else:
                 self.look_through(r)
@@ -150,11 +160,11 @@ class Hub(Window):
     def order(self):
         def rank(r):
             if self.name != "push":
-                return 0 if r.commits else 1 if r.wrong else 2
+                return 0 if (r.loose if self.name == "commit" else r.commits) else 1 if r.wrong else 2
             return 0 if not sending.cannot(r) else 1 if r.commits or r.behind or r.wrong or r.holds else 2 if r.loose else 3
         self.all.sort(key=lambda r: (rank(r), r.name.lower(), r.folder.lower()))
         self.shown = list(self.all)
-        letters = pages.LETTERS if self.name == "push" else pages.LETTERS.replace("s", "")
+        letters = pages.LETTERS if self.name != "commits" else pages.LETTERS.replace("s", "")
         self.letters = {r: letters[i] for i, r in enumerate(self.shown[:len(letters)])}
         self.version += 1
 
@@ -257,6 +267,108 @@ class Hub(Window):
             return self.look_again()
         pages.ask_folder(self, then)
 
+    def commit_page(self, r):
+        import commitpages      # here, as that is made of pages.py
+        return commitpages.Committing(self, r.folder)
+
+    # ---- the review of one ----
+
+    def ask_places(self):
+        """What is open in each of the repositories, by gh."""
+        import pulls
+        import reviewing
+        import reviewpages
+        self.places = reviewpages.places_of(self.all)
+
+        def then(why):
+            self.no_gh = str(why) if why else ""
+            if self.no_gh:
+                return
+            self.work(reviewing.me, lambda who: setattr(self, "me", who if isinstance(who, str) else ""))
+            for where in self.places:
+                self.work(lambda where=where: reviewing.open_ones(where), lambda found, where=where: self.places.__setitem__(where, found), busy="asking")
+        self.work(pulls.ready, then, busy="asking")
+
+    def once_more(self, one, quiet=False):
+        import reviewing
+
+        def then(p):
+            if isinstance(p, Exception):
+                return self.say(p, "bad", 60)
+            new = p.sha != one.p.sha
+            one.p, one.got = p, {}
+            one.version += 1
+            if quiet and not new:
+                return None
+            return self.say("something was added to it: it ends with %s now" % p.sha[:9] if new else "nothing was added to it", "ask" if new else "good")
+        self.work(lambda: reviewing.once_more(one.p), then, busy="asking")
+
+    def moved(self, one, e):
+        """Something was added to one since it was looked at: that is shown, and nothing was done."""
+        one.p, one.got = e.now, {}
+        one.version += 1
+        self.pages = self.pages[:self.pages.index(one) + 1]
+        self.say(e, "bad", 60)
+
+    def answer(self, asked):
+        """A verdict, and the remarks with it."""
+        import reviewing
+        one, verdict = asked.of, asked.verdict
+
+        def then(what):
+            if isinstance(what, reviewing.Moved):
+                return self.moved(one, what)
+            if isinstance(what, Exception):
+                return self.say("NOT SENT: %s\n%s" % (reviewing.in_words(str(what)), what), "bad", 120)
+            one.remarks, one.words, one.got = [], "", {}
+            one.keep()
+            if asked in self.pages:
+                self.pages.remove(asked)
+            self.once_more(one, quiet=True)
+            return self.say("sent to #%d: %s" % (one.p.n, reviewing.VERDICTS[verdict]), "good", 30)
+        self.work(lambda: reviewing.send_review(one.p, verdict, one.words, one.remarks), then, busy="sending")
+
+    def merge(self, one):
+        """Puts together what one has to know before it is in."""
+        import reviewing
+        import reviewpages
+
+        def make():
+            p, commits = reviewing.once_more(one.p), reviewing.commits_of(one.p)
+            if p.sha != one.p.sha:
+                raise reviewing.Moved(p)
+            shas, named = {c[0] for c in commits}, []
+            for r in self.all:
+                if not r.wrong and r.sha:
+                    named += [("%s, in %s," % (r.name, where), sha) for sha, where in r.names().items() if sha in shas]
+            return p, commits, named
+
+        def then(what):
+            if isinstance(what, reviewing.Moved):
+                return self.moved(one, what)
+            if isinstance(what, Exception):
+                return self.say("NOT DONE: %s" % what, "bad", 60)
+            one.p = what[0]
+            return self.push(reviewpages.Merge(self, one, *what))
+        self.work(make, then, busy="looking")
+
+    def put_in(self, asked):
+        import pulls
+        import reviewing
+        p, one = asked.p, asked.of
+
+        def then(what):
+            if isinstance(what, reviewing.Moved):
+                return self.moved(one, what)
+            if isinstance(what, Exception):
+                return self.say("NOT MERGED: %s\n%s" % (reviewing.in_words(str(what)), what), "bad", 120)
+            one.drafts.keep(p, [], "")
+            here = [r for r in self.all if any(pulls.place_of(r, x) == p.where for x in r.remotes)]
+            del self.pages[1:]
+            self.ask_places()
+            return self.say("#%d is in %s now.%s" % (p.n, p.base, "".join(" `git -C %s pull --ff-only` brings it here, on that branch." % r.folder for r in here[:1])), "good", 60)
+        self.work(lambda: reviewing.merge(p, asked.way, asked.delete), then, busy="merging")
+
     # ---- a pull request ----
 
     def open_pull(self, r, branch=None, base=None, kept=None):
@@ -342,6 +454,8 @@ class Hub(Window):
 
     def browse(self, address):
         import pullpages
+        if not address.startswith("https://"):
+            return
         self.work(lambda: pullpages.browse(address), lambda what: self.say("it opens in your browser" if what is True else "no browser opened. `c` copies the address", "good" if what is True else "ask"))
 
     # ---- sending ----
@@ -492,7 +606,7 @@ def plain_plan(hub, out=print):
 
 def main(argv=None):
     p = argparse.ArgumentParser(prog="repos", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("what", nargs="?", default="commits", choices=["push", "commits"])
+    p.add_argument("what", nargs="?", default="commits", choices=["push", "commits", "commit", "pulls"])
     p.add_argument("--since", default="", metavar="WHEN", help="for commits: since a time (`9 hours ago`) or a commit, and not since it was last sent")
     p.add_argument("--in", dest="folders", action="append", metavar="FOLDER", help="look for repositories in this folder, and keep that")
     p.add_argument("--only", action="append", metavar="REPOSITORY", help="these alone, whatever else is known; nothing is kept of it")
@@ -516,6 +630,8 @@ def main(argv=None):
             named.append(os.path.abspath(os.path.join(HERE, "..", "..")))
     hub = Hub(a.what, [] if a.only else kept.folders, named, kept)
     hub.since = a.since.strip() if a.what == "commits" else ""
+    if a.what in ("commit", "pulls") and (a.plain or not (sys.stdin.isatty() and sys.stdout.isatty())):
+        p.error("`%s` is a window, and there is none here. `%s` is the line" % (a.what, "git commit" if a.what == "commit" else "gh pr list"))
     if a.plain or not (sys.stdin.isatty() and sys.stdout.isatty()):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
         try:

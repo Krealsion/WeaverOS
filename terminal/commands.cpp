@@ -193,6 +193,8 @@ const std::vector<Command>& commands() {
       {"log note", "put a line into the shared log, for every agent", logs, "living.log.Write", {{"words", What::Rest}}, show_log, 30, 1, {{"of", ""}, {"tag", "0"}}},
       {"logs", "the logs, to look through and to follow, in a tab; `open logs`: in a window", "", "", {{"words", What::Rest, "", false}}},
       {"push", "your repositories, what each has that was not sent yet, and the sending of it after your yes, in a tab; `open push`: in a window", "", "", {{"words", What::Rest, "", false}}},
+      {"pulls", "the pull requests that are open in your repositories, to read, to answer and to merge, in a tab", "", "", {{"words", What::Rest, "", false}}},
+      {"commit", "what is changed in your repositories and in no commit yet, and the commit of it after your yes, in a tab", "", "", {{"words", What::Rest, "", false}}},
       {"commits", "what is new in your repositories since it was last sent, in a tab; `commits --since yesterday`: since then", "", "", {{"words", What::Rest, "", false}}},
       {"run", "a text program, in a tab of this window", "", "", {{"program", What::Rest}}},
       {"open", "the same in a window of its own, which goes on without this one", "", "", {{"program", What::Rest}}},

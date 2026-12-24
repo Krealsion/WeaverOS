@@ -1,11 +1,13 @@
 # Your repositories
 
-`push` shows what your repositories have that was not sent yet, and sends it after your yes. `commits` shows what is new in
-them, to read. Both are text programs in a tab of [the terminal](terminal.md), take Python and Git, and run in any terminal:
+`push` shows what your repositories have that was not sent yet, and sends it after your yes. `commit` takes what you changed
+into a commit, `commits` shows what is new in them, to read, and `pulls` has the pull requests that are open. All four are text programs in a tab of [the terminal](terminal.md), take Python and Git, and run in any terminal:
 
 ```powershell
 python kit/git/repos.py push
 ```
+
+They are plain windows on Git: what you do beside them in a shell stands in them, and what you do in them is there for Git.
 
 ## Which repositories
 
@@ -15,6 +17,18 @@ you have named none. The folders are kept in `.weaveros\git\repositories.json` i
 
 Each has a letter. Its row says the branch you are on, where that goes, how many commits would go, and below it what is in the way:
 something newer there, files that are not committed, no place to go to. Where one line of Git would help, it stands there for you to type.
+
+## A commit
+
+`commit` lists what you changed and is in no commit yet. In a repository each file has a letter, which takes it into the commit or leaves
+it, and `*` does so with all. `Enter` opens a file in the places that changed, each with a letter of its own, so that two matters in one
+file become two commits. The files themselves are never changed.
+
+`m` writes the message: a title that says what holds from now on, an empty row, and why. It is kept as you type, also when you close the
+window. Under it stands what the project says about commits in its `CONTRIBUTING.md`, and what of yours is not so.
+
+`p` shows the whole commit, who it is by, and what one would not want in it ([the same as before sending](#what-is-looked-for-before)). `y` commits it. A hook of
+yours is heard as always. `push` sends it.
 
 ## Sending
 
@@ -67,6 +81,22 @@ Without it the branch is sent all the same, and GitHub's own page opens in your 
 
 **A repository that is not at GitHub yet**: `m` shows the two lines that make a place for it, one private and one public. That choice is
 yours, and nothing here makes it. As soon as the place is there, the list says so.
+
+## Looking at somebody's pull request
+
+`pulls` lists what is open at GitHub in all of your repositories: who wrote it, how large it is, what the checks say, and whether somebody
+answered. A letter goes into one, and `Tab` through it: what it says and its checks, all that it changes, its commits.
+
+In the change, `Enter` at a row says something there. It stays with you, also when you close the window, until you send it: `v` is your
+answer to the whole. `1` takes it, `2` asks for changes, `3` only says something, and all that you said at its rows goes along in one go.
+GitHub lets nobody take a pull request of their own.
+
+`g` merges it. Before that you see what the checks say, whether somebody asked for changes, and how it goes in: as a merge commit, which
+keeps each commit as it is, as one new commit, or each made anew. Where another repository of yours names one of its commits, only the first
+keeps that one, and it is said.
+
+An answer and a merge are always about the very commit that you looked at. If something was added meanwhile, nothing is sent, and you see it
+first. This takes `gh`, and your sign-in to it.
 
 ## What is new
 

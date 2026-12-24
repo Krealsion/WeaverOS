@@ -110,6 +110,8 @@ ZEN_TEST("a command shows the message it is, with what was not given said apart"
   ZEN_CHECK_SAME(s.row("open htop"), "opens in a window of its own: htop");
   ZEN_CHECK_SAME(s.row("push"), "runs in a tab: push");
   ZEN_CHECK_SAME(s.row("commits --since yesterday"), "runs in a tab: commits --since yesterday");
+  ZEN_CHECK_SAME(s.row("pulls"), "runs in a tab: pulls");
+  ZEN_CHECK_SAME(s.row("commit"), "runs in a tab: commit");
   ZEN_CHECK_SAME(s.row("open push"), "opens in a window of its own: push");
 }
 
@@ -118,7 +120,7 @@ ZEN_TEST("prose is one letter, every character as it was typed") {
   for (const char* words : {"Can you check \"blue\" and $r3.field?", "two  spaces   and a tab\tstay", "  so do these at the ends  ",
                             "caf\xc3\xa9, \xe6\x97\xa5\xe6\x9c\xac, \xf0\x9f\x98\x80", "a line\nstatus\nshutdown now\n",
                             "Read this for me, please", "Do you think so?", "why?", "no", "C:\\new\\table is where it is", "one \" quote",
-                            "Shutdown is what I fear", "it says allow, y, yes and Enter", "push the branch when it is done", "commits from outside wait"})
+                            "Shutdown is what I fear", "it says allow, y, yes and Enter", "push the branch when it is done", "commit it as one", "pulls the rope", "commits from outside wait"})
     ZEN_CHECK_SAME(s.letter(words), std::string("vision: ") + words);
   ZEN_CHECK_SAME(s.row("How is \"it\" going?"), "send @living.mail living.mail.Post to=vision text=How is \"it\" going? | not given: about, tag (0)");
   ZEN_CHECK_SAME(s.letter("> status"), "vision: status");

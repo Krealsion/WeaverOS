@@ -59,6 +59,9 @@ public:
   PickUp pick_up(loom::Switchboard& bus, loom::WeaveId id, std::string_view name,
                  const std::filesystem::path& library);
 
+  /// What this name kept was taken away or is another now, by somebody else than this.
+  void forget(std::string_view name);
+
   /// The file a name is kept in. A name is letters, digits, `.`, `-` and `_`.
   std::filesystem::path file_of(std::string_view name) const;
   static bool good_name(std::string_view name);

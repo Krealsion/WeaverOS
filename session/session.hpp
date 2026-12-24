@@ -10,6 +10,7 @@
 #include "root.hpp"
 #include "weaves.hpp"
 
+#include <folder.hpp>
 #include <held.hpp>
 #include <screen.hpp>
 #include <shelf.hpp>
@@ -25,6 +26,7 @@
 #include <zen/host/reactor.hpp>
 #include <zen/kernel/kernel.hpp>
 
+#include <atomic>
 #include <deque>
 #include <filesystem>
 #include <map>
@@ -32,6 +34,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace living {
@@ -162,6 +165,7 @@ struct Piece {
   std::unique_ptr<zen::Screen> screen;
   std::unique_ptr<zen::Shelf> shelf;
   std::unique_ptr<zen::Sounder> sounder;
+  std::string since; ///< it is open; a restart of the session does not count
   std::int64_t step = 0;
   double gathered = 0;
   std::int64_t steps_taken = 0; ///< how many times it was told to move, however far each went
@@ -357,9 +361,10 @@ class Desk : public loom::WeaveBase<
                               msg::Read, msg::ReadNotes, msg::AskStatus, msg::Keep, msg::Shutdown,
                               msg::HandOver, Stepped,
                               msg::LookApprovals, msg::AskSeed, msg::AwaitApproval, Answered,
-                              msg::Who, msg::Hold, msg::Lift, msg::OpenRoot>,
+                              msg::Who, msg::Hold, msg::Lift, msg::OpenRoot,
+                              msg::Take, msg::Launch, msg::Back, msg::Drop, msg::LookApps>,
                  loom::Emit<msg::Done, msg::Pictured, msg::Words, msg::Word, msg::Notes, msg::Note,
-                            msg::Status, msg::PieceStatus, msg::Someones, msg::RootOpens, loom::Result, loom::Refused, zen::msg::Begin,
+                            msg::Status, msg::PieceStatus, msg::Someones, msg::RootOpens, msg::Apps, loom::Result, loom::Refused, zen::msg::Begin,
                             zen::msg::Recall, zen::msg::Step, zen::msg::Drive>> {
 public:
   explicit Desk(Session* s) : _s(s) {}
@@ -386,6 +391,11 @@ public:
   void on(const msg::Hold& m, loom::Mail& mail);
   void on(const msg::Lift& m, loom::Mail& mail);
   void on(const msg::OpenRoot& m, loom::Mail& mail);
+  void on(const msg::Take& m, loom::Mail& mail);
+  void on(const msg::Launch& m, loom::Mail& mail);
+  void on(const msg::Back& m, loom::Mail& mail);
+  void on(const msg::Drop& m, loom::Mail& mail);
+  void on(const msg::LookApps& m, loom::Mail& mail);
 
 private:
   struct Waiting {
@@ -432,6 +442,7 @@ public:
     int listen = 7766;      ///< the door's port in a guests file this start writes
     double after = 0;       ///< end after this many seconds, for a test; 0 runs until told
     bool alone = false;     ///< bring nothing back: the keeper asks it when the session goes down again and again
+    int cut_at = 0;         ///< for a test session alone, as above: end before this change to what is installed, as the power would
   };
 
   /// What `run` returns when it was asked to give way to a new core (`next_core`).
@@ -536,6 +547,17 @@ public:
   loom::WeaveId named(const std::string& name) const;
   std::string who_at(loom::WeaveId id) const; ///< `who`, and for a part of the session its role
 
+  // ---- what is installed (apps.cpp) ----
+  /// Unpack this .zip, on a thread of its own, and put in what is in it: what came of it is said under `key`, as an
+  /// Answered. `person`: who asks may decide for the person. False, and why, when it is not begun.
+  bool take(const std::string& zip, const std::string& by, bool person, std::string* key, std::string* words);
+  bool launch(const std::string& name, const std::string& by, std::string* words);
+  bool go_back(const std::string& name, bool as_it_was, const std::string& by, std::string* words);
+  bool drop(const std::string& name, bool keep, bool delete_kept, std::string* words);
+  msg::Apps look_apps(const std::string& name);
+  /// What is called so here, as it is written: names that differ in case alone are one.
+  std::string as_written(const std::string& name) const;
+
   // ---- the storage broker (store.cpp) ----
   /// Whose space a sender's asks reach: its kind (pieces, weaves, guests) and name, and how its
   /// writes are signed. False for a sender the session does not know.
@@ -571,6 +593,7 @@ public:
 
 private:
   void begin(Piece& p, loom::Mail* mail);
+  bool begins(loom::WeaveId id) const; ///< whether it was built with this session's Zengine, and so can hear that it may
   // What the session does for a boxed piece is done outside of the box (boxed.cpp).
   static std::string no_boxed_one(const fs::path& file); ///< why this boxed file cannot be opened here; nothing for any other
   void hold_to_box(Piece& p, const fs::path& running); ///< whether it is boxed, and what is done for it accordingly
@@ -622,6 +645,28 @@ private:
   bool write_decisions(std::string* words);
   std::string under_way(const std::string& name) const;
   void say_policy_notes();
+  // What is installed (apps.cpp). The folder knows what is there, and `_pieces` what runs.
+  void begin_apps();    ///< before anything is brought back: what was cut short is finished or undone
+  void go_on_with_apps(); ///< after: what waited for the person asks again
+  void apps_turn();     ///< what was unpacked is put in; of what nobody allowed nothing is left
+  bool put_in(apps::Unpacked u, const std::string& by, bool person, std::string* words);
+  bool bring_in(const std::string& name, const std::string& by, std::string* words); ///< its next version, in place of the one there is
+  bool is_next(const std::string& name, const fs::path& file) const; ///< whether that is what this library is
+  bool is_installed(const std::string& name, const fs::path& file) const;
+  fs::path installed_library(const std::string& name, const fs::path& remembered) const; ///< which of its versions is to be loaded
+  void keep_for_back(const std::string& name);       ///< a copy of what it keeps, before its next version has it
+  std::string came_in(const std::string& name);      ///< its next version runs: from now on it is the one there is
+  void nothing_came(const std::string& name);        ///< of its next version
+  void stop_asking(const std::string& name);         ///< the person: it is not wanted any more
+  void was_opened(const std::string& name);
+  std::string was_closed(const std::string& name);   ///< and what to say of it, or nothing when it is not installed
+  bool said_no(const Request& r);                    ///< to a newer version of what is installed: that alone is refused
+  bool has_another(const std::string& name) const;   ///< that goes on when its next version is refused
+  std::string version_words(const Request& r) const; ///< for the person's question
+  bool puts_back(apps::App& a, std::string* words);  ///< what it kept as it left this version
+  bool finish_drop(const std::string& name, bool delete_kept, std::string* words);
+  void forget_decision(const std::string& artifact); ///< but no denial
+  msg::App look_at(const std::string& name);
   /// The store's policy, and what the session adds to it: a build under a "rebuilds until" is
   /// pinned before it is judged, an approved piece may say what its decision says, and a load
   /// refused for want of a decision is marked so that it is held (`_undecided`).
@@ -701,6 +746,20 @@ private:
   int _copies = 0, _pictures = 0;
   bool _quit = false, _bringing_back = false;
   living::Held _held;
+  apps::Folder _apps;
+  /// A .zip that is being unpacked.
+  struct Taking {
+    std::string key, by, zip;
+    bool person = false;
+    apps::Unpacked got;
+    std::atomic<bool> done = false;
+    std::jthread thread; ///< last: it ends before what it writes to goes
+  };
+  std::vector<std::unique_ptr<Taking>> _taking;
+  int _next_taking = 1;
+  std::string _apps_trouble; ///< what could not be written down, said once
+  std::string _dropping; ///< not taken out whole yet; as the session begins, not to be brought back
+  bool _dropped = false; ///< and it is out, whole
   std::unique_ptr<Asker> _asker;
   std::vector<Request> _requests;
   std::vector<Rebuilds> _rebuilds;

@@ -1,0 +1,137 @@
+#pragma once
+
+// The applications that are installed: a folder each in `<home>/apps`, and in it a folder for each version that is
+// there and one file, `app.json`, that says which of them is which. What runs is the session's to know (session/apps.cpp),
+// and what an application is, which version it has and who put it in is known here and nowhere else.
+//
+//     <home>/apps/garden/app.json
+//                        /1/garden.wasm, assets, README.txt ...     the version before
+//                        /2/garden.wasm ...                         the one there is
+//                        /kept-1/...                                what it kept as 2 took the place of 1
+//
+// Nothing is changed in place. A version is unpacked beside, moved in whole, and there from the moment on that
+// app.json names it, which is written whole or not at all. So whenever the power goes, what is found is the one state or the
+// other; what no app.json names is cleared away at the next start (`clear`).
+
+#include <cstdint>
+#include <filesystem>
+#include <functional>
+#include <optional>
+#include <stop_token>
+#include <string>
+#include <vector>
+
+namespace living::apps {
+
+namespace fs = std::filesystem;
+
+/// One version of an application: what its .zip said of it, in its maker's words, and where it came from.
+struct Version {
+  int n = 0;                          ///< its folder; 0: there is none
+  std::string version, about, source; ///< as its maker wrote them, or empty
+  std::string library, build;         ///< its file's name, and which build that is, as Loom names one
+  bool boxed = false;
+  std::string from, sum;              ///< the .zip's name, and its bytes' name
+  std::string by, at;                 ///< who put it in, and when
+  explicit operator bool() const { return n != 0; }
+  /// "1.2", or for one that says no version which build it is.
+  std::string called() const { return version.empty() ? "build " + build.substr(0, 8) : version; }
+};
+
+struct App {
+  std::string name;
+  Version now, before;
+  Version next;           ///< it waits for the person, or for being loaded; nothing else speaks of it
+  bool as_it_was = false; ///< what it kept as it left that version is to be put back, once it runs again
+  std::string closed;     ///< since when it is closed; empty: it is not
+  std::string denied;     ///< the build of a newer one that its person said no to
+  std::string trouble;    ///< app.json cannot be read, and why: nothing is done with it
+};
+
+/// Which of two versions is the newer: more than 0 when `a` is, less when `b` is, 0 when that cannot be told.
+int newer(const std::string& a, const std::string& b);
+
+/// What was in a .zip, unpacked and not yet anybody's.
+struct Unpacked {
+  std::string name; ///< of the application: its one folder's
+  Version version;
+  fs::path in;      ///< the folder it lies in, under `1`
+  std::string why;  ///< it is none, and why; everything else is empty then
+};
+
+class Folder {
+public:
+  /// `step` is called before each change to the disk (`about_to`).
+  explicit Folder(fs::path where, std::function<void()> step = {});
+
+  /// What is left of what was cut short is taken away, and every app.json is read. Once, as the session begins.
+  void clear();
+  const std::vector<App>& all() const { return _all; }
+  /// By its name, in whatever letters.
+  App* named(const std::string& name);
+  const App* named(const std::string& name) const { return const_cast<Folder*>(this)->named(name); }
+
+  /// Unpack this .zip beside the others. It touches nothing that another call reads, so it may run on a thread of its own.
+  Unpacked unpack(const fs::path& zip, std::stop_token stop = {}) const;
+  void leave(const Unpacked& u) const; ///< it is not wanted after all
+  /// It is `name`'s `next` from now on, in the place of one that was. Null, and why, when it could not be.
+  App* add(Unpacked u, std::string* why);
+  /// `next` is the one there is now, and what was is the one before; what is older goes.
+  bool settle(App& app, std::string* why);
+  /// Nothing came of `next`. Without another version nothing is left of the application.
+  bool forget_next(App& app, std::string* why);
+  /// app.json, as `app` says.
+  bool write(const App& app, std::string* why) const;
+  /// All of it goes.
+  bool remove(const std::string& name, std::string* why);
+
+  fs::path folder_of(const App& app, const Version& v) const { return _where / app.name / std::to_string(v.n); }
+  fs::path library_of(const App& app, const Version& v) const { return folder_of(app, v) / v.library; }
+  fs::path kept_as(const App& app, const Version& v) const { return _where / app.name / ("kept-" + std::to_string(v.n)); }
+  bool there(const App& app, const Version& v) const; ///< whether its library is
+  const fs::path& where() const { return _where; }
+
+  /// A change to the disk comes now: for a test that ends there. Said here before each, and by whoever makes one that
+  /// goes with them.
+  void about_to() const {
+    if (_step) _step();
+  }
+  /// A file of whoever has this folder, beside the applications: what is under way, for the next start.
+  bool write_beside(const std::string& name, const std::string& bytes, std::string* why) const;
+  void done_beside(const std::string& name) const;
+
+private:
+  void tidy(const App& app) const; ///< what no app.json names
+  bool gone(const fs::path& what, std::string* why) const;
+  fs::path _where;
+  std::function<void()> _step;
+  std::vector<App> _all;
+};
+
+/// What something called `name` keeps in a session's home: its state (`held`), its saves (`saves`) and its own space
+/// (`store`). They stay when it is closed, and are found again by its name alone.
+class Keeps {
+public:
+  Keeps(fs::path home, std::string name) : _home(std::move(home)), _name(std::move(name)) {}
+  std::uintmax_t size() const;
+  /// All of it, copied into this folder: whole, or not there.
+  bool copy_to(const fs::path& to, std::string* why) const;
+  /// What was copied, in the place of what is kept now. It can be done twice, for one that was cut short. `step` is called
+  /// before each of its two changes to the disk.
+  bool put_back(const fs::path& from, const std::function<void()>& step, std::string* why) const;
+  bool remove(std::string* why) const;
+  /// Every name that something is kept under.
+  static std::vector<std::string> names(const fs::path& home);
+
+private:
+  std::vector<fs::path> all() const; ///< each file and folder that is its own, from the home
+  fs::path _home;
+  std::string _name;
+};
+
+/// On the disk before this returns, whole, and in the place of what was there.
+bool write_lasting(const fs::path& file, const std::string& bytes, std::string* why);
+/// "1.2 KB"
+std::string size_words(std::uintmax_t bytes);
+
+} // namespace living::apps

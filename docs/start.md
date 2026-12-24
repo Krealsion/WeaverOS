@@ -22,6 +22,7 @@ time in `keeper.log`. Both work in the session's home, `%USERPROFILE%\.weaveros\
 | `guests.json` | who may come in, each with a secret of their own, and who of them is a person |
 | `loom-authority.json` | what you decided may run |
 | `pieces.json` | what is loaded, and comes back at each start |
+| `apps` | [the applications](your-applications.md) that are installed, each version in a folder of its own |
 | `held`, `saves`, `store`, `mail` | what each piece keeps, and the letters |
 
 Beside it, `session.decisions.json` says whom you hold and what you denied, so that an older copy of the
@@ -202,10 +203,13 @@ terminal:
 take "C:\Users\sam\Downloads\counter.zip"
 ```
 
-It is unpacked into their `%USERPROFILE%\.weaveros\pieces`, and the session asks them before it runs, as it asks
-about anything new. A newer one is taken the same way, and goes on with what the one before kept. The piece has to be
-built with the Zengine that their session has: `weaveros.json` in the WeaverOS of that version names it. With another
-it does not begin, and `notes counter` says so.
+The session unpacks it into its own home and asks them before it runs, as it asks about anything new. From then on it is one of
+[their applications](your-applications.md): a newer one is taken the same way, and goes on with what the one before kept. The piece has to be
+built with the Zengine that their session has: `weaveros.json` in the WeaverOS of that version names it. Another
+is not put in, and `take` or `notes counter` says so.
+
+Its version is that of your `project` line, `project(counter VERSION 1.1 LANGUAGES CXX)`, or what you write after `VERSION` in
+`living_add_piece`. Give each one you hand out another: it is what they read when an upgrade asks them.
 
 `take` says whether it is boxed. **A native one is a program**, and can do on their PC what they can, so they should take
 one only from somebody they trust.
@@ -255,7 +259,7 @@ or with `--checkout` and a clone of its own to write in. A letter wakes it there
 
 When one does what it should not, `hold grace` closes its connection and turns it away until you
 lift it [as root](terminal.md#root), and says what it had under way. `hold all` does it for every agent. What it loaded goes on running;
-`unload` takes a piece out.
+`close` takes a piece out.
 
 ## What the dialog holds
 

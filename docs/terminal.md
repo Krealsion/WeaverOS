@@ -51,13 +51,17 @@ or `log`, before you do it again. A command that failed never turns into a lette
 | `run <program> ...`, `open <program> ...` | [a program](#programs-in-it), in a tab or in a window of its own |
 | `hold <agent> [<why>]`, `hold all` | turn an agent away until you lift it |
 | `root` | [the host's own console](#root), where holds and denials are lifted too |
-| `take <zip>` | put in [a piece that somebody built](start.md#hand-a-piece-to-somebody), once you allow it |
+| `apps`, `apps <name>` | [your applications](your-applications.md): what is installed, whether it is open, what it keeps |
+| `take <zip>` | put in an application that somebody built, or a newer one of it, once you allow it |
+| `launch <name>`, `close <name>` | open one, or bring its window back; close it |
+| `back <name>` | the version before runs again, with what is kept now; `--as-it-was` with what was kept when the newer one came |
+| `drop <name>` | take it out, with what you decided about it. It asks about what it kept: `--keep`, or `--delete-kept` |
 | `restart` | the session and this terminal anew: [below](#anew-without-closing-anything) |
 | `start`, `stop`, `update <why>`, `add <name>` | the session itself, and who may come in. In a clone `update` builds first |
 | `pass <name> [<account>]` | let an agent in from [a Windows account of its own](start.md#an-agent-with-a-windows-account-of-its-own) |
 | `prose-to <name>`, `share-log <name>`, `call-me <name>` | who plain words go to; who else may read your own log; another name for you |
 | `send @<role> <Shape> field=value ...`, `ask` the same | a message of your own; `ask` waits for its answer |
-| `clear`, `help`, `quit`, `quit now` | the window. `exit` and `close` are `quit` too, here and in root, `cls` is `clear`, and `?` is `help`; `quit` ends nothing that still runs in a tab, and names it, and `quit now` ends that too |
+| `clear`, `help`, `quit`, `quit now` | the window. `exit` and `close` alone are `quit` too, here and in root, `cls` is `clear`, and `?` is `help`; `quit` ends nothing that still runs in a tab, and names it, and `quit now` ends that too |
 
 `Tab` completes commands, names, roles, shapes and files. `Up` brings back a line you entered. `PageUp` and
 the wheel go back, words can be chosen with the mouse and copied with `Ctrl+C`, and `Ctrl+E` shows a long row

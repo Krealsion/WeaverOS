@@ -7,6 +7,8 @@
 how is the session = status
 how's the session = status
 what is running = status
+what is installed = apps
+open {app} = launch {app}
 what went wrong = notes
 what happened = notes
 what did {piece} say = notes {piece}

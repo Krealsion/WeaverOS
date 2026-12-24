@@ -28,7 +28,7 @@ struct Set {
     using namespace living;
     know<msg::AskStatus, msg::Load, msg::Reload, msg::Unload, msg::LoadWeave, msg::UnloadWeave, msg::Do, msg::Drive, msg::TakePicture,
          msg::Read, msg::ReadNotes, msg::Keep, msg::HandOver, msg::Shutdown, mail::Post, mail::Take, store::Put, store::Get, store::Keys,
-         store::Drop, msg::LookApprovals, msg::AskSeed, msg::AwaitApproval, msg::Who, msg::Hold, msg::Lift, msg::OpenRoot, log::Look, log::Show, log::Write>();
+         store::Drop, msg::LookApprovals, msg::AskSeed, msg::AwaitApproval, msg::Who, msg::Hold, msg::Lift, msg::OpenRoot, msg::Take, msg::Launch, msg::Back, msg::Drop, msg::LookApps, log::Look, log::Show, log::Write>();
     around.aliases = &aliases;
     around.standing = {true, "joshua", "", 7};
     around.prose_to = "vision";
@@ -253,8 +253,22 @@ ZEN_TEST("what goes by several names elsewhere is one command here") {
   }
   ZEN_CHECK_SAME(row_of(s("exit now")).does + ", " + row_of(s("cls")).does + ", " + row_of(s("?")).does, std::string("quit now, clear, help"));
   ZEN_CHECK_SAME(s.letter("close the door, please"), std::string("vision: close the door, please"));
+  ZEN_CHECK_SAME(s.row("close garden"), std::string("ask @living.desk living.Unload name=garden")); // an application's name, and that is another word
   s.aliases.add("close = status\n", "aliases.txt", false);
   ZEN_CHECK_SAME(s(std::string("close")).command->word, std::string("status")); // one's own alias goes before
+}
+
+ZEN_TEST("applications have words of their own, and `open` stays the programs'") {
+  Set s;
+  s.around.find = [](const std::string& command) { return command == "htop" ? Found{L"C:\\bin\\htop.exe", {}, {}} : Found{{}, "there is no program " + command, {}}; };
+  s.around.installed = [](const std::string& name) { return name == "garden" || name == "htop"; };
+  ZEN_CHECK_SAME(s.row("open garden"), std::string("'garden' is an application, and `open` is for text programs | launch garden"));
+  ZEN_CHECK_SAME(s.row("open htop"), std::string("opens in a window of its own: C:\\bin\\htop.exe")); // no application takes a program's place
+  ZEN_CHECK_SAME(s.row("open field"), std::string("there is no program field"));
+  ZEN_CHECK_SAME(s.row("take \"C:\\my files\\garden.zip\""), std::string("ask @living.desk living.Take path=\"C:\\my files\\garden.zip\""));
+  ZEN_CHECK_SAME(s.row("drop garden --delete-kept"), std::string("ask @living.desk living.Drop name=garden delete_kept=true | not given: keep (false)"));
+  ZEN_CHECK_SAME(s.row("back garden"), std::string("ask @living.desk living.Back name=garden | not given: as_it_was (false)"));
+  ZEN_CHECK_SAME(s("drop the idea").wrong, std::string("'drop' has no place for 'idea'"));
 }
 
 ZEN_TEST("root is opened by its own word alone") {

@@ -14,9 +14,24 @@ if(IS_DIRECTORY "${ASSETS}")
   file(COPY "${ASSETS}/" DESTINATION "${folder}/assets")
 endif()
 file(COPY "${LICENCES}/LICENSE" "${LICENCES}/THIRD_PARTY_NOTICES.md" DESTINATION "${folder}/licences")
+# What the session reads of it (core/apps/folder.cpp).
+set(says "{}")
+foreach(key NAME ITS_VERSION ABOUT SOURCE VERSION)
+  string(REGEX REPLACE "([\\\"])" "\\\\\\1" value "${${key}}")
+  string(REPLACE "\n" " " value "${value}")
+  string(REPLACE "ITS_VERSION" "version" name "${key}")
+  string(REGEX REPLACE "^VERSION$" "weaveros" name "${name}")
+  string(TOLOWER "${name}" name)
+  string(JSON says SET "${says}" "${name}" "\"${value}\"")
+endforeach()
+file(WRITE "${folder}/piece.json" "${says}\n")
 if(NOT SOURCE)
   set(SOURCE "(not said: ask whoever gave you this. The licence below entitles you to it)")
   message(WARNING "${NAME}: SOURCE in living_add_piece says where its source is, which whoever gets this .zip may ask for")
+endif()
+set(called "")
+if(ITS_VERSION)
+  set(called " ${ITS_VERSION}")
 endif()
 if(MODULE AND NOT LIBRARY)
   set(WARNS "It is boxed: it has a window and what it keeps, and can read none of your files,
@@ -25,13 +40,15 @@ else()
   set(WARNS "It is a program: it can do on your PC whatever you can, so take one only
 from somebody you trust.")
 endif()
-file(WRITE "${folder}/README.txt" "${NAME}, a piece for WeaverOS ${VERSION}. ${ABOUT}
+file(WRITE "${folder}/README.txt" "${NAME}${called}, a piece for WeaverOS ${VERSION}. ${ABOUT}
 
 To put it in, type this in WeaverOS's terminal, with the path of the .zip:
 
   take \"C:\\...\\${NAME}.zip\"
 
 The session asks you before it runs. ${WARNS}
+A newer one is put in the same way, and goes on with what this one kept.
+`close ${NAME}` closes it, `launch ${NAME}` opens it again, and `drop ${NAME}` takes it out.
 
 It has Zengine and Loom in it, which are under the AGPL-3.0-only: licences\\LICENSE has the text. Its source:
 ${SOURCE}

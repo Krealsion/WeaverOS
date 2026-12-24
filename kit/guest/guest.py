@@ -7,6 +7,8 @@ prints the answer and leaves. The words are the session's own (`session/living.h
     python guest.py ... load field <path to field.dll> [--assets <folder>] [--watch]
     python guest.py ... reload field [<path>]
     python guest.py ... unload field
+    python guest.py ... apps [<name>]
+    python guest.py ... take <file.zip> | launch <name> | close <name> | back <name>
     python guest.py ... load-weave agenda <path to agenda.dll> agenda.store [--watch]
     python guest.py ... unload-weave agenda
     python guest.py ... do field click:300,250 press:Space "type:some words"
@@ -25,6 +27,10 @@ prints the answer and leaves. The words are the session's own (`session/living.h
     python guest.py take-pass <file>
     python guest.py ... shutdown "<why: it is written down, and it costs everyone>"
     python guest.py ... approvals list | seed-running ["<why>"] | wait <name>
+
+An application is installed from a .zip and called by its name from then on: `take` puts it in, or a newer one of it
+in its place; `launch` and `close` open and close it, and `back` returns to the version before. Each new build
+waits for the person as a load does. Taking one out, `drop`, is a person's word alone.
 
 A load, reload or new core the person has not decided on waits for them (unless the session runs in
 developer mode):
@@ -202,6 +208,17 @@ def parser():
     rl.add_argument("path", nargs="?", default="")
     ul = sub.add_parser("unload", help="take a piece out, its state put down first")
     ul.add_argument("name")
+    sub.add_parser("apps", help="the applications: what is installed, whether it is open, what it keeps; or all of one").add_argument("name", nargs="?", default="")
+    sub.add_parser("take", help="put in an application from its .zip, or a newer one of it; it runs once the person allows it").add_argument("path")
+    sub.add_parser("launch", help="open an application that is installed, or show its window again").add_argument("name")
+    sub.add_parser("close", help="close an application or a piece: the same as unload").add_argument("name")
+    ba = sub.add_parser("back", help="an application's version before runs again, with what is kept now")
+    ba.add_argument("name")
+    ba.add_argument("--as-it-was", action="store_true", help="a person's word: with what was kept when the newer one took its place")
+    dp = sub.add_parser("drop", help="a person's word: take an application out, and what was decided about it")
+    dp.add_argument("name")
+    dp.add_argument("--keep", action="store_true", help="what it kept stays, for when it is put in again")
+    dp.add_argument("--delete-kept", action="store_true", help="what it kept is deleted, for good")
     lw = sub.add_parser("load-weave", help="load a weave with no window at a role of its own, for the pieces to ask")
     lw.add_argument("name")
     lw.add_argument("path")
@@ -293,8 +310,18 @@ def run(c, args):
     elif args.command == "reload":
         path = os.path.abspath(args.path) if args.path else ""
         print(said(ask(c, "living.Reload", {"name": args.name, "path": path}, t)))
-    elif args.command == "unload":
+    elif args.command in ("unload", "close"):
         print(said(ask(c, "living.Unload", {"name": args.name}, t)))
+    elif args.command == "apps":
+        print(ask(c, "living.LookApps", {"name": args.name}, t)["words"].rstrip("\n"))
+    elif args.command == "take":
+        print(said(ask(c, "living.Take", {"path": os.path.abspath(args.path)}, max(t, 300.0))))
+    elif args.command == "launch":
+        print(said(ask(c, "living.Launch", {"name": args.name}, t)))
+    elif args.command == "back":
+        print(said(ask(c, "living.Back", {"name": args.name, "as_it_was": args.as_it_was}, t)))
+    elif args.command == "drop":
+        print(said(ask(c, "living.Drop", {"name": args.name, "keep": args.keep, "delete_kept": args.delete_kept}, t)))
     elif args.command == "load-weave":
         print(said(ask(c, "living.LoadWeave", {"name": args.name, "path": os.path.abspath(args.path),
                                                "role": args.role, "watch": args.watch}, t)))

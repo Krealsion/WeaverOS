@@ -106,21 +106,21 @@ def main():
         zipped = os.path.join(profile, "Downloads", "check-piece.zip")
         os.makedirs(os.path.dirname(zipped))
         shutil.copy(os.path.join(REPO, "build", "pieces", "check-piece.zip"), zipped)
-        c.that("`take` puts a built piece in, from its .zip", t.enter('take "%s"' % zipped, "take: done", 30) and "check-piece" in tool(first, "status"), t.said()[-500:])
+        c.that("`take` puts a built piece in, from its .zip", t.enter('take "%s"' % zipped, "is installed, and open", 30) and "check-piece" in tool(first, "status"), t.said()[-500:])
         c.that("which draws", ".png" in tool(first, "picture", "check-piece"), tool(first, "picture", "check-piece"))
-        c.that("and once more, in its own place", t.enter('take "%s"' % zipped, "new code is running", 30), t.said()[-400:])
+        c.that("which is there from then on", t.enter('take "%s"' % zipped, "is installed already", 30) and t.enter("apps", "check-piece  0.1.0", 10), t.said()[-400:])
         shutil.copy(os.path.join(REPO, "build", "pieces", "boxed-piece.zip"), os.path.join(profile, "Downloads", "boxed-piece.zip"))
-        c.that("and one for the box, which says that it is", t.enter('take "%s"' % os.path.join(profile, "Downloads", "boxed-piece.zip"), "it is boxed", 30) and until(lambda: "piece, boxed" in tool(first, "who", "boxed-piece"), 10), t.said()[-400:])
+        c.that("and one for the box, which says that it is", t.enter('take "%s"' % os.path.join(profile, "Downloads", "boxed-piece.zip"), "is installed, and open; it is boxed", 30) and until(lambda: "piece, boxed" in tool(first, "who", "boxed-piece"), 10), t.said()[-400:])
         with open(zipped, "wb") as f:
             f.write(b"no zip at all")
         c.that("what is no .zip is not taken, and what was there stays", t.enter('take "%s"' % zipped, "it is no .zip, or a broken one", 20) and "check-piece" in tool(first, "status"), t.said()[-300:])
         import zipfile
         with zipfile.ZipFile(zipped, "w") as z:
             z.writestr("../../../outside.txt", "x"), z.writestr("bad/bad.dll", "x")
-        t.enter('take "%s"' % zipped, "take: it ended with", 20)
+        t.enter('take "%s"' % zipped, "a place outside of its folder", 20)
         c.that("nor does one put anything outside its folder", not [f for d, _, names in os.walk(top) for f in names if f == "outside.txt"] and not os.path.exists(os.path.join(os.path.dirname(top), "outside.txt")), t.said()[-300:])
         t.type('load x "%s"' % zipped)
-        c.that("`load` with a .zip says which word does that", t.until(lambda: "unpacked and loaded by `take`" in t.row()), t.row())
+        c.that("`load` with a .zip says which word does that", t.until(lambda: "put in by `take`" in t.row()), t.row())
         t.clear()
 
         # A newer one beside it.

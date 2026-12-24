@@ -46,6 +46,7 @@ struct Question {
   std::string notify;      ///< the notification's line
   bool seed = false;       ///< a question with no denial: yes, or not now
   std::string allow;       ///< its yes, in words of its own; empty: of "allow everything running"
+  std::string deny;        ///< what its no does, in words of its own; empty: refuses all that is called so
 };
 
 struct Answer {

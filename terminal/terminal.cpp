@@ -38,6 +38,14 @@ std::optional<std::string> read_file(const fs::path& file) {
   return std::string(std::istreambuf_iterator<char>(in), {});
 }
 std::string one_line(const std::string& s) { return harmless(s); }
+/// The applications that are installed in this home, by their names.
+std::vector<std::string> installed() {
+  std::vector<std::string> out;
+  std::error_code none;
+  for (const auto& each : fs::directory_iterator(Place::here().home / "apps", none))
+    if (std::error_code bad; fs::exists(each.path() / "app.json", bad) && !utf8(each.path().filename()).starts_with(".")) out.push_back(utf8(each.path().filename()));
+  return out;
+}
 /// Many lines, without the empty ones at the end.
 std::string many_lines(const std::string& s) {
   std::string out;
@@ -215,6 +223,10 @@ Resolved Terminal::resolved() {
   else if (_reader.known && !_reader.let_in) a.prose_wrong = "no " + a.prose_to + " is let in here, so nobody would read it", a.prose_right = "add " + a.prose_to;
   a.folder = Place::here().source;
   a.find = program_of;
+  a.installed = [](const std::string& name) {
+    const auto all = installed();
+    return std::ranges::any_of(all, [&](const std::string& each) { return small(each) == small(name); });
+  };
   if (_link) {
     a.shape = [this](const std::string& n, std::uint32_t v) { return _link->shape(n, v); };
     a.no_such_shape = [this](const std::string& n, std::uint32_t v) { return _link->no_such_shape(n, v); };
@@ -384,7 +396,6 @@ void Terminal::do_here(const Resolved& r) {
     args.push_back(r.given[0]);
     if (!r.given[1].empty()) args.push_back(r.given[1]);
   } else if (word == "stop") args.insert(args.end(), {"--as", _settings.name});
-  else if (word == "take") args.insert(args.end(), {r.given.front(), "--as", _settings.name});
   else if (word == "add") {
     args.push_back(r.given.front());
     if (r.given.front() == _settings.name) args.push_back("--person");
@@ -831,7 +842,8 @@ void Terminal::put_right() {
 
 void Terminal::complete() {
   There t;
-  std::set<std::string> names, roles{"living.desk", "living.mail", "living.store", "living.lock", "living.log"};
+  const auto there = installed();
+  std::set<std::string> names(there.begin(), there.end()), roles{"living.desk", "living.mail", "living.store", "living.lock", "living.log"};
   for (auto label = _labels.rbegin(); label != _labels.rend(); ++label) { // what the last `status` said
     const loom::Value& v = _answers.at(*label);
     if (v.schema().name() != "living.Status") continue;

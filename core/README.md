@@ -9,6 +9,7 @@ them by its target's name.
 | `store` | `living-store` | a private space on disk for each guest and each piece, each value whole or not there (`space.hpp`), and a piece's way to its own (`store.hpp`) |
 | `mail` | `living-mail` | the letters: their shapes (`mail.hpp`) and the post office that keeps them |
 | `log` | `living-log` | the logs: their shapes (`log.hpp`) and the file each is kept in |
+| `apps` | `living-apps` | the applications that are installed, each version whole or not there though the power go (`folder.hpp`), and a .zip read with nothing of the system's (`zip.hpp`) |
 | `home` | `living-home` | which session's home a piece runs in, and that session's own copy of a file (`home.hpp`) |
 
 ## When what a piece keeps changes its shape

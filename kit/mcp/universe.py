@@ -306,6 +306,7 @@ class Universes(object):
                 row = dict(row)
                 if row.get("owner") == self.who and os.path.basename(row["path"]).lower() in mine:
                     row["path"] = mine[os.path.basename(row["path"]).lower()]
+                    row.pop("installed", None)  # or its application's folder would say which library it is
                 rows.append(row)
             out[kind] = rows
         with open(os.path.join(home, "pieces.json"), "w", encoding="utf-8") as f:

@@ -351,13 +351,14 @@ Resolved resolve(const std::string& typed, const Around& a) {
   bool open = false;
   const std::vector<Word> words = words_of(line, &open);
   const std::string first = words.front().quoted ? "" : words.front().text;
-  if (is_reserved(first)) {
+  const bool said = first == "close" && words.size() > 2; // "close the door, please"
+  if (is_reserved(first) && !said) {
     if (trimmed(line).find('\n') != std::string::npos) return wrong(std::move(r), "a command is one line, and this is more", as_prose(typed));
     if (first == "run" || first == "open" || first == "logs") { // `logs` is one of WeaverOS's own
       if (words.size() < 2 && first != "logs") return wrong(std::move(r), "'" + first + "' wants a program", first + " <program> ...");
       r.own_window = first == "open", r.given = {trimmed(line.substr(first == "logs" ? 0 : words[1].begin))};
       if (const Found found = a.find ? a.find(r.given.front()) : Found{zen::detail::path_of(r.given.front()).wstring(), {}, {}}; found.line.empty())
-        return wrong(std::move(r), found.wrong, found.right);
+        return first == "open" && words.size() == 2 && a.installed && a.installed(words[1].text) ? wrong(std::move(r), "'" + words[1].text + "' is an application, and `open` is for text programs", "launch " + words[1].text) : wrong(std::move(r), found.wrong, found.right);
       else r.start = found.line;
       r.kind = Kind::Program;
       return r;
@@ -366,7 +367,7 @@ Resolved resolve(const std::string& typed, const Around& a) {
     if (first == "send" || first == "ask") return spoken(std::move(r), line, first == "ask", a);
     const std::string both = words.size() > 1 && !words[1].quoted ? first + " " + words[1].text : "";
     const Command* c = command_named(both);
-    if (first == "load" && words.size() > 2 && small(words[2].text).ends_with(".zip")) return wrong(std::move(r), "`load` wants the piece's library; a .zip is unpacked and loaded by `take`", "take \"" + words[2].text + "\"");
+    if (first == "load" && words.size() > 2 && small(words[2].text).ends_with(".zip")) return wrong(std::move(r), "`load` wants the piece's library; a .zip is put in by `take`", "take \"" + words[2].text + "\"");
     if (first == "root" && !r.through.empty()) return wrong(std::move(r), "root is opened by its own word, and never by an alias", "root");
     return command(std::move(r), c ? *c : *command_named(first), trimmed(line), words_of(trimmed(line)), a);
   }

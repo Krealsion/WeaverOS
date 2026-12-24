@@ -308,6 +308,11 @@ Session::Session(Options options)
   read_rebuilds();
   read_decisions();
 
+  _display_gone = std::make_unique<DisplayGone>([this] {
+    note("", "the display that its windows are on has gone, and the session ends by it; what is kept is put down first", true);
+    keep_all();
+  });
+
   _wait.watch_own([this] {
     loom::host::WaitSet set = _door ? _door->wait_set() : loom::host::WaitSet{};
     set.messages = waits_for_messages;

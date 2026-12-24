@@ -41,6 +41,9 @@ Wake::~Wake() { ::CloseHandle(event(_h)); }
 void Wake::raise() { ::SetEvent(event(_h)); }
 void Wake::lower() { ::ResetEvent(event(_h)); }
 
+DisplayGone::DisplayGone(std::function<void()>) {}
+DisplayGone::~DisplayGone() = default;
+
 ToldToEnd::ToldToEnd() = default;
 ToldToEnd::~ToldToEnd() = default;
 std::string ToldToEnd::how() const { return {}; }

@@ -6,6 +6,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <string>
 
 namespace living {
@@ -39,6 +40,16 @@ public:
   ToldToEnd(const ToldToEnd&) = delete;
   ToldToEnd& operator=(const ToldToEnd&) = delete;
   std::string how() const; ///< how it was said; empty until then
+};
+
+/// Has this done before the process ends because the display that its windows are on has gone: under X11, Xlib ends
+/// whoever was on it, there and then. On Wayland it goes on without, and Windows takes no display away.
+class DisplayGone {
+public:
+  explicit DisplayGone(std::function<void()> first);
+  ~DisplayGone();
+  DisplayGone(const DisplayGone&) = delete;
+  DisplayGone& operator=(const DisplayGone&) = delete;
 };
 
 /// Whether what runs a boxed piece is with this session.

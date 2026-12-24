@@ -2,6 +2,7 @@
 
 #include <arpa/inet.h>
 #include <dirent.h>
+#include <dlfcn.h>
 #include <netinet/in.h>
 #include <signal.h>
 #include <sys/eventfd.h>
@@ -13,6 +14,7 @@
 #include <format>
 #include <fstream>
 #include <sstream>
+#include <utility>
 
 namespace living {
 
@@ -83,6 +85,24 @@ std::string ToldToEnd::how() const {
   const int signal = told;
   return signal ? std::format("SIG{}", ::sigabbrev_np(signal)) : std::string();
 }
+
+namespace {
+std::function<void()> before_the_end;
+int on_gone(void*) { // Xlib ends the process once this returns
+  if (const auto first = std::exchange(before_the_end, {})) first();
+  return 0;
+}
+/// By name, as SDL has it: where there is no X11 it is not there, and nothing is missed.
+void hear_of_display(int (*handler)(void*)) {
+  void* const x11 = ::dlopen("libX11.so.6", RTLD_NOW | RTLD_NOLOAD);
+  if (x11 == nullptr) return;
+  using Set = void* (*)(int (*)(void*));
+  if (const auto set = reinterpret_cast<Set>(::dlsym(x11, "XSetIOErrorHandler"))) (void)set(handler);
+  ::dlclose(x11); // SDL has it still
+}
+} // namespace
+DisplayGone::DisplayGone(std::function<void()> first) { before_the_end = std::move(first), hear_of_display(on_gone); }
+DisplayGone::~DisplayGone() { before_the_end = {}, hear_of_display(nullptr); } // the handler is this core's, and goes with it
 
 bool box_is_here() { return true; } // or this core would not have been loaded
 

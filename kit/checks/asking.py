@@ -236,6 +236,23 @@ def nobody_sees(c, port):
         s.stop()
 
 
+def gone(c, port):
+    """The display goes from under the windows of the pieces, as a desktop does that its person signs out of."""
+    d = unseen.X11()
+    a = Asked(port, d, more=("--developer",), windows="")
+    try:
+        a.load("counter")
+        a.s.guest("do", "counter", "press:Space")
+        d.server.kill()
+        until(lambda: a.s.proc.poll() is not None, 10)
+        c.that("a session that ends with its display says so", "the display that its windows are on has gone" in a.s.read("session.log"), a.s.read("session.log")[-400:])
+        a.s.start()
+        c.that("and what its pieces did until then is there at the next start", until(lambda: "Count: 1" in a.s.guest("read", "counter"), 5), a.s.guest("read", "counter"))
+    finally:
+        a.s.stop()
+        d.end()
+
+
 def doubled(c, kind, port, pictures):
     """At double size, on a screen that is small for it; and with a screen that is off."""
     d = unseen.KINDS[kind]("1280x800", scale=2)
@@ -367,6 +384,7 @@ def main():
     if "x11" in kinds:
         programs(c, a.port, a.pictures)
         nobody_sees(c, a.port)
+        gone(c, a.port)
     return c.done()
 
 

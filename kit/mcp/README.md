@@ -46,7 +46,7 @@ mail [all] [on <conversation>]
 talk [all | read <note>] | talk write <title>    with text: a note, to `shared` or committed here
 lock [take <why> | release]
 keep plan|open|decision|note <name>: <words>     kept for you; done <name> takes one out
-report [toc | read|edit|append <section> | of <who>]
+report [toc | read|edit|append <section> | of <who>]    the first time: docs new reports/<you>.md <title>
 log [N] [trouble] [<words>] | log find <words> | show <n> | note <words>   [--of <person>]
 log keeper|lock [N] [trouble] [<words>]
 who [<name>]                                     who is here, and what each may say

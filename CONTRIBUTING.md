@@ -34,6 +34,7 @@ side:
 | `kit/checks/kept_up.py` | the keeper and `weaveros.py`: a piece that crashes, a program that cannot be put in place, one that never gets going |
 | `kit/checks/ship.py` | the folder that is handed out, as a stranger has it: with no Python to be found, from its first questions to a newer one in its place. Build `weaveros-ship` first |
 | `kit/checks/boxed.py` | a piece in Loom's box: what it is let say, what it cannot do, and that what it asks the session for is no way around that. Build `boxed-piece-box` and `check-piece-box` first, with a [wasi-sdk](docs/start.md#hand-a-piece-to-somebody) |
+| `kit/checks/named.py` | that the weave that brought the session down is named, whatever way it did |
 | `kit/checks/new_core.py` | a new core put into a running session, and one that cannot be loaded |
 | `kit/checks/stand_ins.py` | that one weave cannot use what is another's |
 | `kit/checks/letters.py`, `lock.py` | the mail and the lock |
@@ -45,6 +46,12 @@ side:
 | `kit/mcp/test_docs.py`, `test_house.py`, `kit/wake/test_wake.py`, `kit/log/test_logs.py` | the parts that need no session |
 
 `kit/mcp/test_mcp.py` and `test_universe.py` want a session of yours to try against; each says which.
+
+On [Linux](docs/linux.md) there is one kind of build in a folder, so `cmake -S . -B build -G Ninja`, `cmake --build build`
+and `ctest --test-dir build` do, and these checks run there: `minimal`, `approvals`, `whose`, `kept`, `kept_up`, `named`,
+`boxed`, `new_core`, `stand_ins`, `letters`, `lock`, `passes`, and the parts that need no session. A change to
+what the session or its keeper asks of the system has a half for each, in the files that end in `_windows.cpp` and
+`_linux.cpp`, and is run on both.
 
 `ctest` finds what reads memory that is not its own in a build folder made for that:
 

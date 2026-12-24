@@ -5,7 +5,7 @@
 namespace living {
 
 struct RootPipe::Impl {
-  std::string name, trouble = "there is no root on Linux yet: what is root's to do is done on Windows alone";
+  std::string name, trouble = "there is no root on Linux yet, so what is root's alone to do cannot be done here";
 };
 
 RootPipe::RootPipe(unsigned, std::function<void()>, std::string) : _(std::make_unique<Impl>()) {}

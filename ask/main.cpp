@@ -208,7 +208,9 @@ private:
     _painter->new_frame();
     _painter->paint(zen::read_ink(g.take_ink()), {_scale, 0, 0, _scale, 0, 0}, {0, 0, double(w), double(h)}, _assets, false);
     SDL_RenderPresent(_renderer);
-    _drawn = true;
+    const bool before = _sheet.seen_whole();
+    _sheet.shown(now());
+    _drawn = before == _sheet.seen_whole(); // else what allows is there now, and is drawn so
     if (!_told.empty()) tell();
   }
 

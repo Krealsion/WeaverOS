@@ -28,20 +28,20 @@ TITLE = unseen.Person.TITLE
 class Asked:
     """A session whose dialog comes up on a display."""
 
-    def __init__(self, port, display, more=("--dialog-takes-programs",)):
+    def __init__(self, port, display, more=("--dialog-takes-programs",), windows="--headless"):
         self.s = trial.Trial(port, "asking", guests=("joshua", "ada", "grace"))
         rows = json.loads(self.s.read("guests.json"))
         rows["guests"][0]["person"] = True
         self.s.write("guests.json", rows)
-        self.start(display, more)
+        self.start(display, more, windows)
 
-    def start(self, display, more=("--dialog-takes-programs",)):
+    def start(self, display, more=("--dialog-takes-programs",), windows="--headless"):
         self.p = unseen.Person(display, self.s.home)
         door = os.path.join(self.s.home, "door.json")
         if os.path.exists(door):
             os.remove(door)
         with open(os.path.join(self.s.home, "said.txt"), "ab") as said:
-            self.s.proc = subprocess.Popen([PROGRAM, "--home", self.s.home, "--headless", *more], env=self.p.env, stdout=said, stderr=said)
+            self.s.proc = subprocess.Popen([PROGRAM, "--home", self.s.home, *([windows] if windows else []), *more], env=self.p.env, stdout=said, stderr=said)
         until(lambda: os.path.exists(door), 20)
 
     def load(self, name, lib=None):
@@ -271,6 +271,35 @@ def doubled(c, kind, port, pictures):
         d.end()
 
 
+def tiled(c, port):
+    """On a desktop that lays windows side by side, the dialog's is smaller than it wants to be."""
+    d = unseen.Wayland(tiles=True)
+    a = Asked(port, d, windows="")
+
+    def reads(name):
+        """The question, and what was so before Page Down showed the rest of it."""
+        first = a.p.waits_for(name)
+        for _ in range(20):
+            if not first or a.p.sees()["whole"]:
+                break
+            d.front(TITLE)
+            d.key(TITLE, "Next")
+        return first
+    try:
+        for name in ("one", "two"):  # the windows of pieces that run, which it has to share the screen with
+            a.load(name)
+            reads(name)
+            a.p.answers(name, "allow")
+            until(lambda: a.s.runs(name), 5)
+        a.load("last")
+        up = reads("last")
+        c.that("in a tile that is too small for its words nothing is allowed, as they were not seen", up and up["height"] < 330 and not up["whole"] and not any(b["may"] for b in up["buttons"][:2]), up)
+        c.that("Page Down shows them there too", a.p.answers("last", "allow") and until(lambda: a.s.runs("last"), 5), a.p.sees())
+    finally:
+        a.s.stop()
+        d.end()
+
+
 def marked(c, kind, port, pictures):
     """A boxed piece's window says that it is boxed, also where windows have no titles."""
     from boxed import BUILT, pixel
@@ -326,6 +355,8 @@ def main():
         answers(c, kind, a.port, a.pictures)
         doubled(c, kind, a.port, a.pictures)
         marked(c, kind, a.port, a.pictures)
+    if "wayland" in kinds:
+        tiled(c, a.port)
     if "x11" in kinds:
         programs(c, a.port, a.pictures)
         nobody_sees(c, a.port)

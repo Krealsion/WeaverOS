@@ -20,6 +20,7 @@ Sheet up(ask::Question q = question(), zen::Vector2 size = {}) {
   Sheet s(std::move(q));
   s.arrange(size.x > 0 ? size : zen::Vector2(Sheet::wide, s.wants(Sheet::wide)));
   s.appeared(0);
+  s.shown(1);
   return s;
 }
 zen::Vector2 middle(const Sheet& s, int id) {
@@ -97,11 +98,27 @@ ZEN_TEST("what does not fit is seen before anything is allowed, and the buttons 
     for (const Sheet::Box& b : s.boxes()) ZEN_CHECK(b.where.y >= 0 && b.where.y + b.where.height <= size.y && b.where.width > 100);
     click(s, middle(s, allow), 5);
     ZEN_CHECK(!s.chosen() && !s.may(allow) && !s.may(rebuilds) && s.may(deny) && s.may(ask::cancel));
-    for (int i = 0; i < 100 && !s.seen_whole(); ++i) s.key(Key::PageDown, true, 6);
+    for (int i = 0; i < 100 && !s.seen_whole(); ++i) s.key(Key::PageDown, true, 6), s.shown(6);
     ZEN_CHECK(s.may(allow));
     click(s, middle(s, allow), 7);
     ZEN_CHECK(s.chosen() == allow);
   }
+}
+
+ZEN_TEST("words that had room before it was on the screen, and have none there, were not seen") {
+  Sheet s(question());
+  s.arrange({Sheet::wide, s.wants(Sheet::wide)}); // the room it asks for, while nobody sees it
+  s.shown(-1);
+  s.appeared(0);
+  s.arrange({Sheet::wide, 280}); // and what a desktop gives it that lays windows side by side
+  s.shown(1);
+  click(s, middle(s, allow), 5);
+  ZEN_CHECK(!s.chosen() && !s.may(allow) && s.may(deny));
+  s.arrange({Sheet::wide, s.wants(Sheet::wide)});
+  ZEN_CHECK(!s.may(allow)); // not drawn yet
+  s.shown(6);
+  click(s, middle(s, allow), 7);
+  ZEN_CHECK(s.chosen() == allow);
 }
 
 ZEN_TEST("a warning takes its room from the words, and moves no button out of the window") {

@@ -363,8 +363,10 @@ def run(c, args):
             listen(c, True, heard)
         except There:
             pass
+        me = (args.who or os.environ.get("GUEST_AS") or "").lower()
         for x in c.call("living.mail.Take", {"since": -1, "about": "", "tag": 0}, role="living.mail", timeout=t)["letters"]:
-            print(letter_text(x))
+            if x["from"].lower() != me:  # one's own are taken with them, and are no news
+                print(letter_text(x))
         print("(answer with `post <name> \"<words>\"`: nothing else reaches them. Wait again to hear the next.)")
     elif args.command in ("post", "mail"):
         if args.command == "post":

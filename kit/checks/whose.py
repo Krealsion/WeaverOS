@@ -134,13 +134,14 @@ def main():
 
         # ---- "for a day" ends ----
         kept = json.loads(s.read("approvals.json"))
+        ends = int(time.time()) + 20  # a session starts within that also on a busy machine
         for row in kept["rebuilds"]:
-            row["until"] = str(int(time.time()) + 6)
+            row["until"] = str(ends)
         s.write("approvals.json", kept)
         s.start(asking=True)
         c.that("while it lasts, a rebuild runs unasked", until(lambda: s.runs("garden")) and rebuild(mine) is None
                and "new code is running" in s.guest("reload", "garden"), s.guest("notes", "garden"))
-        time.sleep(7)
+        time.sleep(max(0, ends + 1 - time.time()))
         rebuild(mine)
         said = s.guest("reload", "garden")
         c.that("and once it is over, one is asked about again", "waits for the person" in said, said)

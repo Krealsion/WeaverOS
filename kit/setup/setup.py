@@ -172,19 +172,19 @@ def act(p, page, r, answer):
 def close(p, page, rows, to_end):
     """How it stands, and what to do first."""
     bad = [r for r in rows if r.state in (MISSING, WRONG)]
-    again = "python weaveros.py setup" if p.cloned else "setup.cmd" if os.name == "nt" else "python3 kit/setup/setup.py"
+    again = system.python + " weaveros.py setup" if p.cloned else "setup.cmd" if os.name == "nt" else "python3 kit/setup/setup.py"
     if bad:
         page.say("Still open: %s. Run `%s` again when you like: it goes on from what it finds." % (", ".join(r.title[0].lower() + r.title[1:] for r in bad), again))
         return 1
     page.say(page.in_colour("1", "All is there.") + " What to try first:")
     page.say("  1. Open the terminal: %s" % p.terminal())
-    page.say("     It is where you type to WeaverOS. %s bring it up later on, and Escape puts it away. Type `status`." % system.key)
+    page.say("     It is where you type to WeaverOS. %s. Escape puts it away. Type `status`." % system.back)
     n = 2
     if p.tutorial() and "first-steps" not in look.loaded(p):
         page.say('  %d. Type this in it, for a tutorial that you grow a plant in:\n     take "%s"\n     `close first-steps` closes it then, `launch first-steps` opens it, and `drop first-steps` takes it out.' % (n, p.tutorial()))
         n += 1
     if p.cloned:
-        page.say("  %d. For an application of your own, here in %s:\n     python weaveros.py new mine" % (n, system.shell))
+        page.say("  %d. For an application of your own, here in %s:\n     %s weaveros.py new mine" % (n, system.shell, system.python))
     page.say("If something is wrong one day, `%s` says what." % again)
     if to_end and page.live and page.ask("Enter: open the terminal now    q: end > ") == "":
         system.open_apart(p.terminal(), p.env())
@@ -201,7 +201,7 @@ def check(p, page):
         if r.mend:
             page.say("%s: %s" % (r.title, r.words))
             page.say("  " + r.mend.why)
-            page.say("  What helps: %s" % ("`python weaveros.py setup` does it, once you say yes" if p.cloned else "`setup.cmd` does it, once you say yes") if r.mend.act else "  What helps: %s" % r.mend.hand)
+            page.say("  What helps: %s" % ("`%s weaveros.py setup` does it, once you say yes" % system.python if p.cloned else "`setup.cmd` does it, once you say yes") if r.mend.act else "  What helps: %s" % r.mend.hand)
             break  # what comes after it often hangs on it
     page.say("All is there." if not bad else "%d of %d are not as they should be. Nothing was changed." % (len(bad), len(rows)))
     return 1 if bad else 0

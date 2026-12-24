@@ -163,7 +163,7 @@ def main():
             check("Ctrl+C ends it", True)
         out = io.StringIO()
         code = setup.close(p, setup.Page(out), setup.look_at_all(p, setup.Page(io.StringIO()), {}), False)
-        check("what is still open is said, with how to go on", code == 1 and "Still open: programs, session home, your name, the session, the terminal." in out.getvalue() and "Run `python weaveros.py setup` again" in out.getvalue(), out.getvalue())
+        check("what is still open is said, with how to go on", code == 1 and "Still open: programs, session home, your name, the session, the terminal." in out.getvalue() and "Run `%s weaveros.py setup` again" % p.system.python in out.getvalue(), out.getvalue())
         before = files(p.repo)
         setup.check(p, setup.Page(io.StringIO()))
         check("a look changes nothing", files(p.repo) == before)

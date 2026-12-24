@@ -84,8 +84,7 @@ def install(a):
         return 1
     code = keep(a, "install", "--from", where.built())
     if code == 0:
-        print("next: open %s" % os.path.join(HERE, "build", "weaveros", "weaveros.exe") if system.WINDOWS else
-              "next: `add <your name>`, and `start`. The terminal is not on Linux yet: kit/guest and kit/mcp reach the session")
+        print("next: open %s" % os.path.join(HERE, "build", "weaveros", system.program("weaveros")))
     return code
 
 

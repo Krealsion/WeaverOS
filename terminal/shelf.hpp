@@ -32,8 +32,10 @@ public:
 
 private:
   void choose(int which);
+  void lay_out(double k); ///< `k`: how much larger than usual
   std::vector<ToHave> _all;
   int _at = 0;
+  double _k = 1;
   bool _waits = false; ///< for the one that was chosen
   std::string _why;    ///< it did not open
   double _shown_for = 0; ///< seconds it has been in sight

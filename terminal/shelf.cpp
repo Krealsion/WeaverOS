@@ -40,11 +40,18 @@ Shelf::Shelf() {
   see_through = runs_below = true;
   window_ways.frameless = window_ways.on_top = Panel::lies_over();
   _all = what_there_is(Place::here().source);
-  const double k = larger();
-  // As large as there is room: the terminal is a strip across the top of the screen.
+  lay_out(larger());
+}
+
+void Shelf::lay_out(double k) {
+  _k = k;
+  root.clear();
+  // As large as there is room: the terminal is a strip across the top of the screen, and a low one on a laptop. The words
+  // keep their width when the pictures are small, as they would stand in more rows.
   const int n = std::max<int>(1, int(_all.size()));
+  const double room = (width() - 120 * k) / n - 38 * k;
   const double tall = std::clamp(height() - 236 * k, 84 * k, 200 * k);
-  const double wide = std::min(tall * 1.6, (width() - 120 * k) / n - 18 * k);
+  const double wide = std::min(tall * 1.6, room), across = std::max(wide, std::min(270 * k, room));
   auto& card = root.add<Layout>().panel().padding({26 * k, 18 * k}).spacing(10 * k).pin(Spot::Middle).align(Align::Center);
   _card = &card;
   card.name("card");
@@ -52,11 +59,11 @@ Shelf::Shelf() {
   auto& row = card.add<Layout>().horizontal().spacing(14 * k);
   for (int i = 0; i < int(_all.size()); ++i) {
     const ToHave& one = _all[std::size_t(i)];
-    auto& tile = row.add<Layout>().panel().padding(10 * k).spacing(5 * k).width(wide + 20 * k).name("tile-" + one.name);
+    auto& tile = row.add<Layout>().panel().padding(10 * k).spacing(5 * k).width(across + 20 * k).name("tile-" + one.name);
     tile.border([this, i] { return i == _at ? theme.accent : theme.line; }, 2).background([this, i] { return i == _at ? theme.raised : theme.panel; });
-    if (!one.picture.empty()) tile.add<Image>(one.picture).size(wide, wide / 1.6);
+    auto& plain = tile.add<Layout>().background(theme.ground).rounded(6 * k).size(across, wide / 1.6);
+    if (!one.picture.empty()) plain.add<Image>(one.picture).size(wide, wide / 1.6).pin(Spot::Middle);
     else { // its first letter, large and quiet
-      auto& plain = tile.add<Layout>().background(theme.ground).rounded(6 * k).size(wide, wide / 1.6);
       const std::size_t from = one.title.starts_with("The ") ? 4 : 0;
       plain.add<Text>(one.title.substr(from, 1)).text_size(tall * 0.5).color(theme.line).pin(Spot::Middle);
     }
@@ -96,12 +103,14 @@ void Shelf::update(double dt) {
     if (_why.empty()) return t->card.clear(), pop(); // it is open
   }
   if (t->to_hide()) window_ways.hide = true;
+  const bool cut = _card->box().height > height() - 8;
+  if (cut && _k > 0.6 * larger()) return lay_out(_k * 0.95); // all of it is to be read, however low the window is
   const int n = int(_all.size());
   if (n == 0 || (input.pressed(Key::Escape) && _shown_for > before_it_hears)) return t->card.clear(), pop();
   if (_waits) _shown_for = std::max(_shown_for, before_it_hears + 0.01); // Escape goes back to the terminal, where what comes of it is said as well
   else if (input.pressed(Key::Right) || input.pressed(Key::Tab)) _at = (_at + 1) % n, _why.clear();
   if (!_waits && input.pressed(Key::Left)) _at = (_at + n - 1) % n, _why.clear();
-  t->card = root.find("question")->words() + " | " + _all[std::size_t(_at)].name + " | " + root.find("answer")->words() + (_shown_for > before_it_hears ? "" : " (waits)");
+  t->card = root.find("question")->words() + " | " + _all[std::size_t(_at)].name + " | " + root.find("answer")->words() + (_shown_for > before_it_hears ? "" : " (waits)") + (cut ? " (cut off)" : "");
   if ((input.pressed(Key::Enter) || input.pressed(Key::PadEnter)) && t->enter_counts()) choose(_at);
 }
 

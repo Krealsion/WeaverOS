@@ -432,6 +432,12 @@ def fresh(p):
         p.that("a session is started with no question, and lets them in", t.until(t.let_in, 30), t.said())
         p.that("`begin` shows them again", t.enter("begin", "begin") and card(p, "What you can have"), t.shows())
         t.key(apart.ESCAPE), t.until(lambda: not t.shows()["card"])
+        with open(os.path.join(p.data, "config.txt"), "w", encoding="utf-8") as f:  # as low as it is on a laptop's screen that Windows enlarges
+            f.write("height = 27\n")
+        t.enter("begin", "begin"), card(p, "What you can have"), time.sleep(0.5)
+        p.that("and all of the card is to be read in a low window too", "What you can have" in t.shows()["card"] and "cut off" not in t.shows()["card"], t.shows())
+        t.key(apart.ESCAPE), t.until(lambda: not t.shows()["card"])
+        os.remove(os.path.join(p.data, "config.txt"))
         p.that("under the new name alone", list(guests_of(p)) == ["joshua"], guests_of(p))
         t.type("Hello")
         p.that("01 with nobody chosen prose goes nowhere, and says so", t.until(lambda: "no agent is here yet to read sentences" in t.row()), t.row())

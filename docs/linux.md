@@ -69,8 +69,8 @@ hears nothing in its first moment nor while somebody goes on typing. When its wo
 rest, and nothing can be allowed before.
 
 When nobody can see it, as there is no display or its screen is gone, what waits goes on waiting. `approvals list` says
-so, and why, and it is tried again, at least once a minute. A session that was started where there is no display finds
-the one of your desktop.
+so, and why, and it is tried again, at least once a minute. A session that was started where there is no display, or
+whose display is gone since, finds the one of your desktop.
 
 What it holds against is what [Windows' does](start.md#what-the-dialog-holds): no guest and no boxed piece can answer it.
 Against a program that runs as you it is no fence, on either system. An agent whose word you would not take for yours has

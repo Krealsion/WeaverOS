@@ -224,6 +224,13 @@ def nobody_sees(c, port):
         c.that("what waited before a restart is asked again by itself", a.p.waits_for("second", 10) and a.p.answers("second", "notnow"), a.list())
         a.load("elsewhere")
         c.that("a session that was started without one finds the desktop's", a.p.waits_for("elsewhere", 10) and a.p.answers("elsewhere", "deny") and until(lambda: s.rules().get("elsewhere", {}).get("may_run") is False, 3), a.list())
+        s.stop()
+        d.env["DISPLAY"] = "localhost:%d.0" % (d.number + 1)  # which nobody has any more, as after an `ssh -X` that is over
+        a.start(d)
+        a.p.display = e
+        a.p.answers("second", "notnow")
+        a.load("again")
+        c.that("so does one whose own display is gone", a.p.waits_for("again", 10) and a.p.answers("again", "deny") and until(lambda: s.rules().get("again", {}).get("may_run") is False, 3), a.list())
         e.end()
     finally:
         s.stop()

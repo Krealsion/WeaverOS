@@ -49,20 +49,26 @@ std::string text_at(const zen::Kept& row, const char* name) {
 }
 
 /// A session that was started where there is no display, over ssh say, or before the person signed in, finds the one they
-/// have now: their desktop says it to their systemd.
-void find_display() {
-  if (std::getenv("WAYLAND_DISPLAY") || std::getenv("DISPLAY")) return;
+/// have now: their desktop says it to their systemd. So does one whose display is gone, as after an ssh that brought one
+/// along, or a desktop that was begun anew. Whether that is another than the one there was.
+bool find_display() {
+  bool another = false;
   FILE* said = ::popen("systemctl --user show-environment 2>/dev/null", "re");
-  if (!said) return;
+  if (!said) return false;
   char line[4096];
   while (std::fgets(line, sizeof line, said)) {
     std::string words = line;
     while (!words.empty() && words.back() == '\n') words.pop_back();
     const std::size_t at = words.find('=');
     for (const char* name : {"WAYLAND_DISPLAY", "DISPLAY", "XAUTHORITY", "XDG_CURRENT_DESKTOP", "XDG_SESSION_TYPE"})
-      if (at != std::string::npos && words.compare(0, at, name) == 0) ::setenv(name, words.c_str() + at + 1, 1);
+      if (at != std::string::npos && words.compare(0, at, name) == 0) {
+        const char* had = std::getenv(name);
+        another |= had == nullptr || words.substr(at + 1) != had;
+        ::setenv(name, words.c_str() + at + 1, 1);
+      }
   }
   ::pclose(said);
+  return another;
 }
 
 /// The desktop's own word that somebody is asked, where there is one: also for who looks elsewhere, or hears what is read
@@ -263,7 +269,8 @@ int main(int, char**) {
     for (const zen::Kept& row : *rows->list())
       if (const zen::Kept* id = row.find("id")) q.choices.push_back({int(id->as_whole().value_or(0)), text_at(row, "words"), !text_at(row, "allows").empty()});
 
-  find_display();
+  bool looked = !std::getenv("WAYLAND_DISPLAY") && !std::getenv("DISPLAY");
+  if (looked) (void)find_display();
   // Wayland first, where there is one: there no other program presses in this window, reads it or covers it.
   const char* wanted = std::getenv("SDL_VIDEO_DRIVER");
   if (wanted && *wanted && std::strcmp(wanted, "wayland") != 0 && std::strcmp(wanted, "x11") != 0)
@@ -271,29 +278,32 @@ int main(int, char**) {
   SDL_SetAppMetadata("WeaverOS asks you", nullptr, "weaveros-ask");
   const zen::Kept* id = asked->find("question");
   std::string why;
-  for (const std::string driver : {"wayland", "x11"}) {
-    if (wanted && *wanted && driver != wanted) continue;
-    SDL_SetHint(SDL_HINT_VIDEO_DRIVER, driver.c_str());
-    const auto no = [&](const std::string& what) { why += (why.empty() ? "" : "; ") + driver + ": " + what; };
-    if (!SDL_Init(SDL_INIT_VIDEO)) {
-      no(SDL_GetError());
-      continue;
-    }
-    std::string last, wrong;
-    int screens = 0;
-    SDL_free(SDL_GetDisplays(&screens));
-    if (screens == 0) wrong = "it has no screen now";
-    else {
-      Window window(q, text_at(*asked, "key"), id ? int(id->as_whole().value_or(0)) : 0, !text_at(*asked, "programs").empty());
-      if (window.open(&wrong)) {
-        notify(q.title, text_at(*asked, "notify"));
-        last = window.run();
-        wrong.clear();
+  do {
+    why.clear();
+    for (const std::string driver : {"wayland", "x11"}) {
+      if (wanted && *wanted && driver != wanted) continue;
+      SDL_SetHint(SDL_HINT_VIDEO_DRIVER, driver.c_str());
+      const auto no = [&](const std::string& what) { why += (why.empty() ? "" : "; ") + driver + ": " + what; };
+      if (!SDL_Init(SDL_INIT_VIDEO)) {
+        no(SDL_GetError());
+        continue;
       }
+      std::string last, wrong;
+      int screens = 0;
+      SDL_free(SDL_GetDisplays(&screens));
+      if (screens == 0) wrong = "it has no screen now";
+      else {
+        Window window(q, text_at(*asked, "key"), id ? int(id->as_whole().value_or(0)) : 0, !text_at(*asked, "programs").empty());
+        if (window.open(&wrong)) {
+          notify(q.title, text_at(*asked, "notify"));
+          last = window.run();
+          wrong.clear();
+        }
+      }
+      SDL_Quit();
+      if (wrong.empty()) return last.empty() ? 0 : (say(last), 0);
+      no(wrong);
     }
-    SDL_Quit();
-    if (wrong.empty()) return last.empty() ? 0 : (say(last), 0);
-    no(wrong);
-  }
+  } while (!std::exchange(looked, true) && find_display()); // what it was told may be of a display that is gone
   return cannot("there is no display that it can open (" + why + ")");
 }

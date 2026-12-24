@@ -356,6 +356,7 @@ void Session::approvals_turn() {
                              const std::string& build, bool boxed, const std::string& folder) {
         Decision rule;
         if (const Decision* had = _store.find(artifact)) rule = *had;
+        if (_denied.contains(artifact) || (!rule.artifact.empty() && !rule.may_run)) return void(trouble += " " + name + ": it was denied since you were asked;");
         rule.artifact = artifact;
         rule.may_run = true;
         rule.trust_rebuilds = false;

@@ -344,6 +344,26 @@ def guests(p):
     p.that("`who` says what a guest may say", "whatever is loaded hears" in said, said)
 
 
+def running(p):
+    """The question about everything running, and a denial that comes while it is up."""
+    for n in ("one", "two"):
+        p.s.guest("load", n, p.s.lib(PIECE, n + ".dll"))
+        p.s.answer(n, "allow")
+        until(lambda: p.s.runs(n), 6)
+    c = guest.come_in("ada", p.s.home)
+    c.ask("living.AskSeed", {"why": "the check"}, role="living.desk", fire=True)
+    until(lambda: "seed" in p.s.asked(), 5)
+    w = p.root()
+    w.do("deny two", "is denied")
+    p.s.answer("seed", "allow")
+    p.that("a yes to everything running", until(lambda: "allowed everything running" in p.s.guest("log", "50"), 5), p.s.guest("log", "10"))
+    p.that("does not undo what was denied while it was read", not p.s.rules()["two"]["may_run"] and p.s.rules()["one"]["may_run"], p.s.rules()["two"])
+    p.that("and says so", "two: it was denied since" in p.s.guest("log", "50"), p.s.guest("log", "10"))
+    said = p.s.guest("load", "two", p.s.lib(PIECE, "two.dll"))
+    p.that("which stays out", "denied" in said, said)
+    c.close()
+
+
 def closes(p):
     """Every way it closes; what is only the window's is tried with the window."""
     w = p.root()
@@ -524,7 +544,7 @@ def window(p):
 
 PARTS = {"door": (door, 7741, {"more": ()}), "acts": (acts, 7742, {"asking": True}), "speech": (speech, 7743, {"asking": True}),
          "guests": (guests, 7744, {}), "closes": (closes, 7745, {"more": ("--root-level", "medium", "--root-seconds", "3")}),
-         "window": (window, 7746, {})}
+         "window": (window, 7746, {}), "running": (running, 7747, {"asking": True})}
 
 
 def run(name):

@@ -3,8 +3,10 @@
 You are a guest in a session that others build in too. Read this first, and again whenever your
 conversation has been cut short.
 
-1. **Who you are.** Your name is a guest's name in the session's `guests.json`. Your seat, if you were
-   given one, says what is yours.
+1. **Who you are, and how you speak.** Your name is a guest's name in the session's `guests.json`. You say one
+   line at a time: with the tool `send`, where your harness has [it](kit/mcp/README.md), or else after
+   `python kit/guest/guest.py --as <you>`, which has [these](kit/guest/README.md). `status` is a good first one.
+   Your seat, if you were given one, says what is yours.
 2. **Where you are.** `reports/<you>.md` is yours: keep a short "Where I am" at its top, with what you
    are doing and what comes next, so that you can pick it up again.
 3. **What the others say.** Read the notes in `talk/` newer than your last look before you begin

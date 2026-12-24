@@ -2,18 +2,18 @@
   "form": 1,
   "all": [
     {
-      "name": "realm",
-      "title": "The Realm",
-      "is": "Build a realm out of an empty map, and see what becomes of it.",
-      "kind": "boxed",
-      "repo": "https://github.com/Krealsion/realm"
-    },
-    {
       "name": "field",
       "title": "The Field",
-      "is": "A tower defense: hold the field against what comes over it.",
+      "is": "Tower defense: hire recruits, send them where the foes come by, and hold the keep.",
       "kind": "boxed",
       "repo": "https://github.com/Krealsion/field"
+    },
+    {
+      "name": "realm",
+      "title": "The Realm",
+      "is": "Four heroes, a keep and a dark land: plan each turn, and play it second by second.",
+      "kind": "boxed",
+      "repo": "https://github.com/Krealsion/realm"
     }
   ]
 }

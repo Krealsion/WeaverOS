@@ -34,8 +34,9 @@ PATIENCE = float(os.environ.get("WEAVEROS_CHECK_PATIENCE") or 6)
 
 # ---- ports ----
 
-#: Ports that nothing else is given: below those that Windows (49152) and Linux (32768) hand to whoever asks for any.
-PORTS = os.environ.get("WEAVEROS_TEST_PORTS") or "21000-21899"
+#: Ports that nothing else is given: below those that Windows (49152) and Linux (32768) hand to whoever asks for any. Each
+#: system has its own, as Windows listens at once on every port that is listened on in the Linux beside it (WSL).
+PORTS = os.environ.get("WEAVEROS_TEST_PORTS") or ("21000-21899" if WINDOWS else "22000-22899")
 EACH = 5
 
 

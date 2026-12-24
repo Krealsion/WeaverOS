@@ -2,6 +2,7 @@
 import os
 import time
 
+import pulls
 import repository as repo
 import sending
 from screen.canvas import harmless
@@ -157,6 +158,8 @@ class List(Page):
             w.aim(chosen[1])
         elif key == "b" and self.sends and chosen and chosen[0] == "repository" and chosen[1].remote:
             w.name_branch(chosen[1])
+        elif key == "o" and self.sends and chosen and chosen[0] == "repository" and chosen[1].remote:
+            w.open_pull(chosen[1])
         elif key == "l" and chosen and chosen[0] == "repository" and chosen[1].remote:
             w.sign_in(chosen[1])
         elif key == "m" and chosen and chosen[0] == "repository" and sending.homeless(chosen[1]):
@@ -179,7 +182,7 @@ class List(Page):
             out.append(("p", "shows all that will be done"))
         out += [("Enter", "goes into it")] * (self.sends and bool(r))
         if r is not None and chosen[0] == "repository":
-            out += [("m", "how one is made")] * sending.homeless(r) + [("l", "signs in")] * r.sign_in + [("t", "another place to go to")] * (len(r.remotes) > 1) + [("b", "the branch there")] * (self.sends and bool(r.remote))
+            out += [("m", "how one is made")] * sending.homeless(r) + [("l", "signs in")] * r.sign_in + [("t", "another place to go to")] * (len(r.remotes) > 1) + [("o", "opens a pull request")] * (self.sends and bool(r.commits) and bool(pulls.place(r))) + [("b", "the branch there")] * (self.sends and bool(r.remote))
         return out + [("*", "picks all")] * (self.sends and bool(w.shown)) + [("s", "since when")] * (not self.sends) + [("r", "looks again"), ("+", "a folder")]
 
 
@@ -553,6 +556,7 @@ HELP = """Your repositories, what each of them has that was not sent yet, and th
   Up, Down      goes through what is there; Space, further down
   Tab           what else there is of a repository: its files, what is not committed, what to look at first
   p             shows all that will be done, as the lines of git. Nothing is sent before your yes to that
+  o             opens a pull request: the commits go to a branch of their own, and somebody looks before they are in
   b             another name for the branch there: `main`, for one that is sent for the first time
   t             another place to go to, when a repository has more than one
   s             in `commits`: since when. A time (`9 hours ago`, `yesterday`), a commit, or nothing: since it was last sent

@@ -1,7 +1,7 @@
 """test_git: what the git windows find in a repository, what they look for before something is sent, and that they send that and
 nothing else. With toy repositories, whose other side is a folder beside them; no terminal.
 """
-CHECK = {"seconds": 60, "needs": ["git"], "parts": {"chain": {}, "reads": {}, "looks": {}, "sends": {}, "window": {}, "hostile": {}}}
+CHECK = {"seconds": 60, "needs": ["git"], "parts": {"pulls": {}, "chain": {}, "reads": {}, "looks": {}, "sends": {}, "window": {}, "hostile": {}}}
 
 import http.server
 import os
@@ -18,6 +18,8 @@ import own  # noqa: E402
 sys.path.insert(0, HERE)
 import looks  # noqa: E402
 import pages  # noqa: E402
+import pullpages  # noqa: E402
+import pulls  # noqa: E402
 import repos  # noqa: E402
 import repository as repo  # noqa: E402
 import sending  # noqa: E402
@@ -131,7 +133,7 @@ FOUND = {      # a row, and what is found in it; split, so that this file has no
     "https://me:" + "Zk3jd82hF9@example.org/x": "a name and a password in an address", "password = \"" + "kd83jf-Kd92jfl2Lq\"": "what looks like a secret", "\"api_key\": \"" + "9f86d081884c7d659a2feaa0c55ad015\"": "what looks like a secret"}
 NOTHING = ["the password is asked for", "password = \"secret-of-joshua-12\"", "token = \"your-token-goes-here-1\"", "credential: \"${CREDENTIAL_OF_THE_DAY1}\"", "https://user:password@example.org", "sk-short", "AKIA", "a = \"9f86d081884c7d659a2feaa0c55ad015\"",
            "api_key = get(\"KEY_OF_THE_SERVICE_1\")", "\"ref\": \"c39cd6132867bfb044f70edca5843ce1eeb28af3\"", "token=\"aaaaaaaaaaaaaaaaaaaaaaa1\"",
-           "(?:https?://|git://)?(?:[\\w.-]+@)?([\\w.-]+)", "credential = \"the-first-of-the-two-names-1\"", "\"secret\": \"a.name.with.points.12\""]
+           "(?:https?://|git://)?(?:[\\w.-]+@)?([\\w.-]+)", "credential = \"the-first-of-the-two-names-r1\"", "\"secret\": \"a.name.with.points.12\""]
 
 
 def the_looks(c):
@@ -522,7 +524,101 @@ def chain(c):
         c.that("not there, or only not reached: %s" % said[-34:], bool(repo.NOT_THERE.search(said)) == is_so)
 
 
-PARTS = {"chain": (chain, {}), "reads": (reads, {}), "looks": (the_looks, {}), "sends": (sends, {}), "window": (window, {}), "hostile": (hostile, {})}
+def the_pulls(c):
+    """A pull request for a branch of its own: by gh, and by GitHub's own page where gh is not there or nobody is signed in."""
+    t, seen = c.t, []
+    pullpages.browse = lambda address: seen.append(address) or True
+    t.github()
+    t.repository("loom", remote=False), t.at_github("loom", "Krealsion/Loom")
+    main = t.git("loom", "rev-parse", "main")
+    t.git("loom", "switch", "-q", "-c", "night/ports")
+    t.commit("loom", "A port in use is refused", {"a.txt": "1\n"}), t.commit("loom", "And said", {"a.txt": "2\n"})
+    t.git("loom", "switch", "-q", "main"), t.commit("loom", "A lane", {"b.txt": "1\n"}), t.merge("loom", "night/ports", "Merge night/ports: on Windows a port in use is refused")
+    here = t.git("loom", "rev-parse", "main")
+    there = lambda branch: t.git("github/Krealsion/Loom.git", "rev-parse", "-q", "--verify", "refs/heads/" + branch, well=False)  # noqa: E731
+    h = Hands("push", t.path("loom"), size=(130, 60))
+    h.press("home")
+    text = h.press("o")
+    for words in ("Open a pull request for loom?", "title   On Windows a port in use is refused", "4 commits:", "- A lane", "- Merge night/ports", "  - A port in use is refused", "on-windows-a-port-in-use, which is new there", "main of github.com/Krealsion/Loom",
+                  "gh pr create --repo Krealsion/Loom --base main --head on-windows-a-port-in-use", here[:9]):
+        c.that("before the yes it shows: " + words, words in text, text)
+    c.that("nothing was sent by looking", there("on-windows-a-port-in-use") == "" and not [x for x in t.gh_state()["calls"] if x["words"][:2] == ["pr", "create"]])
+    h.press("t", "ctrl-u", *"A port in use is refused", "enter")
+    text = h.press("w", *"What a maker met.", "enter", "enter", "escape")
+    c.that("title and text are written over", "title   A port in use is refused" in text and "What a maker met." in text and "4 commits:" in text, text)
+    h.press("b", "ctrl-u", *"no name", "enter")
+    c.that("a branch has a name that git takes", "no name for a branch" in h.draw())
+    text = h.press("ctrl-u", *"day/ports", "enter")
+    c.that("and another one, when that is said", "day/ports, which is new there" in text and "--head day/ports" in text, text)
+    h.press("e", "ctrl-u", *"nowhere", "enter")
+    c.that("it goes only into a branch that is there", "There is no branch nowhere there" in " ".join(h.draw().split()))
+    h.press("escape", "d")
+    c.that("n sends nothing", "Nothing was sent" in h.press("n") and there("day/ports") == "")
+    h.press("home", "o"), h.press("t", "ctrl-u", *"A port in use is refused", "enter"), h.press("w", *"What a maker met: \u65e5\u672c", "enter", "escape")
+    text = h.press("y")
+    call = next((x for x in t.gh_state()["calls"] if x["words"][:2] == ["pr", "create"]), {"words": [], "given": ""})
+    c.that("after the yes the branch is there, and main as it was", there("on-windows-a-port-in-use") == here and there("main") == main, text)
+    c.that("and gh was given the title and the text", call["words"][call["words"].index("--title") + 1] == "A port in use is refused" and call["given"].startswith("What a maker met: \u65e5\u672c\n") and "--draft" not in call["words"], call)
+    c.that("its address is there, to open and to copy", "https://github.com/Krealsion/Loom/pull/64" in text and h.press("c") and c.copies[-1] == "https://github.com/Krealsion/Loom/pull/64", (text, c.copies[-1:]))
+    h.press("enter")
+    c.that("it opens in the browser, when that is asked for", seen == ["https://github.com/Krealsion/Loom/pull/64"], seen)
+    # a second time for the same branch
+    h.press("escape"), h.press("home", "o")
+    text = h.press("y")
+    c.that("for a branch that has one already, that one is said", "pull/64" in text and "It is there" in text, text)
+    # a line that no history here takes
+    h.press("escape"), h.press("home", "o")
+    text = h.press("w", "end", "enter", "enter", *"Co-Authored-By: Claude <noreply@anthropic.com>", "escape")
+    c.that("a line that credits an AI is held, as the merge writes the text into the history", "It credits an AI" in text and "a word is asked for" in text and "It has a co-author line" not in text, text)
+    n = len([x for x in t.gh_state()["calls"] if x["words"][:2] == ["pr", "create"]])
+    h.press("y")
+    c.that("and y does not pass it", n == len([x for x in t.gh_state()["calls"] if x["words"][:2] == ["pr", "create"]]))
+    h.press("n")
+    # gh says no
+    t.gh_state(pulls=[], refuses="pull request create failed: GraphQL: something (createPullRequest)\n")
+    h.press("home", "o")
+    text = h.press("y")
+    c.that("when gh refuses, that is said, with GitHub's own page for it", "was not opened" in text and "something (createPullRequest)" in " ".join(text.split()) and "compare/main...on-windows-a-port-in-use?expand=1" in "".join(text.split()), text)
+    # nobody is signed in: it works all the same
+    t.gh_state(signed_in=False, refuses="")
+    t.commit("loom", "One more", {"c.txt": "1\n"}), seen.clear()
+    h.press("escape"), h.press("home", "o")
+    text = " ".join(h.draw().split())
+    c.that("with nobody signed in it says so, and what it does instead", "obody is signed in to gh" in text and "GitHub's own page opens in your browser" in text and "gh pr create" not in text, text[-1500:])
+    h.press("b", "ctrl-u", *"day/more", "enter"), h.press("t", "ctrl-u", *"One & more", "enter")
+    h.press("y")
+    c.that("the branch is sent, and the page opened with title and text in it", there("day/more") == t.git("loom", "rev-parse", "main") and seen and seen[0].startswith("https://github.com/Krealsion/Loom/compare/main...day/more?expand=1&title=One%20%26%20more&body="), seen)
+    long = pulls.page_of("a/b", "main", "x", "T", "w" * 9000)
+    c.that("a text that is too long for an address is left out of it", long == "https://github.com/a/b/compare/main...x?expand=1&title=T", long[:90])
+    os.environ["WEAVEROS_CHECK_GH"] = ""
+    was, os.environ["PATH"] = os.environ["PATH"], t.path("nothing")
+    try:
+        c.that("and with no gh at all", "is not here" in pulls.ready() or own.WINDOWS and os.path.isfile(os.path.expandvars(r"%ProgramFiles%\GitHub CLI\gh.exe")), "")
+    finally:
+        os.environ["PATH"] = was
+        os.environ["WEAVEROS_CHECK_GH"] = t.env["WEAVEROS_CHECK_GH"]
+    # what moves between the look and the yes
+    t.gh_state(signed_in=True, pulls=[])
+    h.press("escape"), h.press("home", "o"), h.press("t", "ctrl-u", *"My own title", "enter")
+    later = t.commit("loom", "In the meantime", {"d.txt": "1\n"})
+    text = h.press("y")
+    c.that("what moved is shown again, with the words that were written", "Something moved since you looked" in text and "My own title" in text and later[:9] in text and not t.gh_state()["pulls"], text)
+    h.press("y")
+    c.that("and then it goes", [p["title"] for p in t.gh_state()["pulls"]] == ["My own title"])
+    # one commit; and what the project wants them to begin with
+    t.repository("garden", {".github/pull_request_template.md": "## What changed\n\n## How it was seen\n"}, remote=False), t.at_github("garden", "Krealsion/garden")
+    t.git("garden", "switch", "-q", "-c", "day/water"), t.commit("garden", "It waters itself\n\nTwice a day.", {"w.txt": "1\n"})
+    r = c.look("garden")
+    c.that("of one commit it is that one's own words, after what the project begins with", pulls.begun(r, r.commits) == ("It waters itself", "## What changed\n\n## How it was seen\n\nTwice a day."), pulls.begun(r, r.commits))
+    h = Hands("push", t.path("garden"))
+    c.that("a branch of its own keeps its name", "day/water, which is new there" in h.press("home", "o"), h.draw())
+    t.repository("elsewhere")
+    h = Hands("push", t.path("elsewhere"))
+    t.commit("elsewhere", "x"), h.press("r")
+    c.that("one that does not go to GitHub is told so", "opened at GitHub from here" in h.press("home", "o"), h.draw()[-300:])
+
+
+PARTS = {"pulls": (the_pulls, {}), "chain": (chain, {}), "reads": (reads, {}), "looks": (the_looks, {}), "sends": (sends, {}), "window": (window, {}), "hostile": (hostile, {})}
 
 if __name__ == "__main__":
     sys.exit(own.tried(Git, PARTS))

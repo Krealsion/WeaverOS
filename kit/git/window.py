@@ -9,6 +9,7 @@ import time
 
 from screen import clip
 from screen.canvas import Canvas, Screen, hit
+from screen.line import Line
 from screen.words import cells, cut, many, pieces, plain, wrapped
 
 WORKERS = 8
@@ -438,6 +439,29 @@ class Typing:
         area.clear("line")
         area.spans(0, 0, [("\u2500 ", "you"), (cut(plain(self.label), max(area.width - 6, 4)), "you"), (" " + "\u2500" * area.width, "rule")])
         self.line.draw(area.part(2, 1, area.width - 4, area.height - 2))
+
+
+class Words(Typing):
+    """A page of words that are typed: Enter begins another row, and Escape is done with it. Each letter is kept as it is typed."""
+
+    def __init__(self, window, label, words, keep, above=False):
+        super().__init__(window, label, "another row", Line(words), None)
+        self.keep = keep
+        if above:      # one begins before what stands there
+            self.line.at = 0
+
+    def height(self, all_):
+        return max(min(len(self.line.rows(max(self.line.width, 20))) + 3, all_ // 2), min(8, all_ // 2))
+
+    def press(self, key):
+        if key in ("escape", "ctrl-s"):
+            self.window.writing = None
+        else:
+            self.line.press("newline" if key == "enter" else key)
+        self.keep(self.line.text)
+
+    def keys(self):
+        return [("Esc", "is done with it, and keeps it"), ("Enter", "another row")]
 
 
 def folder_completed(line):

@@ -56,7 +56,7 @@ def cannot(r):
         n = "something newer is" if r.behind < 0 else "%d newer commit%s" % (r.behind, " is" if r.behind == 1 else "s are")
         return "%s there that you do not have here: bring that in first, and look again with `r`" % n
     if not r.commits:
-        return "all of it is there already"
+        return "all of it is there already" + (", on another branch" if r.fresh else "")
     return ""
 
 
@@ -127,7 +127,7 @@ def in_words(said):
     if "gh013" in small or "push protection" in small or "secret" in small and "push" in small:
         return "GitHub found a secret in it, and takes none. Nothing was sent."
     if "protected branch" in small or "gh006" in small or "pull request" in small and "must be" in small:
-        return "That branch is protected there: it takes changes by a pull request. Nothing was sent."
+        return "That branch is protected there: it takes changes by a pull request. Nothing was sent. `o` in the list opens one."
     if "gh001" in small or "large files" in small or "exceeds" in small and "size" in small:
         return "A file in it is larger than GitHub takes. Nothing was sent."
     if "repository not found" in small or "does not appear to be a git repository" in small or "http 404" in small:

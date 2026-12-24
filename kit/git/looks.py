@@ -37,7 +37,7 @@ KEY_FILES = re.compile(r"(?i)(?:^|/)(?:id_(?:rsa|dsa|ecdsa|ed25519)|\.env(?:\.(?
 MACHINES = r"claude|anthropic|copilot|chatgpt|openai|codex|gemini|cursor(?:agent)?|devin|aider|windsurf|\bgpt\b|\bllm\b|\bai\b"
 CREDIT = re.compile(r"(?im)^\s*(?:(?:co-authored-by|assisted-by|generated-by|co-developed-by)\s*:.*(?:%s).*|.*(?:generated|written|made|created|authored)\s+(?:with|by|using)\s+\[?(?:%s).*|(?:claude|copilot|codex|cursor|gemini|chatgpt)-session\s*:.*|.*\bnoreply@anthropic\.com\b.*|.*\bclaude\.ai/code/.*)$" % (MACHINES, MACHINES))
 OTHERS = re.compile(r"(?im)^\s*co-(?:authored|developed)-by\s*:.*$")
-IN_WORDS = re.compile(r"(?i)[a-z]+(?:[-_.][a-z]+)*(?:[-_.]\d{1,4})?(?:[-_.][a-z]+)*")      # `the-first-of-the-two-names-1`: words, and no lot
+IN_WORDS = re.compile(r"(?i)[a-z]+(?:[-_.][a-z]+)*(?:[-_.][a-z]{0,3}\d{1,4})?(?:[-_.][a-z]+)*")      # `the-first-of-the-two-names-1`: words, and no lot
 HALF = re.compile(r"(?i)^(?:fixup!|squash!|amend!|wip\b|temp\b|tmp\b)")
 CONFLICT = re.compile(r"^(?:<{7} |>{7} |={7}$)")
 OF_WINDOWS = {"windows", "program files", "program files (x86)", "programdata", "users", "perflogs", "$recycle.bin", "system volume information", "recovery", "documents and settings", "msys64", "temp"}

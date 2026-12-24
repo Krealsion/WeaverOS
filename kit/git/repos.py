@@ -257,6 +257,93 @@ class Hub(Window):
             return self.look_again()
         pages.ask_folder(self, then)
 
+    # ---- a pull request ----
+
+    def open_pull(self, r, branch=None, base=None, kept=None):
+        """Puts one together, for a branch of its own, and shows all of it. `kept`: one whose words are kept."""
+        import pullpages      # here, as that is made of pages.py
+        import pulls
+        if not pulls.place(r):
+            return self.say("Pull requests are opened at GitHub from here, and %s goes to %s" % (r.name, repo.shown_address(r.address) or "no place yet"), "ask", 30)
+
+        def make():
+            new = repo.Repository(r.folder).look()
+            new.aim(r.remote)
+            new.count()
+            new.ask(time.time())
+            if new.not_asked:
+                raise repo.Wrong("%s could not be asked what it has: %s" % (repo.shown_address(r.address), new.not_asked.splitlines()[-1]))
+            into = base or pulls.main_there(new)
+            if into not in new.heads:
+                raise repo.Wrong("there is no branch %s at %s yet. The first commits go there by `push` itself" % (into, repo.shown_address(r.address)))
+            if not new.known(new.heads[into]):
+                new.git("fetch", "--no-tags", "--no-recurse-submodules", "--", new.place, "refs/heads/" + into, seconds=300)
+            have = [new.heads[into]]
+            commits = new.between(have, new.sha)
+            if not commits:
+                raise repo.Wrong("all of it is in %s there already" % into)
+            title, words = (kept.subject, kept.words) if kept else pulls.begun(new, commits)
+            new.name_there(branch or (new.branch if new.branch and new.branch != into else pulls.slug(title)))
+            found = looking.through(new, mails_of(new), self.pc) if new.commits else []
+            first, more = looking.named(new, self.all, [])
+            return new, into, commits, new.differing(new.base(have), new.sha), title, words, pulls.ready(), more + found
+
+        def then(what):
+            if isinstance(what, Exception):
+                return self.say("NOT DONE: %s" % what, "bad", 60)
+            page = pullpages.Opening(self, *what)
+            if kept:
+                page.draft, page.again = kept.draft, kept.again
+                self.pages = [p for p in self.pages if p is not kept]
+            return self.push(page)
+        return self.work(make, then, busy="putting it together")
+
+    def send_pull(self, opening):
+        import pullpages
+        import pulls
+        page, r, step = pullpages.Opened(self, opening), opening.r, opening.step()
+        self.pages[-1] = page
+
+        def do():
+            changed = sending.go([step], time.time) if r.now != r.sha else {}      # its commits may be there already, on another branch
+            if changed:
+                return "moved", changed[step]
+            if step.state not in ("sent", "there", "waits"):
+                return "not sent", "%s\n%s" % (sending.in_words(step.said), step.said)
+            page.state = "the pull request is being opened"
+            self.events.put(("came", lambda _: None, None, ""))      # it is drawn anew
+            if opening.gh:
+                return "page", pulls.page_of(opening.where, opening.base, r.to, opening.subject, opening.words)
+            try:
+                return "opened", pulls.open_one(opening.where, opening.base, r.to, opening.subject, opening.words, opening.draft)
+            except repo.Wrong as e:
+                return "refused", str(e)
+
+        def then(what):
+            how, words = what if isinstance(what, tuple) else ("not sent", str(what))
+            page.state = ""
+            if how == "moved":      # nothing was sent: it is put together anew, with the words that were written
+                self.pages[-1] = opening
+                opening.again = "Something moved since you looked: " + words
+                return self.open_pull(r, branch=r.to, base=opening.base, kept=opening)
+            if how == "not sent":
+                page.wrong = "The branch was not sent. " + words
+            elif how == "refused":
+                page.wrong = "The branch is there, and the pull request was not opened: " + words
+                page.address = pulls.page_of(opening.where, opening.base, r.to, opening.subject, opening.words)
+            else:
+                page.address = words
+                if how == "page":
+                    self.browse(words)
+                    if "&body=" not in words and opening.words.strip():      # too long for an address
+                        self.copy(opening.words)
+            return None
+        self.work(do, then, busy="sending")
+
+    def browse(self, address):
+        import pullpages
+        self.work(lambda: pullpages.browse(address), lambda what: self.say("it opens in your browser" if what is True else "no browser opened. `c` copies the address", "good" if what is True else "ask"))
+
     # ---- sending ----
 
     def plan(self, again="", picked=None):

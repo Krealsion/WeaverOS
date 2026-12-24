@@ -313,10 +313,15 @@ never runs.
 ## When something goes down
 
 A fault in a boxed piece is its own: it begins again, with what it kept, and `notes` says so. One in a native piece takes
-the session down with all the others in it. The keeper starts it again, and
+the session down with all the others in it: every window goes, and the terminal says `the session closed its door`. The
+keeper starts it again within seconds, the terminal names the piece that did it, and
 everything comes back with what it kept, up to fifteen seconds old. A piece that does it twice within an
 hour is left out until its code is another; `status` names it. Mend it and build it, and with `--watch`
 it comes back by itself; without, `reload counter` brings it back, and `unload counter` forgets it.
+
+A native piece can also stand still, as in a loop that never ends. Then every window does, and `status` gets no answer.
+Mend the loop and build first, as the piece would do it again. Then type `restart now`: it ends such a session, and
+begins it anew with what was kept. A boxed piece that takes too long is ended by the box, and holds up nobody.
 
 ## Closing summary
 

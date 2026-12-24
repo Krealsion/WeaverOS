@@ -92,25 +92,39 @@ int start(const fs::path& home, const fs::path& from) {
   return told(keeper::start(home));
 }
 
+/// Whether a session that runs gives no answer, as something in it does not come to an end. Once many have knocked, its
+/// door takes no more either.
+bool stands_still(const Talk& talk) { return talk.why() == Link::no_answer || talk.why() == Link::none_up; }
+constexpr const char* end_it = "Something in it does not come to an end. `restart now` ends it and begins it anew: what is loaded comes back with what it "
+                               "kept, up to 15 seconds old. When it is your own code that does it, mend and build that first";
+
 /// The keeper first, so that it does not start the session again; then the session, by its desk.
 int stop(const fs::path& home, const std::string& as) {
   if (const int code = told(keeper::stop(home))) return code;
   const auto up = keeper::running_session(home);
   if (!up) return say("no session runs"), 0;
   Talk talk(home, as);
-  if (!talk.let_in(10)) return say("the session is up, and did not let '" + as + "' in to end it: " + talk.why()), 1;
+  if (!talk.let_in(10)) {
+    if (stands_still(talk)) return say(std::format("the session runs (process {}), and does not answer. {}", up->id(), end_it)), 1;
+    return say("the session is up, and did not let '" + as + "' in to end it: " + talk.why()), 1;
+  }
   const Talk::Answer a = talk.ask(living::desk_role, living::msg::Shutdown{"`stop` in the terminal"});
   say(a.words);
   return a.ok ? 0 : 1;
 }
 
 /// The session ended and begun again, with its keeper: from then on the newest of each runs. What was loaded comes back
-/// with what it kept.
-int restart(const fs::path& home, const fs::path& from, const std::string& as) {
-  if (!keeper::running_session(home)) return start(home, from);
-  {
-    Talk talk(home, as);
-    if (!talk.let_in(10)) return say("the session is up, and did not let '" + as + "' in to begin it anew: " + talk.why()), 1;
+/// with what it kept. `now`: also one that stands still, which hears nobody, and is ended as the Task Manager would.
+int restart(const fs::path& home, const fs::path& from, const std::string& as, bool now) {
+  const auto up = keeper::running_session(home);
+  if (!up) return start(home, from);
+  if (Talk talk(home, as); !talk.let_in(10)) {
+    if (!stands_still(talk)) return say("the session is up, and did not let '" + as + "' in to begin it anew: " + talk.why()), 1;
+    if (!now) return say(std::format("the session runs (process {}), and does not answer. {}", up->id(), end_it)), 1;
+    if (const keeper::Done d = keeper::stop(home); d.code) return told(d);
+    up->end();
+    say("it did not answer, and is ended");
+  } else {
     if (const keeper::Done d = keeper::stop(home); d.code) return told(d);
     const Talk::Answer a = talk.ask(living::desk_role, living::msg::Shutdown{"`restart` in the terminal"});
     if (!a.ok) return say(a.words), (void)keeper::start(home), 1; // kept as it was
@@ -180,12 +194,14 @@ int chore(const std::vector<std::string>& args) {
   std::string what = args.empty() ? "" : args[0], as, why, account;
   fs::path home = Place::here().home;
   keeper::Guest guest;
+  bool now = false;
   for (std::size_t i = 1; i < args.size(); ++i) {
     const std::string& a = args[i];
     const auto next = [&] { return i + 1 < args.size() ? args[++i] : std::string{}; };
     if (a == "--home") home = path_of(next());
     else if (a == "--as") as = next();
     else if (a == "--why") why = next();
+    else if (a == "--now") now = true;
     else if (a == "--person") guest.person = true;
     else if (a == "--reader") guest.readers.push_back(next());
     else if (a == "--was") guest.was = next();
@@ -195,7 +211,7 @@ int chore(const std::vector<std::string>& args) {
   const Place& place = Place::here();
   if (what == "start") return start(home, place.session);
   if (what == "stop") return stop(home, as);
-  if (what == "restart") return restart(home, place.session, as);
+  if (what == "restart") return restart(home, place.session, as, now);
   if (what == "update") return update(home, place.session, as, why);
   if (what == "take") return take(home, path_of(guest.name), as);
   if (what == "add") return told(keeper::add(home, guest));

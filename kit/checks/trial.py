@@ -60,6 +60,14 @@ def until(test, seconds=10):
     return bool(test())
 
 
+def suspend(pid, on):
+    """A process that stands still, as one does in which something does not come to an end (Windows')."""
+    import ctypes
+    h = ctypes.WinDLL("kernel32").OpenProcess(0x0800, False, int(pid))
+    getattr(ctypes.WinDLL("ntdll"), "NtSuspendProcess" if on else "NtResumeProcess")(ctypes.c_void_p(h))
+    ctypes.WinDLL("kernel32").CloseHandle(ctypes.c_void_p(h))
+
+
 class Trial:
     def __init__(self, port, name, guests=("ada", "grace"), home=None):
         self.port, self.proc = str(port), None

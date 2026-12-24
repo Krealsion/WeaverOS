@@ -64,6 +64,9 @@ bool Process::alive() const {
   pollfd p{int(_h), POLLIN, 0};
   return _h != none && ::poll(&p, 1, 0) == 0;
 }
+void Process::end() const {
+  if (_h != none) (void)::pidfd_send_signal(int(_h), SIGKILL, nullptr, 0);
+}
 unsigned long Process::wait() const {
   if (_h == none) return unseen;
   siginfo_t info{};

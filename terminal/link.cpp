@@ -162,7 +162,7 @@ struct Link::Impl {
     const auto door = read_kept(setup.home / "door.json"), guests = read_kept(setup.home / "guests.json");
     const std::string listen = text_at(door ? &*door : nullptr, "listen");
     const std::size_t colon = listen.rfind(':');
-    if (colon == std::string::npos) return "no session is up here";
+    if (colon == std::string::npos) return Link::none_up;
     std::string credential;
     const zen::Kept* rows = guests ? guests->find("guests") : nullptr;
     if (rows && rows->list())
@@ -173,11 +173,11 @@ struct Link::Impl {
     if (!loom::bridge_net_init(&error)) return error;
     const loom::socket_t socket =
         loom::bridge_connect_tcp(listen.substr(0, colon), std::uint16_t(std::atoi(listen.c_str() + colon + 1)), &error);
-    if (socket == loom::kInvalidSocket) return "no session is up here";
+    if (socket == loom::kInvalidSocket) return Link::none_up;
     client = std::make_unique<loom::BridgeClient>(socket);
     if (!client->hello(setup.name, credential) || !client->await_admission(2500)) {
       const std::string why = client->denied() ? "the session did not let you in: " + client->denial()
-                                               : std::string("the session's door did not answer");
+                                               : std::string(Link::no_answer);
       client.reset();
       return why;
     }

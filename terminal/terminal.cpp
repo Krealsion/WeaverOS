@@ -360,7 +360,9 @@ void Terminal::do_here(const Resolved& r) {
   if (word == "restart" || word == "restart now") {
     if (const std::string names = still_running(); word == "restart" && !names.empty())
       return say(Said::By::Trouble, "", "These still run in tabs, and would end with the terminal: " + names + ". `restart now` ends them.");
-    return then_kit("restart", {"restart", "--as", _settings.name});
+    std::vector<std::string> args{"restart", "--as", _settings.name};
+    if (word == "restart now") args.push_back("--now");
+    return then_kit("restart", std::move(args));
   }
   if (word == "help") {
     std::string out;

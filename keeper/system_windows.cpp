@@ -49,6 +49,10 @@ unsigned long Process::wait() const {
   return code;
 }
 
+void Process::end() const {
+  if (const HANDLE h = alive() ? ::OpenProcess(PROCESS_TERMINATE, FALSE, _id) : nullptr) ::TerminateProcess(h, 1), ::CloseHandle(h);
+}
+
 namespace {
 const char* meaning(unsigned long code) {
   switch (code) {

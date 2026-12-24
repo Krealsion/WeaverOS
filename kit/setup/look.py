@@ -513,7 +513,7 @@ def look_session(p):
         said = said.splitlines()[-1] if said else "nothing"
         return Row("session", title, WRONG, "it runs (process %d), and does not answer" % pid, Mend(
             "It was asked how it is, as %s, and what came back is: %s." % (name, said.strip(" .")),
-            hand="type `restart` in the terminal. If that does nothing, end process %d in the Task Manager: what is loaded comes back with what it kept, up to 15 seconds old" % pid))
+            hand="type `restart now` in the terminal, which ends it and begins it anew: what is loaded comes back with what it kept, up to 15 seconds old. When it is your own code that does not come to an end, mend and build that first"))
     if not os.path.isfile(p.at(p.system.keeper)) or not p.guests():
         return Row("session", title, MISSING, "not running")
     taken = p.system.who_listens(p.port())

@@ -628,7 +628,6 @@ bool Session::load(const msg::Load& m, const std::string& owner, loom::Mail* mai
     return *words = std::string("its library could not be copied to be loaded: ") + e.what(), false;
   }
   const bool coming = is_next(m.name, p->file); // a version of what is installed that never ran here
-  if (coming) keep_for_back(m.name);
   const loom::LoadResult r = _kernel->load(m.name, utf8(p->running), piece_role_prefix + m.name);
   say_policy_notes();
   if (r.ok && coming && !begins(r.id)) { // and it takes nobody's place then
@@ -653,6 +652,7 @@ bool Session::load(const msg::Load& m, const std::string& owner, loom::Mail* mai
     note(m.name, "could not be loaded: " + r.error, true);
     return *words = "it could not be loaded: " + r.error, false;
   }
+  if (coming) keep_for_back(m.name); // it is let in, and has not begun
   drop_request(m.name, Request::Kind::Piece);
   drop_absent(m.name);
   p->id = r.id;
@@ -706,9 +706,10 @@ bool Session::reload(const std::string& name, const std::string& path, loom::Mai
     p->size = fs::file_size(file, bad);
   }
   const bool coming = is_next(name, file); // of what is installed, and with files of its own beside it
-  if (coming) keep_for_back(name);
-  const auto new_files = [&] {
+  if (coming) (void)put_down(*p);
+  const auto new_files = [&] { // it is let in, and has not begun
     if (!coming) return;
+    keep_for_back(name);
     p->assets_folder = file.parent_path() / "assets";
     *p->assets = zen::Assets(p->assets_folder);
     p->sounder->forget_files();

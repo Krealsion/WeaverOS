@@ -624,7 +624,7 @@ private:
   bool is_next(const std::string& name, const fs::path& file) const; ///< whether that is what this library is
   bool is_installed(const std::string& name, const fs::path& file) const;
   fs::path installed_library(const std::string& name, const fs::path& remembered) const; ///< which of its versions is to be loaded
-  void keep_for_back(const std::string& name);       ///< a copy of what it keeps, before its next version has it
+  void keep_for_back(const std::string& name);       ///< a copy of what it has put down, before its next version, which is let in, has it
   std::string came_in(const std::string& name);      ///< its next version runs: from now on it is the one there is
   void nothing_came(const std::string& name);        ///< of its next version
   void stop_asking(const std::string& name);         ///< the person: it is not wanted any more

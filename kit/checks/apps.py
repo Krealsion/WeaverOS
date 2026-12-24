@@ -365,6 +365,45 @@ def yes(p):
     p.that("a no is to the version they read of too", until(lambda: "the person said no to 'garden' 1.1: 1.0 stays" in s.guest("notes", "garden"), 6), s.guest("notes", "garden"))
 
 
+# ---- what is kept, when something goes wrong ----
+
+def kept(p):
+    s, zips = p.s, os.path.join(p.data, "zips")
+    all_of_them = {v: make(zips, v) for v in COLOURS}
+
+    def put(version=None, *more, who="joshua", answer="allow"):
+        """A version put in, or `back`; answered so."""
+        n = len(s.asked())
+        said = s.guest("take", all_of_them[version], who=who) if version else s.guest("back", "garden", *more, who=who)
+        until(lambda: len(s.asked()) == n + 1, 6)
+        s.answer("garden", answer)
+        until(lambda: "waits for the person" not in s.guest("apps", "garden"), 6)
+        return said
+
+    put("1.0")
+    s.guest("do", "garden", "press:A", "click:Count one more", "click:Count one more")
+    picture = s.guest("picture", "garden").split(".png")[0] + ".png"
+    put("1.1")
+    s.guest("do", "garden", *["click:Count one more"] * 5)
+    put()
+    p.that("back, with what is kept now", colour(s) == COLOURS["1.0"] and count(s) == "Count: 7", (colour(s), count(s)))
+    put("1.2", who="ada", answer="deny")
+    put(who="ada", answer="deny")
+    said = s.guest("back", "garden", "--as-it-was", who="joshua")
+    p.that("what an agent asked for and the person refused has not cost the copy for going back", until(lambda: count(s) == "Count: 2", 5), (said, count(s)))
+    # A copy that cannot be made leaves none from another time in its place.
+    s.guest("do", "garden", *["click:Count one more"] * 6)
+    save = os.path.join(p.home, "saves", "garden", "one.save.json")
+    os.makedirs(os.path.dirname(save), exist_ok=True)
+    with open(save, "w", encoding="utf-8") as f:
+        f.write("{}")
+    handle, k = held_open(save)
+    put("2.0")
+    k.CloseHandle(handle)
+    said = s.guest("back", "garden", "--as-it-was", who="joshua")
+    p.that("where no copy could be made, an older one is not given for it", "there is no copy of what 'garden' kept then" in said, (said, s.guest("apps", "garden")))
+
+
 # ---- a full session ----
 
 def full(p):
@@ -527,7 +566,7 @@ CUTS = {
 }
 
 PARTS = {"boxed-life": (lambda p: life(p, "boxed"), 7711, {"asking": True}), "native-life": (lambda p: life(p, "native"), 7712, {"asking": True}),
-         "harm": (harm, 7713, {"asking": True}), "yes": (yes, 7720, {"asking": True}), "full": (full, 7714, {}), "crash": (crash, 7715, {})}
+         "harm": (harm, 7713, {"asking": True}), "yes": (yes, 7720, {"asking": True}), "kept": (kept, 7721, {"asking": True}), "full": (full, 7714, {}), "crash": (crash, 7715, {})}
 
 
 def run(name):

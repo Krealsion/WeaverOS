@@ -64,16 +64,15 @@ fs::path Session::installed_library(const std::string& name, const fs::path& rem
 void Session::keep_for_back(const std::string& name) {
   const apps::App* a = _apps.named(name);
   if (!a || !a->now) return;
-  if (Piece* p = piece_named(name)) (void)put_down(*p);
   const apps::Keeps keeps(_options.home, a->name);
   const fs::path to = _apps.kept_as(*a, a->now);
   std::string why;
-  if (const std::uintmax_t size = keeps.size(); size > most_copied) {
-    std::error_code bad;
-    fs::remove_all(to, bad); // one from another time would be put back as this one
-    return note(a->name, std::format("it keeps {}, of which no copy is made for going back", apps::size_words(size)), false);
-  }
-  if (!keeps.copy_to(to, &why)) note(a->name, "for going back: " + why, true);
+  const std::uintmax_t size = keeps.size();
+  const bool much = size > most_copied;
+  if (!much && keeps.copy_to(to, &why)) return;
+  std::error_code bad;
+  fs::remove_all(to, bad); // one from another time would be put back as this one
+  note(a->name, much ? std::format("it keeps {}, of which no copy is made for going back", apps::size_words(size)) : "there is no copy for going back: " + why, !much);
 }
 
 std::string Session::came_in(const std::string& name) {

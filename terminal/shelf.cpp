@@ -48,7 +48,7 @@ Shelf::Shelf() {
   auto& card = root.add<Layout>().panel().padding({26 * k, 18 * k}).spacing(10 * k).pin(Spot::Middle).align(Align::Center);
   _card = &card;
   card.name("card");
-  card.add<Text>([this] { return std::string(_first ? "Where do you want to begin?" : "What you can have"); }).text_size(25 * k).color(colors::white).name("question");
+  card.add<Text>([this] { return std::string(_first ? "Where do you want to begin?" : "What you can have"); }).text_size(25 * k).color(theme.text).name("question");
   auto& row = card.add<Layout>().horizontal().spacing(14 * k);
   for (int i = 0; i < int(_all.size()); ++i) {
     const ToHave& one = _all[std::size_t(i)];
@@ -60,7 +60,7 @@ Shelf::Shelf() {
       const std::size_t from = one.title.starts_with("The ") ? 4 : 0;
       plain.add<Text>(one.title.substr(from, 1)).text_size(tall * 0.5).color(theme.line).pin(Spot::Middle);
     }
-    tile.add<Text>(one.title).text_size(18 * k).color(colors::white);
+    tile.add<Text>(one.title).text_size(18 * k).color(theme.text);
     tile.add<Text>(one.is).text_size(13.5 * k).faint().width(fill());
     tile.on_click([this, i] { _at = i, choose(i); });
   }

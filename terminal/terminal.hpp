@@ -10,10 +10,12 @@
 #include "errand.hpp"
 #include "line.hpp"
 #include "link.hpp"
+#include "look.hpp"
 #include "pane.hpp"
 #include "place.hpp"
 #include "window.hpp"
 
+#include <options.hpp>
 #include <zengine.hpp>
 
 #include <chrono>
@@ -28,9 +30,11 @@
 
 namespace terminal {
 
-/// What the person settled, in <data>/terminal/settings.json.
+/// What the person settled by a command, in <data>/terminal/settings.json, which is this program's to write. What they set
+/// by hand is in their own config.txt, which is not (core/options).
 struct Settings {
-  std::string name, prose_to, hotkey = "Ctrl+Alt+backtick";
+  std::string name, prose_to;
+  std::string hotkey; ///< from before there was a config.txt: it is taken along into that
   std::string desk; ///< where the desk is, whole
   std::string desk_known; ///< the rights of its folder that the person saw and pressed Enter for
   bool asked_prose = false; ///< it was asked once who plain words go to
@@ -87,6 +91,14 @@ private:
   void enter();
   void begin_link();
   void take_hotkey();
+  // ---- the person's config.txt ----
+  std::string make_options(); ///< when there is none, with what settings.json had of it. What went wrong, or nothing
+  living::Options read_options() const;
+  void go_by_options();       ///< all that counts at once
+  void lay_out(double larger); ///< than usual, all of it
+  void letters_for_now(int size); ///< by Ctrl and the wheel, plus, minus or 0; 0: as the person's file has them
+  void look_at_options();
+  void config(const Resolved& r);
   void do_it(const Resolved& r);
   void do_here(const Resolved& r);
   // ---- programs, each in a tab ----
@@ -178,6 +190,11 @@ private:
   void write_told();
 
   Settings _settings;
+  living::Options _options;
+  std::filesystem::file_time_type _options_stamp{}, _options_next{}; ///< read; and seen, but it may be half written yet
+  std::string _hotkey; ///< that is asked of the system
+  int _letters = 16; ///< as they are now
+  std::optional<std::chrono::steady_clock::time_point> _letters_since; ///< they are other than the file has them, and it is not said yet
   Aliases _aliases;
   std::unique_ptr<Panel> _panel;
   std::unique_ptr<Link> _link;
@@ -244,7 +261,6 @@ private:
   std::map<std::filesystem::path, std::filesystem::file_time_type> _stamps;
   bool _welcome = false; ///< the first questions are still to be asked
   bool _new = false, _shelf = false; ///< they were answered; and what one can have is to be shown next
-  bool _begin = true;     ///< the session is to be started when none runs, once: as this is opened
   std::string _wants;     ///< a line that waits for the session
   std::string _goes_for;  ///< when this one opens, the terminal makes room
   std::string _why_not;   ///< it did not

@@ -1,0 +1,102 @@
+{
+  "groups": [
+    {"id": "look", "title": "How it looks"},
+    {"id": "place", "title": "Where the terminal comes up"},
+    {"id": "session", "title": "The session"},
+    {"id": "typed", "title": "What you type"}
+  ],
+  "options": [
+    {"name": "letters", "group": "look", "kind": "whole", "least": 10, "most": 40, "value": "16", "counts": "at once",
+     "says": "How large the letters are, in the terminal and in its tabs.",
+     "first": 1, "wish": "larger or smaller letters", "such_as": ["letters = 20"]},
+    {"name": "colors", "group": "look", "kind": "choice", "one_of": ["dark", "light", "contrast"], "value": "dark", "counts": "at once",
+     "says": "Light letters on dark, dark letters on light, or white on black as strong as it goes. A program in a tab has its own colours.",
+     "first": 2, "wish": "dark letters on light, as on paper", "such_as": ["colors = light"]},
+
+    {"name": "hotkey", "group": "place", "kind": "keys", "value": "Ctrl+Alt+backtick", "counts": "at once", "on": "windows",
+     "says": "The keys that bring the terminal up over whatever you are doing, and put it away again. Ctrl, Alt, Shift or Win, and a letter, a digit, F1 to F24, Space or backtick.",
+     "first": 3, "wish": "another key that brings the terminal up", "such_as": ["hotkey = Alt+Space"]},
+    {"name": "opens", "group": "place", "kind": "choice", "one_of": ["top", "bottom", "left", "right", "middle"], "value": "top", "counts": "at once",
+     "says": "At which edge of the screen the terminal comes up, or in its middle.",
+     "first": 4, "wish": "it at the bottom of the screen", "such_as": ["opens = bottom"]},
+    {"name": "height", "group": "place", "kind": "whole", "least": 20, "most": 100, "value": "40", "counts": "at once",
+     "says": "How much of the screen's height it takes, in hundredths. 50 is half of it, 100 is all of it but for the taskbar.",
+     "first": 5, "wish": "it on half of the screen, or on all of it", "such_as": ["height = 50"]},
+    {"name": "width", "group": "place", "kind": "whole", "least": 30, "most": 100, "value": "100", "counts": "at once",
+     "says": "How much of the screen's width it takes, in hundredths.",
+     "first": 6, "wish": "it narrower, or beside your other windows", "such_as": ["width = 50", "opens = right"]},
+    {"name": "screen", "group": "place", "kind": "choice", "one_of": ["mouse", "main"], "value": "mouse", "counts": "at once",
+     "says": "With more than one screen: the one that the mouse is on, or always the main one.",
+     "first": 7, "wish": "it on the main screen, wherever the mouse is", "such_as": ["screen = main"]},
+    {"name": "stays_above", "group": "place", "kind": "yes-no", "value": "yes", "counts": "at once",
+     "says": "Whether the terminal stays in front of the other windows until you put it away. With no, a window that you click lies over it.",
+     "first": 8, "wish": "it to go behind a window that you click", "such_as": ["stays_above = no"]},
+
+    {"name": "sound", "group": "session", "kind": "yes-no", "value": "no", "counts": "after `restart`",
+     "says": "Whether you hear the sounds of what runs in WeaverOS, such as a game's.",
+     "first": 9, "wish": "to hear the games and the other applications", "such_as": ["sound = yes"]},
+    {"name": "start_session", "group": "session", "kind": "yes-no", "value": "yes", "counts": "the next time it opens",
+     "says": "Whether the terminal starts the session when it opens and none runs, as after your PC was off. With no, you type start when you want it.",
+     "first": 10, "wish": "nothing to run until you type `start`", "such_as": ["start_session = no"]},
+
+    {"name": "typed_lines", "group": "typed", "kind": "whole", "least": 0, "most": 100000, "value": "1000", "counts": "the next time it opens",
+     "says": "How many of the lines you typed the terminal still knows when it opens again, for the Up key. They stand in history.txt. With 0 none is written down, and what stands there is deleted."}
+  ],
+  "files": [
+    {"name": ".weaveros/config.txt", "says": "Yours: the options above."},
+    {"name": ".weaveros/terminal/aliases.txt", "says": "Yours: words of your own for the terminal, and keys for them. [The terminal](terminal.md#aliases) says how a row is written."},
+    {"name": ".weaveros/terminal/settings.json", "says": "The terminal's own notes: your name, which agent gets what you write, and where the desk is. `call-me`, `prose-to` and `desk-is` change them."},
+    {"name": ".weaveros/session/guests.json", "says": "Who may come into the session, each with a secret, and the port of its door. `add` writes it."},
+    {"name": ".weaveros/session/session.args", "says": "More words for the session's program, one a row, for who builds with it: those that `living-session --help` lists."},
+    {"name": "weaveros.local.json", "says": "In a clone: a Loom or a Zengine of your own to build with. It is not there in what is handed out."}
+  ],
+  "environment": [
+    {"name": "WEAVEROS_SET_<OPTION>", "says": "Any of the options above, for what is started with it: `WEAVEROS_SET_LETTERS=20`."},
+    {"name": "WEAVEROS_DATA", "says": "The folder of what you make and keep, in place of `.weaveros` in your own."},
+    {"name": "WEAVEROS_HOME", "says": "The session's home, in place of `session` in that folder."},
+    {"name": "GUEST_AS", "says": "The guest tool and the logs: who you are, where `--as` does not say it."},
+    {"name": "GUEST_HOME", "says": "The guest tool: whose session, where `--home` does not say it."},
+    {"name": "LOOM_AS", "says": "The agents' harness: who it speaks as, where `--as` does not say it."},
+    {"name": "LOOM_SHARED", "says": "The agents' harness: the home of the session it shares, where `--shared` does not say it."},
+    {"name": "LIVING_HOME", "says": "A piece that you run by itself: the home in which it keeps files of its own."},
+    {"name": "WEAVEROS_ANY_DOOR", "says": "With 1 the agents' tools tell a guest's secret to a door that another account of this machine opened. Say it only when that account is yours too."},
+    {"name": "NO_COLOR", "says": "`setup` writes without colours."},
+    {"name": "CMAKE_BUILD_PARALLEL_LEVEL", "says": "How many files are compiled at once, for who builds."}
+  ],
+  "switches": [
+    {"name": "weaveros --set <option>=<value>", "says": "An option for this once. It goes before the environment and the file."},
+    {"name": "weaveros --show", "says": "Brings up the terminal that is open, or puts it away when it is in front, as the hotkey does. For a key of your desktop's own on Linux."},
+    {"name": "weaveros --run <program>", "says": "A text program in a window of its own, as `open` does it."},
+    {"name": "living-session --sound", "says": "The option `sound`, for who starts the session by hand."},
+    {"name": "living-session --headless", "says": "No window is shown: for a session that only agents use."},
+    {"name": "living-session --developer", "says": "What a guest loads runs without asking you. For a home with your own work in progress and nothing else in it."},
+    {"name": "living-session --home <folder>", "says": "Where the session keeps everything."}
+  ],
+  "cmake": [
+    {"name": "LIVING_WASI_SDK", "says": "Where a wasi-sdk is, with which [boxed pieces](start.md#hand-a-piece-to-somebody) are made. Without one they are native alone."},
+    {"name": "WEAVEROS_FIRST_STEPS", "says": "The tutorial as a .zip, to go into what is handed out."},
+    {"name": "ZENGINE_ASAN", "says": "Memory is checked in all that is built."}
+  ],
+  "for_tests": [
+    {"name": "WEAVEROS_TERMINAL_TOLD", "says": "The terminal writes what it shows into this file."},
+    {"name": "WEAVEROS_ASK_TOLD", "says": "The dialog on Linux does."},
+    {"name": "WEAVEROS_CHECK", "says": "A check knows by it that it was started by the runner."},
+    {"name": "WEAVEROS_CHECK_ON", "says": "Which display a check of the terminal takes on Linux: `x11` or `wayland`."},
+    {"name": "WEAVEROS_CHECK_PATIENCE", "says": "How many times as long as usual a check waits for what is to come."},
+    {"name": "WEAVEROS_CHECK_PORTS", "says": "The ports that the runner gave to a check."},
+    {"name": "WEAVEROS_TEST_PORTS", "says": "Among which ports the runner finds some: `21000-21899`."},
+    {"name": "WEAVEROS_DOOR", "says": "What the terminal tells the desk that it starts: where their pipe is. Nobody sets it."},
+    {"name": "LIVING_SESSION_CORE", "says": "What the session's program tells the core it loads: which file that is. Nobody sets it."},
+    {"name": "LIVING_SESSION_SINCE", "says": "The same: since when the process runs. Nobody sets it."}
+  ],
+  "left_out": [
+    {"name": "developer mode", "says": "With it whatever a guest loads runs unasked. It stays a word in `session.args`."},
+    {"name": "who may come in, and who is a person", "says": "`add` and `guests.json`."},
+    {"name": "what may run, and what it may say", "says": "The session's dialog, and root."},
+    {"name": "the port of the session's door", "says": "It stands in `guests.json` beside the secrets that are told to it."},
+    {"name": "where the desk is", "says": "It is a program, and `desk` starts it. `desk-is` says where it is, and who else can write there is said before you press Enter."},
+    {"name": "which shell a line of the desk's goes to, and in which folder programs begin", "says": "Both decide which program runs. They are the system's own."},
+    {"name": "how long root stays open, and what its door asks", "says": "For a check's session alone."},
+    {"name": "whether the dialog on Linux takes what a program presses", "says": "`presses`, after its warning was seen."}
+  ]
+}

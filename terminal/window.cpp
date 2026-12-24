@@ -7,6 +7,8 @@
 
 #include <SDL3/SDL.h>
 
+#include <algorithm>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 
@@ -52,6 +54,20 @@ bool write_whole(const std::filesystem::path& file, const std::string& text) {
   }
   std::filesystem::rename(next, file, bad);
   return !bad;
+}
+
+bool write_text(const std::filesystem::path& file, std::string text) {
+#if defined(_WIN32)
+  for (std::size_t i = 0; (i = text.find('\n', i)) != std::string::npos; i += 2) text.insert(i, 1, '\r');
+#endif
+  return write_whole(file, text);
+}
+
+zen::Rectangle place_on(const zen::Rectangle& room, const Opening& how) {
+  const double w = std::round(room.width * std::clamp(how.width, 1, 100) / 100), h = std::round(room.height * std::clamp(how.height, 1, 100) / 100);
+  const double x = how.at == "left" ? 0 : how.at == "right" ? room.width - w : std::round((room.width - w) / 2);
+  const double y = how.at == "top" ? 0 : how.at == "bottom" ? room.height - h : std::round((room.height - h) / 2);
+  return {room.x + x, room.y + y, w, h};
 }
 
 void copy_words(const std::string& words) { SDL_SetClipboardText(words.c_str()); }

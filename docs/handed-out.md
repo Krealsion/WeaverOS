@@ -15,6 +15,9 @@ nothing into your start menu or your sign-in, and runs from wherever you put it.
 `Ctrl+Alt+backtick` brings the terminal up over whatever you are doing, and `Escape` puts it away. [The
 terminal](docs/terminal.md) has the rest of it.
 
+Larger letters, light in place of dark, another key, sound: type `config open`, and the file in which you set them opens.
+[What you can set](docs/options.md) has all of it.
+
 After you restart your PC, open `weaveros.exe` again: all is there as it was.
 
 When something is wrong, open `setup.cmd`: it looks at what is there, says what is missing or broken and what would mend

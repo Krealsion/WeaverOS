@@ -51,13 +51,15 @@ Found program_of(const std::string& command) {
 
 Window ProgramWindow::window() {
   // The program's words are not the window's name: it says which program was started, and by what.
+  const living::Options said = living::Options::read(Place::here().options(), Place::set);
+  letters_larger = double(said.whole("letters")) / 16;
   const double k = larger();
-  return {.title = "WeaverOS: " + harmless(command), .width = int(1000 * k), .height = int(640 * k), .scaled = false};
+  return {.title = "WeaverOS: " + harmless(command), .width = int(1000 * k * std::min(1.5, letters_larger)), .height = int(640 * k * std::min(1.5, letters_larger)), .scaled = false};
 }
 
 ProgramWindow::ProgramWindow() {
   rests = true; // the program's thread wakes it
-  theme.ground = Color::hex(0x101318);
+  theme = look_of(living::Options::read(Place::here().options(), Place::set).words("colors"));
   const Place& place = Place::here();
   if (!place.told.empty()) _tried = std::make_unique<Panel>(place.data / std::format("program {}", static_cast<const void*>(this)), "", true);
   const Found found = program_of(command);
@@ -68,7 +70,7 @@ ProgramWindow::ProgramWindow() {
 Rectangle ProgramWindow::area() const { return {6, 6, std::max(40.0, width() - 12), std::max(40.0, height() - 34 * _larger)}; }
 
 void ProgramWindow::update(double dt) {
-  if (const double now = larger(); now != _larger) _size *= now / _larger, _larger = now;
+  if (const double now = drawn_larger(); now != _larger) _size *= now / _larger, _larger = now;
   if (_pane) {
     // Larger and smaller letters, as everywhere.
     if (input.ctrl() && !input.alt() && !input.shift() && input.wheel().y != 0) _size = std::clamp(_size + input.wheel().y * _larger, 8.0 * _larger, 40.0 * _larger);

@@ -98,6 +98,26 @@ List read(const std::string& text, bool own) {
   return out;
 }
 
+bool alike(const std::string& a, const std::string& b) {
+  // What the eye goes by: signs that look alike are one, a doubled one is one, and what is only between or before is none.
+  const auto seen = [](const std::string& name) {
+    std::string out, all = small(name);
+    if (all.starts_with("the-") || all.starts_with("the_")) all.erase(0, 4);
+    for (std::size_t i = 0; i < all.size(); ++i) {
+      char c = all[i];
+      if (c == '-' || c == '_') continue;
+      if (all.compare(i, 2, "rn") == 0) c = 'm', ++i;
+      else if (all.compare(i, 2, "vv") == 0) c = 'w', ++i;
+      else if (c == '0') c = 'o';
+      else if (c == '1' || c == 'i') c = 'l';
+      else if (c == '5') c = 's';
+      if (out.empty() || out.back() != c) out += c;
+    }
+    return out;
+  };
+  return small(a) != small(b) && seen(a) == seen(b);
+}
+
 std::string text_of(const std::vector<Place>& all) {
   Kept::List rows;
   for (const Place& p : all) {

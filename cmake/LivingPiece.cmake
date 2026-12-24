@@ -67,4 +67,8 @@ function(living_add_piece name)
   if(LIVING_BOX_ALONE)
     add_dependencies(${name} ${name}-box)
   endif()
+  if(NOT TARGET living-pieces)
+    add_custom_target(living-pieces) # every piece of a project, each with its .zip: what `weaveros.py make` asks for
+  endif()
+  add_dependencies(living-pieces ${name}-zip)
 endfunction()

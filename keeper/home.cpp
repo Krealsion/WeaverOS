@@ -4,6 +4,7 @@
 #include <small.hpp>
 #include <zengine/kept.hpp>
 
+#include <door.hpp>
 #include <secret.hpp>
 
 #include <algorithm>
@@ -348,6 +349,15 @@ Done pass(const fs::path& home, const std::string& name, std::string account, co
   const std::string called = text_at(*row, "name");
   Kept card(Kept::Map{});
   card["name"] = called, card["listen"] = "127.0.0.1:" + text_at(all, "listen"), card["credential"] = secret;
+  // It cannot read this home, and has to know the session's door from another program's all the same (core/door).
+  if (const auto shown = shown_to(account, home / "passes" / called, &why)) {
+    card["door"] = utf8(*shown / "door.json");
+    Kept door = read_kept(home / "door.json");
+    if (const auto up = running_session(home); up && door.map()) { // the session does this at each of its starts
+      if (const std::string began = living::began(up->id()); !began.empty()) door["began"] = began;
+      if (!write_file(*shown / "door.json", door.to_text())) return {1, "weaveros: no pass was made: " + utf8(*shown / "door.json") + " could not be written"};
+    }
+  } else if (!why.empty()) return {1, "weaveros: no pass was made: " + why};
   const auto to = hand_to(account, home / "passes", name + ".json", card.to_text(), &why);
   if (!to) return {1, "weaveros: no pass was made: " + why};
   std::error_code bad;

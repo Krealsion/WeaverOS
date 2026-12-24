@@ -305,6 +305,8 @@ bool let(const fs::path& what, unsigned short mine, uid_t whom, unsigned short m
 }
 } // namespace
 
+std::optional<fs::path> shown_to(const std::string&, const fs::path&, std::string*) { return std::nullopt; }
+
 std::optional<fs::path> hand_to(const std::string& account, const fs::path& folder, const std::string& name, const std::string& words, std::string* why) {
   // Whose it is to be, before anything is made.
   const passwd* them = ::getpwnam(account.c_str());

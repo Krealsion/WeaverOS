@@ -7,11 +7,8 @@ else()
   set(half linux)
   set(hold hold_linux.cpp)
 endif()
-add_library(terminal-line STATIC aliases.cpp commands.cpp line.cpp link.cpp signal_${half}.cpp program_${half}.cpp ${hold} ../session/system_${half}.cpp)
-if(WIN32)
-  target_link_libraries(terminal-line PRIVATE iphlpapi ws2_32) # for the last: whose program listens at a port
-endif()
-target_link_libraries(terminal-line PUBLIC zengine loom::terminal loom::bridge PRIVATE zengine-warnings)
+add_library(terminal-line STATIC aliases.cpp commands.cpp line.cpp link.cpp signal_${half}.cpp program_${half}.cpp ${hold})
+target_link_libraries(terminal-line PUBLIC zengine loom::terminal loom::bridge PRIVATE living-door zengine-warnings)
 target_include_directories(terminal-line PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 zen_detail_same_runtime(terminal-line)
 
@@ -29,12 +26,17 @@ target_link_libraries(test-line PRIVATE terminal-line living-mail living-store l
 
 if(NOT WIN32)
   zen_add_test(test-program test_program_linux.cpp)
-  target_link_libraries(test-program PRIVATE terminal-line)
+  target_link_libraries(test-program PRIVATE terminal-line living-door)
 endif()
 
 # The program, with its code in it, as zen_add_game's -ship makes one; its main is its own.
 zen_add_test(test-pane test_pane.cpp pane.cpp editor.cpp)
 target_link_libraries(test-pane PRIVATE terminal-line terminal-cells)
+
+if(WIN32)
+  zen_add_test(test-link test_link.cpp)
+  target_link_libraries(test-link PRIVATE terminal-line living-door ws2_32)
+endif()
 
 add_executable(weaveros main.cpp terminal.cpp welcome.cpp pane.cpp program_window.cpp editor.cpp window.cpp window_${half}.cpp errand_${half}.cpp chore.cpp again.cpp again_${half}.cpp)
 target_link_libraries(weaveros PRIVATE terminal-line terminal-cells weaveros-home zengine-player zengine-warnings)

@@ -4,6 +4,7 @@
 #include "program.hpp"
 #include "signal.hpp"
 
+#include <door.hpp>
 #include <zengine/rehearsal.hpp>
 
 #include <arpa/inet.h>
@@ -173,11 +174,17 @@ ZEN_TEST("whose program took a connection is known, and that none did") {
   ZEN_CHECK(::connect(first, reinterpret_cast<const sockaddr*>(&at), size) == 0);
   int taken = -1;
   std::thread late([&] { std::this_thread::sleep_for(std::chrono::milliseconds(200)), taken = ::accept(door, nullptr, nullptr); });
-  const auto took = stranger_took(first, ::ntohs(at.sin_port)); // it waits for that: an answer before would be a guess
+  const auto from = [](int s) {
+    sockaddr_in own{};
+    socklen_t n = sizeof own;
+    ZEN_CHECK(::getsockname(s, reinterpret_cast<sockaddr*>(&own), &n) == 0);
+    return ::ntohs(own.sin_port);
+  };
+  const auto took = living::who_took(::ntohs(at.sin_port), from(first)); // it waits for that: an answer before would be a guess
   late.join();
-  ZEN_CHECK(took && took->empty()); // this account's
+  ZEN_CHECK(took && *took == ::geteuid());
   ZEN_CHECK(::connect(second, reinterpret_cast<const sockaddr*>(&at), size) == 0);
-  ZEN_CHECK(!stranger_took(second, ::ntohs(at.sin_port))); // and nobody takes this one
+  ZEN_CHECK(!living::who_took(::ntohs(at.sin_port), from(second))); // and nobody takes this one
   for (const int s : {first, second, taken, door}) ::close(s);
 }
 

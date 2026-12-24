@@ -108,12 +108,29 @@ def _windows_processes():
 
 
 def who_listens(port):
-    """The number of the account whose program listens on this port of this machine's own address; None when nobody
-    does, or it cannot be told, as on Windows. Any account may listen on a port that is free, and be taken for whoever
-    had it before."""
-    if WINDOWS:
-        return None
-    here = {"0100007F", "0" * 8, "0" * 32, "0" * 16 + "FFFF00000100007F"}  # 127.0.0.1, all of them, and both once more in IPv6's
+    """Who listens on this port of this machine's own address, as the system tells it of any account's program: on Windows
+    the number of the process, on Linux the number of the account. None when nobody does, or it cannot be told."""
+    return _windows_listener(port) if WINDOWS else _linux_listener(port)
+
+
+def who_took(connection):
+    """Who has the other end of this connection of ours to this machine: a process on Windows, an account on Linux, as
+    above. None when nobody took it within two seconds, or it cannot be told."""
+    port, own = connection.getpeername()[1], connection.getsockname()[1]
+    if WINDOWS:  # whose the listener is, also before it has taken it
+        return next((process for address, here, there, process in _windows_sockets(4) if (here, there) == (port, own) and address == b"\x7f\0\0\1" and process), None)
+    import time
+    for tries in range(400):  # until a program has taken it, it is nobody's: a session does at once
+        if tries:
+            time.sleep(0.005)
+        for address, here, there, state, account, number in _linux_sockets():
+            if state != "0A" and (here, there) == (port, own) and number != "0":
+                return account
+    return None
+
+
+def _linux_sockets():
+    """(address, port, the other end's port, state, account, the number that Linux gives it) of each socket of TCP."""
     for table in ("/proc/net/tcp", "/proc/net/tcp6"):
         try:
             with open(table, encoding="ascii") as f:
@@ -121,10 +138,79 @@ def who_listens(port):
         except OSError:
             continue
         for row in rows:
-            address, _, number = row[1].partition(":")
-            if row[3] == "0A" and int(number, 16) == port and address in here:
-                return int(row[7])
+            address, _, port = row[1].partition(":")
+            yield address, int(port, 16), int(row[2].partition(":")[2], 16), row[3], int(row[7]), row[9]
+
+
+def _linux_listener(port):
+    here = ("0100007F", "0" * 8, "0" * 32, "0" * 16 + "FFFF00000100007F")  # 127.0.0.1, all of them, and both once more in IPv6's
+    return next((account for address, own, _, state, account, _ in _linux_sockets() if state == "0A" and own == port and address in here), None)
+
+
+def _windows_sockets(which):
+    """(address, port, the other end's port, process) of those that listen (3) or those that are connected (4)."""
+    import ctypes
+    import socket
+    import struct
+    ask, size, room = ctypes.WinDLL("iphlpapi").GetExtendedTcpTable, ctypes.c_ulong(0), None
+    for _ in range(6):  # it may have grown since it was asked how large it is
+        room = ctypes.create_string_buffer(size.value + 4096)
+        size.value = len(room)
+        got = ask(room, ctypes.byref(size), False, socket.AF_INET, which, 0)
+        if got != 122:  # ERROR_INSUFFICIENT_BUFFER
+            break
+    if got == 0:
+        for n in range(struct.unpack_from("<I", room)[0]):  # MIB_TCPROW_OWNER_PID: state, address, port, its peer's two, process
+            address, port, there, process = struct.unpack_from("<4x4sI4xII", room, 4 + n * 24)
+            yield address, socket.ntohs(port & 0xFFFF), socket.ntohs(there & 0xFFFF), process
+
+
+def _windows_listener(port):
+    at = {address: process for address, here, _, process in _windows_sockets(3) if here == port}
+    return at.get(b"\x7f\0\0\1", at.get(b"\0\0\0\0"))  # who comes to 127.0.0.1 is given to the first, whoever listens on all
+
+
+def began(pid):
+    """When this process began, as Windows has it, to a part of a second that no later one with its number shares: as the
+    session writes it of itself (core/door). It is told of any account's, in the list that the Task Manager's is made of.
+    None when there is none."""
+    import ctypes
+    import struct
+    size, got = 1 << 20, 0xC0000004
+    while got == 0xC0000004 and size < 1 << 26:  # STATUS_INFO_LENGTH_MISMATCH: there are more than that
+        room = ctypes.create_string_buffer(size)
+        got = ctypes.WinDLL("ntdll").NtQuerySystemInformation(5, room, size, None) & 0xFFFFFFFF
+        size *= 2
+    at, wide = 0, ctypes.sizeof(ctypes.c_void_p) == 8
+    while got == 0:
+        # SYSTEM_PROCESS_INFORMATION: how far it is to the next, when it began, and its number.
+        after, when, number = struct.unpack_from("<I", room, at)[0], struct.unpack_from("<q", room, at + 32)[0], struct.unpack_from("<Q" if wide else "<I", room, at + (80 if wide else 68))[0]
+        if number == pid:
+            return str(when)
+        if after == 0:
+            return None
+        at += after
     return None
+
+
+def ours(pid):
+    """Whether this process is one of the account that asks. Windows opens no other's to it."""
+    import ctypes
+    k, a = ctypes.WinDLL("kernel32"), ctypes.WinDLL("advapi32")
+    k.OpenProcess.restype = k.GetCurrentProcess.restype = ctypes.c_void_p
+
+    def user(process):
+        token, room, size = ctypes.c_void_p(), ctypes.create_string_buffer(512), ctypes.c_ulong()
+        if not process or not a.OpenProcessToken(ctypes.c_void_p(process), 8, ctypes.byref(token)):  # TOKEN_QUERY
+            return None
+        ok = a.GetTokenInformation(token, 1, room, len(room), ctypes.byref(size))  # TokenUser: where its SID is, in the same room
+        k.CloseHandle(token)
+        return (room, ctypes.c_void_p.from_buffer(room)) if ok else None
+    process = k.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+    mine, its = user(k.GetCurrentProcess()), user(process)
+    if process:
+        k.CloseHandle(ctypes.c_void_p(process))
+    return bool(mine and its and a.EqualSid(mine[1], its[1]))
 
 
 def account_name(number):
@@ -193,15 +279,24 @@ def is_apart(pid):
 
 def say_into(inbox, words):
     """Put these bytes into another program's inbox, by the name it handed out: a pipe on Windows, a socket on Linux.
-    What goes wrong is an OSError."""
+    What goes wrong is an OSError. So is that another account's program has that name: whoever it was handed out by may
+    be gone, and there is a secret among the words."""
     if WINDOWS:
+        import ctypes
+        import msvcrt
         with open(inbox, "r+b", buffering=0) as f:
+            its = ctypes.c_ulong()
+            if not ctypes.WinDLL("kernel32").GetNamedPipeServerProcessId(ctypes.c_void_p(msvcrt.get_osfhandle(f.fileno())), ctypes.byref(its)) or not ours(its.value):
+                raise PermissionError("it is no program of this account that has the inbox now")
             f.write(words)
         return
     import socket
+    import struct
     with socket.socket(socket.AF_UNIX) as s:
         s.settimeout(10)
         s.connect(inbox)
+        if struct.unpack("iII", s.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))[1] != os.getuid():
+            raise PermissionError("it is no program of this account that has the inbox now")
         s.sendall(words)
 
 

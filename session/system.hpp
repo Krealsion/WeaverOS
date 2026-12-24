@@ -1,8 +1,10 @@
 #pragma once
 
 // What the session asks of the system it runs on, but for the dialog (approvals.hpp), root's door
-// (root_pipe.hpp) and secrets (core/secret). Each system has a half of its own: system_windows.cpp,
+// (root_pipe.hpp), secrets (core/secret) and who listens on a port (core/door). Each system has a half of its own: system_windows.cpp,
 // system_linux.cpp.
+
+#include <door.hpp>
 
 #include <cstdint>
 #include <filesystem>
@@ -27,11 +29,6 @@ private:
 };
 
 unsigned long own_number(); ///< this process's
-
-/// The process that listens on this port of this machine already; 0 when none does, or it cannot be told.
-unsigned long who_listens(std::uint16_t port);
-/// The account whose program that is, when it is another one than this; empty when it is not, or nobody can tell.
-std::string stranger_listens(std::uint16_t port);
 
 /// Whether some program has this file open to write into it: what is in it now may be half of what it is to be. False
 /// where that cannot be told, as on a disk of another machine.

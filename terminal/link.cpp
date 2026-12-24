@@ -1,7 +1,7 @@
 #include "link.hpp"
 #include "signal.hpp"
 
-#include "../session/system.hpp"
+#include <door.hpp>
 
 #include <zen/admission.hpp>
 #include <zen/bridge/channel.hpp>
@@ -170,15 +170,12 @@ struct Link::Impl {
     if (credential.empty()) return "'" + setup.name + "' is no guest of this session yet";
     std::string error;
     if (!loom::bridge_net_init(&error)) return error;
-    // The first thing that is said is the secret, before the door has shown whose it is; and any account may listen where
-    // the session did, once it is down. So Linux is asked whose program is there: who listens, and then who took this.
-    const auto port = std::uint16_t(std::atoi(listen.c_str() + colon + 1));
-    const auto strangers = [&](const std::string& who) { return "a program of the account '" + who + "' listens where the session did, and nothing was said to it: it may be waiting for your secret"; };
-    if (const std::string who = living::stranger_listens(port); !who.empty()) return strangers(who);
-    const loom::socket_t socket = loom::bridge_connect_tcp(listen.substr(0, colon), port, &error);
+    const loom::socket_t socket =
+        loom::bridge_connect_tcp(listen.substr(0, colon), std::uint16_t(std::atoi(listen.c_str() + colon + 1)), &error);
     if (socket == loom::kInvalidSocket) return Link::none_up;
-    const std::optional<std::string> took = stranger_took(std::int64_t(socket), port);
-    if (!took || !took->empty()) return loom::bridge_close(socket), took ? strangers(*took) : std::string("the session's door did not answer");
+    // The secret is in the first message, so who took this connection is asked before it.
+    if (const std::string why = living::not_its_door({setup.home / "door.json", std::uint16_t(std::atoi(listen.c_str() + colon + 1)), text_at(&*door, "pid"), text_at(&*door, "began")}, loom::bridge_socket_port(socket)); !why.empty())
+      return loom::bridge_close(socket), why;
     client = std::make_unique<loom::BridgeClient>(socket);
     if (!client->hello(setup.name, credential) || !client->await_admission(2500)) {
       const std::string why = client->denied() ? "the session did not let you in: " + client->denial()

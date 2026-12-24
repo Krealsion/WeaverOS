@@ -260,9 +260,10 @@ The account has to be able to read your clone of WeaverOS and Python. Start its 
 or with `--checkout` and a clone of its own to write in. A letter wakes it there as it does
 [any other](../kit/mcp/README.md#being-woken).
 
-One way round this wall is open on Windows: while your session is down, a program of any account may listen at its port,
-and a guest says its secret to whoever listens there. Start the session before that account's programs run, and end them
-before you stop it. [On Linux](linux.md#what-it-guards-where-that-differs) a guest sees whose program it is.
+While your session is down, a program of any account may listen at its port. So before a guest says its secret, it asks the
+system who took its connection, and says nothing to a program that is not your session: it tells you which one it is. A pass that
+was made before this was asked lets nobody in any more, and says so: make another, by `pass grace`. (`WEAVEROS_ANY_DOOR=1` in
+a guest's surroundings asks nothing, for who knows better, as for a door that is passed on from another machine.)
 
 When one does what it should not, `hold grace` closes its connection and turns it away until you
 lift it [as root](terminal.md#root), and says what it had under way. `hold all` does it for every agent. What it loaded goes on running;

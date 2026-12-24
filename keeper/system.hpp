@@ -63,6 +63,10 @@ int free_port(int first); ///< the first from there on that nobody listens on he
 /// one: called `name`, in `folder` where the system can open one file alone to somebody. Where it is; or nothing, and
 /// why.
 std::optional<fs::path> hand_to(const std::string& account, const fs::path& folder, const std::string& name, const std::string& words, std::string* why);
+/// A folder, made anew, in which that account may read whatever is laid, and only this one and the system may lay it.
+/// Where it is; or nothing, and why. Linux has no need of one, and gives nothing with no word of why: whose a program is
+/// it tells every account.
+std::optional<fs::path> shown_to(const std::string& account, const fs::path& folder, std::string* why);
 extern const char* const system_name; ///< "Windows", say
 
 } // namespace keeper

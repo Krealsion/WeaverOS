@@ -27,6 +27,5 @@ bool process_runs(unsigned long id) {
   return runs;
 }
 
-std::optional<std::string> stranger_took(std::int64_t, std::uint16_t) { return std::string(); }
 
 } // namespace terminal

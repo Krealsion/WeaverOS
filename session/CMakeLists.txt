@@ -7,12 +7,12 @@ add_library(living-core SHARED core.cpp core_api.h session.cpp store.cpp mail.cp
             turns.cpp stand_ins.cpp speech.cpp boxed.cpp root.cpp root.hpp root_pipe.hpp decide.cpp system.hpp logs.cpp holds.cpp apps.cpp small.hpp session.hpp living.hpp weaves.hpp approvals.cpp
             asker.cpp approvals.hpp)
 target_link_libraries(living-core PRIVATE zengine-player living-held living-store living-mail living-log living-apps
-                      living-home living-secret loom::bridge loom::host-policy loom::console terminal-line
+                      living-home living-secret living-door loom::bridge loom::host-policy loom::console terminal-line
                       zengine-warnings)
 # What is asked of the system has a half for each: the person's dialog, the way into root, and the rest.
 if(WIN32)
   target_sources(living-core PRIVATE dialog_windows.cpp root_pipe_windows.cpp system_windows.cpp)
-  target_link_libraries(living-core PRIVATE user32 shell32 iphlpapi ws2_32 advapi32)
+  target_link_libraries(living-core PRIVATE user32 shell32 ws2_32 advapi32)
 else()
   target_sources(living-core PRIVATE dialog_linux.cpp root_pipe_linux.cpp system_linux.cpp)
   # It is unloaded when a new core takes over, and its own names must not be the next one's: as for a weave.

@@ -86,8 +86,12 @@ class X11(Display):
         self.env["DISPLAY"] = ":%d" % self.number
         if scale != 1:
             subprocess.run(["xrdb", "-merge"], input="Xft.dpi: %d\n" % (96 * scale), env=self.env, text=True)
-        self.begin("openbox")
-        until(lambda: self.ask("xdotool", "get_desktop"), 5)  # the window manager is there
+        # The window manager is there when it says so itself. A window that knocks while openbox is still starting may stand
+        # before it for minutes: it is read into a queue of openbox's own, and what waits there it forgets as it goes to sleep,
+        # until X says anything else, such as a key (obt/xqueue.c of 3.6.1: `x_source_prepare` asks X alone).
+        up = os.path.join(self.folder, "openbox-is-up")
+        self.begin("openbox", "--startup", "touch '%s'" % up)
+        until(lambda: os.path.exists(up), 5)
 
     @staticmethod
     def elsewhere(number):

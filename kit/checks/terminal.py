@@ -426,6 +426,7 @@ def fresh(p):
         p.that("one that was ended by `stop` is not started as the terminal is opened", t.until(lambda: "`start` starts one" in t.said()) and "start: began" not in t.said(), t.said())
         t.type("quit"), t.until(lambda: t.row().startswith("quit")), t.key(apart.ENTER), t.until(lambda: not t.running(), 8)
         os.remove(os.path.join(p.home, "keeper.stop"))
+        p.t.env["WEAVEROS_SET_START_SESSION"] = "yes"  # which other checks do not want
         t = p.t.start()
         p.that("any other is", t.until(t.let_in, 30), t.said())
         if system.WINDOWS:  # an installer asks these, on the same desktop

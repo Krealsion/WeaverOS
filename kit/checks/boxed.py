@@ -215,21 +215,25 @@ def kinds(c, boxed_from, port):
             f.write(bytes(400 << 20))
         whole, build = os.path.getsize(file), trial.build_of(file)
         os.replace(file, file + ".native")
-        os.link(file + ".native", file)
-        shutil.copyfile(boxed_from, file + ".boxed")
-        s.guest("status")
-        asks = subprocess.Popen([sys.executable, "-B", trial.GUEST, "--home", s.home, "--as", "ada", "load", n, file], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         copied = lambda: [f for f in os.listdir(running) if f.startswith("piece-" + n) and os.path.getsize(os.path.join(running, f)) == whole]  # noqa: E731
-        end = time.monotonic() + 60
-        while not copied() and time.monotonic() < end:
-            pass
-        while time.monotonic() < end:  # once the session is through with the file, and reads its copy
-            try:
-                os.replace(file + ".boxed", file)
-                break
-            except OSError:
+        for _ in range(8):  # a file that changed before the session was through with it is refused, as one that is still written
+            if os.path.exists(file):
+                os.remove(file)
+            os.link(file + ".native", file)
+            shutil.copyfile(boxed_from, file + ".boxed")
+            s.guest("status")
+            asks = subprocess.Popen([sys.executable, "-B", trial.GUEST, "--home", s.home, "--as", "ada", "load", n, file], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            end = time.monotonic() + 60
+            while not copied() and time.monotonic() < end:
                 pass
-        asks.wait(60)
+            while time.monotonic() < end:  # once the session is through with the file, and reads its copy
+                try:
+                    os.replace(file + ".boxed", file)
+                    break
+                except OSError:
+                    pass
+            if b"still being written" not in asks.communicate(timeout=60)[0]:
+                break
         listed = [l for l in s.guest("approvals", "list").splitlines() if "'%s'" % n in l]
         c.that("a native one whose file is a boxed one a moment later is asked about as native", listed and build[:8] in listed[0] and "; native" in listed[0], listed)
         s.answer(n, "allow")

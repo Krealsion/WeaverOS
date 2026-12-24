@@ -1,6 +1,7 @@
 #include "terminal.hpp"
 #include "line_words.hpp"
 #include "outside.hpp"
+#include "shelf.hpp"
 #include "welcome.hpp"
 #include "program_window.hpp"
 
@@ -207,6 +208,9 @@ Terminal::Terminal() {
   _own_stamp = fs::last_write_time(place.file, none);
   if (!_before) begin_link();
   look_at_files();
+  // Whoever opens it wants what is in it. One that was ended by `stop` stays so until `start`.
+  _begin = !_before && !_welcome && !Place::unseen && fs::exists(place.home / "guests.json", none) && !fs::exists(place.home / "keeper.stop", none) && !session_is_up();
+  if (_begin) then_kit("start", {"start"});
 }
 
 void Terminal::take_hotkey() {
@@ -228,7 +232,7 @@ void Terminal::say(Said::By by, std::string who, std::string words) {
 
 // ---- each update ----
 
-Resolved Terminal::resolved() {
+Resolved Terminal::resolved(const std::string& text) {
   Around a;
   a.aliases = &_aliases;
   a.standing = _stood;
@@ -239,7 +243,7 @@ Resolved Terminal::resolved() {
   a.find = program_of;
   a.desk = [this] { return the_desk().found; };
   a.desk_runs = desk_tab() >= 0;
-  if (!a.desk_runs && trimmed(_text) == "desk") a.desk_beware = the_desk().beware, a.desk_note = the_desk().note;
+  if (!a.desk_runs && trimmed(text) == "desk") a.desk_beware = the_desk().beware, a.desk_note = the_desk().note;
   a.installed = [](const std::string& name) {
     const auto all = installed();
     return std::ranges::any_of(all, [&](const std::string& each) { return small(each) == small(name); });
@@ -253,15 +257,15 @@ Resolved Terminal::resolved() {
     return at == _answers.end() ? nullptr : &at->second;
   };
   if (!_stands.id.empty()) { // somebody else's words: what is looked for because of them is looked for on this PC alone
-    if (const std::string there = of_another_pc(_text); !there.empty()) {
+    if (const std::string there = of_another_pc(text); !there.empty()) {
       Resolved r;
-      r.kind = Resolved::Kind::Wrong, r.typed = _text, r.wrong = "it names a place on another PC, " + there + ", and only a look there tells that PC of you";
+      r.kind = Resolved::Kind::Wrong, r.typed = text, r.wrong = "it names a place on another PC, " + there + ", and only a look there tells that PC of you";
       r.right = "type it yourself, if you mean it";
       return r;
     }
     a.find = [](const std::string& command) { return of_another_pc(command).empty() ? program_of(command) : Found{{}, "it is on another PC, and is not looked for there", {}}; };
   }
-  return resolve(_text, a);
+  return resolve(text, a);
 }
 
 void Terminal::update(double dt) {
@@ -272,8 +276,10 @@ void Terminal::update(double dt) {
   caret_is_at(_front >= 0 ? _tabs[std::size_t(_front)].pane->caret() : _line->drawn_caret());
   _panel->look();
   if (_before && waits_for_the_one_before()) return;
-  if (_updates < 3 && ++_updates == 3) _panel->show(); // its window is made by now, and has lost its frame
+  const bool away = Place::out_of_sight && !_welcome; // who has no name here yet is asked, also at the start of the day
+  if (_updates < 3 && ++_updates == 3) away ? void(window_ways.hide = true) : void(_panel->show()); // its window is made by now, and has lost its frame
   if (_welcome && _updates == 3) _welcome = false, push<Welcome>();
+  else if (_shelf && card.empty()) _shelf = false, push<Shelf>();
   const bool covered = !card.empty();
   if (_next) return look_at_next(), void(_panel->to_hide()); // the other one is coming up over it: it stays until then
   if (!covered && _panel->to_hide()) window_ways.hide = true;
@@ -285,6 +291,7 @@ void Terminal::update(double dt) {
   follow_on();
   put_down_own();
   look_at_programs(dt);
+  look_at_wants();
   if (!covered) look_at_door();
   look_at_closing();
   if (const std::string wrong = _panel->root_trouble(); !wrong.empty()) say(Said::By::Trouble, "", wrong);
@@ -416,6 +423,19 @@ void Terminal::do_here(const Resolved& r) {
     const bool open = desk_tab() >= 0;
     return without_desk(word.c_str(), word == "restart now", [this, open, args] { _desk_again = open, then_kit("restart", args); });
   }
+  if (word == "get") {
+    const auto all = what_there_is(place.source);
+    if (all.empty()) return say(Said::By::Terminal, "", "No places are known here. `take <file.zip>` puts in what somebody gives you.");
+    if (r.given.empty() || r.given.front().empty()) return void((_shelf = true, _new = false));
+    const auto one = std::ranges::find_if(all, [&](const ToHave& each) { return small(each.name) == small(r.given.front()); });
+    if (one != all.end()) {
+      if (const std::string why = have(*one); !why.empty()) say(Said::By::Terminal, "", why);
+      return;
+    }
+    std::string names;
+    for (const ToHave& each : all) names += (names.empty() ? "" : ", ") + each.name;
+    return say(Said::By::Trouble, "", "Nothing called '" + r.given.front() + "' is known here. There are " + names + ".");
+  }
   if (word == "help") {
     std::string out;
     if (const Command* c = r.given.empty() ? nullptr : command_named(r.given.front())) out = usage(*c) + "\n" + c->help;
@@ -485,8 +505,41 @@ void Terminal::welcomed(const std::string& name, const std::string& prose_to) {
   set_name(name);
   if (!prose_to.empty() && std::ranges::find(in, prose_to) == in.end()) then_kit("add", {"add", prose_to});
   if (!up) then_kit("start", {"start"});
-  say(Said::By::Terminal, "", "You are " + name + ". " + (prose_to.empty() ? "Plain words go to nobody yet: `prose-to <name>` says to whom." : "Plain words go to " + prose_to + ".") + " `help` lists the commands.");
+  say(Said::By::Terminal, "", "You are " + name + ". " + (prose_to.empty() ? "" : "Plain words go to " + prose_to + ". ") + "`help` lists what you can type here.");
   card.clear();
+  _new = true, _shelf = !what_there_is(Place::here().source).empty();
+}
+
+// ---- what came along ----
+
+bool Terminal::has_it(const std::string& name) const { return std::ranges::contains(installed(), name); }
+
+std::string Terminal::have(const ToHave& one) {
+  if (!has_it(one.name) && one.zip.empty()) return fetch(one);
+  _wants = has_it(one.name) ? "launch " + one.name : "take \"" + utf8(one.zip) + "\"";
+  _goes_for = one.name;
+  return {};
+}
+
+std::string Terminal::fetch(const ToHave& one) {
+  return one.title + " is not to be had yet. It will come from " + one.repo + ", and `get " + one.name + "` puts it in then.";
+}
+
+void Terminal::look_at_wants() {
+  if (_panel->to_quit()) { // as if it were typed
+    if (const Command* quit = command_named("quit")) {
+      Resolved r;
+      r.kind = Resolved::Kind::Local, r.command = quit, r.typed = "quit";
+      return do_here(r);
+    }
+  }
+  if (_wants.empty() || !_stood.connected) return;
+  const Resolved r = resolved(_wants);
+  if (r.kind == Resolved::Kind::Waiting) return; // what `take` is has to be heard first
+  const std::string line = std::exchange(_wants, {});
+  if (r.acts()) return do_it(r);
+  _goes_for.clear();
+  say(Said::By::Trouble, "", line + ": " + r.wrong);
 }
 
 std::vector<std::string> Terminal::agents() const {
@@ -1121,6 +1174,7 @@ void Terminal::ended(const Arrival& a, const Asked& asked) {
     return say(Said::By::Session, _follow->of.empty() ? "log" : "own log", words);
   }
   std::string words;
+  if (a.kind != Kind::Answer && asked.why == Asked::Why::Person) _goes_for.clear(); // it did not open, and the reason is to be read here
   if (a.kind == Kind::Answer) {
     for (const std::string& l : asked.command && asked.command->show && a.value->schema().name() != "zen.Result" ? asked.command->show(*a.value) : shown(*a.value))
       words += l + "\n";
@@ -1129,6 +1183,11 @@ void Terminal::ended(const Arrival& a, const Asked& asked) {
     if (_labels.size() > most_answers) _answers.erase(_labels.front()), _labels.pop_front();
     say(Said::By::Session, asked.label, words);
     keep_own(asked.label + ": " + words.substr(0, 4000));
+    // What `take` put in waits for the person's yes: that it came, and that it is open, is heard too.
+    if (asked.command && asked.command->word == "take" && words.starts_with("'"))
+      if (const std::size_t to = words.find('\'', 1); words.find("waits for the person's answer") != std::string::npos) _awaited.emplace_back(asked.label, words.substr(1, to - 1));
+    if (!_goes_for.empty() && words.find("'" + _goes_for + "'") != std::string::npos && words.find(" open") != std::string::npos && words.find("waits for") == std::string::npos)
+      _goes_for.clear(), window_ways.hide = true; // it lies over the whole width, and would hide what was just opened
     if (a.value->schema().name() == "living.RootOpens" && asked.command && asked.command->word == "root")
       _panel->open_root(Place::here().beside, a.value->get("pipe")->as_text(), a.value->get("process")->as_int());
     if (asked.command && asked.command->word == "log follow" && a.value->get("ok")->as_bool()) _follow = {a.value->get("of")->as_text(), a.value->get("next")->as_int()};

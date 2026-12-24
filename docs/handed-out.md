@@ -8,14 +8,14 @@ nothing into your start menu or your sign-in, and runs from wherever you put it.
 1. Put the whole folder where it can stay, such as `C:\WeaverOS`. The programs in it need each other.
 2. Open `weaveros.exe`. **Windows may stop it**, since it is not signed: it says that it protected your PC.
    `More info`, then `Run anyway`, if you got this folder from where [`SOURCE.txt`](SOURCE.txt) says.
-3. A card asks what your name is here, and which agent gets what you write when it is no command. Have you
-   none, press Enter. Then the session is started.
-4. Type `status`, and `help`.
+3. A card asks what your name is here. Then the session is started, and you see what there is to begin with: the tutorial, and
+   where applications are to be had.
+4. Choose one, or press Escape and type `help`. `get` shows them again.
 
 `Ctrl+Alt+backtick` brings the terminal up over whatever you are doing, and `Escape` puts it away. [The
 terminal](docs/terminal.md) has the rest of it.
 
-After you restart your PC, open `weaveros.exe` and type `start`.
+After you restart your PC, open `weaveros.exe` again: all is there as it was.
 
 When something is wrong, open `setup.cmd`: it looks at what is there, says what is missing or broken and what would mend
 it, and changes nothing before you say yes. [Setting it up](docs/setup.md) has what it may find. Without Python on your PC
@@ -30,7 +30,7 @@ it has a shorter look.
 | `parts` | two programs that it starts itself: `weaveros-root.exe`, its window for [root](docs/terminal.md#root), before which Windows asks you, and `weaveros-keeper.exe`, which starts the session again when it ends |
 | `session` | the session's program |
 | `kit`, `loom_python`, `prompts`, `AGENTS.md` | what an agent comes in with; these take [Python](https://www.python.org) 3.10 or newer |
-| `docs` | the pages, which also tell how to build it yourself |
+| `docs` | the pages. [What runs](docs/keeper.md) says what each program is that you see in the Task Manager, and how it ends |
 | `licences`, `LICENSE`, `SOURCE.txt` | what it is licensed under, and where all of its source is |
 
 What you make and keep is not in this folder but in `%USERPROFILE%\.weaveros`, so you can take another folder in

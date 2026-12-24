@@ -25,7 +25,7 @@ KINDS = {"main": ([], "the session, its keeper and the terminal"),
 #: What is there as somebody else built it.
 OTHERS = ("SDL3.dll", "wasmtime.dll")
 #: What goes into no program, of any of the three sources.
-NOT_BUILT = ("docs/", "tests/", "examples/", "games/", "starter/", "talk/", "reports/", "prompts/", "drafts/", "wishes/", "archive/", ".github/")
+NOT_BUILT = ("docs/", "tests/", "examples/", "games/", "starter/", "talk/", "reports/", "prompts/", "drafts/", "wishes/", "archive/", ".github/", "applications/", "release/")
 
 
 def _git(folder, *args):

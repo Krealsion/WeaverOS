@@ -2,6 +2,8 @@
 #include "commands.hpp"
 #include "link.hpp"
 #include "place.hpp"
+#include "terminal.hpp"
+#include "window.hpp"
 
 #include <names.hpp>
 
@@ -99,12 +101,13 @@ constexpr const char* end_it = "Something in it does not come to an end. `restar
                                "kept, up to 15 seconds old. When it is your own code that does it, mend and build that first";
 
 /// The keeper first, so that it does not start the session again; then the session, by its desk.
-int stop(const fs::path& home, const std::string& as) {
+int stop(const fs::path& home, const std::string& as, bool now) {
   if (const int code = told(keeper::stop(home))) return code;
   const auto up = keeper::running_session(home);
   if (!up) return say("no session runs"), 0;
   Talk talk(home, as);
   if (!talk.let_in(10)) {
+    if (now) return up->end(), say("it did not answer, and is ended"), 0;
     if (stands_still(talk)) return say(std::format("the session runs (process {}), and does not answer. {}", up->id(), end_it)), 1;
     return say("the session is up, and did not let '" + as + "' in to end it: " + talk.why()), 1;
   }
@@ -209,14 +212,17 @@ int chore(const std::vector<std::string>& args) {
     else account = a;
   }
   const Place& place = Place::here();
+  if (as.empty()) as = Settings::read(place.own() / "settings.json").name; // for who has only this program at hand, as an installer
+  if (what == "open") return the_other(place.data).empty() ? 1 : (say(utf8(the_other(place.data))), 0);
+  if (what == "quit") return quit_the_other(place.data, 8) ? 0 : (say("something still runs in a tab of it"), 1);
   if (what == "start") return start(home, place.session);
-  if (what == "stop") return stop(home, as);
+  if (what == "stop") return stop(home, as, now);
   if (what == "restart") return restart(home, place.session, as, now);
   if (what == "update") return update(home, place.session, as, why);
   if (what == "take") return take(home, path_of(guest.name), as);
   if (what == "add") return told(keeper::add(home, guest));
   if (what == "pass") return told(keeper::pass(home, guest.name, account, (python().empty() ? "python" : utf8(python().stem())) + " \"" + utf8(place.source / "kit" / "guest" / "guest.py") + "\""));
-  return say("weaveros --chore start|stop|restart|add|pass|update|take"), 2;
+  return say("weaveros --chore start|stop|restart|add|pass|update|take|open|quit"), 2;
 }
 
 } // namespace terminal

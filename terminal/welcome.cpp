@@ -28,13 +28,15 @@ Welcome::Welcome() {
   });
   _card = &card;
   card.name("card");
-  card.add<Text>([this] { return _step == Step::Name ? "1 of 2" : _step == Step::ProseTo ? "2 of 2" : "Is this right?"; }).color(theme.accent).text_size(15 * k);
+  card.add<Text>([this] { return _step == Step::Sure ? "Is this right?" : !_agents ? "Welcome to WeaverOS" : _step == Step::Name ? "1 of 2" : "2 of 2"; }).color(theme.accent).text_size(15 * k);
   card.add<Text>([this] { return question(); }).text_size(27 * k).color(colors::white).name("question");
   card.add<Text>([this] { return about(); }).faint().width(fill()).name("about");
   auto& box = card.add<Layout>().width(fill()).padding({12 * k, 9 * k}).background(theme.ground).shown_when([this] { return _step != Step::Sure; });
   box.border([this] { return ready() ? theme.accent : theme.line; }, 2);
   _line = &box.add<LineEditor>(&_text);
   _line->on_enter = [this] { enter(); };
+  _called = called_here();
+  if (is_reserved(small(_called)) || !good_name(_called)) _called.clear();
   card.add<Text>([this] { return !ready() ? std::string("one moment") : !wrong().empty() ? wrong() : what_enter_does(); })
       .color([this] { return !ready() ? theme.faint : wrong().empty() ? theme.text : theme.danger; })
       .width(fill())
@@ -55,7 +57,7 @@ std::string Welcome::question() const {
 }
 std::string Welcome::about() const {
   const Terminal* t = below<Terminal>();
-  if (_step == Step::Name) return "The session calls you by it. This is not a command yet: those come right after. Letters, digits, - and _.";
+  if (_step == Step::Name) return "You are called by it here. Letters, digits, - and _, and you can change it later.";
   if (_step == Step::ProseTo) {
     std::string in;
     for (const std::string& a : t ? t->agents() : std::vector<std::string>{})
@@ -68,7 +70,7 @@ std::string Welcome::about() const {
 std::string Welcome::wrong() const {
   const std::string said = trimmed(_text);
   if (_step == Step::Sure || (said.empty() && _step == Step::ProseTo)) return {};
-  if (said.empty()) return " ";
+  if (said.empty()) return _called.empty() ? " " : "";
   if (is_reserved(small(said))) return "'" + said + "' is a command. Commands work after these two questions; here it would be " + (_step == Step::Name ? "your name." : "an agent's name.");
   if (!good_name(said)) return "A name is letters, digits, - and _, with no spaces.";
   if (_step == Step::ProseTo && small(said) == small(_name)) return "That is you. You would be writing to yourself.";
@@ -76,7 +78,7 @@ std::string Welcome::wrong() const {
 }
 std::string Welcome::what_enter_does() const {
   const std::string said = trimmed(_text);
-  if (_step == Step::Name) return "Enter: you are " + said;
+  if (_step == Step::Name) return said.empty() ? "Enter: you are " + _called + ", as this PC calls you. Or type another." : "Enter: you are " + said;
   if (_step == Step::ProseTo) return said.empty() ? "Enter: nobody yet" : "Enter: your sentences go to " + said;
   return "Enter: yes        Backspace: ask me again";
 }
@@ -85,7 +87,10 @@ void Welcome::enter() {
   Terminal* t = below<Terminal>();
   if (!t || !ready() || !t->enter_counts() || !wrong().empty()) return;
   const std::string said = trimmed(_text);
-  if (_step == Step::Name) return _name = said, ask(Step::ProseTo);
+  if (_step == Step::Name) {
+    _name = said.empty() ? _called : said;
+    if (_agents) return ask(Step::ProseTo);
+  }
   if (_step == Step::ProseTo) return _prose_to = said, ask(Step::Sure);
   t->welcomed(_name, _prose_to);
   pop();
@@ -96,6 +101,11 @@ void Welcome::update(double dt) {
   // Brought up again, it asks for the same moment again.
   if (t && t->times_up() != _came_up) _came_up = t->times_up(), _shown_for = std::min(_shown_for, 0.5);
   const bool was = ready();
+  if (t && _step == Step::Name && _shown_for == 0) {
+    const auto in = t->agents();
+    _agents = !in.empty();
+    if (std::ranges::any_of(in, [this](const std::string& each) { return small(each) == small(_called); })) _called.clear();
+  }
   _shown_for += dt;
   if (ready() && (!was || !_line->focused()) && _step != Step::Sure) _line->focus();
   if (input.pressed(Key::Escape) || (t && t->to_hide())) window_ways.hide = true;

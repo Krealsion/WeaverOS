@@ -7,7 +7,8 @@ programs in it, root, aliases of your own, the logs, and what it guards and does
 
 `Ctrl+Alt+backtick` brings it up over whatever has the keyboard, on the screen the mouse is on. The same key,
 or `Escape`, hides it, and it goes on while it is hidden. Started a second time, it shows the one that is
-up. `quit` closes it, and the session goes on.
+up. `quit` closes it, and the session goes on. Opened after your PC was off, it starts the session; one that you ended
+by `stop` stays so until `start`.
 
 This page tells it as it is on Windows. On Linux it is `weaveros`, with the same words; [another page](linux.md#the-terminal)
 has what differs there.
@@ -56,6 +57,7 @@ or `log`, before you do it again. A command that failed never turns into a lette
 | `desk` | [your desk](#the-desk), in a tab of its own. `desk-is <path>` says where it is |
 | `hold <agent> [<why>]`, `hold all` | turn an agent away until you lift it |
 | `root` | [the host's own console](#root), where holds and denials are lifted too |
+| `get`, `get <name>` | what you can have: the tutorial, and applications from the places that `applications/places.json` names. The arrows choose, Enter has it, once you allow it |
 | `apps`, `apps <name>` | [your applications](your-applications.md): what is installed, whether it is open, what it keeps |
 | `take <zip>` | put in an application that somebody built, or a newer one of it, once you allow it |
 | `launch <name>`, `close <name>` | open one, or bring its window back; close it |

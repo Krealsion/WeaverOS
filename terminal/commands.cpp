@@ -208,6 +208,7 @@ const std::vector<Command>& commands() {
       {"shutdown", "end the session; its keeper starts it again", desk, "living.Shutdown", {{"why", What::Rest}}},
 
       // What needs no session, done here or by weaveros.py.
+      {"get", "what you can have: the tutorial, and applications from the places this WeaverOS knows", "", "", {{"name", What::Word, "", false}}},
       {"start", "start the session, and its keeper", "", "", {}},
       {"stop", "end the session and its keeper", "", "", {}},
       {"restart", "begin the session and this terminal anew, with what they keep: the newest of each runs then", "", "", {}},

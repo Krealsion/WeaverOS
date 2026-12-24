@@ -10,6 +10,7 @@
 #define NOMINMAX
 #include <windows.h>
 
+#include <lm.h>
 #include <objbase.h>
 #include <shellapi.h>
 
@@ -27,7 +28,7 @@
 namespace terminal {
 
 namespace {
-constexpr UINT show_yourself = WM_APP + 1;
+constexpr UINT show_yourself = WM_APP + 1, quit_yourself = WM_APP + 2;
 constexpr int the_hotkey = 1;
 
 /// One name for each data folder, so that a terminal tried out in another is another terminal.
@@ -48,6 +49,31 @@ bool show_the_other(const std::filesystem::path& data, bool as_hotkey) {
   return ::PostMessageW(other, show_yourself, as_hotkey, 0) != FALSE;
 }
 
+std::filesystem::path the_other(const std::filesystem::path& data) {
+  DWORD process = 0;
+  if (const HWND other = other_of(data)) ::GetWindowThreadProcessId(other, &process);
+  const HANDLE p = process ? ::OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, process) : nullptr;
+  if (!p) return {};
+  wchar_t file[4096] = {};
+  DWORD n = 4096;
+  const BOOL ok = ::QueryFullProcessImageNameW(p, 0, file, &n);
+  ::CloseHandle(p);
+  return ok ? std::filesystem::path(file) : std::filesystem::path();
+}
+
+bool quit_the_other(const std::filesystem::path& data, double seconds) {
+  const HWND other = other_of(data);
+  if (!other) return true;
+  DWORD process = 0;
+  ::GetWindowThreadProcessId(other, &process);
+  const HANDLE p = ::OpenProcess(SYNCHRONIZE, FALSE, process);
+  (void)::PostMessageW(other, quit_yourself, 0, 0);
+  // Its files are free once the process is over, which is a little after its window is gone.
+  const bool gone = p && ::WaitForSingleObject(p, DWORD(seconds * 1000)) == WAIT_OBJECT_0;
+  if (p) ::CloseHandle(p);
+  return gone;
+}
+
 struct Panel::Impl {
   /// What came of starting root's window; its own, as Windows' prompt may outlast this one.
   struct Rooting {
@@ -59,7 +85,7 @@ struct Panel::Impl {
   HWND ear = nullptr, window = nullptr;
   bool tried = false;
   std::deque<std::string> typed; ///< by a check; SDL holds on to the letters until they are read
-  bool away = false, enter_was_down = false;
+  bool away = false, quit = false, enter_was_down = false;
   ULONGLONG came_up = 0;
   int times = 0;
 
@@ -67,6 +93,7 @@ struct Panel::Impl {
     auto* self = reinterpret_cast<Impl*>(::GetWindowLongPtrW(w, GWLP_USERDATA));
     if (self && m == WM_HOTKEY) return self->toggle(), 0;
     if (self && m == show_yourself) return a ? self->toggle() : void(self->show()), 0;
+    if (self && m == quit_yourself) return self->quit = true, 0;
     if (self && self->tried && m == WM_COPYDATA) return self->take(*reinterpret_cast<const COPYDATASTRUCT*>(b)), TRUE;
     return ::DefWindowProcW(w, m, a, b);
   }
@@ -174,6 +201,7 @@ void Panel::where(std::int64_t* x, std::int64_t* y) {
   *x = (r.left + r.right) / 2, *y = (r.top + r.bottom) / 2;
 }
 bool Panel::to_hide() { return std::exchange(_->away, false); }
+bool Panel::to_quit() { return std::exchange(_->quit, false); }
 void Panel::look() {
   if (_->enter_was_down) _->enter_was_down = ::GetAsyncKeyState(VK_RETURN) < 0;
 }
@@ -250,8 +278,8 @@ const Place& Place::here() {
 void delete_those_before() {
   namespace fs = std::filesystem;
   const Place& at = Place::here();
-  if (at.source == at.beside) return; // handed out built: nothing is built here, and what is around is not ours
   std::error_code none;
+  if (at.source == at.beside) return void(fs::remove_all(at.beside / "aside", none)); // where the installer puts one that is open
   bool one_runs = false;
   for (const auto& each : fs::directory_iterator(at.beside.parent_path() / "aside", none)) {
     std::error_code runs;
@@ -265,6 +293,25 @@ void delete_those_before() {
     std::error_code runs;
     if (name.ends_with(L".exe") && (name.starts_with(L"weaveros-") || name.starts_with(L"weaveros.before-"))) fs::remove(each.path(), runs);
   }
+}
+
+std::string called_here() {
+  wchar_t name[256] = {}, folded[512] = {};
+  DWORD n = 256;
+  if (!::GetUserNameW(name, &n)) return {};
+  // The whole name of the account, where it has one: of a Microsoft account the other is its first five letters.
+  std::wstring whole = name;
+  if (USER_INFO_10* about = nullptr; ::NetUserGetInfo(nullptr, name, 10, reinterpret_cast<BYTE**>(&about)) == NERR_Success && about) {
+    if (about->usri10_full_name && *about->usri10_full_name) whole = about->usri10_full_name;
+    ::NetApiBufferFree(about);
+  }
+  whole = whole.substr(0, whole.find(L' '));
+  ::FoldStringW(MAP_COMPOSITE, whole.c_str(), -1, folded, 512); // each accent for itself, to be left out
+  std::string out;
+  for (const wchar_t* c = folded; *c; ++c)
+    if (*c < 128 && (std::isalnum(int(*c)) || *c == L'-' || *c == L'_')) out += char(*c);
+    else if (*c < 0x300 || *c > 0x36f) return {}; // in other letters than a name here may have
+  return out;
 }
 
 std::filesystem::path python() {

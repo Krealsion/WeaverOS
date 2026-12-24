@@ -177,6 +177,36 @@ compiled with, such as a definition, does not reach the box, and CMake says so.
 
 Its window's title begins with its name and `boxed`, so that no such window passes for something else.
 
+## Stand on somebody's library
+
+A library in a repository of its own is named in `stands-on.json`, beside your `CMakeLists.txt`: where it is, and the one
+commit of it that you built with. A branch or a tag will not do, as it may be another tomorrow.
+
+```json
+{
+  "form": 1,
+  "name": "counter",
+  "on": {
+    "tally": {"repo": "https://github.com/ada/tally.git", "ref": "0123456789abcdef0123456789abcdef01234567"}
+  }
+}
+```
+
+```cmake
+add_subdirectory("${WEAVEROS_DIR}" weaveros EXCLUDE_FROM_ALL)
+weaveros_stands_on()
+living_add_piece(counter counter.cpp PARTS tally)
+```
+
+`weaveros_stands_on()` fetches it into your build folder and adds it, and what it stands on in turn, by its own
+`stands-on.json`. So name only what you use yourself, and leave the rest to it. Zengine and Loom come with WeaverOS, for the
+session that you build for, and are not fetched again.
+
+- **When two want one thing at different commits**, the one that has the other in it is taken, and CMake says so. Where neither
+  has, it says who wants which, and builds nothing. Name it yourself then, at a commit that both can do with.
+- **To work on a library and your piece at once**, write `stands-on.local.json` beside the other, which stays yours when Git is
+  told to leave it alone: `{"on": {"tally": {"path": "../tally"}}}`. That folder is used as it stands.
+
 ## Hand a piece to somebody
 
 Who has WeaverOS need not build what you made, and need not trust you with their PC when it is boxed. Say in

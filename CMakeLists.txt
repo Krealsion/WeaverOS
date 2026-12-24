@@ -37,6 +37,12 @@ foreach(part secret door held home store mail log apps)
 endforeach()
 set_property(GLOBAL PROPERTY LIVING_LOOM_DIR "${loom_source}")
 include(cmake/LivingPiece.cmake)
+include(cmake/chain.cmake)
+foreach(each loom zengine) # what every application has from WeaverOS, whatever else it stands on
+  file(READ weaveros.json said) # its commit, for a source that came without its history
+  string(JSON ref ERROR_VARIABLE none GET "${said}" ${each} ref)
+  weaveros_brings(${each} "${${each}_source}" "${ref}")
+endforeach()
 # What Windows says a program is, and its version.
 function(weaveros_described target described)
   if(WIN32)

@@ -10,7 +10,8 @@ assumes that you have read [starting out](start.md).
 ## Set it up
 
 It is built and tried on Ubuntu 26.04 with GCC 15.2, CMake 4.2 and SDL 3.4, on x86-64. GCC 14 is the oldest that
-has a chance, and no other processor has one.
+has a chance, and no other processor has one. Its windows are tried on GNOME 50, on sway, and under X11 with openbox; each
+without a screen, and not at a desk yet.
 
 ```bash
 sudo apt install g++ cmake ninja-build git python3 libsdl3-dev libdecor-0-plugin-1-gtk

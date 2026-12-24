@@ -79,6 +79,9 @@ cmake -S . -B build
 cmake --build build --config Release --target counter
 ```
 
+The first build makes Loom and Zengine too, and takes a minute or two. Another piece in the same project is one more
+`living_add_piece` line, and finds both built.
+
 Then, in the terminal, with the folder you made in the path:
 
 ```text

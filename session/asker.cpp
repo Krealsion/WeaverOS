@@ -183,6 +183,7 @@ Choice Asker::show(const Question& q) {
   const std::wstring rebuilds = wide(q.rebuilds);
   const std::wstring no =
       q.seed ? L"Not now\nNothing is recorded"
+      : !q.deny.empty() ? L"Deny\n" + wide(q.deny)
              : L"Deny\nRefused now and after restarts, until you lift it as root";
   buttons.push_back({allow_build, allow.c_str()});
   if (!q.seed && !rebuilds.empty()) buttons.push_back({allow_rebuilds, rebuilds.c_str()});

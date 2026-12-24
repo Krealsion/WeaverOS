@@ -161,7 +161,7 @@ void Desk::on(const msg::Reload& m, loom::Mail& mail) {
 
 void Desk::on(const msg::Unload& m, loom::Mail& mail) {
   std::string words;
-  if (_s->unload(m.name, &words)) (void)mail.answer(loom::Result{words});
+  if (_s->unload(_s->as_written(m.name), &words)) (void)mail.answer(loom::Result{words});
   else (void)mail.answer(loom::Refused{words});
 }
 
@@ -275,6 +275,9 @@ void Desk::on(const msg::Shutdown& m, loom::Mail& mail) {
 
 Session::Session(Options options)
     : _options(std::move(options)), _wait(_bus), _held(_options.home / "held"),
+      _apps(_options.home / "apps", _options.cut_at ? std::function<void()>([this] {
+        if (--_options.cut_at == 0) std::_Exit(9);
+      }) : nullptr),
       _spaces(_options.home / "store"), _post(_options.home / "mail") {
   // The process's start, which the launcher keeps for every core it runs; this core's own start.
   const char* since = std::getenv("LIVING_SESSION_SINCE");
@@ -300,9 +303,9 @@ Session::Session(Options options)
   }
   // The test seam answers in place of the person, so it is for a test session alone: one with no
   // windows anyone sees, in a home no keeper keeps.
-  if (!_options.approvals_answers.empty() || _options.root_least || _options.root_idle > 0) {
+  if (!_options.approvals_answers.empty() || _options.root_least || _options.root_idle > 0 || _options.cut_at) {
     if (!_options.headless || fs::exists(_options.home / "keeper.json"))
-      throw std::runtime_error("--approvals-answer-file, --root-level and --root-seconds are for a headless test session in "
+      throw std::runtime_error("--approvals-answer-file, --root-level, --root-seconds and --cut-at are for a headless test session in "
                                "a home of its own; this start is not one");
   }
   if (_options.root_least && _options.root_least < RootPipe::high) note("", "TEST SESSION: root's door lets in what runs at Medium integrity too", true);
@@ -340,7 +343,10 @@ Session::Session(Options options)
 
   if (!_post.trouble().empty()) note("", _post.trouble(), true);
   open_door();
+  begin_apps();
   bring_back_pieces();
+  if (_dropped) _apps.done_beside("dropping.json"); // pieces.json is without it by now
+  _dropping.clear();
 }
 
 Session::~Session() {
@@ -621,8 +627,16 @@ bool Session::load(const msg::Load& m, const std::string& owner, loom::Mail* mai
   } catch (const fs::filesystem_error& e) {
     return *words = std::string("its library could not be copied to be loaded: ") + e.what(), false;
   }
+  const bool coming = is_next(m.name, p->file); // a version of what is installed that never ran here
+  if (coming) keep_for_back(m.name);
   const loom::LoadResult r = _kernel->load(m.name, utf8(p->running), piece_role_prefix + m.name);
   say_policy_notes();
+  if (r.ok && coming && !begins(r.id)) { // and it takes nobody's place then
+    _kernel->unload(m.name);
+    fs::remove(p->running, bad);
+    note(m.name, std::string("not put in: ") + another_zengine, true);
+    return *words = another_zengine, false;
+  }
   if (!r.ok) {
     fs::remove(p->running, bad);
     if (_undecided && _undecided->artifact == m.name) {
@@ -651,9 +665,12 @@ bool Session::load(const msg::Load& m, const std::string& owner, loom::Mail* mai
   regrant(piece.id), regrant_guests();
   begin(piece, mail);
   const std::string picked = piece.to_pick_up ? "; what it kept is given back as it begins" : "";
+  piece.since = local_time();
+  const std::string came = coming ? came_in(piece.name) : "";
+  was_opened(piece.name);
   if (!_bringing_back) remember_pieces();
-  *words = std::format("'{}' is loaded from {}{}", piece.name, utf8(piece.file), picked);
-  note(piece.name, std::format("loaded for {} from {}{}", owner, utf8(piece.file), picked), false);
+  *words = came.empty() ? std::format("'{}' is loaded from {}{}", piece.name, utf8(piece.file), picked) : came;
+  note(piece.name, std::format("loaded for {} from {}{}", owner, utf8(piece.file), picked) + (came.empty() ? "" : ": " + came), false);
   return true;
 }
 
@@ -688,6 +705,15 @@ bool Session::reload(const std::string& name, const std::string& path, loom::Mai
     p->stamp = fs::last_write_time(file, bad);
     p->size = fs::file_size(file, bad);
   }
+  const bool coming = is_next(name, file); // of what is installed, and with files of its own beside it
+  if (coming) keep_for_back(name);
+  const auto new_files = [&] {
+    if (!coming) return;
+    p->assets_folder = file.parent_path() / "assets";
+    *p->assets = zen::Assets(p->assets_folder);
+    p->sounder->forget_files();
+    if (p->screen->wished()) p->screen->painter().forget_pictures();
+  };
   const double from = now_ms();
   _asking_owner = owner;
   _undecided.reset();
@@ -733,7 +759,7 @@ bool Session::reload(const std::string& name, const std::string& path, loom::Mai
       }
       fs::remove(fresh, bad);
       fresh = before;
-    }
+    } else new_files();
     _granted.erase(p->id.value);
     p->id = l.id;
     p->screen->game.from = l.id;
@@ -750,6 +776,7 @@ bool Session::reload(const std::string& name, const std::string& path, loom::Mai
       return *words = p->trouble + "; the old code goes on", false;
     }
   } else {
+    new_files();
     hold_to_box(*p, fresh);
     regrant(p->id); // its decision may be another than the build before had
     begin(*p, mail); // it keeps its place, and is told again what it does not carry with it
@@ -763,9 +790,10 @@ bool Session::reload(const std::string& name, const std::string& path, loom::Mai
     p->stamp = fs::last_write_time(file, bad), p->size = fs::file_size(file, bad);
   }
   drop_request(name, Request::Kind::Reload);
+  const std::string came = coming ? came_in(name) : "";
   if (told) remember_pieces(); // from now on it is loaded from there, after a restart too
   if (before != fresh) fs::remove(before, bad);
-  *words = std::format("new code is running in '{}' ({:.0f} ms{})", name, now_ms() - from,
+  *words = !came.empty() ? came : std::format("new code is running in '{}' ({:.0f} ms{})", name, now_ms() - from,
                        r.reloaded ? ", in place" : ", as a new weave with what it kept");
   note(name, *words, false);
   return true;
@@ -788,20 +816,24 @@ void Session::unmount(Piece& p) {
 bool Session::unload(const std::string& name, std::string* words) {
   Piece* p = piece_named(name);
   if (!p && drop_request(name, Request::Kind::Piece)) {
+    const std::string closed = was_closed(name);
     remember_pieces();
-    return *words = "'" + name + "' was waiting for the person's decision, and waits no more", true;
+    return *words = closed.empty() ? "'" + name + "' was waiting for the person's decision, and waits no more" : closed, true;
   }
   if (Absent* a = absent_named(name); !p && a && !a->weave) {
     drop_absent(name);
+    const std::string closed = was_closed(name);
     remember_pieces();
-    return *words = "'" + name + "' did not run, and is not brought back any more; what it kept stays", true;
+    return *words = closed.empty() ? "'" + name + "' did not run, and is not brought back any more; what it kept stays" : closed, true;
   }
-  if (!p) return *words = "there is no piece called '" + name + "'", false;
+  if (!p && _apps.named(name)) return *words = "'" + name + "' is closed already. `launch " + name + "` opens it", true;
+  if (!p) return *words = weave_named(name) ? "'" + name + "' is a weave, with no window: `unload-weave " + name + "` takes it out" : "there is no piece called '" + name + "'", false;
   drop_request(name, Request::Kind::Reload);
   unmount(*p);
   std::erase_if(_pieces, [&](const auto& each) { return each.get() == p; });
+  const std::string closed = was_closed(name);
   remember_pieces();
-  *words = "'" + name + "' is unloaded; what it kept is put down, and comes back when a piece of that name is loaded";
+  *words = closed.empty() ? "'" + name + "' is unloaded; what it kept is put down, and comes back when a piece of that name is loaded" : closed;
   note(name, "unloaded; what it kept is put down", false);
   return true;
 }
@@ -1050,16 +1082,18 @@ int Session::keep_all() {
 void Session::remember_pieces() {
   zen::Kept::List pieces, weaves;
   const auto add = [&](bool weave, const std::string& name, const std::string& path, const std::string& assets,
-                       const std::string& role, const std::string& owner, bool watch, const Crashes& crashes) {
+                       const std::string& role, const std::string& owner, bool watch, const Crashes& crashes, const std::string& since = {}) {
     zen::Kept row(zen::Kept::Map{});
     row["name"] = name, row["path"] = path, row["owner"] = owner, row["watch"] = watch;
     if (weave) row["role"] = role;
     else row["assets"] = assets;
+    if (!since.empty()) row["since"] = since;
+    if (!weave && is_installed(name, path_of(path))) row["installed"] = true; // and which of its versions is its folder's to say
     if (crashes.n) row["crashes"] = crashes.n, row["crashed_at"] = crashes.at, row["crashed_build"] = crashes.build;
     (weave ? weaves : pieces).push_back(std::move(row));
   };
   for (const auto& p : _pieces)
-    add(false, p->name, utf8(p->file), utf8(p->assets_folder), {}, p->owner, p->watch, p->crashes);
+    add(false, p->name, utf8(p->file), utf8(p->assets_folder), {}, p->owner, p->watch, p->crashes, p->since);
   for (const auto& w : _weaves) add(true, w->name, utf8(w->file), {}, w->role, w->owner, w->watch, w->crashes);
   // What waits for the person is remembered as loaded, so that it is asked about again after a
   // restart and not forgotten; and what did not run this time is tried again the next.
@@ -1093,10 +1127,10 @@ void Session::bring_back_pieces() {
   bool weave_did = false;
   const std::string culprit = brought_down(&weave_did);
   const auto bytes = read_file(_options.home / "pieces.json");
-  if (!bytes) return;
+  if (!bytes) return go_on_with_apps();
   const auto all = zen::Kept::from_text(*bytes);
   const zen::Kept* rows = all ? all->find("pieces") : nullptr;
-  if (!rows || !rows->list()) return note("", "pieces.json is not a list of pieces, so none was brought back", true);
+  if (!rows || !rows->list()) return note("", "pieces.json is not a list of pieces, so none was brought back", true), go_on_with_apps();
   _bringing_back = true;
   int back = 0, lost = 0;
   const auto bring = [&](const zen::Kept& row, bool weave) {
@@ -1110,6 +1144,11 @@ void Session::bring_back_pieces() {
     };
     const zen::Kept* watch = row.find("watch");
     Absent a{weave, text("owner"), {}, {text("name"), text("path"), text("assets"), watch && watch->as_bool().value_or(false)}, text("role")};
+    if (!weave && a.load.name == _dropping) return;
+    if (const zen::Kept* ours = row.find("installed"); !weave && ours && ours->as_bool().value_or(false)) {
+      const fs::path library = installed_library(a.load.name, path_of(a.load.path));
+      a.load.path = utf8(library), a.load.assets = utf8(library.parent_path() / "assets");
+    }
     // Twice within an hour with the same code, and it is not brought back until its code is another.
     Crashes crashes{int(whole("crashes")), whole("crashed_at"), text("crashed_build")};
     const std::string build = loom::file_content_id_or_empty(a.load.path);
@@ -1123,7 +1162,10 @@ void Session::bring_back_pieces() {
     else if (crashes.n >= 2) words = "it brought the session down twice within an hour, and waits for other code";
     else if (weave ? load_weave({a.load.name, a.load.path, a.role, a.load.watch}, a.owner, &words)
                    : load(a.load, a.owner, nullptr, &words)) {
-      if (Piece* p = weave ? nullptr : piece_named(a.load.name)) p->crashes = crashes;
+      if (Piece* p = weave ? nullptr : piece_named(a.load.name)) {
+        p->crashes = crashes;
+        if (const std::string since = text("since"); !since.empty()) p->since = since;
+      }
       if (Service* w = weave ? weave_named(a.load.name) : nullptr) w->crashes = crashes;
       ++back;
       return;
@@ -1141,6 +1183,7 @@ void Session::bring_back_pieces() {
   if (const zen::Kept* weaves = all->find("weaves"); weaves && weaves->list())
     for (const zen::Kept& row : *weaves->list()) bring(row, true);
   for (const zen::Kept& row : *rows->list()) bring(row, false);
+  go_on_with_apps();
   _bringing_back = false;
   drain();
   pick_up_waiting();
@@ -1431,6 +1474,7 @@ int Session::run() {
     lock_turn(gone / 1000);
     if (const double t = now_ms(); t - _guests_looked > 1000) _guests_looked = t, read_guests(true);
     approvals_turn();
+    apps_turn();
     root_turn();
     say_refusals();
     tell_traps();

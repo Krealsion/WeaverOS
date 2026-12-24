@@ -28,6 +28,8 @@ constexpr const char* help = R"(living-session: one Loom session, kept up, holdi
   --root-level medium, --root-seconds <n>
                       for such a test session only: the level root's door asks of the window that
                       comes, and how long root stays open without a line
+  --cut-at <n>        for such a test session only: end before the n-th change to what is
+                      installed, as when the power goes
   --listen <port>     the door's port in the guests file, when there is none yet and this start
                       writes it (default 7766); after that the file says
   --after <seconds>   end then, for a test
@@ -69,6 +71,7 @@ LIVING_CORE_EXPORT void* living_core_open(int argc, char** argv, int* exit_code)
     }
     else if (a == "--root-level") o.root_least = next() == "medium" ? living::RootPipe::medium : living::RootPipe::high;
     else if (a == "--root-seconds") o.root_idle = std::stod(next());
+    else if (a == "--cut-at") o.cut_at = std::stoi(next());
     else if (a == "--help" || a == "-h") return std::printf("%s", help), *exit_code = 0, nullptr;
     else return std::fprintf(stderr, "%s is not something this knows; try --help\n", a.c_str()), nullptr;
   }

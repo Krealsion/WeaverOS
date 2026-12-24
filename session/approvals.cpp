@@ -230,6 +230,8 @@ void Session::ask_person(Request& r) {
     what = "a new build of the session itself, in which every piece and weave comes back";
     break;
   }
+  const std::string version = version_words(r); // of what is put in from a .zip
+  what += version;
   q.content = std::format("What: {}\nBuild: {}\n      ({})\nFile: {}\nWhose: {}; asked {}\n\n",
                           what, r.build, build_words(r), r.file,
                           r.owner.empty() ? "nobody's" : r.owner, r.at);
@@ -241,8 +243,10 @@ void Session::ask_person(Request& r) {
                    : std::string(r.was_boxed ? "THE BUILD THAT RUNS NOW IS BOXED, AND THIS ONE IS NOT. " : "") +
                      "If allowed, its code runs inside the session's process, and can do on this machine whatever you "
                      "can. On the session's bus it may say " + bus_words(r) + ".";
-  q.content += "\nDeny refuses it, this build and any other, now and after restarts, until you lift it as root: "
-               "`root`, then `lift " + r.name + "`.";
+  if (!version.empty() && has_another(r.name)) q.deny = "Refuses this version. The one there is stays, and may run as before"; // apps.cpp, said_no
+  q.content += !q.deny.empty() ? "\nDeny refuses this version, and the one there is stays."
+                   : "\nDeny refuses it, this build and any other, now and after restarts, until you lift it as root: "
+                     "`root`, then `lift " + r.name + "`.";
   q.rebuilds = std::format("Allow its rebuilds until {}\nAny build of '{}' that {} loads, for 24 "
                            "hours; it is asked again after",
                            at_text(now_seconds() + day, "%Y-%m-%d %H:%M"), r.name, r.owner);
@@ -392,6 +396,7 @@ void Session::approvals_turn() {
       tell(_desk_id, Answered{it->name, false, words});
       continue;
     }
+    if (a.choice == Choice::Deny && said_no(*it)) continue;
     std::string words;
     (void)decide(*it, a.choice, "by the person in the session's dialog at " + at_text(now_seconds()), it->asked_build, &words);
   }

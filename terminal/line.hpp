@@ -62,6 +62,7 @@ struct Around {
   std::string prose_wrong, prose_right; ///< why nobody would read them there, and what would mend it
   std::filesystem::path folder;                                      ///< paths are from here
   std::function<Found(const std::string& command)> find;             ///< the program a command names
+  std::function<bool(const std::string& name)> installed;            ///< whether an application is called so
 };
 
 Resolved resolve(const std::string& typed, const Around& around);

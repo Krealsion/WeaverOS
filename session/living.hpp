@@ -223,6 +223,63 @@ struct Keep {
   ZENGINE_SHAPE(Keep, "living.Keep", 1);
 };
 
+// ---- applications (session/apps.cpp): what is put in once, and is called by its name from then on ----
+
+/// Put in what somebody built: a .zip as `living_add_piece` makes one, unpacked into the session's home. A first one is
+/// installed and opened once the person has allowed it; a newer one takes the place of the one there is then, and until
+/// then that one goes on. Answered once it is unpacked, and runs or waits.
+struct Take {
+  std::string path;
+  ZENGINE_SHAPE(Take, "living.Take", 1, ZEN_FIELDS(path));
+};
+
+/// Open what is installed: begin it, or show its window again. `Unload` closes it.
+struct Launch {
+  std::string name;
+  ZENGINE_SHAPE(Launch, "living.Launch", 1, ZEN_FIELDS(name));
+};
+
+/// The version before runs again, with what is kept now. `as_it_was`, which is a person's to say: with what was kept
+/// when the newer one took its place.
+struct Back {
+  std::string name;
+  bool as_it_was = false;
+  ZENGINE_SHAPE(Back, "living.Back", 1, ZEN_FIELDS(name, as_it_was));
+};
+
+/// Take an application out, with what was decided about it. A person's word. One that keeps something is left alone, and
+/// the answer says how much that is, until one of the two is said.
+struct Drop {
+  std::string name;
+  bool keep = false, delete_kept = false;
+  ZENGINE_SHAPE(Drop, "living.Drop", 1, ZEN_FIELDS(name, keep, delete_kept));
+};
+
+/// What is installed, and what runs without being so; or the one of this name. Answered by Apps.
+struct LookApps {
+  std::string name;
+  ZENGINE_SHAPE(LookApps, "living.LookApps", 1, ZEN_FIELDS(name));
+};
+struct App {
+  std::string name, version;          ///< "1.2", or "build 3fa92c11" of one that does not say
+  std::string about, source;          ///< its maker's words
+  std::string kind;                   ///< "boxed" or "native"; empty when that is not known
+  std::string state;                  ///< "open", "put away", "paused", "stopped", "closed", "waits", "not running", "gone"
+  std::string since;                  ///< of being open, or closed
+  std::string trouble;
+  std::int64_t keeps = 0;             ///< bytes
+  bool installed = false;             ///< or it runs from the folder it was built in
+  std::string by, at, from;           ///< who put it in, when, and out of which .zip
+  std::string file;                   ///< its library
+  std::string before, next;           ///< the version before; one that waits for the person
+  ZENGINE_SHAPE(App, "living.App", 1, ZEN_FIELDS(name, version, about, source, kind, state, since, trouble, keeps, installed, by, at, from, file, before, next));
+};
+struct Apps {
+  std::vector<App> all;
+  std::string words; ///< the same as a person reads it
+  ZENGINE_SHAPE(Apps, "living.Apps", 1, ZEN_FIELDS(all, words));
+};
+
 // ---- approvals: a guest asks and waits; only the person decides, in the session's own dialog ----
 //
 // Unless developer mode is on (`--developer`), a load, reload or new core the person has not

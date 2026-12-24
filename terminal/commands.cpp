@@ -61,6 +61,7 @@ Lines show_status(const loom::Value& v) {
   }
   return out;
 }
+Lines show_apps(const loom::Value& v) { return lines_of(text(v, "words")); } // the session's own words, which an agent is told too
 Lines show_done(const loom::Value& v) { return {std::format("done: {} saw it at step {}", text(v, "piece"), whole(v, "step"))}; }
 Lines show_picture(const loom::Value& v) {
   return {std::format("{}  {}x{}, step {}", text(v, "file"), whole(v, "width"), whole(v, "height"), whole(v, "step"))};
@@ -152,7 +153,14 @@ const std::vector<Command>& commands() {
       {"status", "the session, its pieces and who is connected", desk, "living.AskStatus", {}, show_status},
       {"load", "load a piece's library into the session", desk, "living.Load",
        {{"name"}, {"path", What::Path}, {"assets", What::Path, "", false, "--assets"}, {"watch", What::Flag, "", false, "--watch"}}},
-      {"take", "put in a piece that was handed to you built, as a .zip: unpacked into your own folder, and loaded once you allow it", "", "", {{"zip", What::Path}}},
+      {"apps", "the applications: what is installed, whether it is open, what it keeps; or all of one", desk, "living.LookApps", {{"name", What::Word, "", false}}, show_apps},
+      {"take", "put in an application that somebody built, from its .zip, or a newer one of it; it runs once you allow it", desk, "living.Take", {{"path", What::Path}}, nullptr, 300},
+      {"launch", "open an application that is installed, or show its window again", desk, "living.Launch", {{"name"}}},
+      {"close", "close an application or a piece, what it keeps put down first. `close` alone is `quit`", desk, "living.Unload", {{"name"}}},
+      {"back", "an application's version before runs again, with what is kept now; `--as-it-was`: with what was kept then", desk, "living.Back",
+       {{"name"}, {"as_it_was", What::Flag, "", false, "--as-it-was"}}},
+      {"drop", "take an application out, and what you decided about it; it asks about what it kept", desk, "living.Drop",
+       {{"name"}, {"keep", What::Flag, "", false, "--keep"}, {"delete_kept", What::Flag, "", false, "--delete-kept"}}},
       {"reload", "new code under a running piece; what it keeps goes on", desk, "living.Reload",
        {{"name"}, {"path", What::Path, "", false}}},
       {"unload", "take a piece out, its state put down first", desk, "living.Unload", {{"name"}}},

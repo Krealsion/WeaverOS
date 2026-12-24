@@ -53,7 +53,7 @@ def git(folder, *words, seconds=60, data=None, well=(0,), ssh="", raw=False, own
     that their hooks and their settings count; else it only looks, takes no lock, and starts nothing of the repository's own."""
     program = shutil.which("git")
     if not program:
-        raise Wrong("git is not here. It is what all of this is made of: https://git-scm.com")
+        raise Wrong("git is not here, and all of this is made of it. `needs git` in the terminal gets it, or https://git-scm.com")
     try:
         r = subprocess.run([program, *([] if own else ["--no-optional-locks", *QUIET]), *words], cwd=folder, input=data.encode("utf-8", "surrogateescape") if isinstance(data, str) else data, capture_output=True, timeout=seconds,
                            env=environment(own_ssh=ssh), **({} if data is not None else {"stdin": subprocess.DEVNULL}), **system.NO_WINDOW)

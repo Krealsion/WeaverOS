@@ -716,6 +716,16 @@ void Terminal::look_at_closing() {
 
 // ---- lines for a shell ----
 
+namespace {
+/// PowerShell's own prompt, `PS C:\a folder> `, with or without something before it, says where it is. Empty for any other.
+std::string powershell_is_in(const std::string& before) {
+  const std::size_t from = before.find("PS ");
+  if (from == std::string::npos || !before.ends_with("> ") || before.ends_with(">> ")) return {};
+  const std::string in = before.substr(from + 3, before.size() - from - 5);
+  return in.size() >= 3 && in[1] == ':' ? in : std::string{};
+}
+} // namespace
+
 bool Terminal::at_prompt(const Tab& tab, std::string* folder) {
   const Program* program = tab.pane->program();
   if (!program || tab.pane->ended() || tab.pane->up() > 0 || tab.pane->screen().whole_screen() || !program->alone()) return false;
@@ -723,14 +733,9 @@ bool Terminal::at_prompt(const Tab& tab, std::string* folder) {
   const std::string before = tab.pane->before_cursor(&behind);
   if (behind) return false;
   if (folder) *folder = utf8(program->in());
-  // PowerShell's own: `PS C:\a folder> `, with or without something before it. It says where it is.
-  const std::size_t from = before.find("PS ");
-  if (from != std::string::npos && before.ends_with("> ") && !before.ends_with(">> ")) {
-    const std::string in = before.substr(from + 3, before.size() - from - 5);
-    if (in.size() >= 3 && in[1] == ':') {
-      if (folder) *folder = in;
-      return true;
-    }
+  if (const std::string in = powershell_is_in(before); !in.empty()) {
+    if (folder) *folder = in;
+    return true;
   }
   return !tab.prompt.empty() && before == tab.prompt;
 }
@@ -787,19 +792,22 @@ void Terminal::look_at_lines(Tab& tab) {
   if (tab.pane->ended()) return lines_gone(tab);
   const auto now = std::chrono::steady_clock::now();
   if (const std::uint64_t c = tab.pane->screen().changes(); c != l.seen) l.seen = c, l.still = now;
-  if (l.is == Is::Stands) return;
   const std::string& line = l.lines[l.at];
+  const auto as_sent = [&] { return trimmed(tab.pane->before_cursor()).ends_with(trimmed(line)); };
+  if (l.is == Is::Stands) return (void)(l.as_sent = l.as_sent || (!l.touched && as_sent()));
   if (l.is == Is::Typed) {
-    // It has to be there to be read, and to be what was sent: a shell can be set up to write along.
-    const std::string stands = trimmed(tab.pane->before_cursor());
-    l.as_sent = stands.ends_with(trimmed(line));
-    if (!l.as_sent && now - l.since < std::chrono::seconds(2)) return;
+    // It has to be there to be read, and to be what was sent: a shell can be set up to write along. On a busy PC one takes
+    // its time to begin, and between two letters: it is waited for while it writes.
+    l.as_sent = as_sent();
+    const bool begun = tab.pane->before_cursor() != tab.prompt;
+    if (!l.as_sent && now - (begun ? std::max(l.still, l.since) : l.since) < std::chrono::seconds(begun ? 2 : 10) && now - l.since < std::chrono::seconds(30)) return;
     l.is = Is::Stands, l.since = now, l.touched = false;
     return tell_of(l, "there");
   }
   // A prompt that is known is there at once. Of another it is a guess: nothing is written any more, and nothing runs in front.
+  // PowerShell runs much by itself, and says nothing meanwhile: where its own prompt stood before, that is waited for.
   const Program* program = tab.pane->program();
-  const bool guess = program && program->alone() && tab.pane->screen().cursor().shown && !tab.pane->screen().whole_screen() &&
+  const bool guess = program && powershell_is_in(tab.prompt).empty() && !tab.pane->before_cursor().empty() && program->alone() && tab.pane->screen().cursor().shown && !tab.pane->screen().whole_screen() &&
                      now - l.still > milliseconds(as_on_linux && l.is == Is::Coming ? 400 : l.is == Is::Coming ? 1500 : 3000) && now - l.since > milliseconds(400);
   if (!(at_prompt(tab) && now - l.still > milliseconds(60) && now - l.since > milliseconds(150)) && !guess) {
     if (l.is == Is::Coming && now - l.since > std::chrono::seconds(30)) tell_of(l, "refused", "the shell did not come to its prompt"), tab.lines.reset();

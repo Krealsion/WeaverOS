@@ -221,6 +221,9 @@ def main():
     a = p.parse_args()
     a.home = os.path.abspath(a.home)
     if a.command in ("start", "status"):
+        # A virus scanner may have taken the keeper away since: the terminal's `start` puts it back too.
+        if a.command == "start" and os.path.isdir(os.path.join(a.home, "program")) and not os.path.isfile(os.path.join(a.home, where.KEEPER)):
+            keep(a, "install", "--from", where.built())
         return keep(a, a.command)
     return {"setup": set_up, "check": set_up, "new": new, "build": build, "install": install, "add": add, "pass": pass_for, "stop": stop, "update": update}[a.command](a)
 

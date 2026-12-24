@@ -1,8 +1,11 @@
 #include "terminal.hpp"
+#include "chore.hpp"
 #include "line_words.hpp"
 #include "outside.hpp"
 #include "welcome.hpp"
 #include "program_window.hpp"
+
+#include <home.hpp>
 
 #include <algorithm>
 #include <cstdlib>
@@ -278,7 +281,7 @@ void Terminal::update(double dt) {
   if (_next) return look_at_next(), void(_panel->to_hide()); // the other one is coming up over it: it stays until then
   if (!covered && _panel->to_hide()) window_ways.hide = true;
   _looked += dt, _by_itself += dt;
-  if (_looked > 0.5) _looked = 0, look_at_files();
+  if (_looked > 0.5) _looked = 0, look_at_files(), look_at_keeper();
   look_at_arrivals();
   look_at_errands();
   ask_by_itself();
@@ -930,6 +933,16 @@ void Terminal::look_at_files() {
   _stamps = std::move(stamps);
   _aliases = Aliases::read(own / "aliases.txt", own / "commands");
   for (const std::string& c : _aliases.complaints()) say(Said::By::Trouble, "aliases", c);
+}
+
+void Terminal::look_at_keeper() {
+  // A virus scanner may take the keeper away in the middle, and the session goes on without a word of it. `start` and the
+  // others take their time, and are not looked at on their way; nor is a home that nobody was to keep.
+  const fs::path& home = Place::here().home;
+  std::error_code none;
+  if (!_stood.connected || !_errands.empty() || !fs::exists(home / "keeper.json", none) || fs::exists(home / "keeper.stop", none) || keeper::is_kept(home)) return void(_unkept = 0);
+  if (++_unkept != 8) return; // some four seconds
+  say(Said::By::Trouble, "", std::string("The keeper of this session is gone. The session goes on, but nobody starts it again when it ends. `start` puts the keeper back. ") + taken_away);
 }
 
 void Terminal::look_at_errands() {

@@ -139,7 +139,8 @@ game, but for this:
 
 What you just built is **native**: a program in the session, which can do on your PC whatever you can. That is right for
 your own work. For what somebody else made there is the other kind, a **boxed** piece. It runs in Loom's box, and can
-read none of your files, reach no network and start no program. The first line of the dialog says which of the two it
+reach no network, start no program and read no file. It is handed those of one folder: `assets` beside it, which is its
+own, or another that the dialog names before you say yes. The first line of the dialog says which of the two kinds it
 asks about, and `who counter` says it later.
 
 | | Native, `counter.dll` | Boxed, `counter.wasm` |
@@ -151,9 +152,10 @@ asks about, and `who counter` says it later.
 
 A boxed piece is the same source. This is what it has to do without:
 
-- **Files.** It is given what is in its `assets` as it begins, 8 MB at most; pictures and sounds do not count. That is the
-  folder beside it, or the one that `--assets` names: then the dialog says which, and another one is asked about anew. It keeps
-  things with `ZEN_KEEP`, `ZEN_REMEMBER` and saves, 4 MB of those. With an `std::ifstream` or the like in its source it is
+- **Files.** It is given what is in its `assets` as it begins, and with `--watch` whenever one of them is saved, 8 MB at
+  most; pictures and sounds do not count. That is the folder beside it, or the one that `--assets` names: then the dialog
+  says which, and another one is asked about anew. Your yes is for the folder, whatever is in it later. A link that is put
+  in its place leads to nothing. It keeps things with `ZEN_KEEP`, `ZEN_REMEMBER` and saves, 4 MB of those. With an `std::ifstream` or the like in its source it is
   not loaded at all: it `imports what a box never grants`, says the refusal.
 - **Windows' fonts.** It has the one Zengine carries, and those in its `assets`.
 - **Much time or memory.** An update may take 200 million instructions, some tens of milliseconds, and all of it 64 MB. What

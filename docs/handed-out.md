@@ -35,8 +35,8 @@ this one's place at any time.
 
 A piece is something with a window that lives in your session. Somebody who made one gives you a .zip: `take
 "C:\...\counter.zip"` in the terminal unpacks it into your own folder, and the session asks you before it runs. The first
-line of that question says which of two kinds it is. A **boxed** one has its window and what it keeps, and can read none of
-your files, reach no network and start no program. A **native** one is a program, and can do on your PC what you can, so
+line of that question says which of two kinds it is. A **boxed** one has its window and what it keeps, and can reach no
+network, start no program, and read none of your files but those of a folder that the question names. A **native** one is a program, and can do on your PC what you can, so
 take such a one only from somebody you trust. [What the box holds](docs/start.md#boxed-and-native) has the rest. To make one yourself takes a
 compiler: [starting out](docs/start.md).
 

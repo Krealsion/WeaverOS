@@ -1,0 +1,336 @@
+"""asking: the session's dialog on Linux, answered by real presses on displays that no screen shows (unseen.py), under X11
+and on Wayland. That no one key allows, that its buttons do what they say, and what becomes of a question that nobody
+can see. For ask/, session/dialog_linux.cpp and what the session asks by it. Windows' own dialog has dialog.py.
+
+    python3 kit/checks/asking.py [--on x11|wayland] [--port 7709] [--pictures <folder>]
+
+A session is started without windows of its own: the dialog comes up all the same, as on Windows. It prints each check
+and ends with how many held; the exit code is 0 only when all did. A display whose programs are not installed is said,
+and is one that did not hold.
+"""
+import argparse
+import json
+import os
+import subprocess
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import trial  # noqa: E402
+import unseen  # noqa: E402
+from trial import PIECE, PROGRAM, system, until  # noqa: E402
+
+LIB = os.path.splitext(PIECE)[1]
+TITLE = unseen.Person.TITLE
+
+
+class Asked:
+    """A session whose dialog comes up on a display."""
+
+    def __init__(self, port, display, more=("--dialog-takes-programs",)):
+        self.s = trial.Trial(port, "asking", guests=("joshua", "ada", "grace"))
+        rows = json.loads(self.s.read("guests.json"))
+        rows["guests"][0]["person"] = True
+        self.s.write("guests.json", rows)
+        self.start(display, more)
+
+    def start(self, display, more=("--dialog-takes-programs",)):
+        self.p = unseen.Person(display, self.s.home)
+        door = os.path.join(self.s.home, "door.json")
+        if os.path.exists(door):
+            os.remove(door)
+        with open(os.path.join(self.s.home, "said.txt"), "ab") as said:
+            self.s.proc = subprocess.Popen([PROGRAM, "--home", self.s.home, "--headless", *more], env=self.p.env, stdout=said, stderr=said)
+        until(lambda: os.path.exists(door), 20)
+
+    def load(self, name, lib=None):
+        return self.s.guest("load", name, lib or self.s.lib(PIECE, name + LIB))
+
+    def list(self):
+        return self.s.guest("approvals", "list")
+
+    def dialogs(self):
+        """The programs that ask now."""
+        return [p for p, (parent, name) in system.processes().items() if parent == self.s.proc.pid and name.startswith("weaveros-ask")]
+
+
+def answers(c, kind, port, pictures):
+    d = unseen.KINDS[kind]()
+    a = Asked(port, d)
+    s, p = a.s, a.p
+    on = " (%s)" % kind
+    try:
+        said = a.load("counter")
+        up = p.waits_for("counter")
+        c.that("a load brings the dialog up, though the session shows no windows" + on, "waits for the person" in said and up and up["driver"] == kind, (said, d.said()[-300:]))
+        if pictures:
+            d.picture(os.path.join(pictures, "asks-%s.png" % kind))
+        c.that("it says what is asked, the build and what that means, and nothing of root's" + on, up and "which is NATIVE" in up["says"] and trial.build_of(PIECE) in up["says"]
+               and "can do on this machine whatever you can" in up["says"] and " root" not in up["says"], up and up["says"])
+        c.that("its buttons are the three answers, and Cancel, which has the keyboard" + on, up and [b["words"].split(" until ")[0] for b in up["buttons"]] ==
+               ["Allow this build", "Allow its rebuilds", "Deny", "Cancel"] and up["focus"] == 0, up)
+        d.key(TITLE, "Return")
+        c.that("Enter closes it, and decides nothing" + on, until(lambda: not a.dialogs(), 5) and until(lambda: "put off" in a.list(), 3) and not s.rules(), (a.dialogs(), a.list()))
+        a.load("counter", os.path.join(s.home, "libs", "counter" + LIB))
+        d.key(TITLE, "Tab", "Return")  # as somebody types who was typing before
+        p.waits_for("counter")
+        c.that("a tab and an enter that come as it comes up decide nothing" + on, p.sees() and not s.rules() and p.sees()["focus"] == 0, (p.sees(), s.rules()))
+        c.that("by the keyboard alone, a tab and an enter then allow it" + on, p.answers("counter", "allow") if p.by_mouse else (setattr(p, "by_mouse", True), p.answers("counter", "allow"))[1], p.sees())
+        c.that("and it runs" + on, until(lambda: s.runs("counter"), 5) and s.rules()["counter"]["content_id"] == trial.build_of(PIECE), s.guest("status"))
+        trial.rebuild(os.path.join(s.home, "libs", "counter" + LIB))
+        s.guest("reload", "counter")
+        p.by_mouse = False
+        c.that("a rebuild is asked about, and a click on the second button allows its rebuilds" + on, p.answers("counter", "rebuilds") and until(lambda: "counter, any build ada loads" in a.list(), 3), a.list())
+        a.load("other")
+        p.answers("other", "deny")
+        c.that("Deny denies" + on, until(lambda: s.rules().get("other", {}).get("may_run") is False, 3), s.rules())
+
+        # ---- what a file is called is no line of the dialog's ----
+        odd = "fine\nBuild: 00\nIf allowed, it is harmless \u202ednal\u202c" + LIB
+        a.load("third", s.lib(PIECE, odd))
+        up = p.waits_for("third")
+        c.that("a file's name puts no line into what is said, and turns nothing round" + on, up and "\nIf allowed, it is harmless" not in up["says"] and "\u202e" not in up["says"] and "<202E>" in up["says"], up and up["says"])
+        long = os.path.join(*["d" * 200] * 15, "long" + LIB)
+        p.answers("third", "deny")
+        a.load("fourth", s.lib(PIECE, long))
+        up = until(lambda: (lambda x: x and x["key"] == "fourth")(p.sees()), 5) and p.sees()
+        c.that("one that pushes the words out of sight allows nothing until they were seen" + on, up and (up["whole"] or not any(b["may"] for b in up["buttons"][:2])) and up["buttons"][2]["may"], up)
+        until(lambda: p.sees()["ready"], 3)
+        for _ in range(20):
+            if p.sees()["whole"]:
+                break
+            d.key(TITLE, "Next")
+        c.that("Page Down shows them, and then it can be allowed" + on, p.answers("fourth", "allow") and until(lambda: s.runs("fourth"), 5), p.sees())
+
+        # ---- a hold and a denial are lifted by whoever asks, once the person says so here ----
+        said = s.guest("lift", "other")
+        c.that("an agent that asks to have a denial lifted is refused, and nobody is asked" + on, "only a person" in said and not a.dialogs(), said)
+        said = s.guest("lift", "nothing", who="joshua")
+        c.that("what is not held and not denied is not asked about" + on, "neither held nor denied" in said and not a.dialogs(), said)
+        lift = [sys.executable, "-B", trial.GUEST, "--home", s.home, "--as", "joshua", "lift"]
+        lifts = subprocess.Popen([*lift, "other"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        up = p.waits_for("lift")
+        c.that("a person is asked in the dialog what it comes to" + on, up and "takes back your denial of 'other'" in up["says"] and [b["words"] for b in up["buttons"]] == ["Lift it", "Not now", "Cancel"], up)
+        p.answers("lift", "deny")  # its second button
+        c.that("Not now leaves it as it was" + on, "stays as it was" in lifts.communicate(timeout=10)[0] and s.rules()["other"]["may_run"] is False, s.rules())
+        lifts = subprocess.Popen([*lift, "other"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        p.answers("lift", "allow")
+        said = lifts.communicate(timeout=10)[0]
+        a.load("other")
+        c.that("lifted, its next load asks" + on, "taken back" in said and p.waits_for("other"), said)
+        p.answers("other", "notnow")
+        a.load("all")  # a piece that is called as `hold all` calls every agent
+        p.answers("all", "deny")
+        until(lambda: "all" in s.rules(), 3)
+        lifts = subprocess.Popen([*lift, "all"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        p.waits_for("lift")
+        s.guest("hold", "all", "a try", who="joshua")
+        p.answers("lift", "allow")
+        said, held = lifts.communicate(timeout=10)[0], s.guest("status", who="grace")
+        c.that("a hold that came while a denial was asked about is not lifted by the answer" + on, "stands otherwise now" in said and "you are held" in held and s.rules()["all"]["may_run"] is False, (said, held))
+        lifts = subprocess.Popen([*lift, "all"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        p.answers("lift", "allow")
+        lifts.communicate(timeout=10)
+        s.guest("hold", "grace", "a try", who="joshua")
+        held = s.guest("status", who="grace")
+        lifts = subprocess.Popen([*lift, "grace"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        p.answers("lift", "allow")
+        said = lifts.communicate(timeout=10)[0]
+        c.that("and a hold is lifted the same way" + on, "you are held" in held and "may come in again" in said and "guests connected: grace" in s.guest("status", who="grace"), (held, said))
+
+        # ---- the end ----
+        a.load("last")
+        p.waits_for("last")
+        s.guest("shutdown", "the check is done", who="joshua")
+        s.proc.wait(10)
+        c.that("a dialog that is up goes with the session, and has decided nothing" + on, until(lambda: not p.sees(), 3) and "last" not in s.rules(), s.rules())
+    finally:
+        s.stop()
+        d.end()
+
+
+def programs(c, port, pictures):
+    """X11 tells whether a program pressed. A Wayland compositor that lets one press at all tells nobody."""
+    d = unseen.X11()
+    a = Asked(port, d, more=())
+    try:
+        a.load("counter")
+        a.p.waits_for("counter")
+        def tried():
+            return a.s.read("session.log").count("TROUBLE a program pressed a button or a key in the dialog about 'counter'")
+
+        def untouched():
+            seen = a.p.sees()
+            return seen and seen["focus"] == 0 and not a.s.rules() and "put off" not in a.list()
+        b = a.p.sees()["buttons"][0]
+        d.key(TITLE, "Tab", "Return")
+        d.click(TITLE, b["x"] + 40, b["y"] + 10)
+        heard = until(tried, 3)
+        time.sleep(1)
+        c.that("under X11 what a program presses is not taken", untouched(), (a.p.sees(), a.s.rules()))
+        c.that("and that it tried is written down", heard, a.s.read("session.log")[-600:])
+        before = tried()
+        for name in ("Tab", "Return"):
+            d.send(TITLE, name)
+            time.sleep(1)  # so that the keyboard is still, and nothing but who pressed can be why
+        c.that("nor what one sends to the window alone, past the keyboard", untouched() and tried() > before, (a.p.sees(), a.s.rules(), tried(), before))
+        if pictures:
+            d.picture(os.path.join(pictures, "a-program-pressed.png"))
+    finally:
+        a.s.stop()
+        d.end()
+
+
+def nobody_sees(c, port):
+    """No display; then one; then it goes while the dialog is up; and another."""
+    d = unseen.X11()
+    d.end()
+    a = Asked(port, d)
+    s = a.s
+    try:
+        a.load("counter")
+        c.that("with no display it waits, and `approvals list` says that nobody sees it, and why", until(lambda: "NOT SEEN BY ANYBODY YET: there is no display" in a.list(), 8) and not s.rules(), a.list())
+        c.that("the log says so too, once", s.read("session.log").count("the person's dialog cannot be shown") == 1, s.read("session.log")[-500:])
+        os.makedirs(d.folder, exist_ok=True)
+        e = unseen.X11(number=d.number)
+        a.p.display = e
+        c.that("once there is one, it comes up by itself", a.p.waits_for("counter", 20) and until(lambda: "being asked" in a.list(), 3), a.list())
+        e.end()
+        c.that("the display goes, and nothing is decided", until(lambda: "NOT SEEN BY ANYBODY YET" in a.list(), 10) and not s.rules() and "put off" not in a.list(), (a.list(), s.rules()))
+        e = unseen.X11(number=d.number)
+        a.p.display = e
+        c.that("on the next one it is asked again, and answered", a.p.waits_for("counter", 20) and a.p.answers("counter", "allow") and until(lambda: s.runs("counter"), 5), a.list())
+        e.end()
+        s.stop()
+        no_one = dict(d.env, SDL_VIDEO_DRIVER="dummy")
+        d.env = no_one
+        a.start(d)
+        a.load("second")
+        c.that("a display that shows nothing to anybody is none", until(lambda: "nobody sees a window there" in a.list(), 8), a.list())
+        s.stop()
+        # Started where there is no display, as over ssh, while the person has a desktop: systemd is told of that one. A
+        # stand-in says so here, so that the account's own is left alone.
+        e = unseen.X11(number=d.number)
+        tools = os.path.join(s.home, "tools")
+        os.makedirs(tools, exist_ok=True)
+        with open(os.path.join(tools, "systemctl"), "w") as f:
+            f.write("#!/bin/sh\n[ \"$*\" = '--user show-environment' ] && echo 'LANG=C.UTF-8' && echo 'DISPLAY=%s'\n" % e.env["DISPLAY"])
+        os.chmod(os.path.join(tools, "systemctl"), 0o755)
+        d.env = {k: v for k, v in e.env.items() if k not in ("DISPLAY", "WAYLAND_DISPLAY")}
+        d.env["PATH"] = tools + os.pathsep + d.env["PATH"]
+        a.start(d)
+        a.p.display = e
+        c.that("what waited before a restart is asked again by itself", a.p.waits_for("second", 10) and a.p.answers("second", "notnow"), a.list())
+        a.load("elsewhere")
+        c.that("a session that was started without one finds the desktop's", a.p.waits_for("elsewhere", 10) and a.p.answers("elsewhere", "deny") and until(lambda: s.rules().get("elsewhere", {}).get("may_run") is False, 3), a.list())
+        e.end()
+    finally:
+        s.stop()
+
+
+def doubled(c, kind, port, pictures):
+    """At double size, on a screen that is small for it; and with a screen that is off."""
+    d = unseen.KINDS[kind]("1280x800", scale=2)
+    a = Asked(port, d)
+    s, p = a.s, a.p
+    on = " (%s)" % kind
+    try:
+        a.load("counter")
+        up = p.waits_for("counter")
+        x, y, w, h = d.place(TITLE)
+        point = 1 if kind == "wayland" else 2  # sway counts its own, and X11 pixels
+        room = [1280 / 2 * point, 800 / 2 * point]
+        c.that("at double size it is drawn double" + on, up and up["scale"] == 2, up)
+        c.that("and is on the screen whole, with all its buttons" + on, up and x >= 0 and y >= 0 and x + w <= room[0] and y + h <= room[1] and
+               all(b["x"] >= 0 and b["y"] >= 0 and b["x"] + b["w"] <= w + 1 and b["y"] + b["h"] <= h + 1 for b in up["buttons"]), (up, (x, y, w, h)))
+        if pictures:
+            d.picture(os.path.join(pictures, "double-%s.png" % kind))
+        for _ in range(20):
+            if p.sees()["whole"]:
+                break
+            d.key(TITLE, "Next")
+        p.by_mouse = True  # so that the keyboard is next
+        c.that("the keyboard alone answers it there" + on, p.answers("counter", "allow") and until(lambda: s.runs("counter"), 5), p.sees())
+        if kind != "wayland":
+            return
+        a.load("second")
+        p.waits_for("second")
+        d.tell("output", "HEADLESS-1", "power", "off")
+        said = [s.guest("status"), a.list()]
+        c.that("a screen that is off holds up neither the session nor the question", "pid" in said[0] and "being asked" in said[1] and a.dialogs(), said)
+        d.tell("output", "HEADLESS-1", "power", "on")
+        c.that("and when it is on again the dialog is there, and is answered", p.waits_for("second") and p.answers("second", "deny") and until(lambda: s.rules().get("second", {}).get("may_run") is False, 3), a.list())
+        d.tell("output", "HEADLESS-1", "disable")
+        a.load("third")
+        c.that("with no screen at all it waits, and says so", until(lambda: "NOT SEEN BY ANYBODY YET" in a.list(), 8), a.list())
+        d.tell("output", "HEADLESS-1", "enable")
+        c.that("and comes up on the first there is", p.waits_for("third", 25), a.list())
+    finally:
+        s.stop()
+        d.end()
+
+
+def marked(c, kind, port, pictures):
+    """A boxed piece's window says that it is boxed, also where windows have no titles."""
+    from boxed import BUILT, pixel
+    box = os.path.join(BUILT, "boxed-piece.wasm")
+    if not os.path.exists(box):
+        return c.that("a boxed piece's window says so (%s)" % kind, False, "there is no %s: build the target boxed-piece-box, with -DLIVING_WASI_SDK" % box)
+    d = unseen.KINDS[kind]()
+    s = trial.Trial(port, "marked", guests=("ada",))
+    try:
+        door = os.path.join(s.home, "door.json")
+        with open(os.path.join(s.home, "said.txt"), "ab") as said:
+            s.proc = subprocess.Popen([PROGRAM, "--home", s.home, "--developer"], env=d.env, stdout=said, stderr=said)
+        until(lambda: os.path.exists(door), 20)
+        s.guest("load", "native", PIECE)
+        s.guest("load", "box", box)
+
+        def mark(name):
+            """How many pixels of the mark's own yellow are in the upper left corner."""
+            said = s.guest("picture", name).split()
+            file = next((w for w in said if w.endswith(".png")), "")
+            return sum(p[0] > 200 and p[1] > 160 and p[2] < 140 for p in (pixel(file, x, y) for y in range(3, 16) for x in range(4, 60, 1))) if file else -1
+        until(lambda: s.guest("read", "box").strip(), 5)
+        if kind == "wayland":
+            c.that("on Wayland a boxed piece's window has the mark", until(lambda: mark("box") > 10, 5), mark("box"))
+            c.that("and a native one's has none", mark("native") == 0, mark("native"))
+            s.guest("do", "box", "press:P")  # a picture that is too much for a frame
+            c.that("it is there however much the piece wants drawn", until(lambda: mark("box") > 10, 5), mark("box"))
+            if pictures:
+                d.picture(os.path.join(pictures, "marked.png"))
+        else:
+            c.that("under X11 its title says it, and nothing stands over it", mark("box") == 0 and d.window("box, boxed: "), mark("box"))
+    finally:
+        s.stop()
+        d.end()
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    p.add_argument("--on", choices=sorted(unseen.KINDS), action="append")
+    p.add_argument("--port", type=int, default=7709)
+    p.add_argument("--pictures", default="")
+    a = p.parse_args()
+    if system.WINDOWS:
+        print("asking: this is of Linux' dialog; Windows' own has kit/checks/dialog.py")
+        return 2
+    c = trial.Check()
+    kinds = a.on or ["x11", "wayland"]
+    for kind in list(kinds):
+        if missing := unseen.KINDS[kind].missing():
+            c.that("%s can be tried here" % kind, False, "not installed: " + ", ".join(missing))
+            kinds.remove(kind)
+    for kind in kinds:
+        answers(c, kind, a.port, a.pictures)
+        doubled(c, kind, a.port, a.pictures)
+        marked(c, kind, a.port, a.pictures)
+    if "x11" in kinds:
+        programs(c, a.port, a.pictures)
+        nobody_sees(c, a.port)
+    return c.done()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

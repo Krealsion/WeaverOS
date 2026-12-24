@@ -433,6 +433,7 @@ public:
     fs::path approvals_answers;
     unsigned root_least = 0; ///< for a test session alone, as above: the level root's door asks for
     double root_idle = 0;    ///< and the seconds root stays open without a line
+    bool programs_answer = false; ///< the dialog takes what a program presses, where that is told: the person's own word
     int listen = 7766;      ///< the door's port in a guests file this start writes
     double after = 0;       ///< end after this many seconds, for a test; 0 runs until told
     bool alone = false;     ///< bring nothing back: the keeper asks it when the session goes down again and again
@@ -531,6 +532,9 @@ public:
 
   // ---- root (root.cpp), and what is decided there (decide.cpp) ----
   bool open_root(loom::WeaveId sender, msg::RootOpens* out, std::string* words);
+  /// Where there is no root, the person is asked in the dialog whether a hold or a denial is lifted.
+  bool ask_lift(loom::WeaveId sender, const std::string& name, std::string* words);
+  void lift_answered(int question, bool yes);
   /// What root's line would do, in words; false when it can do nothing, and then why, and what would.
   bool root_would(RootLine::What what, const std::string& name, const std::string& rule, std::string* does, std::string* right) const;
   bool root_does(RootLine::What what, const std::string& name, const std::string& rule, const std::string& by, std::string* words);
@@ -591,6 +595,8 @@ private:
   // What the session does for a boxed piece is done outside of the box (boxed.cpp).
   static std::string no_boxed_one(const fs::path& file); ///< why this boxed file cannot be opened here; nothing for any other
   void hold_to_box(Piece& p, const fs::path& running); ///< whether it is boxed, and what is done for it accordingly
+  /// What stands over a boxed piece's picture, where its window may have no title to say so.
+  std::vector<zen::Mark> mark_of(const Piece& p) const;
   void held_up(Piece& p, double ms);                   ///< by one step or one picture of it
   void stop(Piece& p, const std::string& why, const std::string& note);
   void hand_files(Piece& p); ///< to one in the box
@@ -735,6 +741,12 @@ private:
   std::unique_ptr<log::Book> _root_log;       ///< <home>/private/root.log
   std::unique_ptr<Wake> _root_wake;
   ToldToEnd _told;
+  std::string _in_the_way; ///< why the dialog was last said not to be seen
+  /// What a person asked to have lifted, where the dialog is what asks (decide.cpp), by its question.
+  struct Lifting {
+    std::string name, by, does;
+  };
+  std::map<int, Lifting> _liftings;
   std::unique_ptr<Root> _root;
   std::uint16_t _port = 0;
   std::string _started, _core_started;

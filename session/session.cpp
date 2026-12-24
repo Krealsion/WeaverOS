@@ -331,8 +331,7 @@ Session::Session(Options options)
                  utf8(_options.approvals_answers) + ", not asked in a dialog", true);
   }
   _asker = std::make_unique<Asker>(_options.approvals_answers);
-  if (!_options.developer && _options.approvals_answers.empty() && !Asker::has_dialog())
-    note("", "there is no dialog on this system yet: what no one has decided on waits, and does not run. For your own work, `--developer` in session.args runs it unasked", true);
+  _asker->take_programs(_options.programs_answer);
   read_rebuilds();
   read_decisions();
 
@@ -1412,7 +1411,7 @@ bool Session::picture(Piece& p, msg::Pictured* out, std::string* trouble) {
   if (p.screen->game.picture.ink.empty()) return *trouble = "'" + p.name + "' has drawn nothing yet", false;
   zen::Bitmap bm;
   try {
-    p.screen->show({}, &bm);
+    p.screen->show(mark_of(p), &bm);
     complain_as_drawn(p);
   } catch (const std::exception& e) {
     return *trouble = std::string("it could not be drawn: ") + e.what(), false;
@@ -1640,7 +1639,7 @@ int Session::run() {
       if (p->screen->changed() && !p->screen->hidden()) {
         const double from = now_ms();
         try {
-          p->screen->show({});
+          p->screen->show(mark_of(*p));
           complain_as_drawn(*p);
         } catch (const std::exception& ex) {
           note(p->name, std::string("its window could not be drawn: ") + ex.what(), true);

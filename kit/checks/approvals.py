@@ -4,6 +4,10 @@ session alone honours. Run it after changing session/approvals.cpp, asker.cpp or
 
     python kit/checks/approvals.py [--program <living-session>]
                                    [--core <living-core.dll to run instead>] [--port 7795]
+                                   [--on x11|wayland]
+
+With `--on`, on Linux, the answers are pressed in the session's real dialog, on a display that no screen shows
+(unseen.py), and not read from a file.
 
 In developer mode nothing asks, and the seed records everything running after one answer. Without
 it: a load with no decision waits and its guest is told; no guest can answer for the person;
@@ -20,6 +24,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -60,10 +65,20 @@ def rebuild(path):
 
 
 class Session:
-    def __init__(self, a, home, port):
-        self.a, self.home, self.port = a, home, port
+    def __init__(self, a, home, port, person=None):
+        self.a, self.home, self.port, self.person = a, home, port, person
         self.answers = os.path.join(home, "answers.txt")
-        self.proc = None
+        self.proc, self.questions = None, []  # those seen in the dialog, as (session's process, number, name)
+        if person:
+            threading.Thread(target=self.watch, daemon=True).start()
+
+    def watch(self):
+        """Writes down each question as it comes up in the real dialog."""
+        while True:
+            told = self.person.sees()
+            if told and self.proc and (self.proc.pid, told["question"], told["key"]) not in self.questions:
+                self.questions.append((self.proc.pid, told["question"], told["key"]))
+            time.sleep(0.03)
 
     def start(self, ask, extra=()):
         with open(os.path.join(self.home, "guests.json"), "w") as f:
@@ -72,11 +87,11 @@ class Session:
         door = os.path.join(self.home, "door.json")
         if os.path.exists(door):
             os.remove(door)
-        cmd = [self.a.program, "--home", self.home, "--headless",
-               "--approvals-answer-file", self.answers] + ([] if ask else ["--developer"]) + list(extra)
+        how = ["--dialog-takes-programs"] if self.person else ["--approvals-answer-file", self.answers]
+        cmd = [self.a.program, "--home", self.home, "--headless", *how] + ([] if ask else ["--developer"]) + list(extra)
         if self.a.core:
             cmd += ["--core", self.a.core]
-        self.proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=self.person.env if self.person else None)
         for _ in range(80):
             time.sleep(0.25)
             if os.path.exists(door) and "pid" in self.guest("status"):
@@ -107,6 +122,8 @@ class Session:
 
     def asked(self):
         """The questions the person was asked, by name, in order."""
+        if self.person:
+            return [name for _, _, name in self.questions]
         try:
             with open(self.answers + ".asked", encoding="utf-8") as f:
                 return [line.split()[1] for line in f if line.strip()]
@@ -114,6 +131,8 @@ class Session:
             return []
 
     def answer(self, name, choice):
+        if self.person:
+            return self.person.answers(name, choice) or print("        (nothing was pressed for %s: %s)" % (name, self.person.sees()))
         with open(self.answers, "a", encoding="utf-8") as f:
             f.write("%s %s\n" % (name, choice))
 
@@ -174,9 +193,15 @@ def main():
     p.add_argument("--weave",
                    default=os.path.join(where.checks(), where.system.library("check-weave")))
     p.add_argument("--port", default="7795")
+    p.add_argument("--on", choices=("x11", "wayland"), help="Linux: answer in the real dialog, on such a display")
     a = p.parse_args()
     c = Check()
     home = tempfile.mkdtemp(prefix="weaveros-approvals-check-")
+    display = person = None
+    if a.on:
+        import unseen
+        display = unseen.KINDS[a.on]()
+        person = unseen.Person(display, home)
     print("home: " + home)
     core = a.core or os.path.join(os.path.dirname(a.program), where.CORE)
     print("core: %s, built %s" % (core, time.strftime("%Y-%m-%d %H:%M:%S",
@@ -187,7 +212,7 @@ def main():
     inbox, inbox2 = os.path.join(libs, "inbox.dll"), os.path.join(libs, "inbox2.dll")
     for src, to in ((a.piece, hello), (a.piece, hello2), (a.weave, inbox), (a.weave, inbox2)):
         shutil.copyfile(src, to)
-    s = Session(a, home, a.port)
+    s = Session(a, home, a.port, person)
     try:
         # ---- developer mode: nothing asks; the seed asks once and records everything running ----
         c.that("a session in developer mode starts", s.start(ask=False))
@@ -345,8 +370,9 @@ def main():
             cmd = [a.program, "--home", other, "--approvals-answer-file", answers] + args
             if a.core:
                 cmd += ["--core", a.core]
-            started = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                       text=True)
+            # It is refused before it opens a window; on Linux it looks for a display all the same, and is given none.
+            started = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                                       env=None if where.system.WINDOWS else dict(os.environ, SDL_VIDEO_DRIVER="dummy"))
             try:
                 text = started.communicate(timeout=20)[0]
                 code = started.returncode
@@ -357,6 +383,8 @@ def main():
                    "%s %s" % (code, text))
     finally:
         s.stop()
+        if display:
+            display.end()
     print("%d of %d held" % (c.held, c.held + c.failed))
     return 0 if c.failed == 0 else 1
 

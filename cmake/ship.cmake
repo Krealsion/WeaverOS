@@ -19,7 +19,7 @@ file(COPY "${WASMTIME}/LICENSE" DESTINATION "${TO}/licences/third_party/Wasmtime
 # What an agent comes in with: Python, and nothing of it that is only for trying WeaverOS itself.
 file(COPY "${FROM}/kit" DESTINATION "${TO}" PATTERN "checks" EXCLUDE PATTERN "mutate" EXCLUDE PATTERN "__pycache__" EXCLUDE PATTERN "test_*.py" EXCLUDE)
 file(COPY "${FROM}/prompts" "${BUILT}/loom_python" DESTINATION "${TO}" PATTERN "__pycache__" EXCLUDE)
-file(COPY "${FROM}/docs" DESTINATION "${TO}" PATTERN "handed-out.md" EXCLUDE)
+file(COPY "${FROM}/docs" DESTINATION "${TO}" PATTERN "handed-out.md" EXCLUDE PATTERN "linux.md" EXCLUDE) # it is for Windows
 file(COPY "${FROM}/AGENTS.md" "${FROM}/LICENSE" "${FROM}/THIRD_PARTY_NOTICES.md" DESTINATION "${TO}")
 file(COPY_FILE "${FROM}/docs/handed-out.md" "${TO}/README.md")
 

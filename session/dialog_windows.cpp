@@ -100,6 +100,43 @@ std::wstring no_links(const std::wstring& words) {
   return out;
 }
 
+/// The words, with nothing in them that has no place in a line: the task dialog leaves the middle or the end of such a one out and
+/// says "...", and whoever chose an address or a file's name could hide that part of it. Broken where one goes on, and what
+/// goes on is set in, so that it begins nothing.
+std::wstring whole_words(const std::wstring& words, bool large) {
+  NONCLIENTMETRICSW all{};
+  all.cbSize = sizeof all;
+  const HDC dc = ::GetDC(nullptr);
+  if (dc == nullptr || !::SystemParametersInfoW(SPI_GETNONCLIENTMETRICS, sizeof all, &all, 0)) return words;
+  if (large) all.lfMessageFont.lfHeight = all.lfMessageFont.lfHeight * 4 / 3;
+  const HFONT font = ::CreateFontIndirectW(&all.lfMessageFont);
+  const HGDIOBJ had = ::SelectObject(dc, font);
+  const int room = ::MulDiv(440, ::GetDeviceCaps(dc, LOGPIXELSX), 96);
+  std::wstring out;
+  for (std::size_t at = 0; at < words.size();) {
+    const std::size_t end = std::min(words.find_first_of(L" \n", at), words.size());
+    std::wstring_view run(words.data() + at, end - at);
+    for (int lines = 0; true; ++lines) {
+      int fits = 0;
+      SIZE size{};
+      ::GetTextExtentExPointW(dc, run.data(), int(run.size()), room, &fits, nullptr, &size);
+      if (std::size_t(fits) >= run.size() || fits < 2) break;
+      const std::size_t sign = run.substr(0, std::size_t(fits)).find_last_of(L"/\\-_."), cut = sign == run.npos || sign < std::size_t(fits) / 2 ? std::size_t(fits) : sign + 1;
+      out.append(run.substr(0, cut)).append(L"\n      ");
+      run.remove_prefix(cut);
+      if (constexpr std::size_t last = 60; lines == 3 && run.size() > 3 * last) { // the buttons have to be on the screen
+        out.append(L"[" + std::to_wstring(run.size() - last) + L" letters are left out here]\n      ");
+        run.remove_prefix(run.size() - last);
+      }
+    }
+    out.append(run);
+    if (end < words.size()) out += words[end];
+    at = end + 1;
+  }
+  ::SelectObject(dc, had), ::DeleteObject(font), ::ReleaseDC(nullptr, dc);
+  return out;
+}
+
 /// The whole is higher than the first look, and its buttons are at its end.
 void keep_on_screen(HWND hwnd) {
   RECT r{};
@@ -174,8 +211,8 @@ Choice Asker::show(const Question& q) {
   shown.dropped = &_dropped;
   shown.m = &_m;
   const auto lay_out = [&](Page& page, bool first) {
-    page.instruction = wide(first ? q.first.bold : q.instruction);
-    page.content = wide(first ? q.first.plain : q.content);
+    page.instruction = whole_words(wide(first ? q.first.bold : q.instruction), true);
+    page.content = whole_words(wide(first ? q.first.plain : q.content), false);
     if (q.first) page.content = no_links(page.content);
     for (const Button& b : buttons_of(q, first)) page.words.emplace_back(b.id, wide(b.words));
     for (const auto& [id, words] : page.words) page.buttons.push_back({id, words.c_str()});

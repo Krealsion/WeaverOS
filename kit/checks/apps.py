@@ -399,9 +399,21 @@ def yes(p):
     s.answer("garden", "deny")
     p.that("a no is to the version they read of too", until(lambda: "the person said no to 'garden' 1.1: 1.0 stays" in s.guest("notes", "garden"), 6), s.guest("notes", "garden"))
 
+    # ---- a place among those that are unpacked ----
+    large = [make(zips, "1.0", name="large-%d" % i, files={"large-%d/assets/%d" % (i, n): "x" for n in range(1900)}) for i in range(4)]
+    with ThreadPoolExecutor(4) as pool:
+        all_at_once = [pool.submit(take, f) for f in large]
+        time.sleep(1.2)
+        said = take(first, "joshua")
+        refused = [r.result() for r in all_at_once if "are being unpacked already" in r.result()]
+    p.that("an agent that unpacks all it can leaves a place for the person", len(refused) == 1 and "installed already, out of the same .zip" in said, (refused, said))
+    for i in range(4):
+        s.guest("close", "large-%d" % i)
+    asked_before = len(s.asked())
+
     # ---- a file that is another by then ----
     take(make(zips, "1.3"), "joshua")
-    asked(3)
+    asked(asked_before + 1)
     s.answer("garden", "allow")
     until(lambda: colour(s) != COLOURS["1.0"], 6)
     before = os.path.join(p.home, "apps", "garden", "1", "garden.wasm")
@@ -410,11 +422,11 @@ def yes(p):
     with open(before, "wb") as f:
         f.write(another("boxed", "somebody's"))
     said = s.guest("back", "garden")
-    p.that("a version whose code was changed on the disk is not gone back to", "is not the one that was put in" in said and len(s.asked()) == 3 and "garden 1.3, " in s.guest("apps", "garden"), said)
+    p.that("a version whose code was changed on the disk is not gone back to", "is not the one that was put in" in said and len(s.asked()) == asked_before + 1 and "garden 1.3, " in s.guest("apps", "garden"), said)
     with open(before, "wb") as f:
         f.write(code)
     s.guest("back", "garden")
-    p.that("as it was, it is", asked(4), s.guest("apps", "garden"))
+    p.that("as it was, it is", asked(asked_before + 2), s.guest("apps", "garden"))
     s.answer("garden", "allow")
     until(lambda: colour(s) == COLOURS["1.0"], 6)
 
@@ -427,7 +439,7 @@ def yes(p):
         f.write(png(48, 24, (7, 7, 7)))
     for what, how in (("its own library", [before, "--assets", os.path.join(folder, "assets")]), ("a copy of it", [os.path.join(folder, "garden.wasm")])):
         said = s.guest("load", "garden", *how)
-        p.that("nor does an agent load %s with other files, about which nobody is asked" % what, "has the files that it came with" in said and not s.runs("garden") and len(s.asked()) == 4, (said, s.asked()))
+        p.that("nor does an agent load %s with other files, about which nobody is asked" % what, "has the files that it came with" in said and not s.runs("garden") and len(s.asked()) == asked_before + 2, (said, s.asked()))
 
 
 # ---- what is kept, when something goes wrong ----

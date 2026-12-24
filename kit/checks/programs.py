@@ -166,7 +166,7 @@ def flood(p):
     t.key(apart.TAB, apart.CTRL)
     p.that("Ctrl+Tab leaves it", t.until(lambda: not t.shows().get("front")), t.shows().get("front"))
     began = time.monotonic()
-    p.that("and the line answers under it", t.enter("status", "guests connected: joshua", 5), t.said()[-200:])
+    p.that("and the line answers under it", t.enter("status", "Here now: joshua", 5), t.said()[-200:])
     p.that("at once", own.soon(began, 3), "%.1f s" % (time.monotonic() - began))
     time.sleep(3)
     after = memory(t.pid)
@@ -295,7 +295,7 @@ def newer(p):
     p.that("it is put aside, and only the one that runs is kept", len(left) == 1, left)
     alone = lambda: [f for f in os.listdir(folder) if f.endswith(".exe")] == ["weaveros.exe"]  # noqa: E731
     p.that("and there is one program to open", alone(), os.listdir(folder))
-    p.that("a newer terminal is told of, and this one goes on", t.until(lambda: "A newer terminal is built" in t.said()) and t.enter("status", "guests connected"), t.said()[-200:])
+    p.that("a newer terminal is told of, and this one goes on", t.until(lambda: "A newer terminal is built" in t.said()) and t.enter("status", "Here now"), t.said()[-200:])
     shutil.copyfile(TRY, os.path.join(folder, "weaveros-root.exe"))  # as an older build left one there
     t.type("quit"), t.until(lambda: t.row()), t.key(ENTER)
     p.that("`quit` ends it", t.until(lambda: not t.running()))

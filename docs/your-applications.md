@@ -2,10 +2,8 @@
 
 ## Summary
 
-What runs in WeaverOS with a window of its own is an application of yours: you put it in once, and call it by its
-name from then on. This page is about its whole life, in the words you type in [the terminal](terminal.md): how you have one from
-the list that comes with WeaverOS, or from a .zip that somebody gave you, and how you are rid of it. How one is made stands in
-[starting out](start.md#hand-a-piece-to-somebody).
+An application is put in once, and called by its name from then on. This page is about its whole life, in the words you type in WeaverOS: how you
+have one, from the list or from a .zip that somebody gave you, how you get a newer one or go back, and how you are rid of it.
 
 | To | Type |
 |---|---|
@@ -18,8 +16,7 @@ the list that comes with WeaverOS, or from a .zip that somebody gave you, and ho
 | return to the version before | `back garden` |
 | be rid of it | `drop garden` |
 
-A name may be typed in large or small letters. `open` is another word: it opens a text program. `close` with nothing
-after it closes the terminal.
+`close` with nothing after it closes WeaverOS's own window.
 
 ## Have one from the list
 
@@ -34,7 +31,7 @@ To be had, by `get <name>`; each asks you before it runs:
 ```
 
 `get realm` fetches the newest one from its page on GitHub. A window of the session then asks you whether it may run, and says from
-which page and which release it is. Say yes, and it opens. You need no account there, and nothing beside WeaverOS.
+which page and which release it is. Say yes, and it opens. You need no account there.
 
 - **`get realm` once more** looks whether there is a newer one, and puts that in the place of the one you have, once you said
   yes to it. `get` alone looks for all that you have, and changes nothing.
@@ -130,9 +127,8 @@ the next start finishes that or undoes it.
 
 ## What an agent may do
 
-An agent may look, put in, open, close and go back. It may `get` what the list has by name, and no other address, as an address can carry words out. Every new build waits for your answer in the dialog, whoever asks. Only you
-take an application out, and only you say `--as-it-was`, as both lose something of yours. Only you put in one whose code is allowed
-already and whose files are others, since nobody would ask you about those, and only you take a .zip from another PC.
+An agent may look, put in, open, close and go back, and `get` what the list has by its name. Every new build waits for your answer, whoever asks. Only you name another address, as one
+can carry words out. Only you take an application out, say `--as-it-was`, take a .zip from another PC, and put in one whose code you allowed already and whose files are others.
 
 ## Closing summary
 

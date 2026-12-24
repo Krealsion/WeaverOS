@@ -242,8 +242,8 @@ ZEN_TEST("what Enter would do is the same only while everything it leans on is")
 ZEN_TEST("with no session, or nobody to write to, a line says so and goes nowhere") {
   Set s;
   s.around.prose_to.clear();
-  ZEN_CHECK_SAME(s("Hello there").wrong, "plain words go to nobody yet");
-  ZEN_CHECK_SAME(s("Hello there").right, "prose-to <name>");
+  ZEN_CHECK_SAME(s("Hello there").wrong, "that is no word WeaverOS knows, and no agent is here yet to read sentences");
+  ZEN_CHECK_SAME(s("Hello there").right, "help");
   s.around.prose_to = "vision", s.around.prose_wrong = "no vision is let in here", s.around.prose_right = "add vision";
   ZEN_CHECK_SAME(s.row("Hello there"), "no vision is let in here | add vision");
   ZEN_CHECK(s.sends_nothing("Hello there") && s("status").acts());

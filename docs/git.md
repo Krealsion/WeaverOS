@@ -1,13 +1,19 @@
 # Your repositories
 
-`push` shows what your repositories have that was not sent yet, and sends it after your yes. `commit` takes what you changed
-into a commit, `commits` shows what is new in them, to read, and `pulls` has the pull requests that are open. All four are text programs in a tab of [the terminal](terminal.md), take Python and Git, and run in any terminal:
+## Summary
 
-```powershell
-python kit/git/repos.py push
-```
+Four words in WeaverOS's terminal are windows on Git, for all of your repositories at once. This page says what each does, and what is looked at before
+anything leaves your PC.
 
-They are plain windows on Git: what you do beside them in a shell stands in them, and what you do in them is there for Git.
+| You type | It shows |
+|---|---|
+| `commits` | what is new in them, to read |
+| `commit` | what you changed, and takes it into a commit |
+| `push` | what was not sent yet, and sends it after your yes |
+| `pulls` | the pull requests that are open, to read, answer and merge |
+
+The keys that count stand in the last row of each. What you do beside them in a shell stands in them, and what you do in them is there for Git. They take
+Python and Git, and `needs git` gets what is missing. In another terminal the same is `python kit/git/repos.py push`, from WeaverOS's folder; `--plain` behind it says as text what would be done, and does nothing.
 
 ## Which repositories
 
@@ -76,7 +82,7 @@ open or to copy.
 The title and the text are looked at as commits are, since the merge writes both into the history: a line that credits an AI, or names a
 co-author, is held.
 
-It is opened by GitHub's own tool `gh`, with your sign-in there: `needs git` in the terminal gets it, and `gh auth login` signs you in, once.
+It is opened by GitHub's own tool `gh`, with your sign-in there: `gh auth login` signs you in, once.
 Without it the branch is sent all the same, and GitHub's own page opens in your browser with the title and the text in it.
 
 **A repository that is not at GitHub yet**: `m` shows the two lines that make a place for it, one private and one public. That choice is
@@ -96,11 +102,17 @@ keeps each commit as it is, as one new commit, or each made anew. Where another 
 keeps that one, and it is said.
 
 An answer and a merge are always about the very commit that you looked at. If something was added meanwhile, nothing is sent, and you see it
-first. This takes `gh`, and your sign-in to it.
+first. This takes `gh` too.
 
 ## What is new
 
 `commits` shows the same, to read: since each was last sent, or with `s` since a time or a commit. `commits --since yesterday` and
 `commits --since "9 hours ago"` begin there. In a commit `n` and `b` go to the next one and the one before.
 
-`python kit/git/repos.py push --plain` says as text what would be done, and does nothing.
+## Closing summary
+
+You should now be able to do the following:
+
+- Read what is new in all of your repositories, and commit a part of what you changed.
+- See every line that will run before something is sent, and what would better not go.
+- Open a pull request, and read, answer and merge somebody's.

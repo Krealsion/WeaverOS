@@ -189,6 +189,26 @@ def for_who_builds(source, wasmtime, to):
         f.write("\n")
 
 
+def as_it_ran(found):
+    """What the last `python weaveros.py test` here said, for the notes: of these commits, and of all checks, or it counts for nothing."""
+    logs = os.path.join(REPO, "build", "test", "last.json")
+    if not os.path.isfile(logs):
+        raise No("no checks were run here: `python weaveros.py test --build` runs them")
+    with open(logs, encoding="utf-8") as f:
+        last = json.load(f)
+    for id, (_, commit, _, _) in found.items():
+        said = {name.lower(): of for name, of in last["of"].items()}.get(id.lower())
+        if said is not None and (not commit.startswith(said.split()[0]) or " " in said):
+            raise No("the checks that ran here last were of %s %s, and this is %s: run them again" % (NAMES[id], said, commit[:12]))
+    every = {line.split()[0] for line in subprocess.run([sys.executable, "-B", os.path.join(REPO, "weaveros.py"), "test", "--list"], capture_output=True, text=True, encoding="utf-8", errors="replace").stdout.splitlines() if line.strip()}
+    ran = {row["name"].split(".")[0] for row in last["checks"] + last["not_run"]}
+    if not every or every - ran:
+        raise No("only some of the checks were run here last: %s were not" % ", ".join(sorted(every - ran)[:8]))
+    red = [row["name"] for row in last["checks"] if row["state"] == "red"]
+    return "Of %d checks %s on the PC that made it; %d more are about Linux, or for a person to do, and were not run there." % (
+        len(last["checks"]), "all held" if not red else "%d held, and these did not: %s" % (len(last["checks"]) - len(red), ", ".join(red)), len(last["not_run"]))
+
+
 def with_windows(clone, dist, name, log):
     """What is handed out, run with windows, and so with this PC's graphics driver, as no check is (windows/try_windows.py); a
     sentence for the notes. What fell there leaves no SHA256SUMS behind: it is not to be handed out."""
@@ -247,6 +267,7 @@ def make(a):
     if a.look:
         print("Nothing was made, as --look says.")
         return 0
+    tried = as_it_ran(found) if a.tests == "ran" else "Nothing was tried of this one."
     at = datetime.datetime.fromtimestamp(max(second for *_, second in found.values()), datetime.timezone.utc)
     began = time.monotonic()
     step = lambda what: print("[%4d s] %s" % (time.monotonic() - began, what), flush=True)  # noqa: E731
@@ -282,7 +303,6 @@ def make(a):
     said("cmake", "--build", build, "--config", "Release", "--target", "weaveros-ship", *jobs, log=log, env=env)
     ship = os.path.join(build, "ship", "weaveros")
 
-    tried = "Nothing was tried of this one."
     if a.tests == "few":
         step("trying it: the libraries' own checks")
         said("ctest", "--test-dir", build, "-C", "Release", "--output-on-failure", log=log, env=env)
@@ -359,7 +379,7 @@ def main(words):
     p.add_argument("--fetched", default="", help="a folder that keeps the archives of the tools for the builder's installer, 680 MB, so that they are fetched once")
     p.add_argument("--inno", default="", help="the folder of Inno Setup 7, when it is not where it puts itself")
     p.add_argument("--dist", default=os.path.join(REPO, "dist"), help="where all of it goes (default: %(default)s)")
-    p.add_argument("--tests", choices=("all", "few", "none"), default="all", help="`few`: the libraries' own alone. What was not tried is said in the notes")
+    p.add_argument("--tests", choices=("all", "ran", "few", "none"), default="all", help="`ran`: those that were run in this clone, when that was all of them and of these commits. `few`: the libraries' own alone. What was not tried is said in the notes")
     p.add_argument("--anyway", action="store_true", help="also of what is not committed, to try this itself")
     a = p.parse_args(words)
     try:

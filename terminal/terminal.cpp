@@ -42,6 +42,8 @@ std::optional<std::string> read_file(const fs::path& file) {
   return std::string(std::istreambuf_iterator<char>(in), {});
 }
 std::string one_line(const std::string& s) { return harmless(s); }
+/// What nobody typed: it is done without a word, and says what went wrong when something did.
+bool by_itself(const std::string& what) { return what == "name" || what == "starting"; }
 /// A line as history.txt has it, however many rows it was typed in.
 std::string as_row(std::string line) {
   for (std::size_t i = 0; (i = line.find('\n', i)) != std::string::npos; i += 2) line.replace(i, 1, "\\n");
@@ -248,7 +250,7 @@ Terminal::Terminal() {
   if (!_before) begin_link();
   look_at_files();
   // Whoever opens it wants what is in it, unless they set it otherwise. One that was ended by `stop` stays so until `start`.
-  if (_options.yes("start_session") && !_welcome && !_before && !Place::unseen && fs::exists(place.home / "guests.json", none) && !fs::exists(place.home / "keeper.stop", none) && !session_is_up()) then_kit("start", {"start"});
+  if (_options.yes("start_session") && !_welcome && !_before && !Place::unseen && fs::exists(place.home / "guests.json", none) && !fs::exists(place.home / "keeper.stop", none) && !session_is_up()) then_kit("starting", {"start"});
 }
 
 void Terminal::take_hotkey() {
@@ -538,7 +540,8 @@ void Terminal::do_it(const Resolved& r) {
   if (r.kind == Kind::Program) return run(r);
   if (r.kind == Kind::Local) return do_here(r);
   const std::string label = "r" + std::to_string(++_next_label);
-  say(Said::By::Terminal, label, row_of(r).does);
+  // The row under the line has just said what it comes to. It is said again where that is another word than the one that was typed.
+  if (!r.command || !r.through.empty()) say(Said::By::Terminal, label, row_of(r).does);
   keep_own("> " + r.typed + "\n" + label + ": " + row_of(r).does);
   const std::uint64_t ask = r.kind == Kind::Ask ? _link->ask(r.to, *r.message, r.seconds) : _link->send(r.to, *r.message);
   Asked& it = _asked[ask] = {label, r.command, Asked::Why::Person, {}, r.prose};
@@ -573,14 +576,29 @@ void Terminal::do_here(const Resolved& r) {
   if (word == "help") {
     std::string out;
     if (const Command* c = r.given.empty() ? nullptr : command_named(r.given.front())) out = usage(*c) + "\n" + c->help;
-    else {
+    else if (r.given.front() == "all") {
       std::size_t widest = 0;
       for (const Command& each : commands()) widest = std::max(widest, usage(each).size());
       widest = std::min<std::size_t>(widest, 60);
       for (const Command& each : commands()) out += std::format("{:<{}}  {}\n", usage(each), widest, each.help);
       out += std::format("{:<{}}  {}\n", "send|ask @<role> <Shape> field=value ...", widest, "a message of your own; ask waits for its answer");
-      out += "Words that are no command go to " + (_settings.prose_to.empty() ? std::string("nobody yet") : _settings.prose_to) +
-             ". PageUp goes back up this list. Tab completes, Up brings back a line, Shift+Enter begins another, Ctrl+E shows the row whole, Escape puts this away. This is WeaverOS " WEAVEROS_VERSION ".";
+      out += "PageUp goes back up this list.";
+    } else {
+      // What somebody needs on their first evening. The rest is one word away.
+      for (const auto& [typed, does] : std::initializer_list<std::pair<const char*, const char*>>{
+               {"begin", "what there is to begin with, to choose from"},
+               {"apps", "your applications, and those you could have"},
+               {"get <name>", "have one of these, or a newer one"},
+               {"launch <name>", "open one that you have; `close <name>` closes it"},
+               {"status", "what runs, how it is, and who is here"},
+               {"config open", "larger letters, other colours, another key, sound"},
+               {"needs", "what WeaverOS can use from outside, such as an agent, and getting it"},
+               {"run <program>", as_on_linux ? "a text program in a tab, such as `run bash`" : "a text program in a tab, such as `run cmd`"},
+               {"quit", "close this window; your applications stay open"},
+               {"help all", "every word there is; `help get` says more about one"}})
+        out += std::format("{:<16}{}\n", typed, does);
+      if (!_settings.prose_to.empty()) out += "A sentence goes to " + _settings.prose_to + ", who answers here.\n";
+      out += std::string("Under the line stands what Enter will do. Tab completes a word, and Up brings back what you typed. Escape puts this away: ") + had_back() + " This is WeaverOS " WEAVEROS_VERSION ".";
     }
     return say(Said::By::Terminal, "", out);
   }
@@ -639,7 +657,7 @@ void Terminal::welcomed(const std::string& name, const std::string& prose_to) {
   _settings.prose_to = prose_to, _settings.asked_prose = true;
   set_name(name);
   if (!prose_to.empty() && std::ranges::find(in, prose_to) == in.end()) then_kit("add", {"add", prose_to});
-  if (!up) then_kit("start", {"start"});
+  if (!up) then_kit("starting", {"start"});
   say(Said::By::Terminal, "", "You are " + name + ". " + (prose_to.empty() ? "" : "Plain words go to " + prose_to + ". ") + "`help` lists what you can type here, and `config open` is where you set larger letters, other colours or another key.");
   card.clear();
   _new = true, _shelf = !what_there_is(Place::here().source).empty();
@@ -1103,7 +1121,9 @@ void Terminal::look_at_files() {
   // While `update` is at it, it is not whole yet; and then it is opened, or said there.
   if (!_newer_said && std::ranges::none_of(_errands, [](const auto& e) { return e->what() == "update"; }) && newer_is_built()) {
     _newer_said = true;
-    say(Said::By::Terminal, "", "A newer terminal is built. `restart` opens it in this one's place.");
+    std::error_code none;
+    const bool clone = fs::exists(Place::here().source / "CMakeLists.txt", none);
+    say(Said::By::Terminal, "", clone ? "A newer terminal is built. `restart` opens it in this one's place." : "A newer WeaverOS is here. Type `restart`, and you go on in it, with all that you have.");
   }
   const fs::path own = Place::here().own();
   std::map<fs::path, fs::file_time_type> stamps;
@@ -1133,16 +1153,21 @@ void Terminal::look_at_keeper() {
 
 void Terminal::look_at_errands() {
   if (!_todo.empty() && std::ranges::none_of(_errands, [](const auto& e) { return e->what() != "wake"; })) {
-    say(Said::By::Terminal, _todo.front().what, "began");
+    if (_todo.front().what == "starting") say(Said::By::Terminal, "", "WeaverOS starts. That takes a few seconds.");
+    else if (!by_itself(_todo.front().what)) say(Said::By::Terminal, _todo.front().what, "began");
     run_kit(_todo.front().what, _todo.front().args);
     _todo.pop_front();
   }
   for (auto& e : _errands) {
     for (std::string& l : e->said())
-      if (e->what() != "wake" || l.find("woke") != std::string::npos) say(Said::By::Session, e->what(), l); // that nobody was woken is no news
+      if (by_itself(e->what())) _quietly.push_back(l);
+      else if (e->what() != "wake" || l.find("woke") != std::string::npos) say(Said::By::Session, e->what(), l); // that nobody was woken is no news
     if (const auto code = e->ended()) {
+      if (by_itself(e->what()))
+        for (const std::string& l : std::exchange(_quietly, {}))
+          if (*code != 0) say(Said::By::Session, e->what(), l);
       if (*code != 0) say(Said::By::Trouble, e->what(), std::format("it ended with {}", *code)), desk_again();
-      else if (e->what() != "wake") say(Said::By::Terminal, e->what(), "done");
+      else if (e->what() != "wake" && !by_itself(e->what())) say(Said::By::Terminal, e->what(), "done");
       if (*code == 0 && e->what() == "restart") _again = true;
       if (*code == 0 && e->what() == "update" && newer_is_built()) {
         _newer_said = true;

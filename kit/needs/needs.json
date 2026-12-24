@@ -1,6 +1,6 @@
 {
   "form": 1,
-  "about": "What WeaverOS wants from outside. docs/needs.md says what each word here means. Checked against the lists of winget, apt, dnf, pacman and zypper on 2026-12-24.",
+  "about": "What WeaverOS wants from outside. docs/setup.md is its page. Checked against the lists of winget, apt, dnf, pacman and zypper on 2026-12-24.",
   "purposes": [
     {"id": "run", "says": "to use WeaverOS"},
     {"id": "agents", "says": "to have an agent in it, such as Claude Code"},
@@ -79,6 +79,7 @@
     },
     {
       "id": "cmake", "short": "CMake", "name": "CMake", "at_least": "4.2", "kind": "build", "purposes": ["applications", "native", "build"],
+      "linux": {"at_least": "3.28"},
       "for": "It tells the compiler what to build, and in which order.",
       "without": ["nothing can be built here, neither an application of yours nor WeaverOS"], "first": "fetch",
       "found_by": {"program": "cmake", "says": "--version", "windows_files": ["%ProgramFiles%\\CMake\\bin\\cmake.exe"]},
@@ -144,9 +145,9 @@
       "megabytes": 65, "on_disk": 250, "licence": "GPL-3.0", "page": "https://gcc.gnu.org/install/binaries.html"
     },
     {
-      "id": "sdl3-dev", "short": "SDL 3 (dev)", "name": "SDL 3, to build with", "at_least": "3.2", "kind": "build", "on": "linux", "purposes": ["native", "build"],
+      "id": "sdl3-dev", "short": "SDL 3 (dev)", "name": "SDL 3, to build with", "at_least": "3.2", "kind": "build", "on": "linux", "purposes": ["build"],
       "for": "What opens the windows, as the compiler reads it.",
-      "without": ["WeaverOS itself and native applications cannot be built here"],
+      "without": ["WeaverOS itself cannot be built here; applications can"],
       "found_by": {"file": ["/usr/include/SDL3/SDL.h", "/usr/local/include/SDL3/SDL.h"],
         "or_all": ["/usr/include/X11/extensions/Xext.h", "/usr/include/X11/extensions/XInput2.h", "/usr/include/xkbcommon/xkbcommon.h", "/usr/include/wayland-client.h", "/usr/include/EGL/egl.h"]},
       "or": {"apt": ["libx11-dev", "libxext-dev", "libxcursor-dev", "libxi-dev", "libxfixes-dev", "libxrandr-dev", "libxss-dev", "libxtst-dev", "libxkbcommon-dev", "libwayland-dev", "libdecor-0-dev",

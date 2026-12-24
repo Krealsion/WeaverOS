@@ -1,4 +1,4 @@
-# What keeps the session up and looks after its home (docs/start.md): a program with no window, which needs
+# What keeps the session up and looks after its home (docs/keeper.md): a program with no window, which needs
 # nothing beside it. It is copied into the home it keeps.
 add_library(weaveros-home STATIC home.cpp home.hpp keep.cpp keep.hpp system.hpp)
 target_include_directories(weaveros-home PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/session")

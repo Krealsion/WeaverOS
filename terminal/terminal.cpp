@@ -74,12 +74,11 @@ protected:
       for (const auto& [from, to] : broken(all, across)) g.draw_text(std::string_view(all).substr(from, to - from), {box().x, y}, size, color), y += h;
       return;
     }
-    const auto rows = broken(does, across - 1);
-    const std::string first = does.substr(0, rows.front().second);
-    const bool cut = rows.size() > 1;
+    const bool cut = broken(does, across - 1).size() > 1;
+    const std::string first = does.substr(0, broken(does, cut ? std::max<std::size_t>(8, across - std::min<std::size_t>(across, 25)) : across - 1).front().second); // with room for what is said behind it
     g.draw_text(first, box().position(), size, color);
     const double end = box().x + font(mono)->width(first, size);
-    if (cut) g.draw_text("\xe2\x80\xa6 Ctrl+E shows it whole", {std::min(end, box().right() - w * 24), box().y}, size, theme().accent);
+    if (cut) g.draw_text("\xe2\x80\xa6 Ctrl+E shows it whole", {end, box().y}, size, theme().accent);
     else g.draw_text(faint, {end + w * 2, box().y}, size, theme().faint);
   }
 };

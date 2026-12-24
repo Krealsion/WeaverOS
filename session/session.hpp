@@ -13,6 +13,7 @@
 
 #include <clock.hpp>
 #include <folder.hpp>
+#include <places.hpp>
 #include <held.hpp>
 #include <screen.hpp>
 #include <shelf.hpp>
@@ -369,7 +370,7 @@ class Desk : public loom::WeaveBase<
                               msg::HandOver, Stepped,
                               msg::LookApprovals, msg::AskSeed, msg::AwaitApproval, Answered,
                               msg::Who, msg::Hold, msg::Lift, msg::Presses, msg::OpenRoot,
-                              msg::Take, msg::Launch, msg::Back, msg::Drop, msg::LookApps>,
+                              msg::Take, msg::Get, msg::Launch, msg::Back, msg::Drop, msg::LookApps>,
                  loom::Emit<msg::Done, msg::Pictured, msg::Words, msg::Word, msg::Notes, msg::Note,
                             msg::Status, msg::PieceStatus, msg::Someones, msg::RootOpens, msg::Apps, loom::Result, loom::Refused, zen::msg::Begin,
                             zen::msg::Recall, zen::msg::Step, zen::msg::Drive>> {
@@ -400,6 +401,7 @@ public:
   void on(const msg::Presses& m, loom::Mail& mail);
   void on(const msg::OpenRoot& m, loom::Mail& mail);
   void on(const msg::Take& m, loom::Mail& mail);
+  void on(const msg::Get& m, loom::Mail& mail);
   void on(const msg::Launch& m, loom::Mail& mail);
   void on(const msg::Back& m, loom::Mail& mail);
   void on(const msg::Drop& m, loom::Mail& mail);
@@ -445,6 +447,7 @@ public:
     double after = 0;       ///< end after this many seconds, for a test; 0 runs until told
     std::optional<zen::ClockSet> clock; ///< for a test: what the clock on the wall says to the pieces as it starts
     bool alone = false;     ///< bring nothing back: the keeper asks it when the session goes down again and again
+    std::string stand_in;   ///< for a test session alone, as above: the server on this PC that stands for GitHub (core/places)
     int cut_at = 0;         ///< for a test session alone, as above: end before this change to what is installed, as the power would
   };
 
@@ -586,6 +589,10 @@ public:
   bool go_back(const std::string& name, bool as_it_was, const std::string& by, std::string* words);
   bool drop(const std::string& name, bool keep, bool delete_kept, std::string* words);
   msg::Apps look_apps(const std::string& name);
+  /// Fetch what a list calls so, or what lies at this address, and put it in as `take` does (get.cpp).
+  bool get(const std::string& asked, const std::string& by, bool person, std::string* key, std::string* words);
+  /// Ask of all that was fetched whether there is a newer one. What comes of it is words, under `key`, and nothing else.
+  bool look_for_newer(const std::string& by, bool person, std::string* key, std::string* words);
   /// Whether this is what is installed under that name, but with other files beside it, and nobody would be asked.
   bool has_other_files(const msg::Load& m) const;
   /// What is called so here, as it is written: names that differ in case alone are one.
@@ -691,6 +698,7 @@ private:
   fs::path installed_library(const std::string& name, const fs::path& remembered) const; ///< which of its versions is to be loaded
   void keep_for_back(const std::string& name);       ///< a copy of what it has put down, before its next version, which is let in, has it
   std::string came_in(const std::string& name);      ///< its next version runs: from now on it is the one there is
+  void came_from(const std::string& name, const places::Release& r); ///< what was put in by hand is what this release has
   void nothing_came(const std::string& name);        ///< of its next version
   void stop_asking(const std::string& name);         ///< the person: it is not wanted any more
   void was_opened(const std::string& name);
@@ -798,11 +806,15 @@ private:
   bool _quit = false, _bringing_back = false;
   living::Held _held;
   apps::Folder _apps;
-  /// A .zip that is being unpacked.
+  static constexpr std::size_t most_taking = 4;
+  /// A .zip that is being unpacked, and before that fetched when it has a `repo`; or only words that are fetched.
   struct Taking {
-    std::string key, by, zip;
-    bool person = false;
+    std::string key, by, zip, repo;
+    bool person = false, only_looks = false, to_add = false; ///< `to_add`: to a person's own list, once it is here
     apps::Unpacked got;
+    std::optional<places::Release> release;
+    bool is_newest = false; ///< it is here already, and there is no newer one
+    std::atomic<std::uint64_t> came = 0, of = 0;
     std::atomic<bool> done = false;
     std::jthread thread; ///< last: it ends before what it writes to goes
   };
@@ -817,6 +829,13 @@ private:
   int _next_looking = 1;
   void looked_turn();
   int _next_taking = 1;
+  // What could be had (get.cpp).
+  fs::path own_places() const; ///< the list that a person added to, or wrote
+  places::List to_be_had() const;
+  void add_place(const places::Release& r);
+  std::string is_here(const Taking& t) const; ///< fetched, and waiting for the person who asked for it
+  std::string offered(std::vector<msg::Offer>* out) const; ///< what is not here, in rows
+  std::string offer_words(const std::string& name) const;
   std::string _apps_trouble; ///< what could not be written down, said once
   double _apps_again = 0, _apps_wait = 0; ///< when that is tried again, and how long it waits after
   std::string _dropping; ///< not taken out whole yet; as the session begins, not to be brought back

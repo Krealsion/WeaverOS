@@ -92,6 +92,7 @@ Kept row_of(const Version& v) {
   Kept row(Kept::Map{});
   row["n"] = v.n, row["version"] = v.version, row["about"] = v.about, row["source"] = v.source, row["library"] = v.library, row["build"] = v.build, row["boxed"] = v.boxed;
   row["from"] = v.from, row["sum"] = v.sum, row["by"] = v.by, row["at"] = v.at;
+  if (!v.repo.empty()) row["repo"] = v.repo, row["release"] = v.release;
   return row;
 }
 Version version_at(const Kept& all, const char* name) {
@@ -101,7 +102,7 @@ Version version_at(const Kept& all, const char* name) {
   if (!n) return v;
   v.n = int(n->as_whole().value_or(0)), v.boxed = boxed && boxed->as_bool().value_or(false);
   v.version = text_at(*row, "version"), v.about = text_at(*row, "about"), v.source = text_at(*row, "source"), v.library = text_at(*row, "library"), v.build = text_at(*row, "build");
-  v.from = text_at(*row, "from"), v.sum = text_at(*row, "sum"), v.by = text_at(*row, "by"), v.at = text_at(*row, "at");
+  v.from = text_at(*row, "from"), v.sum = text_at(*row, "sum"), v.by = text_at(*row, "by"), v.at = text_at(*row, "at"), v.repo = text_at(*row, "repo"), v.release = text_at(*row, "release");
   return v;
 }
 
@@ -196,7 +197,7 @@ void Folder::clear() {
   std::ranges::sort(found);
   for (const fs::path& each : found) {
     const std::string name = utf8(each.filename());
-    if (name.starts_with(".new-") || name.starts_with(".gone-")) {
+    if (name.starts_with(".new-") || name.starts_with(".gone-") || name.starts_with(".fetched-")) {
       (void)gone(each, &ignored);
       continue;
     }

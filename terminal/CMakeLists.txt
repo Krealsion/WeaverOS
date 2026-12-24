@@ -45,7 +45,7 @@ if(WIN32)
 endif()
 
 add_executable(weaveros main.cpp terminal.cpp welcome.cpp pane.cpp program_window.cpp editor.cpp window.cpp window_${half}.cpp errand_${half}.cpp chore.cpp again.cpp again_${half}.cpp)
-target_link_libraries(weaveros PRIVATE terminal-line terminal-cells weaveros-home zengine-player zengine-warnings)
+target_link_libraries(weaveros PRIVATE terminal-line terminal-cells weaveros-home living-places zengine-player zengine-warnings)
 if(WIN32)
   target_link_libraries(weaveros PRIVATE user32 shell32 ole32)
 else()

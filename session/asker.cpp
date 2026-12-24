@@ -103,7 +103,8 @@ void Asker::work() {
 
 Choice Asker::from_file(const Question& q) {
   {
-    fs::path asked = _answer_file;
+    fs::path asked = _answer_file, whole = _answer_file;
+    std::ofstream(whole += ".question", std::ios::binary | std::ios::trunc) << q.instruction << "\n\n" << q.content << '\n'; // what it says, whole: the last one
     std::ofstream(asked += ".asked", std::ios::binary | std::ios::app)
         << q.id << ' ' << q.key << '\n';
   }

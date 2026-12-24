@@ -34,7 +34,7 @@ struct Set {
     using namespace living;
     know<msg::AskStatus, msg::Load, msg::Reload, msg::Unload, msg::LoadWeave, msg::UnloadWeave, msg::Do, msg::Drive, msg::TakePicture,
          msg::Read, msg::ReadNotes, msg::Keep, msg::HandOver, msg::Shutdown, mail::Post, mail::Take, store::Put, store::Get, store::Keys,
-         store::Drop, msg::LookApprovals, msg::AskSeed, msg::AwaitApproval, msg::Who, msg::Hold, msg::Lift, msg::Presses, msg::OpenRoot, msg::Take, msg::Launch, msg::Back, msg::Drop, msg::LookApps, log::Look, log::Show, log::Write>();
+         store::Drop, msg::LookApprovals, msg::AskSeed, msg::AwaitApproval, msg::Who, msg::Hold, msg::Lift, msg::Presses, msg::OpenRoot, msg::Take, msg::Get, msg::Launch, msg::Back, msg::Drop, msg::LookApps, log::Look, log::Show, log::Write>();
     around.aliases = &aliases;
     around.standing = {true, "joshua", "", 7};
     around.prose_to = "vision";
@@ -279,6 +279,8 @@ ZEN_TEST("applications have words of their own, and `open` stays the programs'")
   const std::string zip = "\"" + std::string(folder) + char(std::filesystem::path::preferred_separator) + "my files.zip\"";
   ZEN_CHECK_SAME(s.row("take " + zip), "ask @living.desk living.Take path=" + zip);
   ZEN_CHECK_SAME(s.row("drop garden --delete-kept"), std::string("ask @living.desk living.Drop name=garden delete_kept=true | not given: keep (false)"));
+  ZEN_CHECK_SAME(s.row("get garden"), std::string("ask @living.desk living.Get name=garden | fetches it from GitHub, and you are asked before it runs"));
+  ZEN_CHECK_SAME(s.row("get"), std::string("ask @living.desk living.Get | asks GitHub whether there is a newer one of what you have, and changes nothing"));
   ZEN_CHECK_SAME(s.row("back garden"), std::string("ask @living.desk living.Back name=garden | not given: as_it_was (false)"));
   ZEN_CHECK_SAME(s("drop the idea").wrong, std::string("'drop' has no place for 'idea'"));
 }
@@ -287,15 +289,16 @@ ZEN_TEST("who knows other words for applications is told the ones here, and writ
   Set s;
   s.around.find = [](const std::string& command) { return Found{{}, "there is no program " + command, {}}; };
   s.around.installed = [](const std::string& name) { return name == "garden"; };
+  s.around.offered = [](const std::string& name) { return name == "field"; };
   const auto meant = [&](const char* line) { return s(line).kind == Resolved::Kind::Near || s(line).kind == Resolved::Kind::Wrong ? s(line).right : "sent"; };
   for (const auto& [line, right] : {std::pair{"uninstall garden", "drop garden"}, {"Remove garden", "drop garden"}, {"delete garden", "drop garden"}, {"stop garden", "close garden"}, {"kill garden", "close garden"},
-                                   {"start garden", "launch garden"}, {"run garden", "launch garden"}, {"undo garden", "back garden"}, {"update garden", "take <path>"}, {"list", "apps"},
+                                   {"start garden", "launch garden"}, {"run garden", "launch garden"}, {"undo garden", "back garden"}, {"update garden", "get garden"}, {"install field", "get field"}, {"download https://github.com/ada/x", "get https://github.com/ada/x"}, {"list", "apps"},
                                    {"install C:\\my files\\garden.zip", "take \"C:\\my files\\garden.zip\""}, {"C:\\my files\\garden.zip", "take \"C:\\my files\\garden.zip\""},
                                    {"\"C:\\my files\\garden.zip\"", "take \"C:\\my files\\garden.zip\""}, {"take C:\\my files\\garden.zip", "take \"C:\\my files\\garden.zip\""},
                                    {"take 'C:\\garden.zip'", "take \"C:\\garden.zip\""}, {"take \xe2\x80\x9c" "C:\\garden.zip\xe2\x80\x9d", "take \"C:\\garden.zip\""}})
     ZEN_CHECK_SAME(std::string(line) + ": " + meant(line), std::string(line) + ": " + right);
   // What is said to somebody stays so, and what has another meaning keeps it.
-  for (const char* line : {"remove the second row", "delete field", "install it when you are done", "show me the garden", "I put it into garden.zip"}) ZEN_CHECK_SAME(std::string(line) + ": " + meant(line), std::string(line) + ": sent");
+  for (const char* line : {"remove the second row", "delete field", "install it when you are done", "show me the garden", "I put it into garden.zip", "install windows", "add field"}) ZEN_CHECK_SAME(std::string(line) + ": " + meant(line), std::string(line) + ": sent");
   for (const char* line : {"uninstall garden", "stop garden", "take C:\\my files\\garden.zip"}) ZEN_CHECK(s(line).kind == Resolved::Kind::Near); // so Tab puts it in, and it may still go as a letter
   const std::string bare = std::string(folder) + char(std::filesystem::path::preferred_separator) + "garden.zip"; // with no space in it, and no quotes
   ZEN_CHECK_SAME(s.row("take " + bare), "ask @living.desk living.Take path=" + bare);

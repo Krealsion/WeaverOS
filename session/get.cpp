@@ -1,0 +1,189 @@
+// What could be had, and having it: the list that comes with WeaverOS and the places that a person added, and an
+// application fetched from its place (core/places). From there on it goes the way of `take` (apps.cpp): it is unpacked, and the
+// session's dialog decides whether it runs, which says where it came from.
+//
+// Nobody on the network is asked before somebody here says `get`. An agent may say it of what a list names, whose addresses stand
+// fast; an address of one's own is a person's to name, as one can carry words out.
+
+#include "session.hpp"
+#include "small.hpp"
+
+#include <algorithm>
+#include <format>
+
+namespace living {
+
+using apps::size_words;
+
+fs::path Session::own_places() const { return _options.home / "places.json"; }
+
+places::List Session::to_be_had() const {
+  places::List all = places::read(places::came_with(), false);
+  const auto text = read_file(own_places());
+  if (!text) return all;
+  places::List own = places::read(*text, true);
+  for (places::Place& p : own.all) {
+    if (all.named(p.name)) all.troubles.push_back("'" + p.name + "' is passed over: WeaverOS's own list has that name already");
+    else all.all.push_back(std::move(p));
+  }
+  for (std::string& each : own.troubles) all.troubles.push_back(std::move(each));
+  return all;
+}
+
+void Session::add_place(const places::Release& r) {
+  if (to_be_had().named(r.name)) return;
+  // Written by hand it may have something in it that is not understood here, and is not to be lost.
+  places::List own;
+  if (const auto text = read_file(own_places())) own = places::read(*text, true);
+  if (!own.troubles.empty()) return note("", utf8(own_places()) + " has something in it that is not understood, so " + places::shown(r.repo) + " is not added to it: " + own.troubles.front(), true);
+  own.all.push_back({.name = r.name, .title = r.title, .is = r.is, .kind = r.kind, .repo = r.repo, .own = true});
+  if (std::string why; !apps::write_lasting(own_places(), places::text_of(own.all), &why)) note("", why, true);
+}
+
+namespace {
+/// What was fetched is what was asked for, or why it is not.
+std::string another_than_said(const apps::Unpacked& u, const places::Release& r) {
+  if (u.name != r.name) return "What came calls itself '" + u.name + "', and its release calls it '" + r.name + "'";
+  if (u.version.boxed != (r.kind == "boxed")) return u.version.boxed ? "What came is boxed, and its release says that it is native" : "Its release says that it is boxed, and what came is a NATIVE program, which could do on this PC what you can";
+  if (!u.version.version.empty() && u.version.version != r.version) return "What came says that it is " + u.version.version + ", and its release says " + r.version;
+  return {};
+}
+/// The end of each no, so that nobody has to wonder.
+std::string and_nothing(std::string why) { return why += why.ends_with('.') || why.ends_with('?') ? " Nothing was changed" : ". Nothing was changed"; }
+} // namespace
+
+bool Session::get(const std::string& asked, const std::string& by, bool person, std::string* key, std::string* words) {
+  const auto no = [&](std::string why) { return *words = std::move(why), false; };
+  const bool by_address = asked.find_first_of("/:.") != std::string::npos;
+  std::string name, repo;
+  if (by_address) {
+    if (asked.size() > 4 && same_name(asked.substr(asked.size() - 4), ".zip")) return no("`take` puts in a .zip that is on this PC, and `get` fetches what the list has, by its name");
+    if (!person) return no("a person of this session names an address that is not in the list, since one can carry words out. `apps` has what `get` takes by name; ask them for others, with `post`");
+    if (repo = places::repo_of(asked, words); repo.empty()) return false;
+  } else {
+    name = as_written(asked);
+    const places::List all = to_be_had();
+    const places::Place* place = all.named(name);
+    const apps::App* a = _apps.named(name);
+    // Where it came from goes before what a list says now: it is that one that is wanted newer.
+    if (a && a->now && !a->now.repo.empty()) repo = a->now.repo;
+    else if (place) repo = place->repo, name = place->name;
+    else if (a || piece_named(name)) return no("nobody here knows where a newer '" + name + "' would be: it was not fetched from anywhere, and no list has it. Its maker has it, and `take <file.zip>` puts it in");
+    else return no("no list has anything called '" + name + "'. `apps` shows what can be had by name, and `get https://github.com/<who>/<what>` takes it from a place that you know");
+  }
+  if (std::ranges::any_of(_taking, [&](const auto& t) { return !t->repo.empty() && places::same_repo(t->repo, repo); })) return no((name.empty() ? places::shown(repo) : "'" + name + "'") + " is being fetched already");
+  if (_taking.size() >= (person ? most_taking : most_taking - 1)) return no(std::format("{} are being put in already; ask again in a moment", _taking.size()));
+
+  auto t = std::make_unique<Taking>();
+  t->key = *key = std::format("take-{}", _next_taking++), t->by = by, t->person = person, t->zip = name.empty() ? places::shown(repo) : name, t->repo = repo, t->to_add = by_address;
+  const apps::App* a = _apps.named(name);
+  // What there is now, as it is while this is asked.
+  const std::string has = a && a->now ? a->now.version : "", sum = a && a->now && _apps.there(*a, a->now) ? a->now.sum : "";
+  const fs::path file = _apps.where() / std::format(".fetched-{}.zip", _next_taking);
+  t->thread = std::jthread([this, name, repo, has, sum, file, to = t.get(), there = places::GitHub(_options.stand_in)](std::stop_token stop) {
+    const auto ends = [&](std::string why) { to->got = {.why = std::move(why)}, to->done = true; };
+    std::string why;
+    try {
+      const std::optional<places::Release> r = there.newest(repo, stop, &why);
+      if (!r) return ends(and_nothing(why));
+      to->release = *r;
+      if (!name.empty() && !same_name(r->name, name)) return ends(and_nothing(places::shown(repo) + " has '" + r->name + "' now, and '" + name + "' was asked for"));
+      if (apps::newer(r->weaveros, WEAVEROS_VERSION) > 0) return ends(and_nothing(std::format("{} {} wants WeaverOS {}, and this is {}: a newer WeaverOS comes first", r->title, r->version, r->weaveros, WEAVEROS_VERSION)));
+      if (!sum.empty() && r->sha256.starts_with(sum)) return to->is_newest = true, ends(std::format("You have the newest there is: {} {}", r->title, r->version));
+      if (!has.empty() && apps::newer(r->version, has) < 0) return ends(and_nothing(std::format("You have {} {}, and the newest release of {} is {}, which is older", r->title, has, places::shown(repo), r->version)));
+      to->of = r->bytes;
+      std::error_code bad;
+      _apps.about_to();
+      fs::create_directories(file.parent_path(), bad);
+      if (!there.fetch(*r, file, stop, [&](std::uint64_t came) { to->came = came; }, &why)) return ends(and_nothing(why));
+      apps::Unpacked u = _apps.unpack(file, stop);
+      fs::remove(file, bad);
+      if (!u.why.empty()) return ends(and_nothing(std::format("{} {} cannot be put in: {}", r->title, r->version, u.why)));
+      if (const std::string other = another_than_said(u, *r); !other.empty()) return _apps.leave(u), ends(other + ". Nothing of it was put in; its maker has to mend that");
+      u.version.version = r->version, u.version.repo = r->repo, u.version.release = r->tag;
+      to->got = std::move(u), to->done = true;
+    } catch (const std::exception& e) {
+      ends(std::string("it could not be fetched: ") + e.what());
+    }
+  });
+  _taking.push_back(std::move(t));
+  return true;
+}
+
+bool Session::look_for_newer(const std::string& by, bool person, std::string* key, std::string* words) {
+  struct Has {
+    std::string name, version, sum, repo;
+  };
+  std::vector<Has> all;
+  std::string by_hand;
+  for (const apps::App& a : _apps.all()) {
+    if (!a.now) continue;
+    if (!a.now.repo.empty()) all.push_back({a.name, a.now.called(), a.now.sum, a.now.repo});
+    else by_hand += (by_hand.empty() ? "" : ", ") + a.name;
+  }
+  const std::string rest = by_hand.empty() ? "" : "\n" + by_hand + ": put in by hand, so nobody here knows where a newer one would be";
+  if (all.empty()) return *words = (by_hand.empty() ? "nothing is installed yet. `apps` shows what can be had" : "nothing here was fetched from a place that can be asked" + rest), false;
+  if (_taking.size() >= (person ? most_taking : most_taking - 1)) return *words = "something is being put in; ask again in a moment", false;
+  auto t = std::make_unique<Taking>();
+  t->key = *key = std::format("take-{}", _next_taking++), t->by = by, t->person = person, t->only_looks = true;
+  t->thread = std::jthread([all = std::move(all), rest, to = t.get(), there = places::GitHub(_options.stand_in)](std::stop_token stop) {
+    std::string out;
+    int newer = 0;
+    for (const Has& h : all) {
+      std::string why;
+      const auto r = there.newest(h.repo, stop, &why);
+      out += h.name + " " + h.version + ": ";
+      if (!r) out += why;
+      else if (r->sha256.starts_with(h.sum)) out += "the newest there is";
+      else if (apps::newer(r->version, h.version) < 0) out += "newer than its release, which is " + r->version;
+      else ++newer, out += r->version + " is there. `get " + h.name + "` puts it in";
+      out += "\n";
+    }
+    to->got.why = (newer ? "" : "nothing newer is there\n") + out + (rest.empty() ? "" : rest.substr(1) + "\n") + "Nothing was changed", to->done = true;
+  });
+  _taking.push_back(std::move(t));
+  return true;
+}
+
+std::string Session::is_here(const Taking& t) const {
+  const places::Release& r = *t.release;
+  const apps::App* a = _apps.named(r.name);
+  return std::format("{} {} is here, from {}. A window asks you now whether it may run: say yes, and it {}. `approvals wait {}` hears the answer", r.title, r.version, places::shown(r.repo),
+                     a && a->now ? "takes the place of " + a->now.called() + ", with all that that one kept" : "opens", r.name);
+}
+
+std::string Session::offered(std::vector<msg::Offer>* out) const {
+  const places::List all = to_be_had();
+  std::string words;
+  std::size_t name = 0, title = 0;
+  std::vector<const places::Place*> those;
+  for (const places::Place& p : all.all)
+    if (const apps::App* a = _apps.named(p.name); !a || !a->now) those.push_back(&p), name = std::max(name, p.name.size()), title = std::max(title, p.title.size());
+  for (const places::Place* p : those) {
+    out->push_back({p->name, p->title, p->is, p->kind, places::address_of(p->repo), p->own});
+    const auto t = std::ranges::find_if(_taking, [&](const auto& each) { return each->repo == p->repo; });
+    const std::string how = t == _taking.end() ? "" : (*t)->of == 0 ? "  (being asked for)" : std::format("  (being fetched: {} of {})", size_words((*t)->came), size_words((*t)->of));
+    words += std::format("  {:<{}}  {:<{}}  {}{}\n", p->name, name, p->title, title, p->is, how);
+  }
+  if (!those.empty()) words = "To be had, by `get <name>`; each asks you before it runs:\n" + words;
+  for (const std::string& each : all.troubles) words += "  in " + utf8(own_places()) + ": " + each + "\n";
+  return words;
+}
+
+std::string Session::offer_words(const std::string& name) const {
+  const places::List all = to_be_had();
+  const places::Place* p = all.named(name);
+  if (!p) return {};
+  return std::format("{}: {}{}\n  not here yet. `get {}` fetches it from {}{} and asks you before it runs", p->title, p->is, p->kind.empty() ? "" : "\n  " + std::string(p->kind == "boxed" ? "boxed: it has its window and what it keeps, and reaches nothing else of yours" : "NATIVE: a program that can do on this PC what you can"),
+                     p->name, places::shown(p->repo), p->own ? ", which you added," : "");
+}
+
+void Desk::on(const msg::Get& m, loom::Mail& mail) {
+  std::string key, words;
+  const std::string by = _s->who(mail.sender());
+  const bool person = _s->may_end(mail.sender()), begun = m.name.empty() ? _s->look_for_newer(by, person, &key, &words) : _s->get(m.name, by, person, &key, &words);
+  if (!begun) return (void)mail.answer(loom::Refused{words});
+  _awaiting.emplace_back(key, mail.defer_answer());
+}
+
+} // namespace living

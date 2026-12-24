@@ -4,6 +4,9 @@
 #include "welcome.hpp"
 #include "program_window.hpp"
 
+#include <places.hpp>
+
+
 #include <algorithm>
 #include <cstdlib>
 #include <format>
@@ -42,6 +45,14 @@ std::vector<std::string> installed() {
   std::error_code none;
   for (const auto& each : fs::directory_iterator(Place::here().home / "apps", none))
     if (std::error_code bad; fs::exists(each.path() / "app.json", bad) && !utf8(each.path().filename()).starts_with(".")) out.push_back(utf8(each.path().filename()));
+  return out;
+}
+/// Those that can be had, by the list that comes with WeaverOS and the one that a person added to.
+std::vector<std::string> offers() {
+  std::vector<std::string> out;
+  const auto own = read_file(Place::here().home / "places.json");
+  for (const living::places::List& list : {living::places::read(living::places::came_with(), false), own ? living::places::read(*own, true) : living::places::List{}})
+    for (const living::places::Place& each : list.all) out.push_back(each.name);
   return out;
 }
 /// Many lines, without the empty ones at the end.
@@ -244,6 +255,7 @@ Resolved Terminal::resolved() {
     const auto all = installed();
     return std::ranges::any_of(all, [&](const std::string& each) { return small(each) == small(name); });
   };
+  a.offered = [](const std::string& name) { return std::ranges::any_of(offers(), [&](const std::string& each) { return small(each) == small(name); }); };
   if (_link) {
     a.shape = [this](const std::string& n, std::uint32_t v) { return _link->shape(n, v); };
     a.no_such_shape = [this](const std::string& n, std::uint32_t v) { return _link->no_such_shape(n, v); };
@@ -1023,7 +1035,7 @@ void Terminal::look_at_arrivals() {
   if (!_link) return;
   const Standing now = _link->standing();
   if (now.connected != _stood.connected || now.session != _stood.session) {
-    if (now.connected) say(Said::By::Terminal, "", "the session let you in as " + now.name + (now.session == 1 ? ". `help` lists what you can type here, and `apps` your applications" : ""));
+    if (now.connected) say(Said::By::Terminal, "", "the session let you in as " + now.name + (now.session == 1 ? ". `help` lists what you can type here, and `apps` your applications, and those you could have" : ""));
     else if (_stood.connected) say(Said::By::Trouble, "", now.words);
     _by_itself = 9;
     _who_fell = now.connected && now.session > 1 ? 4 : 0, _fell_since = 0;
@@ -1127,6 +1139,13 @@ void Terminal::ended(const Arrival& a, const Asked& asked) {
     _answers.insert_or_assign(asked.label, *a.value);
     _labels.push_back(asked.label);
     if (_labels.size() > most_answers) _answers.erase(_labels.front()), _labels.pop_front();
+    // What was put in waits for the person, whom the session asks now. What comes of that is said here too, by itself.
+    static constexpr std::string_view waits = " `approvals wait ", hears = "` hears the answer";
+    if (const std::size_t at = words.find(waits); at != std::string::npos && at > 0 && words[at - 1] == '.')
+      if (const std::size_t from = at + waits.size(), to = words.find(hears, from); to != std::string::npos) {
+        _awaited.emplace_back(asked.label, words.substr(from, to - from));
+        words.erase(at - (words[to + hears.size()] == ';' ? 1 : 0), to + hears.size() - at + (words[to + hears.size()] == ';' ? 1 : 0));
+      }
     say(Said::By::Session, asked.label, words);
     keep_own(asked.label + ": " + words.substr(0, 4000));
     if (a.value->schema().name() == "living.RootOpens" && asked.command && asked.command->word == "root")
@@ -1231,6 +1250,7 @@ void Terminal::complete() {
     }
     break;
   }
+  t.offers = offers();
   t.names.assign(names.begin(), names.end()), t.roles.assign(roles.begin(), roles.end());
   if (_link) {
     for (const auto& [name, versions] : _link->heard()) t.shapes.push_back(name);

@@ -233,6 +233,7 @@ def harm(p):
             ("thousands of files", [("garden/garden.wasm", code)] + [("garden/assets/%d" % i, "") for i in range(3000)], "it has 3001 files and folders in it, and 2000 are the most"),
             ("two folders", [("garden/garden.wasm", code), ("other/x", "x")], "it is no built piece"),
             ("one that calls itself another", [("garden/garden.wasm", code), ("garden/piece.json", '{"name": "bank"}')], "it calls itself 'bank'"),
+            ("two names that Windows takes for one", [("garden/garden.wasm", code), ("garden/\u00c9.txt", "x"), ("garden/\u00e9.txt", "y")], "stands for the same file on this PC as another in it"),
             ("one for another system", [("garden/garden.so", code)], "it was built for another system"),
             ("a guest's name", [("grace/grace.wasm", code)], "'grace' is a guest's name"),
             ("the session's own word", [("core/core.wasm", code)], "nothing is called 'core' here")):

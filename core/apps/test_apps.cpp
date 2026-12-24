@@ -299,6 +299,9 @@ ZEN_TEST("a .zip that is no application says why, and leaves nothing") {
   ZEN_CHECK_SAME(why(zipped({{"garden/garden.wasm", module}, {"garden/piece.json", "{\"name\": \"root\"}"}})), std::string("its folder is called 'garden', and it calls itself 'root'"));
   ZEN_CHECK_SAME(why(zipped({{"garden/garden.wasm", module, 0, 0, 0, {}, 5u}})), std::string("'garden/garden.wasm' in it is broken"));
   ZEN_CHECK_SAME(why(zipped({{"garden/garden.wasm", module}, {"garden/a", "x"}, {"garden/a/b", "x"}})), std::string("'garden/a/b' could not be written: is the disk full?"));
+#if defined(_WIN32)
+  ZEN_CHECK_SAME(why(zipped({{"garden/garden.wasm", module}, {"garden/\xc3\x89.png", "x"}, {"garden/\xc3\xa9.png", "y"}})), std::string("'garden/\xc3\xa9.png' stands for the same file on this PC as another in it")); // E and e, with an accent
+#endif
   ZEN_CHECK_SAME(strays(f), std::string());
 }
 

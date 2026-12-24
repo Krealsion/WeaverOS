@@ -288,6 +288,8 @@ Unpacked Folder::unpack(const fs::path& zip, std::stop_token stop) const {
       };
       return zip::unpack(in, each, here, &why, stop);
     };
+    // Which letters are one to this disk is the disk's to say, and so are the short names it makes of long ones.
+    if (fs::exists(to, bad)) return no("'" + each.name + "' stands for the same file on this PC as another in it");
     if (!write_to(to, from_zip))
       return no(stop.stop_requested() ? "the session ended meanwhile" : why.empty() ? "'" + each.name + "' could not be written: is the disk full?" : why);
     if (of_itself) {

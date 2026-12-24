@@ -41,17 +41,20 @@ struct In {
   std::uint32_t mode = 0; ///< Unix': 0xA1FF is a link
   int flags = 0, how = 0;
   std::optional<std::uint32_t> size, sum; ///< said, though it is not so
+  std::string called = {}; ///< where it stands, though it is `name` in the list
+  bool shares = false;     ///< the bytes of the one before it
 };
 std::string zipped(const std::vector<In>& all) {
   std::string out, rows;
+  std::size_t at = 0;
   for (const In& f : all) {
-    const std::size_t at = out.size();
+    if (!f.shares) at = out.size();
     std::string facts;
     le(facts, f.flags, 2), le(facts, f.how, 2), le(facts, 0, 4), le(facts, f.sum.value_or(crc(f.bytes)), 4), le(facts, f.bytes.size(), 4), le(facts, f.size.value_or(std::uint32_t(f.bytes.size())), 4), le(facts, f.name.size(), 2), le(facts, 0, 2);
-    out += "PK\x03\x04", le(out, 20, 2), out += facts + f.name + f.bytes;
+    if (!f.shares) out += "PK\x03\x04", le(out, 20, 2), out += facts + (f.called.empty() ? f.name : f.called) + f.bytes;
     rows += "PK\x01\x02", le(rows, 3 << 8 | 20, 2), le(rows, 20, 2), rows += facts, le(rows, 0, 6), le(rows, std::uint64_t(f.mode) << 16, 4), le(rows, at, 4), rows += f.name;
   }
-  const std::size_t at = out.size();
+  at = out.size();
   out += rows + std::string("PK\x05\x06\0\0\0\0", 8);
   le(out, all.size(), 2), le(out, all.size(), 2), le(out, rows.size(), 4), le(out, at, 4), le(out, 0, 2);
   return out;
@@ -206,6 +209,22 @@ ZEN_TEST("codes of every length are read, and those that leave some out are none
   const auto all = zip::list(in, {}, &why);
   ZEN_CHECK_SAME(zip::read(in, all->at(0), &why).value_or(why), letters);
   ZEN_CHECK_SAME(zip::read(in, all->at(1), &why).value_or(why), std::string("'b' in it is broken"));
+}
+
+ZEN_TEST("a small .zip does not hold more than it can") {
+  const std::string broken = "it is no .zip, or a broken one";
+  ZEN_CHECK_SAME(refused(zipped({{"a/x", "0123456789"}, {"a/y", "0123456789"}})), std::string());
+  ZEN_CHECK_SAME(refused(zipped({{"a/x", "0123456789"}, {"a/x", "0123456789", 0, 0, 0, {}, {}, "", true}})), std::string("'a/x' is in it twice, or once more in other letters"));
+  ZEN_CHECK_SAME(refused(zipped({{"a/x", "0123456789"}, {"b/x", "0123456789", 0, 0, 0, {}, {}, "a/x", true}})), broken); // another name for it
+  const In within{"a/x", zipped({{"a/y", "0123456789"}})};
+  std::string nested = zipped({within, {"a/y", "0123456789", 0, 0, 0, {}, {}, "", true}});
+  for (std::size_t at = nested.rfind("PK\x01\x02") + 42, v = 30 + 3, i = 0; i < 4; ++i) nested[at + i] = char(v >> (8 * i)); // one that begins in the other's bytes
+  ZEN_CHECK_SAME(refused(nested), broken);
+  ZEN_CHECK_SAME(refused(zipped({{"a/x", "x", 0, 0, 8, 1032u}})), std::string());
+  ZEN_CHECK_SAME(refused(zipped({{"a/x", "x", 0, 0, 8, 1033u}})), broken); // no byte comes to more than 1032
+  ZEN_CHECK_SAME(refused(zipped({{"a/x", "x", 0, 0, 0, 2u}})), broken);
+  ZEN_CHECK_SAME(refused(zipped({{"a/x", "x", 0, 0, 0, {}, {}, "a/z"}})), broken); // one name in the list, and another where it stands
+  ZEN_CHECK_SAME(refused(zipped({{"a/x", "0123456789"}}), {.whole = 40}), std::string("it is larger than 0 GB"));
 }
 
 ZEN_TEST("any bytes at all are refused in words, and nothing worse comes of them") {

@@ -269,6 +269,7 @@ bool inflate(Packed& packed, Out& out) {
 }
 
 constexpr const char* broken = "it is no .zip, or a broken one";
+constexpr std::uint64_t most_grown = 1032; ///< 258 bytes for two bits: as much as deflate makes of any
 
 } // namespace
 
@@ -299,7 +300,7 @@ std::optional<std::vector<Entry>> list(std::istream& in, const Bounds& bounds, s
   const auto whole = std::uint64_t(in.tellg());
   constexpr std::uint64_t least = 22;
   if (whole < least) return no(broken);
-  if (whole > 0xFFFFFFFFull) return no("it is larger than 4 GB");
+  if (whole > bounds.whole) return no(std::format("it is larger than {} GB", bounds.whole >> 30));
   const std::uint64_t tail_at = whole - std::min<std::uint64_t>(whole, least + 0xFFFF);
   const auto tail = bytes_at(in, tail_at, whole - tail_at);
   const std::size_t end = tail ? tail->rfind("PK\x05\x06") : std::string::npos;
@@ -313,6 +314,7 @@ std::optional<std::vector<Entry>> list(std::istream& in, const Bounds& bounds, s
 
   std::vector<Entry> out;
   std::set<std::string> names; // Windows makes no difference between large and small letters
+  std::vector<std::pair<std::uint64_t, std::uint64_t>> stand; // where each begins and ends
   std::uint64_t all = 0;
   std::size_t row = 0;
   for (std::uint32_t i = 0; i < n; ++i) {
@@ -335,12 +337,17 @@ std::optional<std::vector<Entry>> list(std::istream& in, const Bounds& bounds, s
     if (e.packed == 0xFFFFFFFFu || e.size == 0xFFFFFFFFu || e.size > bounds.each) return no(std::format("'{}' in it is larger than {} MB", e.name, bounds.each >> 20));
     if ((all += e.size) > bounds.all) return no(std::format("all in it is more than {} GB", bounds.all >> 30));
     if (!names.insert(small(e.name)).second) return no("'" + e.name + "' is in it twice, or once more in other letters");
-    const auto front = bytes_at(in, head, 30);
-    if (!front || !front->starts_with("PK\x03\x04")) return no(broken);
-    e.at = std::uint64_t(head) + 30 + little(*front, 26, 2) + little(*front, 28, 2);
-    if (e.at + e.packed > whole) return no(broken);
-    out.push_back(std::move(e));
+    // It is called there as it is here, and no more of it is said than so many bytes can ever come to.
+    const auto front = bytes_at(in, head, 30 + std::uint64_t(name));
+    if (!front || !front->starts_with("PK\x03\x04") || little(*front, 26, 2) != name || rows->compare(row - words - extra - name, name, *front, 30, name) != 0) return no(broken);
+    e.at = std::uint64_t(head) + 30 + name + little(*front, 28, 2);
+    if (e.at + e.packed > at || (e.how == 0 ? e.packed != e.size : e.size > e.packed * most_grown)) return no(broken);
+    stand.emplace_back(head, e.at + e.packed), out.push_back(std::move(e));
   }
+  // Two that share their bytes are how a small .zip comes to hold more than any could.
+  std::ranges::sort(stand);
+  for (std::size_t i = 1; i < stand.size(); ++i)
+    if (stand[i].first < stand[i - 1].second) return no(broken);
   return out;
 }
 

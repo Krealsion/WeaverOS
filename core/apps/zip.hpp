@@ -9,7 +9,7 @@
 //     for (const auto& each : *all) if (!each.folder) const auto bytes = living::zip::read(in, each, &why);
 //
 // It reads what is stored or deflated, which is what a .zip is nearly always; one with a password or larger than
-// 4 GB is refused in words. How long it takes goes by how large the .zip is and what is in it, however it is made.
+// 1 GB is refused in words. How long it takes goes by how large the .zip is and what is in it, however it is made.
 
 #include <cstdint>
 #include <functional>
@@ -24,7 +24,7 @@ namespace living::zip {
 
 struct Bounds {
   std::size_t entries = 2000, letters = 120; ///< how many files and folders; how long a path in it may be
-  std::uint64_t each = 512ull << 20, all = 2ull << 30;
+  std::uint64_t each = 512ull << 20, all = 2ull << 30, whole = 1ull << 30; ///< each file, all of them, and the .zip
 };
 
 struct Entry {

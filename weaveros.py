@@ -41,7 +41,7 @@ import where  # noqa: E402
 
 GUEST = os.path.join(HERE, "kit", "guest", "guest.py")
 LOCK = os.path.join(HERE, "kit", "lock.py")
-PARTS = ["living-session", "weaveros-keeper"] + (["weaveros"] if system.WINDOWS else [])
+PARTS = ["living-session", "weaveros-keeper", "weaveros"]
 
 
 def python(script, *args, quiet=False):

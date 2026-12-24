@@ -49,8 +49,8 @@ Colours colours_of(const Style& s) {
 bool plain(const Cell& c) { return c.letter.size() == 1 && c.wide == 0; }
 } // namespace
 
-Pane::Pane(std::string command, const Start& line, const std::filesystem::path& folder, std::function<void()> wake)
-    : _command(std::move(command)), _font(Font::on_machine("monospace")), _line(line), _folder(folder), _wake(std::move(wake)) {
+Pane::Pane(std::string command, const Start& line, const std::filesystem::path& folder, std::function<void()> wake, Door* door)
+    : _command(std::move(command)), _font(Font::on_machine("monospace")), _line(line), _folder(folder), _wake(std::move(wake)), _door(door) {
   if (!_font) _font = Font::basic();
 }
 
@@ -77,7 +77,7 @@ void Pane::place(const Rectangle& box, double size) {
     if (_program) _program->resize(columns, rows);
     _from = _to = {};
   }
-  if (!_program) _program = std::make_unique<Program>(_line, columns, rows, _folder, _wake);
+  if (!_program) _program = std::make_unique<Program>(_line, columns, rows, _folder, _wake, std::exchange(_door, nullptr));
 }
 
 bool Pane::update(double dt) {
@@ -115,7 +115,7 @@ void Pane::focus(bool on) {
   if (_program && _screen.wants_focus()) _program->type(on ? "\x1b[I" : "\x1b[O");
 }
 
-void Pane::hears(const Input& input) {
+void Pane::hears(const Input& input, bool no_enter) {
   (void)input.typed(); // asked each time, or the system is not asked for words
   if (!_program) return;
   const bool shift = input.shift(), ctrl = input.ctrl(), alt = input.alt();
@@ -125,6 +125,7 @@ void Pane::hears(const Input& input) {
     const Stroke& s = strokes[i];
     // Its own few: words chosen are copied, the clipboard's pasted, and the past looked through.
     const bool mine = s.ctrl && s.shift && !s.alt;
+    if (no_enter && (s.key == Key::Enter || s.key == Key::PadEnter)) continue;
     if (s.key == Key::None) {
       if (s.pasted.empty()) out += s.typed;
       else if (mine || !as_on_linux) out += bytes_pasted(s.pasted, _screen);
@@ -176,6 +177,29 @@ void Pane::hears(const Input& input) {
 void Pane::paste(const std::string& words) {
   if (!_program || words.empty()) return;
   _used = true, _up = 0, _program->type(bytes_pasted(words, _screen));
+}
+
+void Pane::types(const std::string& words) {
+  if (_program) _up = 0, _program->type(bytes_pasted(words, _screen));
+}
+
+std::string Pane::before_cursor(bool* behind) const {
+  const Screen::Cursor& at = _screen.cursor();
+  const auto words = [](const CellRow& row, int to) {
+    std::string out;
+    for (int x = 0; x < to && x < int(row.size()); ++x)
+      if (const Cell& c = row[std::size_t(x)]; c.wide != 2) out += c.letter.empty() ? " " : c.letter;
+    return out;
+  };
+  std::string out = words(_screen.row(at.y), at.x);
+  // A row that is full to its last cell goes on in the next.
+  for (int y = at.y - 1; y >= 0 && !_screen.row(y).empty() && (!_screen.row(y).back().letter.empty() || _screen.row(y).back().wide); --y) out = words(_screen.row(y), _screen.columns()) + out;
+  if (behind) {
+    const CellRow& row = _screen.row(at.y);
+    *behind = false;
+    for (int x = at.x; x < int(row.size()); ++x) *behind |= !row[std::size_t(x)].letter.empty() && row[std::size_t(x)].letter != " ";
+  }
+  return out;
 }
 
 Rectangle Pane::caret() const { return {_box.x + _screen.cursor().x * _cell.x, _box.y + _screen.cursor().y * _cell.y, _cell.x, _cell.y}; }

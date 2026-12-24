@@ -1,5 +1,6 @@
 #include "terminal.hpp"
 #include "line_words.hpp"
+#include "outside.hpp"
 #include "welcome.hpp"
 #include "program_window.hpp"
 
@@ -22,6 +23,11 @@ namespace {
 
 constexpr const char* title = "WeaverOS";
 constexpr double letters = 16; ///< how large, where nothing is larger than usual
+/// For so long after a line was put there, no Enter is for it: it was on its way before anybody could have read it.
+constexpr auto unread = std::chrono::milliseconds(400);
+/// So lately somebody has to have done something in the desk for a line of its to be what they picked.
+constexpr auto just_picked = std::chrono::seconds(5);
+constexpr std::size_t most_under = 20;
 constexpr std::size_t most_answers = 200, most_history = 1000;
 
 std::optional<std::string> read_file(const fs::path& file) {
@@ -74,12 +80,11 @@ protected:
       for (const auto& [from, to] : broken(all, across)) g.draw_text(std::string_view(all).substr(from, to - from), {box().x, y}, size, color), y += h;
       return;
     }
-    const auto rows = broken(does, across - 1);
-    const std::string first = does.substr(0, rows.front().second);
-    const bool cut = rows.size() > 1;
+    const bool cut = broken(does, across - 1).size() > 1;
+    const std::string first = does.substr(0, broken(does, cut ? std::max<std::size_t>(8, across - std::min<std::size_t>(across, 25)) : across - 1).front().second); // with room for what is said behind it
     g.draw_text(first, box().position(), size, color);
     const double end = box().x + font(mono)->width(first, size);
-    if (cut) g.draw_text("\xe2\x80\xa6 Ctrl+E shows it whole", {std::min(end, box().right() - w * 24), box().y}, size, theme().accent);
+    if (cut) g.draw_text("\xe2\x80\xa6 Ctrl+E shows it whole", {end, box().y}, size, theme().accent);
     else g.draw_text(faint, {end + w * 2, box().y}, size, theme().faint);
   }
 };
@@ -97,14 +102,19 @@ Settings Settings::read(const fs::path& file) {
   const auto take = [&](const char* name, std::string& to) {
     if (const Kept* v = all->find(name); v && v->as_text()) to = *v->as_text();
   };
-  take("name", s.name), take("prose_to", s.prose_to), take("hotkey", s.hotkey);
+  take("name", s.name), take("prose_to", s.prose_to), take("hotkey", s.hotkey), take("desk", s.desk), take("desk_known", s.desk_known);
   s.asked_prose = all->find("prose_to") != nullptr;
   return s;
 }
 std::string Settings::write(const fs::path& file) const {
   if (!wrong.empty()) return wrong;
-  Kept all(Kept::Map{});
+  // What else stands there is the person's, or a later terminal's, and stays.
+  const auto text = read_file(file);
+  Kept all = text ? Kept::from_text(*text).value_or(Kept(Kept::Map{})) : Kept(Kept::Map{});
+  if (!all.map()) all = Kept(Kept::Map{});
   all["name"] = name, all["hotkey"] = hotkey;
+  if (!desk.empty()) all["desk"] = desk;
+  if (!desk_known.empty()) all["desk_known"] = desk_known;
   if (asked_prose) all["prose_to"] = prose_to;
   return write_whole(file, all.to_text()) ? "" : utf8(file) + " could not be written";
 }
@@ -151,13 +161,26 @@ Terminal::Terminal() {
     return out;
   }).faint().font(mono).shown_when([this] { return !_offers.empty(); }).name("offers");
   auto& line = you.add<Layout>().horizontal().spacing(10).width(fill()).padding({0, 6});
-  line.add<Text>(std::string("you >")).color(theme.accent).font(mono);
+  // Who a line is from stands before it for as long as it is there: the desk says who, and that it does is said too.
+  line.add<Text>([this] { return _stands.id.empty() ? std::string("you >") : "you, from " + (_stands.from.empty() ? "" : _stands.from + " by ") + "the desk >"; })
+      .color([this] { return _stands.id.empty() ? theme.accent : Color::hex(0xf2b84b); })
+      .font(mono)
+      .name("whose");
   _line = &line.add<LineEditor>(&_text);
   auto& row = you.add<PreviewRow>();
   row.name("row");
   _line->on_enter = [this] { enter(); };
-  _line->on_change = [this] { _offers.clear(), _drafted.clear(); };
-  _line->on_tab = [this] { _row.kind == Resolved::Kind::Near ? put_right() : complete(); };
+  _line->on_change = [this] {
+    _offers.clear(), _drafted.clear();
+    if (_text.empty()) _put = {};
+    if (!_drafted_is.id.empty()) tell_desk(std::exchange(_drafted_is, {}).id, "thrown"); // another line was taken in its place, and is written on
+    // Nothing of it is left: it was put away, or written over.
+    if (!_stands.id.empty() && (_text.empty() || (_text.front() != _stands.put.front() && _text.back() != _stands.put.back()))) let_go("thrown");
+  };
+  _line->on_tab = [this] {
+    if (!_stands.id.empty() && !of_another_pc(_text).empty()) return; // nor is one looked at to complete it
+    _row.kind == Resolved::Kind::Near ? put_right() : complete();
+  };
   _line->on_ctrl_tab = [this](bool back) { to_next(back); };
   _line->on_older = [this](int by) { older(by); };
   _line->focus();
@@ -214,6 +237,9 @@ Resolved Terminal::resolved() {
   else if (_reader.known && !_reader.let_in) a.prose_wrong = "no " + a.prose_to + " is let in here, so nobody would read it", a.prose_right = "add " + a.prose_to;
   a.folder = Place::here().source;
   a.find = program_of;
+  a.desk = [this] { return the_desk().found; };
+  a.desk_runs = desk_tab() >= 0;
+  if (!a.desk_runs && trimmed(_text) == "desk") a.desk_beware = the_desk().beware, a.desk_note = the_desk().note;
   a.installed = [](const std::string& name) {
     const auto all = installed();
     return std::ranges::any_of(all, [&](const std::string& each) { return small(each) == small(name); });
@@ -226,6 +252,15 @@ Resolved Terminal::resolved() {
     const auto at = _answers.find(label);
     return at == _answers.end() ? nullptr : &at->second;
   };
+  if (!_stands.id.empty()) { // somebody else's words: what is looked for because of them is looked for on this PC alone
+    if (const std::string there = of_another_pc(_text); !there.empty()) {
+      Resolved r;
+      r.kind = Resolved::Kind::Wrong, r.typed = _text, r.wrong = "it names a place on another PC, " + there + ", and only a look there tells that PC of you";
+      r.right = "type it yourself, if you mean it";
+      return r;
+    }
+    a.find = [](const std::string& command) { return of_another_pc(command).empty() ? program_of(command) : Found{{}, "it is on another PC, and is not looked for there", {}}; };
+  }
   return resolve(_text, a);
 }
 
@@ -250,6 +285,8 @@ void Terminal::update(double dt) {
   follow_on();
   put_down_own();
   look_at_programs(dt);
+  if (!covered) look_at_door();
+  look_at_closing();
   if (const std::string wrong = _panel->root_trouble(); !wrong.empty()) say(Said::By::Trouble, "", wrong);
 
   const bool ctrl = input.ctrl() && !input.alt();
@@ -257,18 +294,24 @@ void Terminal::update(double dt) {
   if (!covered)
     if (const auto tab = std::ranges::find_if(strokes, [](const Stroke& s) { return s.key == Key::Tab && s.ctrl && !s.alt && !s.again; }); tab != strokes.end())
       return to_next(tab->shift), write_told(); // from You it is the line's to say
+  if (!covered && (_front >= 0 || !_aliases.for_key("Ctrl+Shift+D")) &&
+      std::ranges::any_of(strokes, [](const Stroke& s) { return s.key == Key::D && s.ctrl && s.shift && !s.alt && !s.again; }))
+    return to_desk_or_back(), write_told();
   if (_front >= 0) { // every other key is the program's
     Tab& tab = _tabs[std::size_t(_front)];
+    if (tab.door && (std::ranges::any_of(strokes, [](const Stroke& s) { return !s.again; }) || input.pressed(Mouse::Left))) _desk_heard = std::chrono::steady_clock::now();
     if (std::ranges::any_of(strokes, [](const Stroke& s) { return s.key == Key::W && s.ctrl && s.shift && !s.alt && !s.again; })) return close_tab(std::size_t(_front)), write_told();
     if (tab.pane->ended()) {
       if (input.pressed(Key::Enter) || input.pressed(Key::Escape)) close_tab(std::size_t(_front));
-    } else if (!covered) tab.pane->hears(input);
+    } else if (!covered && tab.lines) shell_hears(tab, strokes);
+    else if (!covered) tab.pane->hears(input);
     if (_front >= 0) clip(*tab.pane);
     return write_told();
   }
   // Keys that are not the line's.
   if (input.pressed(Key::Escape)) {
     if (!_offers.empty()) _offers.clear();
+    else if (!_stands.id.empty() || !_under.empty()) let_go("thrown"), put_back();
     else window_ways.hide = true;
   }
   if (input.pressed(Key::PageUp)) _back->page(-1);
@@ -280,7 +323,7 @@ void Terminal::update(double dt) {
   Key which = Key::None;
   if (ctrl && input.any_pressed(&which) && which != Key::None) {
     const std::string name = std::string("Ctrl+") + (input.shift() ? "Shift+" : "") + name_of(which);
-    if (const Aliases::Row* r = _aliases.for_key(name); r) _line->set(r->line), _drafted.clear(); // shown as any line is, and Enter does it
+    if (const Aliases::Row* r = _aliases.for_key(name); r) let_go("thrown"), _line->set(r->line), _drafted.clear(); // shown as any line is, and Enter does it
   }
 
   Resolved now = resolved();
@@ -293,7 +336,7 @@ void Terminal::update(double dt) {
   using Kind = Resolved::Kind;
   row.whole = _whole;
   row.does = one_line(said.does), row.faint = one_line(said.faint);
-  row.color = _row.kind == Kind::Wrong ? theme.danger : _row.kind == Kind::Near ? theme.accent : theme.text;
+  row.color = _row.kind == Kind::Wrong ? theme.danger : _row.kind == Kind::Near || !_row.beware.empty() ? theme.accent : theme.text;
   if (_row.kind == Kind::Near) row.does += ". Tab: " + one_line(_row.right), row.faint = "Ctrl+Enter: send it as plain words";
   else if (_row.kind == Kind::Wrong && !_row.right.empty()) row.faint = one_line(_row.right);
   if (_changed) row.does = "CHANGED, look again: " + row.does, row.color = theme.accent;
@@ -303,7 +346,7 @@ void Terminal::update(double dt) {
 
 void Terminal::enter() {
   // A key that was down as the window came up decides nothing that is on it.
-  if (!_panel->enter_counts()) return;
+  if (!_panel->enter_counts() || std::chrono::steady_clock::now() - _put < unread) return;
   const Place& place = Place::here();
   // Only what the row showed is done. If it is something else by now, this Enter was for what it was.
   const Resolved now = resolved();
@@ -325,6 +368,14 @@ void Terminal::enter() {
   }
   _in_history = _history.size();
   _line->set(""), _offers.clear(), _whole = false;
+  if (!_stands.id.empty()) {
+    // In other words it is still that line, as long as it does the same kind of thing.
+    const auto first = [](const std::string& s) { const auto all = words_of(s); return all.empty() ? std::string{} : all.front().text; };
+    keep_own("the next line came from the desk" + (_stands.from.empty() ? "" : ", which says it is " + _stands.from + "'s"));
+    let_go(r.typed == _stands.put ? "entered" : first(r.typed) == first(_stands.put) ? "changed" : "thrown");
+  }
+  if (!_drafted_is.id.empty()) tell_desk(std::exchange(_drafted_is, {}).id, "thrown");
+  put_back();
   do_it(r);
 }
 
@@ -353,15 +404,17 @@ void Terminal::do_here(const Resolved& r) {
   if (word == "quit") {
     if (const std::string names = still_running(); !names.empty())
       return say(Said::By::Trouble, "", "These still run in tabs, and would end with the terminal: " + names + ". `quit now` ends them.");
-    return exit();
+    return without_desk("quit", false, [this] { exit(); });
   }
-  if (word == "quit now") return exit();
+  if (word == "quit now") return without_desk("quit now", true, [this] { exit(); });
   if (word == "restart" || word == "restart now") {
     if (const std::string names = still_running(); word == "restart" && !names.empty())
       return say(Said::By::Trouble, "", "These still run in tabs, and would end with the terminal: " + names + ". `restart now` ends them.");
     std::vector<std::string> args{"restart", "--as", _settings.name};
     if (word == "restart now") args.push_back("--now");
-    return then_kit("restart", std::move(args));
+    // The desk first, while there is a session yet for what is on its way in it.
+    const bool open = desk_tab() >= 0;
+    return without_desk(word.c_str(), word == "restart now", [this, open, args] { _desk_again = open, then_kit("restart", args); });
   }
   if (word == "help") {
     std::string out;
@@ -382,6 +435,14 @@ void Terminal::do_here(const Resolved& r) {
     _settings.prose_to = r.given.front(), _settings.asked_prose = true, _reader = {}, _by_itself = 9;
     const std::string wrong = _settings.write(place.own() / "settings.json");
     return wrong.empty() ? say(Said::By::Terminal, "", "Plain words go to " + _settings.prose_to + " now.") : say(Said::By::Trouble, "", wrong);
+  }
+  if (word == "desk-is") {
+    const fs::path at = path_of(r.given.front()).lexically_normal();
+    std::error_code none;
+    if (!at.is_absolute() || !fs::is_regular_file(at, none)) return say(Said::By::Trouble, "", "'" + r.given.front() + "' is no file: it wants the whole path of the desk's desk.py");
+    _settings.desk = utf8(at), _desk = {};
+    const std::string wrong = _settings.write(place.own() / "settings.json");
+    return wrong.empty() ? say(Said::By::Terminal, "", "`desk` opens " + _settings.desk + " now, and Ctrl+Shift+D goes there and back.") : say(Said::By::Trouble, "", wrong);
   }
   if (word == "call-me") {
     const std::string& name = r.given.front();
@@ -468,6 +529,7 @@ zen::Rectangle Terminal::area() const { return {8, 34 * _larger, std::max(40.0, 
 
 void Terminal::run(const Resolved& r) {
   const Place& place = Place::here();
+  if (r.desk) return open_desk(r);
   say(Said::By::Terminal, "", row_of(r).does);
   keep_own("> " + r.typed + "\n" + row_of(r).does);
   if (r.own_window) {
@@ -475,7 +537,7 @@ void Terminal::run(const Resolved& r) {
     window_ways.hide = !Place::unseen; // it comes up where the terminal was
     return;
   }
-  Tab tab{std::make_unique<Pane>(r.given.front(), r.start, place.programs, [w = waker()] { w.wake(); })};
+  Tab tab{nullptr, std::make_unique<Pane>(r.given.front(), r.start, place.programs, [w = waker()] { w.wake(); })};
   tab.pane->place(area(), theme.text_size);
   _tabs.push_back(std::move(tab));
 }
@@ -486,6 +548,7 @@ void Terminal::look_at_programs(double dt) {
     tab.age += dt;
     tab.pane->place(area(), theme.text_size);
     tab.pane->update(dt);
+    if (tab.lines) look_at_lines(tab);
     if (tab.shown) continue;
     // One that only says something and ends has it said here, as an answer. What takes longer, or takes
     // the whole screen, comes to the front.
@@ -517,6 +580,7 @@ void Terminal::to_next(bool back) {
 }
 
 void Terminal::close_tab(std::size_t tab) {
+  if (_tabs[tab].lines) lines_gone(_tabs[tab]);
   const std::string name = _tabs[tab].pane->name();
   const auto code = _tabs[tab].pane->ended();
   if (int(tab) == _front) to_front(-1);
@@ -528,8 +592,296 @@ void Terminal::close_tab(std::size_t tab) {
 std::string Terminal::still_running() const {
   std::string out;
   for (const Tab& t : _tabs)
-    if (!t.pane->ended()) out += (out.empty() ? "" : ", ") + t.pane->name();
+    if (!t.pane->ended() && !t.door) out += (out.empty() ? "" : ", ") + t.pane->name();
   return out;
+}
+
+// ---- the desk ----
+
+const Terminal::Desk& Terminal::the_desk() {
+  const auto now = std::chrono::steady_clock::now();
+  if (now - _desk.looked < std::chrono::seconds(1)) return _desk;
+  _desk = Desk{.looked = now};
+  const fs::path settings = Place::here().own() / "settings.json";
+  if (const Settings s = Settings::read(settings); s.wrong.empty()) _settings.desk = s.desk, _settings.desk_known = s.desk_known; // the person may write it there by hand
+  std::error_code none;
+  const fs::path at = path_of(_settings.desk);
+  if (_settings.desk.empty()) return _desk.found = {{}, "where the desk is has not been said yet", "desk-is <the whole path of its desk.py>"}, _desk;
+  if (!of_another_pc(_settings.desk).empty() || !at.is_absolute() || !fs::is_regular_file(at, none)) return _desk.found = {{}, "there is no desk at " + _settings.desk, "desk-is <the whole path of its desk.py>"}, _desk;
+  if (python().empty()) return _desk.found = {{}, "the desk takes Python, and there is none here", {}}, _desk;
+  _desk.found.line = start_of(python(), {utf8(at)});
+  if (const std::string who = who_else_writes(at); !who.empty()) {
+    // Said once, and again when anything about it is another: who they are, the folder's rights, or the folder.
+    _desk.rights = utf8(at) + " | " + who + " | " + rights_around(at);
+    if (_settings.desk_known == _desk.rights) _desk.note = who + " can write in its folder, as you have seen";
+    else _desk.beware = who + " can change what this does, by writing in its folder, and it runs as you";
+  }
+  return _desk;
+}
+
+int Terminal::desk_tab() const {
+  for (std::size_t i = 0; i < _tabs.size(); ++i)
+    if (_tabs[i].door && !_tabs[i].pane->ended()) return int(i);
+  return -1;
+}
+
+void Terminal::open_desk(const Resolved& r) {
+  if (const int there = desk_tab(); there >= 0) return _before_desk = nullptr, to_front(there);
+  say(Said::By::Terminal, "", row_of(r).does);
+  keep_own("> " + r.typed + "\n" + row_of(r).does);
+  if (!r.beware.empty() && r.beware == the_desk().beware) { // the person saw it, and pressed Enter
+    _settings.desk_known = _desk.rights;
+    if (const std::string wrong = _settings.write(Place::here().own() / "settings.json"); !wrong.empty()) say(Said::By::Trouble, "", wrong);
+    _desk = {};
+  }
+  while (true) { // one that has ended gives its place to the new one
+    const auto old = std::ranges::find_if(_tabs, [](const Tab& t) { return t.door != nullptr; });
+    if (old == _tabs.end()) break;
+    close_tab(std::size_t(old - _tabs.begin()));
+  }
+  Tab tab{std::make_unique<Door>([w = waker()] { w.wake(); }), nullptr};
+  tab.door->say(row_of_words({{"door", "1"}, {"takes", "[\"put\", \"shell\"]"}, {"name", _settings.name}}));
+  tab.pane = std::make_unique<Pane>("desk", r.start, Place::here().programs, [w = waker()] { w.wake(); }, tab.door.get());
+  tab.pane->place(area(), theme.text_size); // and with that it is started
+  tab.shown = true;
+  _tabs.push_back(std::move(tab));
+  _before_desk = nullptr;
+  to_front(int(_tabs.size()) - 1);
+}
+
+void Terminal::to_desk_or_back() {
+  const int there = desk_tab();
+  if (there >= 0 && there == _front) {
+    const auto before = std::ranges::find_if(_tabs, [this](const Tab& t) { return _before_desk && t.pane.get() == _before_desk; });
+    return to_front(before == _tabs.end() ? -1 : int(before - _tabs.begin()));
+  }
+  if (there >= 0) return _before_desk = _front < 0 ? nullptr : _tabs[std::size_t(_front)].pane.get(), to_front(there);
+  if (_front >= 0) to_front(-1);
+  if (_text != "desk") put("desk", {}); // it runs not yet, and what starts it is looked at first
+}
+
+void Terminal::look_at_door() {
+  for (std::size_t i = 0; i < _tabs.size(); ++i) {
+    if (!_tabs[i].door) continue;
+    for (const std::string& row : _tabs[i].door->take()) {
+      const Handed h = handed_of(row);
+      if (h.what == Handed::What::Nothing) continue;
+      if (h.id.empty()) continue; // it could not be told what became of it
+      const auto no = [&](const std::string& why) { tell_desk(h.id, "refused", why); };
+      if (!h.wrong.empty()) no(h.wrong);
+      // Only what somebody has just picked: while they look at the desk, and right after they did something in it.
+      else if (int(i) != _front) no("the desk is not in front");
+      else if (std::chrono::steady_clock::now() - _desk_heard > just_picked) no("nobody has pressed a key in the desk just now");
+      else if (h.what == Handed::What::Shell) for_shell(h);
+      else {
+        const std::string odd = odd_in(h.lines.front());
+        put(plain_view(h.lines.front()), {h.id, h.named && h.from.empty() ? "somebody" : h.from, plain_view(h.lines.front())});
+        to_front(-1);
+        if (!odd.empty()) say(Said::By::Trouble, "", "Look twice at the line from the desk: " + odd + ".");
+        tell_desk(h.id, "there");
+      }
+    }
+  }
+}
+
+void Terminal::desk_again() {
+  if (!std::exchange(_desk_again, false)) return;
+  const Desk& d = the_desk();
+  if (d.found.line.empty()) return say(Said::By::Trouble, "", "The desk is not opened again: " + d.found.wrong);
+  if (!d.beware.empty()) return put("desk", {}); // something about its folder is new, and that is the person's to see
+  Resolved r;
+  r.kind = Resolved::Kind::Program, r.typed = "desk", r.desk = true, r.given = {"desk"}, r.start = d.found.line, r.note = d.note;
+  open_desk(r);
+  to_front(-1); // `restart` was typed here
+}
+
+void Terminal::without_desk(const char* word, bool anyway, std::function<void()> then) {
+  const int there = desk_tab();
+  if (there < 0) return then();
+  _tabs[std::size_t(there)].door->say(row_of_words({{"close", "1"}}));
+  _closing = {word, anyway, std::move(then), std::chrono::steady_clock::now() + std::chrono::seconds(anyway ? 2 : 5)};
+}
+
+void Terminal::look_at_closing() {
+  if (!_closing) return;
+  const int there = desk_tab();
+  if (there >= 0 && std::chrono::steady_clock::now() < _closing->until) return;
+  const Closing c = *std::exchange(_closing, std::nullopt);
+  if (there >= 0 && !c.anyway)
+    return say(Said::By::Trouble, "", "The desk is still open: something in it is not done yet, and it says what. `" + c.word + "` is not done. Close it there, or `" + (c.word == "quit" ? "quit now" : "restart now") + "`, which ends it.");
+  for (std::size_t i = _tabs.size(); i-- > 0;)
+    if (_tabs[i].door) close_tab(i);
+  c.then();
+}
+
+// ---- lines for a shell ----
+
+bool Terminal::at_prompt(const Tab& tab, std::string* folder) {
+  const Program* program = tab.pane->program();
+  if (!program || tab.pane->ended() || tab.pane->up() > 0 || tab.pane->screen().whole_screen() || !program->alone()) return false;
+  bool behind = false;
+  const std::string before = tab.pane->before_cursor(&behind);
+  if (behind) return false;
+  if (folder) *folder = utf8(program->in());
+  // PowerShell's own: `PS C:\a folder> `, with or without something before it. It says where it is.
+  const std::size_t from = before.find("PS ");
+  if (from != std::string::npos && before.ends_with("> ") && !before.ends_with(">> ")) {
+    const std::string in = before.substr(from + 3, before.size() - from - 5);
+    if (in.size() >= 3 && in[1] == ':') {
+      if (folder) *folder = in;
+      return true;
+    }
+  }
+  return !tab.prompt.empty() && before == tab.prompt;
+}
+
+void Terminal::tell_of(const ForShell& l, const char* is, const std::string& why) {
+  std::vector<std::pair<std::string, std::string>> all{{"id", l.id}, {"is", is}};
+  if (l.lines.size() > 1) all.emplace_back("line", std::to_string(l.at));
+  if (!why.empty()) all.emplace_back("why", why);
+  if (const int there = desk_tab(); there >= 0) _tabs[std::size_t(there)].door->say(row_of_words(all));
+}
+
+void Terminal::lines_gone(Tab& tab) {
+  for (ForShell& l = *tab.lines; l.at < l.lines.size(); ++l.at) tell_of(l, "thrown");
+  tab.lines.reset();
+}
+
+void Terminal::for_shell(const Handed& h) {
+  const auto no = [&](const std::string& why) { tell_desk(h.id, "refused", why); };
+  std::error_code none;
+  if (const std::string there = of_another_pc(h.in); !there.empty()) return no("its folder is on another PC: " + there);
+  const fs::path in = h.in.empty() ? Place::here().programs : path_of(h.in).lexically_normal().make_preferred();
+  if (!in.is_absolute() || !fs::is_directory(in, none)) return no("there is no folder " + h.in);
+  // On the prompt here such a line cannot be entered; in a shell nothing could keep it from that.
+  for (const std::string& line : h.lines)
+    if (const std::string there = of_another_pc(line); !there.empty()) return no("it names a place on another PC, " + there + ": type it yourself, if you mean it");
+  ForShell l;
+  l.id = h.id, l.from = h.named && h.from.empty() ? "somebody" : h.from, l.lines = h.lines, l.since = l.still = std::chrono::steady_clock::now();
+  for (const std::string& line : h.lines)
+    if (const std::string odd = odd_in(line); !odd.empty() && l.odd.find(odd) == std::string::npos) l.odd += (l.odd.empty() ? "" : "; ") + odd;
+  const std::string what = (l.from.empty() ? "From the desk" : l.from + ", by the desk") + ", for a shell in " + utf8(in) + ": ";
+  std::string all;
+  for (const std::string& line : h.lines) all += (all.empty() ? "" : "\n") + line;
+  say(Said::By::Terminal, "", what + all), keep_own(what + all);
+  const auto same_folder = [&](std::string at) {
+    if (at.size() > 3 && (at.back() == '\\' || at.back() == '/')) at.pop_back();
+    const std::string wanted = utf8(in.has_filename() || !in.has_relative_path() ? in : in.parent_path());
+    return as_on_linux ? at == wanted : small(at) == small(wanted);
+  };
+  // One that was opened for this before, and stands at its prompt there with nothing written.
+  for (std::size_t i = 0; i < _tabs.size(); ++i)
+    if (std::string at; _tabs[i].shell && !_tabs[i].lines && at_prompt(_tabs[i], &at) && same_folder(at)) return _tabs[i].lines = std::move(l), to_front(int(i));
+  Tab tab;
+  tab.pane = std::make_unique<Pane>(as_on_linux ? "shell" : "powershell", shell_of(), in, [w = waker()] { w.wake(); });
+  tab.pane->place(area(), theme.text_size);
+  tab.shown = tab.shell = true, tab.lines = std::move(l);
+  _tabs.push_back(std::move(tab));
+  to_front(int(_tabs.size()) - 1);
+}
+
+void Terminal::look_at_lines(Tab& tab) {
+  ForShell& l = *tab.lines;
+  using Is = ForShell::Is;
+  using std::chrono::milliseconds;
+  if (tab.pane->ended()) return lines_gone(tab);
+  const auto now = std::chrono::steady_clock::now();
+  if (const std::uint64_t c = tab.pane->screen().changes(); c != l.seen) l.seen = c, l.still = now;
+  if (l.is == Is::Stands) return;
+  const std::string& line = l.lines[l.at];
+  if (l.is == Is::Typed) {
+    // It has to be there to be read, and to be what was sent: a shell can be set up to write along.
+    const std::string stands = trimmed(tab.pane->before_cursor());
+    l.as_sent = stands.ends_with(trimmed(line));
+    if (!l.as_sent && now - l.since < std::chrono::seconds(2)) return;
+    l.is = Is::Stands, l.since = now, l.touched = false;
+    return tell_of(l, "there");
+  }
+  // A prompt that is known is there at once. Of another it is a guess: nothing is written any more, and nothing runs in front.
+  const Program* program = tab.pane->program();
+  const bool guess = program && program->alone() && tab.pane->screen().cursor().shown && !tab.pane->screen().whole_screen() &&
+                     now - l.still > milliseconds(as_on_linux && l.is == Is::Coming ? 400 : l.is == Is::Coming ? 1500 : 3000) && now - l.since > milliseconds(400);
+  if (!(at_prompt(tab) && now - l.still > milliseconds(60) && now - l.since > milliseconds(150)) && !guess) {
+    if (l.is == Is::Coming && now - l.since > std::chrono::seconds(30)) tell_of(l, "refused", "the shell did not come to its prompt"), tab.lines.reset();
+    return;
+  }
+  if (l.is == Is::Coming) tab.prompt = tab.pane->before_cursor();
+  tab.pane->types(line);
+  l.is = Is::Typed, l.since = now;
+}
+
+void Terminal::shell_hears(Tab& tab, const std::vector<Stroke>& strokes) {
+  ForShell& l = *tab.lines;
+  using Is = ForShell::Is;
+  if (l.is == Is::Runs) return tab.pane->hears(input); // what it does wants keys, perhaps
+  // Until it stands there and could be read, no key is for it; and one that was held down since before that is none after it.
+  if (l.is != Is::Stands || std::chrono::steady_clock::now() - l.since < unread) {
+    // But for the one that puts it away: that does no harm however early it comes.
+    if (std::ranges::any_of(strokes, [](const Stroke& s) { return s.key == Key::Escape && !s.again; })) {
+      const bool typed = l.is != Is::Coming;
+      lines_gone(tab);
+      if (typed) tab.pane->hears(input, true);
+    }
+    return;
+  }
+  bool held = false;
+  for (const Stroke& s : strokes) {
+    const bool enter = s.key == Key::Enter || s.key == Key::PadEnter || (s.ctrl && !s.alt && (s.key == Key::M || s.key == Key::J));
+    if (enter && s.again) held = true;
+    else if (enter) {
+      tell_of(l, l.touched ? "changed" : "entered");
+      if (++l.at == l.lines.size()) tab.lines.reset();
+      else l.is = Is::Runs, l.since = l.still = std::chrono::steady_clock::now();
+      return tab.pane->hears(input);
+    } else if ((s.key == Key::Escape && !s.shift) || (s.key == Key::C && s.ctrl && !s.shift)) {
+      lines_gone(tab);
+      return tab.pane->hears(input);
+    } else if ((s.key != Key::None && s.key < Key::LeftCtrl && !(s.shift && (s.key == Key::PageUp || s.key == Key::PageDown)) && !(s.ctrl && s.shift && s.key == Key::C)) || !s.typed.empty() || !s.pasted.empty()) l.touched = true;
+  }
+  tab.pane->hears(input, held);
+}
+
+std::string Terminal::foot(const Tab& tab, bool* look) const {
+  const ForShell& l = *tab.lines;
+  using Is = ForShell::Is;
+  const std::string whose = l.from.empty() ? "A line from the desk" : l.from + "'s line, by the desk,", which = l.lines.size() > 1 ? std::format(" ({} of {})", l.at + 1, l.lines.size()) : "";
+  *look = l.is == Is::Stands && (!l.odd.empty() || !l.as_sent);
+  if (l.is == Is::Runs) return std::format("{} more from the desk, at the next prompt. Closing the tab lets go of them", l.lines.size() - l.at);
+  if (l.is != Is::Stands) return whose + which + " comes as soon as the shell stands at its prompt";
+  // What is to be looked at comes first: in a small window the end of the row is not there.
+  return (l.odd.empty() ? "" : "LOOK TWICE: " + l.odd + ". ") + (l.as_sent ? "" : "IT DOES NOT STAND THERE AS IT WAS SENT: look. ") + whose + which + (l.touched ? " was changed, and is not entered yet." : " is typed and not entered.") + " Enter runs it in this shell, Escape puts it away.";
+}
+
+void Terminal::put(const std::string& line, Stands what) {
+  if (!_text.empty()) {
+    _under.emplace_back(_text, _stands);
+    if (_under.size() > most_under) { // the oldest that is not the person's own
+      const auto one = std::ranges::find_if(_under, [](const auto& u) { return !u.second.id.empty(); });
+      if (one != _under.end()) tell_desk(one->second.id, "thrown"), _under.erase(one);
+    }
+  }
+  _in_history = _history.size(), _drafted.clear();
+  if (!_drafted_is.id.empty()) tell_desk(std::exchange(_drafted_is, {}).id, "thrown");
+  _line->set(line), _offers.clear(), _whole = false;
+  _stands = std::move(what), _put = std::chrono::steady_clock::now();
+}
+
+void Terminal::put_back() {
+  _stands = {};
+  if (_under.empty()) return _put = {}, _line->set(""); // an empty line has nothing that would have to be read
+  _line->set(_under.back().first), _stands = _under.back().second, _put = std::chrono::steady_clock::now();
+  _under.pop_back();
+}
+
+void Terminal::let_go(const char* what) {
+  if (!_stands.id.empty()) tell_desk(_stands.id, what);
+  _stands = {};
+}
+
+void Terminal::tell_desk(const std::string& id, const char* is, const std::string& why) {
+  std::vector<std::pair<std::string, std::string>> all{{"id", id}, {"is", is}};
+  if (!why.empty()) all.emplace_back("why", why);
+  if (const int there = desk_tab(); there >= 0) _tabs[std::size_t(there)].door->say(row_of_words(all));
 }
 
 void Terminal::draw(Graphics& g) {
@@ -540,8 +892,13 @@ void Terminal::draw(Graphics& g) {
   pane.draw(g, card.empty());
   const auto fixed = g.font(mono);
   const auto code = pane.ended();
+  if (const Tab& tab = _tabs[std::size_t(_front)]; tab.lines) {
+    bool look = false;
+    const std::string words = foot(tab, &look);
+    return g.draw_text(words, {box.x, box.bottom() + 6 * _larger}, 14 * _larger, look ? theme.danger : Color::hex(0xf2b84b));
+  }
   g.draw_text(code ? std::format("{} has ended with {}. Enter closes the tab.", pane.name(), std::int64_t(*code))
-                   : std::format("{}   \xc2\xb7   Ctrl+Tab: the next, and You   \xc2\xb7   Ctrl+Shift+W ends it{}", one_line(pane.command()), pane.up() ? "   \xc2\xb7   looking back" : ""),
+                   : std::format("{}   \xc2\xb7   {}   \xc2\xb7   Ctrl+Shift+W ends it{}", one_line(pane.command()), _tabs[std::size_t(_front)].door ? "Ctrl+Shift+D: back" : "Ctrl+Tab: the next, and You", pane.up() ? "   \xc2\xb7   looking back" : ""),
               {box.x, box.bottom() + 6 * _larger}, 14 * _larger, code ? theme.accent : theme.faint);
 }
 
@@ -577,7 +934,7 @@ void Terminal::look_at_errands() {
     for (std::string& l : e->said())
       if (e->what() != "wake" || l.find("woke") != std::string::npos) say(Said::By::Session, e->what(), l); // that nobody was woken is no news
     if (const auto code = e->ended()) {
-      if (*code != 0) say(Said::By::Trouble, e->what(), std::format("it ended with {}", *code));
+      if (*code != 0) say(Said::By::Trouble, e->what(), std::format("it ended with {}", *code)), desk_again();
       else if (e->what() != "wake") say(Said::By::Terminal, e->what(), "done");
       if (*code == 0 && e->what() == "restart") _again = true;
       if (*code == 0 && e->what() == "update" && newer_is_built()) {
@@ -604,9 +961,13 @@ Carried Terminal::carried() {
   Carried c;
   c.said.assign(_back->all().begin(), _back->all().end());
   c.own.assign(_own_waiting.begin(), _own_waiting.end());
-  c.line = _text, c.next_label = _next_label;
+  // The person's own line, and not one of the desk's: the other terminal would show that as theirs.
+  c.line = _stands.id.empty() ? _text : "", c.next_label = _next_label;
+  for (auto u = _under.rbegin(); u != _under.rend() && c.line.empty(); ++u)
+    if (u->second.id.empty()) c.line = u->first;
   if (_follow) c.follows = _follow->of, c.follows_from = _follow->next;
   _panel->where(&c.x, &c.y);
+  c.desk = _desk_again;
   return c;
 }
 
@@ -619,11 +980,13 @@ void Terminal::take_over(const Carried& from) {
   if (from.follows_from >= 0) _follow = {from.follows, from.follows_from};
   if (_text != from.line) _line->set(from.line);
   _at = {from.x, from.y};
+  _desk_again = from.desk;
 }
 
 void Terminal::begin_again() {
   _again = false;
-  if (Place::unseen || !carried().write()) return say(Said::By::Trouble, "", "The newer terminal is not opened: what is here could not be handed to it. `quit`, and open it again.");
+  if (desk_tab() >= 0) return without_desk("restart", false, [this] { _desk_again = true, begin_again(); });
+  if (Place::unseen || !carried().write()) return say(Said::By::Trouble, "", "The newer terminal is not opened: what is here could not be handed to it. `quit`, and open it again."), desk_again();
   _next = std::make_unique<Next>();
 }
 
@@ -637,6 +1000,7 @@ void Terminal::look_at_next() {
     say(Said::By::Trouble, "", "The newer terminal did not open: " + _next->why() + ". This one goes on.");
     _next.reset();
     Carried::forget();
+    desk_again();
   }
 }
 
@@ -651,6 +1015,7 @@ bool Terminal::waits_for_the_one_before() {
   Carried::forget();
   take_hotkey();
   begin_link();
+  desk_again();
   return false;
 }
 
@@ -901,11 +1266,12 @@ void Terminal::complete() {
 
 void Terminal::older(int by) {
   if (_history.empty() || (by > 0 && _in_history >= _history.size())) return;
-  if (_in_history == _history.size()) _drafted = _text;
+  if (_in_history == _history.size()) _drafted = _text, _drafted_is = std::exchange(_stands, {});
   const auto to = std::clamp<std::ptrdiff_t>(std::ptrdiff_t(_in_history) + by, 0, std::ptrdiff_t(_history.size()));
   _in_history = std::size_t(to);
   const std::string draft = _drafted;
   _line->set(_in_history == _history.size() ? draft : _history[_in_history]);
+  if (_in_history == _history.size()) _stands = std::exchange(_drafted_is, {}), _put = std::chrono::steady_clock::now();
   _drafted = draft;
 }
 
@@ -922,6 +1288,9 @@ void Terminal::write_told() {
   all["enter"] = _panel->enter_counts();
   all["said"] = _back->words();
   all["card"] = card;
+  all["whose"] = root.find("whose")->words();
+  bool look = false;
+  all["foot"] = _front >= 0 && _tabs[std::size_t(_front)].lines ? foot(_tabs[std::size_t(_front)], &look) : "";
   all["front"] = _front < 0 ? "" : _tabs[std::size_t(_front)].pane->name();
   all["screen"] = _front < 0 ? "" : _tabs[std::size_t(_front)].pane->screen().words();
   all["tabs"] = root.find("tabs")->words();

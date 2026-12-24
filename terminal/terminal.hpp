@@ -5,6 +5,7 @@
 
 #include "again.hpp"
 #include "aliases.hpp"
+#include "desk_door.hpp"
 #include "editor.hpp"
 #include "errand.hpp"
 #include "line.hpp"
@@ -15,6 +16,7 @@
 
 #include <zengine.hpp>
 
+#include <chrono>
 #include <deque>
 #include <filesystem>
 #include <map>
@@ -27,6 +29,8 @@ namespace terminal {
 /// What the person settled, in <data>/terminal/settings.json.
 struct Settings {
   std::string name, prose_to, hotkey = "Ctrl+Alt+backtick";
+  std::string desk; ///< where the desk is, whole
+  std::string desk_known; ///< the rights of its folder that the person saw and pressed Enter for
   bool asked_prose = false; ///< it was asked once who plain words go to
   std::string wrong;        ///< why the file could not be read; it is then left alone
   static Settings read(const std::filesystem::path& file);
@@ -34,6 +38,8 @@ struct Settings {
 };
 
 class Terminal : public zen::GameState {
+  struct Tab;
+
 public:
   static zen::Window window();
   Terminal();
@@ -79,6 +85,55 @@ private:
   std::string still_running() const; ///< their names, or nothing
   zen::Rectangle area() const; ///< where a program in front is drawn
   void look_at_files();
+  // ---- the desk, and what it hands to the prompt (desk_door.hpp) ----
+  struct Desk { ///< what `desk` starts, and who else can write there; looked at once in a second
+    Found found;
+    std::string beware, note, rights;
+    std::chrono::steady_clock::time_point looked{};
+  };
+  const Desk& the_desk();
+  int desk_tab() const; ///< the one that runs, or -1
+  void open_desk(const Resolved& r);
+  void to_desk_or_back();
+  void desk_again(); ///< it was open before `restart`
+  /// Once the desk has closed, as by its own key: it is asked to, and has a moment for what is on its way. One that does not
+  /// is named and `then` is not done; or, `anyway`, it is ended.
+  void without_desk(const char* word, bool anyway, std::function<void()> then);
+  void look_at_closing();
+  void look_at_door();
+  /// A line that did not come from the keyboard here, onto the prompt. What stands there comes back after it.
+  struct Stands {
+    std::string id;   ///< the desk's word for it; empty: it is the person's own
+    std::string from; ///< whose words it is, as the desk says
+    std::string put;  ///< as it came
+  };
+  void put(const std::string& line, Stands what);
+  void put_back(); ///< what stood there before
+  void let_go(const char* what); ///< the desk is told what became of its line, and it is the person's own from here on
+  void tell_desk(const std::string& id, const char* is, const std::string& why = {});
+  // ---- lines of the desk's for a shell: typed there, and entered by the person ----
+  struct ForShell {
+    std::string id, from, odd;
+    std::vector<std::string> lines;
+    std::size_t at = 0; ///< which of them it is about now
+    enum class Is {
+      Coming, ///< the shell is not at its prompt yet
+      Typed,  ///< and is not to be read there yet
+      Stands,
+      Runs    ///< the one before was entered, and this one comes at the next prompt
+    } is = Is::Coming;
+    std::chrono::steady_clock::time_point since{}, still{}; ///< so for how long; and the screen
+    std::uint64_t seen = 0;
+    bool touched = false, as_sent = true;
+  };
+  void for_shell(const Handed& h);
+  void look_at_lines(Tab& tab);
+  void shell_hears(Tab& tab, const std::vector<Stroke>& strokes);
+  void tell_of(const ForShell& l, const char* is, const std::string& why = {});
+  void lines_gone(Tab& tab); ///< none of them comes to anything any more
+  /// Whether it stands at its prompt with nothing behind that, and in which folder, where that can be told.
+  static bool at_prompt(const Tab& tab, std::string* folder = nullptr);
+  std::string foot(const Tab& tab, bool* look) const; ///< the row under it, while it has lines
   // ---- a newer terminal in this one's place (again.hpp) ----
   bool newer_is_built() const;
   void begin_again();            ///< once nothing is under way
@@ -113,6 +168,21 @@ private:
   std::unique_ptr<Link> _link;
   std::string _text, _drafted;
   LineEditor* _line = nullptr;
+  Stands _stands;                                       ///< what is on the line
+  std::vector<std::pair<std::string, Stands>> _under;   ///< and what was before, the last of them first to come back
+  Stands _drafted_is;                                   ///< of `_drafted`
+  std::chrono::steady_clock::time_point _put{};         ///< when something was last put there
+  std::chrono::steady_clock::time_point _desk_heard{};  ///< when the person last did something in the desk
+  Desk _desk;
+  struct Closing {
+    std::string word;
+    bool anyway = false;
+    std::function<void()> then;
+    std::chrono::steady_clock::time_point until{};
+  };
+  std::optional<Closing> _closing;
+  bool _desk_again = false;
+  const Pane* _before_desk = nullptr;                   ///< where Ctrl+Shift+D goes back to; null: You
   Scrollback* _back = nullptr;
   Resolved _row;          ///< what the row shows, and what Enter does
   bool _changed = false;  ///< it is not what it was, though the line is: Enter is only "I saw"
@@ -127,9 +197,13 @@ private:
   int _next_label = 0;
   std::vector<std::unique_ptr<Errand>> _errands;
   struct Tab {
+    std::unique_ptr<Door> door; ///< the desk's alone
     std::unique_ptr<Pane> pane;
     double age = 0;
     bool shown = false; ///< it has been in front: one that says something and ends at once never is
+    bool shell = false; ///< opened for a line of the desk's
+    std::string prompt; ///< what stood before the first of them
+    std::optional<ForShell> lines;
   };
   std::vector<Tab> _tabs;
   int _front = -1;

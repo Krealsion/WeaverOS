@@ -408,6 +408,13 @@ Resolved resolve(const std::string& typed, const Around& a) {
       return r;
     }
     if (open) return wrong(std::move(r), "a quote is opened and not closed", line + "\"");
+    if (first == "desk" && words.size() == 1) {
+      if (a.desk_runs) return r.kind = Kind::Program, r.desk = true, r.given = {"desk"}, r;
+      const Found found = a.desk ? a.desk() : Found{{}, "there is no desk here", {}};
+      if (found.line.empty()) return wrong(std::move(r), found.wrong, found.right);
+      r.kind = Kind::Program, r.desk = true, r.given = {"desk"}, r.start = found.line, r.beware = a.desk_beware, r.note = a.desk_note;
+      return r;
+    }
     if (first == "send" || first == "ask") return spoken(std::move(r), line, first == "ask", a);
     const std::string both = words.size() > 1 && !words[1].quoted ? first + " " + words[1].text : "";
     const Command* c = command_named(both);
@@ -429,7 +436,7 @@ Resolved resolve(const std::string& typed, const Around& a) {
 
 bool same(const Resolved& a, const Resolved& b) {
   return a.kind == b.kind && a.typed == b.typed && a.to == b.to && a.session == b.session && a.given == b.given && a.command == b.command &&
-         a.own_window == b.own_window && a.start == b.start && a.prose == b.prose && a.message.has_value() == b.message.has_value() &&
+         a.own_window == b.own_window && a.start == b.start && a.desk == b.desk && a.beware == b.beware && a.prose == b.prose && a.message.has_value() == b.message.has_value() &&
          (!a.message || loom::serialize(*a.message) == loom::serialize(*b.message));
 }
 
@@ -439,7 +446,10 @@ Row row_of(const Resolved& r) {
   case Kind::Waiting: return {"", r.wrong};
   case Kind::Near:
   case Kind::Wrong: return {r.wrong, r.right};
-  case Kind::Program: return {(r.own_window ? "opens in a window of its own: " : "runs in a tab: ") + shown(r.start), ""};
+  case Kind::Program:
+    if (r.desk && r.start.empty()) return {"goes to the desk, which is open in a tab", ""};
+    if (r.desk) return {(r.beware.empty() ? "opens" : r.beware + ". It opens") + " the desk in a tab: " + shown(r.start), r.note};
+    return {(r.own_window ? "opens in a window of its own: " : "runs in a tab: ") + shown(r.start), ""};
   case Kind::Local: {
     std::string does = r.command->word;
     for (const std::string& g : r.given)

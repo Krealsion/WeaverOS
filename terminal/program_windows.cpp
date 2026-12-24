@@ -1,10 +1,12 @@
 #include "program.hpp"
+#include "desk_door.hpp"
 #include "line_words.hpp"
 
 #include <zengine/assets.hpp>
 
 #include <algorithm>
 #include <condition_variable>
+#include <cwchar>
 #include <mutex>
 #include <thread>
 #include <vector>
@@ -73,7 +75,7 @@ struct Program::Impl {
   }
 };
 
-Program::Program(const Start& line, int columns, int rows, const std::filesystem::path& folder, std::function<void()> wake)
+Program::Program(const Start& line, int columns, int rows, const std::filesystem::path& folder, std::function<void()> wake, Door* door)
     : _(std::make_unique<Impl>()) {
   Impl& p = *_;
   p.wake = std::move(wake), p.columns = columns, p.rows = rows;
@@ -99,22 +101,38 @@ Program::Program(const Start& line, int columns, int rows, const std::filesystem
   ::SetInformationJobObject(p.job, JobObjectExtendedLimitInformation, &limits, sizeof limits);
 
   SIZE_T room = 0;
-  ::InitializeProcThreadAttributeList(nullptr, 2, 0, &room);
+  ::InitializeProcThreadAttributeList(nullptr, 3, 0, &room);
   std::vector<char> list(room);
   STARTUPINFOEXW how{};
   how.StartupInfo.cb = sizeof how;
   how.StartupInfo.dwFlags = STARTF_USESTDHANDLES; // none of ours: else a program could be given this one's
   how.lpAttributeList = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(list.data());
-  ::InitializeProcThreadAttributeList(how.lpAttributeList, 2, 0, &room);
+  ::InitializeProcThreadAttributeList(how.lpAttributeList, 3, 0, &room);
   ::UpdateProcThreadAttribute(how.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE, p.console, sizeof p.console, nullptr, nullptr);
   // In the job from its first instruction: nothing it starts is outside.
   ::UpdateProcThreadAttribute(how.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_JOB_LIST, &p.job, sizeof p.job, nullptr, nullptr);
+  // A door's far ends go to this program by name, and nothing else of this one's does. No other is told that there is one,
+  // whatever stood around this one as it was started.
+  HANDLE given[2] = {};
+  std::wstring around;
+  if (wchar_t* const all = ::GetEnvironmentStringsW()) {
+    for (const wchar_t* at = all; *at; at += std::wcslen(at) + 1)
+      if (_wcsnicmp(at, L"WEAVEROS_DOOR=", 14) != 0) around.append(at, std::wcslen(at) + 1);
+    ::FreeEnvironmentStringsW(all);
+  }
+  if (door && door->far_end(0) && door->far_end(1)) {
+    for (int i = 0; i < 2; ++i) given[i] = reinterpret_cast<HANDLE>(door->far_end(i));
+    ::UpdateProcThreadAttribute(how.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, given, sizeof given, nullptr, nullptr);
+    around += L"WEAVEROS_DOOR=" + std::to_wstring(door->far_end(0)) + L" " + std::to_wstring(door->far_end(1)) + L'\0';
+  }
+  around += L'\0';
   PROCESS_INFORMATION process{};
   std::wstring own = line;
-  const BOOL ok = ::CreateProcessW(nullptr, own.data(), nullptr, nullptr, FALSE, EXTENDED_STARTUPINFO_PRESENT, nullptr,
+  const BOOL ok = ::CreateProcessW(nullptr, own.data(), nullptr, nullptr, given[0] != nullptr, EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT, around.data(),
                                    folder.empty() ? nullptr : folder.c_str(), &how.StartupInfo, &process);
   const DWORD error = ::GetLastError();
   ::DeleteProcThreadAttributeList(how.lpAttributeList);
+  if (door) door->given();
   if (!ok) {
     fail("it could not be started", error);
     return;
@@ -159,6 +177,12 @@ Program::~Program() {
 
 const std::string& Program::trouble() const { return _->trouble; }
 unsigned long Program::process() const { return _->id; }
+
+bool Program::alone() const {
+  JOBOBJECT_BASIC_ACCOUNTING_INFORMATION all{};
+  return _->job && ::QueryInformationJobObject(_->job, JobObjectBasicAccountingInformation, &all, sizeof all, nullptr) && all.ActiveProcesses == 1;
+}
+std::filesystem::path Program::in() const { return {}; }
 
 std::string Program::take(std::size_t most) {
   std::string out;
@@ -209,6 +233,12 @@ Start start_of(const std::filesystem::path& program, const std::vector<std::stri
   return line;
 }
 std::string shown(const Start& start) { return zen::detail::utf8(std::filesystem::path(start)); }
+
+Start shell_of() {
+  wchar_t system[MAX_PATH] = {};
+  ::GetSystemDirectoryW(system, MAX_PATH);
+  return L"\"" + std::wstring(system) + L"\\WindowsPowerShell\\v1.0\\powershell.exe\" -NoLogo";
+}
 
 Found find_program(const std::string& command, const std::filesystem::path& folder) {
   const std::vector<Word> words = words_of(command);

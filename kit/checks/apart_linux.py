@@ -17,6 +17,7 @@ import unseen
 # As Windows' checks call them; here they are the names of X11's keys.
 ENTER, ESCAPE, BACK, TAB, A, E, L, UP, CTRL, SHIFT = "Return", "Escape", "BackSpace", "Tab", "a", "e", "l", "Up", "ctrl", "shift"
 W, C, V, F10, HOME, END = "w", "c", "v", "F10", "Home", "End"
+D, W_KEY, DOWN = "d", W, "Down"
 CODES = {**{letter: first + i for first, row in ((16, "qwertyuiop"), (30, "asdfghjkl"), (44, "zxcvbnm")) for i, letter in enumerate(row)},
          "BackSpace": 14, "F10": 68, "Home": 102, "End": 107, "Left": 105, "Right": 106, "F1": 59, "F4": 62, "ctrl": 29, "shift": 42, "alt": 56, **unseen.KEYS}
 unseen.KEYS.update(CODES)

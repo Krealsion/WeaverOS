@@ -21,7 +21,8 @@ namespace terminal {
 class Pane {
 public:
   /// `command`: as it was typed. `line`: what is started for it.
-  Pane(std::string command, const Start& line, const std::filesystem::path& folder, std::function<void()> wake);
+  /// `door`: what it is given of one (desk_door.hpp); it lives at least until the program was started.
+  Pane(std::string command, const Start& line, const std::filesystem::path& folder, std::function<void()> wake, class Door* door = nullptr);
 
   const std::string& command() const { return _command; }
   /// The program's own name, for a tab: "htop".
@@ -33,12 +34,18 @@ public:
   bool update(double dt);
   /// What the person does, while it is in front. Shift with the mouse chooses words, also where the
   /// program wants the mouse; Ctrl+Shift+C copies them, which `copied` then has.
-  void hears(const zen::Input& input);
+  /// `no_enter`: an Enter is not handed on.
+  void hears(const zen::Input& input, bool no_enter = false);
   std::string copied() { return std::exchange(_copied, {}); }
   /// Linux' other clipboard: words that have just been chosen, and that the middle button asks for what is there.
   std::string picked() { return std::exchange(_picked, {}); }
   bool wants_picked() { return std::exchange(_wants_picked, false); }
   void paste(const std::string& words);
+  /// Words typed for the person, as a line that they did not enter; it does not count as used by them for that.
+  void types(const std::string& words);
+  /// What stands before its cursor in the line that it is in, however many rows that takes; and whether anything stands behind it.
+  std::string before_cursor(bool* behind = nullptr) const;
+  const Program* program() const { return _program.get(); }
   void draw(zen::Graphics& g, bool in_front) const;
   /// Told when the window comes to the front and leaves it.
   void focus(bool on);
@@ -69,6 +76,7 @@ private:
   Start _line;
   std::filesystem::path _folder;
   std::function<void()> _wake;
+  Door* _door = nullptr;
   std::size_t _up = 0;   ///< rows up from the end, into the past
   double _wheel = 0;
   struct Place {

@@ -28,8 +28,9 @@ std::string shown(const Start& start);
 
 class Program {
 public:
-  /// `wake` is called on a thread of this object's when there is something to take, or the program has ended.
-  Program(const Start& line, int columns, int rows, const std::filesystem::path& folder, std::function<void()> wake);
+  /// `wake` is called on a thread of this object's when there is something to take, or the program has ended. `door`: it is
+  /// given that one's far ends, and is the only program that ever is.
+  Program(const Start& line, int columns, int rows, const std::filesystem::path& folder, std::function<void()> wake, class Door* door = nullptr);
   ~Program();
   Program(const Program&) = delete;
   Program& operator=(const Program&) = delete;
@@ -44,6 +45,10 @@ public:
   /// Its exit code, once it has ended and all it wrote was taken.
   std::optional<unsigned long> ended() const;
   unsigned long process() const;
+  /// Nothing that it started runs in front of it: of a shell, that it waits for a line, or does something by itself.
+  bool alone() const;
+  /// The folder it is in now, where the system says it: Linux. Empty elsewhere.
+  std::filesystem::path in() const;
 
 private:
   struct Impl;
@@ -57,5 +62,7 @@ struct Found {
   std::string wrong, right;
 };
 Found find_program(const std::string& command, const std::filesystem::path& folder);
+/// The shell for a line that was handed in: the system's own PowerShell, by its place and not by its name; on Linux the person's.
+Start shell_of();
 
 } // namespace terminal

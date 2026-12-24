@@ -194,6 +194,8 @@ const std::vector<Command>& commands() {
       {"logs", "the logs, to look through and to follow, in a tab; `open logs`: in a window", "", "", {{"words", What::Rest, "", false}}},
       {"run", "a text program, in a tab of this window", "", "", {{"program", What::Rest}}},
       {"open", "the same in a window of its own, which goes on without this one", "", "", {{"program", What::Rest}}},
+      {"desk", "your desk, in a tab of its own; Ctrl+Shift+D goes there and back. A line that is picked in it comes to the prompt here", "", "", {}},
+      {"desk-is", "where the desk is: its desk.py", "", "", {{"path", What::Rest}}},
       {"hold", "turn an agent away, or `all` of them, until you lift it", desk, "living.Hold", {{"name"}, {"why", What::Rest, "", false}}},
       {"lift", root_is_there ? "root's: lifts a hold or a denial; type `root` first" : "lift a hold or a denial, once you say so in the session's dialog", desk, "living.Lift", {{"name"}}, nullptr, root_is_there ? 30.0 : 900.0},
       {"root", root_is_there ? "the host's own console, for what is to be allowed, denied, lifted or watched; Windows asks you first" : "the host's own console: there is none on Linux yet", desk, "living.OpenRoot", {}, show_root},

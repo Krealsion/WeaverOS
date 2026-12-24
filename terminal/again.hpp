@@ -22,6 +22,7 @@ struct Carried {
   std::int64_t follows_from = -1; ///< -1: none is
   std::vector<std::string> own;   ///< for the person's own log, and not in it yet
   std::int64_t x = 0, y = 0;      ///< where the window is
+  bool desk = false;              ///< the desk was open
   bool write() const;
   static bool read(Carried* to);
   static void forget();

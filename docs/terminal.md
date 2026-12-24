@@ -53,6 +53,7 @@ or `log`, before you do it again. A command that failed never turns into a lette
 | `log note <words>` | a line in the shared log, for every agent |
 | `logs`, `logs <words>`, `open logs` | [the logs](#the-logs), to look through and follow, in a tab or in a window |
 | `run <program> ...`, `open <program> ...` | [a program](#programs-in-it), in a tab or in a window of its own |
+| `desk` | [your desk](#the-desk), in a tab of its own. `desk-is <path>` says where it is |
 | `hold <agent> [<why>]`, `hold all` | turn an agent away until you lift it |
 | `root` | [the host's own console](#root), where holds and denials are lifted too |
 | `apps`, `apps <name>` | [your applications](your-applications.md): what is installed, whether it is open, what it keeps |
@@ -84,6 +85,7 @@ The top row is the terminal's, and no program can draw there. It says **YOU** wh
 | Key | What it does |
 |---|---|
 | `Ctrl+Tab`, with `Shift` the other way | the next tab; you are one of them |
+| `Ctrl+Shift+D` | to [the desk](#the-desk), and back |
 | `Ctrl+Shift+W` | ends the program, and all it started |
 | `Ctrl+Shift+C`, `Ctrl+V` | copies what you chose with the mouse; pastes |
 | `Shift+PageUp`, `Shift+PageDown`, the wheel | back through what it wrote |
@@ -99,6 +101,40 @@ Tabs go on while the session is stopped, started or updated. They end with the t
 
 A program is no guest of the session. It speaks to it only as any other program does, by a guest's name and
 secret.
+
+## The desk
+
+The desk is a program that shows what waits for you, and in which you pick things by a letter. `desk` opens it, and
+`Ctrl+Shift+D` goes there and back, from any tab. Where it is you say once, by `desk-is C:\src\desk\desk.py`, which writes it
+into `settings.json`. When somebody else can write in its folder, the row says who before you press Enter: they can change what
+it does, and it runs as you. That is said once, and again when anything about the folder's rights is another.
+
+**A line that you pick there comes to your prompt.** Whose it is stands before it, and what Enter would do under it:
+
+```text
+you, from vision by the desk > take C:\Users\ada\field.zip
+ask @living.desk living.Take path=C:\Users\ada\field.zip
+```
+
+Nothing is done until you press Enter, and no Enter counts in the first 0.4 seconds. `Escape` puts the line away. What you were
+writing comes back after it. The desk hears whether you entered it, entered it in other words, or put it away, and nothing else.
+
+**A line for a shell**, such as `git status`, comes to a PowerShell in a tab, in the folder that the desk names; on Linux to your
+own shell. It is typed there and not entered, and the row under the tab says whose it is until you press Enter or `Escape`. A
+shell that was opened for such a line, and stands at its prompt in that folder, is used again. Several lines come one after the
+other, each when the shell stands at its prompt.
+
+`quit` and `restart` pass over an open desk: it is asked to close, as by its own key, and `restart` opens it again. One that is not
+done with something within 5 seconds is named, and nothing ends.
+
+- The way there is a pipe without a name, which only the desk that `desk` started has. The same program started by `run` has none, and
+  nothing that a program prints gets there.
+- A line is taken only while the desk is in front and right after you did something in it. A line end, a letter that steers and `root` are
+  refused. Letters that do not show are written out, as `<200B>`, and said.
+- A line that names a place on another PC (`\\there\x`) is not looked at, and cannot be entered: a look alone tells that PC of you.
+  For a shell it is refused. Type it yourself, if you mean it.
+- **It is the desk that says whose a line is.** The terminal cannot know. What the desk starts could use the pipe if the desk gave it away,
+  and a program that runs as you can take it, as it can press your keys.
 
 ## Anew, without closing anything
 
@@ -217,6 +253,7 @@ You should now be able to do the following:
 
 - Say what a line will do before you press Enter, and send plain words to an agent.
 - Run a program in a tab or in a window, and get back to your own line.
+- Open the desk, and enter a line that you picked in it.
 - Begin all of it anew with one word, and say what that ends.
 - Make an alias, and a key for it.
 - Find something again in the shared log, and in your own.

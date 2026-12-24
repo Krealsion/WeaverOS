@@ -7,9 +7,12 @@ else()
   set(half linux)
   set(hold hold_linux.cpp)
 endif()
-add_library(terminal-line STATIC aliases.cpp commands.cpp line.cpp link.cpp signal_${half}.cpp program_${half}.cpp ${hold})
+add_library(terminal-line STATIC aliases.cpp commands.cpp desk_door.cpp desk_door_${half}.cpp line.cpp link.cpp outside_${half}.cpp signal_${half}.cpp program_${half}.cpp ${hold})
 target_link_libraries(terminal-line PUBLIC zengine loom::terminal loom::bridge PRIVATE living-door zengine-warnings)
 target_include_directories(terminal-line PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+if(WIN32)
+  target_link_libraries(terminal-line PRIVATE advapi32)
+endif()
 zen_detail_same_runtime(terminal-line)
 
 # The screen a program sees, with no program and no window in it.
@@ -20,6 +23,9 @@ zen_add_test(test-cells test_cells.cpp)
 target_link_libraries(test-cells PRIVATE terminal-cells)
 zen_add_test(test-keys test_keys.cpp)
 target_link_libraries(test-keys PRIVATE terminal-cells)
+
+zen_add_test(test-desk-door test_desk_door.cpp)
+target_link_libraries(test-desk-door PRIVATE terminal-line)
 
 zen_add_test(test-line test_line.cpp)
 target_link_libraries(test-line PRIVATE terminal-line living-mail living-store living-log)

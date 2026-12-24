@@ -180,6 +180,9 @@ def close(p, page, rows, to_end):
     page.say("  1. Open the terminal: %s" % p.terminal())
     page.say("     It is where you type to WeaverOS. %s bring it up later on, and Escape puts it away. Type `status`." % system.key)
     n = 2
+    if p.tutorial() and "first-steps" not in look.loaded(p):
+        page.say('  %d. Type this in it, for a tutorial that you grow a plant in:\n     take "%s"' % (n, p.tutorial()))
+        n += 1
     if p.cloned:
         page.say("  %d. For an application of your own, here in %s:\n     python weaveros.py new mine" % (n, system.shell))
     page.say("If something is wrong one day, `%s` says what." % again)

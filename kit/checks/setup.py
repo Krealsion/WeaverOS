@@ -270,6 +270,8 @@ def main():
             p.headless()
             code, said = p.types("ada", "", "")
             c.that("and a session that lets them in", code == 0 and p.is_in(), said)
+            if os.path.isfile(os.path.join(folder, "pieces", "first-steps.zip")):
+                c.that("it says how the tutorial is taken in", "take \"%s\"" % os.path.join(folder, "pieces", "first-steps.zip") in said, said)
 
             def door(*args, python=False, typed="n\n"):
                 """setup.cmd, as a double-click has it: with the Python of this check, or with none to be found."""

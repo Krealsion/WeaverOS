@@ -1,6 +1,6 @@
 # cmake -DFROM=<this repository> -DBUILT=<build folder> -DSESSION=<folder> -DTO=<folder> -DLOOM=<source> -DZENGINE=<source>
 #       -DWASMTIME=<as it was built>
-#       -DVERSION=<x.y.z> -P ship.cmake
+#       -DVERSION=<x.y.z> [-DFIRST_STEPS=<first-steps.zip>] -P ship.cmake
 #
 # The folder that is handed out: all that runs, in one place, which works where it is put (docs/handed-out.md),
 # and the same as a .zip beside it.
@@ -22,6 +22,10 @@ file(COPY "${FROM}/kit" DESTINATION "${TO}" PATTERN "checks" EXCLUDE PATTERN "mu
 file(COPY "${FROM}/prompts" "${BUILT}/loom_python" DESTINATION "${TO}" PATTERN "__pycache__" EXCLUDE)
 file(COPY "${FROM}/docs" DESTINATION "${TO}" PATTERN "handed-out.md" EXCLUDE)
 file(COPY "${FROM}/AGENTS.md" "${FROM}/LICENSE" "${FROM}/THIRD_PARTY_NOTICES.md" "${FROM}/setup.cmd" DESTINATION "${TO}")
+if(FIRST_STEPS) # the tutorial, as a piece that is taken in like any other; the setup says how
+  file(MAKE_DIRECTORY "${TO}/pieces")
+  file(COPY_FILE "${FIRST_STEPS}" "${TO}/pieces/first-steps.zip")
+endif()
 file(COPY_FILE "${FROM}/docs/handed-out.md" "${TO}/README.md")
 
 # Where its source is: which the licence asks for, and whoever has the folder may want.

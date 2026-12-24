@@ -88,6 +88,11 @@ python weaveros.py new mine
 In a clone, that makes a folder `mine` beside it, with a window and a button in it to begin from, and says the lines that
 build it and load it. `--in <folder>` puts it somewhere else. [Starting out](start.md#your-first-piece) has what is in one.
 
+## The tutorial
+
+`first-steps` is WeaverOS's tutorial, and itself an application in it. When it came with your folder, as
+`pieces\first-steps.zip`, the setup says at its end how to take it in.
+
 ## Another home, another port
 
 `--home <folder>`, or `WEAVEROS_HOME`, has it look at another session's home, and `--listen <port>` names the port of a

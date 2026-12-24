@@ -95,6 +95,14 @@ class Place:
     def is_built(self):
         return all(os.path.isfile(f) for f in self.programs())
 
+    def tutorial(self):
+        """The tutorial, as a piece somebody built, where it was handed out with this."""
+        for each in ("pieces", os.path.join("build", "pieces")):
+            f = os.path.join(self.repo, each, "first-steps.zip")
+            if os.path.isfile(f):
+                return f
+        return ""
+
     def at(self, *name):
         return os.path.join(self.home, *name)
 

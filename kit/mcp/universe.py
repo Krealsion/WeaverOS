@@ -161,7 +161,7 @@ class Universes(object):
         if branch:
             source = "branch"
         port = self._free_port()
-        os.makedirs(home)
+        system.private_folder(home)
         try:
             program, core = self._program(home, source, branch)
             self._copy_state(home)
@@ -341,7 +341,7 @@ class Universes(object):
         if os.path.exists(home):
             self.drop(name) if os.path.isfile(os.path.join(home, "universe.json")) else \
                 self._take_away(home)
-        os.makedirs(home)
+        system.private_folder(home)
         found, yes = [], True
         try:
             src, build = os.path.join(home, "src"), os.path.join(home, "build")

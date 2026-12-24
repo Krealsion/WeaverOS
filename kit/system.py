@@ -25,14 +25,22 @@ def is_library(file):
     return file.lower().endswith(library(""))
 
 
+def private_folder(folder):
+    """That folder, and those above it that are not there yet, made so that no other account looks into them: what is
+    said, done and kept in them is this one's. On Windows a person's own folder sees to that; on Linux many a system
+    lets every account read there."""
+    before = None if WINDOWS else os.umask(0o077)
+    try:
+        os.makedirs(folder, exist_ok=True)
+    finally:
+        if before is not None:
+            os.umask(before)
+
+
 def made_private(path, text):
     """Written so that no other account can read it, not for a moment. On Windows that is what the folder it goes
     into says, and a person's own folder says so; on Linux a file says it of itself."""
-    folder = os.path.dirname(os.path.abspath(path))
-    if WINDOWS:
-        os.makedirs(folder, exist_ok=True)
-    else:
-        os.makedirs(folder, mode=0o700, exist_ok=True)
+    private_folder(os.path.dirname(os.path.abspath(path)))
     beside = "%s.%d.next" % (path, os.getpid())
     with open(os.open(beside, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8", newline="\n") as f:
         f.write(text)

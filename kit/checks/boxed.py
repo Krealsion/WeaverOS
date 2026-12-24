@@ -153,6 +153,8 @@ def main():
         s.guest("do", "box", "press:H")
         c.that("one that leaves nobody any time is stopped", until(lambda: "it held up all the others" in s.guest("notes", "box"), 45), s.guest("notes", "box"))
         c.that("and all is quick again", (lambda t: words("other")[:1] == ["Count: 0"] and time.monotonic() - t < 2)(time.monotonic()), s.guest("status"))
+        said = [s.guest("drive", "box", what) for what in ("play", "step", "again")]
+        c.that("nobody sets it going again but by `reload`, and that is said", all("`reload box` begins it anew" in x for x in said), said)
         s.guest("reload", "box")
         until(lambda: "Count: 2" in words("box"), 6)
 

@@ -208,6 +208,8 @@ void Desk::on(const msg::Drive& m, loom::Mail& mail) {
   static const std::set<std::string> known{"pause", "play", "again", "show", "step"};
   if (!known.contains(m.what))
     return (void)mail.answer(loom::Refused{"'" + m.what + "' is not pause, play, again, show or step"});
+  if (p->stopped && m.what != "show")
+    return (void)mail.answer(loom::Refused{"'" + m.piece + "' is stopped: " + p->trouble + ". `reload " + m.piece + "` begins it anew"});
   _s->drive(*p, m.what);
   (void)mail.answer(loom::Result{m.piece + ": " + m.what});
 }

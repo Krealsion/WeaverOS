@@ -1,6 +1,6 @@
 # cmake -DFROM=<this repository> -DBUILT=<build folder> -DSESSION=<folder> -DTO=<folder> -DLOOM=<source> -DZENGINE=<source>
 #       -DWASMTIME=<as it was built>
-#       -DVERSION=<x.y.z> [-DFIRST_STEPS=<first-steps.zip>] -P ship.cmake
+#       -DVERSION=<x.y.z> [-DFIRST_STEPS=<first-steps.zip>] [-D<NAME>_COMMIT=<commit>] -P ship.cmake
 #
 # The folder that is handed out: all that runs, in one place, which works where it is put (docs/handed-out.md),
 # and the same as a .zip beside it.
@@ -26,6 +26,7 @@ if(FIRST_STEPS) # the tutorial, as a piece that is taken in like any other; the 
   file(MAKE_DIRECTORY "${TO}/pieces")
   file(COPY_FILE "${FIRST_STEPS}" "${TO}/pieces/first-steps.zip")
 endif()
+file(COPY "${FROM}/applications" DESTINATION "${TO}") # where others are to be had, which the terminal shows (terminal/shelf.cpp)
 file(COPY_FILE "${FROM}/docs/handed-out.md" "${TO}/README.md")
 
 # Where its source is: which the licence asks for, and whoever has the folder may want.
@@ -34,8 +35,13 @@ foreach(each IN ITEMS "WeaverOS|${FROM}" "Zengine|${ZENGINE}" "Loom|${LOOM}")
   string(REPLACE "|" ";" each "${each}")
   list(GET each 0 name)
   list(GET each 1 where)
-  execute_process(COMMAND git -C "${where}" rev-parse HEAD OUTPUT_VARIABLE commit OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
-  execute_process(COMMAND git -C "${where}" status --porcelain --untracked-files=no OUTPUT_VARIABLE changed ERROR_QUIET)
+  string(TOUPPER "${name}" upper)
+  set(commit "${${upper}_COMMIT}") # `weaveros.py release` builds what a commit has, in no Git repository, and says which it was
+  set(changed "")
+  if(NOT commit)
+    execute_process(COMMAND git -C "${where}" rev-parse HEAD OUTPUT_VARIABLE commit OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+    execute_process(COMMAND git -C "${where}" status --porcelain --untracked-files=no OUTPUT_VARIABLE changed ERROR_QUIET)
+  endif()
   if(NOT commit)
     set(commit "(not known)")
   endif()
@@ -45,6 +51,7 @@ foreach(each IN ITEMS "WeaverOS|${FROM}" "Zengine|${ZENGINE}" "Loom|${LOOM}")
   endif()
   string(APPEND source "  ${name}\n    https://github.com/Krealsion/${name}\n    commit ${commit}\n\n")
 endforeach()
+string(APPEND source "Who may see those repositories has it there. All others have it too: weaveros-${VERSION}-source.zip has all of it at these commits,\nand is to be had where this was. What came with the builder's installer has it in the folder `source`.\n\n")
 string(APPEND source "What else is in it, and under what licence: THIRD_PARTY_NOTICES.md.\n")
 file(WRITE "${TO}/SOURCE.txt" "${source}")
 

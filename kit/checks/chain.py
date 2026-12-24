@@ -60,7 +60,7 @@ class Place:
             shutil.rmtree(folder, ignore_errors=True, onexc=None) if sys.version_info < (3, 12) else shutil.rmtree(folder, onexc=lambda f, p, e: (os.path.exists(p) and (os.chmod(p, 0o700), f(p))))
         os.makedirs(folder, exist_ok=True)
         with open(folder + "/CMakeLists.txt", "w") as f:
-            f.write('cmake_minimum_required(VERSION 4.2)\nproject(%s LANGUAGES NONE)\ninclude("%s")\n%s%s\nweaveros_stands_on()\n' % (
+            f.write('cmake_minimum_required(VERSION 3.28...4.2)\nproject(%s LANGUAGES NONE)\ninclude("%s")\n%s%s\nweaveros_stands_on()\n' % (
                 name, CHAIN, 'weaveros_brings(zengine "%s/%s" "")\n' % (self.at, zengine) if zengine else "", brings))
         self.says(name, on, **other)
         if local:

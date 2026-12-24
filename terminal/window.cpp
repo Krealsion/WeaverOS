@@ -36,6 +36,7 @@ bool SDLCALL change_event(void*, SDL_Event* e) {
 void take_all_keys(bool panel) {
   closing_hides = panel;
   before_windows(panel);
+  SDL_SetHint(SDL_HINT_VIDEO_ALLOW_SCREENSAVER, "1"); // SDL thinks of games: it would keep the screen on for as long as this is open
   SDL_SetEventFilter(change_event, nullptr);
 }
 

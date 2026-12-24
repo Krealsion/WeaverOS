@@ -69,7 +69,7 @@ public:
   void ask(Question q);
   /// What the person answered since the last call, in order.
   std::vector<Answer> answers();
-  /// Whether `id` is waiting to be shown, or shown now.
+  /// Whether `id` is waiting to be shown, or shown now, or its answer waits to be taken.
   bool asking(int id);
   /// How many questions the person has to answer before they see this one: 0 while it is shown, or answered already.
   int before(int id);

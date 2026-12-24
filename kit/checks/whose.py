@@ -65,6 +65,23 @@ def main():
                s.rules()["garden"]["content_id"] == build_of(mine) and "ada" in s.read("approvals.json")
                and "grace" not in s.read("approvals.json"), s.read("approvals.json"))
 
+        # ---- nor in the moment in which they answer ----
+        grace = client.Connection(json.loads(s.read("door.json"))["listen"], "secret-of-grace", claimed="grace+compat")
+        came = []
+        for n in range(4):
+            name = "swift%d" % n
+            s.guest("load", name, mine)
+            until(lambda: name in s.asked())
+            s.answer(name, "allow")
+            end = time.monotonic() + 0.5
+            while time.monotonic() < end:
+                grace.ask("living.Load", {"name": name, "path": theirs, "assets": "", "watch": False}, role="living.desk", fire=True)
+                grace.poll(0.001)
+            came.append(until(lambda: s.runs(name), 3) and s.rules()[name]["content_id"] == build_of(mine) and s.asked().count(name) == 1)
+            s.answer(name, "notnow")
+        grace.close()
+        c.that("the person's yes is not lost to who asks for the same name as they give it", all(came), (came, s.asked()))
+
         # ---- the build shown is the build allowed ----
         shown = s.lib(PIECE, "shown.dll")
         first = build_of(shown)

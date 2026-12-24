@@ -40,6 +40,8 @@ std::vector<Answer> Asker::answers() {
 bool Asker::asking(int id) {
   std::lock_guard lock(_m);
   if (_showing == id) return true;
+  for (const Answer& a : _answered)
+    if (a.id == id) return true; // given, and not taken yet: nothing else takes its place meanwhile
   for (const Question& q : _queue)
     if (q.id == id) return true;
   return false;

@@ -59,8 +59,15 @@ def make(*targets):
         print("weaveros: there is no CMake here, 4.2 or newer: `%s weaveros.py needs build` gets it" % ("python" if system.WINDOWS else "python3"), file=sys.stderr)
         return False
     folder = os.path.join(HERE, "build")
-    steps = [["cmake", "-S", HERE, "-B", folder],
-             ["cmake", "--build", folder, "--config", "Release", "--parallel", str(os.cpu_count() or 4)]]
+    more, at_once = [], os.cpu_count() or 4
+    if not system.WINDOWS:
+        sys.path.insert(0, os.path.join(HERE, "kit", "setup"))
+        import linux
+        at_once = linux.at_once()
+        if not os.path.isfile(os.path.join(folder, "CMakeCache.txt")):
+            more = linux.first_configure(env)
+    steps = [["cmake", "-S", HERE, "-B", folder, *more],
+             ["cmake", "--build", folder, "--config", "Release", "--parallel", str(at_once)]]
     if targets:
         steps[1] += ["--target", *targets]
     for step in steps:

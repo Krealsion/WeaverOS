@@ -7,7 +7,10 @@
 # keeper/   what keeps it up, and looks after its home
 # core/     small libraries the session is made of, which a piece may use too
 # kit/      what a guest reaches the session with, and what keeps it up (Python, nothing to build)
-cmake_minimum_required(VERSION 4.2) # the first that knows Visual Studio 2026
+cmake_minimum_required(VERSION 3.28...4.2) # what Ubuntu 24.04 has
+if(CMAKE_HOST_WIN32 AND CMAKE_VERSION VERSION_LESS 4.2)
+  message(FATAL_ERROR "On Windows this takes CMake 4.2 or newer, the first that knows Visual Studio 2026, and here is ${CMAKE_VERSION}.")
+endif()
 project(weaveros VERSION 0.1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)
@@ -37,6 +40,9 @@ else()
 endif()
 set(LOOM_WASMTIME_SHARED ON CACHE BOOL "" FORCE) # beside the session, as on Windows, so that a core can be unloaded
 set(LOOM_WASMTIME_DIR "${wasmtime_folder}" CACHE PATH "Where Wasmtime is, as it was built" FORCE)
+if(NOT LIVING_BOX_ALONE)
+  include(cmake/sdl.cmake)
+endif()
 # Zengine is built with the Loom above, not with the one it would fetch.
 set(ZENGINE_LOOM_DIR "${loom_source}" CACHE PATH "Where Loom's source is" FORCE)
 add_subdirectory("${zengine_source}" zengine EXCLUDE_FROM_ALL)
@@ -72,8 +78,9 @@ if(PROJECT_IS_TOP_LEVEL) # a piece's own project takes what is above, and builds
   add_custom_target(loom-python ALL COMMENT ""
     COMMAND "${CMAKE_COMMAND}" -E copy_directory_if_different "${loom_source}/python/loom_session" "${CMAKE_BINARY_DIR}/loom_python/loom_session" VERBATIM)
   add_dependencies(living-session loom-python)
-  if(WIN32) # what is handed out has the terminal in it, which is not on Linux yet
+  if(WIN32 OR WEAVEROS_SDL_IS_OWN)
     # The folder that is handed out (docs/handed-out.md): cmake --build build --config Release --target weaveros-ship
+    # On Linux it carries its own SDL, so it is made in a build of -DWEAVEROS_OWN_SDL=ON (release/linux/fresh_linux.py).
     set(WEAVEROS_FIRST_STEPS "" CACHE FILEPATH "The tutorial as a .zip, to be handed out with it; empty: without")
     foreach(each WEAVEROS ZENGINE LOOM)
       set(${each}_COMMIT "" CACHE STRING "Which commit its source is of, where that is no Git repository; empty: Git is asked")
@@ -81,6 +88,7 @@ if(PROJECT_IS_TOP_LEVEL) # a piece's own project takes what is above, and builds
     add_custom_target(weaveros-ship VERBATIM COMMENT ""
       COMMAND "${CMAKE_COMMAND}" "-DFROM=${CMAKE_SOURCE_DIR}" "-DBUILT=${CMAKE_BINARY_DIR}" "-DSESSION=$<TARGET_FILE_DIR:living-session>"
               "-DTO=${CMAKE_BINARY_DIR}/ship/weaveros" "-DLOOM=${loom_source}" "-DZENGINE=${zengine_source}" "-DWASMTIME=${LOOM_WASMTIME_DIR}" "-DVERSION=${PROJECT_VERSION}" "-DWEAVEROS_COMMIT=${WEAVEROS_COMMIT}" "-DZENGINE_COMMIT=${ZENGINE_COMMIT}" "-DLOOM_COMMIT=${LOOM_COMMIT}" "-DFIRST_STEPS=${WEAVEROS_FIRST_STEPS}"
+              "-DSDL=$<$<NOT:$<BOOL:${WIN32}>>:$<TARGET_FILE:SDL3::SDL3>>" "-DSDL_SOURCE=${sdl_source}"
               -P "${CMAKE_SOURCE_DIR}/cmake/ship.cmake")
     add_dependencies(weaveros-ship weaveros weaveros-keeper living-session loom-python)
   endif()

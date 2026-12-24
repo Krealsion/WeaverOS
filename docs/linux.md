@@ -9,19 +9,55 @@ assumes that you have read [starting out](start.md).
 
 ## Set it up
 
-It is built and tried on Ubuntu 26.04 with GCC 15.2, CMake 4.2 and SDL 3.4, on x86-64. GCC 14 is the oldest that
-has a chance, and no other processor has one. Its windows are tried on GNOME 50, on sway, and under X11 with openbox; each
-without a screen, and not at a desk yet.
+It runs on 64-bit PCs with an Intel or AMD processor, and a Linux with glibc 2.38 and the C++ library of GCC 13, or newer
+ones: Ubuntu from 24.04 on, Debian from 13, Fedora from 39. Its windows are tried on GNOME 50, on sway, and under X11 with
+openbox; each without a screen, and not at a desk yet.
+
+### Built already
+
+Three files are handed out for Linux: `install.sh`, and beside it `weaveros_<version>_amd64.deb` and
+`weaveros-<version>-linux-x64.tar.gz`. Put them in one folder, and type there:
 
 ```bash
-sudo apt install g++ cmake ninja-build git python3 libsdl3-dev libdecor-0-plugin-1-gtk
+sh install.sh
 ```
+
+It says what it would do on your system, with the very lines, and does it once you press Enter:
+
+| | It takes | What it does | To undo it |
+|---|---|---|---|
+| On Ubuntu and Debian, if you may be the administrator | the .deb | `apt` puts it into `/opt/weaveros`, for everybody | `sudo apt remove weaveros` |
+| Elsewhere, and by `sh install.sh --for-me` | the .tar.gz | puts it into `~/.local/opt/weaveros`, for you | `sh ~/.local/opt/weaveros/install.sh --remove` |
+
+Then `weaveros` opens the terminal, and so does your desktop's menu. SDL, which opens the windows, comes with it. What
+SDL itself needs of the system, `libX11` and its like, the .deb names, and `install.sh` gets where it is missing.
+Python is for the tools of agents. `--dry-run` shows it all and does nothing.
+
+What you make is in `~/.weaveros`, which neither touches. A session that runs while a newer one is put over it goes on as it was,
+in its own copy: `update a newer build` in the terminal has it go on in the newer one.
+
+### From a clone
+
+It takes GCC 14 or newer, CMake, Ninja and SDL 3. The setup gets what is missing, once you say yes: by your system's own packages,
+and CMake from its maker where your system's is older than 4.2.
+
 ```bash
 python3 weaveros.py setup
 ```
 
-The setup goes through the rest one by one, [as on Windows](setup.md), and names the program to open at its end:
-`build/weaveros/weaveros` in your clone.
+It goes through the rest one by one, [as on Windows](setup.md), and names the program to open at its end:
+`build/weaveros/weaveros` in your clone. Ubuntu 24.04 has no SDL 3; there it is built along, from the source that
+`weaveros.json` names.
+
+### In WSL
+
+WeaverOS runs in WSL on Windows 11, and its windows come up on Windows' desktop. That was tried on a display that nobody sees,
+and not on the desktop itself. The .deb puts it into Windows' Start menu too, under the name of your Linux.
+
+WSL puts a Linux to sleep some seconds after the last window or shell of it is closed, and the session ends then: what is kept is
+put down first. Opening the terminal starts it again.
+
+### Where it is
 
 The session's home is `~/.weaveros/session`. `session.args` in it holds more words for the session, one a line:
 `--headless` leaves out the windows of pieces, for a machine that has no desktop. Without it a session that
@@ -47,7 +83,7 @@ python3 kit/guest/guest.py --as ada load counter ~/counter/build/counter.so --wa
 | Root | none. `allow` and `revoke` are root's, and cannot be said. `lift grace` is a person's to say, in the terminal or by the guest tool, and the dialog asks you whether it is to be |
 | [The terminal](terminal.md), its tabs and windows, and [the setup](setup.md) | the same words; [below](#the-terminal) is what differs |
 | The hotkey | none that is taken: a key of your desktop's calls `weaveros --show` |
-| A folder that is handed out built | none |
+| A folder that is handed out built | a package or an archive: [above](#built-already) |
 | Waking a Claude Code session for a letter | written, and tried with a program that stands in for it alone |
 
 ## What it guards, where that differs

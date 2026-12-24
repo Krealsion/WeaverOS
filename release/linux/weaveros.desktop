@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Version=1.5
+Name=WeaverOS
+Comment=A place where you and your agents build small applications, and use them together
+Exec=weaveros
+Icon=weaveros
+Terminal=false
+Categories=Development;Utility;
+Keywords=agent;loom;terminal;
+StartupWMClass=weaveros

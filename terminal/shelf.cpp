@@ -68,7 +68,7 @@ Shelf::Shelf() {
     const Terminal* t = below<Terminal>();
     if (!t || _all.empty()) return std::string{};
     const ToHave& one = _all[std::size_t(_at)];
-    const std::string away = " This window goes away then: Ctrl+Alt and the key left of the 1 bring it back.";
+    const std::string away = std::string(" This window goes away then: ") + had_back();
     if (_waits) return one.zip.empty() ? std::string("One moment: it is looked for.") : std::string("One moment. Say yes in the window that asks you.");
     if (!_why.empty()) return _why;
     if (t->has_it(one.name)) return "Enter opens it." + away;

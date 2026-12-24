@@ -201,6 +201,9 @@ struct Panel::Impl {
     SDL_GetDisplayUsableBounds(screen, &r);
     const zen::Rectangle at = place_on({double(r.x), double(r.y), double(r.w), double(r.h)}, how);
     SDL_SetWindowAlwaysOnTop(w, how.above);
+    // Its frame goes first: as SDL takes one away it gives the window the size back that it last heard of, and with it would
+    // undo the one that is said here, now and then (X11_SetWindowBordered, SDL 3.4).
+    SDL_SetWindowBordered(w, false), SDL_SyncWindow(w);
     SDL_SetWindowSize(w, int(at.width), int(at.height)), SDL_SetWindowPosition(w, int(at.x), int(at.y));
   }
   /// It is in sight from when it has the keyboard, which the desktop may take a while for.
@@ -386,6 +389,7 @@ const Place& Place::here() {
 
 void delete_those_before() {} // a program that runs is no hindrance here: a newer one is put in its place, and it goes on
 
+const char* had_back() { return "opening WeaverOS once more brings it back."; }
 std::string called_here() {
   const passwd* me = ::getpwuid(::getuid());
   if (!me) return {};

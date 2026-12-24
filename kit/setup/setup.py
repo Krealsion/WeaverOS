@@ -177,10 +177,17 @@ def act(p, page, r, answer):
     return ok
 
 
+def by(p):
+    """How this is called where it is."""
+    if p.cloned:
+        return system.python + " weaveros.py setup"
+    return "setup.cmd" if os.name == "nt" else "python3 %s" % os.path.join(p.repo, "kit", "setup", "setup.py")
+
+
 def close(p, page, rows, to_end):
     """How it stands, and what to do first."""
     bad = [r for r in rows if r.state in (MISSING, WRONG)]
-    again = system.python + " weaveros.py setup" if p.cloned else "setup.cmd" if os.name == "nt" else "python3 kit/setup/setup.py"
+    again = by(p)
     if bad:
         page.say("Still open: %s. Run `%s` again when you like: it goes on from what it finds." % (", ".join(r.title[0].lower() + r.title[1:] for r in bad), again))
         return 1
@@ -209,7 +216,7 @@ def check(p, page):
         if r.mend:
             page.say("%s: %s" % (r.title, r.words))
             page.say("  " + r.mend.why)
-            page.say("  What helps: %s" % ("`%s weaveros.py setup` does it, once you say yes" % system.python if p.cloned else "`setup.cmd` does it, once you say yes") if r.mend.act else "  What helps: %s" % r.mend.hand)
+            page.say("  What helps: %s" % "`%s` does it, once you say yes" % by(p) if r.mend.act else "  What helps: %s" % r.mend.hand)
             break  # what comes after it often hangs on it
     page.say("All is there." if not bad else "%d of %d are not as they should be. Nothing was changed." % (len(bad), len(rows)))
     return 1 if bad else 0

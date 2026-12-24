@@ -23,13 +23,13 @@ inline constexpr const char* ask_program = "weaveros-ask"; ///< the dialog on Li
 inline constexpr int no_display = 75;
 
 /// All that the session's program is, where it is built and in a home. What else is beside it where it is built,
-/// such as its tests, stays there. On Linux SDL is the system's own.
+/// such as its tests, stays there. On Linux SDL is there in a folder that was handed out, and in a clone it is the system's own.
 inline constexpr const char* session_parts[] = {
     session_program, session_core,
 #if defined(_WIN32)
     "SDL3.dll", "wasmtime.dll",
 #else
-    "libwasmtime.so", ask_program,
+    "libwasmtime.so", "libSDL3.so.0", ask_program,
 #endif
 };
 

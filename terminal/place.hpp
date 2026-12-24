@@ -32,6 +32,8 @@ struct Place {
 
 /// What this person is called on this PC, as a name may be here: "Joshua" of "Joshua DeMoss". Or nothing.
 std::string called_here();
+/// How a terminal that went away is had back, as a sentence for somebody who is new here.
+const char* had_back();
 /// Python, which the agents' tools take and nothing of the person's does: its file, or empty. The one that Windows
 /// has in its place, which only offers the Store, is none.
 std::filesystem::path python();

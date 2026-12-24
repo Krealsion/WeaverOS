@@ -306,6 +306,7 @@ void delete_those_before() {
   }
 }
 
+const char* had_back() { return "Ctrl+Alt and the key left of the 1 bring it back."; }
 std::string called_here() {
   wchar_t name[256] = {}, folded[512] = {};
   DWORD n = 256;

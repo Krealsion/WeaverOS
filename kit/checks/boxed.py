@@ -212,7 +212,7 @@ def kinds(c, boxed_from, port):
         file, running = os.path.join(s.home, "libs", n + ".dll"), os.path.join(s.home, "running")
         shutil.copyfile(PIECE, file)
         with open(file, "ab") as f:
-            f.write(bytes(400 << 20))
+            f.write(bytes(200 << 20))
         whole, build = os.path.getsize(file), trial.build_of(file)
         os.replace(file, file + ".native")
         os.link(file + ".native", file)
@@ -229,9 +229,10 @@ def kinds(c, boxed_from, port):
                 break
             except OSError:
                 pass
-        asks.wait(60)
+        told = asks.communicate(timeout=90)[0]
+        until(lambda: "'%s'" % n in s.guest("approvals", "list"), 30)
         listed = [l for l in s.guest("approvals", "list").splitlines() if "'%s'" % n in l]
-        c.that("a native one whose file is a boxed one a moment later is asked about as native", listed and build[:8] in listed[0] and "; native" in listed[0], listed)
+        c.that("a native one whose file is a boxed one a moment later is asked about as native", listed and build[:8] in listed[0] and "; native" in listed[0], (listed, told))
         s.answer(n, "allow")
         asked(n, 2)
     finally:

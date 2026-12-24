@@ -12,6 +12,7 @@ import ctypes.util
 import hashlib
 import os
 import shutil
+import struct
 import threading
 import time
 
@@ -34,6 +35,36 @@ class Pipe:
     def wait(self, pipe):
         if self.k.ConnectNamedPipe(pipe, None) or ctypes.get_last_error() == 535:
             self.came += 1
+
+
+class Silent:
+    """A file that this program holds so that whoever opens it waits until this answers (a batch oplock)."""
+
+    def __init__(self, path):
+        self.path, k = path, ctypes.WinDLL("kernel32", use_last_error=True)
+        k.CreateFileW.restype = ctypes.c_void_p
+        self.k, self.h = k, ctypes.c_void_p(k.CreateFileW(path, 0x80000000, 7, None, 3, 0x40000000, None))
+        self.o = (ctypes.c_byte * 32)()
+        if k.DeviceIoControl(self.h, 0x90008, None, 0, None, 0, None, self.o) or ctypes.get_last_error() != 997:
+            raise ctypes.WinError(ctypes.get_last_error())
+
+    def answers(self):
+        self.k.CloseHandle(self.h)
+
+
+def junction(at, target):
+    """A folder that leads to another, as `mklink /J` makes one, but with any target."""
+    os.makedirs(at)
+    to, shown = target.encode("utf-16-le"), b""
+    data = struct.pack("<HHHH", 0, len(to), len(to) + 2, len(shown)) + to + b"\0\0" + shown + b"\0\0"
+    k = ctypes.WinDLL("kernel32", use_last_error=True)
+    k.CreateFileW.restype = ctypes.c_void_p
+    h, n = ctypes.c_void_p(k.CreateFileW(at, 0x40000000, 7, None, 3, 0x02200000, None)), ctypes.c_ulong()
+    whole = struct.pack("<IHH", 0xA0000003, len(data), 0) + data
+    ok = k.DeviceIoControl(h, 0x900A4, whole, len(whole), None, 0, ctypes.byref(n), None)
+    k.CloseHandle(h)
+    if not ok:
+        raise ctypes.WinError(ctypes.get_last_error())
 
 
 def main():
@@ -91,6 +122,13 @@ def main():
         if system.WINDOWS:
             spelled = ("\\\\127.0.0.1\\pipe\\", "//127.0.0.1/pipe/", "\\\\?\\UNC\\127.0.0.1\\pipe\\", "\\??\\UNC\\127.0.0.1\\pipe\\", "\\/127.0.0.1\\pipe\\", "\\\\.\\pipe\\", "\\\\?\\pipe\\")
             to_files = list(ways.values())
+            # A folder of one's own may be a link, which any account can make, and lead into a pipe though nothing in the path says so.
+            inside = os.path.join(s.home, "libs", "inside")
+            junction(inside, "\\??\\pipe\\")
+            round_and_round = os.path.join(s.home, "libs", "round")
+            junction(round_and_round, "\\??\\" + round_and_round)
+            spelled += (inside + "\\",)
+            ways["take"] = lambda path: say("Take", path=path)
             ways["load --assets"] = lambda path: say("Load", name="c", path=s.lib(PIECE, "c.dll"), assets=path, watch=False)
             for n, (way, does) in enumerate(ways.items()):
                 pipe = Pipe("weaveros-check-%d-%d" % (os.getpid(), n))
@@ -103,6 +141,25 @@ def main():
                 for does in to_files:
                     does(device)
             c.that("a device is no library either, and holds nobody up", say("AskStatus", ada).startswith("Answer(living.Status") and time.monotonic() - began < 10, time.monotonic() - began)
+            # A PC that does not answer: here a file that makes whoever opens it wait, spelled so that it might be anywhere.
+            silent = Silent(s.lib(PIECE, "silent.dll"))
+            joshua.ask("living.Load", {"name": "g", "path": "\\\\?\\" + silent.path, "assets": "", "watch": False}, role=DESK, fire=True)
+            time.sleep(0.5)
+            began = time.monotonic()
+            said = say("AskStatus", ada)
+            c.that("while a person waits for another PC nobody else does", said.startswith("Answer(living.Status") and time.monotonic() - began < 2, (said[:80], time.monotonic() - began))
+            c.that("and it is looked for", "'g'" not in s.guest("approvals", "list"))
+            silent.answers()
+            c.that("and loaded once it answers", until(lambda: "'g'" in s.guest("approvals", "list"), 8), s.guest("log", "5"))
+            s.answer("g", "notnow")
+            s.guest("unload", "g")
+            linked = os.path.join(s.home, "libs", "linked")
+            junction(linked, "\\??\\" + os.path.join(s.home, "libs"))
+            s.lib(PIECE, "through.dll")
+            said = [say("Load", name="e", path=os.path.join(linked, "through.dll"), assets="", watch=False), say("Load", name="f", path=os.path.join(round_and_round, "x.dll"), assets="", watch=False)]
+            c.that("a link to another folder here is followed, and one that leads to itself is not", "waits for the person" in said[0] and "on a disk of this PC" in said[1], said)
+            s.answer("e", "notnow")
+            s.guest("unload", "e")
             pipe = Pipe("weaveros-check-%d-person" % os.getpid())
             for n in range(4):  # it lets nobody in for long: that is the person's own to wait for
                 threading.Thread(target=lambda: (time.sleep(1.5), pipe.k.DisconnectNamedPipe(pipe.pipes[0]), pipe.k.CloseHandle(pipe.pipes[0])), daemon=True).start()
@@ -119,8 +176,19 @@ def main():
         c.that("nothing of all this waits for the person", "waiting for the person:\n  nothing" in s.guest("approvals", "list"), s.guest("approvals", "list"))
         said = say("LoadWeave", name="fine", path=s.lib(WEAVE, system.library("fine")).replace("\\", "/"), role="check.fine", watch=False)
         c.that("a library is asked about", "waits for the person" in said and until(lambda: "fine" in s.asked(), 5), said)
+        if system.WINDOWS:
+            silent = Silent(s.lib(PIECE, "silent-to-the-end.dll"))
+            joshua.ask("living.Load", {"name": "h", "path": "\\\\?\\" + silent.path, "assets": "", "watch": False}, role=DESK, fire=True)
+            time.sleep(0.5)
+            began = time.monotonic()
+            joshua.ask("living.Shutdown", {"why": "the check is done"}, role=DESK, fire=True)
+            c.that("nor does the session's end wait for one that never does", until(lambda: s.proc.poll() is not None, 10), time.monotonic() - began)
+            silent.answers()
     finally:
         s.kill()
+        for link in ("inside", "round", "linked"):  # the link goes, and not what it leads to
+            if os.path.lexists(os.path.join(s.home, "libs", link)):
+                os.rmdir(os.path.join(s.home, "libs", link))
         shutil.rmtree(s.home, ignore_errors=True)
     return c.done()
 

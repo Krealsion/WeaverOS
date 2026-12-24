@@ -574,7 +574,8 @@ void answer(loom::Mail& mail, bool ok, const std::string& words) {
 } // namespace
 
 void Desk::on(const msg::Take& m, loom::Mail& mail) {
-  std::string key, words;
+  std::string key, words = _s->not_to_be_named(mail.sender(), m.path, false);
+  if (!words.empty()) return answer(mail, false, words);
   if (!_s->take(m.path, _s->who(mail.sender()), _s->may_end(mail.sender()), &key, &words)) return answer(mail, false, words);
   _awaiting.emplace_back(key, mail.defer_answer());
 }

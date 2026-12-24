@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <string>
+#include <thread>
 
 namespace living {
 
@@ -41,9 +42,13 @@ public:
   std::string how() const; ///< how it was said; empty until then
 };
 
-/// Whether a path as somebody spelled it is one on a disk of this machine. Windows takes others for files as well: another
-/// machine's, to which it goes in this person's name, and pipes, which may let one wait for good.
+/// Whether a path, as somebody spelled it, is on a disk of this machine, and so is each link on the way: they are read, and not
+/// followed. Windows takes others for files as well: another machine's, to which it goes in this person's name, and pipes,
+/// which may let one wait for good. A letter may stand for a folder of another machine's, too.
 bool on_a_disk_here(const std::string& path);
+
+/// Have a thread that waits for a file give up waiting, where the system can be told to; what it asked fails then.
+void wait_no_more(std::jthread& thread);
 
 /// Whether what runs a boxed piece is with this session.
 bool box_is_here();

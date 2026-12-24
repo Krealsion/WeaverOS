@@ -523,6 +523,10 @@ public:
   /// Why the sender may not name this path, or nothing. A person names what they like; anybody else one on this PC. One that
   /// came by a pass is told of a `library` that is none no more than of one that is not there.
   std::string not_to_be_named(loom::WeaveId sender, const std::string& path, bool library);
+  /// A path that is not on a disk here, which only a person names, is looked for on a thread of its own, as another PC may
+  /// take long to answer or never do. `then` is done in the session's turn once it is there, and says what came of it. The
+  /// name under which the desk hears of that (`Answered`).
+  std::string look_first(std::string library, std::string folder, std::function<bool(std::string*)> then);
   /// Whether the sender is a guest from an account of its own, which may see less of this PC than the session does.
   bool by_a_pass(loom::WeaveId sender);
   bool hold_back(const std::string& name, const std::string& by, const std::string& why, std::string* words);
@@ -762,6 +766,15 @@ private:
     std::jthread thread; ///< last: it ends before what it writes to goes
   };
   std::vector<std::unique_ptr<Taking>> _taking;
+  struct Looking {
+    std::string key, why; ///< `why` it is not there; written by the thread before `done`
+    std::function<bool(std::string*)> then;
+    std::atomic<bool> done = false;
+    std::jthread thread;
+  };
+  std::vector<std::unique_ptr<Looking>> _looking;
+  int _next_looking = 1;
+  void looked_turn();
   int _next_taking = 1;
   std::string _apps_trouble; ///< what could not be written down, said once
   std::string _dropping; ///< not taken out whole yet; as the session begins, not to be brought back

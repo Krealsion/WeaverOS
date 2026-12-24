@@ -86,6 +86,8 @@ std::string ToldToEnd::how() const {
 
 bool on_a_disk_here(const std::string&) { return true; } // and what is no plain file is not opened (is_library)
 
+void wait_no_more(std::jthread&) {} // what it waits for is the disk's to end
+
 bool box_is_here() { return true; } // or this core would not have been loaded
 
 } // namespace living

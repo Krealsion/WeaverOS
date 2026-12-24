@@ -56,7 +56,8 @@ or `log`, before you do it again. A command that failed never turns into a lette
 | `desk` | [your desk](#the-desk), in a tab of its own. `desk-is <path>` says where it is |
 | `hold <agent> [<why>]`, `hold all` | turn an agent away until you lift it |
 | `root` | [the host's own console](#root), where holds and denials are lifted too |
-| `apps`, `apps <name>` | [your applications](your-applications.md): what is installed, whether it is open, what it keeps |
+| `apps`, `apps <name>` | [your applications](your-applications.md): what you have, whether it is open, what it keeps, and what you could have |
+| `get <name>`, `get` | have one from the list, or a newer one, fetched from GitHub; you are asked before it runs. Alone it looks for newer ones |
 | `take <zip>` | put in an application that somebody built, or a newer one of it, once you allow it |
 | `launch <name>`, `close <name>` | open one, or bring its window back; close it |
 | `back <name>` | the version before runs again, with what is kept now; `--as-it-was` with what was kept when the newer one came |

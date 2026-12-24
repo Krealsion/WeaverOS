@@ -39,6 +39,7 @@ MOST = 2 << 30     # of one repository, in bytes
 AT_MOST = 60       # things in one chain
 LETTERS = 1 << 16  # of a stands-on.json
 PYTHON = "python" if os.name == "nt" else "python3"
+_git = None
 
 
 class No(Exception):
@@ -85,10 +86,11 @@ SAFE = ["-c", "core.hooksPath=" + os.devnull, "-c", "http.followRedirects=false"
 
 
 def program():
-    found = shutil.which("git")
-    if not found:
-        raise No("Git is not here, which fetches the source: https://git-scm.com/downloads has it")
-    return found
+    global _git
+    _git = _git or where.needs().program("git")
+    if not _git:
+        raise No("Git is not here, which fetches the source: `%s weaveros.py needs git` gets it" % PYTHON)
+    return _git
 
 
 def git(folder, *args, ok=True):
@@ -527,7 +529,7 @@ def source(what, into="", yes=False, show=False, also=(), home=""):
             print("  %-*s  %-7s  %-13s  %s" % (max(len(r[0]) for r in rows), *row))
         if not store and not wanted:
             print("\nAll of it is here. Nothing was changed.")
-            return done(folder, chain, shelf, own)
+            return done(folder)
         print("\n%s, history and all, as Git has it. None of it runs while it is fetched. A build runs it, as a program of yours: build what you know the makers of." % in_words(size))
         if show:
             print("Nothing was changed.")
@@ -547,7 +549,7 @@ def source(what, into="", yes=False, show=False, also=(), home=""):
         if store:
             shelf.put(store, folder, ref, branch)
         print("\nIt is there.")
-        return done(folder, chain, shelf, own)
+        return done(folder)
     except No as e:
         print("weaveros: %s." % str(e).rstrip("."), file=sys.stderr, flush=True)
         return 1
@@ -563,10 +565,7 @@ def quoted(path):
     return '"%s"' % path if re.search(r"\s", path) else path
 
 
-def done(folder, chain, shelf, own):
-    """The line that builds it, with what it stands on, so that the build fetches nothing."""
-    all = {n: own[n] if n in own else shelf.folder(n, chain.all[n][1]) for n in chain.order}
-    build = os.path.join(folder, "build")
-    print("Build it, native, for the session of this WeaverOS:\n  cmake -S %s -B %s %s\n  cmake --build %s --config Release --parallel" % (
-        quoted(folder), quoted(build), " ".join(quoted("-D" + w) for w in ["WEAVEROS_DIR=" + where.REPO.replace("\\", "/"), *options(all)]), quoted(build)))
+def done(folder):
+    """The line that builds it; `make` is handed what it stands on (given), and fetches nothing."""
+    print("Build it, for the box or for this system alone, whichever compiler is here:\n  %s weaveros.py make %s" % (PYTHON, quoted(folder)))
     return 0

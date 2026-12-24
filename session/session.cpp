@@ -1682,19 +1682,15 @@ int Session::run() {
       Piece* const at = piece_of(id);
       if (!at) continue;
       Piece& p = *at;
-      p.gathered += gone;
       p.late = std::max(0.0, p.late - gone * p.share / 5), p.waited = std::max(0.0, p.waited - gone / 5);
       const double step_ms = dt * 1000;
-      if (std::abs(p.gathered - step_ms) < step_ms * 0.25) p.gathered = step_ms;
-      int times = int(p.gathered / step_ms);
-      p.gathered -= times * step_ms;
-      if (times > 6) times = 1, p.gathered = 0;
+      int times = p.pace.steps(gone, step_ms);
       const bool still = p.screen->game.picture.rests && p.screen->game.events.empty() && p.later.empty() && !p.fresh;
       const bool minute = still && p.clock.news(running_for()); // one at rest is told the time, and rests on
       if (minute) times = 1;
       if (p.paused || p.screen->hidden()) {
         p.screen->game.events.clear();
-        p.gathered = 0;
+        p.pace.rest();
       } else if (!still || minute) {
         moving = true;
         if (times > 0 && p.boxed) {
@@ -1703,7 +1699,7 @@ int Session::run() {
           step(p, times);
         }
       } else {
-        p.gathered = 0;
+        p.pace.rest();
       }
     }
     drain();

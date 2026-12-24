@@ -153,6 +153,9 @@ def main():
         said = says("living.log", "living.log.Write", of="", words=much, tag=0)
         c.that("nor does a note fill the log", "at most" in said and size("session.log") - before < 2000, (said, size("session.log") - before))
         says("living.lock", "living.lock.Take", why=much, minutes=1, while_connected=False, take_over=False, tag=0)
+        guest("load", "busy", os.path.join(where.checks(), where.system.library("check-piece")))
+        said = says("living.desk", "living.Do", piece="busy", doing=["press:Space"] * 6000)
+        c.that("nor is a piece given more to do than it does within minutes", "is the most" in said, said)
         # The core that runs, once more: nobody here is a person, so anybody may ask for that.
         says("living.desk", "living.HandOver", why=much, core=os.path.join(os.path.dirname(a.program), where.CORE))
         time.sleep(3)

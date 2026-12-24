@@ -240,7 +240,22 @@ def acts(p):
     said = w.do("lift counter", "taken back")
     p.that("a denial is lifted as root", "taken back" in said and "counter:" not in p.s.guest("approvals", "list"), said)
     # A hold.
+    watched = p.s.lib(trial.WEAVE, "watched.dll")
+    p.s.guest("load-weave", "watched", watched, "check.watched", "--watch", who="grace")
+    w.do("allow watched", "is loaded")
+    grace = guest.come_in("grace", p.s.home)
+    grace.call("living.AskStatus", {}, role="living.desk", timeout=10)
     p.s.guest("hold", "grace", "looping", who="joshua")
+    try:
+        said = repr(grace.call("living.AskStatus", {}, role="living.desk", timeout=3))
+    except Exception as e:  # noqa: BLE001
+        said = type(e).__name__
+    p.that("a hold closes the connection that is there", said == "Disconnected", said)
+    said = p.s.guest("hold", "joshua", who="joshua")
+    p.that("and is for agents, not for a person", "is a person" in said, said)
+    trial.rebuild(watched)
+    time.sleep(1.5)
+    p.that("new code of a held agent's weave is left alone", p.s.asked().count("watched") == 1 and "'watched'" not in p.s.guest("approvals", "list"), p.s.asked())
     said = w.do("lift grace", "may come in again")
     p.that("and so is a hold", "may come in again" in said and "connected" in p.s.guest("status", who="grace"), said)
     # The host's voice.

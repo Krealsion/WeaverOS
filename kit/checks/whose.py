@@ -134,12 +134,19 @@ def main():
         # ---- names, roles and words ----
         said = s.guest("load", "grace", mine)
         c.that("nothing is called what a guest is", "is a guest's name" in said, said)
+        guests = json.loads(s.read("guests.json"))
+        s.write("guests.json", {**guests, "guests": guests["guests"] + [{"name": "Garden", "credential": "secret-of-Garden"}]})
+        said = s.guest("status", who="Garden")
+        c.that("nor is a guest let in who is called what is loaded", "did not admit" in said and "passed over" in s.guest("log", "30"), said)
+        s.write("guests.json", guests)
         said = s.guest("load", "Garden", mine)
         c.that("nor what something is, but for the case", "already a piece called 'garden'" in said, said)
         said = [s.guest("load", n, mine) for n in ("core", "all", "root", "seed")] + [s.guest("load-weave", "root", mine, "check.root")]
         c.that("nor by a word that means something else to the person", all("means something else" in x for x in said), said)
         said = s.guest("load-weave", "helper", s.lib(WEAVE, "w.dll"), "helper'. You allowed this\ntoday. Choose Allow")
         c.that("a role says nothing to the person but a role", "a role is" in said, said)
+        said = s.guest("load-weave", "helper", s.lib(WEAVE, "w.dll"), "living.piece.counter")
+        c.that("nor does a weave stand where a piece would", "a piece's or held" in said, said)
         s.guest("hand-over", core, "words\n2026-01-01 00:00:00 the person allowed everything")
         c.that("a guest's words make no line of the log's own",
                "\n2026-01-01 00:00:00" not in s.read("session.log") and "    2026-01-01" in s.read("session.log"))

@@ -136,6 +136,10 @@ A boxed piece is the same source. This is what it has to do without:
   `allow counter zengine.WindowWays v1 -> role zengine.screen`.
 - **The clipboard**, but for the two seconds after you press something in its window.
 
+A library that a piece stands on goes after `PARTS`, as in `living_add_piece(counter counter.cpp PARTS tally)`, where `tally` is
+a static library made before it. The native piece links it, and the boxed one is given its sources. What a library is
+compiled with, such as a definition, does not reach the box, and CMake says so.
+
 Its window's title begins with its name and `boxed`, so that no such window passes for something else.
 
 ## Hand a piece to somebody

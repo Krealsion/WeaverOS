@@ -1,9 +1,13 @@
-# living_add_piece(<name> <sources...> [ASSETS <folder>] [ABOUT <what it is>] [SOURCE <where its source is>] [NATIVE])
+# living_add_piece(<name> <sources...> [PARTS <libraries...>] [ASSETS <folder>] [ABOUT <what it is>]
+#                  [SOURCE <where its source is>] [NATIVE])
 #
 # A piece for the living session: a zengine game (a GameState and ZEN_GAME) built as a weave
 # library, `<name>`, that the session loads and shows in a window of its own. Its assets are
 # `assets` beside the CMakeLists.txt unless told otherwise; the session is told where they are when
 # the piece is loaded.
+#
+# PARTS are static and interface libraries it stands on, made before it. The native piece links them, and the boxed
+# one takes the sources of them and of what they link. The global property LIVING_PIECE_PARTS says that this is known.
 #
 # `<name>-zip` is made with it, and built only when it is asked for: the piece as it is handed to
 # somebody who builds nothing, `<build>/pieces/<name>.zip`, which `take` in the terminal puts in
@@ -16,11 +20,12 @@ include("${CMAKE_CURRENT_LIST_DIR}/LivingBox.cmake")
 get_filename_component(living_piece_scripts "${CMAKE_CURRENT_LIST_DIR}" ABSOLUTE)
 set_property(GLOBAL PROPERTY LIVING_PIECE_SCRIPTS "${living_piece_scripts}")
 set_property(GLOBAL PROPERTY LIVING_PIECE_VERSION "${weaveros_VERSION}")
+set_property(GLOBAL PROPERTY LIVING_PIECE_PARTS ON)
 
 function(living_add_piece name)
-  cmake_parse_arguments(PARSE_ARGV 1 piece "NATIVE" "ASSETS;ABOUT;SOURCE" "")
+  cmake_parse_arguments(PARSE_ARGV 1 piece "NATIVE" "ASSETS;ABOUT;SOURCE" "PARTS")
   add_library(${name} SHARED ${piece_UNPARSED_ARGUMENTS})
-  target_link_libraries(${name} PRIVATE zengine zengine-warnings)
+  target_link_libraries(${name} PRIVATE zengine zengine-warnings ${piece_PARTS})
   target_compile_definitions(${name} PRIVATE ZENGINE_AS_WEAVE)
   loom_weave_build_contract(${name})
   target_precompile_headers(${name} PRIVATE <zengine.hpp>)
@@ -33,7 +38,7 @@ function(living_add_piece name)
   get_property(version GLOBAL PROPERTY LIVING_PIECE_VERSION)
   set(library "$<TARGET_FILE:${name}>")
   if(LIVING_WASI_SDK)
-    living_box(${name} ${piece_UNPARSED_ARGUMENTS})
+    living_box(${name} ${piece_UNPARSED_ARGUMENTS} PARTS ${piece_PARTS})
     if(NOT piece_NATIVE)
       set(library "")
     endif()

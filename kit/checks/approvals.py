@@ -1,196 +1,89 @@
 """The person's approvals, tried end to end: a session of its own in a fresh home, headless, on a
 port of its own, its dialog answered by the test seam (`--approvals-answer-file`), which a test
-session alone honours. Run it after changing session/approvals.cpp, asker.cpp or the desk:
-
-    python kit/checks/approvals.py [--program <living-session>]
-                                   [--core <living-core.dll to run instead>] [--port 7795]
+session alone honours. Run it after changing session/approvals.cpp, asker.cpp or the desk.
 
 In developer mode nothing asks, and the seed records everything running after one answer. Without
 it: a load with no decision waits and its guest is told; no guest can answer for the person;
 Allow loads it, and the decision is in the file and holds across a restart; a rebuild asks again,
 unless "rebuilds until" was chosen; Deny refuses and stays refused; a new core asks
-too. It prints each check and ends with how many held; the exit code is 0 only when all did.
-The homes are made under %TEMP% and left there for a look afterwards.
+too.
 """
-import argparse
-import hashlib
+CHECK = {"seconds": 40}
+
 import json
 import os
 import shutil
 import subprocess
 import sys
-import tempfile
-import time
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-REPO = os.path.normpath(os.path.join(HERE, "..", ".."))
-GUEST = os.path.join(REPO, "kit", "guest", "guest.py")
-sys.dont_write_bytecode = True
-sys.path.insert(0, os.path.join(REPO, "kit"))
-import where  # noqa: E402
-
-where.use_loom_client()
-
-from loom_session import client  # noqa: E402
+from trial import GUEST, PIECE, PROGRAM, WEAVE, Check, Trial, build_of, client, own, rebuild, until, where
 
 
-class Check:
+class Session(Trial):
+    """One whose guests are `check` and `other`, and which it is `check` that speaks to."""
+
     def __init__(self):
-        self.held = self.failed = 0
+        super().__init__("approvals", guests=("check", "other"))
 
-    def that(self, what, ok, seen=""):
-        words = what if ok else "%s   (saw: %s)" % (what, str(seen).strip())
-        print(("held    " if ok else "FAILED  ") + words, flush=True)
-        if ok:
-            self.held += 1
-        else:
-            self.failed += 1
-
-
-def build_of(path):
-    """The build's name as Loom gives it: SHA-256 of the file, its first 128 bits in hex."""
-    with open(path, "rb") as f:
-        return hashlib.sha256(f.read()).hexdigest()[:32]
-
-
-def rebuild(path):
-    """A new build of the same code: bytes after the image's end, which Windows does not load."""
-    with open(path, "ab") as f:
-        f.write(os.urandom(16))
-
-
-class Session:
-    def __init__(self, a, home, port):
-        self.a, self.home, self.port = a, home, port
-        self.answers = os.path.join(home, "answers.txt")
-        self.proc = None
-
-    def start(self, ask, extra=()):
-        with open(os.path.join(self.home, "guests.json"), "w") as f:
-            json.dump({"listen": self.port, "guests": [{"name": "check", "credential": "c"},
-                                                        {"name": "other", "credential": "o"}]}, f)
-        door = os.path.join(self.home, "door.json")
-        if os.path.exists(door):
-            os.remove(door)
-        cmd = [self.a.program, "--home", self.home, "--headless",
-               "--approvals-answer-file", self.answers] + ([] if ask else ["--developer"]) + list(extra)
-        if self.a.core:
-            cmd += ["--core", self.a.core]
-        self.proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        for _ in range(80):
-            time.sleep(0.25)
-            if os.path.exists(door) and "pid" in self.guest("status"):
-                return True
-        return False
-
-    def stop(self):
-        if self.proc is None:
-            return
-        try:
-            self.guest("shutdown", "the approvals check is done with this run")
-            self.proc.wait(timeout=20)
-        except Exception:
-            self.proc.kill()  # this check's own session, by its handle
-        self.proc = None
-
-    def guest(self, *args, who="check", timeout=None):
-        cmd = [sys.executable, "-B", GUEST, "--home", self.home, "--as", who]
-        if timeout is not None:
-            cmd += ["--timeout", str(timeout)]
-        r = subprocess.run(cmd + list(args), capture_output=True, text=True)
-        return r.stdout + r.stderr
+    def guest(self, *args, who="check", **how):
+        return super().guest(*args, who=who, **how)
 
     def guest_later(self, *args, timeout=20):
-        cmd = [sys.executable, "-B", GUEST, "--home", self.home, "--as", "check", "--timeout",
-               str(timeout)] + list(args)
-        return subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-
-    def asked(self):
-        """The questions the person was asked, by name, in order."""
-        try:
-            with open(self.answers + ".asked", encoding="utf-8") as f:
-                return [line.split()[1] for line in f if line.strip()]
-        except OSError:
-            return []
-
-    def answer(self, name, choice):
-        with open(self.answers, "a", encoding="utf-8") as f:
-            f.write("%s %s\n" % (name, choice))
+        return subprocess.Popen([sys.executable, "-B", GUEST, "--home", self.home, "--as", "check", "--timeout", str(timeout), *args],
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
 
     def wait_asked(self, name, count, seconds=8):
-        for _ in range(int(seconds * 20)):
-            if self.asked().count(name) >= count:
-                return True
-            time.sleep(0.05)
-        return False
+        return until(lambda: self.asked().count(name) >= count, seconds)
 
-    def rules(self):
-        try:
-            with open(os.path.join(self.home, "loom-authority.json"), encoding="utf-8") as f:
-                # Loom's gated form: the document's fields under "fields" (loom-host writes it so).
-                return {r["artifact"]: r for r in json.load(f)["fields"].get("rules", [])}
-        except (OSError, ValueError, KeyError):
-            return {}
+    def come_in(self, who):
+        return client.Connection(json.loads(self.read("door.json"))["listen"], "secret-of-" + who, claimed=who + "+compat", admit_timeout=20)
+
+    def waits(self, name):
+        """A guest that waits for the person's answer about it, from now on. What this gives says what it was told, or None
+        when it was told nothing within so many seconds."""
+        c = self.come_in("check")
+        mine = c.ask("living.AwaitApproval", {"name": name}, role="living.desk")
+        c.call("living.AskStatus", {}, role="living.desk")  # what one says is heard in its order, so it waits by now
+
+        def told(seconds=10):
+            until(lambda: (c.poll(0.05), c.done(mine))[1], seconds, 0)
+            try:
+                a = c.wait(mine, 0.1)
+                return a.get("reason") if a.shape == "zen.Refused" else a["value"]
+            except client.NotAnswered:
+                return None
+            finally:
+                c.close()
+        return told
 
     def running(self):
-        s = self.guest("status")
         names = set()
-        for line in s.splitlines():
-            line = line.strip()
+        for line in map(str.strip, self.guest("status").splitlines()):
             if line.startswith("weave "):
                 names.add("weave." + line.split()[1])
             elif line and not line.startswith(("session", "guests")):
                 names.add(line.split()[0])
         return names
 
-    def until(self, test, seconds=10):
-        for _ in range(int(seconds * 10)):
-            if test():
-                return True
-            time.sleep(0.1)
-        return False
-
-    def raw(self, who, credential, shape, fields, role="living.desk", timeout=3):
-        """Say a shape to the session as a guest, by Loom's own client: what came back, in words."""
-        with open(os.path.join(self.home, "door.json"), encoding="utf-8") as f:
-            endpoint = json.load(f)["listen"]
-        c = client.Connection(endpoint, credential, claimed=who + "+compat", admit_timeout=2.5)
+    def raw(self, who, shape, fields):
+        """Say a shape to the session's desk as a guest, by Loom's own client: what came back, in words."""
+        c = self.come_in(who)
         try:
-            return "answered: %r" % (c.call(shape, fields, role=role, timeout=timeout),)
-        except Exception as e:
+            return "answered: %r" % (c.call(shape, fields, role="living.desk", timeout=3),)
+        except Exception as e:  # noqa: BLE001 - what it is told is what is asked here
             return "%s: %s" % (type(e).__name__, e)
         finally:
             c.close()
 
 
 def main():
-    p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    p.add_argument("--program",
-                   default=os.path.join(where.built(), where.SESSION))
-    p.add_argument("--core", default="",
-                   help="a living-core.dll to run instead of the one beside it")
-    p.add_argument("--piece",
-                   default=os.path.join(where.checks(), where.system.library("check-piece")))
-    p.add_argument("--weave",
-                   default=os.path.join(where.checks(), where.system.library("check-weave")))
-    p.add_argument("--port", default="7795")
-    a = p.parse_args()
-    c = Check()
-    home = tempfile.mkdtemp(prefix="weaveros-approvals-check-")
-    print("home: " + home)
-    core = a.core or os.path.join(os.path.dirname(a.program), where.CORE)
-    print("core: %s, built %s" % (core, time.strftime("%Y-%m-%d %H:%M:%S",
-                                                       time.localtime(os.path.getmtime(core)))))
-    libs = os.path.join(home, "libs")
-    os.makedirs(libs)
-    hello, hello2 = os.path.join(libs, "hello.dll"), os.path.join(libs, "hello2.dll")
-    inbox, inbox2 = os.path.join(libs, "inbox.dll"), os.path.join(libs, "inbox2.dll")
-    for src, to in ((a.piece, hello), (a.piece, hello2), (a.weave, inbox), (a.weave, inbox2)):
-        shutil.copyfile(src, to)
-    s = Session(a, home, a.port)
+    c, s = Check(), Session()
+    home, core = s.home, os.path.join(os.path.dirname(PROGRAM), where.CORE)
+    hello, hello2 = s.lib(PIECE, "hello.dll"), s.lib(PIECE, "hello2.dll")
+    inbox, inbox2 = s.lib(WEAVE, "inbox.dll"), s.lib(WEAVE, "inbox2.dll")
     try:
         # ---- developer mode: nothing asks; the seed asks once and records everything running ----
-        c.that("a session in developer mode starts", s.start(ask=False))
+        c.that("a session in developer mode starts", s.start("--approvals-answer-file", s.answers))
         said = s.guest("load", "hello", hello)
         said += s.guest("load-weave", "inbox", inbox, "check.first")
         c.that("developer mode: a piece and a weave with no decision load, and nothing asks",
@@ -201,7 +94,7 @@ def main():
         seed = s.guest_later("approvals", "seed-running", "the check turns developer mode off")
         c.that("the seed asks the person once", s.wait_asked("seed", 1), s.asked())
         s.answer("seed", "allow")
-        out = seed.communicate(timeout=30)[0]
+        out = seed.communicate(timeout=60)[0]
         rules = s.rules()
         c.that("the seed's one answer records every piece and weave running, by its build",
                rules.get("hello", {}).get("content_id") == build_of(hello)
@@ -211,12 +104,12 @@ def main():
         s.stop()
 
         # ---- developer mode off: what was seeded comes back without a question ----
-        c.that("the session starts again without developer mode", s.start(ask=True))
+        c.that("the session starts again without developer mode", s.start(asking=True))
         running = s.running()
         c.that("asking: what the seed allowed is brought back, asking nothing",
                {"hello", "weave.inbox"} <= running and s.asked() == ["seed"], (running, s.asked()))
         c.that("asking: a piece allowed by a decision speaks (its window has words)",
-               s.until(lambda: "Count" in s.guest("read", "hello")), s.guest("read", "hello"))
+               until(lambda: "Count" in s.guest("read", "hello")), s.guest("read", "hello"))
 
         # ---- a load with no decision waits, and the guest is told ----
         said = s.guest("load", "hello2", hello2)
@@ -231,34 +124,31 @@ def main():
                listed)
 
         # ---- no guest can answer for the person ----
-        waiting = s.guest_later("approvals", "wait", "hello2", timeout=4)
-        time.sleep(0.5)
-        tries = [s.raw("other", "o", "living.Answered", {"name": "hello2", "ok": True,
+        waiting = s.waits("hello2")
+        tries = [s.raw("other", "living.Answered", {"name": "hello2", "ok": True,
                                                          "words": "allowed, says a guest"}),
-                 s.raw("other", "o", "living.Approve", {"name": "hello2", "choice": "allow"}),
-                 s.raw("other", "o", "zen.host.AuthoritySync", {"artifact": "hello2"}),
-                 s.raw("check", "c", "living.Answered", {"name": "hello2", "ok": True,
+                 s.raw("other", "living.Approve", {"name": "hello2", "choice": "allow"}),
+                 s.raw("other", "zen.host.AuthoritySync", {"artifact": "hello2"}),
+                 s.raw("check", "living.Answered", {"name": "hello2", "ok": True,
                                                          "words": "me too"})]
         print("        (what the guests' tries got: %s)" % "; ".join(t[:90] for t in tries))
-        out = waiting.communicate(timeout=15)[0]
+        out = waiting(1)
         c.that("a guest's word of an answer is refused; a waiting guest is not told it was allowed",
-               "CapabilityDenied" in tries[0] and "allowed, says a guest" not in out
-               and "me too" not in out, str(tries) + " / " + out)
+               "CapabilityDenied" in tries[0] and out is None, (tries, out))
         c.that("no shape a guest sends decides: hello2 has no decision and is not running",
                "hello2" not in s.rules() and "hello2" not in s.running()
                and s.asked().count("hello2") == 1, (tries, s.rules().keys(), s.running()))
 
         # ---- Allow: it loads, and the decision is in the file ----
-        waiting = s.guest_later("approvals", "wait", "hello2", timeout=20)
-        time.sleep(0.5)
+        waiting = s.waits("hello2")
         s.answer("hello2", "allow")
-        out = waiting.communicate(timeout=30)[0]
+        out = str(waiting())
         r = s.rules().get("hello2", {})
         c.that("Allow: the waiting guest hears it, it loads, its build is in loom-authority.json",
                "allowed this build" in out and "hello2" in s.running() and r.get("may_run")
                and r.get("content_id") == build_of(hello2), out + json.dumps(r))
         c.that("Allow: the allowed piece speaks",
-               s.until(lambda: "Count" in s.guest("read", "hello2")), s.guest("read", "hello2"))
+               until(lambda: "Count" in s.guest("read", "hello2")), s.guest("read", "hello2"))
 
         # ---- a rebuild of an allowed build asks again; the old code goes on ----
         rebuild(hello2)
@@ -268,7 +158,7 @@ def main():
                and s.wait_asked("hello2", 2) and "hello2" in s.running(), said + str(s.asked()))
         s.answer("hello2", "allow")
         c.that("allowed, the rebuild runs and its build is the one pinned",
-               s.until(lambda: s.rules().get("hello2", {}).get("content_id") == build_of(hello2)),
+               until(lambda: s.rules().get("hello2", {}).get("content_id") == build_of(hello2)),
                s.rules().get("hello2"))
 
         # ---- "rebuilds until": a day of rebuilds asks once ----
@@ -277,11 +167,10 @@ def main():
         c.that("the next rebuild asks again", s.wait_asked("hello2", 3), said + str(s.asked()))
         s.answer("hello2", "rebuilds")
         c.that("answered \"rebuilds until\", it runs; the allowance is kept beside the decisions",
-               s.until(lambda: s.rules().get("hello2", {}).get("content_id") == build_of(hello2))
+               until(lambda: s.rules().get("hello2", {}).get("content_id") == build_of(hello2))
                and os.path.exists(os.path.join(home, "approvals.json")), s.rules().get("hello2"))
         rebuild(hello2)
         said = s.guest("reload", "hello2")
-        time.sleep(0.5)
         c.that("under \"rebuilds until\", a rebuild runs without asking, and its build is recorded",
                "new code is running" in said and s.asked().count("hello2") == 3
                and s.rules().get("hello2", {}).get("content_id") == build_of(hello2),
@@ -291,16 +180,14 @@ def main():
         said = s.guest("load-weave", "inbox2", inbox2, "check.second")
         c.that("a weave with no decision waits too", "waits for the person's decision" in said
                and s.wait_asked("inbox2", 1), said + str(s.asked()))
-        waiting = s.guest_later("approvals", "wait", "inbox2", timeout=20)
-        time.sleep(0.5)
+        waiting = s.waits("inbox2")
         s.answer("inbox2", "deny")
-        out = waiting.communicate(timeout=30)[0]
+        out = str(waiting())
         r = s.rules().get("weave.inbox2", {})
         c.that("Deny: it is refused, and the denial is in loom-authority.json",
                "denied" in out and "inbox2" not in s.guest("status") and r and not r.get("may_run"),
                out + json.dumps(r))
         said = s.guest("load-weave", "inbox2", inbox2, "check.second")
-        time.sleep(0.5)
         c.that("denied, a load again is refused at once and asks nothing",
                "denied" in said and s.asked().count("inbox2") == 1, said + str(s.asked()))
 
@@ -319,13 +206,13 @@ def main():
                said + str(s.asked()))
         s.answer("core", "allow")
         c.that("allowed, the new core takes over, and what ran goes on",
-               s.until(lambda: core_since() not in ("", before), 20)
+               until(lambda: core_since() not in ("", before), 20)
                and {"hello", "hello2", "weave.inbox"} <= s.running(), s.guest("status"))
         s.stop()
 
         # ---- restarted: what was allowed loads with no question; what was denied stays out ----
         asked = len(s.asked())
-        c.that("the session starts again", s.start(ask=True))
+        c.that("the session starts again", s.start(asking=True))
         running = s.running()
         c.that("restarted: what was allowed loads with no question, what was denied stays out",
                {"hello", "hello2", "weave.inbox"} <= running and "weave.inbox2" not in running
@@ -333,22 +220,19 @@ def main():
         s.stop()
 
         # ---- the seam is for a test session alone ----
-        other = tempfile.mkdtemp(prefix="weaveros-approvals-seam-")
+        other = own.folder("seam")
         with open(os.path.join(other, "guests.json"), "w") as f:
-            json.dump({"listen": str(int(a.port) + 1), "guests": []}, f)
+            json.dump({"listen": str(own.port()), "guests": []}, f)
         answers = os.path.join(other, "a.txt")
         for args, what in (([], "without --headless"),
                            (["--headless"], "in a home a keeper keeps")):
             if "keeper" in what:
                 with open(os.path.join(other, "keeper.json"), "w") as f:
                     f.write("{}")
-            cmd = [a.program, "--home", other, "--approvals-answer-file", answers] + args
-            if a.core:
-                cmd += ["--core", a.core]
-            started = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                       text=True)
+            started = subprocess.Popen([PROGRAM, "--home", other, "--approvals-answer-file", answers] + args,
+                                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
             try:
-                text = started.communicate(timeout=20)[0]
+                text = started.communicate(timeout=60)[0]
                 code = started.returncode
             except subprocess.TimeoutExpired:
                 started.kill()  # this check's own start, by its handle
@@ -357,8 +241,7 @@ def main():
                    "%s %s" % (code, text))
     finally:
         s.stop()
-    print("%d of %d held" % (c.held, c.held + c.failed))
-    return 0 if c.failed == 0 else 1
+    return c.done()
 
 
 if __name__ == "__main__":

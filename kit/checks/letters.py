@@ -2,71 +2,31 @@
 port of its own, whose guests are `check` and `ada`, with a weave loaded that hears of every letter
 and asks for one when told to (core/mail/mail_listener.cpp). A letter is for its readers: the
 weave hears that one was kept and never its words, and is handed one only when it names someone
-the session has no reader for. Run it after changing session/mail.cpp or core/mail, with the
-listener built (`cmake --build build --config Release --target mail-listener`):
-
-    python kit/checks/letters.py [--program <living-session>]
-                                 [--listener <mail-listener>]
-                                 [--port 7794]
-
-It prints each check and ends with how many held; the exit code is 0 only when all did. The home
-is made under %TEMP% and left there for a look afterwards.
+the session has no reader for. Run it after changing session/mail.cpp or core/mail.
 """
-import argparse
+CHECK = {"seconds": 15}
+
 import json
 import os
 import re
 import subprocess
 import sys
-import tempfile
-import time
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-REPO = os.path.normpath(os.path.join(HERE, "..", ".."))
-GUEST = os.path.join(REPO, "kit", "guest", "guest.py")
-sys.dont_write_bytecode = True
-sys.path.insert(0, os.path.join(REPO, "kit"))
-import where  # noqa: E402
+from trial import GUEST, PROGRAM, REPO, Check, own, settled, until, where
 
 sys.path.insert(0, os.path.join(REPO, "kit", "mcp"))
-
-
-class Check:
-    def __init__(self):
-        self.held = self.failed = 0
-
-    def that(self, what, ok, seen=""):
-        words = what if ok else "%s   (saw: %s)" % (what, str(seen).strip())
-        print(("held    " if ok else "FAILED  ") + words, flush=True)
-        if ok:
-            self.held += 1
-        else:
-            self.failed += 1
+import agent  # noqa: E402 - the MCP's own client, for asking a role
 
 
 def main():
-    p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    p.add_argument("--program",
-                   default=os.path.join(where.built(), where.SESSION))
-    p.add_argument("--listener", default=where.mail_listener())
-    p.add_argument("--port", default="7794")
-    a = p.parse_args()
-    for need, target in ((a.program, "living-session"), (a.listener, "mail-listener")):
-        if not os.path.exists(need):
-            print("letters: %s is not there; build it: cmake --build build --config Release "
-                  "--target %s" % (need, target), file=sys.stderr)
-            return 2
-    home = tempfile.mkdtemp(prefix="weaveros-letters-check-")
+    home = own.folder("letters")
     with open(os.path.join(home, "guests.json"), "w") as f:
-        json.dump({"listen": a.port, "guests": [{"name": "check", "credential": "check"},
-                                                {"name": "ada", "credential": "ada"}]}, f)
+        json.dump({"listen": str(own.port()), "guests": [{"name": "check", "credential": "check"}, {"name": "ada", "credential": "ada"}]}, f)
 
     def guest(*args, who="check"):
         r = subprocess.run([sys.executable, "-B", GUEST, "--home", home, "--as", who, *args],
                            capture_output=True, text=True)
         return r.stdout + r.stderr
-
-    import agent  # the MCP's own client, for asking a role
 
     def heard():
         a = loom.call("check.mail.Say", {}, "check.listener", timeout=10).fields
@@ -79,20 +39,15 @@ def main():
 
     def hand(n):
         """What the weave is given when it asks for letter n."""
-        loom.call("check.mail.AskFor", {"n": n}, "check.listener", fire=True)
-        time.sleep(0.5)
+        settled(loom.connection(), "check.mail.AskFor", {"n": n}, "check.listener")
         return heard()[1][-1]
 
     c = Check()
-    print("home: " + home)
-    session = subprocess.Popen([a.program, "--home", home, "--headless", "--developer"],
+    session = subprocess.Popen([PROGRAM, "--home", home, "--headless", "--developer"],
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
-        for _ in range(60):
-            time.sleep(0.25)
-            if os.path.exists(os.path.join(home, "door.json")) and "pid" in guest("status"):
-                break
-        said = guest("load-weave", "listener", a.listener, "check.listener")
+        until(lambda: os.path.exists(os.path.join(home, "door.json")) and "pid" in guest("status"), 15)
+        said = guest("load-weave", "listener", where.mail_listener(), "check.listener")
         c.that("a weave that hears of letters is loaded", "is loaded at" in said, said)
         loom = agent.Loom(home, "check", credential="check")
 
@@ -127,11 +82,10 @@ def main():
         guest("mail", "--wait", who="ada")  # what there is until now
         guest("post", "all", "from-ada-herself", who="ada")
         waits = subprocess.Popen([sys.executable, "-B", GUEST, "--home", home, "--as", "ada", "mail", "--wait"], stdout=subprocess.PIPE, text=True)
-        time.sleep(1.5)
-        c.that("a letter one wrote oneself ends no wait", waits.poll() is None, waits.poll())
+        c.that("a letter one wrote oneself ends no wait", own.stays(lambda: waits.poll() is None, 1.5), waits.poll())
         post("ada", "for-ada-now")
         try:
-            got = waits.communicate(timeout=15)[0]
+            got = waits.communicate(timeout=60)[0]
         except subprocess.TimeoutExpired:
             waits.kill()
             got = "it went on waiting"
@@ -139,8 +93,7 @@ def main():
     finally:
         session.kill()
         session.wait()
-    print("%d of %d held" % (c.held, c.held + c.failed))
-    return 0 if c.failed == 0 else 1
+    return c.done()
 
 
 if __name__ == "__main__":

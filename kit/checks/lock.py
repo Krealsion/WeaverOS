@@ -1,53 +1,24 @@
 """The session's lock, `living.lock`, tried end to end through `kit/lock.py`: a session of its own
 in a fresh home, headless, on a port of its own, two guests. Run it after changing session/turns.cpp
-or kit/lock.py:
-
-    python kit/checks/lock.py [--program <living-session>] [--port 7797]
-
-It prints each check and ends with how many held; the exit code is 0 only when all did. The home
-is made under %TEMP% and left there for a look afterwards.
+or kit/lock.py.
 """
-import argparse
+CHECK = {"seconds": 150}
+
 import json
 import os
 import subprocess
 import sys
-import tempfile
 import time
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-REPO = os.path.normpath(os.path.join(HERE, "..", ".."))
+from trial import PROGRAM, REPO, Check, client, own, until
+
 LOCK = os.path.join(REPO, "kit", "lock.py")
-sys.dont_write_bytecode = True
-sys.path.insert(0, os.path.join(REPO, "kit"))
-import where  # noqa: E402
-
-where.use_loom_client()
-
-
-class Check:
-    def __init__(self):
-        self.held = self.failed = 0
-
-    def that(self, what, ok, seen=""):
-        words = what if ok else "%s   (saw: %s)" % (what, str(seen).strip())
-        print(("held    " if ok else "FAILED  ") + words, flush=True)
-        if ok:
-            self.held += 1
-        else:
-            self.failed += 1
 
 
 def main():
-    p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    p.add_argument("--program",
-                   default=os.path.join(where.built(), where.SESSION))
-    p.add_argument("--port", default="7797")
-    a = p.parse_args()
-    home = tempfile.mkdtemp(prefix="weaveros-lock-check-")
+    home = own.folder("lock")
     with open(os.path.join(home, "guests.json"), "w") as f:
-        json.dump({"listen": a.port, "guests": [{"name": "ada", "credential": "k"},
-                                                 {"name": "grace", "credential": "g"}]}, f)
+        json.dump({"listen": str(own.port()), "guests": [{"name": "ada", "credential": "k"}, {"name": "grace", "credential": "g"}]}, f)
     check = Check()
 
     def lock(*args):
@@ -69,25 +40,16 @@ def main():
         except OSError:
             return ""
 
-    def wait_for(test, seconds):
-        end = time.monotonic() + seconds
-        while time.monotonic() < end:
-            if test():
-                return True
-            time.sleep(0.5)
-        return test()
-
     # With no session up: the file alone, as it always was.
     code, said = lock("take", "--as", "ada", "--why", "before the session")
     check.that("with the session down, the lock is the file's", code == 0 and "taken" in said and
                (kept() or {}).get("by") is None, said)
     lock("release", "--as", "ada")
 
-    session = subprocess.Popen([a.program, "--home", home, "--headless"],
+    session = subprocess.Popen([PROGRAM, "--home", home, "--headless"],
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
-        wait_for(lambda: os.path.exists(os.path.join(home, "door.json")), 20)
-        time.sleep(1)
+        until(lambda: os.path.exists(os.path.join(home, "door.json")), 15)
         code, said = lock("take", "--as", "ada", "--why", "a merge")
         check.that("taken by the session for the guest that asked",
                    code == 0 and "taken: ada, a merge" in said and
@@ -110,11 +72,10 @@ def main():
 
         code, said = lock("take", "--as", "grace", "--why", "a short one", "--minutes", "1")
         check.that("a lock for a minute is taken", code == 0, said)
-        freed = wait_for(lambda: kept() is None, 75)
+        freed = until(lambda: kept() is None, 75)
         check.that("and frees itself when its time runs out, said as a give",
                    freed and "grace gave it back after" in log() and "time ran out" in log(), log())
 
-        from loom_session import client
         endpoint = json.load(open(os.path.join(home, "door.json")))["listen"]
         c = client.Connection(endpoint, "g", claimed="grace+compat")
         a = c.call("living.lock.Take", {"why": "while here", "minutes": 0,
@@ -126,7 +87,7 @@ def main():
         check.that("held while its holder is connected", (kept() or {}).get("who") == "grace",
                    kept())
         c.close()
-        freed = wait_for(lambda: kept() is None, 25)
+        freed = until(lambda: kept() is None, 25)
         check.that("and freed once its holder's connection has gone",
                    freed and "connection went" in log(), log()[-300:])
 
@@ -142,9 +103,8 @@ def main():
         lock("release", "--as", "ada")
     finally:
         session.terminate()
-        session.wait(15)
-    print("%d of %d held  (home: %s)" % (check.held, check.held + check.failed, home))
-    return 1 if check.failed else 0
+        session.wait(60)
+    return check.done()
 
 
 if __name__ == "__main__":

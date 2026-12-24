@@ -11,6 +11,17 @@ WINDOWS = os.name == "nt"
 NO_WINDOW = {"creationflags": 0x08000000} if WINDOWS else {}
 
 
+def name():
+    """This system, as a report says it."""
+    import platform
+    if WINDOWS:
+        return "Windows %s" % platform.version()
+    try:
+        return platform.freedesktop_os_release()["PRETTY_NAME"]
+    except (OSError, KeyError):
+        return "Linux " + platform.release()
+
+
 def program(name):
     """What a program of ours is called as a file."""
     return name + ".exe" if WINDOWS else name

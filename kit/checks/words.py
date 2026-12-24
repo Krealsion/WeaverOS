@@ -1,32 +1,25 @@
 """words: lines as somebody in a hurry types them, wrong, half or odd, in a session of its own. Each is answered with
 what is wrong with it and what to type instead, does nothing, and leaves an exit code that is not 0.
 
-    python kit/checks/words.py [--port 7712]
-
 For the guest tool (kit/guest/guest.py) and what the session's desk answers (session/session.cpp).
 """
-import argparse
+CHECK = {"seconds": 40}
+
 import os
 import subprocess
 import sys
-import tempfile
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, HERE)
-import trial  # noqa: E402
-from boxed import png  # noqa: E402
-from trial import GUEST, PIECE, WEAVE, until  # noqa: E402
+import trial
+from boxed import png
+from trial import GUEST, PIECE, WEAVE, own, until
 
 
 def main():
-    p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    p.add_argument("--port", default="7712")
-    a = p.parse_args()
     c = trial.Check()
-    s = trial.Trial(a.port, "words")
+    s = trial.Trial("words")
 
     def guest(*args, who="ada", home=None, cwd=None):
-        r = subprocess.run([sys.executable, "-B", GUEST, "--home", home or s.home, "--as", who, *args], capture_output=True, text=True, encoding="utf-8", timeout=60, cwd=cwd)
+        r = subprocess.run([sys.executable, "-B", GUEST, "--home", home or s.home, "--as", who, *args], capture_output=True, text=True, encoding="utf-8", timeout=120, cwd=cwd)
         return r.returncode, r.stdout + r.stderr
 
     def wrong(args, *words, code=1, **how):
@@ -82,7 +75,7 @@ def main():
         c.that("a picture goes into a folder that is named", got == 0 and os.path.dirname(said.split("  ")[0]) == libs, said)
 
         # ---- a folder as whoever types sees it ----
-        made = tempfile.mkdtemp(prefix="weaveros-words-check-")
+        made = own.folder("made")
         os.makedirs(os.path.join(made, "pictures"))
         with open(os.path.join(made, "pictures", "ship.png"), "wb") as f:
             f.write(png(48, 24))

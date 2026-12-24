@@ -1,49 +1,46 @@
 """terminal: the terminal tried end to end, each part with a session, a data folder and a window of its
-own, side by side. The windows are real and on a desktop that is not shown (apart.py).
-
-    python kit/checks/terminal.py [<part> ...]
+own. The windows are real and on a desktop that is not shown (apart.py).
 
 For terminal/, session/logs.cpp and session/holds.cpp. The numbers are the acceptance checks of the plan's
 review: 01 prose, 02 lines that are not whole, 03 refused or no answer, 04 a preview that no longer holds,
 05 words that look like an approval, 06 something to approve while the panel is away, 12 a hold.
 """
+CHECK = {"seconds": 60, "needs": ["windows"], "parts": {"lines": {}, "changes": {}, "answers": {}, "logs": {}, "holds": {}, "first": {}, "fresh": {}}}
+
 import json
 import os
 import shutil
 import subprocess
 import sys
-import tempfile
-import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import trial  # noqa: E402
-from trial import REPO, WEAVE, PIECE, until  # noqa: E402
+from trial import REPO, WEAVE, PIECE, own, until  # noqa: E402
 
 import apart  # noqa: E402
 
 PROGRAM = os.path.join(REPO, "build", "weaveros", "weaveros.exe")
 
 
-class Part:
+class Part(trial.Check):
     """What one part needs: a session, and a terminal at which `joshua` sits, a person, whose log vision reads."""
 
-    def __init__(self, name, port, asking=False, settings=None, up=True):
-        self.data = tempfile.mkdtemp(prefix="weaveros-terminal-%s-" % name)
+    def __init__(self, name, asking=False, settings=None, up=True):
+        super().__init__()
+        self.data = own.folder(name)
         self.home = os.path.join(self.data, "session")
-        self.s = trial.Trial(port, name, home=self.home)
+        self.s = trial.Trial(name, home=self.home)
         self.guests({})
         self.asking = asking
         if up and not self.s.start(asking=asking):
             raise RuntimeError(self.s.read("said.txt"))
         os.makedirs(os.path.join(self.data, "terminal", "commands"))
         self.write("settings.json", json.dumps(settings if settings is not None else {
-            "name": "joshua", "prose_to": "vision", "hotkey": "Ctrl+Alt+Shift+F%d" % (13 + port % 10)}))
+            "name": "joshua", "prose_to": "vision", "hotkey": own.hotkey()}))
         self.desktop = apart.Desktop("weaveros-%s-%d" % (name, os.getpid()))
         self.t = apart.Seat(PROGRAM, self.data, self.home, self.desktop)
-        self.lines = []
 
     def guests(self, more):
         rows = [{"name": "joshua", "credential": "secret-of-joshua", "person": True, "readers": ["vision"]}] + [
@@ -59,7 +56,7 @@ class Part:
     def that(self, what, ok, seen=""):
         if not ok:  # a window that has stopped is another fault than one that says something else
             seen = "%s  [%s]" % (str(seen).strip(), self.t.how_it_is())
-        self.lines.append((bool(ok), what, str(seen).strip()))
+        super().that(what, ok, seen)
 
     def begin(self):
         self.t.start()
@@ -70,11 +67,6 @@ class Part:
         self.t.end()
         self.s.stop()
         self.desktop.close()
-        shutil.rmtree(self.data, ignore_errors=True)
-        try:
-            os.remove(self.home + ".decisions.json")
-        except OSError:
-            pass
 
 
 def letters(p, who="vision"):
@@ -104,7 +96,7 @@ def lines(p):
     for line, says in (("staus", "nearly one"), ("load counter", "wants a path"), ("round", "go round"), ("do counter", "wants a doing"),
                        ("ask @living.mail living.mail.Post to=ada", "still wants")):
         p.write("aliases.txt", "round = and round\nand round = round\n")
-        t.until(lambda: False, 0.1)
+        time.sleep(0.1)
         t.type(line)
         ok = t.until(lambda: says in t.row(), 4)
         before = t.said()
@@ -304,7 +296,7 @@ def guests_of(p):
 
 def first(p):
     """The first start with a session up, by someone who does not look and types a command at once."""
-    p.write("settings.json", json.dumps({"hotkey": "Ctrl+Alt+Shift+F24"}))
+    p.write("settings.json", json.dumps({"hotkey": own.hotkey()}))
     t = p.t.start()
     p.that("a card asks for a name", t.until(lambda: "What is your name?" in t.shows().get("card", "")), t.shows())
     t.hotkey()  # it comes up anew, and so does the moment in which it takes nothing
@@ -363,10 +355,10 @@ def fresh(p):
     env = dict(os.environ, WEAVEROS_DATA=p.data, WEAVEROS_HOME=p.home)
 
     def kit(*args):
-        return subprocess.run([sys.executable, "-B", os.path.join(REPO, "weaveros.py"), *args], env=env, capture_output=True, text=True, timeout=60)
+        return subprocess.run([sys.executable, "-B", os.path.join(REPO, "weaveros.py"), *args], env=env, capture_output=True, text=True, timeout=120)
     os.remove(os.path.join(p.home, "guests.json"))
-    kit("add", "help", "--person")
-    p.write("settings.json", json.dumps({"name": "help", "prose_to": "help", "hotkey": "Ctrl+Alt+Shift+F23"}))
+    kit("add", "help", "--person", "--listen", p.s.port)
+    p.write("settings.json", json.dumps({"name": "help", "prose_to": "help", "hotkey": own.hotkey()}))
     t = p.t.start()
     try:
         p.that("who was saved as `help` is asked again", card(p, "What is your name?"), t.shows())
@@ -387,35 +379,9 @@ def fresh(p):
         until(lambda: "the keeper ends" in p.s.read("keeper.log"), 10)
 
 
-PARTS = {"lines": (lines, 7701, {}), "changes": (changes, 7702, {}), "answers": (answers, 7703, {"asking": True}),
-         "logs": (logs, 7704, {}), "holds": (holds, 7705, {"asking": True}), "first": (first, 7706, {}), "fresh": (fresh, 7708, {"up": False})}
-
-
-def run(name):
-    what, port, how = PARTS[name]
-    p, began = None, time.monotonic()
-    try:
-        p = Part(name, port, **how)
-        what(p)
-        p.lines.append((True, "(it took %.0f s)" % (time.monotonic() - began), ""))
-        return p.lines
-    except Exception as e:  # noqa: BLE001 - one part that breaks is one red line, and the others are still said
-        return (p.lines if p else []) + [(False, "%s went through" % name, "%s: %s" % (type(e).__name__, e))]
-    finally:
-        if p:
-            p.end()
-
-
-def main():
-    names = sys.argv[1:] or list(PARTS)
-    check = trial.Check()
-    with ThreadPoolExecutor(len(names)) as pool:
-        for name, found in zip(names, pool.map(run, names)):
-            print("-- " + name)
-            for ok, what, seen in found:
-                check.that(what, ok, seen)
-    return check.done()
+PARTS = {"lines": (lines, {}), "changes": (changes, {}), "answers": (answers, {"asking": True}),
+         "logs": (logs, {}), "holds": (holds, {"asking": True}), "first": (first, {}), "fresh": (fresh, {"up": False})}
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(own.tried(Part, PARTS))

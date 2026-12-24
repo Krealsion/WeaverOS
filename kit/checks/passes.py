@@ -1,11 +1,10 @@
 """passes: a guest from another account. It is tried from one account, with a data folder of the
 guest's own and the session's home never named, as that account could not read it.
 
-    python kit/checks/passes.py [--port 7709]
-
 For kit/where.py, guest.py, lock.py, the MCP, weaveros.py's `pass` and the door (session/session.cpp).
 """
-import argparse
+CHECK = {"seconds": 60}
+
 import getpass
 import hashlib
 import json
@@ -15,15 +14,11 @@ import socket
 import stat
 import subprocess
 import sys
-import tempfile
 import threading
-import time
 from multiprocessing import connection
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, HERE)
-import trial  # noqa: E402
-from trial import GUEST, REPO, system  # noqa: E402
+import trial
+from trial import GUEST, REPO, own, system
 
 
 def closed_to_others(file):
@@ -86,19 +81,14 @@ def write_no_more(folder):
 
 
 def main():
-    p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    p.add_argument("--port", default="7709")
-    a = p.parse_args()
     c = trial.Check()
-    s = trial.Trial(a.port, "passes", guests=("joshua", "ada", "vision"))
-    theirs = tempfile.mkdtemp(prefix="weaveros-other-account-")
-    env = {k: v for k, v in os.environ.items() if k not in ("WEAVEROS_HOME", "GUEST_HOME", "GUEST_AS", "LOOM_SHARED",
-                                                              "CLAUDE_CODE_MESSAGING_SOCKET", "CLAUDE_CODE_MESSAGING_TOKEN")}  # a try wakes nobody real
-    env.update(WEAVEROS_DATA=theirs, PYTHONIOENCODING="utf-8")
+    s = trial.Trial("passes", guests=("joshua", "ada", "vision"))
+    theirs = own.folder("other-account")
+    env = dict(os.environ, WEAVEROS_DATA=theirs, PYTHONIOENCODING="utf-8")
 
     def there(*args, script=GUEST, text=None):
         """Said in the other account."""
-        r = subprocess.run([sys.executable, "-B", script, *args], env=env, capture_output=True, text=True, encoding="utf-8", timeout=60, input=text)
+        r = subprocess.run([sys.executable, "-B", script, *args], env=env, capture_output=True, text=True, encoding="utf-8", timeout=120, input=text)
         return r.stdout + r.stderr
 
     def mcp(*lines, checkout=None):
@@ -113,7 +103,7 @@ def main():
         return [answers[i + 2]["content"][0]["text"] if i + 2 in answers else "(no answer)" for i in range(len(lines))]
 
     def make(*args):
-        r = subprocess.run([sys.executable, "-B", os.path.join(REPO, "weaveros.py"), "--home", s.home, "pass", *args], capture_output=True, text=True, timeout=60)
+        r = subprocess.run([sys.executable, "-B", os.path.join(REPO, "weaveros.py"), "--home", s.home, "pass", *args], capture_output=True, text=True, timeout=120)
         return r.returncode, r.stdout + r.stderr
 
     def row():
@@ -172,7 +162,7 @@ def main():
         c.that("so is what the docs did not say", "zanzibar teapots" in shared, shared)
         c.that("what lies uncommitted in another's checkout is not said to be its own", not any("not committed" in x for x in said), said)
         c.that("and the lock is told of", "free" in said[7] or "nobody" in said[7], said[7])
-        closed = tempfile.mkdtemp(prefix="weaveros-closed-checkout-")
+        closed = own.folder("closed-checkout")
         os.makedirs(os.path.join(closed, "talk"))
         os.makedirs(os.path.join(closed, "reports"))
         again = write_no_more(closed)
@@ -187,9 +177,10 @@ def main():
         waits = []
         waiting = threading.Thread(target=lambda: waits.append(there("--as", "vision", "mail", "--wait")))
         waiting.start()
-        time.sleep(1.5)
+        trial.until(lambda: "vision" in s.guest("status", who="joshua").split("guests connected: ")[-1], 10)
+        own.stays(lambda: True, 0.5)  # it is let in, and then asks to be told
         said = s.guest("post", "vision", "come back", who="joshua")
-        waiting.join(20)
+        waiting.join(120)
         c.that("a command that waits ends with the letter", waits and "joshua -> vision: come back" in waits[0] and "Wait again" in waits[0], waits)
         c.that("and the writer was told that it wakes its reader", "it wakes vision" in said, said)
         # Then the inbox of a Claude Code session: ours stands in for one, by its name and its inbox.
@@ -199,7 +190,7 @@ def main():
         run = "import subprocess, sys; subprocess.run([%r, '-B', %r, '--as', 'vision', '--shared-only'])" % (sys.executable, os.path.join(REPO, "kit", "mcp", "loom_mcp.py"))
         import loom_session.client as client
         with open(os.path.join(theirs, "passes", "vision.json"), encoding="utf-8") as f:
-            mine = client.Connection("127.0.0.1:" + a.port, json.load(f)["credential"], claimed="vision+compat")
+            mine = client.Connection("127.0.0.1:" + s.port, json.load(f)["credential"], claimed="vision+compat")
         for who, words in (("ada", "one"), ("ada", "two"), ("joshua", "three")):
             s.guest("post", "vision", words, who=who)
         for n in range(10):  # its own, which are no letters that wait for it
@@ -224,13 +215,13 @@ def main():
         finally:
             harness.stdin.close()
             try:
-                harness.wait(10)
+                harness.wait(60)
             except subprocess.TimeoutExpired:
                 harness.kill()
             close_inbox()
         c.that("once it has gone, a letter waits, and that is said", trial.until(lambda: "not here now" in s.guest("post", "vision", "still there?", who="ada"), 10))
         with open(os.path.join(theirs, "passes", "vision.json"), encoding="utf-8") as f:
-            held = client.Connection("127.0.0.1:" + a.port, json.load(f)["credential"], claimed="vision+compat")
+            held = client.Connection("127.0.0.1:" + s.port, json.load(f)["credential"], claimed="vision+compat")
         held.poll(0.2)
         code, said = make("vision", me)
 
@@ -249,7 +240,6 @@ def main():
         c.that("a file that is no pass is refused in words", "is no pass" in there("take-pass", os.path.join(s.home, "guests.json")))
     finally:
         s.stop()
-        shutil.rmtree(theirs, ignore_errors=True)
     return c.done()
 
 

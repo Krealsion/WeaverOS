@@ -6,6 +6,7 @@
     python weaveros.py install             fetch Loom and Zengine, build the session, put it in place
     python weaveros.py start | stop | status
     python weaveros.py add <name>          let a guest in: a person or an agent, by a name
+    python weaveros.py test                try it all, each check in a home of its own; `test --help` has the rest
     python weaveros.py update --as <name>  build again, and put the new core into the running session; a
                                            terminal that is open goes on, and says that a newer one is built
 
@@ -174,7 +175,15 @@ def update(a):
             python(LOCK, "release", "--as", a.who, *home)
 
 
+def test(words):
+    sys.path.insert(0, os.path.join(HERE, "kit", "checks"))
+    import run
+    return run.main(words)
+
+
 def main():
+    if sys.argv[1:2] == ["test"]:  # its words are its own (kit/checks/run.py)
+        return test(sys.argv[2:])
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     p.add_argument("--home", default=where.HOME, help="the session's home (default: %(default)s)")
     sub = p.add_subparsers(dest="command", required=True)
@@ -185,6 +194,7 @@ def main():
     s.add_argument("name")
     s.add_argument("--in", dest="into", default="", help="the folder to make it in (default: the one this clone is in)")
     sub.add_parser("build", help="the first half of `install`: build, and put nothing in place")
+    sub.add_parser("test", help="try all of it, each check in a home of its own")
     sub.add_parser("install")
     sub.add_parser("start")
     sub.add_parser("status")

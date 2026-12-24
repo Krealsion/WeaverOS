@@ -67,6 +67,8 @@ if(PROJECT_IS_TOP_LEVEL) # a piece's own project takes what is above, and builds
   file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/where-$<CONFIG>.json" CONTENT
 "{
   \"source\": \"${CMAKE_SOURCE_DIR}\",
+  \"loom\": \"${loom_source}\",
+  \"zengine\": \"${zengine_source}\",
   \"loom_python\": \"${CMAKE_BINARY_DIR}/loom_python\",
   \"session\": \"$<TARGET_FILE_DIR:living-session>\",
   \"keeper\": \"$<TARGET_FILE:weaveros-keeper>\",

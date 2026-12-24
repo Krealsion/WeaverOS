@@ -1,35 +1,27 @@
 """dialog: the session's own dialog, the real one, on a desktop that is not shown (apart.py). Enter, which
 the person may have been pressing for something else as it came up, decides nothing; its buttons decide what
 they say. For session/asker.cpp and approvals.cpp.
-
-    python kit/checks/dialog.py [--port 7707]
 """
-import argparse
+CHECK = {"seconds": 30, "needs": ["windows"]}
+
 import os
-import shutil
 import sys
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, HERE)
-import trial  # noqa: E402
-from trial import PIECE, PROGRAM, until  # noqa: E402
+import trial
+from trial import PIECE, PROGRAM, until
 
-import apart  # noqa: E402
-import root  # noqa: E402
-import guest  # noqa: E402
+import apart
+import root
+import guest
 
 CLICK = 0x0400 + 102  # TDM_CLICK_BUTTON
 ALLOW, DENY = 101, 103  # approvals.hpp
 
 
 def main():
-    p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    p.add_argument("--port", default="7707")
-    a = p.parse_args()
     c, desk = trial.Check(), apart.Desktop("weaveros-dialog-%d" % os.getpid())
-    s = trial.Trial(a.port, "dialog", guests=("joshua", "ada"))
-    s.write("guests.json", {"listen": a.port, "guests": [{"name": "joshua", "credential": "secret-of-joshua", "person": True},
-                                                         {"name": "ada", "credential": "secret-of-ada"}]})
+    s = trial.Trial("dialog", guests=("joshua", "ada"))
+    s.write("guests.json", {"listen": s.port, "guests": [{"name": "joshua", "credential": "secret-of-joshua", "person": True}, {"name": "ada", "credential": "secret-of-ada"}]})
     process, pid, _ = desk.start([PROGRAM, "--home", s.home, "--headless", "--root-level", "medium"], out=os.path.join(s.home, "said.txt"))
 
     def dialog():
@@ -76,9 +68,6 @@ def main():
             apart.k.TerminateProcess(apart.W.HANDLE(process), 0)
             apart.k.WaitForSingleObject(apart.W.HANDLE(process), 5000)
         desk.close()
-        shutil.rmtree(s.home, ignore_errors=True)
-        if os.path.exists(s.home + ".decisions.json"):
-            os.remove(s.home + ".decisions.json")
     return c.done()
 
 

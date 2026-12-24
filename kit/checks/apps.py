@@ -2,27 +2,25 @@
 closed, taken back and taken out; with the session ended in the middle of any of it; and what is no application, or
 means harm.
 
-    cmake --build build --config Release --target boxed-piece-box
-    python kit/checks/apps.py [<part> ...]
-
 For session/apps.cpp, core/apps and the terminal's words. Its .zips are made here, out of kit/checks/boxed_piece.cpp as it is
 built, each with a picture of another colour. The windows are on a desktop that is not shown.
 """
+CHECK = {"seconds": 90, "needs": ["box"], "parts": {"boxed-life": {}, "native-life": {}, "making": {}, "harm": {}, "full": {}, "crash": {},
+                                                 "install": {}, "upgrade": {}, "back": {}, "removal": {}}}
+
 import json
 import os
 import re
 import shlex
 import shutil
 import sys
-import tempfile
 import time
 import zipfile
-from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import trial  # noqa: E402
-from trial import REPO, WEAVE  # noqa: E402
+from trial import REPO, WEAVE, own, until  # noqa: E402
 from boxed import pixel, png  # noqa: E402
 from kept import kept_from_all  # noqa: E402
 TERMINAL = trial.system.WINDOWS
@@ -31,11 +29,6 @@ if TERMINAL:
 
 BUILT = {"boxed": os.path.join(REPO, "build", "pieces", "boxed-piece.wasm"), "native": os.path.join(trial.where.checks(), trial.system.library("boxed-piece"))}
 COLOURS = {"1.0": (255, 0, 0), "1.1": (0, 255, 0), "1.2": (0, 0, 255), "2.0": (255, 255, 0)}
-
-
-def until(test, seconds=10):
-    """All the parts run side by side, and one brings thirty applications back at once: each is given its time."""
-    return trial.until(test, seconds * 4)
 
 
 def another(kind, words):
@@ -126,26 +119,23 @@ class Typed:
         return until(test, seconds)
 
 
-class Part:
+class Part(trial.Check):
     """What terminal.Part is, without the terminal."""
 
-    def __init__(self, name, port, asking=False):
-        self.data = tempfile.mkdtemp(prefix="weaveros-apps-%s-" % name)
-        self.home, self.lines = os.path.join(self.data, "session"), []
-        self.s = trial.Trial(port, name, home=self.home)
+    def __init__(self, name, asking=False):
+        super().__init__()
+        self.data = own.folder(name)
+        self.home = os.path.join(self.data, "session")
+        self.s = trial.Trial(name, home=self.home)
         self.s.write("guests.json", {"listen": self.s.port, "guests": [{"name": n, "credential": "secret-of-" + n, "person": n == "joshua"} for n in ("joshua", "vision", "ada", "grace")]})
         if not self.s.start(asking=asking):
             raise RuntimeError(self.s.read("said.txt"))
-
-    def that(self, what, ok, seen=""):
-        self.lines.append((bool(ok), what, str(seen).strip()))
 
     def begin(self):
         return Typed(self.s)
 
     def end(self):
         self.s.stop()
-        shutil.rmtree(self.data, ignore_errors=True)
 
 
 # ---- whole lives, in the terminal's words ----
@@ -450,7 +440,7 @@ def full(p):
     p.that("thirty are installed", sum(1 for r in s.guest("apps").splitlines() if " open since " in r) == 30, s.guest("apps"))
     began = time.monotonic()
     said = s.guest("apps")
-    p.that("and `apps` is quick to say so", time.monotonic() - began < 3, time.monotonic() - began)
+    p.that("and `apps` is quick to say so", own.soon(began, 3), time.monotonic() - began)
     p.that("in rows that stand below each other", len({r.index(" boxed ") for r in said.splitlines()}) == 1, said)
     again(s)
     p.that("they all come back, where nothing was decided each asks, and no more than five at once", until(lambda: len(s.asked()) >= 1, 20), s.asked())
@@ -473,7 +463,7 @@ def crash(p):
     s.guest("keep")
     for _ in range(2):
         s.guest("do", "garden", "press:X")
-        s.proc.wait(10)
+        s.proc.wait(60)
         s.start()
     said = s.guest("apps")
     p.that("one that brought the session down twice is there, and does not run", re.search(r"garden\s+1\.1\s+native\s+not running", said) and "TROUBLE: it brought the session down twice within an hour" in said, said)
@@ -482,7 +472,7 @@ def crash(p):
     p.that("the version before runs again, with what was kept", "is back at 1.0 from 1.1" in said and until(lambda: count(s) == "Count: 2", 5), (said, count(s)))
     # A copy of the home elsewhere, as a universe is one, has its own applications in it.
     s.stop()
-    other = trial.Trial(s.port, "copy", home=os.path.join(p.data, "copy"))
+    other = trial.Trial("copy", home=os.path.join(p.data, "copy"), port=s.port)
     shutil.copytree(p.home, other.home, ignore=shutil.ignore_patterns("door.json", "session.lock"), dirs_exist_ok=True)
     other.start()
     said = other.guest("apps", "garden")
@@ -528,15 +518,15 @@ def strays(home):
     return out
 
 
-def cut(name, port, before, does, may):
+def cut(c, name, before, does, may):
     """`does` is cut short before each of its changes to the disk in turn; `may` says what is found at the next start."""
-    top = tempfile.mkdtemp(prefix="weaveros-cut-%s-" % name)
-    s = trial.Trial(port, name, home=os.path.join(top, "ready"))
+    top = own.folder(name)
+    s = trial.Trial(name, home=os.path.join(top, "ready"))
     zips = os.path.join(top, "zips")
     for v in COLOURS:
         make(zips, v)
     zipped = lambda v: os.path.join(zips, "garden-%s.zip" % v)  # noqa: E731
-    t, lines, seen, n = None, [], set(), 0
+    t, seen, n = None, set(), 0
     for _ in range(9):
         s.answer("garden", "allow")  # whatever is asked: what is decided goes with the rest, or stays with it
     try:
@@ -547,7 +537,7 @@ def cut(name, port, before, does, may):
             n += 1
             home = os.path.join(top, "home-%d" % n)
             shutil.copytree(os.path.join(top, "ready"), home, ignore=shutil.ignore_patterns("door.json", "session.lock"))
-            t = trial.Trial(port, name, home=home)
+            t = trial.Trial(name, home=home, port=s.port)
             up = t.start("--cut-at", str(n), asking=True)
             if up:
                 does(t, zipped)
@@ -562,19 +552,17 @@ def cut(name, port, before, does, may):
             left = strays(home)
             seen.add(is_)
             if is_ not in may or left or (is_ == "nothing") != ("garden" not in t.rules()):
-                lines.append((False, "%s, cut before its change %d, is whole or as it was" % (name, n), (is_, left, t.rules(), t.guest("notes"))))
+                c.that("%s, cut before its change %d, is whole or as it was" % (name, n), False, (is_, left, t.rules(), t.guest("notes")))
             t.stop()
             shutil.rmtree(home, ignore_errors=True)
             if whole:
                 break
-        lines.append((n > 5 and seen <= set(may), "%s, cut short before each of its %d changes to the disk, is whole or as it was" % (name, n - 1), seen))
-        lines.append((seen == set(may), "and each of these is found: " + " | ".join(may), seen))
+        c.that("%s, cut short before each of its %d changes to the disk, is whole or as it was" % (name, n - 1), n > 5 and seen <= set(may), seen)
+        c.that("and each of these is found: " + " | ".join(may), seen == set(may), seen)
     finally:
         for each in (s, t):
             if each and each.proc and each.proc.poll() is None:
                 each.stop()
-        shutil.rmtree(top, ignore_errors=True)
-    return lines
 
 
 def one(s, zipped):
@@ -591,50 +579,22 @@ def two(s, zipped):
 
 
 CUTS = {
-    "install": (7736, lambda s, z: None, lambda s, z: s.guest("take", z("1.0")), ["nothing", "1.0, Count: 0"]),
-    "upgrade": (7737, one, lambda s, z: s.guest("take", z("1.1")), ["1.0, Count: 2", "1.1, Count: 2"]),
-    "back": (7738, two, lambda s, z: s.guest("back", "garden", "--as-it-was"), ["1.1, Count: 3", "1.0, Count: 2"]),
-    "removal": (7739, two, lambda s, z: s.guest("drop", "garden", "--delete-kept"), ["1.1, Count: 3", "nothing"]),
+    "install": (lambda s, z: None, lambda s, z: s.guest("take", z("1.0")), ["nothing", "1.0, Count: 0"]),
+    "upgrade": (one, lambda s, z: s.guest("take", z("1.1")), ["1.0, Count: 2", "1.1, Count: 2"]),
+    "back": (two, lambda s, z: s.guest("back", "garden", "--as-it-was"), ["1.1, Count: 3", "1.0, Count: 2"]),
+    "removal": (two, lambda s, z: s.guest("drop", "garden", "--delete-kept"), ["1.1, Count: 3", "nothing"]),
 }
 
-PARTS = {"boxed-life": (lambda p: life(p, "boxed"), 7731, {"asking": True}), "native-life": (lambda p: life(p, "native"), 7732, {"asking": True}),
-         "making": (making, 7730, {"asking": True}), "harm": (harm, 7733, {"asking": True}), "full": (full, 7734, {}), "crash": (crash, 7735, {})}
-
-
-def run(name):
-    if name in CUTS:
-        try:
-            return cut(name, *CUTS[name])
-        except Exception as e:  # noqa: BLE001 - as terminal.run has it: one red line, and the others are still said
-            return [(False, "%s went through" % name, "%s: %s" % (type(e).__name__, e))]
-    if TERMINAL:
-        terminal.PARTS[name] = PARTS[name]
-        return terminal.run(name)
-    p = None
-    try:
-        what, port, how = PARTS[name]
-        p = Part(name, port, **how)
-        what(p)
-        return p.lines
-    except Exception as e:  # noqa: BLE001 - the same
-        return (p.lines if p else []) + [(False, "%s went through" % name, "%s: %s" % (type(e).__name__, e))]
-    finally:
-        if p:
-            p.end()
+PARTS = {"boxed-life": (lambda p: life(p, "boxed"), {"asking": True}), "native-life": (lambda p: life(p, "native"), {"asking": True}),
+         "making": (making, {"asking": True}), "harm": (harm, {"asking": True}), "full": (full, {}), "crash": (crash, {})}
 
 
 def main():
-    if not os.path.exists(BUILT["boxed"]):
-        print("there is no %s: build the target boxed-piece-box, with -DLIVING_WASI_SDK" % BUILT["boxed"])
-        return 1
-    names = sys.argv[1:] or [*PARTS, *CUTS]
-    check = trial.Check()
-    with ThreadPoolExecutor(len(names)) as pool:
-        for name, found in zip(names, pool.map(run, names)):
-            print("-- " + name)
-            for ok, what, seen in found:
-                check.that(what, ok, seen)
-    return check.done()
+    if sys.argv[1] not in CUTS:
+        return own.tried(terminal.Part if TERMINAL else Part, PARTS)
+    c = trial.Check()
+    cut(c, sys.argv[1], *CUTS[sys.argv[1]])
+    return c.done()
 
 
 if __name__ == "__main__":

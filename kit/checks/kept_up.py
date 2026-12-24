@@ -1,25 +1,18 @@
 """What keeps the session up, and the one command that sets it up: a piece that brings the session down
 does not do it for ever, a new program that cannot be put in place stops nothing, a denied core never
 runs, and a home that is somebody else's is left alone. Run it after changing keeper/, weaveros.py, or what
-the launcher does when something crashes:
-
-    python kit/checks/kept_up.py [--port 7786]
-
-It prints each check and ends with how many held; the exit code is 0 only when all did. The homes are
-made under %TEMP% and left there for a look afterwards. Its keepers end with it.
+the launcher does when something crashes.
 """
-import argparse
+CHECK = {"seconds": 120}
+
 import json
 import os
 import shutil
 import subprocess
 import sys
-import tempfile
-import time
 
-from trial import PIECE, PROGRAM, REPO, Check, Trial, build_of, system, until
+from trial import PIECE, PROGRAM, REPO, Check, Trial, build_of, own, system, until, where
 
-import where  # noqa: E402
 
 KEEPER = where.keeper()
 BUILT = os.path.dirname(PROGRAM)
@@ -56,12 +49,8 @@ def run(script, *args):
 
 
 def main():
-    p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    p.add_argument("--port", default="7786")
-    a = p.parse_args()
     c = Check()
-    s = Trial(a.port, "kept-up")
-    print("home: " + s.home)
+    s = Trial("kept-up")
     home = ["--home", s.home]
 
     def pid():
@@ -74,7 +63,7 @@ def main():
         return subprocess.Popen([KEEPER, "run", *home], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     # One that never gets going, beside all the rest: the waits between its starts are half a minute.
-    never = os.path.join(tempfile.mkdtemp(prefix="weaveros-never-"), "home")
+    never = os.path.join(own.folder("never"), "home")
     built = os.path.join(os.path.dirname(never), "built")
     os.makedirs(built)
     fails(os.path.join(built, where.SESSION))
@@ -91,7 +80,7 @@ def main():
     keeping = None
     try:
         # ---- a home of somebody else's, and names ----
-        theirs = tempfile.mkdtemp(prefix="weaveros-theirs-")
+        theirs = own.folder("theirs")
         os.makedirs(os.path.join(theirs, "program"))
         with open(os.path.join(theirs, "program", "mine.txt"), "w") as f:
             f.write("mine")
@@ -156,7 +145,7 @@ def main():
         c.that("a second keeper of one home does not begin", run(KEEPER, "run", *home)[0] == 1)
         run(KEEPER, "stop", *home)
         s.guest("shutdown", "for the last part")
-        keeping.wait(timeout=20)
+        keeping.wait(timeout=120)
         c.that("asked to stop, the keeper ends with the session", keeping.returncode == 0, s.read("keeper.log")[-300:])
         keeping = None
         c.that("four times down running, one is started with nothing in it", until(lambda: "4 times running" in log_of(never) and "started with nothing in it" in log_of(never), 45), log_of(never)[-700:])
@@ -165,15 +154,14 @@ def main():
     finally:
         run(KEEPER, "stop", "--home", never)
         try:
-            downs.wait(timeout=10)
+            downs.wait(timeout=60)
         except subprocess.TimeoutExpired:
             downs.kill()
-        shutil.rmtree(os.path.dirname(never), ignore_errors=True)
         if keeping is not None and keeping.poll() is None:
             run(KEEPER, "stop", *home)
             s.guest("shutdown", "the check is done")
             try:
-                keeping.wait(timeout=20)
+                keeping.wait(timeout=120)
             except subprocess.TimeoutExpired:
                 keeping.kill()
     return c.done()

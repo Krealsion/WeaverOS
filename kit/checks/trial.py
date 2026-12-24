@@ -6,37 +6,20 @@ import os
 import shutil
 import subprocess
 import sys
-import tempfile
-import time
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-REPO = os.path.normpath(os.path.join(HERE, "..", ".."))
-GUEST = os.path.join(REPO, "kit", "guest", "guest.py")
-sys.dont_write_bytecode = True
-sys.path.insert(0, os.path.join(REPO, "kit"))
-import system  # noqa: E402,F401
-import where  # noqa: E402
+import own
+from own import REPO, Check, until  # noqa: F401
+
+import system  # noqa: F401 - own has made the kit's folder known
+import where
 
 where.use_loom_client()
 from loom_session import client  # noqa: E402
 
+GUEST = os.path.join(REPO, "kit", "guest", "guest.py")
 PROGRAM = os.path.join(where.built(), where.SESSION)
 PIECE = os.path.join(where.checks(), where.system.library("check-piece"))
 WEAVE = os.path.join(where.checks(), where.system.library("check-weave"))
-
-
-class Check:
-    def __init__(self):
-        self.held = self.failed = 0
-
-    def that(self, what, ok, seen=""):
-        words = what if ok else "%s   (saw: %s)" % (what, str(seen).strip())
-        print(("held    " if ok else "FAILED  ") + words, flush=True)
-        self.held, self.failed = self.held + bool(ok), self.failed + (not ok)
-
-    def done(self):
-        print("%d of %d held" % (self.held, self.held + self.failed))
-        return 0 if self.failed == 0 else 1
 
 
 def build_of(path):
@@ -51,19 +34,19 @@ def rebuild(path):
         f.write(os.urandom(16))
 
 
-def until(test, seconds=10):
-    end = time.monotonic() + seconds
-    while time.monotonic() < end:
-        if test():
-            return True
-        time.sleep(0.1)
-    return bool(test())
+def settled(c, shape, fields, role, seconds=10):
+    """Say it on that connection, and wait until all that it set in motion is done: the session says when. What comes of
+    it is there then, and what is not there does not come."""
+    said = c.ask(shape, fields, role=role, settle=True)
+    until(lambda: (c.poll(0.05), c.settled(said))[1], seconds, 0)
+    c.forget(said)
 
 
 class Trial:
-    def __init__(self, port, name, guests=("ada", "grace"), home=None):
-        self.port, self.proc = str(port), None
-        self.home = home or tempfile.mkdtemp(prefix="weaveros-%s-check-" % name)
+    def __init__(self, name, guests=("ada", "grace"), home=None, port=None):
+        """`port`: that of one before it, which has ended."""
+        self.port, self.proc = str(port or own.port()), None
+        self.home = home or own.folder(name)
         self.answers = os.path.join(self.home, "answers.txt")
         self.write("guests.json", {"listen": self.port, "guests": [
             {"name": n, "credential": "secret-of-" + n} for n in guests]})

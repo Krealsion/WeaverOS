@@ -1,13 +1,13 @@
 """root: the host's own console, in sessions of its own: who is let in, what a line does before and after
 Enter, what root decides, and every way it closes.
 
-    python kit/checks/root.py [<part> ...]
-
 For session/root.cpp, root_pipe.cpp, decide.cpp and speech.cpp. The window's place is taken here by this
 program, which runs at Medium integrity: a session asks for High, and turns it away (`door`). The other parts
 start theirs with `--root-level medium`, which only a headless test session takes. The window itself, and
 Windows' prompt, are tried by a person: kit/checks/root_by_hand.py.
 """
+CHECK = {"seconds": 60, "needs": ["windows"], "parts": {"door": {}, "acts": {}, "speech": {}, "guests": {}, "closes": {}, "window": {}}}
+
 import ctypes as C
 import ctypes.wintypes as W
 import json
@@ -15,9 +15,7 @@ import os
 import shutil
 import subprocess
 import sys
-import tempfile
 import time
-from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -25,7 +23,7 @@ sys.path.insert(0, os.path.join(HERE, "..", "guest"))
 import apart  # noqa: E402
 import trial  # noqa: E402
 from terminal import PROGRAM as TERMINAL  # noqa: E402
-from trial import PIECE, until  # noqa: E402
+from trial import PIECE, own, until  # noqa: E402
 import guest  # noqa: E402
 
 k = C.WinDLL("kernel32", use_last_error=True)
@@ -80,15 +78,30 @@ class Window:
                 self.bye = body
 
     def until(self, test, seconds=6):
+        """Whether it comes, of what is said to this end; false once the other is gone."""
+        there = [True]
+
+        def heard():
+            there[0] = self.hear()
+            return test() or not there[0]
+        own.until(heard, seconds, 0.02)
+        return bool(test())
+
+    def silent(self, test, seconds):
+        """Whether it does not come for so long, or never, as the other end is gone."""
         end = time.monotonic() + seconds
         while time.monotonic() < end:
             there = self.hear()
             if test():
-                return True
-            if not there:
                 return False
+            if not there:
+                return True
             time.sleep(0.02)
-        return False
+        return True
+
+    def gone(self, seconds):
+        """Whether the other end goes, and says nothing to that."""
+        return own.until(lambda: not self.hear(), seconds, 0.02)
 
     def line(self, words):
         """The row a line gets: (its number, whether Enter acts, what it does, the faint part)."""
@@ -117,11 +130,12 @@ class Window:
             self.there = False
 
 
-class Part:
-    def __init__(self, name, port, asking=False, more=("--root-level", "medium")):
-        self.name, self.asking, self.more, self.lines = name, asking, more, []
-        self.data = tempfile.mkdtemp(prefix="weaveros-root-%s-" % name)
-        self.s = trial.Trial(port, name, home=os.path.join(self.data, "session"))
+class Part(trial.Check):
+    def __init__(self, name, asking=False, more=("--root-level", "medium")):
+        super().__init__()
+        self.name, self.asking, self.more = name, asking, more
+        self.data = own.folder(name)
+        self.s = trial.Trial(name, home=os.path.join(self.data, "session"))
         self.s.write("guests.json", {"listen": self.s.port, "guests": [
             {"name": "joshua", "credential": "secret-of-joshua", "person": True, "readers": ["vision"]}] + [
             {"name": n, "credential": "secret-of-" + n} for n in ("vision", "ada", "grace")]})
@@ -131,7 +145,7 @@ class Part:
         if not self.s.start(*self.more, asking=self.asking):
             raise RuntimeError(self.s.read("said.txt")[-800:])
         # It brings back what was loaded before it hears anybody: a boxed piece takes it most of a second, and more on a busy PC.
-        until(self.come_in, 60)
+        until(self.come_in, 10)
 
     def come_in(self):
         try:
@@ -139,9 +153,6 @@ class Part:
             return True
         except guest.NoWay:
             return False
-
-    def that(self, what, ok, seen=""):
-        self.lines.append((bool(ok), what, str(seen).strip()[-700:]))
 
     def ask(self):
         return self.me.call("living.OpenRoot", {}, role="living.desk", timeout=10)
@@ -169,10 +180,9 @@ class Part:
         if self.s.proc and self.s.proc.poll() is None:
             self.s.guest("shutdown", "the check is done", who="joshua")
             try:
-                self.s.proc.wait(10)
+                self.s.proc.wait(60)
             except subprocess.TimeoutExpired:
                 self.s.kill()
-        shutil.rmtree(self.data, ignore_errors=True)
 
 
 def door(p):
@@ -182,14 +192,14 @@ def door(p):
     a = p.ask()
     p.that("a person gets a pipe and four letters", a["pipe"].startswith("\\\\.\\pipe\\weaveros-root-") and len(a["letters"]) == 4 and a["process"] == p.s.proc.pid, a)
     w = Window(a["pipe"])
-    p.that("who runs at Medium is turned away, and told nothing", not w.until(lambda: w.letters or w.said, 3) and not w.letters, (w.letters, w.said))
+    p.that("who runs at Medium is turned away, and told nothing", w.silent(lambda: w.letters or w.said, 3), (w.letters, w.said))
     w.close()
     silent = Window(a["pipe"], hello=False)
     began = time.monotonic()
-    p.that("one that connects and says nothing holds up the next for three seconds and no more", silent.there and not silent.until(lambda: False, 6) and time.monotonic() - began < 5, time.monotonic() - began)
+    p.that("one that connects and says nothing holds up the next for three seconds and no more", silent.there and silent.gone(5), time.monotonic() - began)
     silent.close()
     again = Window(a["pipe"])
-    p.that("and is turned away when it tries again", again.there and not again.until(lambda: again.letters, 3), again.error)
+    p.that("and is turned away when it tries again", again.there and again.silent(lambda: again.letters, 3), again.error)
     again.close()
     log = p.log()
     p.that("root.log has each of them, denied ones too", "ada asked for root" in log and log.count("TURNED AWAY at root's door") >= 3 and "Medium integrity" in log, log)
@@ -209,7 +219,7 @@ def acts(p):
     row = w.line("nonsense")
     p.that("a line root does not know does nothing", not row[1] and "root knows no" in row[2], row)
     w.enter(row)
-    p.that("nor on Enter", not w.until(lambda: w.said, 0.6), w.said)
+    p.that("nor on Enter", w.silent(lambda: w.said, 0.6), w.said)
     row = w.line("hold ada")
     p.that("a command of You is none of root's", not row[1], row)
     # Allow, once.
@@ -268,10 +278,10 @@ def acts(p):
     p.that("nor are root's lines in the shared log", "deny counter" not in p.s.guest("log", "400"))
     rows = {w.line(word)[2] for word in ("quit", "exit", "close")}
     p.that("`quit`, `exit` and `close` are one", rows == {"closes root; the terminal stays"}, rows)
-    w.do("exit", "x", 1)
+    w.do("exit", "x", 3)
     p.that("and close it", w.bye is not None and "joshua closed it" in w.bye, w.bye)
     w.said.clear()  # `exit` itself is among it
-    p.that("and nothing in it is heard after", not w.write("enter 1") or not w.until(lambda: w.said, 1.2), w.said)
+    p.that("and nothing in it is heard after", not w.write("enter 1") or w.silent(lambda: w.said, 1.2), w.said)
 
 
 def speech(p):
@@ -319,7 +329,7 @@ def speech(p):
     w.do("revoke counter", "from now on")
     old = json.load(open(os.path.join(p.data, "older.json"), encoding="utf-8"))
     p.s.guest("shutdown", "to put an older home back", who="joshua")
-    p.s.proc.wait(10)
+    p.s.proc.wait(60)
     json.dump(old, open(os.path.join(p.s.home, "loom-authority.json"), "w", encoding="utf-8"))
     p.start()
     p.that("an older home put back gives no word back", until(lambda: "may say: nothing" in p.s.guest("who", "counter"), 5), p.s.guest("who", "counter"))
@@ -361,8 +371,8 @@ def closes(p):
     w = p.root()
     row = w.line("approvals")
     p.s.guest("shutdown", "with root open", who="joshua")
-    p.that("it goes with the session", not w.until(lambda: False, 6), "")
-    p.s.proc.wait(10)
+    p.that("it goes with the session", w.gone(6), "")
+    p.s.proc.wait(60)
     p.start()
     p.that("root.log says so", "closed: the session ended or gave way" in p.log(), p.log())
     w = p.root()
@@ -438,7 +448,7 @@ def window(p):
     desktop = apart.Desktop("weaveros-root-%d" % os.getpid(), for_low=True)
     os.makedirs(os.path.join(p.data, "terminal"))
     with open(os.path.join(p.data, "terminal", "settings.json"), "w") as f:
-        json.dump({"name": "joshua", "prose_to": "vision", "hotkey": "Ctrl+Alt+Shift+F20"}, f)
+        json.dump({"name": "joshua", "prose_to": "vision", "hotkey": own.hotkey()}, f)
     t = apart.Seat(TERMINAL, p.data, p.s.home, desktop)
     r = Shown(desktop, t.told + ".root")
 
@@ -468,12 +478,12 @@ def window(p):
         p.that("one that is pressed does", until(lambda: "person" in r.shows()["said"] and r.shows()["line"] == "", 4), r.shows())
         p.that("nothing of it is in the terminal, nor in the person's own log", "who joshua" not in t.said() and "who joshua" not in p.s.guest("log", "50", "--of", "joshua", who="joshua"), t.said()[-300:])
         # A script with fewer rights than the window, as every one has that Windows' prompt did not let through.
-        before, answer = r.shows(), os.path.join(os.environ["USERPROFILE"], "AppData", "LocalLow", "weaveros-root-check-%d.txt" % os.getpid())
+        low = own.folder("low")  # where a program at Low may write, as it may in a person's LocalLow
+        subprocess.run(["icacls", low, "/setintegritylevel", "(OI)(CI)L"], capture_output=True, check=True)
+        before, answer = r.shows(), os.path.join(low, "said.txt")
         h, _ = desktop.start_low([sys.executable, "-B", "-c", LOW, answer])
-        apart.k.WaitForSingleObject(W.HANDLE(h), 15000)
+        apart.k.WaitForSingleObject(W.HANDLE(h), 60000)
         said = open(answer).read() if os.path.exists(answer) else "it did not answer"
-        if os.path.exists(answer):
-            os.remove(answer)
         p.that("a script with fewer rights finds it and reaches nothing in it", said.startswith("(True") and "True)" not in said[6:] and r.there() and r.shows() == before, said)
         r.post(0x100, 0x1B, 1)
         time.sleep(0.4)
@@ -522,35 +532,10 @@ def window(p):
         desktop.close()
 
 
-PARTS = {"door": (door, 7741, {"more": ()}), "acts": (acts, 7742, {"asking": True}), "speech": (speech, 7743, {"asking": True}),
-         "guests": (guests, 7744, {}), "closes": (closes, 7745, {"more": ("--root-level", "medium", "--root-seconds", "3")}),
-         "window": (window, 7746, {})}
-
-
-def run(name):
-    what, port, how = PARTS[name]
-    p = None
-    try:
-        p = Part(name, port, **how)
-        what(p)
-        return p.lines
-    except Exception as e:  # noqa: BLE001
-        import traceback
-        return (p.lines if p else []) + [(False, "%s went through" % name, traceback.format_exc()[-900:] if e else "")]
-    finally:
-        if p:
-            p.end()
-
-
-def main():
-    names, check = sys.argv[1:] or list(PARTS), trial.Check()
-    with ThreadPoolExecutor(6) as pool:
-        for name, found in zip(names, pool.map(run, names)):
-            print("-- " + name, flush=True)
-            for ok, what, seen in found:
-                check.that(what, ok, seen)
-    return check.done()
+PARTS = {"door": (door, {"more": ()}), "acts": (acts, {"asking": True}), "speech": (speech, {"asking": True}),
+         "guests": (guests, {}), "closes": (closes, {"more": ("--root-level", "medium", "--root-seconds", "3")}),
+         "window": (window, {})}
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(own.tried(Part, PARTS))

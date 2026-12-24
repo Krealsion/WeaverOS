@@ -3,8 +3,9 @@
 //
 //   try-program <columns>x<rows> <file to write> <steps> <command...>
 //
-// Steps, one after the other, with commas between: `600` waits so many milliseconds, `=q` types q (with \r,
-// \e and \xHH), `@100x30` makes the screen another size, `!` writes down the cells as they are.
+// Steps, one after the other, with commas between: `600` waits so many milliseconds, `~q` until q stands on the
+// screen and nothing more comes, `=q` types q (with \r, \e and \xHH), `@100x30` makes the screen another size, `!`
+// writes down the cells as they are.
 
 #include "cells.hpp"
 #include "program.hpp"
@@ -50,6 +51,13 @@ zen::Kept cells(const Screen& s) {
   all["whole_screen"] = s.whole_screen(), all["mouse"] = int(s.mouse());
   return all;
 }
+std::string letters(const Screen& s) {
+  std::string out;
+  for (int y = 0; y < s.rows(); ++y, out += '\n')
+    for (const Cell& c : s.row(y))
+      if (c.wide != 2) out += c.letter.empty() ? " " : c.letter;
+  return out;
+}
 } // namespace
 
 int main(int argc, char** argv) {
@@ -80,6 +88,14 @@ int main(int argc, char** argv) {
         if (!turn()) std::this_thread::sleep_for(std::chrono::milliseconds(3));
       while (turn()) {}
     };
+    const auto until_there = [&](const std::string& words) {
+      using clock = std::chrono::steady_clock;
+      auto last = clock::now();
+      const auto end = last + std::chrono::seconds(60);
+      while (clock::now() < end && !program.ended() && (clock::now() < last + std::chrono::milliseconds(400) || !letters(screen).contains(words)))
+        if (turn()) last = clock::now();
+        else std::this_thread::sleep_for(std::chrono::milliseconds(3));
+    };
     const std::string steps = argv[3];
     for (std::size_t at = 0; at < steps.size();) {
       const std::size_t end = std::min(steps.find(',', at), steps.size());
@@ -87,6 +103,7 @@ int main(int argc, char** argv) {
       at = end + 1;
       if (step.empty()) continue;
       if (step == "!") shots.push(cells(screen));
+      else if (step[0] == '~') until_there(step.substr(1));
       else if (step[0] == '@') {
         size_of(step.c_str() + 1, columns, rows);
         program.resize(columns, rows), screen.resize(columns, rows);

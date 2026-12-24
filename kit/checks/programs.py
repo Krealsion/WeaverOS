@@ -1,37 +1,35 @@
-"""programs: text programs in the terminal's tabs and in windows of their own, side by side, each with a
-session, a data folder and a desktop that is not shown (apart.py).
-
-    python kit/checks/programs.py [<part> ...]
+"""programs: text programs in the terminal's tabs and in windows of their own, each part with a session, a data folder
+and a desktop that is not shown (apart.py).
 
 For terminal/cells, program, pane, program_window and the tabs. `alike` runs programs in a real console of
-Windows' too, and compares the screens cell by cell. What is Linux's is tried where WSL has it.
+Windows' too, and compares the screens cell by cell. The parts called linux do so with those of WSL.
 """
+CHECK = {"seconds": 60, "needs": ["windows"], "parts": {
+    "windows": {}, "window": {}, "flood": {}, "children": {}, "logs": {}, "newer": {}, "alike": {},
+    "linux": {"needs": ["windows", "wsl"]}, "linux-window": {"needs": ["windows", "wsl"]}, "linux-alike": {"needs": ["windows", "wsl"]}}}
+
 import json
 import os
 import shutil
 import subprocess
 import sys
-import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import apart  # noqa: E402
-import trial  # noqa: E402
+import hold  # noqa: E402
 from terminal import PROGRAM, Part  # noqa: E402
-from trial import REPO, until  # noqa: E402
+from trial import REPO, own, until  # noqa: E402
 
 TRY = os.path.join(REPO, "build", "terminal", "Release", "try-program.exe")
-LINUX = subprocess.run(["wsl", "-e", "sh", "-c", "command -v htop vim less"], capture_output=True).returncode == 0 if shutil.which("wsl") else False
 F10, HOME, END = 67, 74, 77
 
 
 def pids(name):
     """The processes whose command line holds this."""
-    r = subprocess.run(["powershell", "-NoProfile", "-Command", "Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*%s*' -and $_.ProcessId -ne $PID } | ForEach-Object ProcessId" % name],
-                       capture_output=True, text=True)
-    return [int(x) for x in r.stdout.split()]
+    return [pid for pid, said in hold.everybody().items() if name in said]
 
 
 def memory(pid):
@@ -111,16 +109,23 @@ def linux_ones(p):
 
 def own_window(p):
     """`open`: a window of its own, told apart by its name, in another process that outlives the terminal's."""
-    t = p.begin()
-    t.enter("open cmd /k prompt $G", "opens in a window of its own")
-    mine = lambda: [w for pid in pids("--run cmd /k prompt $G") for w in p.desktop.windows(pid) if w[1].startswith("WeaverOS: ")]
+    t, prompt = p.begin(), os.path.basename(p.data) + "$G"  # by which its programs are told from everybody else's
+    t.enter("open cmd /k prompt " + prompt, "opens in a window of its own")
+    mine = lambda: [w for pid in pids("--run cmd /k prompt " + prompt) for w in p.desktop.windows(pid) if w[1].startswith("WeaverOS: ")]
     p.that("`open` brings up a window called by its command", until(mine, 10), mine())
     p.that("and puts the terminal away", t.until(lambda: not t.shown()), t.window())
-    for pid in pids("--run cmd /k prompt $G"):
+    for pid in pids("--run cmd /k prompt " + prompt):
         subprocess.run(["taskkill", "/F", "/PID", str(pid)], capture_output=True)
+    in_windows(p, ["cmd", "/k", "prompt", "$G"], ">", ["echo in a window", ENTER], "\nin a window", ["exit", ENTER])
+
+
+def linux_window(p):
+    in_windows(p, ["wsl", "-e", "htop"], "PID USER", [], None, [F10])
+
+
+def in_windows(p, *one):
     # One of our own, so that what it shows is written down and keys reach it.
-    for command, shows, keys, then, end in ((["cmd", "/k", "prompt", "$G"], ">", ["echo in a window", ENTER], "\nin a window", ["exit", ENTER]),) + (
-            ((["wsl", "-e", "htop"], "PID USER", [], None, [F10]),) if LINUX else ()):
+    for command, shows, keys, then, end in (one,):
         w = apart.Seat(PROGRAM, p.data, p.home, p.desktop, "w-" + command[0], more=["--run", *command])
         w.start_program()
         what = command[-1] if command[0] == "wsl" else command[0]
@@ -142,7 +147,8 @@ def own_window(p):
 
 def flood(p):
     t = p.begin()
-    t.type('run cmd /v:on /c "for /l %i in (0,0,1) do @echo %random% a flood that never ends, and never slows, and never ends"')
+    mine = "and never ends " + os.path.basename(p.data)
+    t.type('run cmd /v:on /c "for /l %%i in (0,0,1) do @echo %%random%% a flood that never ends, and never slows, %s"' % mine)
     t.until(lambda: "runs in a tab" in t.row())
     t.key(ENTER)
     p.that("a program that floods comes to the front", front(t, "a flood that never ends"), t.shows().get("tabs"))
@@ -152,7 +158,7 @@ def flood(p):
     p.that("Ctrl+Tab leaves it", t.until(lambda: not t.shows().get("front")), t.shows().get("front"))
     began = time.monotonic()
     p.that("and the line answers under it", t.enter("status", "guests connected: joshua", 5), t.said()[-200:])
-    p.that("at once", time.monotonic() - began < 3, "%.1f s" % (time.monotonic() - began))
+    p.that("at once", own.soon(began, 3), "%.1f s" % (time.monotonic() - began))
     time.sleep(3)
     after = memory(t.pid)
     p.that("it takes no more memory as it goes on", after < 400 and after - before < 60, "%d MB, then %d MB" % (before, after))
@@ -160,7 +166,7 @@ def flood(p):
     p.that("Ctrl+Tab comes back to it", t.until(lambda: t.shows().get("front") == "for"), t.shows().get("front"))
     t.key(W_KEY, apart.CTRL, apart.SHIFT)
     p.that("Ctrl+Shift+W ends it", t.until(lambda: not t.shows().get("tabs") and "ended with its tab" in t.said()), t.shows().get("tabs"))
-    p.that("whole", until(lambda: not pids("a flood that never ends, and"), 8), pids("a flood that never ends, and"))
+    p.that("whole", until(lambda: not pids(mine), 8), pids(mine))
 
 
 W_KEY = 26
@@ -285,37 +291,41 @@ def newer(p):
     p.that("and the newer one, once it is open, has deleted those before it", until(lambda: not os.listdir(os.path.join(p.data, "aside")) and alone(), 5), (os.listdir(os.path.join(p.data, "aside")), os.listdir(folder)))
 
 
-def alike(p):
+def alike(p, linux=False):
     """The same program in ours and in a real console: every letter in the same cell, and the cursor too."""
     text = os.path.join(p.data, "text.txt")
     with open(text, "w", encoding="utf-8", newline="\n") as f:
         f.write("".join("%03d  some words, tabs\tand\tmore, caf\u00e9 %s\n" % (i, "x" * (i % 60)) for i in range(120)))
-    colours = os.path.join(p.data, "colours.py")
+    colours, many = os.path.join(p.data, "colours.py"), os.path.join(p.data, "many")
     with open(colours, "w", encoding="utf-8") as f:
         f.write("import sys, os, time\nos.system('')\nw = sys.stdout.write\nfor b in range(8):\n    w(''.join('\\x1b[%d;%dm %d%d ' % (30 + f, 40 + b, f, b) for f in range(8)) + '\\x1b[m\\n')\n"
-                "w('\\x1b[7mswapped\\x1b[m \\x1b[1;31mbold red\\x1b[m\\n\\x1b[3;40Hthere\\x1b[8;1H\\x1b[2Kgone\\x1b[10;5Hend'); sys.stdout.flush(); time.sleep(3)\n")
-    linux = "/mnt/" + text[0].lower() + text[2:].replace("\\", "/")
-    cases = [("cmd", "80x25", "1200,=cd /d %windir%\\r,300,=dir /b /w Media\\r,900,!,=exit\\r,300", ["cmd", "/d", "/k", "prompt $G"]),
-             ("more", "70x20", "900,!,= ,500,!,=q,300", ["cmd", "/d", "/c", "more", '"%s"' % text]),
-             ("colours", "80x20", "1500,!,2000", ["python", '"%s"' % colours])]
-    if LINUX:
-        cases += [("vim", "90x24", "3000,!,=Gixyz\\x1b,800,!,=:q!\\r,900", ["wsl", "-e", "vim", "-n", "-u", "NONE", '"%s"' % linux]),
-                  ("less", "76x22", "3000,!,=/077\\r,900,!,=q,900", ["wsl", "-e", "less", '"%s"' % linux]),
-                  ("nano", "90x24", "3000,!,=\\x18,900", ["wsl", "-e", "nano", "-I", '"%s"' % linux])]
+                "w('\\x1b[7mswapped\\x1b[m \\x1b[1;31mbold red\\x1b[m\\n\\x1b[3;40Hthere\\x1b[8;1H\\x1b[2Kgone\\x1b[10;5Hend'); sys.stdout.flush(); time.sleep(60)\n")
+    os.makedirs(many)
+    for i in range(40):
+        open(os.path.join(many, "%s %02d.txt" % ("a sound" if i % 3 else "note", i)), "w").close()
+    there = "/mnt/" + text[0].lower() + text[2:].replace("\\", "/")
+    # `~` waits for what each is to show: a time that is long enough on one day is too short on a busy one.
+    cases = [("cmd", "80x25", "~>,=cd /d many\\r,~many>,=dir /b /w\\r,~note 39.txt,!,=exit\\r,300", ["cmd", "/d", "/k", "prompt $P$G"]),
+             ("more", "70x20", "~-- More,!,= ,~030  some,!,=q,300", ["cmd", "/d", "/c", "more", '"%s"' % text]),
+             ("colours", "80x20", "~end,!", ["python", '"%s"' % colours])]
+    if linux:
+        cases = [("vim", "90x24", "~020  some,!,=Gixyz\\x1b,~xyz,!,=:q!\\r,900", ["wsl", "-e", "vim", "-n", "-u", "NONE", '"%s"' % there]),
+                 ("less", "76x22", "~018  some,!,=/077\\r,~085  some,!,=q,900", ["wsl", "-e", "less", '"%s"' % there]),
+                 ("nano", "90x24", "~^X,!,=\\x18,900", ["wsl", "-e", "nano", "-I", '"%s"' % there])]
 
     def both(case):
         name, size, steps, command = case
         ours, real = (os.path.join(p.data, "%s-%s.json" % (name, w)) for w in ("ours", "real"))
         run = [sys.executable, "-B", os.path.join(HERE, "a_console.py"), size, real, steps, *command]
-        process, _, _ = p.desktop.start(run, console=True)
-        subprocess.run([TRY, size, ours, steps, *command], cwd=p.data, timeout=40, capture_output=True)
-        apart.k.WaitForSingleObject(apart.W.HANDLE(process), 30000)
+        process, _, _ = p.desktop.start(run, console=True, cwd=p.data)
+        said = subprocess.run([TRY, size, ours, steps, *command], cwd=p.data, timeout=300, capture_output=True, text=True, encoding="utf-8", errors="replace")
+        apart.k.WaitForSingleObject(apart.W.HANDLE(process), 300000)
         found = []
         try:
             with open(ours, encoding="utf-8") as f, open(real, encoding="utf-8") as g:
                 a, b = json.load(f)["shots"], json.load(g)["shots"]
         except OSError as e:
-            return [(False, "%s ran in both" % name, e)]
+            return [(False, "%s ran in both" % name, "%s; ours ended with %s: %s" % (e, said.returncode, said.stdout + said.stderr))]
         for n, (x, y) in enumerate(zip(a, b)):
             text = [["".join(c[0] or "" for c in r).rstrip() for r in s["rows"]] for s in (x, y)]
             differ = [(i, l, m) for i, (l, m) in enumerate(zip(*text)) if l != m]
@@ -330,58 +340,11 @@ def alike(p):
     with ThreadPoolExecutor(3) as pool:
         for found in pool.map(both, cases):
             for ok, what, seen in found:
-                p.lines.append((ok, what, str(seen)))
+                own.Check.that(p, what, ok, seen)  # there is no terminal here of which more could be said
 
 
-PARTS = {"windows": (windows_ones, 7731, {}), "window": (own_window, 7733, {}), "flood": (flood, 7734, {}), "children": (children, 7735, {}),
-         "logs": (the_logs, 7738, {}), "newer": (newer, 7736, {}), "alike": (alike, 7737, {"up": False})}
-if LINUX:
-    PARTS["linux"] = (linux_ones, 7732, {})
-
-
-def run(name):
-    what, port, how = PARTS[name]
-    p, began = None, time.monotonic()
-    try:
-        p = Part("programs-" + name, port, **how)
-        what(p)
-        p.lines.append((True, "(it took %.0f s)" % (time.monotonic() - began), ""))
-        return p.lines
-    except Exception as e:  # noqa: BLE001
-        return (p.lines if p else []) + [(False, "%s went through" % name, "%s: %s" % (type(e).__name__, e))]
-    finally:
-        if p:
-            p.end()
-
-
-LIMIT = 75  # seconds for a part, and then it is red and what it started is ended
-
-
-def main():
-    names = sys.argv[1:] or list(PARTS)
-    check = trial.Check()
-    if len(names) == 1 and names[0].startswith("="):  # one part, by itself: what it found, for the one below
-        print(json.dumps(run(names[0][1:])))
-        return 0
-    if not LINUX:
-        print("(WSL has no htop, vim and less here: what is Linux's is not tried)")
-
-    def apart_from_others(name):
-        # In a process of its own, so that one that hangs is ended and holds up nobody.
-        p = subprocess.Popen([sys.executable, "-B", os.path.abspath(__file__), "=" + name], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8")
-        try:
-            out, err = p.communicate(timeout=LIMIT)
-            return json.loads(out.strip().splitlines()[-1]) if out.strip() else [(False, "%s ran" % name, err[-600:])]
-        except subprocess.TimeoutExpired:
-            subprocess.run(["taskkill", "/F", "/T", "/PID", str(p.pid)], capture_output=True)
-            return [(False, "%s was done within %d s" % (name, LIMIT), "")]
-    with ThreadPoolExecutor(4) as pool:
-        for name, found in zip(names, pool.map(apart_from_others, names)):
-            print("-- " + name, flush=True)
-            for ok, what, seen in found:
-                check.that(what, ok, seen)
-    return check.done()
-
+PARTS = {"windows": (windows_ones, {}), "window": (own_window, {}), "flood": (flood, {}), "children": (children, {}), "logs": (the_logs, {}), "newer": (newer, {}),
+         "alike": (alike, {"up": False}), "linux": (linux_ones, {}), "linux-window": (linux_window, {}), "linux-alike": (lambda p: alike(p, linux=True), {"up": False})}
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(own.tried(Part, PARTS))

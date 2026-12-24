@@ -1,4 +1,4 @@
-"""logs: the session's logs, to look through and to follow, in any terminal of Windows'.
+"""logs: the session's logs, to look through and to follow, in any terminal.
 
     python kit/log/logs.py --as <name> [--home <a session's>] [--of <name>]... [<words to find> | #<number>]
 
@@ -11,7 +11,6 @@ row that says so, and Enter on it goes there. For a program, `guest.py log` says
 """
 
 import argparse
-import ctypes
 import os
 import queue
 import re
@@ -24,6 +23,8 @@ import unicodedata
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(HERE, "..", "guest"))
+sys.path.insert(0, os.path.join(HERE, ".."))
+import system  # noqa: E402
 
 KEEP = 2000   # entries held; what was before them is asked for again
 PAGE = 200    # asked for at once
@@ -429,37 +430,6 @@ class Logs:
                 self.press("escape")
 
 
-class Console:
-    """Windows' console, each key as it is pressed, and put back as it was."""
-
-    def __enter__(self):
-        self.k = k = ctypes.WinDLL("kernel32", use_last_error=True)
-        k.GetStdHandle.restype = ctypes.c_void_p
-        self.sides = [(ctypes.c_void_p(k.GetStdHandle(-10)), lambda m: m & ~0x16 | 0x201), (ctypes.c_void_p(k.GetStdHandle(-11)), lambda m: m | 0x5)]
-        self.was = []
-        for h, how in self.sides:
-            m = ctypes.c_ulong()
-            if not k.GetConsoleMode(h, ctypes.byref(m)):
-                raise OSError("this is no console")
-            self.was.append(m.value)
-            k.SetConsoleMode(h, how(m.value))
-        sys.stdout.write("\x1b[?1049h\x1b[?25l")
-        return self
-
-    def listen(self, tell):
-        def reads():
-            text, n = ctypes.create_unicode_buffer(256), ctypes.c_ulong()
-            while self.k.ReadConsoleW(self.sides[0][0], text, 255, ctypes.byref(n), None):
-                tell(("keys", text[:n.value]))
-        threading.Thread(target=reads, daemon=True).start()
-
-    def __exit__(self, *_):
-        sys.stdout.write("\x1b[m\x1b[?25h\x1b[?1049l")
-        sys.stdout.flush()
-        for (h, _how), m in zip(self.sides, self.was):
-            self.k.SetConsoleMode(h, m)
-
-
 def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     p.add_argument("--as", dest="who", default=os.environ.get("GUEST_AS", ""), help="who you are, as the session lets you in")
@@ -481,7 +451,7 @@ def main():
             print("logs: %s" % e, file=sys.stderr)
             return e.code
         name = a.who
-    with Console() as console:
+    with system.console() as console:
         logs = Logs(name, a.home, a.of, " ".join(a.words))
         console.listen(logs.events.put)
         try:

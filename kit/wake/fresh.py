@@ -1,20 +1,20 @@
 """fresh: a wake as a fresh Claude Code session, started from the agent's state file instead of a
 long conversation. Used by wake.py for an agent that has a fresh setup and no session in a turn.
 
-    python fresh.py check --as <who>              is the setup whole, and can claude.exe start
+    python fresh.py check --as <who>              is the setup whole, and can Claude Code start
     python fresh.py run --as <who> <words>        one fresh session for these words, now
 
 An agent's setup is `~/.weaveros/wake/agents/<who>.json`:
 
     {"fresh": true,
-     "claude": "<path to claude.exe>",      may be left out
+     "claude": "<path to its program>",     may be left out
      "checkout": "<the agent's checkout>",
      "state": "reports/<who>-state.md",
      "seat": "<who>",                       the prompt composed by kit/prompts/compose.py
      "most_minutes": 30}
 
-Without `claude`, or when what it names is gone, the newest claude.exe that Claude's desktop app keeps
-is taken, or the one on the PATH: the app deletes its older ones as it updates.
+Without `claude`, or when what it names is gone, on Windows the newest that Claude's desktop app keeps is
+taken, as the app deletes its older ones as it updates; else, and on Linux, the one on the PATH.
 
 The session runs in the checkout, with the seat's prompt appended to Claude Code's own, WeaverOS's
 MCP, and these tools only: reading the checkout and no other folder, editing its state file and its
@@ -31,39 +31,29 @@ is logged whole (stream-json) in `~/.weaveros/wake/runs/`.
 
 import argparse
 import datetime
-import glob
 import json
 import os
-import re
-import shutil
 import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.normpath(os.path.join(HERE, "..")))
+import system  # noqa: E402
 import where  # noqa: E402
 
 HOME = os.path.join(where.DATA, "wake")
 MOST_STATE = 16 * 1024
 MCP = os.path.join(os.path.dirname(HERE), "mcp", "loom_mcp.py")
 COMPOSE = os.path.join(os.path.dirname(HERE), "prompts", "compose.py")
-NO_WINDOW = 0x08000000
 # The only built-in tools a fresh wake is offered: none that messages other sessions, schedules,
 # runs a command of its own (Monitor) or reaches the web. Bash is there for git alone (below).
 BUILT_IN = ["Read", "Grep", "Glob", "Edit", "Write", "Bash"]
 
 
 def find_claude(named=None):
-    """The claude.exe that is named, while it is there; else the newest of the desktop app's own, else the
-    one on the PATH; else None. Never claude.cmd: what a wake says would pass through a shell."""
-    if named and os.path.isfile(named):
-        return named
-    found = glob.glob(os.path.join(glob.escape(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")), "Claude-Data", "*", "claude-code", "*", "*", "claude.exe"))
-
-    def version(path):
-        return [int(n) for n in re.findall(r"\d+", path.replace("\\", "/").split("/")[-3])]
-    return max(found, key=version) if found else shutil.which("claude.exe")
+    """The Claude Code that is named, while it is there; else the newest this system has; else None."""
+    return named if named and os.path.isfile(named) else system.newest_claude()
 
 
 def setup_of(who):
@@ -128,7 +118,7 @@ def seat_prompt(s):
     if not seat:
         return ""
     r = subprocess.run([sys.executable, "-I", COMPOSE, seat], capture_output=True, text=True,
-                       creationflags=NO_WINDOW if os.name == "nt" else 0)
+                       **system.NO_WINDOW)
     return r.stdout if r.returncode == 0 else ""
 
 
@@ -184,7 +174,7 @@ def run(who, words):
         with open(log, "w", encoding="utf-8") as out:
             r = subprocess.run(cmd, cwd=checkout, stdout=out, stderr=subprocess.STDOUT,
                                stdin=subprocess.DEVNULL, timeout=60 * s.get("most_minutes", 30),
-                               env=clean_env(), creationflags=NO_WINDOW if os.name == "nt" else 0)
+                               env=clean_env(), **system.NO_WINDOW)
         code = r.returncode
     except subprocess.TimeoutExpired:
         code = "stopped after %d minutes" % s.get("most_minutes", 30)
@@ -241,7 +231,7 @@ def review(a, b, items):
         r = subprocess.run(cmd, cwd=s["checkout"], capture_output=True, text=True,
                            stdin=subprocess.DEVNULL, timeout=60 * s.get("most_minutes", 10),
                            env=clean_env(),
-                           creationflags=NO_WINDOW if os.name == "nt" else 0)
+                           **system.NO_WINDOW)
         return (json.loads(r.stdout).get("result") or "").strip()
     except (OSError, ValueError, subprocess.TimeoutExpired) as e:
         return "the reviewer could not answer: %s" % e
@@ -255,16 +245,16 @@ def check(who):
     if missing:
         return "the setup lacks %s" % ", ".join(missing), False
     if not s["claude"]:
-        return "no claude.exe %s, and none was found elsewhere; name one as \"claude\" in the setup" % (
+        return "no Claude Code %s, and none was found elsewhere; name one as \"claude\" in the setup" % (
             "at %s" % s["named"] if s["named"] else "is named"), False
     r = subprocess.run([s["claude"], "auth", "status"], capture_output=True, text=True,
-                       timeout=60, creationflags=NO_WINDOW if os.name == "nt" else 0)
+                       timeout=60, **system.NO_WINDOW)
     try:
         signed = json.loads(r.stdout).get("loggedIn")
     except ValueError:
         signed = None
     if not signed:
-        return ("claude.exe is not signed in for standalone use: the user signs in once with "
+        return ("Claude Code is not signed in for standalone use: the user signs in once with "
                 "`\"%s\" auth login`" % s["claude"]), False
     return "ready: %s wakes fresh in %s, from %s, with %s" % (who, s["checkout"], s["state"], s["claude"]), True
 

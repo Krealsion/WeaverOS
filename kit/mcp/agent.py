@@ -40,6 +40,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.normpath(os.path.join(HERE, "..", "guest")))
 sys.path.insert(0, os.path.normpath(os.path.join(HERE, "..")))
+import system  # noqa: E402
 import where  # noqa: E402
 
 where.use_loom_client()
@@ -1036,21 +1037,19 @@ class Agent(object):
 
     def _start_own(self, headless):
         """The agent's own Loom, kept by the keeper: started apart from this server, its harness and
-        the app it runs under (through WMI, as the shared session's keeper is), and started again
+        the app it runs under (as the shared session's keeper is), and started again
         whenever it ends, until `loom stop`."""
         os.makedirs(self.own, exist_ok=True)
         guests = os.path.join(self.own, "guests.json")
         if not os.path.exists(guests):
             # Its own guests file, before its first start: its own port, and this agent alone.
-            with open(guests, "w", encoding="utf-8") as f:
-                json.dump({"listen": str(self.own_port),
-                           "guests": [{"name": self.who, "credential": os.urandom(16).hex()}]},
-                          f, indent=2)
+            system.made_private(guests, json.dumps({"listen": str(self.own_port), "guests": [
+                {"name": self.who, "credential": os.urandom(16).hex()}]}, indent=2))
         built = self._program()
-        if not os.path.isfile(os.path.join(self.own, "weaveros-keeper.exe")):
+        if not os.path.isfile(os.path.join(self.own, where.KEEPER)):
             # The program and the keeper, copied into the home: the checkout's builds go on while
             # it runs, and the keeper runs from the home's own copy.
-            if not os.path.exists(os.path.join(built, "living-session.exe")):
+            if not os.path.exists(os.path.join(built, where.SESSION)):
                 raise Said("no session program built at %s: build the session first" % built)
             said, ok = self._keeper("install", "--from", built)
             if not ok:
@@ -1077,8 +1076,8 @@ class Agent(object):
                     raise Said("your own Loom is up but its door does not let you in (%s): its "
                                "program, copied from %s, may be older than this checkout's "
                                "session; rebuild the session, `loom stop`, take its home's "
-                               "program/ and weaveros-keeper.exe away, and start it again"
-                               % (self._own_trouble.strip(), built))
+                               "program/ and %s away, and start it again"
+                               % (self._own_trouble.strip(), built, where.KEEPER))
         raise Said("your own Loom did not open its door within 30 s: see %s and session.out"
                    % os.path.join(self.own, "keeper.log"))
 
@@ -1088,7 +1087,7 @@ class Agent(object):
         rest = rest.strip()
         if rest in ("", "status"):
             kept = self._keeper("status")[0] if os.path.isfile(
-                os.path.join(self.own, "weaveros-keeper.exe")) else "keeper: not installed"
+                os.path.join(self.own, where.KEEPER)) else "keeper: not installed"
             if not self._own_up():
                 return "your own Loom is down (`loom start` starts it)\n" + kept
             return self.loom("own").guest_line(["status"])[0] + "\n" + kept
@@ -1097,7 +1096,7 @@ class Agent(object):
         if rest == "stop":
             # The keeper first, so it does not start it again; then the Loom, by its desk.
             kept = self._keeper("stop")[0] if os.path.isfile(
-                os.path.join(self.own, "weaveros-keeper.exe")) else ""
+                os.path.join(self.own, where.KEEPER)) else ""
             if not self._own_up():
                 return "your own Loom is down already" + ("; " + kept if kept else "")
             out, _ = self.loom("own").guest_line(["shutdown", "%s's MCP: loom stop" % self.who])
@@ -1105,10 +1104,10 @@ class Agent(object):
             return out + ("\n" + kept if kept else "")
         if rest == "update":
             # The checkout's newest core, handed to the running Loom: no restart, nothing lost.
-            core = os.path.join(self._program(), "living-core.dll")
+            core = os.path.join(self._program(), where.CORE)
             cores = os.path.join(self.own, "cores")
             os.makedirs(cores, exist_ok=True)
-            copy = os.path.join(cores, "core-%s.dll" % time.strftime("%Y%m%d-%H%M%S"))
+            copy = os.path.join(cores, system.library("core-" + time.strftime("%Y%m%d-%H%M%S")))
             shutil.copyfile(core, copy)
             self.ensure_own()
             out, ok = self.loom("own").guest_line(["hand-over", copy, "%s's MCP: loom update"

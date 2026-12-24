@@ -7,7 +7,7 @@
                                            terminal that is open goes on, and says that a newer one is built
 
 `install` takes Loom and Zengine from where `weaveros.json` says, builds in `build/`, and copies the
-program to the session's home. That is `%USERPROFILE%\\.weaveros\\session` (`--home`, or
+program to the session's home. That is `.weaveros/session` in your own folder (`--home`, or
 `WEAVEROS_HOME`, says another). `start` starts a keeper there, which starts the session and starts it
 again whenever it ends, until `stop`. After the machine was restarted, `start` it again: nothing is
 started at sign-in, and nothing outside the build
@@ -29,10 +29,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(HERE, "kit"))
 
+import system  # noqa: E402
 import where  # noqa: E402
 
 GUEST = os.path.join(HERE, "kit", "guest", "guest.py")
 LOCK = os.path.join(HERE, "kit", "lock.py")
+PARTS = ["living-session", "weaveros-keeper"] + (["weaveros"] if system.WINDOWS else [])
 
 
 def python(script, *args, quiet=False):
@@ -46,7 +48,7 @@ def make(*targets):
         return False
     folder = os.path.join(HERE, "build")
     steps = [["cmake", "-S", HERE, "-B", folder],
-             ["cmake", "--build", folder, "--config", "Release", "--parallel"]]
+             ["cmake", "--build", folder, "--config", "Release", "--parallel", str(os.cpu_count() or 4)]]
     if targets:
         steps[1] += ["--target", *targets]
     for step in steps:
@@ -57,11 +59,12 @@ def make(*targets):
 
 
 def install(a):
-    if not make("living-session", "weaveros", "weaveros-keeper"):
+    if not make(*PARTS):
         return 1
     code = keep(a, "install", "--from", where.built())
     if code == 0:
-        print("next: open %s" % os.path.join(HERE, "build", "weaveros", "weaveros.exe"))
+        print("next: open %s" % os.path.join(HERE, "build", "weaveros", "weaveros.exe") if system.WINDOWS else
+              "next: `add <your name>`, and `start`. The terminal is not on Linux yet: kit/guest and kit/mcp reach the session")
     return code
 
 
@@ -73,7 +76,7 @@ def keep(a, verb, *more):
 
 
 def pass_for(a):
-    """A new secret for a guest that runs under a Windows account of its own."""
+    """A new secret for a guest that runs under an account of its own."""
     return keep(a, "pass", a.name, *([a.account] if a.account else []), "--tool", '%s "%s"' % (sys.executable, GUEST))
 
 
@@ -97,8 +100,8 @@ def stop(a):
         names = []
     who = a.who or (names[0] if names else "")
     if not who:
-        print("weaveros: no guest is named in guests.json, so nobody can ask the session to end; close "
-              "it from the Task Manager", file=sys.stderr)
+        print("weaveros: no guest is named in guests.json, so nobody can ask the session to end; " +
+              ("close it from the Task Manager" if system.WINDOWS else "`kill <its pid>` ends it, and what is kept is put down first"), file=sys.stderr)
         return 1
     asked, said = python(GUEST, "--home", a.home, "--as", who, "shutdown", "weaveros.py stop", quiet=True)
     print(said)
@@ -121,7 +124,7 @@ def update(a):
         return 1
     mine = "you hold it already" not in said  # a lock held before is given back by its taker
     try:
-        if not make("living-session", "weaveros", "weaveros-keeper"):
+        if not make(*PARTS):
             return 1
         code, core = where.keep("core", a.home, "--from", where.built())
         if code != 0:
@@ -138,7 +141,7 @@ def update(a):
         for _ in range(80):
             time.sleep(0.5)
             code, after = python(GUEST, *guest, "status", quiet=True)
-            if code == 0 and "core-%s.dll" % build in after:
+            if code == 0 and system.library("core-" + build) in after:
                 print(after)
                 # Allowed, and running: from the next start on it is the program that starts.
                 return keep(a, "install", "--from", where.built())
@@ -167,9 +170,9 @@ def main():
                    help="not an agent: may hold agents, and has a log of their own (`log --of <name>`)")
     s.add_argument("--was", default="", help="the name it had until now: that guest is called this from now on")
     s.add_argument("--reader", action="append", default=[], help="who else may read that log; may be given again")
-    s = sub.add_parser("pass", help="let a guest in from a Windows account of its own")
+    s = sub.add_parser("pass", help="let a guest in from an account of its own on this machine")
     s.add_argument("name")
-    s.add_argument("account", nargs="?", default="", help="the Windows account (default: of the same name)")
+    s.add_argument("account", nargs="?", default="", help="the account (default: of the same name)")
     s = sub.add_parser("update")
     s.add_argument("--as", dest="who", required=True)
     s.add_argument("--why", default="a newer build")

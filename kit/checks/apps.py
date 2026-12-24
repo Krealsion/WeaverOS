@@ -294,6 +294,7 @@ def harm(p):
             ("thousands of files", [("garden/garden.wasm", code)] + [("garden/assets/%d" % i, "") for i in range(3000)], "it has 3001 files and folders in it, and 2000 are the most"),
             ("two folders", [("garden/garden.wasm", code), ("other/x", "x")], "it is no built piece"),
             ("one that calls itself another", [("garden/garden.wasm", code), ("garden/piece.json", '{"name": "bank"}')], "it calls itself 'bank'"),
+            *([("two names that Windows takes for one", [("garden/garden.wasm", code), ("garden/\u00c9.txt", "x"), ("garden/\u00e9.txt", "y")], "stands for the same file on this PC as another in it")] if trial.system.WINDOWS else []),
             ("one for another system", [("garden/garden" + (".so" if trial.system.WINDOWS else ".dll"), code)], "it was built for another system"),
             ("a guest's name", [("grace/grace.wasm", code)], "'grace' is a guest's name"),
             ("the session's own word", [("core/core.wasm", code)], "nothing is called 'core' here")):
@@ -305,6 +306,16 @@ def harm(p):
             to = raw("bad.zip", file)
         said = taken(to)
         p.that("%s is refused in words" % what, says in said and said.startswith("refused"), said)
+    for what, path, says in (("a folder", zips, "is a folder"), ("a link", "https://example.org/garden.zip", "is no file on this PC")):
+        p.that("%s is said to be one" % what, says in taken(path), taken(path))
+    # Linux knows no other PC by such a path: it is a folder's name there, and is looked for on this one.
+    p.that("an agent sends the session to no other PC", ("`take` it from another PC" if trial.system.WINDOWS else "there is no //") in taken("//10.255.255.1/share/garden.zip"), taken("//10.255.255.1/share/garden.zip"))
+    waits = ThreadPoolExecutor(1).submit(taken, "//10.255.255.1/share/garden.zip", "joshua")
+    time.sleep(0.5)
+    began = time.monotonic()
+    s.guest("status")
+    took = time.monotonic() - began
+    p.that("a PC that does not answer holds nobody up", took < 3 and "there is no " in waits.result(), took)
     p.that("and nothing of any of them is left, nor was anybody asked", not os.listdir(os.path.join(p.home, "apps")) and not s.asked() and
            not [f for d, _, names in os.walk(p.data) for f in names if f == "outside.txt"], (os.listdir(os.path.join(p.home, "apps")), s.asked()))
 
@@ -321,6 +332,31 @@ def harm(p):
     said = taken(make(zips, "1.0", name="quiet"))
     p.that("nor is it called as a weave is", "there is already a weave called 'quiet'" in said, said)
     p.that("and a weave is no application", "is a weave, and no application" in s.guest("drop", "quiet", "--keep", who="joshua") and "quiet" not in s.guest("apps"), s.guest("apps"))
+
+    s.stop()
+    os.remove(s.answers)
+    os.rename(os.path.join(p.home, "libs", "quiet.dll"), os.path.join(p.home, "libs", "gone.dll"))
+    s.start(asking=True)
+    held = os.path.join(p.home, "held", "quiet.held")
+    said = s.guest("drop", "quiet", "--delete-kept", who="joshua")
+    p.that("also when it did not come back", "is a weave, and no application" in said and os.path.exists(held), said)
+    said = taken(os.path.join(zips, "quiet-1.0.zip"))
+    p.that("nor does an application take its name then", "a weave is called 'quiet' here, though it does not run now" in said, said)
+    s.guest("unload-weave", "quiet")
+    said = s.guest("drop", "quiet", "--delete-kept", who="joshua")
+    p.that("and what it keeps is its own once it is taken out", "quiet" not in s.guest("apps") and "is a weave" in said and os.path.exists(held), (said, s.guest("apps")))
+    os.makedirs(os.path.join(p.home, "apps", "mine"))
+    with open(os.path.join(p.home, "apps", "mine", "words.txt"), "w", encoding="utf-8") as f:
+        f.write("mine")
+    s.guest("close", "garden")
+    said = s.guest("load-weave", "garden", s.lib(WEAVE, "other.dll"), "check.garden")
+    p.that("nor does a weave take that of an application, which is closed, and what that keeps with it", "'garden' is an application here" in said, said)
+    said = s.guest("load", "Garden", s.lib(BUILT["boxed"], "Garden.wasm"))
+    p.that("nor a piece in other letters", "names that differ in case alone are one" in said, said)
+    s.guest("launch", "garden")
+    until(lambda: count(s) == "Count: 1", 6)
+    said = taken(make(zips, "1.0", name="mine"))
+    p.that("a folder that stands in its place is said to, and is left alone", "stands there already, and is no application" in said and os.listdir(os.path.join(p.home, "apps", "mine")) == ["words.txt"], said)
 
     # ---- what the person would not be asked about ----
     said = taken(make(zips, "1.3", code=another("boxed", "1.0")))
@@ -396,9 +432,132 @@ def harm(p):
     taken(make(zips, "1.0", name="denied"))
     s.answer("denied", "deny")
     until(lambda: s.rules().get("denied", {}).get("may_run") is False, 6)
-    p.that("one that is denied is not there", not called_so(p.home, "denied"), called_so(p.home, "denied"))
+    p.that("one that is denied is not there", until(lambda: not called_so(p.home, "denied"), 2), called_so(p.home, "denied"))
     said = s.guest("drop", "denied", who="joshua")
     p.that("and no `drop` takes a denial back", s.rules()["denied"]["may_run"] is False and "is denied by the person. As root, `lift denied`" in taken(os.path.join(zips, "denied-1.0.zip")), (said, s.rules()["denied"]))
+
+
+# ---- what the person said yes to is what runs ----
+
+def yes(p):
+    s, zips = p.s, os.path.join(p.data, "zips")
+    first, second = make(zips, "1.0"), make(zips, "2.0", code=another("boxed", "1.0"))  # the same code, with other files
+
+    def take(file, who="ada"):
+        return s.guest("take", file, who=who).strip()
+
+    def asked(n):
+        return until(lambda: len(s.asked()) == n, 6)
+
+    take(first)
+    asked(1)
+    said = take(second)
+    p.that("while the person reads of one, nothing else takes its place", "the person is being asked about ada's 'garden' now" in said and len(s.asked()) == 1, said)
+    s.answer("garden", "allow")
+    p.that("and that one is what their yes puts in", until(lambda: colour(s) == COLOURS["1.0"], 6) and "garden 1.0, " in s.guest("apps", "garden"), (colour(s), s.guest("apps", "garden")))
+    take(make(zips, "1.1"))
+    asked(2)
+    take(make(zips, "1.2"))
+    s.answer("garden", "deny")
+    p.that("a no is to the version they read of too", until(lambda: "the person said no to 'garden' 1.1: 1.0 stays" in s.guest("notes", "garden"), 6), s.guest("notes", "garden"))
+
+    # ---- a place among those that are unpacked ----
+    large = [make(zips, "1.0", name="large-%d" % i, files={"large-%d/assets/%d" % (i, n): "x" for n in range(1900)}) for i in range(4)]
+    with ThreadPoolExecutor(4) as pool:
+        all_at_once = [pool.submit(take, f) for f in large]
+        time.sleep(1.2)
+        said = take(first, "joshua")
+        refused = [r.result() for r in all_at_once if "are being unpacked already" in r.result()]
+    p.that("an agent that unpacks all it can leaves a place for the person", len(refused) == 1 and "installed already, out of the same .zip" in said, (refused, said))
+    for i in range(4):
+        s.guest("close", "large-%d" % i)
+    asked_before = len(s.asked())
+
+    # ---- a file that is another by then ----
+    take(make(zips, "1.3"), "joshua")
+    asked(asked_before + 1)
+    s.answer("garden", "allow")
+    until(lambda: colour(s) != COLOURS["1.0"], 6)
+    before = os.path.join(p.home, "apps", "garden", "1", "garden.wasm")
+    with open(before, "rb") as f:
+        code = f.read()
+    with open(before, "wb") as f:
+        f.write(another("boxed", "somebody's"))
+    said = s.guest("back", "garden")
+    p.that("a version whose code was changed on the disk is not gone back to", "is not the one that was put in" in said and len(s.asked()) == asked_before + 1 and "garden 1.3, " in s.guest("apps", "garden"), said)
+    with open(before, "wb") as f:
+        f.write(code)
+    s.guest("back", "garden")
+    p.that("as it was, it is", asked(asked_before + 2), s.guest("apps", "garden"))
+    s.answer("garden", "allow")
+    until(lambda: colour(s) == COLOURS["1.0"], 6)
+
+    # ---- the same code, with files that it did not come with ----
+    s.guest("close", "garden")
+    folder = os.path.join(p.data, "elsewhere")
+    os.makedirs(os.path.join(folder, "assets"))
+    shutil.copy(before, folder)
+    with open(os.path.join(folder, "assets", "ship.png"), "wb") as f:
+        f.write(png(48, 24, (7, 7, 7)))
+    for what, how in (("its own library", [before, "--assets", os.path.join(folder, "assets")]), ("a copy of it", [os.path.join(folder, "garden.wasm")])):
+        said = s.guest("load", "garden", *how)
+        p.that("nor does an agent load %s with other files, about which nobody is asked" % what, "has the files that it came with" in said and not s.runs("garden") and len(s.asked()) == asked_before + 2, (said, s.asked()))
+
+
+# ---- what is kept, when something goes wrong ----
+
+def kept(p):
+    s, zips = p.s, os.path.join(p.data, "zips")
+    all_of_them = {v: make(zips, v) for v in COLOURS}
+
+    def put(version=None, *more, who="joshua", answer="allow"):
+        """A version put in, or `back`; answered so."""
+        n = len(s.asked())
+        said = s.guest("take", all_of_them[version], who=who) if version else s.guest("back", "garden", *more, who=who)
+        until(lambda: len(s.asked()) == n + 1, 6)
+        s.answer("garden", answer)
+        until(lambda: "waits for the person" not in s.guest("apps", "garden"), 6)
+        return said
+
+    put("1.0")
+    s.guest("do", "garden", "press:A", "click:Count one more", "click:Count one more")
+    picture = s.guest("picture", "garden").split(".png")[0] + ".png"
+    put("1.1")
+    s.guest("do", "garden", *["click:Count one more"] * 5)
+    put()
+    p.that("back, with what is kept now", colour(s) == COLOURS["1.0"] and count(s) == "Count: 7", (colour(s), count(s)))
+    put("1.2", who="ada", answer="deny")
+    put(who="ada", answer="deny")
+    said = s.guest("back", "garden", "--as-it-was", who="joshua")
+    p.that("what an agent asked for and the person refused has not cost the copy for going back", until(lambda: count(s) == "Count: 2", 5), (said, count(s)))
+    p.that("nor has going back cost the pictures of its window", os.path.exists(picture), os.listdir(os.path.join(p.home, "pictures")))
+
+    # A copy that cannot be made leaves none from another time in its place.
+    s.guest("do", "garden", *["click:Count one more"] * 6)
+    save = os.path.join(p.home, "saves", "garden", "one.save.json")
+    os.makedirs(os.path.dirname(save), exist_ok=True)
+    with open(save, "w", encoding="utf-8") as f:
+        f.write("{}")
+    let_go = kept_from_all(save)
+    put("2.0")
+    let_go()
+    said = s.guest("back", "garden", "--as-it-was", who="joshua")
+    p.that("where no copy could be made, an older one is not given for it", "there is no copy of what 'garden' kept then" in said, (said, s.guest("apps", "garden")))
+
+    # ---- what it is written down in is held by another program ----
+    n = len(s.asked())
+    s.guest("take", all_of_them["1.2"], who="joshua")
+    until(lambda: len(s.asked()) == n + 1, 6)
+    let_go = not_deleted(os.path.join(p.home, "apps", "garden", "app.json"))
+    s.answer("garden", "allow")
+    time.sleep(2)
+    began = time.monotonic()
+    for _ in range(5):
+        s.guest("status")
+    took = time.monotonic() - began
+    let_go()
+    p.that("a program that holds app.json does not hold up the others", took < 8, "five asks took %.1f s" % took)
+    p.that("and which version runs is written down once it is let go", until(lambda: '"version": "1.2"' in s.read(os.path.join("apps", "garden", "app.json")).split('"now"')[-1].split("}")[0], 10), s.read(os.path.join("apps", "garden", "app.json")))
 
 
 # ---- a full session ----
@@ -502,7 +661,11 @@ def crash(p):
 
 def state(s):
     """What a person finds: how many versions, which count, and whether it keeps what it should."""
+    # On a busy PC a start with a boxed one in it lets nobody in for ten seconds and more.
+    until(lambda: not s.guest("apps", "garden").startswith("guest:"), 10)
     said = s.guest("apps", "garden")
+    if said.startswith("guest:"):
+        return "NOT REACHED: %s: %s" % (said.strip(), s.last_words())
     if "nothing here is called" in said:
         return "nothing"
     if said.splitlines()[0].startswith("garden, ") or "nothing by that name is installed" in said:
@@ -540,7 +703,8 @@ def cut(name, port, before, does, may):
     for _ in range(9):
         s.answer("garden", "allow")  # whatever is asked: what is decided goes with the rest, or stays with it
     try:
-        s.start(asking=True)
+        if not s.start(asking=True):
+            raise RuntimeError(s.last_words())
         before(s, zipped)
         s.stop()
         while n < 80:
@@ -556,7 +720,7 @@ def cut(name, port, before, does, may):
             if whole:
                 t.stop()
             else:
-                t.proc.wait()
+                t.kill()  # it has ended, but for one that never opened its door
             t.start(asking=True)
             is_ = state(t)
             left = strays(home)
@@ -591,14 +755,14 @@ def two(s, zipped):
 
 
 CUTS = {
-    "install": (7736, lambda s, z: None, lambda s, z: s.guest("take", z("1.0")), ["nothing", "1.0, Count: 0"]),
-    "upgrade": (7737, one, lambda s, z: s.guest("take", z("1.1")), ["1.0, Count: 2", "1.1, Count: 2"]),
-    "back": (7738, two, lambda s, z: s.guest("back", "garden", "--as-it-was"), ["1.1, Count: 3", "1.0, Count: 2"]),
-    "removal": (7739, two, lambda s, z: s.guest("drop", "garden", "--delete-kept"), ["1.1, Count: 3", "nothing"]),
+    "install": (7716, lambda s, z: None, lambda s, z: s.guest("take", z("1.0")), ["nothing", "1.0, Count: 0"]),
+    "upgrade": (7717, one, lambda s, z: s.guest("take", z("1.1")), ["1.0, Count: 2", "1.1, Count: 2"]),
+    "back": (7718, two, lambda s, z: s.guest("back", "garden", "--as-it-was"), ["1.1, Count: 3", "1.0, Count: 2"]),
+    "removal": (7719, two, lambda s, z: s.guest("drop", "garden", "--delete-kept"), ["1.1, Count: 3", "nothing"]),
 }
 
-PARTS = {"boxed-life": (lambda p: life(p, "boxed"), 7731, {"asking": True}), "native-life": (lambda p: life(p, "native"), 7732, {"asking": True}),
-         "making": (making, 7730, {"asking": True}), "harm": (harm, 7733, {"asking": True}), "full": (full, 7734, {}), "crash": (crash, 7735, {})}
+PARTS = {"boxed-life": (lambda p: life(p, "boxed"), 7711, {"asking": True}), "native-life": (lambda p: life(p, "native"), 7712, {"asking": True}),
+         "making": (making, 7710, {"asking": True}), "harm": (harm, 7713, {"asking": True}), "yes": (yes, 7720, {"asking": True}), "kept": (kept, 7721, {"asking": True}), "full": (full, 7714, {}), "crash": (crash, 7715, {})}
 
 
 def run(name):

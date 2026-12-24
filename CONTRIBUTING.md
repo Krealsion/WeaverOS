@@ -56,7 +56,7 @@ side:
 
 On [Linux](docs/linux.md) there is one kind of build in a folder, so `cmake -S . -B build -G Ninja`, `cmake --build build`
 and `ctest --test-dir build` do, and these checks run there: `minimal`, `approvals`, `whose`, `kept`, `kept_up`, `named`,
-`boxed`, `new_core`, `asking`, `terminal`, `programs_linux`, `stand_ins`, `letters`, `lock`, `passes`, and the parts that need no session. A change to
+`boxed`, `files`, `words`, `apps`, `new_core`, `asking`, `terminal`, `programs_linux`, `stand_ins`, `letters`, `lock`, `passes`, and the parts that need no session. A change to
 what the session or its keeper asks of the system has a half for each, in the files that end in `_windows.cpp` and
 `_linux.cpp`, and is run on both.
 

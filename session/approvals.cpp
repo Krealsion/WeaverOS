@@ -179,7 +179,7 @@ bool Session::hold(Request r, std::string* words) {
     if ("weave." + w->name == r.artifact) r.was_boxed = w->boxed;
   if (r.asker.empty()) {
     r.asker = r.kind == Request::Kind::Reload ? "the session, as " + r.owner + "'s file changed"
-              : _bringing_back                ? "the session, bringing back " + r.owner + "'s"
+              : _bringing_back                ? "the session, which brings back what " + r.owner + " had loaded,"
                                               : r.owner;
   }
   auto was = std::find_if(_requests.begin(), _requests.end(),

@@ -24,12 +24,10 @@ jobs:
         include:
           - name: Windows
             os: windows-2025 # with Visual Studio 2026
-            lacks: wsl,person
             sdk: wasi-sdk-34.0-x86_64-windows
             sum: cccb5c323a9b34f0349a9b09e8804a0a7632c68c3310f4b5f437ed57d7e71d8f
           - name: Linux
             os: ubuntu-26.04
-            lacks: windows,ship,wsl,person
             sdk: wasi-sdk-34.0-x86_64-linux
             sum: b761e3a0721dbae9c09a0059e5fdb2bf917d1b4a8a7b430fb3b5aafb0984b2c4
     runs-on: ${{ matrix.os }}
@@ -65,7 +63,7 @@ jobs:
       - run: |
           echo '{"zengine": {"from": "path", "path": "../zengine"}}' > weaveros.local.json
           cmake -S . -B build ${{ runner.os == 'Linux' && '-G Ninja' || '' }} -DLIVING_WASI_SDK="${{ github.workspace }}/${{ matrix.sdk }}"
-      - run: python weaveros.py test --build --lacks ${{ matrix.lacks }}
+      - run: python weaveros.py test --build --lacks wsl,person
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

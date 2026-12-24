@@ -27,6 +27,7 @@ THESE = {
     "half": ('{"needs": ["nothing"]}', 'c.that("the first", False)\nraise RuntimeError("and no more")\n'),
     "silent": ('{"needs": ["nothing"]}', 'sys.exit(0)\n'),
     "elsewhere": ('{"needs": ["nothing", "%s"]}' % ("linux" if system.WINDOWS else "windows"), 'c.that("it is not run", False)\n'),
+    "by-hand": ('{"needs": ["nothing", "person"]}', 'c.that("it is not run", False)\n'),
     # Red the first time, and held from then on: a fault that comes and goes.
     "once": ('{"needs": ["nothing"]}', 'mark = os.path.join(os.path.dirname(os.path.abspath(__file__)), "once.mark")\nseen = os.path.exists(mark)\nopen(mark, "w").close()\nc.that("it holds", seen)\n'),
     "parts": ('{"needs": ["nothing"], "parts": {"one": {}, "two": {}}}', 'c.that("part " + sys.argv[1], True)\n'),
@@ -103,8 +104,8 @@ def main():
     c.that("a name that nothing has is the command line's fault", code == 2 and "nothing is called 'no-such'" in said, (code, said))
     code, said = run(checks("elsewhere"))
     c.that("where nothing can be run it ends with 3, and says why", code == 3 and "not run   elsewhere: it is about" in said, (code, said))
-    folder = checks("good", "elsewhere")
-    here, there = run(folder, "--lacks", "wsl"), run(folder, "--lacks", "linux,windows")
+    folder = checks("good", "elsewhere", "by-hand")  # what is about the other system is no lack of this machine's
+    here, there = run(folder, "--lacks", "wsl"), run(folder, "--lacks", "wsl,person")
     c.that("a machine that nobody watches is red for what is not run and was not said to be lacking", here[0] == 1 and "--lacks does not name" in here[1] and there[0] == 0, (here, there))
 
     # ---- red, and held by itself ----

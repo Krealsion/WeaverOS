@@ -13,8 +13,8 @@ the next run, and all others go.
 
     --at-once <n>     so many side by side, else as many as this PC has room for
     --rounds <n>      each so many times, to find what is unsteady
-    --lacks <what>    for a machine that nobody watches: it lacks this (box,wsl,...) and nothing else. Whatever else cannot
-                      be run there is red
+    --lacks <what>    for a machine that nobody watches: it lacks this (wsl,person,...) and nothing else. What cannot be run
+                      there for want of anything else is red. What is about the other system is no lack
     --json            what came of it as JSON, on the standard output, and nothing else there
 
 Exit codes: 0 what was run held; 1 something is red; 2 the command line; 3 nothing could be tried: there is no build, or
@@ -102,8 +102,6 @@ def _wsl():
 
 def _display(kind):
     """What a display that no screen shows takes on Linux (unseen.py)."""
-    if system.WINDOWS:
-        return "it is about Linux"
     import unseen
     missing = unseen.KINDS[kind].missing()
     return "it takes a display that no screen shows, and there is no %s: %s" % (", ".join(missing), unseen.KINDS[kind].how) if missing else ""
@@ -111,7 +109,7 @@ def _display(kind):
 
 #: What may not be here, and how it is told: why not, or nothing.
 NEEDS = {"windows": lambda: "" if system.WINDOWS else "it is about Windows, or about what Linux has not yet",
-         "linux": lambda: "" if not system.WINDOWS else "it is about Linux", "x11": lambda: _display("x11"), "wayland": lambda: _display("wayland"),
+         "linux": lambda: "" if not system.WINDOWS else "it is about Linux", "x11": lambda: _display("x11"), "wayland": lambda: _display("wayland"),  # after "linux"
          "box": lambda: built.can("box"), "ship": lambda: built.can("ship"), "wsl": _wsl,
          "person": lambda: "a person does it, by `python kit/checks/root_by_hand.py`", "nothing": lambda: ""}
 
@@ -430,8 +428,14 @@ def main(words=None):
         return 0
 
     # ---- what can be tried, and on what ----
-    why = {need: NEEDS[need]() for need in {n for j in todo for n in j.needs}}
-    not_run = [{"name": j.name, "why": next(why[n] for n in j.needs if why[n]), "lacks": next(n for n in j.needs if why[n])} for j in todo if any(why[n] for n in j.needs)]
+    asked, not_run = {}, []
+    for j in todo:
+        for need in j.needs:  # in their order: what is about the other system is not looked for on this one
+            if need not in asked:
+                asked[need] = NEEDS[need]()
+            if asked[need]:
+                not_run.append({"name": j.name, "why": asked[need], "lacks": need})
+                break
     names = {r["name"] for r in not_run}
     todo = [j for j in todo if j.name not in names]
     if not todo:
@@ -492,7 +496,7 @@ def main(words=None):
     if code == 0:
         states = {r["state"] for r in run.results}
         code = 1 if "red" in states else 4 if "unsteady" in states else 0
-        strange = [r for r in not_run if a.lacks is not None and r["lacks"] not in lacks]
+        strange = [r for r in not_run if a.lacks is not None and r["lacks"] not in (*lacks, "windows", "linux")]
         code = 1 if strange else code
         if built.identity(kinds) != before:
             tell("weaveros test: somebody built this checkout anew meanwhile, so this says nothing of either build.")

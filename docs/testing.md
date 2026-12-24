@@ -134,9 +134,9 @@ tried on both.
 
 ## On GitHub
 
-`.github/workflows/test.yml` types the same line on a Windows and on a Linux that nobody watches. `--lacks` names what is
-missing there, and anything else that cannot be run is red: so nothing is passed over in silence when their machines
-change.
+`.github/workflows/test.yml` types the same line on a Windows and on a Linux that nobody watches. `--lacks wsl,person` names
+what is missing there. What cannot be run for want of anything else is red, so that nothing is passed over in silence when
+their machines change.
 
 ## Closing summary
 

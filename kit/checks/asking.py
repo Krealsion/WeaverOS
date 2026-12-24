@@ -2,9 +2,9 @@
 and on Wayland. That no one key allows, that its buttons do what they say, and what becomes of a question that nobody
 can see. For ask/, session/dialog_linux.cpp and what the session asks by it. Windows' own dialog has dialog.py.
 """
-CHECK = {"seconds": 60, "needs": ["x11"], "parts": {
-    "x11": {}, "x11-double": {}, "x11-mark": {"needs": ["x11", "box"]}, "x11-shown": {"needs": ["x11", "box"]}, "x11-programs": {}, "x11-nobody": {},
-    "wayland": {"needs": ["wayland"]}, "wayland-double": {"needs": ["wayland"]}, "wayland-mark": {"needs": ["wayland", "box"]}, "wayland-shown": {"needs": ["wayland", "box"]}}}
+CHECK = {"seconds": 60, "needs": ["linux", "x11"], "parts": {
+    "x11": {}, "x11-double": {}, "x11-mark": {"needs": ["linux", "x11", "box"]}, "x11-shown": {"needs": ["linux", "x11", "box"]}, "x11-programs": {}, "x11-nobody": {},
+    "wayland": {"needs": ["linux", "wayland"]}, "wayland-double": {"needs": ["linux", "wayland"]}, "wayland-mark": {"needs": ["linux", "wayland", "box"]}, "wayland-shown": {"needs": ["linux", "wayland", "box"]}}}
 
 import json
 import os

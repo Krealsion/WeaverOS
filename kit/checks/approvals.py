@@ -11,7 +11,7 @@ Allow loads it, and the decision is in the file and holds across a restart; a re
 unless "rebuilds until" was chosen; Deny refuses and stays refused; a new core asks
 too.
 """
-CHECK = {"seconds": 40, "parts": {"file": {}, "x11": {"needs": ["x11"]}, "wayland": {"needs": ["wayland"]}}}
+CHECK = {"seconds": 40, "parts": {"file": {}, "x11": {"needs": ["linux", "x11"]}, "wayland": {"needs": ["linux", "wayland"]}}}
 
 import json
 import os

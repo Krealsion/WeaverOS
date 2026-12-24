@@ -68,6 +68,9 @@ int main(int argc, char** argv) {
                    : what == "pass"  ? pass(home, name, account, tool)
                                      : Done{2, help};
     std::fprintf(d.code == 0 ? stdout : stderr, "%s\n", d.words.c_str());
+    // Said here too, and not in the session's log alone: whoever lets a guest in may never have read that.
+    if (d.code == 0 && what != "status" && fs::is_directory(home))
+      if (const std::string open = living::secret::close_folder(home); !open.empty()) std::fprintf(stderr, "keeper: %s\n", open.c_str());
     return d.code;
   } catch (const std::exception& e) { // nobody sees this program's window: what ends it is written down
     if (what == "run") say(home, std::string("the keeper ends, by a fault of its own: ") + e.what());

@@ -17,13 +17,36 @@ import sys
 import tempfile
 import time
 
-from trial import PIECE, PROGRAM, REPO, Check, Trial, build_of, until
+from trial import PIECE, PROGRAM, REPO, Check, Trial, build_of, system, until
 
 import where  # noqa: E402
 
 KEEPER = where.keeper()
 BUILT = os.path.dirname(PROGRAM)
-FAILS = os.path.join(os.environ["SystemRoot"], "System32", "whoami.exe")  # with a session's words it says it knows none, and ends with 1
+
+
+def fails(to):
+    """A program that never gets going, put there as a session's."""
+    if system.WINDOWS:  # with a session's words this one says that it knows none, and ends with 1
+        return shutil.copyfile(os.path.join(os.environ["SystemRoot"], "System32", "whoami.exe"), to)
+    with open(to, "w") as f:
+        f.write("#!/bin/sh\nexit 1\n")
+    os.chmod(to, 0o755)
+
+
+def in_the_way(home):
+    """Something for which a new program cannot take the place of the one that is there, until what this gives is called:
+    on Windows a program that runs in its folder. Linux moves the folder from under one; there it is one before that
+    cannot be taken away."""
+    if system.WINDOWS:
+        inside = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], cwd=os.path.join(home, "program"))
+        return lambda: (inside.kill(), inside.wait())
+    closed = os.path.join(home, "program.previous", "closed")
+    os.makedirs(closed)
+    with open(os.path.join(closed, "one"), "w"):
+        pass
+    os.chmod(closed, 0o500)
+    return lambda: os.chmod(closed, 0o700)
 
 
 def run(script, *args):
@@ -54,7 +77,7 @@ def main():
     never = os.path.join(tempfile.mkdtemp(prefix="weaveros-never-"), "home")
     built = os.path.join(os.path.dirname(never), "built")
     os.makedirs(built)
-    shutil.copyfile(FAILS, os.path.join(built, "living-session.exe"))
+    fails(os.path.join(built, where.SESSION))
     run(KEEPER, "install", "--home", never, "--from", built)
     downs = subprocess.Popen([KEEPER, "run", "--home", never], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
@@ -102,14 +125,12 @@ def main():
 
         # ---- a new program, and the folder it goes to in use ----
         run(KEEPER, "install", *home, "--from", BUILT)
-        inside = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"],
-                                  cwd=os.path.join(s.home, "program"))
+        out_of_the_way = in_the_way(s.home)
         before = pid()
         s.guest("shutdown", "for the new program")
         c.that("a new program that cannot be put in place stops nothing", until(lambda: pid() not in ("", before), 40)
                and "could not be put in place" in s.read("keeper.log"), s.read("keeper.log")[-500:])
-        inside.kill()
-        inside.wait()
+        out_of_the_way()
         before = pid()
         s.guest("shutdown", "again")
         c.that("and is at the next start", until(lambda: pid() not in ("", before), 30)
@@ -118,7 +139,7 @@ def main():
         # ---- `core` puts nothing where a start would run it ----
         code, said = run(KEEPER, "core", *home, "--from", BUILT)
         c.that("a core to be asked about is not the program that starts next",
-               code == 0 and build_of(said.strip()) == build_of(os.path.join(BUILT, "living-core.dll"))
+               code == 0 and build_of(said.strip()) == build_of(os.path.join(BUILT, where.CORE))
                and not os.path.exists(os.path.join(s.home, "next")), said)
 
         # ---- a new program that never gets going ----
@@ -127,7 +148,7 @@ def main():
         s.guest("shutdown", "for one that does not run")
         c.that("a new program that cannot stay up gives way to the one before it", until(lambda: "the one before it is back" in log_of(s.home) and pid() not in ("", before) and s.runs("good"), 40),
                log_of(s.home)[-900:])
-        c.that("and is set aside", os.path.isfile(os.path.join(s.home, "program.refused", "living-session.exe")))
+        c.that("and is set aside", os.path.isfile(os.path.join(s.home, "program.refused", where.SESSION)))
 
         # ---- and the end ----
         said = run(KEEPER, "status", *home)[1]

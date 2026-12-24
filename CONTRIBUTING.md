@@ -35,6 +35,7 @@ side:
 | `kit/checks/setup.py` | [the setup](docs/setup.md), against homes that are empty, half set up and broken, each in its own way; and `setup.cmd`, with Python and without. Build `weaveros-ship` first |
 | `kit/checks/ship.py` | the folder that is handed out, as a stranger has it: with no Python to be found, from its first questions to a newer one in its place. Build `weaveros-ship` first |
 | `kit/checks/boxed.py` | a piece in Loom's box: what it is let say, what it cannot do, and that what it asks the session for is no way around that. Build `boxed-piece-box` and `check-piece-box` first, with a [wasi-sdk](docs/start.md#hand-a-piece-to-somebody) |
+| `kit/checks/named.py` | that the weave that brought the session down is named, whatever way it did |
 | `kit/checks/files.py` | a piece's pictures and sounds as whoever makes it changes them, native and boxed, watched and not. Build `boxed-piece-box` first, or it tries the native one alone |
 | `kit/checks/words.py` | what the guest tool and the session answer to a line that is wrong: what is wrong with it, and what to type |
 | `kit/checks/project.py` | a piece's own project, as [starting out](docs/start.md) has it and as `weaveros.py new` makes it, and a library that a piece stands on. `--build` builds them too |
@@ -50,6 +51,12 @@ side:
 | `kit/mcp/test_docs.py`, `test_house.py`, `kit/wake/test_wake.py`, `kit/log/test_logs.py`, `kit/setup/test_setup.py` | the parts that need no session |
 
 `kit/mcp/test_mcp.py` and `test_universe.py` want a session of yours to try against; each says which.
+
+On [Linux](docs/linux.md) there is one kind of build in a folder, so `cmake -S . -B build -G Ninja`, `cmake --build build`
+and `ctest --test-dir build` do, and these checks run there: `minimal`, `approvals`, `whose`, `kept`, `kept_up`, `named`,
+`boxed`, `new_core`, `stand_ins`, `letters`, `lock`, `passes`, and the parts that need no session. A change to
+what the session or its keeper asks of the system has a half for each, in the files that end in `_windows.cpp` and
+`_linux.cpp`, and is run on both.
 
 `ctest` finds what reads memory that is not its own in a build folder made for that:
 

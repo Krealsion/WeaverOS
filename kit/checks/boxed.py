@@ -2,11 +2,13 @@
 when it does what it should not. The same file runs on every system.
 
     cmake --build build --config Release --target boxed-piece-box check-piece-box
-    python kit/checks/boxed.py
+    python kit/checks/boxed.py [--port 7757]
 
 For session/speech.cpp, decide.cpp, approvals.cpp and session.cpp, and cmake/LivingBox.cmake, which takes a wasi-sdk
-(-DLIVING_WASI_SDK).
+(-DLIVING_WASI_SDK). Where there is no root, on Linux until now, the person answers by the test seam alone, and what root
+would have shown or taken back is not tried.
 """
+import argparse
 import json
 import os
 import shutil
@@ -21,7 +23,9 @@ sys.path.insert(0, HERE)
 import trial  # noqa: E402
 import where  # noqa: E402
 from trial import PIECE, REPO, WEAVE, until  # noqa: E402
-import root  # noqa: E402
+ROOT = where.system.WINDOWS
+if ROOT:
+    import root  # noqa: E402
 
 BUILT = os.path.join(REPO, "build", "pieces")
 
@@ -69,9 +73,59 @@ def put(source, path):
     os.replace(path + ".next", path)
 
 
-def kinds(c, boxed_from):
+def leads(at, to):
+    """`at` is a link by now, and leads to that folder."""
+    if where.system.WINDOWS:
+        subprocess.run(["cmd", "/c", "mklink", "/J", at, to], capture_output=True, check=True)
+    else:
+        os.symlink(to, at, target_is_directory=True)
+
+
+def unlink(at):
+    """That link away again, and nothing of what it leads to."""
+    (os.rmdir if where.system.WINDOWS else os.unlink)(at)
+
+
+class Answered:
+    """A session such as root.Part makes, for where there is no root: `do("allow box", ...)` is the person's answer to
+    the question that is up."""
+
+    def __init__(self, name, port):
+        self.s = trial.Trial(port, name)
+        self.data = os.path.join(self.s.home, "libs", "data")
+        self.s.write("guests.json", {"listen": self.s.port, "guests": [
+            {"name": "joshua", "credential": "secret-of-joshua", "person": True}, {"name": "ada", "credential": "secret-of-ada"}, {"name": "grace", "credential": "secret-of-grace"}]})
+        self.start()
+
+    def start(self):
+        if not self.s.start(asking=True):
+            raise RuntimeError(self.s.read("said.txt")[-800:])
+
+    def root(self):
+        return self
+
+    def do(self, line, _done=""):
+        said, name = line.split()
+        self.s.answer(name, said)
+        return self.s.guest("approvals", "wait", name)
+
+    def words(self):
+        return self.s.guest("approvals", "list")
+
+    def close(self):
+        pass
+
+    def end(self):
+        self.s.stop()
+
+
+def part(name, port):
+    return root.Part(name, port, asking=True) if ROOT else Answered(name, port)
+
+
+def kinds(c, boxed_from, port):
     """The person reads whether it is boxed or native, and their answer is about that and nothing else, whatever lies in the file by then."""
-    s = trial.Trial(7757, "boxed-kinds")
+    s = trial.Trial(port, "boxed-kinds")
     ANY = "any shape"
     says = lambda n: s.guest("who", n)  # noqa: E731
     asked = lambda n, times: until(lambda: s.asked().count(n) == times, 8)  # noqa: E731
@@ -185,7 +239,7 @@ def kinds(c, boxed_from):
         shutil.rmtree(s.home, ignore_errors=True)
 
     # ---- "allow everything running", when a boxed one was given new code while that was read ----
-    s = trial.Trial(7757, "boxed-seed")
+    s = trial.Trial(port, "boxed-seed")
     try:
         s.start("--approvals-answer-file", s.answers)
         file = s.lib(boxed_from, "seeded.wasm")
@@ -205,10 +259,10 @@ def kinds(c, boxed_from):
         shutil.rmtree(s.home, ignore_errors=True)
 
 
-def words_of_a_kind(c, boxed_from):
+def words_of_a_kind(c, boxed_from, port):
     """What one may say goes by whether it is boxed or native as it runs, whatever was written down for another build under its name."""
     ANY = "any shape"
-    p = root.Part("boxed-words", 7757, asking=True)
+    p = root.Part("boxed-words", port, asking=True)
     s = p.s
     says = lambda n: s.guest("who", n)  # noqa: E731
     wants = os.path.join(s.home, "libs", "wants.wasm")
@@ -262,9 +316,9 @@ def words_of_a_kind(c, boxed_from):
         p.end()
 
 
-def files_of_a_kind(c, boxed_from):
+def files_of_a_kind(c, boxed_from, port):
     """A boxed piece can read no file, and is handed those of one folder. Which, the person is told and says yes to, as whoever loads it names it."""
-    p = root.Part("boxed-files", 7757, asking=True)
+    p = part("boxed-files", port)
     s = p.s
 
     def folder(*at):
@@ -273,9 +327,6 @@ def files_of_a_kind(c, boxed_from):
         with open(os.path.join(f, "secret.txt"), "w") as to:
             to.write("what is in " + at[-1])
         return f
-
-    def junction(at, to):
-        subprocess.run(["cmd", "/c", "mklink", "/J", at, to], capture_output=True, check=True)
 
     def reads(n, who="ada"):
         s.guest("do", n, "press:R", who=who)
@@ -291,8 +342,9 @@ def files_of_a_kind(c, boxed_from):
         nice = os.path.join(os.path.dirname(own), "nice.wasm")
         shutil.copyfile(boxed_from, nice)
         s.guest("load", "nice", nice, who="grace")
-        row = w.line("allow nice")
-        c.that("root is shown which files it is handed", real(own) in row[2], row)
+        if ROOT:
+            row = w.line("allow nice")
+            c.that("root is shown which files it is handed", real(own) in row[2], row)
         s.answer("nice", "allow")
         until(lambda: s.runs("nice"), 6)
         c.that("it is handed what is in `assets` beside it", reads("nice") == "what is in assets", s.guest("read", "nice"))
@@ -301,7 +353,7 @@ def files_of_a_kind(c, boxed_from):
         s.guest("unload", "nice", who="grace")
         said = s.guest("load", "nice", nice, "--assets", theirs, who="grace")
         c.that("the same build with another folder is asked about", "waits for the person" in said and until(lambda: s.asked().count("nice") == 2, 4) and not s.runs("nice"), (said, s.asked()))
-        c.that("and it is said which", real(theirs) in said and real(theirs) in w.line("allow nice")[2], said)
+        c.that("and it is said which", real(theirs) in said and (not ROOT or real(theirs) in w.line("allow nice")[2]), said)
         s.answer("nice", "allow")
         until(lambda: s.runs("nice"), 6)
         c.that("allowed, it has that one", reads("nice") == "what is in theirs", s.guest("read", "nice"))
@@ -316,29 +368,29 @@ def files_of_a_kind(c, boxed_from):
 
         # ---- a folder that leads elsewhere is that other one ----
         os.rename(own, own + ".was")
-        junction(own, more)
+        leads(own, more)
         said = s.guest("load", "nice", nice, who="grace")
         c.that("`assets` that leads elsewhere is what it leads to", "waits for the person" in said and real(more) in said, said)
-        os.rmdir(own)
-        junction(own, folder("fourth"))
+        unlink(own)
+        leads(own, folder("fourth"))
         n = s.asked().count("nice")
         s.answer("nice", "allow")
         c.that("and the yes is to that, and not to where it leads by then", until(lambda: s.asked().count("nice") == n + 1, 6) and not s.runs("nice"), s.guest("approvals", "list"))
         s.answer("nice", "notnow")
         s.guest("unload", "nice", who="grace")
-        os.rmdir(own)
+        unlink(own)
         os.rename(own + ".was", own)
         s.guest("load", "nice", nice, who="grace")
         until(lambda: s.runs("nice"), 6)
         os.rename(own, own + ".was")
-        junction(own, folder("late"))
+        leads(own, folder("late"))
         s.guest("do", "nice", "press:T")  # it is made anew, and handed its files again
         until(lambda: "goes on from what it last kept" in s.guest("notes", "nice"), 5)
         c.that("nor is it handed what is there once it runs", "late" not in reads("nice") and "its files" in s.guest("notes", "nice"), (s.guest("read", "nice"), s.guest("notes", "nice")))
-        os.rmdir(own)
+        unlink(own)
         os.rename(own + ".was", own)
         inside = os.path.join(own, "deeper")
-        junction(inside, theirs)
+        leads(inside, theirs)
         with open(os.path.join(own, "secret.txt"), "w") as f:
             f.write("own again")
         s.guest("reload", "nice")
@@ -346,7 +398,7 @@ def files_of_a_kind(c, boxed_from):
         s.guest("do", "nice", "press:B")
         time.sleep(0.4)
         c.that("nor what a link in it leads to", "there is no deeper/secret.txt" in s.guest("read", "nice"), s.guest("read", "nice"))
-        os.rmdir(inside)
+        unlink(inside)
 
         # ---- a native one's folder is no boxed one's ----
         turn = s.lib(PIECE, "turn.dll")
@@ -380,10 +432,10 @@ def files_of_a_kind(c, boxed_from):
         p.end()
 
 
-def watched_files(c, boxed_from):
+def watched_files(c, boxed_from, port):
     """What it is handed is read again when it changes, and its pictures are read by the session, which could read any: both from the folder
     that the person allowed and from no other, whatever stands in its place by then."""
-    s = trial.Trial(7757, "boxed-watched")
+    s = trial.Trial(port, "boxed-watched")
     orange, blue, green = (255, 128, 32), (32, 64, 255), (32, 200, 64)
 
     def folder(*at, colour=None):
@@ -399,13 +451,13 @@ def watched_files(c, boxed_from):
         with open(os.path.join(f, "ship.png"), "wb") as to:
             to.write(png(48, 24, colour))
 
-    def leads(at, to):
+    def turned(at, to):
         """`at` is a link by now, and leads there; what was there is beside it."""
         os.rename(at, at + ".was")
-        subprocess.run(["cmd", "/c", "mklink", "/J", at, to], capture_output=True, check=True)
+        leads(at, to)
 
     def back(at):
-        os.rmdir(at)
+        unlink(at)
         os.rename(at + ".was", at)
 
     def shown(n, x=10, y=10):
@@ -429,7 +481,7 @@ def watched_files(c, boxed_from):
         with open(os.path.join(own, "secret.txt"), "w") as f:
             f.write("what is in it by now")
         c.that("and is handed the words that are", until(lambda: "it by now" in str(reads("nice")), 5), s.guest("read", "nice"))
-        leads(own, theirs)
+        turned(own, theirs)
         time.sleep(2)
         c.that("a folder that leads elsewhere by then shows it no picture", shown("nice") != blue, shown("nice"))
         c.that("and hands it nothing", "theirs" not in str(reads("nice")), s.guest("read", "nice"))
@@ -449,7 +501,7 @@ def watched_files(c, boxed_from):
         s.guest("load", "bare", os.path.join(os.path.dirname(bare), "bare.wasm"))
         s.answer("bare", "allow")
         until(lambda: s.runs("bare"), 6)
-        leads(bare, theirs)
+        turned(bare, theirs)
         s.guest("do", "bare", "press:G")
         time.sleep(0.5)
         c.that("nor is a picture shown that it first asks for once its folder leads elsewhere", shown("bare", 30, 130) != blue, shown("bare", 30, 130))
@@ -457,12 +509,12 @@ def watched_files(c, boxed_from):
 
         # ---- a folder that was named, through a link that is turned round later ----
         third, way = folder("third", colour=orange), os.path.join(s.home, "way")
-        subprocess.run(["cmd", "/c", "mklink", "/J", way, third], capture_output=True, check=True)
+        leads(way, third)
         s.guest("load", "named", s.lib(boxed_from, "named.wasm"), "--watch", "--assets", way)
         s.answer("named", "allow")
         c.that("a folder that a link leads to is asked about as what it is, and read", until(lambda: shown("named") == orange, 8), s.guest("status"))
-        os.rmdir(way)
-        subprocess.run(["cmd", "/c", "mklink", "/J", way, theirs], capture_output=True, check=True)
+        unlink(way)
+        leads(way, theirs)
         put(theirs, blue)
         time.sleep(2)
         c.that("and once the link leads to another, that one is not", shown("named") != blue and "theirs" not in str(reads("named")), (shown("named"), s.guest("read", "named")))
@@ -471,6 +523,9 @@ def watched_files(c, boxed_from):
 
 
 def main():
+    a = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    a.add_argument("--port", type=int, default=7757)
+    port = a.parse_args().port
     c = trial.Check()
     os.environ["SDL_VIDEO_DRIVER"] = "dummy"  # its clipboard is its own, whatever goes wrong here
     missing = [n for n in ("boxed-piece.wasm", "check-piece.wasm") if not os.path.exists(os.path.join(BUILT, n))]
@@ -478,7 +533,7 @@ def main():
         print("there is no %s in %s: build the targets boxed-piece-box and check-piece-box, with -DLIVING_WASI_SDK" % (" and no ".join(missing), BUILT))
         return 1
     boxed_from = os.path.join(BUILT, "boxed-piece.wasm")
-    p = root.Part("boxed", 7757, asking=True)
+    p = part("boxed", port)
     s = p.s
     words = lambda n: s.guest("read", n).strip().splitlines()  # noqa: E731
     count = lambda n: int((words(n) or ["Count: -1"])[0].split(": ")[-1])  # noqa: E731
@@ -496,9 +551,12 @@ def main():
         # ---- what the person is told, and what it may say ----
         said = s.guest("load", "box", boxed)
         c.that("it waits for the person, as anything new does", "waits for the person" in said and "; boxed" in said, said)
-        row = w.line("allow box")
-        c.that("who is asked is told that it is boxed", row[1] and row[2].startswith("BOXED: ") and "any shape" not in row[2] and "zengine.Picture" in row[2], row)
-        w.enter(row)
+        if ROOT:
+            row = w.line("allow box")
+            c.that("who is asked is told that it is boxed", row[1] and row[2].startswith("BOXED: ") and "any shape" not in row[2] and "zengine.Picture" in row[2], row)
+            w.enter(row)
+        else:
+            w.do("allow box")
         c.that("it is loaded", until(lambda: s.runs("box"), 8), w.words())
         who = s.guest("who", "box")
         c.that("`who` says so", "piece, boxed" in who and "zengine.WindowWays" not in who and "any shape" not in who, who)
@@ -576,8 +634,10 @@ def main():
         # ---- boxed is what was allowed, and no native build gets in under that ----
         shutil.copyfile(PIECE, os.path.join(folder, "box.dll"))
         said = s.guest("reload", "box", os.path.join(folder, "box.dll"))
-        row = w.line("allow box")
-        c.that("a native build in its place is asked about, and it is said what that means", "waits for the person" in said and row[2].startswith("NATIVE, and it was boxed until now: "), (said, row))
+        c.that("a native build in its place is asked about", "waits for the person" in said, said)
+        if ROOT:
+            row = w.line("allow box")
+            c.that("and it is said what that means", row[2].startswith("NATIVE, and it was boxed until now: "), row)
         c.that("and the boxed one goes on meanwhile", "piece, boxed" in s.guest("who", "box"), s.guest("who", "box"))
         s.answer("box", "notnow")  # one question at a time
         s.guest("load", "third", os.path.join(folder, "other.wasm"))
@@ -586,6 +646,8 @@ def main():
         shutil.copyfile(PIECE, os.path.join(folder, "third.dll"))
         said = s.guest("reload", "third", os.path.join(folder, "third.dll"))
         c.that("\"allow its rebuilds\", given to a boxed piece, lets no native one in", "waits for the person" in said and "piece, boxed" in s.guest("who", "third"), said)
+        if not ROOT:
+            s.answer("third", "notnow")  # one question at a time, and no root to go past it
 
         s.guest("load", "fourth", s.lib(PIECE, "fourth.dll"))
         w.do("allow fourth", "is loaded")
@@ -601,7 +663,7 @@ def main():
             with open(wants, "wb") as f:
                 f.write(module_that_wants(call))
             s.guest("load", call, wants)
-            w.enter(w.line("allow " + call))  # as root: the dialog has another question up
+            w.do("allow " + call, "")
             c.that("a module that asks for %s is not opened, though it was allowed" % call, until(lambda: call in s.guest("notes", call) and "wasi_snapshot_preview1" in s.guest("notes", call), 5) and not s.runs(call), (s.guest("notes", call), s.guest("log", "5")))
         large = os.path.join(folder, "large.wasm")
         with open(large, "wb") as f:
@@ -609,8 +671,9 @@ def main():
         said = s.guest("load", "large", large)
         c.that("one that is far too large is not looked at", "at most 16 MB" in said and "at most 16 MB" in s.guest("load-weave", "large", large, "check.large"), said)
         s.guest("load-weave", "quiet", os.path.join(folder, "other.wasm"), "check.quiet")
-        row = w.line("allow quiet")
-        c.that("a boxed weave may say nothing, until root gives it a word", row[1] and row[2].startswith("BOXED: ") and "may say nothing" in row[2], row)
+        if ROOT:
+            row = w.line("allow quiet")
+            c.that("a boxed weave may say nothing, until root gives it a word", row[1] and row[2].startswith("BOXED: ") and "may say nothing" in row[2], row)
 
         # ---- a restart ----
         s.guest("shutdown", "to see it come back", who="joshua")
@@ -622,13 +685,14 @@ def main():
     finally:
         p.end()
 
-    kinds(c, boxed_from)
-    words_of_a_kind(c, boxed_from)
-    files_of_a_kind(c, boxed_from)
-    watched_files(c, boxed_from)
+    kinds(c, boxed_from, port)
+    if ROOT:  # which lifts, and takes a word back
+        words_of_a_kind(c, boxed_from, port)
+    files_of_a_kind(c, boxed_from, port)
+    watched_files(c, boxed_from, port)
 
     # ---- a session of an agent's own asks nobody, and boxed is boxed there too ----
-    s = trial.Trial(7757, "boxed-own")
+    s = trial.Trial(port, "boxed-own")
     try:
         s.start()
         os.makedirs(os.path.join(s.home, "libs", "assets"))
@@ -655,12 +719,14 @@ def main():
         s.stop()
 
     # ---- a session whose program is from before the box, with a newer core in it ----
-    s = trial.Trial(7757, "boxed-old")
+    if not where.system.WINDOWS:  # there the box is in the core, so that none is without it
+        return c.done()
+    s = trial.Trial(port, "boxed-old")
     program, built = os.path.join(s.home, "program"), os.path.dirname(trial.PROGRAM)
     os.makedirs(program)
     for n in ("living-session.exe", "living-core.dll", "SDL3.dll"):
         shutil.copyfile(os.path.join(built, n), os.path.join(program, n))
-    now, trial.PROGRAM = trial.PROGRAM, os.path.join(program, "living-session.exe")
+    now, trial.PROGRAM = trial.PROGRAM, os.path.join(program, where.SESSION)
     try:
         s.start()
         box = s.lib(boxed_from, "box.wasm")

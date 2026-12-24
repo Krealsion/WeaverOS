@@ -1,7 +1,10 @@
 # The terminal: the window a person works at (docs/terminal.md).
 
 # What a line means, with no window and no session in it, so that a test reaches all of it.
-add_library(terminal-line STATIC aliases.cpp commands.cpp line.cpp link.cpp program.cpp)
+add_library(terminal-line STATIC aliases.cpp commands.cpp line.cpp)
+if(WIN32) # what reaches a session and what runs a program from the terminal ask Windows for it, and have no other half yet
+  target_sources(terminal-line PRIVATE link.cpp program.cpp)
+endif()
 target_link_libraries(terminal-line PUBLIC zengine loom::terminal loom::bridge PRIVATE zengine-warnings)
 target_include_directories(terminal-line PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 zen_detail_same_runtime(terminal-line)
@@ -17,6 +20,11 @@ target_link_libraries(test-keys PRIVATE terminal-cells)
 
 zen_add_test(test-line test_line.cpp)
 target_link_libraries(test-line PRIVATE terminal-line living-mail living-store living-log)
+
+# The terminal itself is Windows' alone until its tabs, its hotkey and its door to a session have a half for Linux.
+if(NOT WIN32)
+  return()
+endif()
 
 # The program, with its code in it, as zen_add_game's -ship makes one; its main is its own.
 zen_add_test(test-pane test_pane.cpp pane.cpp editor.cpp)

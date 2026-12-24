@@ -76,6 +76,9 @@ public:
   /// It is decided another way: `id` is not asked any more, and its dialog is closed unanswered.
   void drop(int id);
 
+  /// Whether this system has a dialog. Where it has none a question waits, and nothing runs by it.
+  static bool has_dialog();
+
 private:
   void work();
   Choice show(const Question& q);

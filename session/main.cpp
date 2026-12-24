@@ -8,31 +8,32 @@
 //                  [--core <library>]
 
 #include "core_api.h"
+#include "launch.hpp"
+#include "names.hpp"
+#include "small.hpp"
 
-#include <windows.h>
+#include <secret.hpp>
 
 #include <cstdio>
-#include <cstdlib>
-#include <ctime>
-#include <filesystem>
 #include <string>
 #include <utility>
 #include <vector>
 
 namespace fs = std::filesystem;
+namespace launch = living::launch;
 
 namespace {
 
 struct CoreImage {
-  HMODULE module = nullptr;
-  fs::path copy; ///< the copy it was loaded from: Windows holds a loaded image
+  launch::Library library;
+  fs::path copy; ///< the copy it was loaded from: Windows holds a loaded image, and Linux reads it as it runs
   LivingCoreOpenFn open = nullptr;
   LivingCoreRunFn run = nullptr;
   LivingCoreNextFn next = nullptr;
   LivingCoreCloseFn close = nullptr;
 
   void unload() {
-    if (module != nullptr) ::FreeLibrary(module), module = nullptr;
+    library.close();
     std::error_code ignored;
     if (!copy.empty()) fs::remove(copy, ignored);
   }
@@ -42,17 +43,14 @@ struct CoreImage {
 bool load_core(const fs::path& source, const fs::path& home, int n, CoreImage* out, std::string* why) {
   std::error_code bad;
   fs::create_directories(home / "core", bad);
-  out->copy = home / "core" / ("core-" + std::to_string(::GetCurrentProcessId()) + "-" + std::to_string(n) + ".dll");
+  out->copy = home / "core" / ("core-" + std::to_string(launch::own_number()) + "-" + std::to_string(n) + living::library_end);
   fs::copy_file(source, out->copy, fs::copy_options::overwrite_existing, bad);
   if (bad) return *why = "the core could not be copied from " + source.string() + ": " + bad.message(), false;
   // For its status: which core it is. Said before it is loaded, as it reads this when it is.
-  ::SetEnvironmentVariableW(L"LIVING_SESSION_CORE", source.wstring().c_str());
-  out->module = ::LoadLibraryW(out->copy.wstring().c_str());
-  if (out->module == nullptr)
-    return *why = "the core at " + source.string() + " could not be loaded (Windows error " +
-                  std::to_string(::GetLastError()) + ")",
-           false;
-  const auto get = [&](const char* name) { return ::GetProcAddress(out->module, name); };
+  launch::say("LIVING_SESSION_CORE", source);
+  if (const std::string wrong = out->library.open(out->copy); !wrong.empty())
+    return *why = "the core at " + source.string() + " could not be loaded (" + wrong + ")", false;
+  const auto get = [&](const char* name) { return out->library.find(name); };
   const auto api = reinterpret_cast<LivingCoreApiFn>(get("living_core_api"));
   out->open = reinterpret_cast<LivingCoreOpenFn>(get("living_core_open"));
   out->run = reinterpret_cast<LivingCoreRunFn>(get("living_core_run"));
@@ -65,52 +63,18 @@ bool load_core(const fs::path& source, const fs::path& home, int n, CoreImage* o
   return true;
 }
 
-fs::path crashed_file, running_folder; ///< set before anything is loaded
-
-/// What the process does as it goes down: the walk back through what was running finds the first library
-/// of a piece or weave, whose copy runs from `<home>/running`, and writes its path to `<home>/crashed`,
-/// where the next start reads it. It says nothing when it cannot tell.
-LONG WINAPI on_crash(EXCEPTION_POINTERS* what) {
-  CONTEXT at = *what->ContextRecord;
-  for (int i = 0; i < 100; ++i) {
-    HMODULE module = nullptr;
-    wchar_t name[MAX_PATH * 4];
-    if (at.Rip != 0 && ::GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                                            reinterpret_cast<LPCWSTR>(at.Rip), &module) &&
-        ::GetModuleFileNameW(module, name, DWORD(std::size(name))) != 0 && fs::path(name).parent_path() == running_folder) {
-      const std::u8string path = fs::path(name).u8string();
-      const HANDLE file = ::CreateFileW(crashed_file.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
-      if (file == INVALID_HANDLE_VALUE) break;
-      DWORD wrote = 0;
-      (void)::WriteFile(file, path.data(), DWORD(path.size()), &wrote, nullptr);
-      (void)::CloseHandle(file);
-      break;
-    }
-    DWORD64 base = 0;
-    const PRUNTIME_FUNCTION f = at.Rip != 0 ? ::RtlLookupFunctionEntry(at.Rip, &base, nullptr) : nullptr;
-    if (f != nullptr) {
-      void* handler = nullptr;
-      DWORD64 frame = 0;
-      (void)::RtlVirtualUnwind(UNW_FLAG_NHANDLER, base, at.Rip, f, &at, &handler, &frame, nullptr);
-    } else { // a leaf, or a call to nowhere: the way back is on top of the stack
-      if (::IsBadReadPtr(reinterpret_cast<const void*>(at.Rsp), 8)) break;
-      at.Rip = *reinterpret_cast<const DWORD64*>(at.Rsp), at.Rsp += 8;
-    }
-  }
-  return EXCEPTION_CONTINUE_SEARCH;
-}
-
 /// Whether `home` may be a session's: not there yet, empty, or one already. A session keeps its house
 /// in order, and that is not to be done to somebody's documents.
 bool may_be_home(const fs::path& home) {
   std::error_code bad;
   return !fs::exists(home, bad) || fs::is_empty(home, bad) || fs::exists(home / "guests.json", bad) ||
-         fs::exists(home / "keeper.py", bad) || fs::exists(home / "weaveros-keeper.exe", bad);
+         fs::exists(home / "keeper.py", bad) || fs::exists(home / living::keeper_program, bad);
 }
 
 } // namespace
 
 int main(int argc, char** argv) {
+  launch::begin();
   fs::path home = fs::current_path();
   fs::path core_source;
   std::vector<char*> args{argv[0]};
@@ -123,37 +87,24 @@ int main(int argc, char** argv) {
       args.push_back(argv[i]);
     }
   }
-  if (core_source.empty()) {
-    wchar_t self[MAX_PATH * 4];
-    ::GetModuleFileNameW(nullptr, self, DWORD(std::size(self)));
-    core_source = fs::path(self).parent_path() / "living-core.dll";
-  }
+  if (core_source.empty()) core_source = launch::own_program().parent_path() / living::session_core;
 
   if (!may_be_home(home))
     return std::fprintf(stderr, "living-session: %s holds something, and is no session's home: name another folder with --home\n",
                         home.string().c_str()), 1;
   std::error_code bad;
+  living::secret::close_what_is_made(); // the guests' secrets are in the home, and a person's own log
   fs::create_directories(home, bad);
-  // One session a home: a second would write over what the first keeps. Held open, and gone with the process.
-  const HANDLE mine = ::CreateFileW((home / "session.lock").c_str(), GENERIC_WRITE, 0, nullptr, OPEN_ALWAYS,
-                                    FILE_FLAG_DELETE_ON_CLOSE, nullptr);
-  if (mine == INVALID_HANDLE_VALUE)
+  // One session a home: a second would write over what the first keeps.
+  if (!launch::hold(home / "session.lock"))
     return std::fprintf(stderr, "living-session: a session runs in %s already\n", home.string().c_str()), 1;
   // What a session that was killed left behind; nothing holds it now.
   for (const auto& old : fs::directory_iterator(home / "core", bad))
-    if (old.path().extension() == ".dll") fs::remove(old.path(), bad);
-  crashed_file = home / "crashed", running_folder = home / "running";
-  ::SetUnhandledExceptionFilter(on_crash);
+    if (old.path().extension() == living::library_end) fs::remove(old.path(), bad);
+  launch::name_what_brings_it_down(home / "running", home / "crashed");
 
   // When the process started, for every core's status: a core is new at each hand-over.
-  {
-    const std::time_t t = std::time(nullptr);
-    std::tm tm{};
-    localtime_s(&tm, &t);
-    char at[32];
-    std::strftime(at, sizeof at, "%Y-%m-%d %H:%M:%S", &tm);
-    _putenv_s("LIVING_SESSION_SINCE", at);
-  }
+  launch::say("LIVING_SESSION_SINCE", living::local_time());
 
   CoreImage core;
   std::string why;

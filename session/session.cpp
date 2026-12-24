@@ -10,6 +10,7 @@
 #include <zen/content_id.hpp>
 
 #include <handed.hpp>
+#include <secret.hpp>
 
 #include <algorithm>
 #include <charconv>
@@ -23,14 +24,6 @@
 #include <set>
 #include <cstdlib>
 #include <stdexcept>
-
-#if defined(_WIN32)
-#include <process.h>
-#define LIVING_PID _getpid()
-#else
-#include <unistd.h>
-#define LIVING_PID getpid()
-#endif
 
 namespace living {
 
@@ -312,7 +305,8 @@ Session::Session(Options options)
     if (const std::string name = utf8(old.path().filename()); name.starts_with("piece-") || name.starts_with("weave-"))
       fs::remove(old.path(), ignored);
 
-  note("", std::format("the session starts (pid {}), at home in {}", LIVING_PID, utf8(_options.home)), false);
+  note("", std::format("the session starts (pid {}), at home in {}", own_number(), utf8(_options.home)), false);
+  if (const std::string open = secret::close_folder(_options.home); !open.empty()) note("", open, true);
 
   std::string error;
   if (!_store.open(utf8(_options.home / "loom-authority.json"), &error)) throw std::runtime_error(error);
@@ -336,14 +330,14 @@ Session::Session(Options options)
                  utf8(_options.approvals_answers) + ", not asked in a dialog", true);
   }
   _asker = std::make_unique<Asker>(_options.approvals_answers);
+  if (!_options.developer && _options.approvals_answers.empty() && !Asker::has_dialog())
+    note("", "there is no dialog on this system yet: what no one has decided on waits, and does not run. For your own work, `--developer` in session.args runs it unasked", true);
   read_rebuilds();
   read_decisions();
 
   _wait.watch_own([this] {
     loom::host::WaitSet set = _door ? _door->wait_set() : loom::host::WaitSet{};
-#if defined(_WIN32)
-    set.messages = true;
-#endif
+    set.messages = waits_for_messages;
     if (_root_wake) set.handles.push_back(_root_wake->handle());
     return set;
   });
@@ -551,7 +545,7 @@ void Session::open_door() {
     // Somebody may have been let in, or given another secret, since the file was read.
     read_guests(true);
     const auto row = _guests.find(r.claimed_name);
-    const auto knows = [&](const Guest& g) { return !g.credential.empty() ? g.credential == r.credential : !r.credential.empty() && g.fingerprint == sha256(r.credential); };
+    const auto knows = [&](const Guest& g) { return !g.credential.empty() ? g.credential == r.credential : !r.credential.empty() && g.fingerprint == secret::sha256(r.credential); };
     if (row == _guests.end()) {
       note("", "refused a guest who said it was '" + r.claimed_name + "': the guests file names no one so", true);
       return loom::ConnectionVerdict::refuse("this session knows no guest called '" + r.claimed_name + "'");
@@ -578,16 +572,28 @@ void Session::open_door() {
   note("", std::format("the door is open on 127.0.0.1:{} for {} guest(s) named in guests.json", _port, _guests.size()), false);
   write_file(_options.home / "door.json",
              std::format("{{\n  \"listen\": \"127.0.0.1:{}\",\n  \"pid\": \"{}\",\n  \"started\": \"{}\"\n}}\n", _port,
-                         LIVING_PID, _started));
+                         own_number(), _started));
 }
 
 // ---- pieces ----
+
+namespace {
+/// The copy that runs. Not of a file that is written to meanwhile, which would be half of each.
+void copy_whole(const fs::path& file, const fs::path& to) {
+  const auto stamp = fs::last_write_time(file);
+  fs::copy_file(file, to, fs::copy_options::overwrite_existing);
+  if (fs::last_write_time(file) == stamp) return;
+  std::error_code ignored;
+  fs::remove(to, ignored);
+  throw fs::filesystem_error("it is still being written", file, std::make_error_code(std::errc::text_file_busy));
+}
+} // namespace
 
 fs::path Session::copy_of(const std::string& name, const fs::path& file) {
   fs::path to;
   do to = _options.home / "running" / std::format("piece-{}-{}{}", name, ++_copies, utf8(file.extension()));
   while (fs::exists(to));
-  fs::copy_file(file, to, fs::copy_options::overwrite_existing);
+  copy_whole(file, to);
   return to;
 }
 
@@ -948,7 +954,7 @@ bool Session::load_weave(const msg::LoadWeave& m, const std::string& owner, std:
   do w->running = _options.home / "running" / std::format("weave-{}-{}{}", m.name, ++_copies, utf8(w->file.extension()));
   while (fs::exists(w->running));
   try {
-    fs::copy_file(w->file, w->running, fs::copy_options::overwrite_existing);
+    copy_whole(w->file, w->running);
   } catch (const fs::filesystem_error& e) {
     return *words = std::string("its library could not be copied to be loaded: ") + e.what(), false;
   }
@@ -1014,7 +1020,7 @@ bool Session::reload_weave(Service& w, const std::string& path, std::string* wor
   do fresh = _options.home / "running" / std::format("weave-{}-{}{}", w.name, ++_copies, utf8(file.extension()));
   while (fs::exists(fresh));
   try {
-    fs::copy_file(file, fresh, fs::copy_options::overwrite_existing);
+    copy_whole(file, fresh);
   } catch (const fs::filesystem_error& e) {
     return *words = std::string("the new library could not be copied: ") + e.what(), false;
   }
@@ -1439,7 +1445,7 @@ msg::Status Session::status() const {
   s.started = _started;
   const char* core = std::getenv("LIVING_SESSION_CORE");
   s.loom = std::format("in the core {}, running since {}", core != nullptr ? core : "of its own", _core_started);
-  s.pid = LIVING_PID;
+  s.pid = own_number();
   s.developer = _options.developer;
   for (const auto& w : _weaves)
     s.weaves.push_back(std::format("{} at {}, {}'s{}", w->name, w->role, w->owner, w->watch ? ", watched" : ""));
@@ -1493,12 +1499,11 @@ void Session::look_for_new_code() {
     const auto stamp = fs::last_write_time(w.file, bad);
     const auto size = bad ? 0 : fs::file_size(w.file, bad);
     if (bad || size == 0 || (stamp == w.stamp && size == w.size)) {
-      w.changing = false;
+      w.newer = {};
       continue;
     }
-    if (std::exchange(w.changing, true)) {
+    if (w.newer.stands(stamp, size)) {
       std::string words;
-      w.changing = false;
       (void)reload_weave(w, "", &words); // may take the weave out, so nothing after it uses `w`
       drain();
       break;
@@ -1511,13 +1516,11 @@ void Session::look_for_new_code() {
     const auto stamp = fs::last_write_time(p.file, bad);
     const auto size = bad ? 0 : fs::file_size(p.file, bad);
     if (bad || size == 0 || (stamp == p.stamp && size == p.size)) {
-      p.changing = false;
+      p.newer = {};
       continue;
     }
-    // Seen changed twice before it is taken, so that a library still being written is left be.
-    if (std::exchange(p.changing, true)) {
+    if (p.newer.stands(stamp, size)) {
       std::string words;
-      p.changing = false;
       (void)reload(std::string(p.name), "", nullptr, &words); // may take the piece out, so nothing after it uses `p`
       drain();
       break;
@@ -1531,11 +1534,11 @@ void Session::look_for_new_code() {
     const auto stamp = fs::last_write_time(path_of(a.load.path), bad);
     const auto size = bad ? 0 : fs::file_size(path_of(a.load.path), bad);
     if (bad || size == 0 || (stamp == a.stamp && size == a.size)) {
-      a.changing = false;
+      a.newer = {};
       continue;
     }
-    if (std::exchange(a.changing, true)) {
-      a.changing = false, a.stamp = stamp, a.size = size;
+    if (a.newer.stands(stamp, size)) {
+      a.stamp = stamp, a.size = size;
       const std::string name = a.load.name;
       std::string words;
       if (!load_absent(name, nullptr, &words)) note(name, words, true);
@@ -1682,8 +1685,11 @@ int Session::run() {
       last_keep = now;
     }
     if (_options.after > 0 && played >= _options.after) break;
+    if (const std::string how = _told.how(); !how.empty()) note("", "asked to end by the system: " + how, false), quit();
 
-    (void)_wait.after_turn(moving ? 1 : 100);
+    // What is done in a window ends the wait where the system lets it; else the windows are looked at in between.
+    const int rest = waits_for_messages || _options.headless || _pieces.empty() ? 100 : 15;
+    (void)_wait.after_turn(moving ? 1 : rest);
     drain();
   }
 

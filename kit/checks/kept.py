@@ -9,6 +9,7 @@ made under %TEMP% and left there for a look afterwards.
 """
 import argparse
 import ctypes
+import glob
 import json
 import os
 import shutil
@@ -16,21 +17,30 @@ import subprocess
 import tempfile
 import time
 
-from trial import PIECE, PROGRAM, Check, Trial, client, until, where
+from trial import PIECE, PROGRAM, Check, Trial, client, system, until, where
 
 
-def held_open(path):
-    """The file at `path`, held so that nobody else can open it: its handle."""
+def kept_from_all(path):
+    """The file at `path`, such that nobody can open it until what this gives is called. On Windows another program holds
+    it, as one may; Linux knows no such hold, and there its mode says so."""
+    if not system.WINDOWS:
+        os.chmod(path, 0)
+        return lambda: [os.chmod(f, 0o600) for f in glob.glob(path + "*")]  # it may have been moved aside, as it was
     k = ctypes.WinDLL("kernel32", use_last_error=True)
     k.CreateFileW.restype = ctypes.c_void_p
-    return ctypes.c_void_p(k.CreateFileW(path, 0x80000000, 0, None, 3, 0, None)), k
+    file = ctypes.c_void_p(k.CreateFileW(path, 0x80000000, 0, None, 3, 0, None))
+    return lambda: k.CloseHandle(file)
 
 
 class Full:
-    """A disk that takes no more, for one file: its bytes are locked by this program, and each write into it fails as on a
-    full disk. It can still be opened, cut short and moved, as there."""
+    """A disk that takes no more, for one file. On Windows its bytes are locked by this program, and each write into it fails
+    as on a full disk. It can still be opened, cut short and moved, as there. Linux has a file that is always full, and this
+    one leads to that: until it is taken away, as what could not be written is."""
 
     def __init__(self, path):
+        self.path = path
+        if not system.WINDOWS:
+            return os.symlink("/dev/full", path)
         self.k = ctypes.WinDLL("kernel32", use_last_error=True)
         self.k.CreateFileW.restype = ctypes.c_void_p
         self.h = ctypes.c_void_p(self.k.CreateFileW(path, 0xC0000000, 7, None, 4, 0, None))
@@ -38,7 +48,10 @@ class Full:
             raise ctypes.WinError(ctypes.get_last_error())
 
     def close(self):
-        self.k.CloseHandle(self.h)
+        if system.WINDOWS:
+            self.k.CloseHandle(self.h)
+        elif os.path.islink(self.path):
+            os.unlink(self.path)
 
 
 def main():
@@ -72,12 +85,41 @@ def main():
         c.that("and are listed as they were given", s.guest("store-keys").split() == ["Plan", "plan"], s.guest("store-keys"))
         s.stop()
 
-        # ---- held by another program as the session starts ----
-        file, k = held_open(os.path.join(s.home, "held", "counter.held"))
+        # ---- told to end by the system, as when the machine goes down ----
+        if not system.WINDOWS:  # which ends one like this without a word
+            s.start()
+            until(lambda: count("counter") == "Count: 3")
+            s.guest("do", "counter", "press:Space")
+            s.proc.terminate()
+            until(lambda: s.proc.poll() is not None, 10)
+            code = s.proc.poll()
+            s.kill()  # when it heard nothing
+            s.start()
+            c.that("told to end by the system, it puts down what is kept first", code == 0 and until(lambda: count("counter") == "Count: 4"), (code, count("counter")))
+            s.guest("drive", "counter", "again")
+            s.guest("do", "counter", "press:Space", "press:Space", "press:Space")
+            s.stop()
+
+        # ---- new code, while it is written ----
+        s.start()
+        slow, whole = s.lib(PIECE, "slow" + os.path.splitext(PIECE)[1]), open(PIECE, "rb").read() + b"another build"
+        s.guest("load", "slow", slow, "--watch")
+        with open(slow, "wb") as f:
+            for n in range(12):
+                f.write(whole[len(whole) * n // 12:len(whole) * (n + 1) // 12])
+                f.flush()
+                time.sleep(0.2)
+        said = lambda: s.guest("notes", "slow")  # noqa: E731
+        c.that("a library that is still being written is left be until it is whole", until(lambda: "new code is running" in said(), 5) and "TROUBLE" not in said(), said())
+        s.guest("unload", "slow")
+        s.stop()
+
+        # ---- closed to it as the session starts ----
+        let_go = kept_from_all(os.path.join(s.home, "held", "counter.held"))
         s.start()
         c.that("what cannot be read is said", "could not be read" in s.guest("notes", "counter"), s.guest("notes", "counter"))
         time.sleep(17)
-        k.CloseHandle(file)
+        let_go()
         s.stop()
         kept = os.listdir(os.path.join(s.home, "held"))
         aside = [n for n in kept if n.startswith("counter.held.unread-")]
@@ -150,6 +192,16 @@ def main():
             f.close()
         s.kill()
         c.that("and it starts again, with whom was held and what was loaded", s.start() and "held by ada" in s.guest("who", "alan") and s.runs("second"), s.read("said.txt")[-300:])
+
+        # ---- whoever reads what it prints goes away ----
+        s.stop()
+        os.remove(os.path.join(s.home, "door.json"))
+        s.proc = subprocess.Popen([PROGRAM, "--home", s.home, "--headless", "--developer"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        until(lambda: os.path.exists(os.path.join(s.home, "door.json")), 20)
+        s.proc.stdout.close()
+        for n in range(3):
+            s.guest("load", "nolib", bad)  # which is written down
+        c.that("it goes on when nobody reads any more what it prints", s.proc.poll() is None and "session " in s.guest("status"), s.proc.poll())
 
         # ---- one session a home, and no home of somebody else's ----
         r = subprocess.run([PROGRAM, "--home", s.home, "--headless"], capture_output=True, text=True, timeout=20)

@@ -4,11 +4,8 @@
 #include "home.hpp"
 #include "keep.hpp"
 
+#include <secret.hpp>
 #include <small.hpp>
-
-#define WIN32_LEAN_AND_MEAN
-#define NOMINMAX
-#include <windows.h>
 
 #include <cstdio>
 #include <string>
@@ -35,7 +32,8 @@ exit codes: 0 done   1 refused or failed   2 the command line
 
 int main(int argc, char** argv) {
   using namespace keeper;
-  ::SetConsoleOutputCP(CP_UTF8);
+  speak_utf8();
+  living::secret::close_what_is_made(); // secrets are in a home
   std::string what = argc > 1 ? argv[1] : "", name, account, tool;
   fs::path home, from;
   Guest guest;

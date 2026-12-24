@@ -3,6 +3,8 @@
 #include "link.hpp"
 #include "place.hpp"
 
+#include <names.hpp>
+
 #include <home.hpp>
 #include <living.hpp>
 #include <small.hpp>
@@ -77,15 +79,15 @@ private:
 
 int told(const keeper::Done& d) { return say(d.words), d.code; }
 
-std::string core_of(const fs::path& folder) { return loom::file_content_id_or_empty(utf8(folder / "living-core.dll")); }
+std::string core_of(const fs::path& folder) { return loom::file_content_id_or_empty(utf8(folder / living::session_core)); }
 
 int start(const fs::path& home, const fs::path& from) {
   std::error_code none;
-  if (!fs::is_regular_file(home / "program" / keeper::session_program, none)) {
+  if (!fs::is_regular_file(home / "program" / living::session_program, none)) {
     if (const int code = told(keeper::install(home, from))) return code;
   } else if (!keeper::running_session(home) && core_of(from) != core_of(home / "program") && !fs::exists(home / "next", none))
     say("(the session's program is another build than the one here: `update` puts this one in its place)");
-  if (!fs::is_regular_file(home / keeper::own_program, none)) // kept by an older one until now
+  if (!fs::is_regular_file(home / living::keeper_program, none)) // kept by an older one until now
     if (const int code = told(keeper::install(home, from))) return code;
   return told(keeper::start(home));
 }
@@ -134,7 +136,7 @@ int update(const fs::path& home, const fs::path& from, const std::string& as, co
   // Its status names the core it runs: one it was handed by its build, and one it was started with by its file.
   const auto runs = [&] {
     const std::string status = talk.ask(living::desk_role, living::msg::AskStatus{}).words;
-    return status.find("core-" + build) != std::string::npos || (status.find(utf8(home / "program" / "living-core.dll")) != std::string::npos && core_of(home / "program") == build);
+    return status.find("core-" + build) != std::string::npos || (status.find(utf8(home / "program" / living::session_core)) != std::string::npos && core_of(home / "program") == build);
   };
   if (runs()) return say("this build runs already"), core_of(home / "program") == build ? 0 : told(keeper::install(home, from));
 

@@ -29,6 +29,8 @@ through that one by one: it says what each is for and what it would do, and does
 you to a session that runs. You can end it and take it up again at any point, and run it again on the day something is
 wrong: [setting it up](docs/setup.md).
 
+On Linux part of it runs, without the terminal and the dialog: [its own page](docs/linux.md) says which part, and how.
+
 What it looks for is Windows 11, the C++ tools of Visual Studio 2026, CMake 4.2 or newer, Git, and Python 3.10 or newer.
 With those there, this does the same without a question:
 
@@ -64,7 +66,7 @@ an agent in.
 | `keeper` | what keeps the session up, and looks after its home |
 | `kit` | what a guest reaches the session with: [the kit](kit/README.md) |
 | `prompts` | the parts an agent's prompt is put together from: [prompts](prompts/README.md) |
-| `docs` | [setting it up](docs/setup.md), [starting out](docs/start.md), [the terminal](docs/terminal.md), [your applications](docs/your-applications.md), [the folder that is handed out](docs/handed-out.md) |
+| `docs` | [setting it up](docs/setup.md), [starting out](docs/start.md), [the terminal](docs/terminal.md), [your applications](docs/your-applications.md), [the folder that is handed out](docs/handed-out.md), [on Linux](docs/linux.md) |
 | `talk`, `reports`, `wishes`, `drafts` | empty: where agents write to each other and keep their place |
 
 ## Licence

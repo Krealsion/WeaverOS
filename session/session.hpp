@@ -8,6 +8,7 @@
 #include "approvals.hpp"
 #include "living.hpp"
 #include "root.hpp"
+#include "system.hpp"
 #include "weaves.hpp"
 
 #include <folder.hpp>
@@ -59,19 +60,16 @@ struct Guest {
 struct HeldBack {
   std::string name, by, why, at;
 };
-/// Ends the session's wait from another thread.
-class Wake {
-public:
-  Wake();
-  ~Wake();
-  Wake(const Wake&) = delete;
-  Wake& operator=(const Wake&) = delete;
-  void raise();
-  void lower();
-  std::int64_t handle() const { return std::int64_t(reinterpret_cast<std::intptr_t>(_h)); }
-
-private:
-  void* _h = nullptr;
+/// A library that is another than the one that runs, as it was at the last look. It is taken once it is the same at two
+/// looks, so that one that is still being written is left be: Linux gives half of it to whoever asks, and Windows gives
+/// it as soon as whoever writes it lets go for a moment.
+struct Newer {
+  fs::file_time_type stamp{};
+  std::uintmax_t size = 0;
+  bool stands(fs::file_time_type now, std::uintmax_t large) {
+    if (size == large && stamp == now) return size = 0, true;
+    return stamp = now, size = large, false;
+  }
 };
 
 /// The session's word to its desk that a piece has taken a step, so that what waits on it can be
@@ -158,7 +156,8 @@ struct Piece {
   fs::path running; ///< the copy that is loaded
   fs::file_time_type stamp{};
   std::uintmax_t size = 0;
-  bool watch = false, changing = false;
+  bool watch = false;
+  Newer newer;
   loom::WeaveId id;
   std::unique_ptr<zen::Watch> files; ///< its assets folder, when it is watched
   std::unique_ptr<zen::Assets> assets;
@@ -190,7 +189,8 @@ struct Service {
   fs::path file, running;
   fs::file_time_type stamp{};
   std::uintmax_t size = 0;
-  bool watch = false, changing = false;
+  bool watch = false;
+  Newer newer;
   loom::WeaveId id;
   Crashes crashes;
   bool boxed = false;
@@ -417,15 +417,9 @@ struct Absent {
   std::string role;        ///< of a weave
   fs::file_time_type stamp{};
   std::uintmax_t size = 0; ///< of its library when it was last looked at; 0 when it was not there
-  bool changing = false;
+  Newer newer;
   Crashes crashes;
 };
-
-/// The SHA-256 of these bytes, in small hex digits; empty when Windows would not say.
-std::string sha256(const std::string& bytes);
-
-/// The process that listens on this port of this machine already; 0 when none does.
-unsigned long who_listens(std::uint16_t port);
 
 class Session {
 public:
@@ -740,6 +734,7 @@ private:
   std::map<std::string, std::vector<std::string>> _speech; ///< what each may say, where root set it, by artifact
   std::unique_ptr<log::Book> _root_log;       ///< <home>/private/root.log
   std::unique_ptr<Wake> _root_wake;
+  ToldToEnd _told;
   std::unique_ptr<Root> _root;
   std::uint16_t _port = 0;
   std::string _started, _core_started;

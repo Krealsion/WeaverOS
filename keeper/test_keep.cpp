@@ -1,6 +1,7 @@
 // How the keeper goes on after each end of the session, and what it says brought it down. That it does so to
 // a real one is tried in kit/checks/kept_up.py.
 #include "keep.hpp"
+#include "system.hpp"
 
 #include <zengine/rehearsal.hpp>
 
@@ -47,7 +48,43 @@ ZEN_TEST("what brought it down is said in words") {
   const std::vector<std::string> asked{"2026-12-23 10:00:00 asked to end by ada: a new program"}, trouble{"2026-12-23 10:00:00 loaded", "2026-12-23 10:00:01 TROUBLE [x] it fell", "2026-12-23 10:00:02 last"};
   ZEN_CHECK_SAME(brought_down(0, asked), std::string("asked to end by ada: a new program"));
   ZEN_CHECK_SAME(brought_down(0, {}), std::string("it ended by itself, asked by nobody"));
+#if defined(_WIN32)
   ZEN_CHECK_SAME(brought_down(0xC0000005, trouble), std::string("code 0xc0000005: an access violation; its last trouble: TROUBLE [x] it fell"));
   ZEN_CHECK(brought_down(1, asked).starts_with("code 1: it was killed"));
+#else // which tells apart what ended by itself and what a signal ended
+  ZEN_CHECK_SAME(brought_down(1, trouble), std::string("code 1: its own failure (session.out says what, where its log does not); its last trouble: TROUBLE [x] it fell"));
+#endif
   ZEN_CHECK_SAME(keeper::lasting(93784) + ", " + keeper::lasting(0.4), std::string("1d 2h 3m 4s, 0s"));
 }
+
+#if !defined(_WIN32)
+namespace {
+/// How this one ended, as a keeper that started it is told, and one that did not.
+std::pair<std::string, std::string> how_it_ended(const std::string& script) {
+  std::string why;
+  const unsigned long id = keeper::started("/bin/sh", {"-c", script}, "/", "/dev/null", &why);
+  const keeper::Process mine(id);
+  const std::string to_its_own = keeper::named(mine.wait(), true);
+  return {to_its_own, mine.alive() ? "alive" : "gone"};
+}
+} // namespace
+
+ZEN_TEST("a process that ended by itself is told from one a signal ended") {
+  ZEN_CHECK_SAME(how_it_ended("exit 1").first, std::string("code 1: its own failure (session.out says what, where its log does not)"));
+  ZEN_CHECK(how_it_ended("kill -SEGV $$").first.starts_with("signal 11 (SIGSEGV): "));
+  ZEN_CHECK(how_it_ended("kill -KILL $$").first.starts_with("signal 9 (SIGKILL): it was killed"));
+  ZEN_CHECK_SAME(how_it_ended("exit 0").second, std::string("gone"));
+}
+
+ZEN_TEST("one that is started apart is nobody's child, and is waited for all the same") {
+  std::string why;
+  const unsigned long id = keeper::started_apart("/bin/sh", {"-c", "sleep 0.5; exit 3"}, "/", &why);
+  const keeper::Process it(id);
+  ZEN_CHECK_SAME(why, std::string());
+  ZEN_CHECK(id != 0 && it.alive() && !it.program().empty());
+  const std::string how = keeper::named(it.wait(), true);
+  // From Linux 6.15 on it is told how; before, that it is over.
+  ZEN_CHECK(how.starts_with("code 3: ") || how.starts_with("how it ended could not be seen"));
+  ZEN_CHECK(!it.alive());
+}
+#endif

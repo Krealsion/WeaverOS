@@ -3,6 +3,7 @@
 #include "small.hpp"
 
 #include <line_words.hpp>
+#include <secret.hpp>
 #include <zen/weaver/weaver.hpp>
 
 #include <algorithm>
@@ -50,7 +51,7 @@ RootLine plain(What what, std::string does, std::string name = {}) {
 } // namespace
 
 Root::Root(Session* s, Setup setup)
-    : _s(s), _setup(std::move(setup)), _letters(unguessed(4, letters_from)), _pipe(_setup.least, _setup.wake), _began(now_s()) {
+    : _s(s), _setup(std::move(setup)), _letters(secret::unguessed(4, letters_from)), _pipe(_setup.least, _setup.wake), _began(now_s()) {
   if (!_pipe.trouble().empty()) log("could not be opened for " + by() + ": " + _pipe.trouble(), true);
   else log(std::format("{} asked for root; the letters are {}; waiting for its window", by(), _letters));
 }

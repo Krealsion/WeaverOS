@@ -3,7 +3,7 @@ of its own, with no guests file and no weave or piece loaded. It says how a gues
 one added as it says, it answers `status`, the mail, the lock and `approvals list`, and ends when it
 is asked. Run it after changing what the session holds or how it starts:
 
-    python kit/checks/minimal.py [--program build/session/Release/living-session.exe]
+    python kit/checks/minimal.py [--program <living-session>]
                                  [--port 7796]
 
 It prints each check and ends with how many held; the exit code is 0 only when all did. The home
@@ -43,7 +43,7 @@ class Check:
 def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     p.add_argument("--program",
-                   default=os.path.join(where.built(), "living-session.exe"))
+                   default=os.path.join(where.built(), where.SESSION))
     p.add_argument("--port", default="7796")
     a = p.parse_args()
     home = tempfile.mkdtemp(prefix="weaveros-minimal-check-")
@@ -70,6 +70,8 @@ def main():
                     break
         return s
 
+    if not where.system.WINDOWS:
+        os.chmod(home, 0o755)
     session = start("--listen", a.port)
     try:
         c.that("with no guests file, it starts", session.poll() is None, session.poll())
@@ -82,6 +84,10 @@ def main():
                "credential" in guests.get("how", "") and guests["how"] in log, guests)
         code, said = guest("--credential", "guessed", "status")
         c.that("until then no one comes in", code == 3 and "knows no guest" in said, said)
+        if not where.system.WINDOWS:  # where a file is made for everybody to read, and a folder says nothing of it
+            open_ones = [f for f in [home] + [os.path.join(at, n) for at, a, b in os.walk(home) for n in a + b] if os.stat(f).st_mode & 0o077 and
+                         not where.system.is_library(f)]  # a copy of what was built is as open as that was, in a folder that is not
+            c.that("no other account can read what it makes, nor its home, which was open", not open_ones, open_ones)
     finally:
         session.kill()
         session.wait()

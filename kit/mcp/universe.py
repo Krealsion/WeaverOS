@@ -54,6 +54,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.normpath(os.path.join(HERE, "..", "guest")))
 sys.path.insert(0, os.path.normpath(os.path.join(HERE, "..")))
+import system  # noqa: E402
 import where  # noqa: E402
 
 where.use_loom_client()
@@ -64,7 +65,7 @@ FIRST_PORT = 7850
 #: holds what, what ran and where, or they are the shared session's own program.
 NOT_COPIED = {
     "guests.json", "door.json", "lock.json", "lock.log", "keeper.json", "keeper.lock",
-    "keeper.log", "keeper.py", "weaveros-keeper.exe", "keeper.stop", "session.log", "session.out", "session.args",
+    "keeper.log", "keeper.py", where.KEEPER, "keeper.stop", "session.log", "session.out", "session.args",
     "program", "program.previous", "next", "cores", "core",
     "running", "pictures", "pieces.json", "session.lock", "crashed",
 }
@@ -172,9 +173,8 @@ class Universes(object):
             program, core = self._program(home, source, branch)
             self._copy_state(home)
             self._pieces(home, source, pieces)
-            with open(os.path.join(home, "guests.json"), "w", encoding="utf-8") as f:
-                json.dump({"listen": str(port), "guests": [
-                    {"name": self.who, "credential": os.urandom(16).hex()}]}, f, indent=2)
+            system.made_private(os.path.join(home, "guests.json"), json.dumps({"listen": str(port), "guests": [
+                {"name": self.who, "credential": os.urandom(16).hex()}]}, indent=2))
             # A try of its maker's own: nothing asks the person in it.
             args = ["--developer"] + ([] if windowed else ["--headless"]) + (["--core", core] if core else [])
             with open(os.path.join(home, "session.args"), "w", encoding="utf-8") as f:
@@ -196,19 +196,19 @@ class Universes(object):
         program's own (or None)."""
         if source == "own":
             built = where.built(self.checkout)
-            if not os.path.isfile(os.path.join(built, "living-session.exe")):
+            if not os.path.isfile(os.path.join(built, where.SESSION)):
                 raise Refused("no session built at %s: build the session first" % built)
             return built, None
         if source == "shared":
             program = os.path.join(self.shared, "program")
             cores = sorted((os.path.join(self.shared, "core", n) for n in
-                            os.listdir(os.path.join(self.shared, "core")) if n.endswith(".dll")),
+                            os.listdir(os.path.join(self.shared, "core")) if system.is_library(n)),
                            key=os.path.getmtime)
             if not cores:
                 return program, None
             # The core the shared session runs now, copied: the shared one is its, in use.
             os.makedirs(os.path.join(home, "cores"))
-            core = os.path.join(home, "cores", "shared-core.dll")
+            core = os.path.join(home, "cores", system.library("shared-core"))
             shutil.copy2(cores[-1], core)
             return program, core
         if source == "branch":
@@ -317,10 +317,10 @@ class Universes(object):
         found = {}
         for top in ("pieces", "core", "kit"):
             for dirpath, _, files in os.walk(os.path.join(self.checkout, "build", top)):
-                if os.path.basename(dirpath) != "Release":
+                if system.WINDOWS and os.path.basename(dirpath) != "Release":  # Linux builds one kind, with no folder for it
                     continue
                 for f in files:
-                    if f.lower().endswith(".dll"):
+                    if system.is_library(f):
                         found.setdefault(f.lower(), os.path.join(dirpath, f))
         return found
 
@@ -485,9 +485,7 @@ class Universes(object):
     def _wait_gone(self, pid, seconds=20):
         end = time.monotonic() + seconds
         while pid and time.monotonic() < end:
-            p = subprocess.run(["tasklist", "/fi", "PID eq %d" % pid, "/nh"], capture_output=True,
-                               text=True)
-            if str(pid) not in p.stdout:
+            if pid not in system.processes():
                 return True
             time.sleep(0.5)
         return False

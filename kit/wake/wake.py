@@ -34,8 +34,6 @@ What is owed goes the cheapest way, as every turn takes in the session's whole c
 """
 
 import argparse
-import ctypes
-import ctypes.wintypes as wt
 import datetime
 import json
 import os
@@ -46,7 +44,9 @@ import time
 sys.dont_write_bytecode = True  # it runs from a checkout: nothing is left beside it
 
 sys.path.insert(0, os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")))
+import system  # noqa: E402
 import where  # noqa: E402
+from system import processes  # noqa: E402
 
 HOME = os.path.join(where.DATA, "wake")
 SESSIONS = os.path.join(HOME, "sessions")
@@ -64,30 +64,6 @@ def now():
 
 
 # ---- processes ---------------------------------------------------------------------------------
-
-class PROCESSENTRY32W(ctypes.Structure):
-    _fields_ = [("dwSize", wt.DWORD), ("cntUsage", wt.DWORD), ("th32ProcessID", wt.DWORD),
-                ("th32DefaultHeapID", ctypes.c_void_p), ("th32ModuleID", wt.DWORD),
-                ("cntThreads", wt.DWORD), ("th32ParentProcessID", wt.DWORD),
-                ("pcPriClassBase", ctypes.c_long), ("dwFlags", wt.DWORD),
-                ("szExeFile", ctypes.c_wchar * 260)]
-
-
-def processes():
-    """{pid: (parent pid, exe name)} of this machine, now."""
-    k = ctypes.WinDLL("kernel32", use_last_error=True)
-    k.CreateToolhelp32Snapshot.restype = wt.HANDLE
-    snap = k.CreateToolhelp32Snapshot(0x2, 0)
-    out = {}
-    e = PROCESSENTRY32W()
-    e.dwSize = ctypes.sizeof(e)
-    ok = k.Process32FirstW(snap, ctypes.byref(e))
-    while ok:
-        out[e.th32ProcessID] = (e.th32ParentProcessID, e.szExeFile.lower())
-        ok = k.Process32NextW(snap, ctypes.byref(e))
-    k.CloseHandle(snap)
-    return out
-
 
 def claude_above(pid=None):
     """The nearest Claude Code process above this one (the session it runs for), or None."""
@@ -116,11 +92,7 @@ def alive(pid):
 # ---- what is kept ------------------------------------------------------------------------------
 
 def _write(path, value):
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    nxt = "%s.%d" % (path, os.getpid())
-    with open(nxt, "w", encoding="utf-8") as f:
-        json.dump(value, f, indent=1)
-    os.replace(nxt, path)
+    system.made_private(path, json.dumps(value, indent=1))  # a session's token is among it
 
 
 def _read(path, default=None):
@@ -329,8 +301,7 @@ def deliver(session, text):
     tools write them. The pipe answers nothing; what goes wrong is said by the open or the write."""
     line = json.dumps({"type": "auth", "token": session["token"]}) + "\n" + json.dumps(
         {"type": "user", "message": {"role": "user", "content": text}}) + "\n"
-    with open(session["socket"], "r+b", buffering=0) as f:
-        f.write(line.encode("utf-8"))
+    system.say_into(session["socket"], line.encode("utf-8"))
 
 
 # ---- runaways -----------------------------------------------------------------------------------
@@ -386,7 +357,7 @@ def _catch(a, b, item):
 
 def spawn_reviewer(a, b):
     """The reviewer, in a process of its own (it takes minutes). Replaced in the cases."""
-    _start_apart("review %s %s" % (a, b))
+    _start_apart(["review", a, b])
 
 
 def review(a, b):
@@ -439,25 +410,16 @@ def release(a, b, how):
 
 def spawn_deliverer(who):
     """A process of its own that sends what waits for `who` once the gather is over; one at a time
-    per agent (the due file says when). Started apart through WMI, as the keeper is, so no job of
+    per agent (the due file says when). Started apart, as the keeper is, so no job of
     its starter's (a weave's, the desktop app's) takes it down with it. Replaced in the cases."""
-    _start_apart("deliver --to %s" % who)
+    _start_apart(["deliver", "--to", who])
 
 
 def _start_apart(args):
-    """`wake.py <args>` in a process started through WMI: in no job, ending with nobody."""
-    import subprocess
-    exe = sys.executable
-    quiet = os.path.join(os.path.dirname(exe), "pythonw.exe")
-    # Started by Windows, it has none of this process's environment: it is told where to look.
-    line = '"%s" -I "%s" --data "%s" %s' % (quiet if os.path.isfile(quiet) else exe,
-                                            os.path.abspath(__file__), os.path.dirname(HOME), args)
-    ps = ("$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments "
-          "@{CommandLine=$env:WAKE_LINE}; '{0} {1}' -f $r.ReturnValue, $r.ProcessId")
-    got = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps],
-                         capture_output=True, text=True, env=dict(os.environ, WAKE_LINE=line),
-                         creationflags=0x08000000 if os.name == "nt" else 0)
-    _ran("started apart, %s: %s" % (args, (got.stdout or got.stderr).strip()))
+    """`wake.py <args>` in a process that ends with nobody."""
+    # It has none of this process's environment: it is told where to look.
+    _ran("started apart, %s: %s" % (" ".join(args), system.start_apart(
+        ["-I", os.path.abspath(__file__), "--data", os.path.dirname(HOME), *args])))
 
 
 def _due_path(who):

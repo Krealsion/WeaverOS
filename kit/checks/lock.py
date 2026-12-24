@@ -2,7 +2,7 @@
 in a fresh home, headless, on a port of its own, two guests. Run it after changing session/turns.cpp
 or kit/lock.py:
 
-    python kit/checks/lock.py [--program build/session/Release/living-session.exe] [--port 7797]
+    python kit/checks/lock.py [--program <living-session>] [--port 7797]
 
 It prints each check and ends with how many held; the exit code is 0 only when all did. The home
 is made under %TEMP% and left there for a look afterwards.
@@ -41,7 +41,7 @@ class Check:
 def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     p.add_argument("--program",
-                   default=os.path.join(where.built(), "living-session.exe"))
+                   default=os.path.join(where.built(), where.SESSION))
     p.add_argument("--port", default="7797")
     a = p.parse_args()
     home = tempfile.mkdtemp(prefix="weaveros-lock-check-")

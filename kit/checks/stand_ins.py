@@ -4,7 +4,7 @@ weave (kit/checks/prober.cpp). One stands where it is told; the other tries to s
 take that stand-in away, to speak through it, and to say to its weave what only the session may. Run
 it after changing session/stand_ins.cpp or session/weaves.hpp:
 
-    python kit/checks/stand_ins.py [--program build/session/Release/living-session.exe]
+    python kit/checks/stand_ins.py [--program <living-session>]
                                    [--prober <check-prober.dll>] [--port 7793]
 
 It prints each check and ends with how many held; the exit code is 0 only when all did. The home
@@ -43,8 +43,8 @@ class Check:
 
 def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    p.add_argument("--program", default=os.path.join(where.built(), "living-session.exe"))
-    p.add_argument("--prober", default=os.path.join(where.checks(), "check-prober.dll"))
+    p.add_argument("--program", default=os.path.join(where.built(), where.SESSION))
+    p.add_argument("--prober", default=os.path.join(where.checks(), where.system.library("check-prober")))
     p.add_argument("--port", default="7793")
     a = p.parse_args()
     home = tempfile.mkdtemp(prefix="weaveros-stand-ins-check-")

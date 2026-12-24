@@ -4,7 +4,7 @@
 
 The session must be running, with the mail weave (`living.mail`), and with `ada` and `grace` in
 its guests.json. Two servers are started, as ada and as grace; ada's own Loom is started in a home
-under .own/check-mcp (port 7787) and stopped again at the end. Not the shared session: it sends
+under .own/check-mcp (port 7787, or `--port`) and stopped again at the end. Not the shared session: it sends
 letters and makes a Loom.
 """
 
@@ -20,12 +20,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 CHECKOUT = os.path.normpath(os.path.join(HERE, "..", ".."))
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(CHECKOUT, "kit"))
+import system  # noqa: E402
 import where  # noqa: E402
 
 
 def kept_apart(home):
-    """Whether the Loom at home has a keeper, and is in no Windows job (one that ends with the app
-    that started this test would be)."""
+    """Whether the Loom at home has a keeper, and neither ends with the app that started this test."""
     try:
         with open(os.path.join(home, "keeper.json")) as f:
             keeper = json.load(f)["pid"]
@@ -33,19 +33,7 @@ def kept_apart(home):
             loom = int(json.load(f)["pid"])
     except (OSError, ValueError, KeyError):
         return False
-    if os.name != "nt":
-        return True
-    import ctypes
-    import ctypes.wintypes as wt
-    k = ctypes.WinDLL("kernel32")
-    k.OpenProcess.restype = wt.HANDLE
-    for pid in (keeper, loom):
-        h = k.OpenProcess(0x1000, False, pid)
-        inside = wt.BOOL()
-        if not h or not k.IsProcessInJob(h, None, ctypes.byref(inside)) or inside.value:
-            return False
-        k.CloseHandle(h)
-    return True
+    return system.is_apart(keeper) and system.is_apart(loom)
 
 
 class Mcp(object):
@@ -83,7 +71,9 @@ class Mcp(object):
 def main():
     a = argparse.ArgumentParser()
     a.add_argument("--shared", required=True)
+    a.add_argument("--port", type=int, default=7787, help="the first of the four for the agents' own Looms")
     args = a.parse_args()
+    port = args.port
     shared = os.path.abspath(args.shared)
     own = os.path.join(CHECKOUT, ".own", "check-mcp")
     shutil.rmtree(own, ignore_errors=True)
@@ -94,8 +84,8 @@ def main():
         print(("ok      " if ok else "FAILED  ") + what + ("" if ok else "\n        " + said))
         held, failed = held + bool(ok), failed + (not ok)
 
-    ada = Mcp("ada", shared, own, 7787)
-    grace = Mcp("grace", shared, os.path.join(CHECKOUT, ".own", "check-mcp-grace"), 7788)
+    ada = Mcp("ada", shared, own, port)
+    grace = Mcp("grace", shared, os.path.join(CHECKOUT, ".own", "check-mcp-grace"), port + 1)
     began = time.time()
     try:
         init = ada.ask("initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
@@ -126,7 +116,7 @@ def main():
               "ada -> grace on timeline: from the mcp" in text, text)
         text, _ = grace.tool("inbox")
         check("and once read it is not new again", text.startswith("no letters"), text)
-        grace2 = Mcp("grace", shared, os.path.join(CHECKOUT, ".own", "check-mcp-grace2"), 7790)
+        grace2 = Mcp("grace", shared, os.path.join(CHECKOUT, ".own", "check-mcp-grace2"), port + 3)
         try:
             grace2.ask("initialize", {"protocolVersion": "2025-06-18"})
             text, _ = grace2.tool("inbox")
@@ -207,19 +197,19 @@ def main():
               not bad and "check-mcp" in text, text)
         text, bad = ada.tool("send", line="status", **{"as": "grace"})
         check("a server registered for one agent speaks as no other", bad and "speaks as nobody else" in text, text)
-        only = Mcp("grace", shared, os.path.join(CHECKOUT, ".own", "check-mcp-only"), 7793, "--shared-only")
+        only = Mcp("grace", shared, os.path.join(CHECKOUT, ".own", "check-mcp-only"), port + 3, "--shared-only")
         try:
             only.ask("initialize", {"protocolVersion": "2025-06-18"})
             refused = [only.tool("send", line=l) for l in ("loom start", "universe make x", "on own status", "status")]
             check("with --shared-only it starts and reaches no other session", [bad for _, bad in refused] ==
-                  [True, True, True, False] and not os.path.exists(os.path.join(CHECKOUT, ".own", "check-mcp-only", "weaveros-keeper.exe")),
+                  [True, True, True, False] and not os.path.exists(os.path.join(CHECKOUT, ".own", "check-mcp-only", where.KEEPER)),
                   str(refused))
             text, bad = only.tool("send", line="keep note where: in the shared session")
             text2, _ = only.tool("context")
             check("and keeps its house in the shared one", not bad and "where: in the shared session" in text2, text + text2)
         finally:
             only.close()
-        anon = Mcp(None, shared, os.path.join(CHECKOUT, ".own", "check-mcp-anon"), 7789)
+        anon = Mcp(None, shared, os.path.join(CHECKOUT, ".own", "check-mcp-anon"), port + 2)
         try:
             anon.ask("initialize", {"protocolVersion": "2025-06-18"})
             text, bad = anon.tool("send", line="status")

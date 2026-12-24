@@ -3,7 +3,7 @@ its own, with a piece and a weave that have counted. Given a new core, each come
 process with what it kept; given one that cannot be loaded, the core before is back, and so are they.
 Run it after changing session/main.cpp, core.cpp or how the session ends:
 
-    python kit/checks/new_core.py [--program build/session/Release/living-session.exe] [--port 7792]
+    python kit/checks/new_core.py [--program <living-session>] [--port 7792]
 
 It prints each check and ends with how many held; the exit code is 0 only when all did. The home
 is made under %TEMP% and left there for a look afterwards.
@@ -49,7 +49,7 @@ def build_of(path):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    p.add_argument("--program", default=os.path.join(where.built(), "living-session.exe"))
+    p.add_argument("--program", default=os.path.join(where.built(), where.SESSION))
     p.add_argument("--port", default="7792")
     a = p.parse_args()
     home = tempfile.mkdtemp(prefix="weaveros-new-core-check-")
@@ -88,8 +88,8 @@ def main():
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         until(lambda: since()[0])
-        said = guest("load", "counter", os.path.join(where.checks(), "check-piece.dll"))
-        said += guest("load-weave", "tally", os.path.join(where.checks(), "check-weave.dll"), "check.tally")
+        said = guest("load", "counter", os.path.join(where.checks(), where.system.library("check-piece")))
+        said += guest("load-weave", "tally", os.path.join(where.checks(), where.system.library("check-weave")), "check.tally")
         c.that("a piece and a weave are loaded", said.count("is loaded") == 2, said)
         guest("do", "counter", "click:Count one more", "press:Space")
         loom = agent.Loom(home, "check", credential="check")
@@ -101,12 +101,12 @@ def main():
         first = since()
         time.sleep(1.1)  # the clock its start is told by has whole seconds
         core = os.path.join(home, "a new core.dll")
-        shutil.copyfile(os.path.join(os.path.dirname(a.program), "living-core.dll"), core)
+        shutil.copyfile(os.path.join(os.path.dirname(a.program), where.CORE), core)
         said = guest("hand-over", core, "the check asks for a new core")
         c.that("a new core takes over, in the same process",
                until(lambda: since()[1] not in ("", first[1])) and since()[0] == first[0],
                said + str((first, since())))
-        c.that("and the status names it, by its build", "core-%s.dll" % build_of(core) in guest("status"), guest("status"))
+        c.that("and the status names it, by its build", where.system.library("core-%s") % build_of(core) in guest("status"), guest("status"))
         c.that("the piece is back with what it kept", until(lambda: "Count: 2" in guest("read", "counter")),
                guest("read", "counter"))
         c.that("and so is the weave", tally() == 7, tally())
@@ -123,7 +123,7 @@ def main():
         said = guest("hand-over", bad, "the check asks for one that cannot be loaded")
         c.that("one that cannot be loaded gives way to the core before, in the same process",
                until(lambda: since()[1] not in ("", second[1])) and since()[0] == first[0]
-               and "core-%s.dll" % build_of(core) in guest("status"), said + guest("status"))
+               and where.system.library("core-%s") % build_of(core) in guest("status"), said + guest("status"))
         c.that("with the piece and the weave as they were",
                until(lambda: "Count: 2" in guest("read", "counter")) and tally() == 7,
                guest("read", "counter"))

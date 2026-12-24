@@ -1,6 +1,6 @@
 """where: what the kit's programs need to find on this machine, in one place.
 
-`DATA` is WeaverOS's own folder for this user, `%USERPROFILE%\\.weaveros` (or `WEAVEROS_DATA`): the
+`DATA` is WeaverOS's own folder for this user, `.weaveros` in their own folder (or `WEAVEROS_DATA`): the
 session's home and what the wakes keep are in it, outside every checkout, so that each agent's
 checkout finds the same session. `HOME` is that session's home (or `WEAVEROS_HOME`).
 
@@ -13,9 +13,14 @@ import os
 import subprocess
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import system  # noqa: E402
+
 REPO = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 DATA = os.environ.get("WEAVEROS_DATA") or os.path.join(os.path.expanduser("~"), ".weaveros")
 HOME = os.environ.get("WEAVEROS_HOME") or os.path.join(DATA, "session")
+#: What the session's programs are called as files, on this system.
+SESSION, KEEPER, CORE = system.program("living-session"), system.program("weaveros-keeper"), system.library("living-core")
 
 
 def decisions():
@@ -26,8 +31,10 @@ def decisions():
 
 def pass_file(name):
     """Where this account keeps the pass by which `name` comes into a session of another account
-    (`guest.py take-pass` puts it there)."""
-    return os.path.join(DATA, "passes", "%s.json" % name)
+    (`guest.py take-pass` puts it there). Names that differ in case alone are one, also where files' are not."""
+    folder, file = os.path.join(DATA, "passes"), "%s.json" % name
+    there = os.listdir(folder) if os.path.isdir(folder) else []
+    return os.path.join(folder, next((f for f in there if f.lower() == file.lower()), file))
 
 
 def pass_of(name, home=""):
@@ -64,13 +71,13 @@ def built(repo=REPO):
 
 def keeper(repo=REPO):
     """The program that keeps a session up and looks after its home, as this checkout builds it."""
-    return _beside(os.path.join("parts", "weaveros-keeper.exe"), repo) or _written("keeper", repo) or os.path.join(repo, "build", "weaveros", "parts", "weaveros-keeper.exe")
+    return _beside(os.path.join("parts", KEEPER), repo) or _written("keeper", repo) or os.path.join(repo, "build", "weaveros", "parts", KEEPER)
 
 
 def keep(verb, home, *more, repo=REPO):
     """Have it do something to a home: its exit code, and what it said. A home it is in already is looked
     after by its own copy, but for putting a newer one there."""
-    own = os.path.join(home, "weaveros-keeper.exe")
+    own = os.path.join(home, KEEPER)
     program = own if verb != "install" and os.path.isfile(own) else keeper(repo)
     if not os.path.isfile(program):
         return 1, "there is no %s: build it first, with `python weaveros.py install`" % program
@@ -81,6 +88,11 @@ def keep(verb, home, *more, repo=REPO):
 def checks():
     """The folder with what the checks load."""
     return _written("checks") or os.path.join(REPO, "build", "kit", "checks", "Release")
+
+
+def mail_listener():
+    """The weave that kit/checks/letters.py loads."""
+    return _written("mail_listener") or os.path.join(REPO, "build", "core", "mail", "Release", system.library("mail-listener"))
 
 
 def use_loom_client():

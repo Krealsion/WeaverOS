@@ -4,12 +4,12 @@ Each command connects to the session's door as the guest you name, asks the desk
 prints the answer and leaves. The words are the session's own (`session/living.hpp`).
 
     python guest.py [--home <session home>] --as ada status
-    python guest.py ... load field <path to field.dll> [--assets <folder>] [--watch]
+    python guest.py ... load field <its library> [--assets <folder>] [--watch]
     python guest.py ... reload field [<path>]
     python guest.py ... unload field
     python guest.py ... apps [<name>]
     python guest.py ... take <file.zip> | launch <name> | close <name> | back <name>
-    python guest.py ... load-weave agenda <path to agenda.dll> agenda.store [--watch]
+    python guest.py ... load-weave agenda <its library> agenda.store [--watch]
     python guest.py ... unload-weave agenda
     python guest.py ... do field click:300,250 press:Space "type:some words"
     python guest.py ... drive field pause|play|again|show|step
@@ -65,6 +65,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.normpath(os.path.join(HERE, "..")))
+import system  # noqa: E402
 import where  # noqa: E402
 
 where.use_loom_client()
@@ -106,7 +107,7 @@ def way_in(name, home="", credential=None):
                     if g.get("name") == name:
                         credential = g.get("credential")
                         if not credential and g.get("credential_sha256"):
-                            raise NoWay("'%s' comes in by its pass alone, from the Windows account that has it" % name)
+                            raise NoWay("'%s' comes in by its pass alone, from the account that has it" % name)
         except (OSError, ValueError):
             pass
     if not credential:
@@ -257,7 +258,7 @@ def parser():
     ml.add_argument("--wait", action="store_true", help="wait until there is one that is unread, say it, and end: run in the "
                                                         "background, it brings its reader back when a letter comes")
     ho = sub.add_parser("hand-over", help="put a new session core in this one's place, in the same process")
-    ho.add_argument("core", help="a living-core.dll, built")
+    ho.add_argument("core", help="a session's core, built")
     ho.add_argument("why")
     ap = sub.add_parser("approvals",
                         help="what waits for the person, and what is decided; the seed; a wait")
@@ -533,10 +534,7 @@ def take_pass(file):
         print("guest: %s is no pass this account can read (%s)" % (file, e), file=sys.stderr)
         return 1
     to = where.pass_file(name)
-    os.makedirs(os.path.dirname(to), exist_ok=True)
-    with open(to + ".next", "w", encoding="utf-8", newline="\n") as f:
-        json.dump(p, f, indent=2)
-    os.replace(to + ".next", to)
+    system.made_private(to, json.dumps(p, indent=2))
     print("the pass of '%s' is in %s" % (name, to))
     try:
         if os.path.normcase(os.path.abspath(file)) != os.path.normcase(os.path.abspath(to)):

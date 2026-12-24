@@ -23,7 +23,7 @@ sys.path.insert(0, HERE)
 import trial  # noqa: E402
 from trial import REPO, WEAVE  # noqa: E402
 from boxed import pixel, png  # noqa: E402
-from kept import held_open  # noqa: E402
+from kept import kept_from_all  # noqa: E402
 import terminal  # noqa: E402
 
 BUILT = {"boxed": os.path.join(REPO, "build", "pieces", "boxed-piece.wasm"), "native": os.path.join(trial.where.checks(), "boxed-piece.dll")}
@@ -313,9 +313,9 @@ def harm(p):
     p.that("its .zip mends it, with what it kept", until(lambda: count(s) == "Count: 1", 6), s.guest("apps"))
 
     # ---- one that cannot be taken out whole ----
-    handle, k = held_open(os.path.join(p.home, "held", "garden.held"))
+    let_go = kept_from_all(os.path.join(p.home, "held", "garden.held"))
     said = s.guest("drop", "garden", "--delete-kept", who="joshua")
-    k.CloseHandle(handle)
+    let_go()
     p.that("what cannot be deleted now is, at the next start, and that is said", "it is not taken out whole yet" in said and "That is done as the session starts the next time" in said, said)
     s.guest("launch", "garden", who="joshua")
     s.answer("garden", "allow")

@@ -13,7 +13,7 @@ import json
 import os
 import time
 
-from trial import PIECE, WEAVE, PROGRAM, Check, Trial, build_of, client, rebuild, until
+from trial import PIECE, WEAVE, PROGRAM, Check, Trial, build_of, client, rebuild, until, where
 
 
 def main():
@@ -93,7 +93,7 @@ def main():
 
         # ---- a denied core ----
         core = os.path.join(s.home, "libs", "core.dll")
-        with open(os.path.join(os.path.dirname(PROGRAM), "living-core.dll"), "rb") as f, open(core, "wb") as to:
+        with open(os.path.join(os.path.dirname(PROGRAM), where.CORE), "rb") as f, open(core, "wb") as to:
             to.write(f.read())
         s.guest("hand-over", core, "the check")
         s.answer("core", "deny")

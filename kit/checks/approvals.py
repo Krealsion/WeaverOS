@@ -2,7 +2,7 @@
 port of its own, its dialog answered by the test seam (`--approvals-answer-file`), which a test
 session alone honours. Run it after changing session/approvals.cpp, asker.cpp or the desk:
 
-    python kit/checks/approvals.py [--program build/session/Release/living-session.exe]
+    python kit/checks/approvals.py [--program <living-session>]
                                    [--core <living-core.dll to run instead>] [--port 7795]
 
 In developer mode nothing asks, and the seed records everything running after one answer. Without
@@ -166,19 +166,19 @@ class Session:
 def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     p.add_argument("--program",
-                   default=os.path.join(where.built(), "living-session.exe"))
+                   default=os.path.join(where.built(), where.SESSION))
     p.add_argument("--core", default="",
                    help="a living-core.dll to run instead of the one beside it")
     p.add_argument("--piece",
-                   default=os.path.join(where.checks(), "check-piece.dll"))
+                   default=os.path.join(where.checks(), where.system.library("check-piece")))
     p.add_argument("--weave",
-                   default=os.path.join(where.checks(), "check-weave.dll"))
+                   default=os.path.join(where.checks(), where.system.library("check-weave")))
     p.add_argument("--port", default="7795")
     a = p.parse_args()
     c = Check()
     home = tempfile.mkdtemp(prefix="weaveros-approvals-check-")
     print("home: " + home)
-    core = a.core or os.path.join(os.path.dirname(a.program), "living-core.dll")
+    core = a.core or os.path.join(os.path.dirname(a.program), where.CORE)
     print("core: %s, built %s" % (core, time.strftime("%Y-%m-%d %H:%M:%S",
                                                        time.localtime(os.path.getmtime(core)))))
     libs = os.path.join(home, "libs")

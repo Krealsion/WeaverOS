@@ -14,14 +14,15 @@ REPO = os.path.normpath(os.path.join(HERE, "..", ".."))
 GUEST = os.path.join(REPO, "kit", "guest", "guest.py")
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.join(REPO, "kit"))
+import system  # noqa: E402,F401
 import where  # noqa: E402
 
 where.use_loom_client()
 from loom_session import client  # noqa: E402
 
-PROGRAM = os.path.join(where.built(), "living-session.exe")
-PIECE = os.path.join(where.checks(), "check-piece.dll")
-WEAVE = os.path.join(where.checks(), "check-weave.dll")
+PROGRAM = os.path.join(where.built(), where.SESSION)
+PIECE = os.path.join(where.checks(), where.system.library("check-piece"))
+WEAVE = os.path.join(where.checks(), where.system.library("check-weave"))
 
 
 class Check:
@@ -45,7 +46,7 @@ def build_of(path):
 
 
 def rebuild(path):
-    """Another build of the same code: bytes after the image's end, which Windows does not load."""
+    """Another build of the same code: bytes after the image's end, which no system loads."""
     with open(path, "ab") as f:
         f.write(os.urandom(16))
 

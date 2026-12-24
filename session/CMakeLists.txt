@@ -4,27 +4,48 @@
 # Loom, which a running session can hand everything to a new build of (core_api.h).
 
 add_library(living-core SHARED core.cpp core_api.h session.cpp store.cpp mail.cpp
-            turns.cpp stand_ins.cpp speech.cpp boxed.cpp root.cpp root.hpp root_pipe.cpp root_pipe.hpp decide.cpp port.cpp logs.cpp holds.cpp apps.cpp small.hpp session.hpp living.hpp weaves.hpp approvals.cpp
+            turns.cpp stand_ins.cpp speech.cpp boxed.cpp root.cpp root.hpp root_pipe.hpp decide.cpp system.hpp logs.cpp holds.cpp apps.cpp small.hpp session.hpp living.hpp weaves.hpp approvals.cpp
             asker.cpp approvals.hpp)
 target_link_libraries(living-core PRIVATE zengine-player living-held living-store living-mail living-log living-apps
-                      loom::bridge loom::host-policy loom::console terminal-line
+                      living-secret loom::bridge loom::host-policy loom::console terminal-line
                       zengine-warnings)
-# The person's dialog (asker.cpp): a task dialog, its notification beside the clock.
-target_link_libraries(living-core PRIVATE user32 shell32 iphlpapi ws2_32 bcrypt advapi32)
+# What is asked of the system has a half for each: the person's dialog, the way into root, and the rest.
+if(WIN32)
+  target_sources(living-core PRIVATE dialog_windows.cpp root_pipe_windows.cpp system_windows.cpp)
+  target_link_libraries(living-core PRIVATE user32 shell32 iphlpapi ws2_32 advapi32)
+else()
+  target_sources(living-core PRIVATE dialog_linux.cpp root_pipe_linux.cpp system_linux.cpp)
+  # It is unloaded when a new core takes over, and its own names must not be the next one's: as for a weave.
+  set_target_properties(living-core PROPERTIES PREFIX "" CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)
+  loom_weave_build_contract(living-core)
+  target_link_options(living-core PRIVATE "LINKER:--exclude-libs,ALL")
+endif()
 zen_detail_same_runtime(living-core)
 if(MSVC) # getenv is asked on one thread, at the start
   target_compile_definitions(living-core PRIVATE _CRT_SECURE_NO_WARNINGS)
 endif()
 
-add_executable(living-session main.cpp core_api.h)
-target_link_libraries(living-session PRIVATE zengine-warnings)
+add_executable(living-session main.cpp core_api.h launch.hpp names.hpp small.hpp)
+target_link_libraries(living-session PRIVATE living-secret zengine-warnings)
+if(WIN32)
+  target_sources(living-session PRIVATE launch_windows.cpp)
+else()
+  target_sources(living-session PRIVATE launch_linux.cpp)
+  # What it asks for by name is looked for beside it first.
+  target_link_options(living-session PRIVATE "LINKER:-rpath,$ORIGIN")
+  target_link_libraries(living-session PRIVATE ${CMAKE_DL_LIBS})
+endif()
 add_dependencies(living-session living-core)
 zen_detail_same_runtime(living-session)
 zen_detail_copy_sdl(living-session)
-if(MSVC) # what runs a module, opened with the first one that is loaded
-  add_custom_command(TARGET living-session POST_BUILD VERBATIM
-    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${LOOM_WASMTIME_DIR}/lib/wasmtime.dll" "$<TARGET_FILE_DIR:living-session>")
+# What runs a module: on Windows opened with the first one that is loaded, on Linux with the first core.
+if(MSVC)
+  set(wasmtime "${LOOM_WASMTIME_DIR}/lib/wasmtime.dll")
+else()
+  set(wasmtime "${LOOM_WASMTIME_DIR}/lib/libwasmtime.so")
 endif()
+add_custom_command(TARGET living-session POST_BUILD VERBATIM
+  COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${wasmtime}" "$<TARGET_FILE_DIR:living-session>")
 zen_detail_utf8_names(living-session) # a home may be under any name
 weaveros_described(living-session "WeaverOS: the session")
 # The core beside the launcher, where it looks first.
@@ -33,5 +54,7 @@ add_custom_command(TARGET living-session POST_BUILD
 
 zen_add_test(test-dialog test_dialog.cpp)
 
-zen_add_test(test-root-pipe test_root_pipe.cpp root_pipe.cpp)
-target_link_libraries(test-root-pipe PRIVATE advapi32 bcrypt)
+if(WIN32)
+  zen_add_test(test-root-pipe test_root_pipe.cpp root_pipe_windows.cpp)
+  target_link_libraries(test-root-pipe PRIVATE living-secret advapi32)
+endif()

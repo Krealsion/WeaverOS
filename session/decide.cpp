@@ -9,8 +9,6 @@
 
 #include <zen/content_id.hpp>
 
-#include <process.h>
-
 #include <algorithm>
 #include <format>
 
@@ -263,7 +261,7 @@ bool Session::open_root(loom::WeaveId sender, msg::RootOpens* out, std::string* 
   auto root = std::make_unique<Root>(this, std::move(how));
   if (!root->trouble().empty()) return *words = root->trouble(), false;
   _root = std::move(root);
-  *out = {_root->pipe(), _root->letters(), std::int64_t(_getpid())};
+  *out = {_root->pipe(), _root->letters(), std::int64_t(own_number())};
   return true;
 }
 

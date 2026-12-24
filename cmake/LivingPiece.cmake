@@ -29,6 +29,7 @@ function(living_add_piece name)
     set(piece_VERSION "${PROJECT_VERSION}") # of the project that makes it
   endif()
   add_library(${name} SHARED ${piece_UNPARSED_ARGUMENTS})
+  set_target_properties(${name} PROPERTIES PREFIX "") # called the same on each system, but for its ending
   target_link_libraries(${name} PRIVATE zengine zengine-warnings ${piece_PARTS})
   target_compile_definitions(${name} PRIVATE ZENGINE_AS_WEAVE)
   loom_weave_build_contract(${name})

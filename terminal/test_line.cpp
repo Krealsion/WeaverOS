@@ -18,6 +18,12 @@ using Kind = Resolved::Kind;
 
 namespace {
 
+#if defined(_WIN32)
+constexpr const char* folder = "C:\\work";
+#else
+constexpr const char* folder = "/work";
+#endif
+
 /// A session as the line sees one: its shapes, and an answer or two that were kept.
 struct Set {
   Aliases aliases;
@@ -32,7 +38,7 @@ struct Set {
     around.aliases = &aliases;
     around.standing = {true, "joshua", "", 7};
     around.prose_to = "vision";
-    around.folder = "C:\\work";
+    around.folder = folder;
     around.shape = [this](const std::string& n, std::uint32_t) {
       const auto at = shapes.find(n);
       return at == shapes.end() ? nullptr : at->second;
@@ -81,10 +87,15 @@ ZEN_TEST("every command that asks the session fits the shape the session has") {
 ZEN_TEST("a command shows the message it is, with what was not given said apart") {
   Set s;
   ZEN_CHECK_SAME(s.row("status"), "ask @living.desk living.AskStatus");
+#if defined(_WIN32)
   ZEN_CHECK_SAME(s.row("load counter build\\counter.dll"),
                  "ask @living.desk living.Load name=counter path=C:\\work\\build\\counter.dll | not given: assets, watch (false)");
   ZEN_CHECK_SAME(s.row("load counter C:/x/c.dll --watch"),
                  "ask @living.desk living.Load name=counter path=C:\\x\\c.dll watch=true | not given: assets");
+#else
+  ZEN_CHECK_SAME(s.row("load counter build/counter.so"), "ask @living.desk living.Load name=counter path=/work/build/counter.so | not given: assets, watch (false)");
+  ZEN_CHECK_SAME(s.row("load counter /x/c.so --watch"), "ask @living.desk living.Load name=counter path=/x/c.so watch=true | not given: assets");
+#endif
   ZEN_CHECK_SAME(s.row("do field press:Space \"type:some words\""), "ask @living.desk living.Do piece=field doing=[press:Space \"type:some words\"]");
   ZEN_CHECK_SAME(s.row("post ada,grace the \"green\" one  is up"),
                  "ask @living.mail living.mail.Post to=ada,grace text=\"the \"green\" one  is up\" | not given: about, tag (0)");

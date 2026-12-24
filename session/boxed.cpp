@@ -9,28 +9,10 @@
 
 #include <handed.hpp>
 
-#if defined(_WIN32)
-#define WIN32_LEAN_AND_MEAN
-#define NOMINMAX
-#include <windows.h>
-#endif
-
 namespace living {
 
 namespace {
 constexpr std::uintmax_t most_of_a_module = 16 * 1024 * 1024; // the engine and a game are 1 MB
-
-/// Whether what runs a module is with this session. Its program may be from before there was a box, with a newer core
-/// in it; and to look for it only as the first module is opened would end the session.
-bool box_is_here() {
-#if defined(_WIN32)
-  static HMODULE there = nullptr;
-  if (!there) there = ::LoadLibraryExW(L"wasmtime.dll", nullptr, LOAD_LIBRARY_SEARCH_APPLICATION_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
-  return there != nullptr;
-#else
-  return true;
-#endif
-}
 
 constexpr int most_asked = 300;                              // between two steps: pictures, sounds, saves, words
 // It is given all its files and saves as it begins, and holds each several times while it reads them, in the 64 MB

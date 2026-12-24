@@ -82,7 +82,7 @@ def new(a):
 def make_it(a):
     sys.path.insert(0, os.path.join(HERE, "kit", "setup"))
     import made
-    return made.make(a.folder, HERE, native=a.native, who=a.who, home=a.home)
+    return made.make(a.folder, HERE, native=a.native, who=a.who, home=a.home, define=a.define)
 
 
 def needs(a):
@@ -209,6 +209,7 @@ def main():
     s.add_argument("folder", help="its folder, or its name when that is beside this clone")
     s.add_argument("--native", action="store_true", help="for this system alone, and not for the box: it can then do what you can")
     s.add_argument("--as", dest="who", default="", help="load it into the session too, as this guest")
+    s.add_argument("-D", dest="define", action="append", default=[], metavar="NAME=VALUE", help="for its CMakeLists.txt; may be given again")
     s = sub.add_parser("needs", help="what WeaverOS wants from outside, and getting it", add_help=False)
     s.add_argument("words", nargs=argparse.REMAINDER)
     sub.add_parser("build", help="the first half of `install`: build, and put nothing in place")

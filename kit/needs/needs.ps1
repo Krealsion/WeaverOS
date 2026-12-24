@@ -226,6 +226,7 @@ function Unpack($from, $file) {
     Rename-Item -LiteralPath $new $from.unpack
   } finally { if (Test-Path -LiteralPath $new) { Remove-Item -LiteralPath $new -Recurse -Force } }
   Remove-Item -LiteralPath $file -Force
+  try { [IO.Directory]::Delete((Split-Path $file)) } catch { } # when nothing else waits in it
 }
 
 function Start-And-Wait($file, $words) {

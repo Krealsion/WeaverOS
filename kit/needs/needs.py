@@ -275,6 +275,10 @@ def _fetch(n):
     finally:
         shutil.rmtree(new, ignore_errors=True)
     os.remove(part)
+    try:
+        os.rmdir(os.path.dirname(part))  # when nothing else waits in it
+    except OSError:
+        pass
 
 
 # ---- all of it, on Linux ----

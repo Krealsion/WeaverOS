@@ -1,6 +1,6 @@
 """made: builds an application that `new` began, or any folder with a living_add_piece in its CMakeLists.txt.
 
-    python weaveros.py make <folder> [--native] [--as <guest>]
+    python weaveros.py make <folder> [--native] [--as <guest>] [-D <NAME>=<value>]...
 
 For the box, where its compiler is here (`weaveros.py needs applications` gets that): one file for Windows and Linux, and
 no compiler for this system is wanted. Where only that one is here, or with --native, the application is native. It says
@@ -33,7 +33,7 @@ def find(folder, repo):
     return ""
 
 
-def make(folder, repo, native=False, who="", home=""):
+def make(folder, repo, native=False, who="", home="", define=()):
     helper, at = where.needs(), find(folder, repo)
     if not at:
         return say("weaveros: there is no application in %s: `%s weaveros.py new <name>` begins one" % (os.path.abspath(folder), PYTHON), True)
@@ -46,7 +46,8 @@ def make(folder, repo, native=False, who="", home=""):
             return say("weaveros: building it takes what is not here yet: %s.\n`%s weaveros.py needs %s` shows that, and gets it once you say yes." % (", ".join(lacks), PYTHON, "native" if native else "applications"), True)
 
     build = os.path.join(at, "build-boxed" if boxed else "build-native")
-    first = [cmake, "-S", at, "-B", build]
+    # For the WeaverOS that makes it, by either name that such a project has for its folder.
+    first = [cmake, "-S", at, "-B", build, "-Wno-unused-cli", *("-D%s=%s" % (name, repo.replace("\\", "/")) for name in ("WEAVEROS", "WEAVEROS_DIR")), *("-D" + each for each in define)]
     if boxed:
         first += ["-G", "Ninja", "-DCMAKE_MAKE_PROGRAM=" + ninja, "-DCMAKE_TOOLCHAIN_FILE=" + os.path.join(repo, "cmake", "box.toolchain.cmake"), "-DLIVING_WASI_SDK=" + box]
     elif not WINDOWS:
@@ -98,7 +99,7 @@ def into_session(name, load, who, home):
 
 def wrong_with(said):
     """What the compiler or CMake found wrong, without the commands that found it."""
-    lines, out = [w for w in said.splitlines() if len(w) <= 600 and not w.startswith(("FAILED:", "ninja:", "In file included", "["))], []
+    lines, out = [w for w in said.splitlines() if len(w) <= 600 and not re.match(r"FAILED:|ninja: build stopped|In file included|\[\d+/", w)], []
     keep = re.compile(r"error|warning C?\d|CMake (Error|Warning)|fatal", re.I)
     for i, line in enumerate(lines):
         if keep.search(line):

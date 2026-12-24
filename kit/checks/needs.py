@@ -226,7 +226,7 @@ def the_yes(maker):
         c.that("%s: one Enter gets all of it" % manager, code == 0 and INSTALLS[manager] in pc.noted() and os.path.isfile(pc.tool()), (code, said, pc.noted()))
         c.that("%s: and asks for it once" % manager, pc.noted().count("new-old") == 1 and (WINDOWS or pc.noted(".sudo").count("new-old") == 1 or os.geteuid() == 0), pc.noted())
         c.that("%s: what is there now is said, and how each goes again" % manager, "There now" in said and ("winget uninstall --id new-old" in said if WINDOWS else "remove new-old" in said or "-R new-old" in said) and "delete the folder" in said, said)
-        c.that("%s: of what was fetched only what is wanted is kept, and not the archive" % manager, not [f for f in pc.files() if "not-wanted" in f and WINDOWS or "fetched" + os.sep in f], pc.files())
+        c.that("%s: of what was fetched only what is wanted is kept, and not the archive" % manager, not [f for f in pc.files() if "not-wanted" in f and WINDOWS] and os.listdir(os.path.join(pc.data, "tools")) == ["tool-2.0"], pc.files())
         noted = pc.noted()
         code, said = pc.says("build", typed="\n")
         c.that("%s: a second time there is nothing to get" % manager, code == 0 and "All of it is there." in said and pc.noted() == noted, (code, said))

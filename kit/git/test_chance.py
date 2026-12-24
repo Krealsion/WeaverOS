@@ -498,9 +498,15 @@ def hurry(c):
     c.that("a commit does not go to a branch that was not shown", t.git(name, "rev-parse", "HEAD") == here and "the branch is another than you saw. Nothing was committed" in " ".join(text.split()), text)
     t.git(name, "switch", "-q", "main"), t.git(name, "branch", "-D", "another")
     keys(h, "escape", "p")
+    t.git(name, "commit", "-q", "--allow-empty", "--only", "-m", "Somebody else was quicker")
+    here = t.git(name, "rev-parse", "HEAD")
+    yes(h), h.answers(all_=True)
+    text = h.draw().text()
+    c.that("nor onto a commit that was not shown, though the files are the same", t.git(name, "rev-parse", "HEAD") == here and "the commit that it goes on is another than you saw. Nothing was committed" in " ".join(text.split()), text)
+    keys(h, "escape", "p")
     yes(h), keys(h, "y", "y", "enter", waits=False)
     h.answers(all_=True), h.draw()
-    c.that("a yes that is given again and again commits once", t.git(name, "rev-parse", "HEAD~1") == here and sum(h.done.values()) == 2, h.done)      # the first of the two was refused
+    c.that("a yes that is given again and again commits once", t.git(name, "rev-parse", "HEAD~1") == here and sum(h.done.values()) == 3, h.done)      # the first two of the three were refused
     h.unwatch()
 
     h = begin("pulls")

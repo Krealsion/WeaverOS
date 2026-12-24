@@ -85,8 +85,12 @@ function(living_box name)
     living_box_tool(ar llvm-ar)
     add_custom_command(OUTPUT "${engine}" VERBATIM DEPENDS ${objects} COMMENT "boxed: the engine"
       COMMAND "${CMAKE_COMMAND}" -E rm -f "${engine}" COMMAND ${ar} rcs "${to}" ${names})
+    # The parts are made by a target of their own, here and below: MSBuild without its file tracking, as agents' account has it,
+    # keeps no order among what one project makes.
+    add_custom_target(living-box-engine-parts DEPENDS ${objects})
+    add_dependencies(living-box-engine-parts zengine) # which writes the font it carries as a source
     add_custom_target(living-box-engine DEPENDS "${engine}")
-    add_dependencies(living-box-engine zengine) # which writes the font it carries as a source
+    add_dependencies(living-box-engine living-box-engine-parts)
     set_property(GLOBAL PROPERTY LIVING_BOX_ENGINE "${engine}")
   endif()
 
@@ -112,6 +116,7 @@ function(living_box name)
   add_custom_command(OUTPUT "${module}" VERBATIM DEPENDS ${objects} "${engine}" COMMENT "boxed: ${name}.wasm"
     COMMAND ${compiler} --target=wasm32-wasip1 "--sysroot=${sdk}/share/wasi-sysroot" -O2 -fwasm-exceptions -mexec-model=reactor
             -Wl,-z,stack-size=1048576 -Wl,--gc-sections -Wl,--strip-all ${names} -lunwind -o "${to}")
+  add_custom_target(${name}-box-parts DEPENDS ${objects})
   add_custom_target(${name}-box DEPENDS "${module}")
-  add_dependencies(${name}-box living-box-engine)
+  add_dependencies(${name}-box living-box-engine ${name}-box-parts)
 endfunction()

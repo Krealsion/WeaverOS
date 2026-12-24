@@ -11,15 +11,6 @@
   ],
   "all": [
     {
-      "id": "sdl3", "short": "SDL 3", "name": "SDL 3", "at_least": "3.2", "kind": "run", "on": "linux", "purposes": ["run"],
-      "for": "It opens the windows, and hears the mouse and the keys.",
-      "without": ["WeaverOS opens no window"],
-      "found_by": {"library": "libSDL3.so.0"},
-      "from": {"apt": ["libsdl3-0"], "dnf": ["SDL3"], "pacman": ["sdl3"], "zypper": ["libSDL3-0"]},
-      "administrator": {"apt": true, "dnf": true, "pacman": true, "zypper": true},
-      "megabytes": 2, "on_disk": 6, "licence": "Zlib", "page": "https://www.libsdl.org"
-    },
-    {
       "id": "libdecor", "short": "libdecor", "name": "libdecor", "kind": "optional", "on": "linux", "purposes": ["run"],
       "for": "It draws the bar on top of a window on a Wayland desktop that leaves that to the program, as GNOME does.",
       "without": ["windows have no bar to move or close them by, on such a desktop"],
@@ -43,11 +34,11 @@
       "without": ["no agent can come in", "`push` and the other git windows do not open", "`new`, which begins an application of your own, does not run", "the setup has a shorter look"],
       "found_by": {"program": "python3", "windows": ["py -3", "python"], "says": "--version"},
       "from": {"winget": "Python.Python.3.14", "apt": ["python3"], "dnf": ["python3"], "pacman": ["python"], "zypper": ["python3"]},
-      "winget_more": "--scope user",
+      "winget_more": "--scope user --custom InstallLauncherAllUsers=0",
       "fetch": {"windows-x64": {
         "version": "3.14.11", "url": "https://www.python.org/ftp/python/3.14.11/python-3.14.11-amd64.exe", "bytes": 33396784,
         "sha256": "6151191bc5710e215e92edd214056313415330105e563c8028b78054539dabae", "signed_by": "Python Software Foundation",
-        "installer": "/quiet InstallAllUsers=0 PrependPath=1 Include_test=0", "undo": "Settings, Apps, Python 3.14.11 (64-bit), Uninstall"}},
+        "installer": "/quiet InstallAllUsers=0 InstallLauncherAllUsers=0 PrependPath=1 Include_test=0", "undo": "Settings, Apps, Python 3.14.11 (64-bit), Uninstall"}},
       "administrator": {"winget": false, "fetch": false, "apt": true, "dnf": true, "pacman": true, "zypper": true},
       "megabytes": 32, "on_disk": 120, "licence": "PSF-2.0", "page": "https://www.python.org/downloads"
     },

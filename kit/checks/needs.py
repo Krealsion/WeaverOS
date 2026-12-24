@@ -212,6 +212,7 @@ def the_list(maker):
     code, said = pc.says("build", "--json")
     all_ = {r["id"]: r for r in json.loads(said)["all"]}
     c.that("--json has the same for a program, asks nothing and changes nothing", code == 1 and [all_[n]["state"] for n in ("here", "old", "tool")] == ["here", "old", "missing"] and INSTALLS[pc.manager] in all_["old"]["line"] and all_["old"]["administrator"] and not all_["tool"]["administrator"] and pc.files() == before, said)
+    c.that("on one line, with no row in a row: the installer finds a row by its id and reads to its end", said.strip().count("\n") == 0 and said.count("}") == len(all_) + 1 and said.isascii(), said)
     code, said = pc.says(typed="\n")
     c.that("without a purpose it shows everything and what it is good for, and Enter changes nothing", code == 3 and "The other" in said and "2 missing, 14 MB" in said and pc.files() == before, (code, said))
 

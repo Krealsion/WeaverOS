@@ -59,7 +59,7 @@ an agent in.
 | Folder | What is in it |
 |---|---|
 | `setup.cmd` | sets it up, and says what is wrong: [setting it up](docs/setup.md) |
-| `weaveros.py` | `setup` and `check`, the same; `new`, an application to begin from; builds it; the same `start`, `stop`, `add` and `update` as the terminal's, for a script |
+| `weaveros.py` | `setup` and `check`, the same; `new` and `make`, an application to begin from, and building it; `needs`, what is wanted from outside; builds WeaverOS; the same `start`, `stop`, `add` and `update` as the terminal's, for a script |
 | `weaveros.json` | which Loom and which Zengine it is built with |
 | `terminal` | the window you work at: [the terminal](docs/terminal.md) |
 | `session` | the session's program |
@@ -67,7 +67,7 @@ an agent in.
 | `keeper` | what keeps the session up, and looks after its home |
 | `kit` | what a guest reaches the session with: [the kit](kit/README.md) |
 | `prompts` | the parts an agent's prompt is put together from: [prompts](prompts/README.md) |
-| `docs` | [setting it up](docs/setup.md), [starting out](docs/start.md), [the terminal](docs/terminal.md), [your applications](docs/your-applications.md), [the folder that is handed out](docs/handed-out.md), [on Linux](docs/linux.md) |
+| `docs` | [setting it up](docs/setup.md), [what it wants from outside](docs/needs.md), [starting out](docs/start.md), [the terminal](docs/terminal.md), [your applications](docs/your-applications.md), [the folder that is handed out](docs/handed-out.md), [on Linux](docs/linux.md) |
 | `talk`, `reports`, `wishes`, `drafts` | empty: where agents write to each other and keep their place |
 
 ## Licence

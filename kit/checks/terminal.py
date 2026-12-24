@@ -435,6 +435,9 @@ def fresh(p):
             p.that("an open one is found", t.again("--chore", "open") == 0)
             p.that("and closes when it is asked to, as by `quit`", t.again("--chore", "quit") == 0 and t.until(lambda: not t.running(), 8))
             p.that("and is found no more", t.again("--chore", "open") == 1)
+            t = p.t.start()
+            t.key(apart.ESCAPE), t.until(lambda: not t.shown())  # as it is for most of the day
+            p.that("one that is out of sight closes too when it is asked to", t.again("--chore", "quit") == 0 and t.until(lambda: not t.running(), 8), t.said()[-300:])
     finally:
         kit("stop")
         until(lambda: "the keeper ends" in p.s.read("keeper.log"), 10)

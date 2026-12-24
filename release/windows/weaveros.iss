@@ -449,10 +449,18 @@ end;
 { Before the first file: a disk that is full half way would leave some files of the one version and some of the other. }
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
+  There, Above: String;
   Free, Total: Int64;
 begin
   Result := '';
-  if GetSpaceOnDisk64(ExtractFileDrive(WizardDirValue), Free, Total) and (Free < Int64({#Megabytes} + 20) * 1000000) then
+  { Asked of the folder, or of the nearest above it that is there: another disk may be mounted in one. }
+  There := WizardDirValue;
+  Above := ExtractFileDir(There);
+  while not DirExists(There) and (Above <> '') and (Above <> There) do begin
+    There := Above;
+    Above := ExtractFileDir(There);
+  end;
+  if GetSpaceOnDisk64(There, Free, Total) and (Free < Int64({#Megabytes} + 20) * 1000000) then
     Result := 'There is too little room on the disk: WeaverOS wants {#Megabytes} MB there, and a little more while it is put in, and ' + IntToStr(Free div 1000000) + ' MB are free. Make some room, or go back and choose another folder.' + NL + NL + 'Nothing has been changed.';
 end;
 

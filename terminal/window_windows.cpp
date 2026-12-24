@@ -85,7 +85,7 @@ struct Panel::Impl {
   HWND ear = nullptr, window = nullptr;
   bool tried = false;
   std::deque<std::string> typed; ///< by a check; SDL holds on to the letters until they are read
-  bool away = false, quit = false, enter_was_down = false;
+  bool away = false, quit = false, unseen = false, enter_was_down = false;
   ULONGLONG came_up = 0;
   int times = 0;
   Opening how;
@@ -94,7 +94,7 @@ struct Panel::Impl {
     auto* self = reinterpret_cast<Impl*>(::GetWindowLongPtrW(w, GWLP_USERDATA));
     if (self && m == WM_HOTKEY) return self->toggle(), 0;
     if (self && m == show_yourself) return a ? self->toggle() : void(self->show()), 0;
-    if (self && m == quit_yourself) return self->quit = true, 0;
+    if (self && m == quit_yourself) return self->asked_to_quit(), 0;
     if (self && self->tried && m == WM_COPYDATA) return self->take(*reinterpret_cast<const COPYDATASTRUCT*>(b)), TRUE;
     return ::DefWindowProcW(w, m, a, b);
   }
@@ -137,6 +137,13 @@ struct Panel::Impl {
     const HWND w = ::GetForegroundWindow();
     return w && ::GetClassNameW(w, what, 40) > 0 && std::wstring(what) == L"weaveros-root";
   }
+  /// A window out of sight takes no step, and would never get to it. So it is shown, but beyond every screen, until it has ended or come_up().
+  void asked_to_quit() {
+    quit = true;
+    if (!the_window() || ::IsWindowVisible(window)) return;
+    unseen = true;
+    ::SetWindowPos(window, nullptr, -20000, -20000, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+  }
   void toggle() { in_front() || root_in_front() ? void(away = true) : void(show()); }
   bool show() {
     POINT mouse{};
@@ -148,7 +155,7 @@ struct Panel::Impl {
     if (how.main_screen) here = {0, 0}; // which is the main one's corner, wherever the others are
     put_at(here);
     ::SetForegroundWindow(window);
-    away = false, came_up = ::GetTickCount64(), ++times;
+    away = unseen = false, came_up = ::GetTickCount64(), ++times;
     enter_was_down = ::GetAsyncKeyState(VK_RETURN) < 0;
     return true;
   }
@@ -213,6 +220,9 @@ void Panel::where(std::int64_t* x, std::int64_t* y) {
 }
 bool Panel::to_hide() { return std::exchange(_->away, false); }
 bool Panel::to_quit() { return std::exchange(_->quit, false); }
+void Panel::come_up() {
+  if (_->unseen) (void)_->show();
+}
 void Panel::look() {
   if (_->enter_was_down) _->enter_was_down = ::GetAsyncKeyState(VK_RETURN) < 0;
 }

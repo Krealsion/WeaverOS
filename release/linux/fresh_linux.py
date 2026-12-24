@@ -306,7 +306,7 @@ class Trial:
         self.s.must("mkdir -p ~/Downloads && cp '%s'/* ~/Downloads/" % there(folder), user=PERSON)
         line = "sh install.sh" + (" --for-me" if self.way == "for-me" else "")
         code, said = self.part(what + ": " + line, "cd ~/Downloads; if command -v script >/dev/null; then script -qec '%s' /dev/null; else %s --yes; fi" % (line, line), user=PERSON, typed="\n")
-        self.questions += [q for q in re.findall(r"^.*> ?$|^.*> (?=\n)|Enter: do that.*", said, re.M)][:1]
+        self.questions += re.findall(r"Enter: do that.*", said)[:1] or ["install.sh: Enter (there is no `script` here to give it a terminal, so it was told --yes)"]
         return self.that(what + ": " + line, code == 0 and "is here." in said, said)
 
     def clone(self):

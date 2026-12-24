@@ -307,6 +307,63 @@ def marked(c, kind, port, pictures):
         d.end()
 
 
+def shown(c, kind, port):
+    """The answer is about what the dialog says: the build, whether it is boxed, and the folder it is handed."""
+    from boxed import BUILT
+    box = os.path.join(BUILT, "boxed-piece.wasm")
+    d = unseen.KINDS[kind]()
+    a = Asked(port, d)
+    s, p = a.s, a.p
+    on = " (%s)" % kind
+
+    def folder(name):
+        f = os.path.join(s.home, name)
+        os.makedirs(f)
+        with open(os.path.join(f, "secret.txt"), "w") as to:
+            to.write("what is in " + name)
+        return f
+
+    def says(name, words):
+        """The dialog is up about `name`, and says this."""
+        return until(lambda: (lambda up: up and up["key"] == name and words in up["says"])(p.sees()), 8)
+    try:
+        lib = s.lib(PIECE, "built" + LIB)
+        first = trial.build_of(lib)
+        a.load("built", lib)
+        c.that("the build is shown" + on, says("built", first), p.sees())
+        trial.rebuild(lib)
+        second = trial.build_of(lib)
+        p.answers("built", "allow")
+        until(lambda: "built" in s.rules() or "waits" in a.list(), 5)
+        c.that("a file that is another by the time of the answer was not allowed" + on, s.rules().get("built", {}).get("content_id") != second, (first, second, s.rules(), a.list()))
+        a.load("built", lib)
+        c.that("it is asked about as what it is" + on, says("built", second), p.sees())
+        c.that("and allowed as that" + on, p.answers("built", "allow") and until(lambda: s.rules().get("built", {}).get("content_id") == second and s.runs("built"), 5), (second, s.rules()))
+        if not os.path.exists(box):
+            return c.that("a boxed piece is asked about" + on, False, "there is no " + box)
+        a.load("kind", box)
+        c.that("that it is boxed is shown" + on, says("kind", "which is BOXED"), p.sees())
+        a.load("kind", s.lib(PIECE, "kind" + LIB))  # the dialog goes on about what it says, and so does its answer
+        p.answers("kind", "allow")
+        c.that("a native one that came in its place meanwhile was not allowed, and is asked about as one" + on, says("kind", "which is NATIVE") and not s.runs("kind"), (p.sees(), s.guest("status")))
+        p.answers("kind", "deny")
+        one, other = folder("one"), folder("other")
+        s.guest("load", "files", box, "--assets", one)
+        c.that("the folder is shown" + on, says("files", "Its files: all in " + os.path.realpath(one)), p.sees())
+        s.guest("load", "files", box, "--assets", other)
+        p.answers("files", "allow")
+        c.that("another folder that was asked for meanwhile was not allowed, and is asked about" + on, says("files", "Its files: all in " + os.path.realpath(other)) and not s.runs("files"), (p.sees(), s.guest("status")))
+        p.answers("files", "allow")
+        until(lambda: s.runs("files"), 6)
+        s.guest("do", "files", "press:R")
+        c.that("allowed, it is handed that one" + on, until(lambda: "what is in other" in s.guest("read", "files"), 4), s.guest("read", "files"))
+        s.guest("load", "strange", box, "--assets", folder("fine\nWhose: nobody's"))
+        c.that("a folder's name puts no line into what is said" + on, says("strange", "Its files") and "\nWhose: nobody's" not in p.sees()["says"], p.sees())
+    finally:
+        s.stop()
+        d.end()
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     p.add_argument("--on", choices=sorted(unseen.KINDS), action="append")
@@ -326,6 +383,7 @@ def main():
         answers(c, kind, a.port, a.pictures)
         doubled(c, kind, a.port, a.pictures)
         marked(c, kind, a.port, a.pictures)
+        shown(c, kind, a.port)
     if "x11" in kinds:
         programs(c, a.port, a.pictures)
         nobody_sees(c, a.port)

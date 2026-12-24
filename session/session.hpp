@@ -577,6 +577,8 @@ private:
   void held_up(Piece& p, double ms);                   ///< by one step or one picture of it
   void stop(Piece& p, const std::string& why, const std::string& note);
   void hand_files(Piece& p); ///< to one in the box
+  /// The folder whose files a boxed piece may be handed, and have drawn and played, as it really is now; empty for none.
+  std::string folder_for(Piece& p);
   /// Its pictures, sounds and fonts are read again when they are next asked for: by the session, which draws and plays
   /// them, and with `tell_files` by the piece, which lays itself out by them.
   void forget_files(Piece& p);

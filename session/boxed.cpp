@@ -112,30 +112,20 @@ void Session::asking_for(const std::string& owner, const fs::path& copy, const f
   _asking_library = library;
 }
 
-namespace {
-/// A folder, held so that nothing else takes its place, nor makes it lead elsewhere, while what is in it is read.
-struct Still {
-  HANDLE h;
-  explicit Still(const fs::path& folder) : h(::CreateFileW(folder.c_str(), FILE_LIST_DIRECTORY, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr)) {}
-  ~Still() {
-    if (h != INVALID_HANDLE_VALUE) ::CloseHandle(h);
-  }
-  Still(const Still&) = delete;
-  Still& operator=(const Still&) = delete;
-};
-} // namespace
+std::string Session::folder_for(Piece& p) {
+  const std::string real = real_folder(p.assets_folder);
+  if (real.empty() || _options.developer || folder_allowed(p.name, real, p.file)) return real;
+  complain(p, "its files are to come from " + real + " now, which nobody allowed: it is handed none. Load it again to be asked");
+  return {};
+}
 
 void Session::hand_files(Piece& p) {
   if (!p.boxed || !_kernel->accepts(p.id, zen::msg::Files::zen_name, zen::msg::Files::zen_version)) return;
-  const Still held(p.assets_folder);
-  const std::string real = real_folder(p.assets_folder);
-  if (real.empty()) return;
-  if (held.h == INVALID_HANDLE_VALUE) return note(p.name, "its files could not be read now, and it is handed none", true);
-  if (!_options.developer && !folder_allowed(p.name, real, p.file)) return note(p.name, "its files are to come from " + real + " now, which nobody allowed: it is handed none. Load it again to be asked", true);
   std::string left_out;
-  const zen::msg::Files files = zen::files_of(p.assets_folder, most_handed, &left_out);
+  zen::msg::Files files; // told also when there is none: the last one may have been taken away
+  if (const std::string real = folder_for(p); !real.empty()) files = zen::files_of(path_of(real), most_handed, &left_out);
   if (!left_out.empty()) note(p.name, "its files are more than the 8 MB a boxed piece is handed; it has to do without " + left_out, true);
-  tell(p.id, files); // also when there is none: the last one may have been taken away
+  tell(p.id, files);
 }
 
 } // namespace living

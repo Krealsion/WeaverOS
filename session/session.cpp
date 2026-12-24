@@ -651,6 +651,9 @@ void Session::forget_files(Piece& p) {
   // could not be loaded is no better for it, and nobody complained of that in its name.
   if (p.complained.contains(p.trouble)) p.trouble.clear();
   p.complained.clear();
+  // What is drawn and played for a boxed one is read out here, where any file could be: from the folder that it is
+  // handed, as that is now, and not from what may stand in its place when a picture is first asked for.
+  if (p.boxed) p.assets->hold_to(path_of(folder_for(p)));
 }
 
 void Session::tell_files(Piece& p) {

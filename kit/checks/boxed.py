@@ -380,6 +380,96 @@ def files_of_a_kind(c, boxed_from):
         p.end()
 
 
+def watched_files(c, boxed_from):
+    """What it is handed is read again when it changes, and its pictures are read by the session, which could read any: both from the folder
+    that the person allowed and from no other, whatever stands in its place by then."""
+    s = trial.Trial(7757, "boxed-watched")
+    orange, blue, green = (255, 128, 32), (32, 64, 255), (32, 200, 64)
+
+    def folder(*at, colour=None):
+        f = os.path.join(s.home, *at)
+        os.makedirs(f)
+        with open(os.path.join(f, "secret.txt"), "w") as to:
+            to.write("what is in " + at[-1])
+        if colour:
+            put(f, colour)
+        return f
+
+    def put(f, colour):
+        with open(os.path.join(f, "ship.png"), "wb") as to:
+            to.write(png(48, 24, colour))
+
+    def leads(at, to):
+        """`at` is a link by now, and leads there; what was there is beside it."""
+        os.rename(at, at + ".was")
+        subprocess.run(["cmd", "/c", "mklink", "/J", at, to], capture_output=True, check=True)
+
+    def back(at):
+        os.rmdir(at)
+        os.rename(at + ".was", at)
+
+    def shown(n, x=10, y=10):
+        said = s.guest("picture", n)
+        return pixel(said.split("  ")[0], x, y) if ".png  " in said else said
+
+    def reads(n):
+        s.guest("do", n, "press:R")
+        return until(lambda: "what is in" in s.guest("read", n), 2) and s.guest("read", n)
+    try:
+        s.start(asking=True)
+        theirs = folder("theirs", colour=blue)
+        own = folder("made", "assets", colour=orange)
+        nice = os.path.join(os.path.dirname(own), "nice.wasm")
+        shutil.copyfile(boxed_from, nice)
+        s.guest("load", "nice", nice, "--watch")
+        s.answer("nice", "allow")
+        c.that("one that is watched shows its picture", until(lambda: shown("nice") == orange, 8), shown("nice"))
+        put(own, green)
+        c.that("and the picture that is saved over it", until(lambda: shown("nice") == green, 5), shown("nice"))
+        with open(os.path.join(own, "secret.txt"), "w") as f:
+            f.write("what is in it by now")
+        c.that("and is handed the words that are", until(lambda: "it by now" in str(reads("nice")), 5), s.guest("read", "nice"))
+        leads(own, theirs)
+        time.sleep(2)
+        c.that("a folder that leads elsewhere by then shows it no picture", shown("nice") != blue, shown("nice"))
+        c.that("and hands it nothing", "theirs" not in str(reads("nice")), s.guest("read", "nice"))
+        c.that("which `status` says", "TROUBLE" in s.guest("status") and "which nobody allowed" in s.guest("notes", "nice"), (s.guest("status"), s.guest("notes", "nice")))
+        s.guest("drive", "nice", "again")
+        s.guest("reload", "nice")
+        time.sleep(1)
+        c.that("nor does `again`, or a `reload`", shown("nice") != blue and "theirs" not in str(reads("nice")), (shown("nice"), s.guest("read", "nice")))
+        for n in s.asked()[1:]:
+            s.answer(n, "notnow")
+        back(own)
+        c.that("its own again, it has it again, and is in no trouble", until(lambda: shown("nice") == green and "TROUBLE" not in s.guest("status"), 6), (shown("nice"), s.guest("status")))
+
+        # ---- one that is not watched, and asks for a picture only later ----
+        bare = folder("bare", "assets")
+        shutil.copyfile(boxed_from, os.path.join(os.path.dirname(bare), "bare.wasm"))
+        s.guest("load", "bare", os.path.join(os.path.dirname(bare), "bare.wasm"))
+        s.answer("bare", "allow")
+        until(lambda: s.runs("bare"), 6)
+        leads(bare, theirs)
+        s.guest("do", "bare", "press:G")
+        time.sleep(0.5)
+        c.that("nor is a picture shown that it first asks for once its folder leads elsewhere", shown("bare", 30, 130) != blue, shown("bare", 30, 130))
+        back(bare)
+
+        # ---- a folder that was named, through a link that is turned round later ----
+        third, way = folder("third", colour=orange), os.path.join(s.home, "way")
+        subprocess.run(["cmd", "/c", "mklink", "/J", way, third], capture_output=True, check=True)
+        s.guest("load", "named", s.lib(boxed_from, "named.wasm"), "--watch", "--assets", way)
+        s.answer("named", "allow")
+        c.that("a folder that a link leads to is asked about as what it is, and read", until(lambda: shown("named") == orange, 8), s.guest("status"))
+        os.rmdir(way)
+        subprocess.run(["cmd", "/c", "mklink", "/J", way, theirs], capture_output=True, check=True)
+        put(theirs, blue)
+        time.sleep(2)
+        c.that("and once the link leads to another, that one is not", shown("named") != blue and "theirs" not in str(reads("named")), (shown("named"), s.guest("read", "named")))
+    finally:
+        s.stop()
+
+
 def main():
     c = trial.Check()
     os.environ["SDL_VIDEO_DRIVER"] = "dummy"  # its clipboard is its own, whatever goes wrong here
@@ -535,6 +625,7 @@ def main():
     kinds(c, boxed_from)
     words_of_a_kind(c, boxed_from)
     files_of_a_kind(c, boxed_from)
+    watched_files(c, boxed_from)
 
     # ---- a session of an agent's own asks nobody, and boxed is boxed there too ----
     s = trial.Trial(7757, "boxed-own")

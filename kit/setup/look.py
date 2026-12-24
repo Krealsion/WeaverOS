@@ -293,7 +293,11 @@ def _build(p, tell):
         return True, "built in %d s" % (time.monotonic() - began)
     with open(log, encoding="utf-8", errors="replace") as f:
         lines = [line.rstrip() for line in f if line.strip()]
-    wrong = [line.strip() for line in lines if re.search(r"\berror\b|CMake Error|fatal", line, re.I)] or lines
+    wrong = []
+    for i, line in enumerate(lines):
+        if re.search(r"\berror\b|CMake Error|fatal", line, re.I):  # CMake says where on one line, and what on the next
+            wrong += [each.strip() for each in lines[i:i + (2 if line.startswith("CMake Error") else 1)]]
+    wrong = wrong or lines
     return False, "it was not built. What went wrong first, of what is in %s:\n    %s" % (log, "\n    ".join(line[:200] for line in wrong[:4]))
 
 

@@ -64,7 +64,7 @@ ZEN_GAME(Counter)
 `CMakeLists.txt`, with the folder of your clone in the line that begins `set(WEAVEROS`:
 
 ```cmake
-cmake_minimum_required(VERSION 4.2)
+cmake_minimum_required(VERSION 3.28...4.2)
 project(counter LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)

@@ -79,6 +79,7 @@
     },
     {
       "id": "cmake", "short": "CMake", "name": "CMake", "at_least": "4.2", "kind": "build", "purposes": ["applications", "native", "build"],
+      "linux": {"at_least": "3.28"},
       "for": "It tells the compiler what to build, and in which order.",
       "without": ["nothing can be built here, neither an application of yours nor WeaverOS"], "first": "fetch",
       "found_by": {"program": "cmake", "says": "--version", "windows_files": ["%ProgramFiles%\\CMake\\bin\\cmake.exe"]},

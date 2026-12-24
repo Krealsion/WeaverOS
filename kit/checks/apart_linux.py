@@ -150,6 +150,15 @@ class Seat:
         """Onto the display's clipboard, by another program."""
         tool = ["xclip", "-selection", "clipboard"] if self.desktop.kind == "x11" else ["wl-copy", "--type", "text/plain;charset=utf-8"]
         subprocess.run(tool, input=words.encode("utf-8"), env=self.d.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5)
+        self.until(lambda: self.pasted() == words, 3)
+        time.sleep(0.1)  # until our window has heard of it too
+
+    def burst(self, words):
+        """Letters and Enter faster than any hand, so that several lines come in one step of the window."""
+        line = []
+        for each in words.splitlines():
+            line += ["type", "--delay", "0", "--args", "1", each, "key", "--delay", "0", "Return"] if self.desktop.kind == "x11" else [each, "-k", "Return"]
+        self.d.ask("xdotool" if self.desktop.kind == "x11" else "wtype", *line)
 
     def pasted(self):
         """What another program gets from the clipboard."""

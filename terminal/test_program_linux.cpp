@@ -116,7 +116,8 @@ ZEN_TEST("a window that is ended in the middle, by whatever, takes its programs 
 
 ZEN_TEST("one that is asked to end may put down what it has") {
   const std::string file = std::format("/tmp/weaveros-test-program-{}", ::getpid());
-  Runs r("trap 'echo kept > " + file + "; exit' HUP; echo up; while :; do sleep 0.05; done");
+  // In a session of its own, which the end of the terminal says nothing to: it hears it from what keeps the tab.
+  Runs r("setsid sh -c 'trap \"echo kept > " + file + "; exit\" HUP; echo up; while :; do sleep 0.05; done' & cat");
   ZEN_CHECK(r.until("up"));
   r.p.reset();
   for (int i = 0; i < 200 && !std::filesystem::exists(file); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(10));
@@ -125,9 +126,10 @@ ZEN_TEST("one that is asked to end may put down what it has") {
 }
 
 ZEN_TEST("it has a terminal of its own, is told its size and what it is, and hears keys") {
-  Runs r("stty size; echo $TERM; trap 'stty size' WINCH; read line; echo \"[$line]\"; while :; do sleep 0.05; done", 100, 30);
+  ::setenv("TMUX", "another", 1), ::setenv("LINES", "7", 1); // as where this was started from a terminal
+  Runs r("stty size; echo [$TMUX$LINES]; echo $TERM; trap 'stty size' WINCH; read line; echo \"[$line]\"; while :; do sleep 0.05; done", 100, 30);
   ZEN_CHECK(r.until("xterm-256color"));
-  ZEN_CHECK(r.said.starts_with("30 100\r\n"));
+  ZEN_CHECK(r.said.starts_with("30 100\r\n[]\r\n"));
   r.p->type("caf\xc3\xa9x\x7f\x7f\x7f" "fe\r"); // a letter of two bytes is taken back whole
   ZEN_CHECK(r.until("[cafe]"));
   r.p->resize(120, 40);
@@ -170,8 +172,11 @@ ZEN_TEST("a command is taken apart as a shell does it, and what is a shell's to 
   std::ofstream("/tmp/weaveros-dropped") << "#!/bin/sh\n";
   std::filesystem::permissions("/tmp/weaveros-dropped", std::filesystem::perms::owner_all);
   const std::string path = std::getenv("PATH");
+  const std::filesystem::path was = std::filesystem::current_path();
+  std::filesystem::current_path("/tmp");
   ::setenv("PATH", (":" + path + ":.").c_str(), 1);
   ZEN_CHECK(say("weaveros-dropped").starts_with("no: ") && say("./weaveros-dropped") == "/tmp/weaveros-dropped");
   ::setenv("PATH", path.c_str(), 1);
+  std::filesystem::current_path(was);
   std::filesystem::remove("/tmp/weaveros-dropped");
 }

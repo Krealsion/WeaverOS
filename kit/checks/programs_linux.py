@@ -205,6 +205,22 @@ def steers(p):
     else:
         p.that("the screen may go dark while it is open", not t.window()[0]["idle_inhibitors"]["application"] == "enabled" and not t.window()[0]["inhibit_idle"], t.window()[0]["idle_inhibitors"])
 
+    # ---- lines that come faster than a step ----
+    for word in ("status", "who", "status"):
+        t.enter(word)  # what each comes to is asked of the session once, and until it is known no Enter does it
+    t.enter("clear", "nothing says this", 0.3)
+    t.burst("status\nwho\nstatus\n")
+    p.that("three lines typed in no time are three lines, and each is done", t.until(lambda: t.said().count("joshua: status\n") == 2 and t.said().count("joshua: who\n") == 1) and
+           "letter" not in t.said(), (t.said()[-300:], t.shows()["line"]))
+    t.clear()
+    run(t, "sh -c 'echo reads; cat > %s/typed.txt'" % p.data, "reads")
+    many = "".join("line %d of what is typed\n" % i for i in range(30))
+    t.burst(many)
+    typed = lambda: open(os.path.join(p.data, "typed.txt")).read()  # noqa: E731
+    p.that("and in a tab every letter of thirty comes where it was typed", t.until(lambda: typed() == many), typed()[-200:])
+    t.key(W, CTRL, SHIFT)
+    t.until(lambda: not t.shows().get("front"))
+
     # ---- words that are chosen, and what went off the top ----
     run(t, "sh -c 'seq -f \"line %04.0f of many\" 1 300; echo the end; cat'", "the end")
     rows = screen(t).split("\n")

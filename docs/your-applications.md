@@ -40,7 +40,7 @@ which page and which release it is. Say yes, and it opens. You need no account t
   yes to it. `get` alone looks for all that you have, and changes nothing.
 - **Nobody on the network is asked before you type `get`.** What is asked then is GitHub, which hears which page is wanted and the
   address that your network has. The name of the program goes along, `WeaverOS`, and nothing that says who you are.
-- **From a page that is not in the list**: `get https://github.com/ada/garden`, with the address as your browser shows it. Once it was there,
+- **From a page that is not in the list**: `get https://github.com/ada/garden`, with the address as your browser shows it. Once you said yes to it,
   the list has it as well, in `places.json` in the session's home. Know whose page it is: what is there is theirs.
 
 | It says | What it is |
@@ -108,6 +108,16 @@ What you **denied** stays denied. You take that back [as root](terminal.md#root)
 `take` refuses a .zip that is broken, that holds a link, a path out of its folder or two names that Windows takes for one, that is larger than 1 GB or holds more than
 2,000 files or 2 GB, and one that was built for another version of WeaverOS. It says which, and what you had stays as it was. If the power goes while you put in, upgrade or take out,
 the next start finishes that or undoes it.
+
+## What `get` guards you from, and what not
+
+- **It refuses** an address that is not GitHub's or not `https`, a page that sends it on to anybody else, a page that is under another name now, a file that is not what its release says (its
+  sum, size, name, version, or whether it is boxed), and a .zip that unpacks to more than 2 GB. Nothing of these is left on your PC.
+- **The window tells you**, and leaves it to you: which page and release it is from; that it comes from elsewhere than the one you have, or is not the one that WeaverOS's list means; that its name is nearly another's, as `rea1m` is; and that it is
+  native.
+- **The box holds** what runs then, whoever made it: it reaches no network, starts no program, and reads none of your files but its own.
+- **Nothing tells you whether its maker means well.** If somebody has got into a maker's GitHub account, what they put there has the right sum too. A boxed one can then show you what it likes in its own window, so type no password into it. A native one can do
+  what you can.
 
 ## What an agent may do
 

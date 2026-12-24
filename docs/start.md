@@ -116,7 +116,7 @@ game, but for this:
 
 | A game | A piece |
 |---|---|
-| has its pictures and sounds in `assets`, beside `CMakeLists.txt` | has them there too, and you name the folder as you load it: `load counter C:\src\counter\build\Release\counter.dll --watch --assets C:\src\counter\assets`. One that ran without wants a `reload counter` after it |
+| has its pictures and sounds in `assets`, beside `CMakeLists.txt` | has them there too, and you name the folder as you load it: `load counter C:\src\counter\build\Release\counter.dll --watch --assets C:\src\counter\assets` |
 | shows a picture anew when you save it | does so after `unload counter` and the same `load` |
 | has the workbench, on F1 | has none; `drive counter pause` stops it, and `play`, `step` and `again` in that place do what they do there |
 | ends with `exit()` | is paused by it; `drive counter again` begins it anew, and `unload counter` takes it out |

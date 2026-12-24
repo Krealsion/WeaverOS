@@ -25,10 +25,10 @@ import root  # noqa: E402
 BUILT = os.path.join(REPO, "build", "pieces")
 
 
-def png(wide, tall):
+def png(wide, tall, colour=(255, 128, 32)):
     def part(tag, body):
         return struct.pack(">I", len(body)) + tag + body + struct.pack(">I", zlib.crc32(tag + body))
-    return b"\x89PNG\r\n\x1a\n" + part(b"IHDR", struct.pack(">IIBBBBB", wide, tall, 8, 2, 0, 0, 0)) + part(b"IDAT", zlib.compress((b"\0" + b"\xff\x80\x20" * wide) * tall)) + part(b"IEND", b"")
+    return b"\x89PNG\r\n\x1a\n" + part(b"IHDR", struct.pack(">IIBBBBB", wide, tall, 8, 2, 0, 0, 0)) + part(b"IDAT", zlib.compress((b"\0" + bytes(colour) * wide) * tall)) + part(b"IEND", b"")
 
 
 def pixel(file, x, y):

@@ -123,10 +123,22 @@ class X11(Display):
         x.XSync(d, 0)
         x.XCloseDisplay(d)
 
-    def click(self, title, x, y):
+    def click(self, title, x, y, button=1):
         self.ask("xdotool", "mousemove", "--window", self.window(title), str(int(x)), str(int(y)))
         time.sleep(0.05)
-        self.ask("xdotool", "click", "1")
+        self.ask("xdotool", "mousedown", str(button))
+        time.sleep(0.04)
+        self.ask("xdotool", "mouseup", str(button))
+
+    def drag(self, title, x, y, to_x, to_y):
+        self.ask("xdotool", "mousemove", "--window", self.window(title), str(int(x)), str(int(y)))
+        time.sleep(0.05)
+        self.ask("xdotool", "mousedown", "1")
+        for part in (0.5, 1, 1):
+            time.sleep(0.05)
+            self.ask("xdotool", "mousemove", "--window", self.window(title), str(int(x + (to_x - x) * part)), str(int(y + (to_y - y) * part)))
+        time.sleep(0.05)
+        self.ask("xdotool", "mouseup", "1")
 
     def front(self, title):
         """Given the keyboard, as whoever wants to type in it does first."""
@@ -187,9 +199,18 @@ class Wayland(Display):
             self.hands.key(KEYS[name])
             time.sleep(0.03)
 
-    def click(self, title, x, y):
+    def click(self, title, x, y, button=1):
         wx, wy, _, _ = self.place(title)
-        self.hands.click(wx + x, wy + y, [n / self.scale for n in self.size])
+        self.hands.click(wx + x, wy + y, [n / self.scale for n in self.size], {1: 0x110, 2: 0x112, 3: 0x111}[button])
+
+    def drag(self, title, x, y, to_x, to_y):
+        wx, wy, _, _ = self.place(title)
+        of = [n / self.scale for n in self.size]
+        self.hands.move(wx + x, wy + y, of)
+        self.hands.button(0x110, 1)
+        for part in (0.5, 1, 1):
+            self.hands.move(wx + x + (to_x - x) * part, wy + y + (to_y - y) * part, of)
+        self.hands.button(0x110, 0)
 
     def tell(self, *words):
         return self.ask("swaymsg", *words)
@@ -283,16 +304,22 @@ class Hands:
             self.press(code, down)
             time.sleep(0.02)
 
-    def click(self, x, y, of):
+    def move(self, x, y, of):
         self.say(self.mouse, 1, struct.pack("IIIII", self.now(), int(x), int(y), int(of[0]), int(of[1])))
         self.say(self.mouse, 4)
         self.settle()
         time.sleep(0.05)
+
+    def button(self, which, down):
+        self.say(self.mouse, 2, struct.pack("III", self.now(), which, down))
+        self.say(self.mouse, 4)
+        self.settle()
+        time.sleep(0.04)
+
+    def click(self, x, y, of, which=0x110):
+        self.move(x, y, of)
         for down in (1, 0):
-            self.say(self.mouse, 2, struct.pack("III", self.now(), 0x110, down))
-            self.say(self.mouse, 4)
-            self.settle()
-            time.sleep(0.03)
+            self.button(which, down)
 
     def close(self):
         self.s.close()

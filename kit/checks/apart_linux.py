@@ -19,7 +19,8 @@ import unseen
 # As Windows' checks call them; here they are the names of X11's keys.
 ENTER, ESCAPE, BACK, TAB, A, E, L, UP, CTRL, SHIFT = "Return", "Escape", "BackSpace", "Tab", "a", "e", "l", "Up", "ctrl", "shift"
 W, C, V, F10, HOME, END = "w", "c", "v", "F10", "Home", "End"
-CODES = {"BackSpace": 14, "e": 18, "l": 38, "w": 17, "c": 46, "v": 47, "d": 32, "F10": 68, "Home": 102, "End": 107, "Left": 105, "Right": 106, "F1": 59, "ctrl": 29, "shift": 42, "alt": 56, **unseen.KEYS}
+CODES = {**{letter: first + i for first, row in ((16, "qwertyuiop"), (30, "asdfghjkl"), (44, "zxcvbnm")) for i, letter in enumerate(row)},
+         "BackSpace": 14, "F10": 68, "Home": 102, "End": 107, "Left": 105, "Right": 106, "F1": 59, "F4": 62, "ctrl": 29, "shift": 42, "alt": 56, **unseen.KEYS}
 unseen.KEYS.update(CODES)
 
 
@@ -114,6 +115,8 @@ class Seat:
         """A key down and up, with others held; `again`: it is held for so many times that it repeats."""
         held = 0.7 + again * 0.04 if again else 0.02
         if self.desktop.kind == "x11":
+            if code[0] == "F":  # by its number: by its name xdotool presses it with another
+                code = str(CODES[code] + 8)
             for m in with_:
                 self.d.ask("xdotool", "keydown", m)
             self.d.ask("xdotool", "keydown", code)
@@ -139,19 +142,42 @@ class Seat:
                     self.d.ask("xdotool", "type", "--delay", "8", part)
                 else:
                     self.copy(part)
-                    self.key(V, CTRL)
+                    self.key(V, CTRL, *([SHIFT] if self.more or self.shows().get("front") else []))  # a program has Ctrl+V for itself
         else:
             self.d.ask("wtype", "-d", "4", words)
 
     def copy(self, words):
         """Onto the display's clipboard, by another program."""
-        tool = ["xclip", "-selection", "clipboard"] if self.desktop.kind == "x11" else ["wl-copy"]
+        tool = ["xclip", "-selection", "clipboard"] if self.desktop.kind == "x11" else ["wl-copy", "--type", "text/plain;charset=utf-8"]
         subprocess.run(tool, input=words.encode("utf-8"), env=self.d.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5)
 
     def pasted(self):
         """What another program gets from the clipboard."""
         tool = ["xclip", "-selection", "clipboard", "-o"] if self.desktop.kind == "x11" else ["wl-paste", "-n"]
         return subprocess.run(tool, env=self.d.env, capture_output=True, timeout=5).stdout.decode("utf-8", "replace")
+
+    def picked(self):
+        """What the middle button of another program would put in."""
+        tool = ["xclip", "-selection", "primary", "-o"] if self.desktop.kind == "x11" else ["wl-paste", "-n", "--primary"]
+        return subprocess.run(tool, env=self.d.env, capture_output=True, timeout=5).stdout.decode("utf-8", "replace")
+
+    def drag(self, name, x, y, to_x, to_y):
+        """The left button down at one place of the window, and let go at another."""
+        self.d.drag(name, x, y, to_x, to_y)
+
+    def middle(self, name, x, y):
+        self.d.click(name, x, y, button=2)
+
+    def cell(self):
+        """How tall and how wide one letter is, as the terminal says it."""
+        return self.shows()["cell"]
+
+    def close_window(self):
+        """As its frame's cross does it."""
+        if self.desktop.kind == "x11":
+            self.key("F4", "alt")  # which the window manager hears
+        else:
+            self.d.tell('[title="%s"]' % self.title, "kill")
 
     def send(self, what, words):
         self.type(words, wait=False)

@@ -166,8 +166,10 @@ class Hurried:
     def draw(self):
         hub = self.hub
         page = hub.safely(hub.draw, *self.size)
+        for _ in range(9):      # there may be one with a fault under one with a fault; the window draws again as well
+            page = page or hub.safely(hub.draw, *self.size)
         if page is None:
-            page = hub.draw(*self.size)
+            raise Wrong("it cannot be drawn any more: %s" % hub.said[0])
         hub.page, self.front = page, hub.pages[-1]
         top, painted = hub.pages[-1], [y for y, row in enumerate(page.rows) if len(row) > 3 and all(c[2] == "chosen" for c in row[:3])]
         rows = {y: what for x, y, w, h, what in page.hits if what[0] == "row" and what[1] is top}
@@ -360,13 +362,14 @@ def tried(c, name, only_begin=False):
     if only_begin:
         return a_new_day
     end, steps, starts, sent, said_yes, seed = time.monotonic() + seconds, 0, 0, 0, 0, int(seed) or 1
-    while time.monotonic() < end:
-        starts += 1
+    late = end + 150      # on a busy PC it may take longer until somebody came to a yes: without one it shows little
+    while time.monotonic() < end or name != "commits" and not sent and time.monotonic() < late:
+        starts, till = starts + 1, max(end, time.monotonic() + 15)
         chance = random.Random(seed * 1000 + starts)
         a_new_day()
         h = Hurried(t, name, chance)
         try:
-            while time.monotonic() < end and h.step():
+            while time.monotonic() < till and h.step():
                 steps += 1
             if not h.hub.over:
                 h.answers(all_=True)
@@ -377,7 +380,7 @@ def tried(c, name, only_begin=False):
             return
         finally:
             h.unwatch()
-    c.that("%s: %d steps at random, in %d windows; %d yeses, and %d things done: each was shown whole, and said yes to" % (name, steps, starts, said_yes, sent), steps > 20 and (sent or name == "commits" or seconds < 10), (steps, said_yes, sent))
+    c.that("%s: %d steps at random, in %d windows; %d yeses, and %d things done: each was shown whole, and said yes to" % (name, steps, starts, said_yes, sent), steps > 20 and (sent or name == "commits"), (steps, said_yes, sent))
 
 
 def faults(c):

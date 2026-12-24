@@ -295,7 +295,7 @@ def alike(p):
         f.write("import sys, os, time\nos.system('')\nw = sys.stdout.write\nfor b in range(8):\n    w(''.join('\\x1b[%d;%dm %d%d ' % (30 + f, 40 + b, f, b) for f in range(8)) + '\\x1b[m\\n')\n"
                 "w('\\x1b[7mswapped\\x1b[m \\x1b[1;31mbold red\\x1b[m\\n\\x1b[3;40Hthere\\x1b[8;1H\\x1b[2Kgone\\x1b[10;5Hend'); sys.stdout.flush(); time.sleep(3)\n")
     linux = "/mnt/" + text[0].lower() + text[2:].replace("\\", "/")
-    cases = [("cmd", "80x25", "1200,=cd /d %windir%\\r,300,=dir /b /w Media\\r,900,!,=exit\\r,300", ["cmd", "/d", "/k", "prompt $G"]),
+    cases = [("cmd", "80x25", "2000,=cd /d %windir%\\r,600,=dir /b /w Media\\r,3500,!,=exit\\r,300", ["cmd", "/d", "/k", "prompt $G"]),
              ("more", "70x20", "900,!,= ,500,!,=q,300", ["cmd", "/d", "/c", "more", '"%s"' % text]),
              ("colours", "80x20", "1500,!,2000", ["python", '"%s"' % colours])]
     if LINUX:

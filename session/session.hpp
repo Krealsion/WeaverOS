@@ -117,6 +117,7 @@ struct Request {
   std::string file, build, pinned, at;
   bool rebuild = false; ///< of one allowed before, as `pinned`
   bool boxed = false;   ///< `build` runs in Loom's box: told of the bytes that were judged, and not of what is at `file` since
+  bool moved = false;   ///< a weave that was allowed at another role than it asks for now
   std::string folder;   ///< boxed: where the files are that it is handed; empty when it is handed none
   bool was_boxed = false; ///< what runs under this name now does: a native build in its place can do far more
   msg::Load load;
@@ -130,8 +131,11 @@ struct Request {
 struct Asked {
   std::string artifact, name, build;
   bool boxed = false;
-  std::string folder;
+  std::string folder, role; ///< of a boxed piece, and of a weave
 };
+
+/// What is said of a request when it is asked about.
+inline Asked shown(const Request& r) { return {r.artifact, r.name, r.build, r.boxed, r.folder, r.kind == Request::Kind::Weave ? r.weave.role : std::string()}; }
 
 /// "Allow its rebuilds until": any build of `artifact` that `owner` loads, until then.
 struct Rebuilds {
@@ -771,11 +775,14 @@ private:
     std::string artifact, build, pinned;
     bool rebuild = false, boxed = false;
     std::string folder;
+    bool moved = false; ///< it was allowed, and at another role
   };
   std::optional<Undecided> _undecided;
   std::string _asking_owner; ///< whose load the policy is asked about now
   std::string _asking_folder; ///< and which folder's files it would be handed, when it is boxed; empty for any other
   fs::path _asking_library;   ///< and where its library is, beside which its own are
+  std::string _asking_role;   ///< and where a weave is to stand; empty for a piece, and for one that stands there
+  std::map<std::string, std::string> _roles; ///< where the person let each weave stand, by artifact (approvals.json)
   std::map<std::string, std::string> _folders; ///< the one the person let each boxed piece be handed, by artifact (approvals.json)
   std::set<std::string> _let_in; ///< by developer mode, and not yet asked what they may say
   struct Seed {
@@ -784,7 +791,7 @@ private:
     struct Row {
       std::string artifact, name, build;
       bool boxed = false;
-      std::string folder;
+      std::string folder, role;
     };
     std::vector<Row> rows; ///< what the person was shown, by its build
   };

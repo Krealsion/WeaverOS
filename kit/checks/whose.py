@@ -165,6 +165,31 @@ def main():
         c.that("and once it is over, one is asked about again", "waits for the person" in said, said)
         s.stop()
 
+        # ---- where a weave stands is part of the question ----
+        s = Trial(a.port, "whose")
+        s.start(asking=True)
+        helper = s.lib(WEAVE, "helper.dll")
+        s.guest("load-weave", "helper", helper, "check.first")
+        s.answer("helper", "allow")
+        until(lambda: s.runs("helper"))
+        s.guest("unload-weave", "helper", who="grace")
+        said = s.guest("load-weave", "helper", helper, "check.second", who="grace")
+        c.that("a weave that was allowed at one role is asked about at another", "waits for the person" in said and until(lambda: s.asked().count("helper") == 2, 4) and not s.runs("helper"), (said, s.asked()))
+        c.that("and it is said that this is what is new", "'check.second'" in s.guest("approvals", "list") and "another role" in said, said)
+        s.answer("helper", "notnow")
+        s.guest("unload-weave", "helper")
+        said = s.guest("load-weave", "helper", helper, "check.first")
+        c.that("at its own it runs unasked", "is loaded" in said and s.asked().count("helper") == 2, said)
+        s.stop()
+        kept = json.loads(s.read("approvals.json") or '{"rebuilds": []}')
+        s.write("approvals.json", {"rebuilds": kept["rebuilds"]})  # as a session from before this left it
+        s.write("answers.txt", "")
+        s.start(asking=True)
+        c.that("what ran before that was written down comes back, and nobody is asked", until(lambda: s.runs("helper")) and s.asked().count("helper") == 2, s.guest("status"))
+        s.guest("unload-weave", "helper")
+        c.that("and is held to its role from then on", "waits for the person" in s.guest("load-weave", "helper", helper, "check.third"))
+        s.stop()
+
         # ---- to begin the session anew is to end it ----
         s = Trial(a.port, "whose")
         guests = json.loads(s.read("guests.json"))

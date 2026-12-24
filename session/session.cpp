@@ -965,6 +965,7 @@ bool Session::load_weave(const msg::LoadWeave& m, const std::string& owner, std:
   w->stamp = fs::last_write_time(w->file, bad);
   w->size = fs::file_size(w->file, bad);
   asking_for(owner, {}, {}, {});
+  _asking_role = m.role;
   do w->running = _options.home / "running" / std::format("weave-{}-{}{}", m.name, ++_copies, utf8(w->file.extension()));
   while (fs::exists(w->running));
   try {

@@ -102,9 +102,23 @@ cmake --build build --config Release --target counter
 `--watch` means that the session looks for a new build, so the window says `Counted: 3` a moment later.
 What `ZEN_KEEP` names goes on through new code, through a restart of the session and through a restart
 of the machine. [Keeping state](https://github.com/Krealsion/Zengine/blob/main/docs/keeping-state.md)
-says what can be kept; the rest of Zengine's guides hold for a piece as they do for a game.
+says what can be kept.
 
 When something goes wrong, `notes counter` says what.
+
+## Where a piece differs from a game
+
+[Zengine's guides](https://github.com/Krealsion/Zengine/blob/main/docs/README.md) hold for a piece as they do for a
+game, but for this:
+
+| A game | A piece |
+|---|---|
+| has its pictures and sounds in `assets`, beside `CMakeLists.txt` | has them there too, and you name the folder as you load it: `load counter C:\src\counter\build\Release\counter.dll --watch --assets C:\src\counter\assets`. One that ran without wants a `reload counter` after it |
+| shows a picture anew when you save it | does so after `unload counter` and the same `load` |
+| has the workbench, on F1 | has none; `drive counter pause` stops it, and `play`, `step` and `again` in that place do what they do there |
+| ends with `exit()` | is paused by it; `drive counter again` begins it anew, and `unload counter` takes it out |
+| has its saves in `%APPDATA%\Zengine` | has them in the session's home, in `saves\counter` |
+| brings the weaves it speaks with, by `WEAVES` | finds them in the session: `load-weave riddler C:\src\riddles\build\Release\riddler.dll riddler`, before the piece, as what is said to a role that nobody holds is lost |
 
 ## Boxed and native
 

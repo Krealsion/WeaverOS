@@ -33,7 +33,7 @@ side:
 | `kit/checks/kept.py` | that what is kept stays kept, and a home is one session's |
 | `kit/checks/kept_up.py` | the keeper and `weaveros.py`: a piece that crashes, a program that cannot be put in place, one that never gets going |
 | `kit/checks/ship.py` | the folder that is handed out, as a stranger has it: with no Python to be found, from its first questions to a newer one in its place. Build `weaveros-ship` first |
-| `kit/checks/boxed.py` | a piece in Loom's box: what it is let say, what it cannot do, and that what it asks the session for is no way around that. Build `boxed-piece-box` and `check-piece-box` first, with a [wasi-sdk](docs/start.md#hand-a-piece-to-somebody) |
+| `kit/checks/boxed.py` | a piece in Loom's box: what it is let say, what it cannot do, that it is told what day it is, and that what it asks the session for is no way around that. Build `boxed-piece-box` and `check-piece-box` first, with a [wasi-sdk](docs/start.md#hand-a-piece-to-somebody) |
 | `kit/checks/new_core.py` | a new core put into a running session, and one that cannot be loaded |
 | `kit/checks/stand_ins.py` | that one weave cannot use what is another's |
 | `kit/checks/letters.py`, `lock.py` | the mail and the lock |

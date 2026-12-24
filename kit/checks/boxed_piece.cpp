@@ -3,10 +3,13 @@
 // is, and O asks for a window with no frame on top of all others. What it asks the session for is no better: W shows a
 // picture from outside of its folder, C puts words on the clipboard, S saves more than fits, N writes a thousand notes,
 // F plays a thousand sounds at once, P draws what cannot be drawn, and H leaves nobody else any time. Q is a
-// piece that has much to do, and means well.
+// piece that has much to do, and means well. It says what the clock on the wall says; after R it rests, and counts the
+// updates that it takes all the same, and after Z it faults in the step in which it is told the next minute.
 #include <zengine.hpp>
 
 #include <cstdlib>
+#include <format>
+#include <optional>
 #include <string>
 #include <vector>
 using namespace zen;
@@ -19,8 +22,11 @@ class Boxed : public GameState {
 public:
   int count = 0;
   std::string much;
-  ZEN_KEEP(count, much);
+  int minutes = 0; ///< the updates it took while it rested
+  ZEN_KEEP(count, much, since, minutes);
   std::string said = "well", shown;
+  std::string since; // as it started
+  std::optional<std::chrono::sys_time<std::chrono::minutes>> falls_at;
   int heavy = 0, busy = 0;
   bool absurd = false;
 
@@ -31,9 +37,16 @@ public:
     root.add<Text>("Count: {}", &count).text_size(24).pin(Spot::Middle, {0, -40});
     root.add<Text>([this] { return said; }).pin(Spot::Middle, {0, 0});
     root.add<Button>("Count one more").pin(Spot::Middle, {0, 50}).on_click([this] { ++count; });
+    root.add<Text>([this] { return std::format("{:%F %H:%M}", wall_clock.here()); }).pin(Spot::Bottom, {0, -4});
+    root.add<Text>([this] { return since; }).pin(Spot::Top, {0, 4});
   }
+  void start() override { since = std::format("since {:%H:%M}", wall_clock.here()); }
   void update(double) override {
+    if (input.pressed(Key::R)) rests = true;
+    if (rests && time() > 0) ++minutes, said = std::format("rested {}", minutes);
     if (input.pressed(Key::T)) std::abort();
+    if (input.pressed(Key::Z)) falls_at = wall_clock.utc();
+    if (falls_at && wall_clock.utc() != *falls_at) std::abort();
     if (input.pressed(Key::L))
       for (volatile int i = 0;;) i = i + 1;
     if (input.pressed(Key::D)) said = std::to_string(deep(1 << 24));

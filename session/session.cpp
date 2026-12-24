@@ -299,9 +299,9 @@ Session::Session(Options options)
   }
   // The test seam answers in place of the person, so it is for a test session alone: one with no
   // windows anyone sees, in a home no keeper keeps.
-  if (!_options.approvals_answers.empty() || _options.root_least || _options.root_idle > 0) {
+  if (!_options.approvals_answers.empty() || _options.root_least || _options.root_idle > 0 || _options.clock) {
     if (!_options.headless || fs::exists(_options.home / "keeper.json"))
-      throw std::runtime_error("--approvals-answer-file, --root-level and --root-seconds are for a headless test session in "
+      throw std::runtime_error("--approvals-answer-file, --root-level, --root-seconds and --clock are for a headless test session in "
                                "a home of its own; this start is not one");
   }
   if (_options.root_least && _options.root_least < RootPipe::high) note("", "TEST SESSION: root's door lets in what runs at Medium integrity too", true);
@@ -587,8 +587,13 @@ void Session::begin(Piece& p, loom::Mail* mail) {
   b.remembered = p.shelf->remembered();
   b.being_made = true;
   hand_files(p);
-  if (mail) (void)mail->send(p.id, b);
-  else tell(p.id, b);
+  // The time before the Begin, so that the piece has it as it starts. It may not ask for it itself (zengine/wall_clock.hpp).
+  zen::msg::Step first;
+  first.number = p.step, first.dt = dt, first.times = 0;
+  first.width = p.screen->game.size.x, first.height = p.screen->game.size.y;
+  p.clock.again(), p.clock.tell(first.events, running_for());
+  if (mail) (void)mail->send(p.id, first), (void)mail->send(p.id, b);
+  else tell(p.id, first), tell(p.id, b);
   p.fresh = true;
 }
 
@@ -609,6 +614,7 @@ bool Session::load(const msg::Load& m, const std::string& owner, loom::Mail* mai
   p->stamp = fs::last_write_time(p->file, bad);
   p->size = fs::file_size(p->file, bad);
   p->assets = std::make_unique<zen::Assets>(p->assets_folder);
+  p->clock = zen::ClockTeller(_options.clock);
   p->screen = std::make_unique<zen::Screen>(zen::Screen::Options{_options.headless, 0, 0, true}, p->assets.get());
   p->shelf = std::make_unique<zen::Shelf>(_options.home / "saves" / Held::file_name(m.name));
   p->sounder = std::make_unique<zen::Sounder>(p->assets.get(), !_options.sound || _options.headless);
@@ -1227,8 +1233,9 @@ void Session::step(Piece& p, int times) {
   s.width = p.screen->game.size.x;
   s.height = p.screen->game.size.y;
   if (p.fresh && times > 0) {
-    // After new code, what is held down is no longer what the piece thinks.
+    // After new code, what is held down is no longer what the piece thinks; nor may the time be, which it took up with what it kept.
     s.events.push_back(event(zen::Event::Kind::Unfocused));
+    p.clock.again();
     p.fresh = false;
   }
   s.events.insert(s.events.end(), p.screen->game.events.begin(), p.screen->game.events.end());
@@ -1238,6 +1245,7 @@ void Session::step(Piece& p, int times) {
     p.later.pop_front();
   }
   if (times > 0) {
+    p.clock.tell(s.events, running_for());
     p.step += times;
     ++p.steps_taken;
   } else {
@@ -1444,10 +1452,12 @@ int Session::run() {
       p.gathered -= times * step_ms;
       if (times > 6) times = 1, p.gathered = 0;
       const bool still = p.screen->game.picture.rests && p.screen->game.events.empty() && p.later.empty() && !p.fresh;
+      const bool minute = still && p.clock.news(running_for()); // one at rest is told the time, and rests on
+      if (minute) times = 1;
       if (p.paused || p.screen->hidden()) {
         p.screen->game.events.clear();
         p.gathered = 0;
-      } else if (!still) {
+      } else if (!still || minute) {
         moving = true;
         if (times > 0 && p.boxed) {
           drain(); // what waited until now is not its doing

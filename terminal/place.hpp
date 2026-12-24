@@ -34,6 +34,8 @@ void delete_those_before();
 bool write_whole(const std::filesystem::path& file, const std::string& text);
 /// Onto the clipboard.
 void copy_words(const std::string& words);
+/// What a pane wants of the clipboard, and on Linux of the other one, done for it.
+void clip(class Pane& pane);
 unsigned long own_process();
 /// How large the terminal's window is at first: across the top of the screen on Windows, and as windows are on Linux.
 void first_size(int* wide, int* tall);

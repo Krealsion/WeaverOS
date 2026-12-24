@@ -252,15 +252,17 @@ void Terminal::update(double dt) {
   if (const std::string wrong = _panel->root_trouble(); !wrong.empty()) say(Said::By::Trouble, "", wrong);
 
   const bool ctrl = input.ctrl() && !input.alt();
-  if (!covered && ctrl && input.pressed(Key::Tab)) return to_next(input.shift()), write_told(); // from You it is the line's to say
+  const std::vector<Stroke> strokes = strokes_of(input);
+  if (!covered)
+    if (const auto tab = std::ranges::find_if(strokes, [](const Stroke& s) { return s.key == Key::Tab && s.ctrl && !s.alt && !s.again; }); tab != strokes.end())
+      return to_next(tab->shift), write_told(); // from You it is the line's to say
   if (_front >= 0) { // every other key is the program's
     Tab& tab = _tabs[std::size_t(_front)];
-    if (ctrl && input.shift() && input.pressed(Key::W)) return close_tab(std::size_t(_front)), write_told();
+    if (std::ranges::any_of(strokes, [](const Stroke& s) { return s.key == Key::W && s.ctrl && s.shift && !s.alt && !s.again; })) return close_tab(std::size_t(_front)), write_told();
     if (tab.pane->ended()) {
       if (input.pressed(Key::Enter) || input.pressed(Key::Escape)) close_tab(std::size_t(_front));
     } else if (!covered) tab.pane->hears(input);
-    if (_front >= 0)
-      if (const std::string words = tab.pane->copied(); !words.empty()) copy_words(words);
+    if (_front >= 0) clip(*tab.pane);
     return write_told();
   }
   // Keys that are not the line's.
@@ -887,6 +889,10 @@ void Terminal::write_told() {
   all["front"] = _front < 0 ? "" : _tabs[std::size_t(_front)].pane->name();
   all["screen"] = _front < 0 ? "" : _tabs[std::size_t(_front)].pane->screen().words();
   all["tabs"] = root.find("tabs")->words();
+  if (_front >= 0) {
+    const Pane& pane = *_tabs[std::size_t(_front)].pane;
+    all["up"] = std::int64_t(pane.up()), all["cell"] = Kept::List{Kept(pane.letter().y), Kept(pane.letter().x)};
+  }
   std::string now = all.to_text();
   if (now == _told) return;
   if (write_whole(file, now)) _told = std::move(now);

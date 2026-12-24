@@ -35,6 +35,10 @@ public:
   /// program wants the mouse; Ctrl+Shift+C copies them, which `copied` then has.
   void hears(const zen::Input& input);
   std::string copied() { return std::exchange(_copied, {}); }
+  /// Linux' other clipboard: words that have just been chosen, and that the middle button asks for what is there.
+  std::string picked() { return std::exchange(_picked, {}); }
+  bool wants_picked() { return std::exchange(_wants_picked, false); }
+  void paste(const std::string& words);
   void draw(zen::Graphics& g, bool in_front) const;
   /// Told when the window comes to the front and leaves it.
   void focus(bool on);
@@ -46,6 +50,7 @@ public:
   std::string said() const;
   const Screen& screen() const { return _screen; }
   std::size_t up() const { return _up; }
+  zen::Vector2 letter() const { return _cell; } ///< how large one is
 
 private:
   const Cell* cell(int row, int x) const; ///< `row` counts from the first of the past
@@ -72,7 +77,8 @@ private:
   Place _from, _to;
   bool _choosing = false;
   int _held = -1, _was_x = -1, _was_y = -1;
-  std::string _copied;
+  std::string _copied, _picked;
+  bool _wants_picked = false;
 };
 
 } // namespace terminal

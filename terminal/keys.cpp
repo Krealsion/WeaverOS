@@ -7,6 +7,44 @@ namespace terminal {
 
 using zen::Key;
 
+std::vector<Stroke> strokes_of(const zen::Input& input) {
+  using Kind = zen::Event::Kind;
+  // What was held as the step began: what is held now, but for those that went down or up since.
+  struct With {
+    Key left, right;
+    bool held[2];
+    bool now() const { return held[0] || held[1]; }
+  } with[] = {{Key::LeftShift, Key::RightShift, {}}, {Key::LeftCtrl, Key::RightCtrl, {}}, {Key::LeftAlt, Key::RightAlt, {}}};
+  for (With& w : with)
+    for (int side = 0; side < 2; ++side) {
+      const Key key = side ? w.right : w.left;
+      w.held[side] = input.held(key);
+      for (const zen::Event& e : input.happened())
+        if ((e.kind == Kind::KeyDown || e.kind == Kind::KeyUp) && Key(e.which) == key) {
+          w.held[side] = e.kind == Kind::KeyUp;
+          break;
+        }
+    }
+  std::vector<Stroke> out;
+  for (const zen::Event& e : input.happened()) {
+    const Key key = Key(e.which);
+    if (e.kind == Kind::Unfocused)
+      for (With& w : with) w.held[0] = w.held[1] = false;
+    if (e.kind == Kind::KeyDown || e.kind == Kind::KeyUp)
+      for (With& w : with) {
+        if (key == w.left) w.held[0] = e.kind == Kind::KeyDown;
+        if (key == w.right) w.held[1] = e.kind == Kind::KeyDown;
+      }
+    Stroke s{.again = e.kind == Kind::KeyAgain, .shift = with[0].now(), .ctrl = with[1].now(), .alt = with[2].now()};
+    if (e.kind == Kind::KeyDown || (e.kind == Kind::KeyAgain && input.repeated(key))) s.key = key;
+    else if (e.kind == Kind::Typed) s.typed = e.text;
+    else if (e.kind == Kind::Pasted) s.pasted = e.text;
+    else continue;
+    out.push_back(std::move(s));
+  }
+  return out;
+}
+
 std::string bytes_of(Key key, bool shift, bool ctrl, bool alt, const Screen& screen) {
   const auto k = std::int64_t(key);
   const int with = 1 + shift + 2 * alt + 4 * ctrl;

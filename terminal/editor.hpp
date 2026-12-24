@@ -4,6 +4,8 @@
 // typed or pasted as it is, several lines too, and the scrollback, whose words can be chosen and
 // copied across lines. Both are in a font whose letters are all as wide.
 
+#include "keys.hpp"
+
 #include <zengine/ui/components.hpp>
 #include <zengine/ui/interface.hpp>
 
@@ -52,6 +54,8 @@ protected:
   zen::Cursor cursor(zen::Vector2) const override { return zen::Cursor::Words; }
 
 private:
+  bool does(const Stroke& s);
+  std::vector<Stroke> _waits; ///< for the next step
   double size_now() const { return theme().text_size; }
   double letter() const { return font(mono)->advance(U'0', size_now()); }
   double tall() const { return font(mono)->line_height(size_now()); }

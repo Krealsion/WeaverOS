@@ -2,6 +2,7 @@
 
 #include "window.hpp"
 #include "keys.hpp"
+#include "pane.hpp"
 #include "place.hpp"
 
 #include <SDL3/SDL.h>
@@ -54,5 +55,12 @@ bool write_whole(const std::filesystem::path& file, const std::string& text) {
 }
 
 void copy_words(const std::string& words) { SDL_SetClipboardText(words.c_str()); }
+
+void clip(Pane& pane) {
+  if (const std::string words = pane.copied(); !words.empty()) copy_words(words);
+  if (const std::string words = pane.picked(); !words.empty()) SDL_SetPrimarySelectionText(words.c_str());
+  if (!pane.wants_picked()) return;
+  if (char* words = SDL_GetPrimarySelectionText()) pane.paste(words), SDL_free(words);
+}
 
 } // namespace terminal

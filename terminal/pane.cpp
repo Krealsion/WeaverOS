@@ -116,22 +116,31 @@ void Pane::focus(bool on) {
 }
 
 void Pane::hears(const Input& input) {
-  const bool shift = input.shift(), ctrl = input.ctrl(), alt = input.alt();
-  const std::string& typed = input.typed(); // asked each time, or Windows is not asked for words
+  (void)input.typed(); // asked each time, or the system is not asked for words
   if (!_program) return;
-  std::string out = typed;
-  // Its own few: words chosen are copied, the clipboard's pasted, and the past looked through.
-  const bool mine = ctrl && shift && !alt;
-  if (mine && input.pressed(Key::C) && !chosen().empty()) _copied = chosen();
-  if (shift && !ctrl && input.repeated(Key::PageUp)) _up = std::min(_screen.past().size(), _up + std::size_t(_screen.rows() - 1));
-  else if (shift && !ctrl && input.repeated(Key::PageDown)) _up -= std::min(_up, std::size_t(_screen.rows() - 1));
-  else
-    for (std::int64_t k = std::int64_t(Key::A); k < std::int64_t(Key::LeftCtrl); ++k) {
-      const Key key = Key(k);
-      if (!input.repeated(key) || (mine && (key == Key::C || key == Key::V)) || (ctrl && key == Key::V && !input.pasted().empty())) continue;
-      out += bytes_of(key, shift, ctrl, alt, _screen);
+  const bool shift = input.shift(), ctrl = input.ctrl(), alt = input.alt();
+  std::string out;
+  const std::vector<Stroke> strokes = strokes_of(input);
+  for (std::size_t i = 0; i < strokes.size(); ++i) {
+    const Stroke& s = strokes[i];
+    // Its own few: words chosen are copied, the clipboard's pasted, and the past looked through.
+    const bool mine = s.ctrl && s.shift && !s.alt;
+    if (s.key == Key::None) {
+      if (s.pasted.empty()) out += s.typed;
+      else if (mine || !as_on_linux) out += bytes_pasted(s.pasted, _screen);
+    } else if (mine && (s.key == Key::C || s.key == Key::V)) {
+      if (s.key == Key::C && !s.again && !chosen().empty()) _copied = chosen();
+    } else if (s.shift && !s.ctrl && s.key == Key::PageUp) {
+      _up = std::min(_screen.past().size(), _up + std::size_t(_screen.rows() - 1));
+    } else if (s.shift && !s.ctrl && s.key == Key::PageDown) {
+      _up -= std::min(_up, std::size_t(_screen.rows() - 1));
+    } else if (s.key < Key::LeftCtrl) {
+      const Stroke* next = i + 1 < strokes.size() ? &strokes[i + 1] : nullptr;
+      if (s.ctrl && s.key == Key::V && !as_on_linux && next && !next->pasted.empty()) continue; // it is what pastes there
+      // Alt with a key makes no words, so where some come of it, it was AltGr, and they are all that was meant.
+      out += bytes_of(s.key, s.shift, s.ctrl, s.alt && !(next && !next->typed.empty() && !s.ctrl), _screen);
     }
-  if (!input.pasted().empty()) out += bytes_pasted(input.pasted(), _screen);
+  }
   if (!out.empty()) _used = true, _up = 0, _program->type(out);
 
   // The mouse.
@@ -152,15 +161,21 @@ void Pane::hears(const Input& input) {
     if (input.pressed(buttons[b]) && over) {
       if (theirs) _held = b, _used = true, _program->type(bytes_of_mouse(MouseDoes::Down, b, x, y, shift, ctrl, alt, _screen));
       else if (b == 0) _choosing = true, _from = _to = {first_row + y, x};
+      else if (b == 1 && as_on_linux) _wants_picked = true;
     }
     if (input.released(buttons[b])) {
       if (_held == b) _held = -1, _program->type(bytes_of_mouse(MouseDoes::Up, b, x, y, shift, ctrl, alt, _screen));
-      if (b == 0) _choosing = false;
+      if (b == 0 && std::exchange(_choosing, false) && as_on_linux) _picked = chosen();
     }
   }
   if (_choosing) _to = {first_row + y, x};
   if ((x != _was_x || y != _was_y) && theirs && (over || _held >= 0)) _program->type(bytes_of_mouse(MouseDoes::Move, _held, x, y, shift, ctrl, alt, _screen));
   _was_x = x, _was_y = y;
+}
+
+void Pane::paste(const std::string& words) {
+  if (!_program || words.empty()) return;
+  _used = true, _up = 0, _program->type(bytes_pasted(words, _screen));
 }
 
 const Cell* Pane::cell(int row, int x) const {

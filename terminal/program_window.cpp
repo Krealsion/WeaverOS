@@ -1,4 +1,5 @@
 #include "program_window.hpp"
+#include "keys.hpp"
 #include "line_words.hpp"
 #include "place.hpp"
 #include "terminal.hpp"
@@ -46,7 +47,7 @@ void ProgramWindow::update(double dt) {
     if (input.ctrl() && !input.alt() && !input.shift() && input.wheel().y != 0) _size = std::clamp(_size + input.wheel().y, 8.0, 40.0);
     _pane->place(area(), _size);
     if (!_pane->ended()) _pane->hears(input);
-    if (const std::string words = _pane->copied(); !words.empty()) copy_words(words);
+    clip(*_pane);
     _pane->update(dt);
   }
   if ((!_pane || _pane->ended()) && (input.pressed(Key::Enter) || input.pressed(Key::Escape))) exit();
@@ -59,7 +60,7 @@ void ProgramWindow::draw(Graphics& g) {
   if (!_pane) g.draw_text(_wrong + ".  Enter closes this.", Rectangle{12, 12, width() - 24, height() - 60}, 18, theme.danger, Align::Start);
   else if (const auto code = _pane->ended())
     g.draw_text(std::format("{} has ended with {}.  Enter closes this window.", _pane->name(), std::int64_t(*code)), {10, y}, 15, *code == 0 ? theme.accent : theme.danger);
-  else g.draw_text(std::format("{}   \xc2\xb7   Ctrl+Shift+C copies, Ctrl+V pastes, Shift+PageUp goes back{}", harmless(_pane->command()), _pane->up() ? "   \xc2\xb7   looking back" : ""), {10, y}, 15, theme.faint);
+  else g.draw_text(std::format("{}   \xc2\xb7   Ctrl+Shift+C copies, Ctrl+{}V pastes, Shift+PageUp goes back{}", harmless(_pane->command()), as_on_linux ? "Shift+" : "", _pane->up() ? "   \xc2\xb7   looking back" : ""), {10, y}, 15, theme.faint);
 }
 
 void ProgramWindow::write_told() {

@@ -19,12 +19,18 @@
 using namespace terminal;
 
 namespace {
+/// "@7" in a script or a word: how long a `sleep` takes, as only this run of the test says it.
+std::string own(std::string s) {
+  static const std::string run = std::format("999.{}", ::getpid()); // one that it forks says the same
+  for (std::size_t at; (at = s.find('@')) != std::string::npos;) s.replace(at, 1, run);
+  return s;
+}
 Found shell(const std::string& script) { return {start_of("/bin/sh", {"-c", script}), {}, {}}; }
 
 struct Runs {
   std::unique_ptr<Program> p;
   std::string said;
-  explicit Runs(const std::string& script, int columns = 80, int rows = 24) : p(std::make_unique<Program>(shell(script).line, columns, rows, "/", std::function<void()>{})) {}
+  explicit Runs(const std::string& script, int columns = 80, int rows = 24) : p(std::make_unique<Program>(shell(own(script)).line, columns, rows, "/", std::function<void()>{})) {}
   bool until(const std::string& words, double seconds = 5) {
     const auto end = std::chrono::steady_clock::now() + std::chrono::duration<double>(seconds);
     while (said.find(words) == std::string::npos && std::chrono::steady_clock::now() < end) said += p->take(), std::this_thread::sleep_for(std::chrono::milliseconds(2));
@@ -38,7 +44,8 @@ struct Runs {
 };
 
 /// How many processes there are with this word on their command line.
-int with(const std::string& word) {
+int with(const std::string& said) {
+  const std::string word = own(said);
   int n = 0;
   std::error_code none;
   for (const auto& each : std::filesystem::directory_iterator("/proc", none)) {
@@ -66,45 +73,45 @@ ZEN_TEST("all it says arrives, to the last word, and then how it ended") {
 }
 
 ZEN_TEST("what it leaves behind keeps neither its end nor its last words") {
-  Runs r("sleep 1234.5 & echo said and done");
+  Runs r("sleep @1 & echo said and done");
   const auto from = std::chrono::steady_clock::now();
   ZEN_CHECK_SAME(r.ends(), 0L);
   ZEN_CHECK(std::chrono::steady_clock::now() - from < std::chrono::seconds(2) && r.said == "said and done\r\n");
-  ZEN_CHECK_SAME(with("1234.5"), 1); // it belongs to the tab, which is there yet
+  ZEN_CHECK_SAME(with("@1"), 1); // it belongs to the tab, which is there yet
   r.p.reset();
-  ZEN_CHECK(none_with("1234.5", 4));
+  ZEN_CHECK(none_with("@1", 4));
 }
 
 ZEN_TEST("with the tab goes all that was started in it, however it puts itself apart") {
   // In the background, in a session of its own, one that nobody waits for, and one that will not hear of it.
-  Runs r("sleep 4321.1 & setsid sleep 4321.2 & (setsid sh -c 'sleep 4321.3 & sleep 4321.4' >/dev/null 2>&1 </dev/null &) ; "
-         "nohup sh -c 'trap \"\" HUP TERM; sleep 4321.5' >/dev/null 2>&1 & sleep 0.3; echo all up; cat");
+  Runs r("sleep @21 & setsid sleep @22 & (setsid sh -c 'sleep @23 & sleep @24' >/dev/null 2>&1 </dev/null &) ; "
+         "nohup sh -c 'trap \"\" HUP TERM; sleep @25' >/dev/null 2>&1 & sleep 0.3; echo all up; cat");
   ZEN_CHECK(r.until("all up"));
-  for (const char* each : {"4321.1", "4321.2", "4321.3", "4321.4", "4321.5"}) ZEN_CHECK_SAME(with(std::string("sleep\0", 6) + each), 1);
+  for (const char* each : {"@21", "@22", "@23", "@24", "@25"}) ZEN_CHECK_SAME(with(std::string("sleep\0", 6) + each), 1);
   r.p.reset();
-  ZEN_CHECK(none_with("4321.", 5));
+  ZEN_CHECK(none_with("@2", 5));
 }
 
 ZEN_TEST("one that starts others as fast as it can is ended too") {
-  Runs r("f() { while :; do sleep 5432.1 & sleep 0.01; done; }; trap '' HUP; f & f & echo going; f");
+  Runs r("f() { while :; do sleep @3 & sleep 0.01; done; }; trap '' HUP; f & f & echo going; f");
   ZEN_CHECK(r.until("going"));
   std::this_thread::sleep_for(std::chrono::milliseconds(300));
   r.p.reset();
-  ZEN_CHECK(none_with("5432.1", 7));
+  ZEN_CHECK(none_with("@3", 7));
 }
 
 ZEN_TEST("a window that is ended in the middle, by whatever, takes its programs with it") {
   // Another process has the tab, and is killed: it tells nobody.
   const pid_t window = ::fork();
   if (window == 0) {
-    Runs r("trap '' HUP; sleep 6543.2 & sleep 6543.2");
+    Runs r("trap '' HUP; sleep @4 & sleep @4");
     ::pause();
   }
   const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(5);
-  while (with("6543.2") < 3 && std::chrono::steady_clock::now() < end) std::this_thread::sleep_for(std::chrono::milliseconds(20));
-  ZEN_CHECK(with("6543.2") >= 3);
+  while (with("@4") < 3 && std::chrono::steady_clock::now() < end) std::this_thread::sleep_for(std::chrono::milliseconds(20));
+  ZEN_CHECK(with("@4") >= 3);
   ::kill(window, SIGKILL), ::waitpid(window, nullptr, 0);
-  ZEN_CHECK(none_with("6543.2", 5));
+  ZEN_CHECK(none_with("@4", 5));
 }
 
 ZEN_TEST("one that is asked to end may put down what it has") {

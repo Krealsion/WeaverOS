@@ -265,7 +265,7 @@ def look(c, there, s):
         along = None
     if along:  # a build that is handed out has it
         asks(s, lambda: me("take", along[1]))
-        c.that("the tutorial is known by its bytes, and is said to have come along", page()[0].startswith("Put in the tutorial, Grow a plant?\n\nThe way in: eight small things") and "It came with your WeaverOS, version " in page()[0], page()[0])
+        c.that("the tutorial is known by its bytes, and is said to have come along", page()[0].startswith("Put in the tutorial, Grow a plant?\n\nThe way in: eight small things") and re.search(r"\n\nVersion [0-9.]+, which came with your WeaverOS\.\n\n", page()[0]), page()[0])
         s.answer("first-steps", "no")
         until(lambda: "first-steps" in s.guest("approvals", "list").rpartition("no, for now")[2], 5)
     asks(s, lambda: me("take", make(zips, "1.0", name="first-steps")))

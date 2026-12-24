@@ -388,19 +388,18 @@ def anew(p):
 
 def alike(p):
     """The same program in ours and in tmux: every letter in the same cell, and the cursor too."""
-    text = os.path.join(p.data, "text.txt")
-    with open(text, "w", encoding="utf-8") as f:
+    # By their names alone, as they are run in that folder: a screen has no room for the way to it.
+    with open(os.path.join(p.data, "text.txt"), "w", encoding="utf-8") as f:
         f.write("".join("%03d  some words, tabs\tand\tmore, caf\u00e9 \u65e5\u672c %s\n" % (i, "x" * (i % 60)) for i in range(120)))
-    colours = os.path.join(p.data, "colours.sh")
-    with open(colours, "w") as f:
+    with open(os.path.join(p.data, "colours.sh"), "w") as f:
         f.write("for b in 0 1 2 3 4 5 6 7; do for f in 0 1 2 3 4 5 6 7; do printf '\\033[3%d;4%dm %d%d ' $f $b $f $b; done; printf '\\033[m\\n'; done\n"
                 "printf '\\033[7mswapped\\033[m \\033[1;31mbold red\\033[m\\n\\033[3;40Hthere\\033[8;1H\\033[2Kgone\\033[10;5Hend'; sleep 4\n")
     cases = [("bash", "80x24", ["1.0", "!", "=printf '%s\\n' one two three | column", ENTER, "0.6", "!", CTRL + "+l", "0.4", "!"], "env 'PS1=> ' bash --norc --noprofile"),
-             ("vim", "90x24", ["1.5", "!", "=Gixyz", ESCAPE, "0.6", "!", "=gg3dd", "=:sp", ENTER, "0.6", "!"], "vim -n -u NONE " + text),
-             ("less", "76x22", ["1.2", "!", "=/077", ENTER, "0.6", "!", "= ", "0.4", "!"], "less " + text),
-             ("nano", "90x24", ["1.2", "!", "=words", CTRL + "+k", "0.5", "!"], "nano -I " + text),
+             ("vim", "90x24", ["1.5", "!", "=Gixyz", ESCAPE, "0.6", "!", "=gg3dd", "=:sp", ENTER, "0.6", "!"], "vim -n -u NONE text.txt"),
+             ("less", "76x22", ["1.2", "!", "=/077", ENTER, "0.6", "!", "= ", "0.4", "!"], "less text.txt"),
+             ("nano", "90x24", ["1.2", "!", "=words", CTRL + "+k", "0.5", "!"], "nano -I text.txt"),
              ("man", "80x24", ["2.0", "!", "= ", "0.6", "!"], "man ls"),
-             ("colours", "80x20", ["1.2", "!"], "sh " + colours)]
+             ("colours", "80x20", ["1.2", "!"], "sh colours.sh")]
     if shutil.which("mc"):
         cases.append(("mc", "100x30", ["2.5", "!", "F1", "1.0", "!"], "mc -u -d /usr /etc"))
     as_bytes = {ENTER: "\\r", ESCAPE: "\\x1b", CTRL + "+l": "\\x0c", CTRL + "+k": "\\x0b", "F1": "\\x1bOP"}

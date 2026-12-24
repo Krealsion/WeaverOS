@@ -183,7 +183,7 @@ def main():
 
     # ---- a session that runs, and a clone that is not built (again) ----
     s = stand_in(top)
-    s.program_of = lambda pid: s.session_parts[0]
+    s.program_of, s.held = lambda pid: s.session_parts[0], lambda file: True
     p = clone(s)
     write(p.home, "door.json", {"pid": 7}), write(p.home, "guests.json", {"listen": 1, "guests": [{"name": "ada", "credential": "x", "person": True}]})
     write(p.data, "terminal/settings.json", {"name": "ada"})

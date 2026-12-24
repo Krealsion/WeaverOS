@@ -3,6 +3,7 @@ and Wayland by sway without a screen. A check presses keys and buttons in them a
 window, and takes a picture. What this machine shows for real is never used: neither its DISPLAY nor its
 WAYLAND_DISPLAY is handed on.
 """
+import atexit
 import ctypes
 import json
 import os
@@ -10,6 +11,7 @@ import shutil
 import socket
 import struct
 import subprocess
+import tempfile
 import time
 
 import own
@@ -18,13 +20,20 @@ from own import until
 KEYS = {"Tab": 15, "Return": 28, "Escape": 1, "space": 57, "Up": 103, "Down": 108, "Prior": 104, "Next": 109, "a": 30}  # as Linux numbers them
 
 
+def folder():
+    """One for a display's own sockets, right in /tmp: the way to a socket has at most 107 letters, and a check's folder
+    takes most of those. It goes as the check ends."""
+    f = tempfile.mkdtemp(prefix="weaveros-", dir="/tmp")
+    atexit.register(shutil.rmtree, f, ignore_errors=True)
+    return f
+
+
 class Display:
     """What both have. `env` is what a program is started with to come up here."""
     needs, how = (), ""
 
     def __init__(self):
-        self.folder = own.folder("unseen")
-        os.chmod(self.folder, 0o700)
+        self.folder = folder()
         self.programs = []
         self.env = {k: v for k, v in os.environ.items() if k not in ("DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "SDL_VIDEO_DRIVER", "SWAYSOCK")}
         # A folder of its own: Wayland looks for a display in it by itself, and would find this machine's.

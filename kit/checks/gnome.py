@@ -13,7 +13,8 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import trial  # noqa: E402
-from trial import PIECE, PROGRAM, REPO, own, until  # noqa: E402
+import unseen  # noqa: E402
+from trial import PIECE, PROGRAM, REPO, until  # noqa: E402
 
 WEAVEROS = os.path.join(REPO, "build", "weaveros", "weaveros")
 TAB, ENTER, CTRL, SHIFT = 15, 28, 29, 42
@@ -26,7 +27,7 @@ class Gnome:
     def __init__(self, size="1280x900"):
         from gi.repository import Gio, GLib
         self.GLib = GLib
-        self.folder = own.folder("gnome")
+        self.folder = unseen.folder()
         home = os.path.join(self.folder, "home")
         self.env = {k: v for k, v in os.environ.items() if k not in ("DISPLAY", "WAYLAND_DISPLAY", "PULSE_SERVER")}
         self.env.update(XDG_RUNTIME_DIR=self.folder, HOME=home, XDG_CONFIG_HOME=home + "/.config", XDG_CACHE_HOME=home + "/.cache", XDG_DATA_HOME=home + "/.local/share", LIBGL_ALWAYS_SOFTWARE="1",

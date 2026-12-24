@@ -1,65 +1,46 @@
-"""tried: `weaveros.py new`, `make` and `try`, one after the other, as an agent says them: a whole application comes out, a
-mistake in it is shown and not buried, what it forgets is said, and nothing of the person's session is touched. It is made for
-the box where what that takes is here, and native otherwise.
-
-For kit/setup/new.py, made.py and tried.py.
+"""tried: `try_piece.py`, by which somebody tries a piece of their own, says that a good one holds, and what is wrong with one
+that shows something else, or that is not there.
 """
-CHECK = {"seconds": 150, "heavy": True}
+CHECK = {"seconds": 20, "parts": {"native": {}, "boxed": {"needs": ["box"]}}}
 
 import os
-import re
 import subprocess
 import sys
 
-import own
+import trial
+from trial import PIECE, own
 
-c = own.Check()
-top = own.folder("tried")
-app = os.path.join(top, "score")
-source = os.path.join(app, "score.cpp")
-home = os.path.join(top, "home")
-env = {**os.environ, "WEAVEROS_HOME": home}
+TRY = os.path.join(trial.REPO, "kit", "checks", "try_piece.py")
+BOXED = os.path.join(trial.REPO, "build", "pieces", "check-piece.wasm")
 
 
-def say(*words):
-    r = subprocess.run([sys.executable, "-B", os.path.join(own.REPO, "weaveros.py"), *words], capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=top, env={**env, "PYTHONUTF8": "1"})
+def tried(*args):
+    r = subprocess.run([sys.executable, "-B", TRY, "counter", *args], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=200)
     return r.returncode, r.stdout + r.stderr
 
 
-def change(before, after):
-    with open(source, encoding="utf-8") as f:
-        text = f.read()
-    assert text.count(before) == 1, (text.count(before), before)
-    with open(source, "w", encoding="utf-8", newline="\n") as f:
-        f.write(text.replace(before, after))
+COUNTS = ("--says", "Count: 0", "--do", "click:Count one more", "--then", "Count: 1")
 
 
-code, said = say("new", "score", "--in", top)
-c.that("`new` makes one, and says where the pages on its parts are", code == 0 and os.path.isdir((re.search(r"What one can be made of: (.*?), with", said) or [0, ""])[1]), said)
-code, said = say("try", app)
-c.that("`try` before `make` says so", code == 1 and "weaveros.py make" in said, said)
-code, said = say("make", app)
-c.that("`make` builds it, and says how it is tried, opened and put in", code == 0 and all(w in said for w in ("weaveros.py try ", "load score ", "--watch", "take ")), said)
-library = (re.search(r"in \d+ s: (.*)", said) or [0, ""])[1].strip()
-code, said = say("try", app, "click:A name", "type:Ada", "press:Enter", "type:Grace", "press:Enter", "type:Alan", "press:Enter", "click:+", "click:+")
-c.that("`try` plays it, and says what is on its window", code == 0 and all(w in said for w in ("2 in all", "Ada", "Grace", "Alan")), said)
-c.that("and that it is kept", "it shows the same" in said, said)
-picture = os.path.join(os.path.dirname(library), "score.png")
-c.that("and where a picture of it is", picture in said and os.path.getsize(picture) > 2000, said)
-code, said = say("try", app, "click:Nowhere")
-c.that("an act that is not possible ends it, with what is on the window then", code == 1 and "'Nowhere'" in said and "0 in all" in said, said)
-change("++rows[i].count;", "++rows[i].cuont;")
-code, said = say("make", app)
-c.that("a mistake is shown with its line, and without the compiler's own long words", code == 1 and "cuont" in said and "score.cpp" in said and max(map(len, said.splitlines())) <= 600, said)
-code, said = say("try", app)
-c.that("and `try` says that it is an older one that it has", "was changed after it was built" in said, said)
-change("++rows[i].cuont;", "++rows[i].count;"), change("ZEN_KEEP(rows, typed);", "ZEN_KEEP(typed);"), change("for (Row& each : rows) each.count = 0;", 'throw std::runtime_error("there is no paper");')
-code, said = say("make", app)
-code, said = say("try", app, "click:A name", "type:Ada", "press:Enter")
-c.that("what it forgets is said, with the word for it", "is missing in ZEN_KEEP" in said and "Ada" not in said.split("ZEN_KEEP")[-1], said)
-code, said = say("try", app, "click:A name", "type:Ada", "press:Enter", "click:All to 0")
-c.that("and what goes wrong in it, in its own words", code == 1 and "there is no paper" in said, said)
-c.that("nothing was made or begun in the person's home", not os.path.exists(home))
+def native(c):
+    code, said = tried(PIECE, *COUNTS)
+    c.that("one that is good holds, through new code and a restart", code == 0 and "FAILED" not in said and "held    it comes back after a restart as it was" in said, said)
+    code, said = tried(PIECE, "--says", "Count: 7")
+    c.that("one that shows something else is red, with what it shows", code == 1 and "FAILED  it shows \"Count: 7\"" in said and "Count: 0" in said, said)
+    code, said = tried(PIECE + ".gone")
+    c.that("where there is none, that is said, and nothing is tried", code == 2 and "there is nothing at" in said and "home:" not in said, said)
+
+
+def boxed(c):
+    code, said = tried(BOXED, "--native", PIECE, *COUNTS)
+    c.that("a boxed one is good, and its native build goes on where it was", code == 0 and "FAILED" not in said and "held    its native build goes on" in said, said)
+
+
+def main():
+    c = trial.Check()
+    own.part({"native": native, "boxed": boxed})[1](c)
+    return c.done()
+
 
 if __name__ == "__main__":
-    sys.exit(c.done())
+    sys.exit(main())

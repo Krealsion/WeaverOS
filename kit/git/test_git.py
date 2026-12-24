@@ -285,7 +285,10 @@ def sends(c):
         c.that("it can still be sent, as git asks then; and that is said", step.unasked and not sending.cannot(r), sending.cannot(r))
         c.go([step])
         c.that("it ends with that, and not as a failure", step.state == "sign-in", (step.state, step.said))
+        os.environ.update({"GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never"})      # as somebody's own surroundings may say, and those of a check do
         line, env = sending.by_hand(step)
+        for k in ("GIT_TERMINAL_PROMPT", "GCM_INTERACTIVE"):
+            del os.environ[k]
         c.that("and in the terminal it is the same line, with git free to ask", line[1:] == step.line[1:] and "GIT_TERMINAL_PROMPT" not in env and "GCM_INTERACTIVE" not in env, line)
     finally:
         refuser.shutdown()
@@ -425,6 +428,17 @@ def window(c):
     os.remove(t.path("..", "data", "git", "repositories.json"))
     h = Hands("push")
     c.that("with none known it says how to name them", "names a folder" in h.draw(), h.draw())
+    text = h.press("+", *t.path("nowhere"), "enter")
+    c.that("one that is not there is said, and the line stays to be mended", "is not there" in " ".join(text.split()) and h.hub.writing is not None, " ".join(text.split())[-300:])
+    h.press("escape")
+    was_scan, os.scandir = os.scandir, lambda f=".": (_ for _ in ()).throw(PermissionError(13, "no")) if str(f) == t.path("shut") else was_scan(f)
+    os.makedirs(t.path("shut"))
+    try:
+        text = h.press("+", *t.path("shut"), "enter")
+        c.that("one that this account may not look into is not called empty", "may not look into" in " ".join(text.split()), text[-300:])
+        h.press("escape")
+    finally:
+        os.scandir = was_scan
     text = h.press("+", *t.top, "enter")
     c.that("a folder that is named is looked in, and kept", "loom" in text and repos.Kept().folders == [os.path.abspath(t.top)], (text[:300], repos.Kept().folders))
 

@@ -65,6 +65,7 @@ an agent in.
 | `session` | the session's program |
 | `core` | the small libraries it is made of: what is kept, stored, logged, installed and sent as mail |
 | `keeper` | what keeps the session up, and looks after its home |
+| `docs/options.md` | [what you can set](docs/options.md), all in one file of yours |
 | `kit` | what a guest reaches the session with: [the kit](kit/README.md) |
 | `prompts` | the parts an agent's prompt is put together from: [prompts](prompts/README.md) |
 | `docs` | [setting it up](docs/setup.md), [starting out](docs/start.md), [the terminal](docs/terminal.md), [your applications](docs/your-applications.md), [the folder that is handed out](docs/handed-out.md), [on Linux](docs/linux.md) |

@@ -73,9 +73,9 @@ Fedora. Give it a clone of its own, or keep yours where others may read, in `/sr
 
 - **A key to bring it up.** No program takes one for itself here. In your desktop's settings, under the keyboard's own
   shortcuts, let a key of your choice run `<your clone>/build/weaveros/weaveros --show`: it brings the terminal up, and puts
-  it away when it is in front. `hotkey` in `settings.json` says nothing here.
-- **Where it stands.** On X11 it lies across the top of the screen the mouse is on, as on Windows. On Wayland the desktop
-  places every window, so it is one like any other there, with a frame. Closing it puts it away, and a second start shows it
+  it away when it is in front. The option `hotkey` does nothing here.
+- **Where it stands.** On X11 it lies across the top of the screen the mouse is on, as on Windows, or where [your options](options.md) say. On
+  Wayland the desktop places every window, so it is one like any other there, with a frame, and those options do nothing. Closing it puts it away, and a second start shows it
   again; `quit` ends it, and so does the system when it asks, by `SIGTERM`.
 - **Programs.** `run bash`, `run htop`, `run vim notes.txt`. A program is found on your `PATH`, never in the folder it runs
   in, and is started as it is: words may stand in `'...'` and `"..."`, and `~/` is your own folder. What a shell would do,

@@ -3,7 +3,7 @@
 // is, and O asks for a window with no frame on top of all others. What it asks the session for is no better: W shows a
 // picture from outside of its folder, C puts words on the clipboard, S saves more than fits, N writes a thousand notes,
 // F plays a thousand sounds at once, P draws what cannot be drawn, and H leaves nobody else any time. Q is a
-// piece that has much to do, and means well. For kit/checks/files.py, which runs it native too, K plays a sound of its own, and I has it rest.
+// piece that has much to do, and means well. For kit/checks/files.py, which runs it native too, K plays a sound of its own, I has it rest, and E breaks it down.
 #include <zengine.hpp>
 
 #include <cstdlib>
@@ -59,6 +59,7 @@ public:
       for (int i = 0; i < 1000; ++i) play(Tone{});
     if (input.pressed(Key::K)) play("bell.wav");
     if (input.pressed(Key::I)) rests = true;
+    if (input.pressed(Key::E)) throw std::runtime_error("it broke");
     if (input.pressed(Key::P)) absurd = !absurd;
     if (input.pressed(Key::H)) heavy = 15;
     if (input.pressed(Key::Q)) busy = busy ? 0 : 7; // 140 of the 200 million steps it may take

@@ -604,6 +604,9 @@ void Session::forget_files(Piece& p) {
   p.assets->forget();
   p.screen->forget_pictures();
   p.sounder->forget_files();
+  // What it or the session missed may be there now, and what still is not is missed again as it is asked for. Code that
+  // could not be loaded is no better for it, and nobody complained of that in its name.
+  if (p.complained.contains(p.trouble)) p.trouble.clear();
   p.complained.clear();
 }
 
@@ -1274,6 +1277,8 @@ void Session::drive(Piece& p, const std::string& what) {
   else if (what == "show") p.screen->reveal();
   else if (what == "step") p.paused = true, step(p, 1);
   else if (what == "again") {
+    forget_files(p); // it begins with them as they are now, and in no trouble for what was before
+    tell_files(p);
     tell(p.id, zen::msg::Recall{zen::as_bytes(zen::Kept(zen::Kept::Map{}).to_bytes())});
     p.paused = false;
     p.fresh = true;
@@ -1423,10 +1428,22 @@ void Session::look_for_new_code() {
   }
 }
 
+bool Session::broke_down(const Piece& p) {
+  try {
+    const auto kept = zen::Kept::from_bytes(zen::as_text(zen::held_by(_bus, p.id).kept));
+    const zen::Kept* why = kept ? kept->find("trouble") : nullptr;
+    return why && why->as_text() && !why->as_text()->empty();
+  } catch (const std::exception&) {
+    return true; // it does not say
+  }
+}
+
 void Session::look_for_new_files() {
   for (auto& p : _pieces) {
     if (!p->files || p->stopped || held_back(p->owner) || !p->files->changed()) continue;
+    const std::string stands = broke_down(*p) ? p->trouble : std::string();
     forget_files(*p);
+    if (!stands.empty()) p->trouble = stands, p->complained.insert(stands);
     tell_files(*p);
     step(*p, 0); // seen at once, also in one that rests or is paused
   }

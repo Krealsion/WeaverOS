@@ -572,6 +572,7 @@ private:
   void forget_files(Piece& p);
   void tell_files(Piece& p);
   void look_for_new_files();
+  bool broke_down(const Piece& p); ///< whether the game stands still with what it threw, until new code or `again`
   void tell_traps();         ///< which of them stopped on a fault, and go on
   void step(Piece& p, int times);
   fs::path copy_of(const std::string& name, const fs::path& file);

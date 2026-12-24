@@ -133,6 +133,43 @@ def main():
                 pass  # where its folder would be
             s.guest("do", still, "press:S")
             c.that("%s: so is a save that cannot be written" % kind, until(lambda: "The game could not be saved to" in told(still)[0], 3), told(still)[0])
+
+            # ---- what is wrong, while it is ----
+            c.that("%s: a sound that cannot be read is trouble" % kind, "TROUBLE: The sound bell.wav" in row(seen), row(seen))
+            put("bell.wav", wav())
+            c.that("%s: and none any more once it is mended" % kind, until(lambda: "TROUBLE" not in row(seen), 4), row(seen))
+            os.remove(os.path.join(assets, "bell.wav"))
+            time.sleep(1.2)
+            s.guest("do", seen, "press:K")
+            until(lambda: "TROUBLE" in row(seen), 3)
+            s.guest("drive", seen, "again")
+            c.that("%s: begun anew, it is not in trouble for what was before" % kind, until(lambda: "TROUBLE" not in row(seen), 3), row(seen))
+            os.remove(os.path.join(assets, "ship.png"))
+            until(lambda: "TROUBLE" in row(seen), 4)
+            s.guest("drive", seen, "again")
+            time.sleep(0.5)
+            c.that("%s: but for what still is wrong" % kind, "TROUBLE: There is no picture called ship.png" in row(seen), row(seen))
+            put("ship.png", png(48, 24, ORANGE))
+            c.that("%s: and not once that is there" % kind, until(lambda: shown(seen) == ORANGE and "TROUBLE" not in row(seen), 4), (shown(seen), row(seen)))
+            s.guest("do", seen, "press:E")
+            c.that("%s: one that broke down is in trouble" % kind, until(lambda: "it broke" in row(seen), 3), row(seen))
+            put("ship.png", png(48, 24, BLUE))
+            time.sleep(1.2)
+            c.that("%s: whatever becomes of its files" % kind, "it broke" in row(seen), row(seen))
+            s.guest("drive", seen, "again")
+            c.that("%s: until it is begun anew" % kind, until(lambda: "TROUBLE" not in row(seen) and "Count: 0" in s.guest("read", seen), 3), (row(seen), s.guest("read", seen)))
+            with open(lib, "rb") as f:
+                good = f.read()
+            with open(lib, "wb") as f:
+                f.write(b"\0asm no code" if kind == "boxed" else b"no code")
+            c.that("%s: code that cannot be loaded is trouble too" % kind, until(lambda: "the new code could not be loaded" in row(seen), 6), row(seen))
+            s.guest("drive", seen, "again")
+            put("ship.png", png(48, 24, ORANGE))
+            until(lambda: shown(seen) == ORANGE, 4)
+            c.that("%s: until it is mended, and neither a picture nor `again` does that" % kind, "the new code could not be loaded" in row(seen), row(seen))
+            with open(lib, "wb") as f:
+                f.write(good)
+            c.that("%s: as good code does" % kind, until(lambda: "TROUBLE" not in row(seen), 6), row(seen))
             for each in (seen, still):
                 s.guest("unload", each)
         c.that("and the session went on through all of it", s.proc.poll() is None, s.read("said.txt")[-500:])

@@ -138,7 +138,7 @@ bool Session::root_would(What what, const std::string& name, const std::string& 
     if (denied) return no("'" + name + "' is denied, and says nothing", "lift " + name);
     if (!now && !runs) return no("'" + name + "' is not decided about yet", "allow " + name);
     // One let in by developer mode has no decision yet: this makes it one, for the build that runs.
-    const std::vector<std::string> has = now ? now->send : first_speech(artifact, runs_boxed(artifact));
+    const std::vector<std::string> has = speech_for(artifact, runs_boxed(artifact));
     const bool any = std::ranges::find(has, "any shape -> any target") != has.end();
     const std::string now_and_later = runs ? ", from now on and at each load; it goes on running" : ", from its next load on";
     if (what == What::MayNotSay && rule.empty()) {
@@ -217,7 +217,7 @@ bool Session::root_does(What what, const std::string& name, const std::string& r
   case What::MaySay:
   case What::MayNotSay: {
     Decision d;
-    if (const Decision* had = _store.find(artifact)) d = *had;
+    if (const Decision* had = _store.find(artifact)) d = *had, d.send = speech_for(artifact, runs_boxed(artifact)); // as the row said
     else {
       fs::path running;
       for (const auto& p : _pieces)

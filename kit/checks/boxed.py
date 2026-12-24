@@ -205,6 +205,63 @@ def kinds(c, boxed_from):
         shutil.rmtree(s.home, ignore_errors=True)
 
 
+def words_of_a_kind(c, boxed_from):
+    """What one may say goes by whether it is boxed or native as it runs, whatever was written down for another build under its name."""
+    ANY = "any shape"
+    p = root.Part("boxed-words", 7757, asking=True)
+    s = p.s
+    says = lambda n: s.guest("who", n)  # noqa: E731
+    wants = os.path.join(s.home, "libs", "wants.wasm")
+    try:
+        w = p.root()
+        for n, source in (("old", boxed_from), ("mine", PIECE), ("turned", boxed_from)):
+            s.guest("load", n, s.lib(source, n + ".lib"))
+            w.do("allow " + n, "is loaded")
+        s.guest("load-weave", "helper", s.lib(WEAVE, "helper.lib"), "check.helper")
+        w.do("allow helper", "is loaded")
+        with open(wants, "wb") as f:
+            f.write(module_that_wants("path_open"))
+
+        # ---- new code of the other kind, allowed, that cannot be loaded ----
+        for n in ("mine", "helper"):
+            s.guest("reload", n, wants)
+            said = w.do("allow " + n, "could not be loaded")
+            c.that("%s, native, goes on when a boxed build in its place cannot be loaded, and may say what it could" % n, "the old code goes on" in said and "boxed" not in says(n).splitlines()[0] and ANY in says(n), (said, says(n)))
+        bad = os.path.join(s.home, "libs", "bad.dll")
+        with open(bad, "w") as f:
+            f.write("this is no library")
+        s.guest("reload", "turned", bad)
+        s.answer("turned", "deny")
+        until(lambda: not s.rules()["turned"]["may_run"])
+        w.do("lift turned", "taken back")
+        s.guest("reload", "turned", bad)
+        said = w.do("allow turned", "could not be loaded")
+        c.that("a boxed one goes on when a native build in its place cannot be loaded, and may say no more than it could", "the old code goes on" in said and "piece, boxed" in says("turned") and ANY not in says("turned") and "zengine.Picture" in says("turned"), (said, says("turned")))
+
+        # ---- a home from before a boxed one's words were its own ----
+        w.close()
+        s.guest("shutdown", "to put an older file back", who="joshua")
+        s.proc.wait(10)
+        file = json.loads(s.read("loom-authority.json"))
+        for r in file["fields"]["rules"]:
+            if r["artifact"] == "old":
+                r["send"] = [ANY + " -> any target"]
+        s.write("loom-authority.json", file), s.write("answers.txt", "")
+        p.start()
+        until(lambda: s.runs("old"), 8)
+        c.that("a boxed one whose decision lets it say anything, which root never said, says what a window needs", "piece, boxed" in says("old") and ANY not in says("old") and "zengine.Picture" in says("old"), says("old"))
+        w = p.root()
+        row = w.line("revoke old zengine.Copy v1 -> role zengine.screen")
+        c.that("and root is shown that", row[1] and "may not say `zengine.Copy" in row[2] and ANY not in row[2], row)
+        w.enter(row)
+        until(lambda: "zengine.Copy" not in says("old"), 4)
+        c.that("and takes one word of it back, and gives none", "zengine.Copy" not in says("old") and "zengine.Picture" in says("old") and ANY not in says("old"), says("old"))
+        w.do("allow old any shape -> any target", "from now on")
+        c.that("what root itself lets a boxed one say, it may say", until(lambda: ANY in says("old"), 4), says("old"))
+    finally:
+        p.end()
+
+
 def main():
     c = trial.Check()
     os.environ["SDL_VIDEO_DRIVER"] = "dummy"  # its clipboard is its own, whatever goes wrong here
@@ -356,6 +413,7 @@ def main():
         p.end()
 
     kinds(c, boxed_from)
+    words_of_a_kind(c, boxed_from)
 
     # ---- a session of an agent's own asks nobody, and boxed is boxed there too ----
     s = trial.Trial(7757, "boxed-own")

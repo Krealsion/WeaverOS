@@ -586,7 +586,7 @@ private:
   std::string brought_down(bool* weave);
   /// The person allowed a new build that could not be loaded: the one before it, which they had
   /// allowed too, is the one allowed again.
-  void allow_again(const std::string& artifact, const fs::path& running);
+  void allow_again(const std::string& artifact, const fs::path& running, bool boxed);
   bool keep_core(const fs::path& core, const std::string& build, fs::path* kept, std::string* words);
   void look_for_new_code();
   void open_door();
@@ -602,6 +602,8 @@ private:
   /// pinned before it is judged, an approved piece may say what its decision says, and a load
   /// refused for want of a decision is marked so that it is held (`_undecided`).
   loom::AdmissionPolicy approvals_policy();
+  /// Records what is decided about a build. What stood for another until now is kept in mind for `allow_again`.
+  bool put_for_build(const loom::host::AuthorityRule& next, std::string* why);
   /// Whether developer mode lets this in without asking the person; said when it does.
   bool let_in(const loom::AdmissionRequest& req);
   /// Hold a load the policy refused for want of a decision, and ask the person. Always false: the
@@ -665,6 +667,7 @@ private:
   std::map<std::string, std::unique_ptr<log::Book>> _own_logs; ///< by whose, <home>/private/
   std::vector<HeldBack> _held_back;
   std::map<std::string, std::string> _denied; ///< what the person denied, by artifact, and when
+  std::map<std::string, loom::host::AuthorityRule> _stood; ///< the decision before the last, by artifact
   std::map<std::string, std::vector<std::string>> _speech; ///< what each may say, where root set it, by artifact
   std::unique_ptr<log::Book> _root_log;       ///< <home>/private/root.log
   std::unique_ptr<Wake> _root_wake;

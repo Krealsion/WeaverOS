@@ -565,12 +565,15 @@ bool Session::load_absent(const std::string& name, loom::Mail* mail, std::string
   return ok;
 }
 
-void Session::allow_again(const std::string& artifact, const fs::path& running) {
+void Session::allow_again(const std::string& artifact, const fs::path& running, bool boxed) {
   const loom::host::AuthorityRule* now = _store.find(artifact);
   const std::string build = loom::file_content_id_or_empty(utf8(running));
   if (now == nullptr || !now->may_run || build.empty() || now->content_id == build) return;
   loom::host::AuthorityRule before = *now;
   before.content_id = build;
+  // What it could say, and not what the one that came to nothing would have: that may have been of the other kind.
+  before.send = speech_for(artifact, boxed);
+  if (const auto was = _stood.find(artifact); was != _stood.end() && was->second.content_id == build && !_speech.contains(artifact)) before.send = was->second.send;
   before.note = "the build before one that was allowed and could not be loaded; it had been allowed itself";
   std::string why;
   if (!_store.put(before, &why)) note("", artifact + ": the build before could not be allowed again: " + why, true);
@@ -714,7 +717,7 @@ bool Session::reload(const std::string& name, const std::string& path, loom::Mai
     std::string failed;
     if (!l.ok) {
       failed = l.error.empty() ? r.error : l.error;
-      allow_again(name, before);
+      allow_again(name, before, p->boxed);
       _asking_owner = p->owner;
       l = _kernel->load(name, utf8(before), role);
       say_policy_notes();
@@ -947,7 +950,7 @@ bool Session::reload_weave(Service& w, const std::string& path, std::string* wor
   if (!l.ok) {
     const std::string failed = l.error.empty() ? r.error : l.error;
     fs::remove(fresh, bad);
-    allow_again(kernel_name, before);
+    allow_again(kernel_name, before, w.boxed);
     _asking_owner = w.owner;
     l = _kernel->load(kernel_name, utf8(before), w.role);
     say_policy_notes();

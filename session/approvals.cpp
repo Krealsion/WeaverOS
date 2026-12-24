@@ -120,7 +120,7 @@ loom::AdmissionPolicy Session::approvals_policy() {
         a.note = std::format("build {} allowed by the person's \"rebuilds until {}\" for {}",
                              brief(build), allowed->until_text, allowed->owner);
         std::string why;
-        if (_store.put(a, &why)) note("", req.name + ": " + a.note, false);
+        if (put_for_build(a, &why)) note("", req.name + ": " + a.note, false);
         else note("", req.name + ": a rebuild under \"rebuilds until\" not recorded: " + why, true);
       }
     }
@@ -138,6 +138,11 @@ loom::AdmissionPolicy Session::approvals_policy() {
     }
     return v;
   };
+}
+
+bool Session::put_for_build(const loom::host::AuthorityRule& next, std::string* why) {
+  if (const Decision* had = _store.find(next.artifact); had && had->may_run && had->content_id != next.content_id) _stood[next.artifact] = *had;
+  return _store.put(next, why);
 }
 
 // ---- requests ----
@@ -413,7 +418,7 @@ bool Session::decide(Request r, Choice choice, const std::string& how, Asked sho
   const char* chose = choice == Choice::Deny ? "denied" : choice == Choice::AllowBuild ? "allowed this build" : "allowed its rebuilds for a day";
   rule.note = std::format("{} {}, asked by {}", chose, how, r.asker);
   std::string why;
-  if (!_store.put(rule, &why)) {
+  if (!put_for_build(rule, &why)) {
     if (const auto it = waiting(); it != _requests.end()) it->question = 0;
     *words = "the answer about '" + r.name + "' could not be recorded: " + why;
     note(r.name, *words, true);

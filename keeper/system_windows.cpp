@@ -43,6 +43,15 @@ std::string Process::program() const {
   return name;
 }
 bool Process::alive() const { return _h != none && ::WaitForSingleObject(handle(_h), 0) == WAIT_TIMEOUT; }
+std::string Process::began() const {
+  FILETIME at{}, end, kernel, user;
+  if (_h == none || !::GetProcessTimes(handle(_h), &at, &end, &kernel, &user)) return {};
+  return std::to_string(std::uint64_t(at.dwHighDateTime) << 32 | at.dwLowDateTime);
+}
+std::int64_t Process::began_at() const {
+  const std::string at = began(); // in tenths of a millionth of a second, since 1601
+  return at.empty() ? 0 : std::int64_t(std::stoull(at) / 10'000'000) - 11'644'473'600;
+}
 unsigned long Process::wait() const {
   DWORD code = 1;
   if (_h != none) ::WaitForSingleObject(handle(_h), INFINITE), ::GetExitCodeProcess(handle(_h), &code);

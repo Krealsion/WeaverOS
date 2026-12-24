@@ -30,7 +30,7 @@ if(ZENGINE_ASAN) # -DZENGINE_ASAN=ON: ctest then finds what reads memory that is
   zen_check_memory()
 endif()
 
-foreach(part held home store mail log)
+foreach(part secret held home store mail log)
   add_subdirectory(core/${part})
 endforeach()
 set_property(GLOBAL PROPERTY LIVING_LOOM_DIR "${loom_source}")

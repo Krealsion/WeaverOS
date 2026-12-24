@@ -28,7 +28,7 @@ namespace fs = std::filesystem;
 
 std::string put(const Question& q, bool programs) {
   zen::Kept all(zen::Kept::Map{});
-  all["title"] = "The living session asks you", all["instruction"] = q.instruction, all["content"] = q.content, all["notify"] = q.notify;
+  all["title"] = "WeaverOS asks you", all["instruction"] = q.instruction, all["content"] = q.content, all["notify"] = q.notify;
   all["later"] = q.later, all["key"] = q.key, all["question"] = std::int64_t(q.id);
   if (programs) all["programs"] = "yes";
   zen::Kept rows(zen::Kept::List{});

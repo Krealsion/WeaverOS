@@ -155,7 +155,7 @@ private:
   void warn() {
     if (_warning) return _warning->remark("That came from a program too, or from another machine, and this cannot be said so. Type `presses allow` in the terminal."), fit();
     if (std::exchange(_warned, true)) return _sheet.remark("A program pressed that again: it was not taken. `presses allow` in the terminal has such presses taken."), fit();
-    ask::Question q{"The living session warns you", "A PROGRAM PRESSED HERE, and no keyboard or mouse of this machine",
+    ask::Question q{"WeaverOS warns you", "A PROGRAM PRESSED HERE, and no keyboard or mouse of this machine",
                     "Nothing of it was taken.\n\n"
                     "What it means: any program that has a window on this display can press in this dialog, and so answer in your place. It could allow code that can do on "
                     "this machine whatever you can.\n\n"

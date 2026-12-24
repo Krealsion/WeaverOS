@@ -356,7 +356,7 @@ class Hands:
 class Person:
     """Who answers the session's dialog on such a display, by real presses in it. The dialog tells where its buttons are
     (WEAVEROS_ASK_TOLD) and hears nothing from here."""
-    TITLE = "The living session asks you"
+    TITLE = "WeaverOS asks you"
     BUTTONS = {"allow": 101, "rebuilds": 102, "deny": 103, "seen": 201, "notnow": 0}
 
     def __init__(self, display, folder):

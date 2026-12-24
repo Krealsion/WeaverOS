@@ -83,8 +83,8 @@ HRESULT CALLBACK on_dialog(HWND hwnd, UINT what, WPARAM, LPARAM, LONG_PTR data) 
     icon.uFlags = NIF_ICON | NIF_TIP | NIF_INFO;
     icon.hIcon = ::LoadIconW(nullptr, MAKEINTRESOURCEW(32514)); // IDI_QUESTION
     icon.dwInfoFlags = NIIF_INFO;
-    wcsncpy_s(icon.szTip, L"The living session asks you", _TRUNCATE);
-    wcsncpy_s(icon.szInfoTitle, L"The living session asks you", _TRUNCATE);
+    wcsncpy_s(icon.szTip, L"WeaverOS asks you", _TRUNCATE);
+    wcsncpy_s(icon.szInfoTitle, L"WeaverOS asks you", _TRUNCATE);
     wcsncpy_s(icon.szInfo, wide(shown->q->notify).c_str(), _TRUNCATE);
     shown->notified = ::Shell_NotifyIconW(NIM_ADD, &icon) != FALSE;
   } else if (what == TDN_DESTROYED) {
@@ -102,7 +102,7 @@ HRESULT CALLBACK on_dialog(HWND hwnd, UINT what, WPARAM, LPARAM, LONG_PTR data) 
 const bool Asker::tells_programs = false;
 
 Choice Asker::show(const Question& q) {
-  const std::wstring title = L"The living session asks you";
+  const std::wstring title = L"WeaverOS asks you";
   const std::wstring instruction = wide(q.instruction), content = wide(q.content);
   const TaskDialogFn dialog = task_dialog();
   if (dialog == nullptr) {

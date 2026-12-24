@@ -26,7 +26,7 @@ def main():
 
     def dialog():
         """The dialog that is up, or nothing."""
-        found = desk.there.submit(lambda: [w[0] for w in desk.windows(pid) if w[1] == "The living session asks you" and w[2]]).result()
+        found = desk.there.submit(lambda: [w[0] for w in desk.windows(pid) if w[1] == "WeaverOS asks you" and w[2]]).result()
         return found[0] if found else None
 
     def post(what, w, l=0):

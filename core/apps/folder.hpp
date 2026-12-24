@@ -116,10 +116,11 @@ public:
   std::uintmax_t size() const;
   /// All of it, copied into this folder: whole, or not there.
   bool copy_to(const fs::path& to, std::string* why) const;
-  /// What was copied, in the place of what is kept now. It can be done twice, for one that was cut short. `step` is called
+  /// What was copied, in the place of what is kept now; the pictures of its window, of which no copy is made, stay. When it
+  /// cannot be done nothing is changed. It can be done twice, for one that was cut short. `step` is called
   /// before each of its two changes to the disk.
   bool put_back(const fs::path& from, const std::function<void()>& step, std::string* why) const;
-  bool remove(std::string* why) const;
+  bool remove(std::string* why) const; ///< all of it, and the pictures of its window
   /// Every name that something is kept under.
   static std::vector<std::string> names(const fs::path& home);
 

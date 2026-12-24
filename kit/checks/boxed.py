@@ -215,21 +215,26 @@ def kinds(c, boxed_from, port):
             f.write(bytes(200 << 20))
         whole, build = os.path.getsize(file), trial.build_of(file)
         os.replace(file, file + ".native")
-        os.link(file + ".native", file)
-        shutil.copyfile(boxed_from, file + ".boxed")
-        s.guest("status")
-        asks = subprocess.Popen([sys.executable, "-B", trial.GUEST, "--home", s.home, "--as", "ada", "load", n, file], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         copied = lambda: [f for f in os.listdir(running) if f.startswith("piece-" + n) and os.path.getsize(os.path.join(running, f)) == whole]  # noqa: E731
-        end = time.monotonic() + 60
-        while not copied() and time.monotonic() < end:
-            pass
-        while time.monotonic() < end:  # once the session is through with the file, and reads its copy
-            try:
-                os.replace(file + ".boxed", file)
-                break
-            except OSError:
+        for _ in range(8):  # a file that changed before the session was through with it is refused, as one that is still written
+            if os.path.exists(file):
+                os.remove(file)
+            os.link(file + ".native", file)
+            shutil.copyfile(boxed_from, file + ".boxed")
+            s.guest("status")
+            asks = subprocess.Popen([sys.executable, "-B", trial.GUEST, "--home", s.home, "--as", "ada", "load", n, file], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            end = time.monotonic() + 60
+            while not copied() and time.monotonic() < end:
                 pass
-        told = asks.communicate(timeout=90)[0]
+            while time.monotonic() < end:  # once the session is through with the file, and reads its copy
+                try:
+                    os.replace(file + ".boxed", file)
+                    break
+                except OSError:
+                    pass
+            told = asks.communicate(timeout=90)[0]
+            if b"still being written" not in told:
+                break
         until(lambda: "'%s'" % n in s.guest("approvals", "list"), 30)
         listed = [l for l in s.guest("approvals", "list").splitlines() if "'%s'" % n in l]
         c.that("a native one whose file is a boxed one a moment later is asked about as native", listed and build[:8] in listed[0] and "; native" in listed[0], (listed, told))
@@ -720,6 +725,31 @@ def main():
                 f.write('{"much": "%s"}' % ("x" * (1 << 20)))
         s.start()
         c.that("one that cannot hold what it is given says so, and that is called no fault", until(lambda: "something it did failed" in s.guest("notes", "box"), 6) and "stopped on a fault" not in s.guest("notes", "box") and s.proc.poll() is None, s.guest("notes", "box"))
+    finally:
+        s.stop()
+
+    # ---- what day it is, in a box that has no clock ----
+    s = trial.Trial(port, "boxed-clock")
+    words = lambda n: s.guest("read", n).strip().splitlines()  # noqa: E731
+    try:
+        s.start()
+        s.guest("load", "now", s.lib(boxed_from, "box.wasm"))
+        c.that("a boxed piece is told the day and the time here", until(lambda: time.strftime("%Y-%m-%d %H:%M") in words("now"), 10), words("now"))
+        s.stop()
+        s.start("--clock", "2026-12-31 23:59:20+01:00")  # what comes before midnight takes a while on a busy machine
+        s.guest("load", "box", s.lib(boxed_from, "box.wasm"))
+        c.that("and knows it as it starts", until(lambda: {"since 23:59", "2026-12-31 23:59"} <= set(words("box")), 4), words("box"))
+        s.guest("load", "falls", s.lib(boxed_from, "falls.wasm"))
+        s.guest("do", "falls", "press:Z")
+        s.guest("do", "box", "press:I")
+        c.that("one that rests is told as the next day begins", until(lambda: "2027-01-01 00:00" in words("box"), 50), words("box"))
+        at = next(w for w in words("box") if w.startswith("rested"))
+        time.sleep(2)
+        c.that("and rests on", at in words("box") and int(at.split()[1]) < 60, (at, words("box")))
+        c.that("one that fell in the very step that told it, and was made anew, is told again", until(lambda: "2027-01-01 00:00" in words("falls") and "stopped on a fault" in s.guest("notes", "falls"), 8) and "stopped on a fault" in s.guest("notes", "falls"), (words("falls"), s.guest("notes", "falls")))
+        s.stop()
+        s.start("--clock", "2027-03-28 03:00+02:00")
+        c.that("and one that comes back on another day is told that one", until(lambda: {"since 23:59", "2027-03-28 03:00"} <= set(words("box")), 20), words("box"))
     finally:
         s.stop()
 

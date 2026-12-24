@@ -8,6 +8,7 @@
 #include "small.hpp"
 
 #include <handed.hpp>
+#include <zengine/graphics.hpp>
 
 namespace living {
 
@@ -39,6 +40,19 @@ void Session::hold_to_box(Piece& p, const fs::path& running) {
   p.screen->strict(p.boxed);
   p.shelf->hold_to(p.boxed ? most_kept : 0);
   p.said = 0, p.late = 0, p.faults = 0;
+}
+
+std::vector<zen::Mark> Session::mark_of(const Piece& p) const {
+  // Its title says that it is boxed (Windows::on). On Wayland some desktops leave the title to the program, and a
+  // window without one could pass for something else. So there it stands over the picture, where the piece draws nothing.
+  const char* driver = SDL_GetCurrentVideoDriver();
+  if (!p.boxed || !p.screen->wished() || !driver || std::string_view(driver) != "wayland") return {};
+  zen::Graphics g(p.screen->size() / p.screen->density(), p.assets.get());
+  const std::string words = "BOXED  " + p.name; // cut at its end, where the window is narrower
+  const zen::Vector2 size = zen::Font::basic()->measure(words, 12);
+  g.fill_rectangle({0, 0, size.x + 14, size.y + 4}, zen::Color(20, 22, 28, 235));
+  g.draw_text(words, {7, 2}, 12, zen::Color(255, 214, 102));
+  return zen::read_ink(g.take_ink());
 }
 
 Piece* Session::heard(loom::WeaveId id) {

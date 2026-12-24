@@ -165,6 +165,7 @@ void Desk::on(const msg::Load& m, loom::Mail& mail) {
   // library is where they are when nobody says, and `take` names it: a piece without pictures has none.
   if (std::error_code bad; !own && !_s->by_a_pass(mail.sender()) && !fs::is_directory(path_of(m.assets), bad))
     return (void)mail.answer(loom::Refused{"there is no folder at " + m.assets + ", for its pictures and sounds"});
+  if (!_s->may_end(mail.sender()) && _s->has_other_files(m)) return (void)mail.answer(loom::Refused{"'" + m.name + "' is installed, and has the files that it came with. The person would not be asked about others, as its code is allowed: a person of this session loads it so, and `launch " + m.name + "` opens it as it is"});
   if (_s->load(m, _s->who(mail.sender()), &mail, &words)) (void)mail.answer(loom::Result{words});
   else (void)mail.answer(loom::Refused{words});
 }
@@ -344,9 +345,9 @@ Session::Session(Options options)
   }
   // The test seam answers in place of the person, so it is for a test session alone: one with no
   // windows anyone sees, in a home no keeper keeps.
-  if (!_options.approvals_answers.empty() || _options.root_least || _options.root_idle > 0 || _options.cut_at) {
+  if (!_options.approvals_answers.empty() || _options.root_least || _options.root_idle > 0 || _options.clock || _options.cut_at) {
     if (!_options.headless || fs::exists(_options.home / "keeper.json"))
-      throw std::runtime_error("--approvals-answer-file, --root-level, --root-seconds and --cut-at are for a headless test session in "
+      throw std::runtime_error("--approvals-answer-file, --root-level, --root-seconds, --clock and --cut-at are for a headless test session in "
                                "a home of its own; this start is not one");
   }
   if (_options.root_least && _options.root_least < RootPipe::high) note("", "TEST SESSION: root's door lets in what runs at Medium integrity too", true);
@@ -355,8 +356,7 @@ Session::Session(Options options)
                  utf8(_options.approvals_answers) + ", not asked in a dialog", true);
   }
   _asker = std::make_unique<Asker>(_options.approvals_answers);
-  if (!_options.developer && _options.approvals_answers.empty() && !Asker::has_dialog())
-    note("", "there is no dialog on this system yet: what no one has decided on waits, and does not run. For your own work, `--developer` in session.args runs it unasked", true);
+  _asker->take_programs(_options.programs_answer);
   read_rebuilds();
   read_decisions();
 
@@ -631,6 +631,8 @@ std::string Session::name_taken(const std::string& name) const {
     if (same_name(p->name, name)) return "there is already a piece called '" + p->name + "'; reload it, or unload it first";
   for (const auto& w : _weaves)
     if (same_name(w->name, name)) return "there is already a weave called '" + w->name + "'; reload it, or unload it first";
+  // What is kept is kept by the name alone, also of what does not run now.
+  if (const apps::App* a = _apps.named(name); a && a->name != name) return "'" + a->name + "' is an application here, and names that differ in case alone are one";
   // The mail and the lock know who asks by the name alone, so nothing loaded goes by a guest's.
   for (const auto& [guest, row] : _guests)
     if (same_name(guest, name)) return "'" + guest + "' is a guest's name, so nothing else is called that";
@@ -682,8 +684,13 @@ void Session::begin(Piece& p, loom::Mail* mail) {
   b.being_made = true;
   forget_files(p); // new code, or a `reload` of the same: it has its files as they are now
   hand_files(p);
-  if (mail) (void)mail->send(p.id, b);
-  else tell(p.id, b);
+  // The time before the Begin, so that the piece has it as it starts. It may not ask for it itself (zengine/wall_clock.hpp).
+  zen::msg::Step first;
+  first.number = p.step, first.dt = dt, first.times = 0;
+  first.width = p.screen->game.size.x, first.height = p.screen->game.size.y;
+  p.clock.again(), p.clock.tell(first.events, running_for());
+  if (mail) (void)mail->send(p.id, first), (void)mail->send(p.id, b);
+  else tell(p.id, first), tell(p.id, b);
   p.fresh = true;
 }
 
@@ -722,6 +729,7 @@ bool Session::load(const msg::Load& m, const std::string& owner, loom::Mail* mai
   p->stamp = fs::last_write_time(p->file, bad);
   p->size = fs::file_size(p->file, bad);
   p->assets = std::make_unique<zen::Assets>(p->assets_folder);
+  p->clock = zen::ClockTeller(_options.clock);
   p->screen = std::make_unique<zen::Screen>(zen::Screen::Options{_options.headless, 0, 0, true}, p->assets.get());
   p->shelf = std::make_unique<zen::Shelf>(_options.home / "saves" / Held::file_name(m.name));
   p->sounder = std::make_unique<zen::Sounder>(p->assets.get(), !_options.sound || _options.headless);
@@ -731,7 +739,6 @@ bool Session::load(const msg::Load& m, const std::string& owner, loom::Mail* mai
     return *words = std::string("its library could not be copied to be loaded: ") + e.what(), false;
   }
   const bool coming = is_next(m.name, p->file); // a version of what is installed that never ran here
-  if (coming) keep_for_back(m.name);
   asking_for(owner, p->running, p->file, p->assets_folder);
   const loom::LoadResult r = _kernel->load(m.name, utf8(p->running), piece_role_prefix + m.name);
   say_policy_notes();
@@ -763,6 +770,7 @@ bool Session::load(const msg::Load& m, const std::string& owner, loom::Mail* mai
     note(m.name, "could not be loaded: " + r.error, true);
     return *words = "it could not be loaded: " + r.error, false;
   }
+  if (coming) keep_for_back(m.name); // it is let in, and has not begun
   drop_request(m.name, Request::Kind::Piece);
   drop_absent(m.name);
   p->id = r.id;
@@ -817,10 +825,11 @@ bool Session::reload(const std::string& name, const std::string& path, loom::Mai
     p->size = fs::file_size(file, bad);
   }
   const bool coming = is_next(name, file); // of what is installed, and with files of its own beside it
-  if (coming) keep_for_back(name);
-  const auto taken = [&] {
+  if (coming) (void)put_down(*p);
+  const auto taken = [&] { // it is let in, and has not begun
     if (other) p->file = file; // beside which a boxed one's own files are, and it is handed them as it begins
     if (!coming) return;
+    keep_for_back(name);
     p->assets_folder = file.parent_path() / "assets";
     *p->assets = zen::Assets(p->assets_folder); // read anew as it begins, and drawn
     if (p->files) p->files = std::make_unique<zen::Watch>(p->assets_folder); // as it was loaded, by whoever makes it
@@ -964,6 +973,7 @@ bool Session::role_free(const std::string& role) const {
 bool Session::load_weave(const msg::LoadWeave& m, const std::string& owner, std::string* words) {
   if (!good_name(m.name)) return *words = "a weave's name is letters, digits, - and _, not '" + m.name + "'", false;
   if (*words = name_taken(m.name); !words->empty()) return false;
+  if (_apps.named(m.name)) return *words = "'" + m.name + "' is an application here, and what it keeps goes by its name: call the weave something else", false;
   if (!good_role(m.role)) return *words = "a role is at most 100 letters, digits, `.`, - and _", false;
   for (const auto& w : _weaves)
     if (w->role == m.role) return *words = "the weave '" + w->name + "' holds the role '" + m.role + "' already", false;
@@ -1404,8 +1414,9 @@ void Session::step(Piece& p, int times) {
   s.width = p.screen->game.size.x;
   s.height = p.screen->game.size.y;
   if (p.fresh && times > 0) {
-    // After new code, what is held down is no longer what the piece thinks.
+    // After new code, what is held down is no longer what the piece thinks; nor may the time be, which it took up with what it kept.
     s.events.push_back(event(zen::Event::Kind::Unfocused));
+    p.clock.again();
     p.fresh = false;
   }
   if (times > 0) { // only to be looked at, it is told nothing, and what somebody did waits for the next
@@ -1415,6 +1426,7 @@ void Session::step(Piece& p, int times) {
       s.events.insert(s.events.end(), p.later.front().begin(), p.later.front().end());
       p.later.pop_front();
     }
+    p.clock.tell(s.events, running_for());
     p.step += times;
     ++p.steps_taken;
   }
@@ -1442,7 +1454,7 @@ bool Session::picture(Piece& p, msg::Pictured* out, std::string* trouble) {
   if (p.screen->game.picture.ink.empty()) return *trouble = "'" + p.name + "' has drawn nothing yet", false;
   zen::Bitmap bm;
   try {
-    p.screen->show({}, &bm);
+    p.screen->show(mark_of(p), &bm);
     complain_as_drawn(p);
   } catch (const std::exception& e) {
     return *trouble = std::string("it could not be drawn: ") + e.what(), false;
@@ -1642,10 +1654,12 @@ int Session::run() {
       p.gathered -= times * step_ms;
       if (times > 6) times = 1, p.gathered = 0;
       const bool still = p.screen->game.picture.rests && p.screen->game.events.empty() && p.later.empty() && !p.fresh;
+      const bool minute = still && p.clock.news(running_for()); // one at rest is told the time, and rests on
+      if (minute) times = 1;
       if (p.paused || p.screen->hidden()) {
         p.screen->game.events.clear();
         p.gathered = 0;
-      } else if (!still) {
+      } else if (!still || minute) {
         moving = true;
         if (times > 0 && p.boxed) {
           drain(); // what waited until now is not its doing
@@ -1671,7 +1685,7 @@ int Session::run() {
       if (p->screen->changed() && !p->screen->hidden()) {
         const double from = now_ms();
         try {
-          p->screen->show({});
+          p->screen->show(mark_of(*p));
           complain_as_drawn(*p);
         } catch (const std::exception& ex) {
           note(p->name, std::string("its window could not be drawn: ") + ex.what(), true);
@@ -1727,6 +1741,7 @@ int Session::run() {
 
   for (const auto& l : _looking) // whoever waits for another PC waits no more, and neither does the end of the session
     while (!l->done) wait_no_more(l->thread), SDL_Delay(10);
+  for (const auto& t : _taking) t->thread.request_stop(); // each is waited for as the session goes
   for (auto& p : _pieces) tell(p->id, zen::msg::Closing{});
   drain();
   const int kept = keep_all();

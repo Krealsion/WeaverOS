@@ -37,6 +37,7 @@ constexpr const char *native = ".dll", *native_elsewhere = ".so";
 #else
 constexpr const char *native = ".so", *native_elsewhere = ".dll";
 #endif
+constexpr std::uint64_t most_of_itself = 64 * 1024; ///< what a maker says of an application: its name, version and a line or two
 
 /// On the disk before this returns, though the power go.
 void settled(const fs::path& what) {
@@ -48,15 +49,20 @@ void settled(const fs::path& what) {
 #endif
 }
 
-bool put_file(const fs::path& file, const std::string& bytes) {
+/// A file, a piece at a time as it is given. True when all of it was, and is on the disk.
+bool write_to(const fs::path& file, const std::function<bool(const zip::Taker&)>& gives) {
   {
     std::ofstream out(file, std::ios::binary | std::ios::trunc);
-    out.write(bytes.data(), std::streamsize(bytes.size()));
+    if (!out || !gives([&](std::string_view more) { return bool(out.write(more.data(), std::streamsize(more.size()))); })) return false;
     out.flush();
     if (!out) return false;
   }
   settled(file);
   return true;
+}
+
+bool put_file(const fs::path& file, const std::string& bytes) {
+  return write_to(file, [&](const zip::Taker& put) { return put(bytes); });
 }
 
 /// In one step. Tried for a second: a program that looks for viruses may hold what was just written.
@@ -269,17 +275,29 @@ Unpacked Folder::unpack(const fs::path& zip, std::stop_token stop) const {
       fs::create_directories(to, bad);
       continue;
     }
-    const auto bytes = zip::read(in, each, &why);
-    if (!bytes) return no(why);
-    if (each.name == u.name + "/piece.json") {
-      const Kept says = Kept::from_text(*bytes).value_or(Kept{});
-      if (const std::string name = text_at(says, "name"); !name.empty() && name != u.name) return no("its folder is called '" + u.name + "', and it calls itself '" + line_of(name, 64) + "'");
-      if (const std::string version = text_at(says, "version"); good_version(version)) v.version = version;
-      v.about = line_of(text_at(says, "about"), 200), v.source = line_of(text_at(says, "source"), 300);
-    }
+    // Read by us, and shown to the person, so it is held to what such a thing is; all else goes to the disk as it comes.
+    const bool of_itself = each.name == u.name + "/piece.json";
+    if (of_itself && each.size > most_of_itself) return no(std::format("its piece.json is larger than {} KB", most_of_itself >> 10));
+    std::string says;
     about_to();
     fs::create_directories(to.parent_path(), bad);
-    if (!put_file(to, *bytes)) return no("'" + each.name + "' could not be written: is the disk full?");
+    const auto from_zip = [&](const zip::Taker& put) {
+      const auto here = [&](std::string_view more) {
+        if (of_itself) says += more;
+        return put(more);
+      };
+      return zip::unpack(in, each, here, &why, stop);
+    };
+    // Which letters are one to this disk is the disk's to say, and so are the short names it makes of long ones.
+    if (fs::exists(to, bad)) return no("'" + each.name + "' stands for the same file on this PC as another in it");
+    if (!write_to(to, from_zip))
+      return no(stop.stop_requested() ? "the session ended meanwhile" : why.empty() ? "'" + each.name + "' could not be written: is the disk full?" : why);
+    if (of_itself) {
+      const Kept row = Kept::from_text(says).value_or(Kept{});
+      if (const std::string name = text_at(row, "name"); !name.empty() && name != u.name) return no("its folder is called '" + u.name + "', and it calls itself '" + line_of(name, 64) + "'");
+      if (const std::string version = text_at(row, "version"); good_version(version)) v.version = version;
+      v.about = line_of(text_at(row, "about"), 200), v.source = line_of(text_at(row, "source"), 300);
+    }
   }
   u.in = staged;
   v.build = loom::file_content_id_or_empty(utf8(staged / "1" / v.library)), v.boxed = is_boxed(staged / "1" / v.library);
@@ -295,6 +313,8 @@ void Folder::leave(const Unpacked& u) const {
 App* Folder::add(Unpacked u, std::string* why) {
   App* had = named(u.name);
   if (!had) {
+    std::error_code none;
+    if (fs::exists(_where / u.name, none)) return *why = utf8(_where / u.name) + " stands there already, and is no application, as no app.json in it says what it is: move it away, and then this one can be put in", leave(u), nullptr;
     App a{.name = u.name, .next = u.version};
     about_to();
     if (!write_lasting(u.in / "app.json", text_of(a), why)) return leave(u), nullptr;
@@ -432,11 +452,33 @@ bool Keeps::copy_to(const fs::path& to, std::string* why) const {
 bool Keeps::put_back(const fs::path& from, const std::function<void()>& step, std::string* why) const {
   std::error_code bad;
   if (!fs::is_directory(from, bad)) return *why = "there is no copy of what it kept", false;
+  // What is kept now goes aside first, whole, and comes back when the rest cannot be done: another program may hold one of the files.
+  fs::path aside = from;
+  aside += ".now";
+  fs::remove_all(aside, bad);
+  const std::vector<fs::path> those = all();
+  std::size_t gone = 0;
+  const auto undo = [&](const std::string& words) {
+    std::error_code none;
+    while (gone-- > 0) fs::rename(aside / those[gone], _home / those[gone], none);
+    return *why = words + ": " + bad.message() + ". What it keeps now is as it was", false;
+  };
   step();
-  if (!remove(why)) return false;
+  for (const fs::path& each : those) {
+    fs::create_directories((aside / each).parent_path(), bad);
+    if (!bad) fs::rename(_home / each, aside / each, bad);
+    if (bad) return undo(utf8(_home / each) + " could not be put aside");
+    ++gone;
+  }
   step();
   fs::copy(from, _home, fs::copy_options::recursive | fs::copy_options::overwrite_existing, bad);
-  return !bad || (*why = "what it kept could not be put back: " + bad.message(), false);
+  if (bad) {
+    std::error_code none;
+    for (const fs::path& each : all()) fs::remove_all(_home / each, none); // what came back by then
+    return undo("what it kept could not be put back");
+  }
+  fs::remove_all(aside, bad); // or at the next start (`tidy`)
+  return true;
 }
 
 bool Keeps::remove(std::string* why) const {

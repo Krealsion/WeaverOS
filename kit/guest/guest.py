@@ -283,7 +283,7 @@ def parser():
     hd = sub.add_parser("hold", help="a person's word: turn an agent away, or all of them, until it is lifted")
     hd.add_argument("name")
     hd.add_argument("why", nargs="*")
-    sub.add_parser("lift", help="says how a person lifts a hold or a denial: as root").add_argument("name")
+    sub.add_parser("lift", help="a person's word: lift a hold or a denial. On Linux the session's dialog asks whether it is to be; on Windows it is root's, and this says how").add_argument("name")
     sub.add_parser("take-pass", help="put a pass the person made into this account's own folder").add_argument("file")
     sd = sub.add_parser("shutdown", help="end the session; its keeper starts it again")
     sd.add_argument("why")
@@ -324,7 +324,8 @@ def run(c, args):
     elif args.command == "apps":
         print(ask(c, "living.LookApps", {"name": args.name}, t)["words"].rstrip("\n"))
     elif args.command == "take":
-        print(said(ask(c, "living.Take", {"path": os.path.abspath(args.path)}, max(t, 300.0))))
+        path = args.path if "://" in args.path else os.path.abspath(args.path)
+        print(said(ask(c, "living.Take", {"path": path}, max(t, 300.0))))
     elif args.command == "launch":
         print(said(ask(c, "living.Launch", {"name": args.name}, t)))
     elif args.command == "back":

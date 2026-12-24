@@ -35,7 +35,7 @@ side:
 | `kit/checks/kept_up.py` | the keeper and `weaveros.py`: a piece that crashes, a program that cannot be put in place, one that never gets going |
 | `kit/checks/setup.py` | [the setup](docs/setup.md), against homes that are empty, half set up and broken, each in its own way; and `setup.cmd`, with Python and without. Build `weaveros-ship` first |
 | `kit/checks/ship.py` | the folder that is handed out, as a stranger has it: with no Python to be found, from its first questions to a newer one in its place. Build `weaveros-ship` first |
-| `kit/checks/boxed.py` | a piece in Loom's box: what it is let say, what it cannot do, and that what it asks the session for is no way around that. Build `boxed-piece-box` and `check-piece-box` first, with a [wasi-sdk](docs/start.md#hand-a-piece-to-somebody) |
+| `kit/checks/boxed.py` | a piece in Loom's box: what it is let say, what it cannot do, that it is told what day it is, and that what it asks the session for is no way around that. Build `boxed-piece-box` and `check-piece-box` first, with a [wasi-sdk](docs/start.md#hand-a-piece-to-somebody) |
 | `kit/checks/named.py` | that the weave that brought the session down is named, whatever way it did |
 | `kit/checks/files.py` | a piece's pictures and sounds as whoever makes it changes them, native and boxed, watched and not. Build `boxed-piece-box` first, or it tries the native one alone |
 | `kit/checks/words.py` | what the guest tool and the session answer to a line that is wrong: what is wrong with it, and what to type |
@@ -45,6 +45,7 @@ side:
 | `kit/checks/stand_ins.py` | that one weave cannot use what is another's |
 | `kit/checks/letters.py`, `lock.py` | the mail and the lock |
 | `kit/checks/dialog.py` | the session's real dialog, on a desktop that is not shown: Enter decides nothing, its buttons do, and it goes when root decides |
+| `kit/checks/asking.py` | the dialog on Linux: under X11 and on Wayland, on displays that no screen shows ([`unseen.py`](kit/checks/unseen.py) says what they need), by real presses; at double size, with a screen that is off, and with none. `approvals.py --on wayland` answers so too |
 | `kit/checks/root.py` | root: who is let in, what a line does before and after Enter, what each may say, and every way it closes. `root_by_hand.py` is the same with Windows' own prompt, for a person to do |
 | `kit/checks/passes.py` | a guest from another Windows account, and that a secret that was changed ends at once |
 | `kit/checks/terminal.py` | the terminal, from its first questions on, in real windows that no screen shows: what a line sends, a preview that changed, the logs, a hold |
@@ -55,7 +56,7 @@ side:
 
 On [Linux](docs/linux.md) there is one kind of build in a folder, so `cmake -S . -B build -G Ninja`, `cmake --build build`
 and `ctest --test-dir build` do, and these checks run there: `minimal`, `approvals`, `whose`, `kept`, `kept_up`, `named`,
-`boxed`, `new_core`, `stand_ins`, `letters`, `lock`, `passes`, and the parts that need no session. A change to
+`boxed`, `files`, `words`, `apps`, `new_core`, `asking`, `stand_ins`, `letters`, `lock`, `passes`, and the parts that need no session. A change to
 what the session or its keeper asks of the system has a half for each, in the files that end in `_windows.cpp` and
 `_linux.cpp`, and is run on both.
 

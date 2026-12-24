@@ -2,6 +2,7 @@
 // time (approvals.hpp). The dialog itself is the system's: dialog_windows.cpp, dialog_linux.cpp.
 
 #include "approvals.hpp"
+#include "root_pipe.hpp"
 
 #include <chrono>
 #include <fstream>
@@ -52,6 +53,25 @@ int Asker::before(int id) {
   for (std::size_t i = 0; i < _queue.size(); ++i)
     if (_queue[i].id == id) return int(i) + (_showing != 0 ? 1 : 0);
   return 0;
+}
+
+std::string Asker::in_the_way() {
+  std::lock_guard lock(_m);
+  return _showing ? _in_the_way : std::string();
+}
+
+std::vector<std::string> Asker::remarks() {
+  std::lock_guard lock(_m);
+  return std::exchange(_remarks, {});
+}
+
+std::vector<Button> buttons_of(const Question& q) {
+  const auto or_else = [](const std::string& a, const char* b) { return a.empty() ? std::string(b) : a; };
+  if (q.seed) return {{allow_build, or_else(q.allow, "Allow them\nEach build that runs now, as it is; a rebuild asks again")}, {deny, "Not now\nNothing is recorded"}};
+  std::vector<Button> out{{allow_build, or_else(q.allow, "Allow this build\nThis build only: a rebuild asks again")}};
+  if (!q.rebuilds.empty()) out.push_back({allow_rebuilds, q.rebuilds});
+  out.push_back({deny, "Deny\n" + (q.deny.empty() ? "Refused now and after restarts, until you lift it" + std::string(RootPipe::there ? " as root" : "") : q.deny)});
+  return out;
 }
 
 void Asker::drop(int id) {

@@ -160,6 +160,9 @@ A boxed piece is the same source. This is what it has to do without:
   in its place leads to nothing. It keeps things with `ZEN_KEEP`, `ZEN_REMEMBER` and saves, 4 MB of those. With an `std::ifstream` or the like in its source it is
   not loaded at all: it `imports what a box never grants`, says the refusal.
 - **Windows' fonts.** It has the one Zengine carries, and those in its `assets`.
+- **The PC's clock.** `std::chrono::system_clock::now()` is a fault there. The day and the time to the minute are in
+  [`wall_clock`](https://github.com/Krealsion/Zengine/blob/main/docs/reference/game-state.md#the-clock-on-the-wall), which every state has, native too: the
+  session tells it, by your PC's own zone, though not what that is called. For time that goes by, count `dt`.
 - **Much time or memory.** An update may take 200 million instructions, some tens of milliseconds, and all of it 64 MB. What
   takes longer, such as making a world, is done in parts. One that goes over is ended there, as by a fault; after the fifth
   it stands still until you `reload` it. So does one that holds up all the others.

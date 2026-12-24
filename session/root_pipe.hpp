@@ -35,6 +35,13 @@ public:
   /// `most`: bytes of one message, and what may wait to be written is sixty-four times that.
   static constexpr std::size_t most = 64 * 1024;
   static constexpr unsigned high = 0x3000, medium = 0x2000;
+  /// Whether this system has a way into root at all.
+  static constexpr bool there =
+#if defined(_WIN32)
+      true;
+#else
+      false;
+#endif
 
   /// `least`: the level asked of the other end. `wake` is called on a thread of this object's.
   /// `name`: for a test; a session's has letters nobody can guess in it.

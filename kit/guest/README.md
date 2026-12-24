@@ -19,9 +19,9 @@ python kit/guest/guest.py --as ada read garden
 | Ask | What it does |
 |---|---|
 | `status` | the session, what runs in it, and who is here |
-| `load`, `reload`, `unload` | a piece, from its library; `--watch` reloads it whenever that is built again |
+| `load`, `reload`, `unload` | a piece, from its library; `--watch` reloads it whenever that is built again, `--assets <folder>` says where its pictures and sounds are |
 | `load-weave`, `unload-weave` | a weave with no window, at a role the pieces can ask |
-| `do` | what a player does: `press:`, `hold:`, `release:`, `type:`, `click:` (words or a place), `wheel:` |
+| `do` | what a player does: `press:`, `hold:`, `release:`, `type:`, `click:` (words or a place), `move:`, `down:` and `up:` (a place), `wheel:` (where the mouse is) |
 | `read`, `picture`, `notes` | the words on its window, a picture of it, what it said and what went wrong |
 | `drive` | `pause`, `play`, `again`, `show` or `step` |
 | `post`, `mail` | letters: to one name, several, or `all`; `mail --wait` ends when one comes |
@@ -33,10 +33,11 @@ python kit/guest/guest.py --as ada read garden
 | `unload <name>` of a piece that does not run | forget it; `reload <name>` tries to bring it back |
 | `keep`, `hand-over`, `shutdown` | put everything's state down; put a new core in; end the session |
 
-`do` answers with the step at which the piece saw it, so a `read` after it shows the result.
+`do` answers with the step at which the piece saw it, so a `read` after it shows the result. The words to click have
+to be there as the line begins, or nothing of it is done: what a click brings up is clicked by the next `do`.
 
 **The person decides what runs.** A load, a new build or a new core that they have not decided on is
-answered at once that it waits, and a dialog of the session's own asks them. Only that dialog decides.
+refused at once with the words that it waits, and a dialog of the session's own asks them. Only that dialog decides.
 `--timeout 600 approvals wait garden` waits for the answer. In a home started with `--developer`
 nothing waits; that is for a session of your own, to try things in.
 

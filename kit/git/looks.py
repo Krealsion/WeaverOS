@@ -35,7 +35,7 @@ MADE_UP = re.compile(r"(?i)secret-of|example|placeholder|dummy|sample|changeme|c
 KEY_FILES = re.compile(r"(?i)(?:^|/)(?:id_(?:rsa|dsa|ecdsa|ed25519)|\.env(?:\.(?!example|sample|template)\w+)?|\.netrc|\.git-credentials|\.pgpass|\.npmrc|\.pypirc|credentials(?:\.json)?|"
                        r"secrets?\.(?:json|ya?ml|toml|txt)|guests\.json|[^/]+\.(?:pem|key|pfx|p12|jks|keystore|kdbx|ppk|asc|pass))$")
 MACHINES = r"claude|anthropic|copilot|chatgpt|openai|codex|gemini|cursor(?:agent)?|devin|aider|windsurf|\bgpt\b|\bllm\b|\bai\b"
-CREDIT = re.compile(r"(?im)^\s*(?:(?:co-authored-by|assisted-by|generated-by|co-developed-by)\s*:.*(?:%s).*|.*(?:generated|written|made|created|authored)\s+(?:with|by|using)\s+\[?(?:%s).*|(?:claude|copilot|codex|cursor|gemini|chatgpt)-session\s*:.*|.*\bnoreply@anthropic\.com\b.*|.*\bclaude\.ai/code/.*)$" % (MACHINES, MACHINES))
+CREDIT = re.compile(r"(?im)^\s*(?:(?:co-authored-by|assisted-by|generated-by|co-developed-by)\s*:.*(?:%s).*|\W*(?:generated|co-written|written|made|created|authored)\s+(?:with|by|using)\s+\[?(?:%s).*|.*generated with \[claude code\].*|.*claude\.com/claude-code.*|.*cursor\.com/(?:agents/|background-agent).*|<!--.*CURSOR_AGENT_PR_BODY_BEGIN.*|(?:claude|copilot|codex|cursor|gemini|chatgpt)-session\s*:.*|.*\bnoreply@anthropic\.com\b.*|.*\bclaude\.ai/code/.*)$" % (MACHINES, MACHINES))
 OTHERS = re.compile(r"(?im)^\s*co-(?:authored|developed)-by\s*:.*$")
 IN_WORDS = re.compile(r"(?i)[a-z]+(?:[-_.][a-z]+)*(?:[-_.][a-z]{0,3}\d{1,4})?(?:[-_.][a-z]+)*")      # `the-first-of-the-two-names-1`: words, and no lot
 HALF = re.compile(r"(?i)^(?:fixup!|squash!|amend!|wip\b|temp\b|tmp\b)")

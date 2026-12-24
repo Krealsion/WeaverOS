@@ -8,6 +8,7 @@
 #include <zengine/rehearsal.hpp>
 
 #include <algorithm>
+#include <chrono>
 #include <set>
 #include <sstream>
 
@@ -40,17 +41,20 @@ struct In {
   std::uint32_t mode = 0; ///< Unix': 0xA1FF is a link
   int flags = 0, how = 0;
   std::optional<std::uint32_t> size, sum; ///< said, though it is not so
+  std::string called = {}; ///< where it stands, though it is `name` in the list
+  bool shares = false;     ///< the bytes of the one before it
 };
 std::string zipped(const std::vector<In>& all) {
   std::string out, rows;
+  std::size_t at = 0;
   for (const In& f : all) {
-    const std::size_t at = out.size();
+    if (!f.shares) at = out.size();
     std::string facts;
     le(facts, f.flags, 2), le(facts, f.how, 2), le(facts, 0, 4), le(facts, f.sum.value_or(crc(f.bytes)), 4), le(facts, f.bytes.size(), 4), le(facts, f.size.value_or(std::uint32_t(f.bytes.size())), 4), le(facts, f.name.size(), 2), le(facts, 0, 2);
-    out += "PK\x03\x04", le(out, 20, 2), out += facts + f.name + f.bytes;
+    if (!f.shares) out += "PK\x03\x04", le(out, 20, 2), out += facts + (f.called.empty() ? f.name : f.called) + f.bytes;
     rows += "PK\x01\x02", le(rows, 3 << 8 | 20, 2), le(rows, 20, 2), rows += facts, le(rows, 0, 6), le(rows, std::uint64_t(f.mode) << 16, 4), le(rows, at, 4), rows += f.name;
   }
-  const std::size_t at = out.size();
+  at = out.size();
   out += rows + std::string("PK\x05\x06\0\0\0\0", 8);
   le(out, all.size(), 2), le(out, all.size(), 2), le(out, rows.size(), 4), le(out, at, 4), le(out, 0, 2);
   return out;
@@ -163,6 +167,71 @@ ZEN_TEST("what is packed comes out, stored or deflated in each of the two ways")
   for (const std::size_t i : {3, 4, 5}) ZEN_CHECK(!zip::read(in, all->at(i), &why) && why.ends_with("is broken")); // more than it said, another sum, half of it
 }
 
+ZEN_TEST("how long it takes goes by how large the .zip is, and not by how it is made") {
+  // A block that holds nothing is ten bits. That each of them made tables of its own took 8 seconds for these 200 KB.
+  std::string empty;
+  for (int i = 0; i < 40000; ++i) empty += std::string("\x02\x08\x20\x80\x00", 5);
+  empty += std::string("\x03\x00", 2);
+  std::istringstream in(zipped({{"a/x", empty, 0, 0, 8, 0u, 0u}}));
+  std::string why;
+  const auto all = zip::list(in, {}, &why);
+  const auto from = std::chrono::steady_clock::now();
+  ZEN_CHECK_SAME(zip::read(in, all->front(), &why).value_or(why), std::string());
+  ZEN_CHECK(std::chrono::steady_clock::now() - from < std::chrono::seconds(2));
+}
+
+ZEN_TEST("a file that is long to unpack ends when the session does, and is never whole in memory") {
+  const std::string long_one(3'000'000, 'x');
+  std::istringstream in(zipped({{"a/x", long_one}}));
+  std::string why;
+  const auto all = zip::list(in, {}, &why);
+  std::size_t most = 0, came = 0;
+  const auto counted = [&](std::string_view more) { return most = std::max(most, more.size()), came += more.size(), true; };
+  ZEN_CHECK(zip::unpack(in, all->front(), counted, &why) && came == long_one.size() && most <= 128 * 1024);
+  std::stop_source ends;
+  came = 0;
+  ZEN_CHECK(!zip::unpack(in, all->front(), [&](std::string_view more) { return ends.request_stop(), counted(more); }, &why, ends.get_token()) && came <= 128 * 1024);
+  came = 0;
+  ZEN_CHECK(!zip::unpack(in, all->front(), [&](std::string_view more) { return counted(more), false; }, &why) && came <= 128 * 1024); // the disk is full
+  ZEN_CHECK_SAME(why, std::string());
+}
+
+ZEN_TEST("codes of every length are read, and those that leave some out are none") {
+  const std::string thirteen = from_hex(
+      "05c14102c3300cc3b0b76e6b135b22ff7f1df0f9fe7ecff3bceffbbee79c73ce39f7de7befbdf7de7b676666666666666666666677777777777777777777777777777777374992244992244992244992244992244992244992b46ddbb66ddbb66ddb"
+      "b66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddbb66ddb16000000000000000000000000000000000000000000000000000000000000000000000040555555555555555555555555555555555555555555555555555555555555555555555555555555"
+      "555555555555555555555555555555555555d53f");
+  std::string letters;
+  for (int i = 0, n = 1, next = 1; i < 13; ++i, n = std::exchange(next, n + next)) letters += std::string(std::size_t(n), char('a' + i));
+  // The second has a hole among its codes: zlib and every other reader refuse it, and so what is in it would be another thing to each.
+  std::istringstream in(zipped({{"a", thirteen, 0, 0, 8, 609u, 0x7c6cbe9fu}, {"b", from_hex("05db418e244110c3b0bff4cdfb13bfd0d84340ef989fe95850e7259087c402040685d807"), 0, 0, 8, 0u, 0u}}));
+  std::string why;
+  const auto all = zip::list(in, {}, &why);
+  ZEN_CHECK_SAME(zip::read(in, all->at(0), &why).value_or(why), letters);
+  ZEN_CHECK_SAME(zip::read(in, all->at(1), &why).value_or(why), std::string("'b' in it is broken"));
+}
+
+ZEN_TEST("a small .zip does not hold more than it can") {
+  const std::string broken = "it is no .zip, or a broken one";
+  ZEN_CHECK_SAME(refused(zipped({{"a/x", "0123456789"}, {"a/y", "0123456789"}})), std::string());
+  ZEN_CHECK_SAME(refused(zipped({{"a/x", "0123456789"}, {"a/x", "0123456789", 0, 0, 0, {}, {}, "", true}})), std::string("'a/x' is in it twice, or once more in other letters"));
+  ZEN_CHECK_SAME(refused(zipped({{"a/x", "0123456789"}, {"b/x", "0123456789", 0, 0, 0, {}, {}, "a/x", true}})), broken); // another name for it
+  const In within{"a/x", zipped({{"a/y", "0123456789"}})};
+  std::string nested = zipped({within, {"a/y", "0123456789", 0, 0, 0, {}, {}, "", true}});
+  for (std::size_t at = nested.rfind("PK\x01\x02") + 42, v = 30 + 3, i = 0; i < 4; ++i) nested[at + i] = char(v >> (8 * i)); // one that begins in the other's bytes
+  ZEN_CHECK_SAME(refused(nested), broken);
+  ZEN_CHECK_SAME(refused(zipped({{"a/x", "x", 0, 0, 8, 1032u}})), std::string());
+  ZEN_CHECK_SAME(refused(zipped({{"a/x", "x", 0, 0, 8, 1033u}})), broken); // no byte comes to more than 1032
+  ZEN_CHECK_SAME(refused(zipped({{"a/x", "x", 0, 0, 0, 2u}})), broken);
+  ZEN_CHECK_SAME(refused(zipped({{"a/x", "x", 0, 0, 0, {}, {}, "a/z"}})), broken); // one name in the list, and another where it stands
+  ZEN_CHECK_SAME(refused(zipped({{"a/x", "0123456789"}}), {.whole = 40}), std::string("it is larger than 0 GB"));
+  // Made of nothing but `0,`, what it says of itself took 28 times its size in memory.
+  const Root r;
+  Folder f(r.dir / "apps");
+  ZEN_CHECK_SAME(f.unpack(put(r, "x.zip", zipped({{"garden/garden.wasm", module}, {"garden/piece.json", std::string(70'000, ' ')}}))).why, std::string("its piece.json is larger than 64 KB"));
+  ZEN_CHECK_SAME(strays(f), std::string());
+}
+
 ZEN_TEST("any bytes at all are refused in words, and nothing worse comes of them") {
   const std::string good = garden("1.0");
   ZEN_CHECK_SAME(refused(good), std::string());
@@ -207,8 +276,9 @@ ZEN_TEST("links, doubles, passwords and too much of anything are refused before 
   for (int i = 0; i < 2001; ++i) many.push_back({"a/" + std::to_string(i), ""});
   ZEN_CHECK_SAME(refused(zipped(many)), std::string("it has 2001 files and folders in it, and 2000 are the most"));
   many.clear();
-  for (int i = 0; i < 5; ++i) many.push_back({"a/" + std::to_string(i), "x", 0, 0, 8, 500u << 20});
-  ZEN_CHECK_SAME(refused(zipped(many)), std::string("all in it is more than 2 GB"));
+  for (int i = 0; i < 5; ++i) many.push_back({"a/" + std::to_string(i), std::string(500 << 10, 'x')});
+  ZEN_CHECK_SAME(refused(zipped(many), {.all = 2ull << 20}), std::string("all in it is more than 0 GB"));
+  ZEN_CHECK_SAME(refused(zipped(many), {.all = 3ull << 20}), std::string());
 }
 
 ZEN_TEST("a .zip that is no application says why, and leaves nothing") {
@@ -229,7 +299,16 @@ ZEN_TEST("a .zip that is no application says why, and leaves nothing") {
   ZEN_CHECK_SAME(why(zipped({{"garden/garden.wasm", module}, {"garden/piece.json", "{\"name\": \"root\"}"}})), std::string("its folder is called 'garden', and it calls itself 'root'"));
   ZEN_CHECK_SAME(why(zipped({{"garden/garden.wasm", module, 0, 0, 0, {}, 5u}})), std::string("'garden/garden.wasm' in it is broken"));
   ZEN_CHECK_SAME(why(zipped({{"garden/garden.wasm", module}, {"garden/a", "x"}, {"garden/a/b", "x"}})), std::string("'garden/a/b' could not be written: is the disk full?"));
+#if defined(_WIN32)
+  ZEN_CHECK_SAME(why(zipped({{"garden/garden.wasm", module}, {"garden/\xc3\x89.png", "x"}, {"garden/\xc3\xa9.png", "y"}})), std::string("'garden/\xc3\xa9.png' stands for the same file on this PC as another in it")); // E and e, with an accent
+#endif
   ZEN_CHECK_SAME(strays(f), std::string());
+  // A folder that somebody else made there is theirs.
+  fs::create_directories(r.dir / "apps" / "garden");
+  std::ofstream(r.dir / "apps" / "garden" / "mine.txt") << "mine";
+  std::string words;
+  ZEN_CHECK(!f.add(f.unpack(put(r, "x.zip", garden("1.0"))), &words) && words.find("stands there already, and is no application") != std::string::npos);
+  ZEN_CHECK(read_file(r.dir / "apps" / "garden" / "mine.txt") == "mine" && strays(f).empty());
 }
 
 ZEN_TEST("a maker's words are held to one line, and a version to what one looks like") {
@@ -310,6 +389,7 @@ ZEN_TEST("what a name keeps is all of it and nobody else's, copied, put back and
   ZEN_CHECK(k.put_back(r.dir / "copy", [] {}, &why));
   ZEN_CHECK_SAME(k.size(), std::uintmax_t(40));
   ZEN_CHECK_SAME(read_file(r.dir / "held" / "garden.held").value_or(""), std::string("0123456789"));
+  ZEN_CHECK(fs::exists(r.dir / "pictures" / "garden-12-3.png")); // of which there is no copy
   const std::vector<std::string> names = Keeps::names(r.dir);
   ZEN_CHECK(names == (std::vector<std::string>{"Garden", "garden", "garden-2"}));
   ZEN_CHECK(k.remove(&why) && k.size() == 0 && !fs::exists(r.dir / "pictures" / "garden-12-3.png"));

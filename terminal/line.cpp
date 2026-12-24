@@ -62,6 +62,37 @@ std::string meant(const std::string& word, bool alone, bool addressed, const Ali
   return {};
 }
 
+/// Of a path, or of words that are to be one: without the quotes that somebody put around it, of whichever kind.
+std::string bare(std::string path) {
+  const auto off = [&](std::string_view quote) {
+    if (path.starts_with(quote)) path.erase(0, quote.size());
+    if (path.ends_with(quote)) path.erase(path.size() - quote.size());
+  };
+  for (const char* quote : {"\"", "'", "\xe2\x80\x9c", "\xe2\x80\x9d", "\xe2\x80\x9e", "\xe2\x80\x98", "\xe2\x80\x99"}) off(quote);
+  return path;
+}
+
+/// What is meant by a word that other systems have for what is done with an application here. Without it, "uninstall
+/// garden" is a letter to an agent. Nothing, when it is none of them; `why` says what it is.
+std::string meant_of_application(const std::string& line, const std::vector<Word>& words, const Around& a, std::string* why) {
+  static constexpr std::pair<const char*, const char*> others[] = {
+      {"install", "take"}, {"add", "take"}, {"get", "take"}, {"unzip", "take"}, {"upgrade", "take"}, {"update", "take"},
+      {"uninstall", "drop"}, {"remove", "drop"}, {"delete", "drop"}, {"erase", "drop"}, {"start", "launch"}, {"show", "launch"},
+      {"stop", "close"}, {"quit", "close"}, {"exit", "close"}, {"kill", "close"}, {"undo", "back"}, {"revert", "back"}, {"restore", "back"}, {"downgrade", "back"}, {"rollback", "back"}};
+  const std::string all = bare(trimmed(line));
+  if (small(all).ends_with(".zip") && (words.size() == 1 || all.find_first_of("\\/") < words.front().text.size()))
+    return *why = "a .zip is put in by `take`", "take \"" + all + "\"";
+  const std::string first = small(words.front().text);
+  if (words.size() == 1 && (first == "list" || first == "app" || first == "applications" || first == "programs")) return *why = "`apps` lists the applications", "apps";
+  const auto other = std::ranges::find_if(others, [&](const auto& each) { return first == each.first; });
+  if (other == std::end(others) || words.size() < 2) return {};
+  const std::string ours = other->second, rest = bare(trimmed(line.substr(words[1].begin)));
+  if (ours == "take" && small(rest).ends_with(".zip")) return *why = "a .zip is put in by `take`", "take \"" + rest + "\"";
+  if (words.size() != 2 || first == "add" || !a.installed || !a.installed(words[1].text)) return {};
+  if (ours == "take") return *why = "a newer '" + words[1].text + "' is put in from its .zip, by `take`", "take <path>";
+  return *why = "'" + words[1].text + "' is an application, and the word for that is `" + ours + "`", ours + " " + words[1].text;
+}
+
 /// What the session knows by this name, or why nothing can be made of it: `r` is then Waiting or Wrong.
 std::shared_ptr<const loom::Schema> shape_for(Resolved& r, const Around& a, const std::string& name, std::uint32_t version) {
   if (!a.standing.connected) {
@@ -106,7 +137,7 @@ Filled fill(const Command& c, const std::string& line, const std::vector<Word>& 
   const std::size_t from = std::size_t(1 + std::ranges::count(c.word, ' ')); // `log find` is two words
   for (const Wants& w : c.wants) f.given.emplace_back(&w, std::vector<std::string>{});
   const auto put = [&](const Wants& w, std::string value) {
-    if (w.what == Wants::What::Path && !value.empty())
+    if (w.what == Wants::What::Path && !value.empty() && value.find("://") == std::string::npos) // a link is no file, and whoever is asked says so
       value = zen::detail::utf8((a.folder / zen::detail::path_of(value)).lexically_normal());
     if (std::int64_t n = 0; w.what == Wants::What::Number) {
       const auto got = std::from_chars(value.data(), value.data() + value.size(), n);
@@ -145,6 +176,11 @@ Filled fill(const Command& c, const std::string& line, const std::vector<Word>& 
 }
 
 Resolved command(Resolved r, const Command& c, const std::string& line, const std::vector<Word>& words, const Around& a) {
+  if (c.wants.size() == 1 && c.wants.front().what == Wants::What::Path && words.size() > 1) {
+    // One path and nothing else, so all that is there is it.
+    const std::string rest = trimmed(line.substr(words[1].begin)), path = bare(rest);
+    if (words.size() > 2 || (path != words[1].text && !words[1].quoted)) return wrong(std::move(r), "a path with a space in it wants \" on both sides", c.word + " \"" + path + "\"");
+  }
   Filled f = fill(c, line, words, a);
   if (!f.wrong.empty()) return wrong(std::move(r), f.wrong, usage(c));
   r.command = &c, r.seconds = c.seconds;
@@ -352,13 +388,18 @@ Resolved resolve(const std::string& typed, const Around& a) {
   const std::vector<Word> words = words_of(line, &open);
   const std::string first = words.front().quoted ? "" : words.front().text;
   const bool said = first == "close" && words.size() > 2; // "close the door, please"
+  if (std::string why, right = through.empty() ? meant_of_application(line, words, a, &why) : ""; !right.empty()) {
+    r = wrong(std::move(r), std::move(why), std::move(right));
+    r.kind = is_reserved(first) ? Kind::Wrong : Kind::Near;
+    return r;
+  }
   if (is_reserved(first) && !said) {
     if (trimmed(line).find('\n') != std::string::npos) return wrong(std::move(r), "a command is one line, and this is more", as_prose(typed));
     if (first == "run" || first == "open" || first == "logs") { // `logs` is one of WeaverOS's own
       if (words.size() < 2 && first != "logs") return wrong(std::move(r), "'" + first + "' wants a program", first + " <program> ...");
       r.own_window = first == "open", r.given = {trimmed(line.substr(first == "logs" ? 0 : words[1].begin))};
       if (const Found found = a.find ? a.find(r.given.front()) : Found{zen::detail::path_of(r.given.front()).wstring(), {}, {}}; found.line.empty())
-        return first == "open" && words.size() == 2 && a.installed && a.installed(words[1].text) ? wrong(std::move(r), "'" + words[1].text + "' is an application, and `open` is for text programs", "launch " + words[1].text) : wrong(std::move(r), found.wrong, found.right);
+        return first != "logs" && words.size() == 2 && a.installed && a.installed(words[1].text) ? wrong(std::move(r), "'" + words[1].text + "' is an application, and `" + first + "` is for text programs", "launch " + words[1].text) : wrong(std::move(r), found.wrong, found.right);
       else r.start = found.line;
       r.kind = Kind::Program;
       return r;

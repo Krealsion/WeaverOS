@@ -100,7 +100,7 @@ LIVING_CORE_EXPORT void* living_core_open(int argc, char** argv, int* exit_code)
   }
   // What the person set beside this home: a switch goes before it. Another account's file is not theirs.
   if (const std::filesystem::path file = living::options_of_home(o.home); !file.empty() && living::secret::strangers(file).empty())
-    o.sound = o.sound || living::Options::read(file).yes("sound");
+    if (const living::Options said = living::Options::read(file); said.there()) o.sound = o.sound || said.yes("sound"); // no file: nobody's session, as a check's
   SDL_SetAppMetadata("living-session", nullptr, nullptr);
   if (o.headless) {
     SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");

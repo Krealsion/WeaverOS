@@ -40,6 +40,7 @@ std::string without_name(const std::string& words, const std::string& name) {
   return words.starts_with(name + ": ") ? words.substr(name.size() + 2) : words;
 }
 
+constexpr const char* another_zengine = "it was built with another Zengine than this session's, so it cannot begin";
 constexpr double dt = 1.0 / 60;
 constexpr std::size_t most_notes = 2000, most_pictures = 200;
 
@@ -576,10 +577,11 @@ void Session::allow_again(const std::string& artifact, const fs::path& running) 
   if (!_store.put(before, &why)) note("", artifact + ": the build before could not be allowed again: " + why, true);
 }
 
+bool Session::begins(loom::WeaveId id) const { return _kernel->accepts(id, zen::msg::Begin::zen_name, zen::msg::Begin::zen_version); }
+
 void Session::begin(Piece& p, loom::Mail* mail) {
   // A piece hears the Begin of the Zengine it was built with, and nothing at all of another.
-  if (!_kernel->accepts(p.id, zen::msg::Begin::zen_name, zen::msg::Begin::zen_version))
-    return note(p.name, "it was built with another Zengine than this session's, so it cannot begin; build it again", true);
+  if (!begins(p.id)) return note(p.name, std::string(another_zengine) + "; build it again", true);
   zen::msg::Begin b;
   if (!p.boxed) b.assets = utf8(p.assets_folder); // in the box there is no folder, and a path says who its person is
   b.seed = std::int64_t(std::random_device{}());
@@ -711,6 +713,7 @@ bool Session::reload(const std::string& name, const std::string& path, loom::Mai
     const std::string role = piece_role_prefix + name;
     loom::LoadResult l = _kernel->load(name, utf8(fresh), role);
     say_policy_notes();
+    if (l.ok && !begins(l.id)) _kernel->unload(name), l.ok = false, l.error = another_zengine;
     std::string failed;
     if (!l.ok) {
       failed = l.error.empty() ? r.error : l.error;

@@ -556,6 +556,7 @@ public:
 
 private:
   void begin(Piece& p, loom::Mail* mail);
+  bool begins(loom::WeaveId id) const; ///< whether it was built with this session's Zengine, and so can hear that it may
   // What the session does for a boxed piece is done outside of the box (boxed.cpp).
   static std::string no_boxed_one(const fs::path& file); ///< why this boxed file cannot be opened here; nothing for any other
   void hold_to_box(Piece& p, const fs::path& running); ///< whether it is boxed, and what is done for it accordingly

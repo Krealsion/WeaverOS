@@ -172,8 +172,6 @@ bool Session::take(const std::string& zip, const std::string& by, bool person, s
   if (zip.find("://") != std::string::npos) return *words = zip + " is no file on this PC: fetch it with your browser, and `take` what that saves", false;
   std::error_code bad;
   const fs::path file = fs::absolute(path_of(zip), bad);
-  // Windows says who its person is to any PC it is sent to.
-  if (!person && utf8(file.root_name()).starts_with("\\\\")) return *words = "an agent puts in what is on this PC: a person of this session has to `take` it from another PC", false;
   // The last place is a person's: were all of them an agent's, over and over, nobody else could put anything in.
   if (_taking.size() >= (person ? most_taking : most_taking - 1)) return *words = std::format("{} are being unpacked already; ask again in a moment", _taking.size()), false;
   auto t = std::make_unique<Taking>();

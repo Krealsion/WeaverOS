@@ -21,17 +21,20 @@ HANDLE knock(const std::string& name, DWORD want) {
 }
 } // namespace
 
+/// A name for a pipe that is this run's alone: Windows has each once for everybody.
+std::string own(const std::string& name) { return name + "-" + std::to_string(::GetCurrentProcessId()); }
+
 ZEN_TEST("a pipe of its name that was made before is an error, and no trap") {
-  const char* name = "\\\\.\\pipe\\weaveros-root-test-first";
-  const HANDLE trap = ::CreateNamedPipeA(name, PIPE_ACCESS_DUPLEX, PIPE_TYPE_MESSAGE, PIPE_UNLIMITED_INSTANCES, 100, 100, 0, nullptr);
+  const std::string name = "\\\\.\\pipe\\weaveros-root-" + own("test-first");
+  const HANDLE trap = ::CreateNamedPipeA(name.c_str(), PIPE_ACCESS_DUPLEX, PIPE_TYPE_MESSAGE, PIPE_UNLIMITED_INSTANCES, 100, 100, 0, nullptr);
   ZEN_CHECK(trap != INVALID_HANDLE_VALUE);
-  RootPipe late(RootPipe::high, {}, "test-first");
+  RootPipe late(RootPipe::high, {}, own("test-first"));
   ZEN_CHECK(late.name().empty() && late.trouble().find("could not be made") != std::string::npos);
   ::CloseHandle(trap);
 }
 
 ZEN_TEST("this user and administrators may open it, and nobody else") {
-  RootPipe pipe(RootPipe::high, {}, "test-list");
+  RootPipe pipe(RootPipe::high, {}, own("test-list"));
   ZEN_CHECK(!pipe.name().empty());
   const HANDLE h = knock(pipe.name(), READ_CONTROL | GENERIC_READ | GENERIC_WRITE);
   ZEN_CHECK(h != INVALID_HANDLE_VALUE);

@@ -63,6 +63,35 @@ def main():
         c.that("and are listed as they were given", s.guest("store-keys").split() == ["Plan", "plan"], s.guest("store-keys"))
         s.stop()
 
+        # ---- told to end by the system, as when the machine goes down ----
+        if not system.WINDOWS:  # which ends one like this without a word
+            s.start()
+            until(lambda: count("counter") == "Count: 3")
+            s.guest("do", "counter", "press:Space")
+            s.proc.terminate()
+            until(lambda: s.proc.poll() is not None, 10)
+            code = s.proc.poll()
+            s.kill()  # when it heard nothing
+            s.start()
+            c.that("told to end by the system, it puts down what is kept first", code == 0 and until(lambda: count("counter") == "Count: 4"), (code, count("counter")))
+            s.guest("drive", "counter", "again")
+            s.guest("do", "counter", "press:Space", "press:Space", "press:Space")
+            s.stop()
+
+        # ---- new code, while it is written ----
+        s.start()
+        slow, whole = s.lib(PIECE, "slow" + os.path.splitext(PIECE)[1]), open(PIECE, "rb").read() + b"another build"
+        s.guest("load", "slow", slow, "--watch")
+        with open(slow, "wb") as f:
+            for n in range(12):
+                f.write(whole[len(whole) * n // 12:len(whole) * (n + 1) // 12])
+                f.flush()
+                time.sleep(0.2)
+        said = lambda: s.guest("notes", "slow")  # noqa: E731
+        c.that("a library that is still being written is left be until it is whole", until(lambda: "new code is running" in said(), 5) and "TROUBLE" not in said(), said())
+        s.guest("unload", "slow")
+        s.stop()
+
         # ---- closed to it as the session starts ----
         let_go = kept_from_all(os.path.join(s.home, "held", "counter.held"))
         s.start()

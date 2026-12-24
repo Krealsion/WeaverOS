@@ -1,9 +1,9 @@
 ; weaveros.iss: the two installers for Windows, for one person, with no administrator. `python weaveros.py release` makes
 ; both, from the folder that the .zip has too (cmake/ship.cmake), so that none of them differ:
 ;
-;   ISCC -dVersion=0.1.0 -dShip=<that folder> -dFiles=<files.txt> -dHelper=<kit/needs> -dStamp=<yyyy-mm-dd> -dMegabytes=<n> [-dSource=<folder>] weaveros.iss
+;   ISCC -dVersion=0.1.0 -dShip=<that folder> -dFiles=<files.txt> -dHelper=<kit/needs> -dStamp=<yyyy-mm-dd> -dMegabytes=<n> [-dSource=<folder> -dTools=<folder>] weaveros.iss
 ;
-; With -dSource it is the builder's: the same, and the source that applications are built with.
+; With those two it is the builder's: the same, the source that applications are built with, and what builds them (release/brought.py).
 ; Every sentence that is shown is for somebody who has never opened a terminal. Nothing is changed before the last page,
 ; which says all of it. What is done to a session or an open window is asked of WeaverOS's own programs
 ; (weaveros.exe --chore ..., weaveros-keeper.exe): this file knows where things are, and not how they work.
@@ -22,6 +22,8 @@
 [Setup]
 ; Never another one: by it a newer WeaverOS finds the one that is there, and the builder's the other.
 AppId={{#Id}
+; Opened twice, as a slow PC invites to: the second says so, and does not put the same files in beside the first.
+SetupMutex=WeaverOS-setup-6B0F6E0E
 AppName=WeaverOS
 AppVersion={#Version}
 AppVerName=WeaverOS {#Version}
@@ -63,6 +65,7 @@ TouchTime=00:00
 Name: "en"; MessagesFile: "compiler:Default.isl"
 
 [Messages]
+SetupAppRunningError=This installer is open already. Go on in its window, and press Cancel here.
 SetupWindowTitle=WeaverOS {#Version}
 WinVersionTooLowError=WeaverOS is made for Windows 11, and this PC has an older Windows. Nothing was changed.
 OnlyOnTheseArchitectures=WeaverOS is made for PCs with a 64-bit processor of Intel or AMD, and this PC has another. Nothing was changed.
@@ -93,6 +96,7 @@ Source: "{#Helper}\*"; Flags: dontcopy
 Source: "{#Ship}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 #ifdef Source
 Source: "{#Source}\*"; DestDir: "{app}\source"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#Tools}\*"; DestDir: "{app}\tools"; Flags: ignoreversion recursesubdirs createallsubdirs
 #endif
 ; What this one put here, so that a newer one can take away what it no longer has, and nothing else.
 Source: "{#Files}"; DestDir: "{app}"; DestName: "files.txt"; Flags: ignoreversion
@@ -304,6 +308,9 @@ end;
 function Shown(const N: TNeed): Boolean;
 begin
   Result := (Pos(',agents,', N.Purposes) > 0) or (Pos(',git,', N.Purposes) > 0){#Kind == "" ? "" : " or (Pos(',applications,', N.Purposes) > 0)"};
+#ifdef Tools
+  if Pos(',' + N.Id + ',', ',wasi-sdk,cmake,ninja,') > 0 then Result := False; { which it brings along: release/brought.py }
+#endif
 end;
 
 procedure MakeNeedsPage;
@@ -416,7 +423,7 @@ var
   I: Integer;
   Outside, Runs: String;
 begin
-  Result := 'WeaverOS {#Version} goes into' + NewLine + Gap + WizardDirValue + NewLine + Gap + '({#Megabytes} MB{#Kind == "" ? "" : ", with the source that applications are built with"})' + NewLine + NewLine;
+  Result := 'WeaverOS {#Version} goes into' + NewLine + Gap + WizardDirValue + NewLine + Gap + '({#Megabytes} MB{#Kind == "" ? "" : ", with all that applications are built with but Python"})' + NewLine + NewLine;
   Result := Result + 'You find it in the Start menu, as WeaverOS';
   if WizardIsTaskSelected('desktop') then Result := Result + ', and on the desktop';
   Result := Result + '.' + NewLine;
@@ -445,10 +452,18 @@ end;
 { Before the first file: a disk that is full half way would leave some files of the one version and some of the other. }
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
+  There, Above: String;
   Free, Total: Int64;
 begin
   Result := '';
-  if GetSpaceOnDisk64(ExtractFileDrive(WizardDirValue), Free, Total) and (Free < Int64({#Megabytes} + 20) * 1000000) then
+  { Asked of the folder, or of the nearest above it that is there: another disk may be mounted in one. }
+  There := WizardDirValue;
+  Above := ExtractFileDir(There);
+  while not DirExists(There) and (Above <> '') and (Above <> There) do begin
+    There := Above;
+    Above := ExtractFileDir(There);
+  end;
+  if GetSpaceOnDisk64(There, Free, Total) and (Free < Int64({#Megabytes} + 20) * 1000000) then
     Result := 'There is too little room on the disk: WeaverOS wants {#Megabytes} MB there, and a little more while it is put in, and ' + IntToStr(Free div 1000000) + ' MB are free. Make some room, or go back and choose another folder.' + NL + NL + 'Nothing has been changed.';
 end;
 

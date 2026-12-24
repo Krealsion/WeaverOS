@@ -14,9 +14,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 def beside(repo):
     """Where the applications of whoever builds with this are: beside the clone. The source that came with the installer lies
-    among WeaverOS's own files, which a newer one replaces, so there it is a folder of the person's own."""
+    among WeaverOS's own files, which a newer one replaces, so there it is a folder of the person's own. It is not called
+    WeaverOS alone, as a clone in that same place is."""
     installed = os.path.isfile(os.path.join(repo, "..", "..", "files.txt")) and os.path.isfile(os.path.join(repo, "..", "..", "unins000.exe"))
-    return os.path.join(os.path.expanduser("~"), "WeaverOS") if installed else os.path.abspath(os.path.join(repo, ".."))
+    return os.path.join(os.path.expanduser("~"), "weaveros-applications") if installed else os.path.abspath(os.path.join(repo, ".."))
 
 
 def pages(repo):

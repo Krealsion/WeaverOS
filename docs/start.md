@@ -3,14 +3,15 @@
 ## Summary
 
 This guide takes you from a session that has just started to a window of your own in it, changed while
-it runs, and to an agent that builds there beside you. It assumes you have set WeaverOS up as
-[the front page](../README.md#set-it-up) says, that you called yourself `ada` in
-[the terminal](terminal.md), and that you have written a little C++. You build a piece in a PowerShell window
+it runs, and to an agent that builds there beside you. It assumes that WeaverOS runs, as
+[its front page](../README.md) says, that you called yourself `ada` in
+[the terminal](terminal.md), and that you have written a little C++. For the shortest way to an application, which an agent takes too, read [`AGENTS.md`](../AGENTS.md) in place of this.
+**Your clone** is the folder with `weaveros.py` in it: where the installer for builders brought the source, that is `source\WeaverOS` in WeaverOS's own. You build a piece in a PowerShell window
 or in your editor; what you say to the session, you type in the terminal.
 
 ## What is running
 
-`start` starts two programs. The **session** is where everything you load lives. The
+Opening the terminal starts two programs, and so does `start` in it. The **session** is where everything you load lives. The
 **[keeper](keeper.md)**, a small program with no window, starts the session, starts it again when it ends, and writes down each
 time in `keeper.log`. Both work in the session's home, `%USERPROFILE%\.weaveros\session`:
 
@@ -126,7 +127,7 @@ Build the target `test-counter`, and `ctest --test-dir build -C Release` runs it
 
 ## Where a piece differs from a game
 
-[Zengine's guides](https://github.com/Krealsion/Zengine/blob/main/docs/README.md) hold for a piece as they do for a
+[Zengine's guides](https://github.com/Krealsion/Zengine/blob/main/docs/README.md) (also beside your clone, in `zengine\docs`, where the installer brought that) hold for a piece as they do for a
 game, but for this:
 
 | A game | A piece |
@@ -194,12 +195,12 @@ commit of it that you built with. A branch or a tag will not do, as it may be an
 ```
 
 ```cmake
-add_subdirectory("${WEAVEROS_DIR}" weaveros EXCLUDE_FROM_ALL)
+add_subdirectory("${WEAVEROS}" weaveros EXCLUDE_FROM_ALL)
 weaveros_stands_on()
 living_add_piece(counter counter.cpp PARTS tally)
 ```
 
-`weaveros_stands_on()` fetches it into your build folder and adds it, and what it stands on in turn, by its own
+The second line fetches it into your build folder and adds it, and what it stands on in turn, by its own
 `stands-on.json`. So name only what you use yourself, and leave the rest to it. Zengine and Loom come with WeaverOS, for the
 session that you build for, and are not fetched again.
 
@@ -226,21 +227,21 @@ python weaveros.py make ..\counter
 ```
 
 The box takes a compiler of its own, the wasi-sdk, and [`needs applications`](needs.md) gets it; nothing else that compiles is wanted. This
-makes `build-boxed\pieces\counter.zip`: the boxed piece, its assets, and what it is licensed under. Try it yourself first, with the
-`load` line that `make` says. With `--native` the .zip, in `build-native\pieces`, has the native one in it. In a build of your own,
-`-DLIVING_WASI_SDK=<its folder>` makes both kinds side by side; a wasi-sdk 34 may lie in [WSL](https://learn.microsoft.com/windows/wsl/install),
-as `wsl:/home/ada/wasi-sdk-34.0-x86_64-linux`; the target is `counter-zip`, and `NATIVE` at the end of `living_add_piece` puts both into the .zip.
+makes `build-boxed\pieces\counter.zip`: the boxed piece, its assets, and the licences of all that is in it. With `--native` the .zip,
+in `build-native\pieces`, has the native one in it. In a build of your own, `-DLIVING_WASI_SDK=<its folder>` makes both kinds side by
+side; a wasi-sdk 34 may lie in [WSL](https://learn.microsoft.com/windows/wsl/install), as `wsl:/home/ada/wasi-sdk-34.0-x86_64-linux`;
+the target is `counter-zip`, and `NATIVE` at the end of `living_add_piece` puts both into the .zip.
 
-Try it before you hand it out. This has a session of its own, beside yours, and says whether the piece begins, shows what
-you say it shows, does what a player does with it, and keeps it through new code and a restart. It is typed in the folder of
-WeaverOS, `--assets` names the piece's folder if it has any, and `--native` its library, which has to go on where the boxed
-one was:
+**Try it before you hand it out:** by hand, with the `load` line that `make` says, and by one line that tries what is easily
+forgotten. That has a session of its own beside yours, and says whether the piece begins, shows what you say it shows, does
+what a player does with it, and keeps it through new code and a restart. `--assets` names the piece's folder if it has any, and
+`--native` its library, which has to go on where the boxed one was. In your clone:
 
 ```powershell
 python kit/checks/try_piece.py counter ..\counter\build-boxed\pieces\counter.wasm --says "Count: 0" --do "click:Count one more" --then "Count: 1"
 ```
 
-They type, in their terminal:
+Whoever gets it types, in their terminal:
 
 ```text
 take "C:\Users\sam\Downloads\counter.zip"
@@ -248,8 +249,8 @@ take "C:\Users\sam\Downloads\counter.zip"
 
 The session unpacks it into its own home and asks them before it runs, as it asks about anything new. From then on it is one of
 [their applications](your-applications.md): a newer one is taken the same way, and goes on with what the one before kept. The piece has to be
-built with the Zengine that their session has: `weaveros.json` in the WeaverOS of that version names it. Another
-is not put in, and `take` or `notes counter` says so.
+built with a Zengine that says the same messages as the one in their session. That of the same WeaverOS does, and an older one
+for as long as no message is changed; where it does not, the piece is not put in, and `take` or `notes counter` says so.
 
 Its version is that of your `project` line, `project(counter VERSION 1.1 LANGUAGES CXX)`, or what you write after `VERSION` in
 `living_add_piece`. Give each one you hand out another: it is what they read when an upgrade asks them.
@@ -268,7 +269,7 @@ python weaveros.py source realm
 `realm` is a name of the list that comes with WeaverOS; an address like `https://github.com/ada/garden` does as well. It looks at the
 repository, and at each library that it stands on and that those stand on in turn, and shows all of it before anything is there: which commit of
 what, from where, and to which folder. Say `y`, and the application is beside this clone, on its branch, for you to work on. The libraries
-are in `stands-on` there, a folder for each commit, once for all that stand on it. At the end it says the line that builds it.
+are in `stands-on` there, a folder for each commit, once for all that stand on it. At the end it says the line that builds it, `python weaveros.py make ..\realm`, which fetches nothing any more.
 
 - **Fetching runs nothing of it. Building does**: a `CMakeLists.txt` is a program, and can do what you can. Build what you know the makers of.
 - **`--show`** ends after it has said what it would be. **`python weaveros.py source ..\realm`** looks at a folder that you have: after a

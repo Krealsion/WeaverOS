@@ -8,14 +8,14 @@ You make them, in C++, with a library called Zengine. This page has all that a f
 Type these where `weaveros.py` is: in `source\WeaverOS` of an installed WeaverOS, or in the clone itself. Where there is
 neither, WeaverOS was installed without its source, and nothing can be built with it.
 
-1. **Begin.** `python weaveros.py new score` makes a folder with `score.cpp` in it, and says where. That is a whole application
-   already, of 60 lines: a list of names that is kept, each with a number and buttons. Read it, and change it into what is asked for.
+1. **Begin.** `python weaveros.py new score` makes a folder with `score.cpp` in it, outside of WeaverOS's own, and says where. That is a whole
+   application already, of 60 lines: a list of names that is kept, each with a number and buttons. Read it, and change it into what is asked for.
 2. **Build.** `python weaveros.py make score`. It takes half a minute the first time, and then a few seconds. What the compiler finds wrong is shown.
    When it says that a tool is missing, getting that is your person's to allow: tell them to type `needs applications` in
    WeaverOS's terminal, and why.
-3. **Try it**, with no screen and nobody asked. `python weaveros.py try score "click:A name" type:Ada press:Enter "click:+"` begins it,
-   does what a player does, prints the words on its window, says whether they are kept, and makes a picture. **Look at the picture**, and try
-   each thing that was asked for.
+3. **Try it**, with no screen and nobody asked. `python weaveros.py try score "click:A name" type:Ada press:Enter "click:+"` begins it
+   with nothing in it, does what a player does, prints the words on its window, says whether they are kept, and makes a picture. **Look at the picture**, and try
+   each thing that was asked for. An act may name a place in the picture too, `click:120,80`; a `.hint` of its own for each text box saves you that.
 4. **Hand it over.** Your person types `take "...\score.zip"`, the line that `make` said, in WeaverOS's terminal. The session then asks them
    whether it may run. Only they answer that. For a newer one raise `VERSION` in its `CMakeLists.txt`; what it kept goes on.
 
@@ -26,9 +26,9 @@ so nothing has to be told that something changed.
 
 | For | Write |
 |---|---|
-| words | `root.add<Text>([this] { return "Round " + std::to_string(round); }).text_size(24);` |
+| words | `root.add<Text>([this] { return "Round " + std::to_string(round); }).text_size(24).color(colors::orange);`, or `Color::hex(0xffcc66)` |
 | a button | `root.add<Button>("Deal").primary().on_click([this] { deal(); });`, and `.enabled_when(...)`, `.key(Key::Space)` |
-| a line to type in | `root.add<TextBox>(&name).hint("A name").on_enter([this] { add(); });`, for a number `.only("0123456789")` |
+| a line to type in | `root.add<TextBox>(&name).hint("A name").on_enter([this] { add(); });`, for a number `.only("0123456789")`; `.focus()` puts the keyboard there |
 | a tick, a number to slide, one of several | `add<CheckBox>("Aces high", &aces)`, `add<Slider>(&speed, 1, 10)`, `add<DropDown>(names, &chosen)` |
 | side by side, in columns | `auto& row = root.add<Layout>().horizontal().spacing(8).width(fill());`, or `.grid(3)`; then `row.add<...>` |
 | a list | `Repeat` in a `ScrollView`, as in what `new` made |
@@ -42,6 +42,10 @@ so nothing has to be told that something changed.
 **Four things go wrong most often.** A member that is not named in `ZEN_KEEP` begins anew after every build. A `struct` in a kept list wants a
 `ZEN_KEEP` of its own. In a `Repeat`, look a thing up by its place each time, and keep no pointer to it. The class's name and those in `ZEN_KEEP` are how
 what is kept is found again: leave them as they are once somebody uses it.
+
+**What nobody expects:** a window that is closed or put away stands still. No time goes by in it, and it makes no sound: say so in it, if that matters, and go by
+`wall_clock`, which is right to the minute, for what has to be. And **sound is off** until your person types `config open`, writes `sound = yes` there, and types `restart`. Tell them when you
+make something that is to be heard.
 
 **It runs in a box**, walled off from the PC: no files, no network, no other programs, no threads, and at most 64 MB. With `std::ifstream` or the like in it
 it is not loaded at all. Pictures and sounds go into its `assets` folder. If what is asked for wants more than that, say so before you build

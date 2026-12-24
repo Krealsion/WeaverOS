@@ -100,6 +100,7 @@ std::string Session::came_in(const std::string& name) {
     if (std::exchange(_apps_trouble, why) != why) note(name, "which version runs could not be written down, and is tried again: " + why, true);
     return {};
   }
+  add_place(*a);
   const std::string is = a->now.called();
   if (!was) return std::format("'{}' {} is installed, and open", name, is);
   if (back) {
@@ -475,7 +476,11 @@ void Session::apps_turn() {
     else if (!t->got.why.empty()) words = (fetched ? "" : t->zip + " could not be taken: ") + t->got.why;
     else ok = put_in(std::move(t->got), t->by, t->person, &words);
     if (t->is_newest) came_from(t->release->name, *t->release);
-    if (ok && t->to_add) add_place(*t->release);
+    if (ok && t->by_address) {
+      const std::string name = t->release->name;
+      _by_address.insert_or_assign(name, *t->release);
+      if (const apps::App* a = _apps.named(name); a && a->now && !a->next) add_place(*a); // it was here already
+    }
     if (ok && fetched && t->person && request_named(t->release->name)) words = is_here(*t);
     if (!ok) note("", t->by + (fetched ? " asked for " : " asked to put in ") + log::as_said(short_of(t->zip, 80)) + ": " + words, false);
     tell(_desk_id, Answered{t->key, ok, words});

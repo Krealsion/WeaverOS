@@ -8,6 +8,7 @@ which it made, and the line that loads it. With --as it loads it too, as that gu
 """
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -16,7 +17,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.normpath(os.path.join(HERE, "..")))
 sys.path.insert(0, HERE)
 import new  # noqa: E402
+import source  # noqa: E402
 import where  # noqa: E402
+import system  # noqa: E402
 from system import WINDOWS  # noqa: E402
 
 PYTHON = "python" if WINDOWS else "python3"
@@ -47,6 +50,10 @@ def make(folder, repo, native=False, who="", home="", define=()):
         if (native and lacks) or not there:
             return say("weaveros: building it takes what is not here yet: %s.\n`%s weaveros.py needs %s` shows that, and gets it once you say yes." % (", ".join(lacks), PYTHON, "native" if native else "applications"), True)
 
+    try:  # what `source` fetched for it, so that nothing is fetched now; what the line says goes before it
+        define = [*source.options(source.given(at)), *define]
+    except source.No:
+        pass  # not all of it is here: cmake/chain.cmake fetches that, and says why where it cannot
     build = os.path.join(at, "build-boxed" if boxed else "build-native")
     # For the WeaverOS that makes it, by either name that such a project has for its folder.
     first = [cmake, "-S", at, "-B", build, "-Wno-unused-cli", *("-D%s=%s" % (name, repo.replace("\\", "/")) for name in ("WEAVEROS", "WEAVEROS_DIR")), *("-D" + each for each in define)]
@@ -55,6 +62,9 @@ def make(folder, repo, native=False, who="", home="", define=()):
     elif not WINDOWS:
         first += ["-DCMAKE_BUILD_TYPE=Release"]
     began = time.monotonic()
+    if made_elsewhere(build, {"WEAVEROS_DIR": repo, **({"LIVING_WASI_SDK": box, "CMAKE_CXX_COMPILER_AR": os.path.join(box, "bin", system.program("llvm-ar")), "CMAKE_MAKE_PROGRAM": ninja} if boxed else {})}):
+        say("(It is built anew from the beginning: WeaverOS or a tool is in another place than the last time.)")
+        shutil.rmtree(build)
     for step in (first, [cmake, "--build", build, "--config", "Release", "--target", "living-pieces", "--parallel", os.environ.get("CMAKE_BUILD_PARALLEL_LEVEL") or str(os.cpu_count() or 4)]):
         r = subprocess.run(step, capture_output=True, text=True, encoding="utf-8", errors="replace", env=helper.env())
         if r.returncode != 0:
@@ -77,6 +87,17 @@ def make(folder, repo, native=False, who="", home="", define=()):
         say("Open it while it is being made, in WeaverOS's terminal: its window then changes whenever it is built.\n     " + " ".join('"%s"' % w if re.search(r"[\s\\]", w) else w for w in load))
         say("Put it in once it is finished, there too, or hand it to somebody who does:\n     take \"%s\"" % os.path.join(pieces, name + ".zip"))
     return 0
+
+
+def made_elsewhere(build, now):
+    """Whether this build folder was begun with a WeaverOS or a tool that is somewhere else now: CMake keeps to what it began with."""
+    try:
+        with open(os.path.join(build, "CMakeCache.txt"), encoding="utf-8", errors="replace") as f:
+            was = dict(re.findall(r"^(\w+):\w+=(.*)$", f.read(), re.M))
+    except OSError:
+        return False
+    same = lambda a, b: os.path.normcase(os.path.normpath(a)) == os.path.normcase(os.path.normpath(b))  # noqa: E731
+    return any(name in was and not same(was[name], path) for name, path in now.items())
 
 
 def built_native(build, name):
@@ -106,5 +127,5 @@ def wrong_with(said):
     keep = re.compile(r"error|warning C?\d|CMake (Error|Warning)|fatal", re.I)
     for i, line in enumerate(lines):
         if keep.search(line):
-            out += [w for w in lines[i:i + 4] if w not in out[-4:]]
+            out += [w for w in lines[i:i + (12 if "CMake Error" in line else 4)] if w not in out[-12:]]
     return "\n".join(out[:60] or lines[-20:])

@@ -1,7 +1,7 @@
 # WeaverOS, built
 
-This folder is WeaverOS for Windows 11 on a 64-bit PC, ready to run. It needs no compiler and no Python, puts
-nothing into your start menu or your sign-in, and runs from wherever you put it.
+This folder is WeaverOS for Windows 11 on a 64-bit PC, ready to run. It needs no compiler and no Python. From the .zip it
+runs from wherever you put it, and nothing else on your PC is changed. The installer adds an entry to your start menu, and what you ticked.
 
 ## Start it
 
@@ -18,7 +18,7 @@ terminal](docs/terminal.md) has the rest of it.
 Larger letters, light in place of dark, another key, sound: type `config open`, and the file in which you set them opens.
 [What you can set](docs/options.md) has all of it.
 
-After you restart your PC, open `weaveros.exe` again: all is there as it was.
+After you restart your PC, open WeaverOS again, from the start menu or by `weaveros.exe`: all is there as it was.
 
 When something is wrong, open `setup.cmd`: it looks at what is there, says what is missing or broken and what would mend
 it, and changes nothing before you say yes. [Setting it up](docs/setup.md) has what it may find. Without Python on your PC
@@ -37,8 +37,8 @@ it has a shorter look.
 | `docs` | the pages. [What runs](docs/keeper.md) says what each program is that you see in the Task Manager, and how it ends |
 | `licences`, `LICENSE`, `SOURCE.txt` | what it is licensed under, and where all of its source is |
 
-What you make and keep is not in this folder but in `%USERPROFILE%\.weaveros`, so you can take another folder in
-this one's place at any time.
+What you make and keep is not in this folder but in `%USERPROFILE%\.weaveros`, and the source of applications that you build in
+`%USERPROFILE%\weaveros-applications`. So another folder can take this one's place at any time.
 
 ## Put something in it
 
@@ -53,10 +53,16 @@ has the way on one page, and [starting out](docs/start.md) the rest.
 
 ## A newer one
 
-Put the newer folder beside this one, `quit` the terminal, and open the newer `weaveros.exe`. Then type `update a
+**From the installer:** open the newer installer, also while WeaverOS runs. What you made stays, and what is open stays open. The
+terminal then says that a newer one is there: `restart` goes on in it.
+
+**From the .zip:** put the newer folder beside this one, `quit` the terminal, and open the newer `weaveros.exe`. Then type `update a
 newer build`: the session asks you in a dialog, and goes on in the newer one with all it kept. After that you can
 delete the older folder.
 
 ## To be rid of it
 
-Type `stop`, then `quit`. Delete this folder, and `%USERPROFILE%\.weaveros` if you want nothing kept.
+**From the installer:** Windows' Settings, Apps, Installed apps, WeaverOS, Uninstall. It closes all of it, says where what you made is and how
+large that is, and asks whether you want to keep it.
+
+**From the .zip:** type `stop`, then `quit`. Delete this folder, and `%USERPROFILE%\.weaveros` if you want nothing kept.

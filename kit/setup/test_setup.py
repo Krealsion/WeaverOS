@@ -209,7 +209,7 @@ def main():
     check("and says the line that builds it", 'weaveros.py make "%s"' % folder in said, said)
     installed = os.path.join(top, "Programs", "WeaverOS")
     write(installed, "files.txt", ""), write(installed, "unins000.exe", ""), write(installed, "source/WeaverOS/CMakeLists.txt", "")
-    check("the source that an installer brought is no place for it: that is a folder of the person's own", new.beside(os.path.join(installed, "source", "WeaverOS")) == os.path.join(os.path.expanduser("~"), "WeaverOS") and new.beside(repo) == os.path.dirname(repo), new.beside(repo))
+    check("the source that an installer brought is no place for it: that is a folder of the person's own", new.beside(os.path.join(installed, "source", "WeaverOS")) == os.path.join(os.path.expanduser("~"), "weaveros-applications") and new.beside(repo) == os.path.dirname(repo), new.beside(repo))
     check("with the folder for its pictures", os.path.isdir(os.path.join(folder, "assets")))
     looked = look.where.needs()
     was, looked.program, looked.box_compiler, looked.look = (looked.program, looked.box_compiler, looked.look), lambda name: "", lambda: "", lambda *purposes, only=(): [{"id": "wasi-sdk", "name": "The compiler for the box", "state": "missing"}]
@@ -218,6 +218,10 @@ def main():
         code = made.make("my-garden", repo)
     looked.program, looked.box_compiler, looked.look = was
     check("`make` without what it takes says what is missing, and which word gets it", code == 1 and "The compiler for the box" in out.getvalue() and "weaveros.py needs applications" in out.getvalue(), out.getvalue())
+    write(folder, "build-boxed/CMakeCache.txt", "LIVING_WASI_SDK:STRING=C:/old/wasi-sdk-34\nWEAVEROS_DIR:UNINITIALIZED=%s\n" % repo.replace("\\", "/"))
+    at = os.path.join(folder, "build-boxed")
+    check("a build that was begun with a tool from another place is known for one", made.made_elsewhere(at, {"LIVING_WASI_SDK": "C:/new/wasi-sdk-34"}) and made.made_elsewhere(at, {"WEAVEROS_DIR": top}))
+    check("and one that was begun with the same is not, nor one that is not there", not made.made_elsewhere(at, {"LIVING_WASI_SDK": "C:\\old\\wasi-sdk-34", "WEAVEROS_DIR": repo}) and not made.made_elsewhere(os.path.join(folder, "none"), {"WEAVEROS_DIR": top}))
     with contextlib.redirect_stderr(out):
         code = made.make("nothing", repo)
     check("and one that is not there says how one is begun", code == 1 and "weaveros.py new <name>" in out.getvalue(), out.getvalue())

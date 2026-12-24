@@ -42,7 +42,7 @@ def quiet_ssh(environ, own=""):
 
 
 def environment(asks=False, own_ssh=""):
-    env = {k: v for k, v in os.environ.items() if k not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_EXTERNAL_DIFF", "GIT_PAGER")}
+    env = {k: v for k, v in os.environ.items() if k not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_EXTERNAL_DIFF", "GIT_PAGER", "GIT_TERMINAL_PROMPT", "GCM_INTERACTIVE")}      # who asks to sign in is asked, whatever stood there
     if not asks:
         env.update({"GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never", "GIT_ASKPASS": "", "SSH_ASKPASS": "", **quiet_ssh(env, own_ssh)})
     return {**env, "LC_ALL": "C", "LANGUAGE": "en"}      # its words are looked at here
@@ -53,7 +53,7 @@ def git(folder, *words, seconds=60, data=None, well=(0,), ssh="", raw=False, own
     that their hooks and their settings count; else it only looks, takes no lock, and starts nothing of the repository's own."""
     program = shutil.which("git")
     if not program:
-        raise Wrong("git is not here. It is what all of this is made of: https://git-scm.com")
+        raise Wrong("git is not here, and all of this is made of it. `needs git` in the terminal gets it, or https://git-scm.com")
     try:
         r = subprocess.run([program, *([] if own else ["--no-optional-locks", *QUIET]), *words], cwd=folder, input=data.encode("utf-8", "surrogateescape") if isinstance(data, str) else data, capture_output=True, timeout=seconds,
                            env=environment(own_ssh=ssh), **({} if data is not None else {"stdin": subprocess.DEVNULL}), **system.NO_WINDOW)
@@ -413,6 +413,17 @@ def files_of(said):
 # ---- where they are --------------------------------------------------------------------------------
 
 PASSED = re.compile(r"(build.*|out|dist|node_modules|_deps|\.git|\.venv|venv|__pycache__|\$recycle\.bin|system volume information|appdata|windows|program files.*)", re.I)
+
+
+def cannot_look(folder):
+    """Why nobody can look into a folder, or ""."""
+    try:
+        with os.scandir(folder):
+            return ""
+    except PermissionError:
+        return "this account may not look into %s" % folder
+    except OSError as e:
+        return "%s is not there: %s" % (folder, e.strerror or e)
 
 
 def found_in(folder, deep=4, most=4000):

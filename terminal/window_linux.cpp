@@ -150,7 +150,12 @@ struct Panel::Impl {
       SDL_Rect r{0, 0, 1280, 800};
       SDL_GetDisplayUsableBounds(screen, &r);
       SDL_SetWindowSize(w, r.w, r.h * 2 / 5), SDL_SetWindowPosition(w, r.x, r.y);
-    } // on Wayland it is the desktop that says where, and how large it was the person
+    } else if (times > 0 && !in_front()) {
+      // On Wayland it is the desktop that says where, and how large it was the person. A window that stands behind another
+      // is not let forward there; one that comes up is, and it is also then that SDL hands on what the desktop gave the
+      // key that called.
+      SDL_HideWindow(w);
+    }
     SDL_ShowWindow(w), SDL_RaiseWindow(w);
     away = false, came_up = SDL_GetTicks(), ++times;
     return true;

@@ -324,17 +324,20 @@ def answer(p, words, says):
     return p.t.until(lambda: says in p.t.shows().get("card", ""))
 
 
+OWN = ["garden", "orchard"]
+
+
 def garden(p):
-    """A place of the person's own, so that there is something to begin with in a clone too, which has no tutorial."""
+    """Two places of the person's own, so that there is something to choose from in a clone too, which has no tutorial."""
     with open(os.path.join(p.home, "places.json"), "w", encoding="utf-8") as f:
-        json.dump({"form": 1, "all": [{"name": "garden", "title": "The Garden", "is": "Plants, and what they want.", "kind": "boxed", "repo": "https://github.com/ada/garden"}]}, f)
+        json.dump({"form": 1, "all": [{"name": n, "title": "The " + n.capitalize(), "is": "Plants, and what they want.", "kind": "boxed", "repo": "https://github.com/ada/" + n} for n in OWN]}, f)
 
 
 def to_begin_with():
-    """What there is to choose from then: the tutorial where the build has it, each place that is public (applications/places.json), and that one."""
+    """What there is to choose from then: the tutorial where the build has it, each place that is public (applications/places.json), and those two."""
     with open(os.path.join(REPO, "applications", "places.json"), encoding="utf-8") as f:
         listed = [each["name"] for each in json.load(f)["all"] if not each.get("soon")]
-    return ["first-steps"] * os.path.isfile(os.path.join(REPO, "build", "pieces", "first-steps.zip")) + listed + ["garden"]
+    return ["first-steps"] * os.path.isfile(os.path.join(REPO, "build", "pieces", "first-steps.zip")) + listed + OWN
 
 
 def tiles_of(p):

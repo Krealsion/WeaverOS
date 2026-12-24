@@ -169,7 +169,7 @@ def deb(folder, version, when):
     put("usr/share/icons/hicolor/256x256/apps/weaveros.png", read(asset("weaveros.png")))
     put("usr/share/doc/weaveros/copyright", COPYRIGHT.encode())
     t.link("./usr/bin/weaveros", "/opt/weaveros/weaveros")
-    control = ("Package: weaveros\nVersion: %s\nArchitecture: amd64\nMaintainer: Joshua DeMoss <krealsion@users.noreply.github.com>\nInstalled-Size: %d\nDepends: %s\nRecommends: %s\n"
+    control = ("Package: weaveros\nVersion: %s\nArchitecture: amd64\nMaintainer: Krealsion <krealsion@gmail.com>\nInstalled-Size: %d\nDepends: %s\nRecommends: %s\n"
                "Section: devel\nPriority: optional\nHomepage: https://github.com/Krealsion/WeaverOS\nDescription: %s" % (version, size, DEPENDS % wanted(folder)[::2], RECOMMENDS, ABOUT))
     c = Tar(when)
     c.file("./control", control.encode())

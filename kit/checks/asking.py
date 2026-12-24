@@ -13,6 +13,7 @@ import subprocess
 import sys
 import time
 
+import apps
 import trial
 import unseen
 from trial import PIECE, PROGRAM, own, system, until
@@ -133,6 +134,20 @@ def answers(c, kind):
         p.answers("lift", "allow")
         said = lifts.communicate(timeout=120)[0]
         c.that("and a hold is lifted the same way" + on, "you are held" in held and "may come in again" in said and "guests connected: grace" in s.guest("status", who="grace"), (held, said))
+
+        # ---- what a friend is asked, in few words first ----
+        zips = os.path.join(s.home, "zips")
+        s.guest("take", apps.make(zips, "1.0", kind="native"), who="joshua")
+        up = p.waits_for("garden")
+        c.that("one that a person puts in is asked about in few and plain words" + on, up and up["first"] and up["says"].startswith("Put in 'garden'?") and "It can do everything on this PC that you can" in up["says"] and
+               "Build:" not in up["says"] and [b["words"] for b in up["buttons"]] == ["Yes, I trust who made it", "No", "More about it", "Cancel"] and up["focus"] == 0, up)
+        d.picture(os.path.join(s.home, "first-%s.png" % kind))
+        c.that("More about it has all there is, and the other choices, and nothing is decided by it" + on, p.answers("garden", "more") and p.waits_for("garden") and not p.sees()["first"] and "Build:" in p.sees()["says"] and
+               [b["words"].split(" until ")[0] for b in p.sees()["buttons"]] == ["Allow this build", "Allow its rebuilds", "Deny", "Less", "Cancel"] and p.sees()["focus"] == 0 and "garden" not in s.rules(), p.sees())
+        c.that("Less goes back" + on, p.answers("garden", "less") and p.waits_for("garden") and p.sees()["first"], p.sees())
+        c.that("its no is one for now" + on, p.answers("garden", "no") and until(lambda: "no, for now" in a.list(), 3) and "garden" not in s.rules() and "garden" not in s.guest("apps"), (a.list(), s.rules()))
+        s.guest("take", apps.make(zips, "1.0", kind="native"), who="joshua")
+        c.that("they are asked again when they ask for it, and their yes has it run" + on, p.answers("garden", "allow") and until(lambda: s.runs("garden"), 8), (p.sees(), a.list()))
 
         # ---- the end ----
         a.load("last")

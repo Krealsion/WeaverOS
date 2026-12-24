@@ -28,18 +28,6 @@ def system():
     return True, called
 
 
-def first_configure(env):
-    """What CMake is told as it begins. Where GCC came as `g++-14` alone there is no `cc`, and SDL, where that is built along
-    (cmake/sdl.cmake), is written in C. And Ninja, where that is."""
-    out = ["-DCMAKE_BUILD_TYPE=Release"]
-    if not env.get("CC") and not shutil.which("cc", path=env["PATH"]):
-        c = env.get("CXX", "g++").replace("clang++", "clang").replace("g++", "gcc")
-        out += ["-DCMAKE_C_COMPILER=" + c] if shutil.which(c, path=env["PATH"]) else []
-    if shutil.which("ninja", path=env["PATH"]) and not env.get("CMAKE_GENERATOR"):
-        out += ["-G", "Ninja"]
-    return out
-
-
 def at_once():
     """How many files are compiled side by side: as many as there are cores, and no more than there is room for. GCC takes about
     a GB for one of them, and Linux ends it when there is none left. `CMAKE_BUILD_PARALLEL_LEVEL` says another number."""

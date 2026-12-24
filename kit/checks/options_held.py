@@ -231,13 +231,15 @@ def both(c):
 
 def session(c):
     import trial
-    for row, sounds in (("sound = yes", True), ("#sound = yes", False), ("sound = perhaps", False)):
+    by_itself, port = options.OPTIONS["sound"]["value"] == "yes", own.port()  # the first is one word there, and no other place knows it
+    for row, sounds in (("sound = yes", True), ("sound = no", False), ("#sound = %s" % ("no" if by_itself else "yes"), by_itself), ("sound = perhaps", by_itself), (None, False)):
         data = own.folder("data")
-        with open(os.path.join(data, "config.txt"), "w", encoding="utf-8") as f:
-            f.write(row + "\n")
-        s = trial.Trial("options", home=os.path.join(data, "session"))
+        if row:
+            with open(os.path.join(data, "config.txt"), "w", encoding="utf-8") as f:
+                f.write(row + "\n")
+        s = trial.Trial("options", home=os.path.join(data, "session"), port=port)
         try:
-            c.that("a session starts beside `%s`" % row, s.start(), s.last_words())
+            c.that("a session starts beside %s" % ("`%s`" % row if row else "no file, as a check's does"), s.start(), s.last_words())
             c.that("and plays sounds" if sounds else "and plays none", ("with the pieces' sounds" in s.read("session.log")) == sounds, s.read("session.log"))
         finally:
             s.stop()
@@ -351,12 +353,13 @@ def terminal(c):
         p.that("where it is, and how large", t.until(lambda: where() == (20, 50, 60, 50)), where())
         p.that("and that it goes behind others", t.until(lambda: not above()))
         p.that("and each is said", all(w in t.said() for w in ("config letters = 24", "config opens = bottom", "config stays_above = no")) or all(w in t.said() for w in ("letters = 24", "opens = bottom", "stays_above = no")), t.said()[-600:])
-        save(keep, "letters = 200", "leters = 20", "colors = lihgt", "#height = 70", "sound = yes")
+        other = "sound = " + ("no" if options.OPTIONS["sound"]["value"] == "yes" else "yes")
+        save(keep, "letters = 200", "leters = 20", "colors = lihgt", "#height = 70", other)
         p.that("what is wrong is said with its row, and what counts meanwhile", t.until(lambda: "config.txt, row 2: `letters = 200`: it goes from 10 to 40. 16 counts meanwhile." in t.said() and "row 3: there is no option `leters`. `letters` perhaps?" in t.said()
                                                                                        and "row 4: `colors = lihgt`" in t.said()), t.said()[-900:])
         p.that("a value behind a # is pointed out", t.until(lambda: "row 5: `height = 70` stands behind a #" in t.said()), t.said()[-400:])
         p.that("and what is wrong is as by itself", t.until(lambda: t.shows().get("letters") == 16 and where() == (0, 0, 100, 40)), (t.shows().get("letters"), where()))
-        p.that("one that counts later says when", "sound = yes. It counts after `restart`" in t.said(), t.said()[-900:])
+        p.that("one that counts later says when", other + ". It counts after `restart`" in t.said(), t.said()[-900:])
         for at, wants in (("left", (0, 0, 50, 100)), ("right", (50, 0, 50, 100)), ("middle", (25, 0, 50, 100)), ("top", (25, 0, 50, 100))):
             save(keep, "opens = " + at, "height = 100", "width = 50")
             p.that("it comes up at the " + at, t.until(lambda: where() == wants), where())  # noqa: B023

@@ -182,6 +182,7 @@ bool Session::hold(Request r, std::string* words) {
     r.boxed = _undecided->boxed, r.folder = _undecided->folder, r.moved = _undecided->moved;
     _undecided.reset();
   }
+  if (said_no_to(r.artifact, r.build, r.owner, words)) return false;
   r.at = at_text(now_seconds());
   for (const auto& p : _pieces)
     if (p->name == r.artifact) r.was_boxed = p->boxed;
@@ -277,6 +278,7 @@ void Session::ask_person(Request& r) {
                            "hours; it is asked again after",
                            at_text(now_seconds() + day, "%Y-%m-%d %H:%M"), r.boxed ? "BOXED " : "", r.name, r.owner);
   q.notify = r.asker + " asks to run '" + r.name + "'. Choose in the dialog.";
+  if ((q.first = first_look(r))) q.notify = q.first.bold + " WeaverOS asks you in a window.";
   r.question = q.id;
   _asked[q.id] = shown(r);
   _asker->ask(std::move(q));
@@ -363,7 +365,7 @@ void Session::approvals_turn() {
     const std::string hand = a.by_program ? "by a program's press in the session's dialog" : "by the person in the session's dialog";
     if (a.by_program) {
       const std::string about = _liftings.contains(a.id) ? "lifting what was decided about '" + _liftings[a.id].name + "'" : _seed && a.id == _seed->question ? "everything running" : _asked.contains(a.id) ? "'" + _asked[a.id].name + "'" : "what is over";
-      const char* said = a.choice == Choice::AllowBuild ? "yes" : a.choice == Choice::AllowRebuilds ? "yes, and to its rebuilds" : a.choice == Choice::Deny ? "no" : "not now";
+      const char* said = a.choice == Choice::AllowBuild ? "yes" : a.choice == Choice::AllowRebuilds ? "yes, and to its rebuilds" : a.choice == Choice::Deny ? "no" : a.choice == Choice::No ? "no, for now" : "not now";
       note("", "a program's press answered the dialog's question about " + about + ": " + said + ". No keyboard or mouse of this machine did" +
                    (_presses ? "; such presses are taken since " + _presses->at + ", as " + _presses->by + " had seen the warning" : std::string()), false);
     }
@@ -444,6 +446,10 @@ void Session::approvals_turn() {
       tell(_desk_id, Answered{it->name, false, words});
       continue;
     }
+    if (a.choice == Choice::No) {
+      said_not_now(*it, hand);
+      continue;
+    }
     if (a.choice == Choice::Deny && said_no(*it)) continue;
     std::string words;
     (void)decide(*it, a.choice, hand + " at " + at_text(now_seconds()), about, &words);
@@ -478,6 +484,7 @@ bool Session::decide(Request r, Choice choice, const std::string& how, Asked sho
   if (choice == Choice::Deny || _denied.erase(r.artifact) > 0) (void)write_decisions(&why);
   if (rule.may_run && !shown.folder.empty()) _folders[r.artifact] = shown.folder, write_rebuilds();
   if (rule.may_run && !shown.role.empty()) _roles[r.artifact] = shown.role, write_rebuilds();
+  if (_said_no.erase(r.artifact)) write_rebuilds(); // and this is their word on it now
   if (choice == Choice::AllowRebuilds) {
     std::erase_if(_rebuilds, [&](const Rebuilds& b) { return b.artifact == r.artifact && b.owner == r.owner; });
     const std::int64_t until = now_seconds() + day;
@@ -620,13 +627,18 @@ std::string Session::approvals_list() const {
     out += std::format("  {}, any build {} loads, until {}\n", b.artifact, b.owner, b.until_text);
   }
   if (!any) out += "  none\n";
+  if (!_said_no.empty()) {
+    out += "no, for now, and asked again when a person asks for it:";
+    for (const auto& [artifact, build] : _said_no) out += " " + (artifact == core_artifact ? "the core, build " + brief(build) : artifact);
+    out += "\n";
+  }
   return out;
 }
 
 // ---- "rebuilds until", kept beside the standing decisions ----
 
 void Session::read_rebuilds() {
-  _rebuilds.clear(), _folders.clear(), _roles.clear();
+  _rebuilds.clear(), _folders.clear(), _roles.clear(), _said_no.clear();
   std::ifstream in(_options.home / "approvals.json", std::ios::binary);
   if (!in) return;
   const std::string bytes((std::istreambuf_iterator<char>(in)), {});
@@ -634,7 +646,7 @@ void Session::read_rebuilds() {
   const zen::Kept* rows = all ? all->find("rebuilds") : nullptr;
   if (!rows || !rows->list())
     return note("", "approvals.json is not a list of rebuilds; none is taken", true);
-  for (const auto& [key, into] : {std::pair{"folders", &_folders}, {"roles", &_roles}})
+  for (const auto& [key, into] : {std::pair{"folders", &_folders}, {"roles", &_roles}, {"said_no", &_said_no}})
     if (const zen::Kept* all_of = all->find(key); all_of && all_of->map())
       for (const auto& [artifact, where] : *all_of->map())
         if (where.as_text()) (*into)[artifact] = *where.as_text();
@@ -672,7 +684,7 @@ void Session::write_rebuilds() {
   }
   zen::Kept all(zen::Kept::Map{});
   all["rebuilds"] = zen::Kept(std::move(rows));
-  for (const auto& [key, of] : {std::pair{"folders", &_folders}, {"roles", &_roles}}) {
+  for (const auto& [key, of] : {std::pair{"folders", &_folders}, {"roles", &_roles}, {"said_no", &_said_no}}) {
     zen::Kept each(zen::Kept::Map{});
     for (const auto& [artifact, where] : *of)
       if (!where.empty()) each[artifact] = where;

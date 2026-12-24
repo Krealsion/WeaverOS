@@ -30,16 +30,13 @@ Please say so to whoever gave you the file.
 
 1. WeaverOS opens as a dark strip across the top of your screen, and asks your name. Enter takes the one that your PC calls you by.
 2. It shows what there is to begin with. Choose **Grow a plant**: eight small things to do, and you know how it all works.
-3. WeaverOS asks you before anything new runs. Press `Allow this build`.
-   It makes no sound until you want it to: type `config open`, change `#sound = no` into `sound = yes`, save that, and type `restart`.
+3. WeaverOS asks you before anything new runs. Press `Yes, put it in`.
+   {sound}
 4. `Escape` puts the strip away, and `Ctrl+Alt` with the key left of the `1` brings it back.
 
 Tomorrow it is in your Start menu: type `weaver`, and press Enter. All is there as it was.
 
-## What comes later
-
-Two games: The Field, a tower defense, and The Realm, in which four heroes plan each turn and play it second by second. Each gets a page of its own on
-GitHub. Type `get field` or `get realm` in WeaverOS to see whether it is there yet.
+{games}
 
 ## A newer one, and away with it
 

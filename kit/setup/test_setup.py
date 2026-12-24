@@ -146,6 +146,10 @@ def main():
     write(p.repo, "weaveros.py", "import sys; print('fine\\nx.cpp(3): error C2065: no such name\\nmore'); sys.exit(1)")
     _, _, said = types_(p, "", "q")
     check("a build that fails says what went wrong first, and where the rest is", "error C2065: no such name" in said and "setup.log" in said and "fine" not in said, said)
+    p = clone(stand_in())
+    write(p.repo, "weaveros.py", "import sys; print('CMake Error at a.cmake:32 (message):\\n  nobody says where it is.\\nCall Stack'); sys.exit(1)")
+    _, _, said = types_(p, "", "q")
+    check("and with CMake's words not only where, but what", "nobody says where it is" in said and "Call Stack" not in said, said)
 
     def built(p):
         for f in p.programs():

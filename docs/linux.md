@@ -46,6 +46,14 @@ It goes through the rest one by one, [as on Windows](setup.md), and names the pr
 `build/weaveros/weaveros` in your clone. Ubuntu 24.04 has no SDL 3; there it is built along, from the source that
 `weaveros.json` names.
 
+An application of your own is built by `python3 weaveros.py make <folder>`, which finds what the setup got. That is not on your `PATH`:
+on Ubuntu 24.04 the compiler is called `g++-14`, and CMake lies in `~/.weaveros/tools`. For CMake by hand, as in
+[a project by hand](start.md#a-project-by-hand), this tells the shell that you are in, from the folder of your clone:
+
+```bash
+eval "$(python3 weaveros.py needs --shell)"
+```
+
 ### In WSL
 
 WeaverOS runs in WSL on Windows 11, and its windows come up on Windows' desktop. That was tried on a display that nobody sees,
@@ -120,7 +128,7 @@ sandbox too; on Wayland none, unless you or your compositor let it.
 It comes up by itself, over what you are doing, and works with the keyboard alone: Tab goes from one answer to the next,
 Enter takes the one that is marked, Escape puts it off. It begins at Cancel, so that no one key allows anything, and
 hears nothing in its first moment nor while somebody goes on typing. When its words do not fit, Page Down shows the
-rest, and nothing can be allowed before.
+rest, and nothing can be allowed before. What you put in by `get` or `take` is asked about in few words, as on Windows, with the rest behind "More about it".
 
 When nobody can see it, as there is no display or its screen is gone, what waits goes on waiting. `approvals list` says
 so, and why, and it is tried again, at least once a minute. A session that was started where there is no display, or

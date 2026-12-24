@@ -157,7 +157,7 @@ class Pc:
         """The helper, as a person starts it, with these keys typed: (exit code, what it said)."""
         with open(os.path.join(self.top, "list.json"), "w", encoding="utf-8") as f:
             json.dump(self.list, f)
-        env = {k: v for k, v in os.environ.items() if not k.startswith(("WEAVEROS", "PYTHON", "LIVING"))}
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("WEAVEROS", "PYTHON", "LIVING")) and k not in ("CXX", "CC", "CMAKE_GENERATOR")}
         env.update(WEAVEROS_NEEDS_LIST=os.path.join(self.top, "list.json"), WEAVEROS_DATA=self.data, PYTHONUTF8="1")
         if WINDOWS:
             env["PATH"] = self.bin
@@ -227,7 +227,7 @@ def the_list(maker):
     code, said = pc.says(typed="\n")
     c.that("without a purpose it shows everything and what it is good for, and Enter changes nothing", code == 3 and "The other" in said and "2 missing, 14 MB" in said and pc.files() == before, (code, said))
     if "apt" in MANAGERS:
-        the_parts(maker)
+        the_parts(maker), the_shell(maker)
 
 
 def the_parts(maker):
@@ -243,6 +243,20 @@ def the_parts(maker):
         open(each, "w").close()
         code, said = pc.says("--only", "made", "--dry-run")
         c.that("and with all of that there nothing is missing" if n else "one part alone is not all of it", (code == 0) == bool(n), (code, said))
+
+
+def the_shell(maker):
+    """What CMake does not find by itself is told to it: a GCC that came as g++-14 alone, its C, and Ninja."""
+    pc = Pc("needs-shell", maker)
+    pc.list["all"].append({**pc.list["all"][0], "id": "gcc", "at_least": "14", "found_by": {"program": "g++", "says": "-dumpfullversion", "also": ["g++-15", "g++-14"]}})
+    pc.list["all"].append({**pc.list["all"][0], "id": "wasi-sdk", "found_by": {"folder": "wasi-sdk-34"}})
+    for each, says in (("g++-14", "14.2.0"), ("gcc-14", "14.2.0"), ("ninja", "1.11.1")):
+        program(pc.bin, each, says)
+    code, said = pc.says("--shell")
+    c.that("a compiler that is called g++-14 alone is told to CMake, and Ninja", code == 0 and all(w in said.splitlines() for w in ("export CXX=g++-14", "export CC=gcc-14", "export CMAKE_GENERATOR=Ninja")), said)
+    program(pc.bin, "g++", "15.2.0")
+    code, said = pc.says("--shell")
+    c.that("and one that CMake finds itself is left to it", code == 0 and "CXX" not in said and "CC=" not in said, said)
 
 
 def the_yes(maker):

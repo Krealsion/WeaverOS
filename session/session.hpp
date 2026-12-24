@@ -147,6 +147,9 @@ struct Rebuilds {
   bool boxed = false;     ///< it was given to a boxed piece, and is for boxed builds of it alone
 };
 
+/// Where an application came from. A file's name was chosen by whoever made it, so it stands in signs that no such name has.
+std::string origin(const apps::Version& v);
+
 /// How often something loaded brought the session down lately, and with which build of its library.
 struct Crashes {
   int n = 0;
@@ -451,6 +454,7 @@ public:
     std::optional<zen::ClockSet> clock; ///< for a test: what the clock on the wall says to the pieces as it starts
     bool alone = false;     ///< bring nothing back: the keeper asks it when the session goes down again and again
     std::string stand_in;   ///< for a test session alone, as above: the server on this PC that stands for GitHub (core/places)
+    double screen = 0;      ///< for a test session alone, as above: how many pictures a second a screen shows that stands in for one; 0 is none
     int cut_at = 0;         ///< for a test session alone, as above: end before this change to what is installed, as the power would
   };
 
@@ -712,6 +716,16 @@ private:
   bool is_weave(const std::string& name);            ///< and no application, though it does not run now
   bool has_another(const std::string& name) const;   ///< that goes on when its next version is refused
   std::string version_words(const Request& r) const; ///< for the person's question
+  /// A reason to look twice at what is to be put in: as the whole question says it, and as its first look does.
+  struct Careful {
+    std::string whole, plain;
+  };
+  std::vector<Careful> careful_of(const std::string& name) const;
+  // What a friend reads first, and their no for now (first_look.cpp).
+  FirstLook first_look(const Request& r) const; ///< none for what is shown whole at once
+  void said_not_now(const Request& r, const std::string& hand);
+  /// Whether the person said no when they asked for it themselves, so that nobody else can bring it up again.
+  bool said_no_to(const std::string& artifact, const std::string& build, const std::string& owner, std::string* words) const;
   bool puts_back(apps::App& a, std::string* words);  ///< what it kept as it left this version
   bool finish_drop(const std::string& name, bool delete_kept, std::string* words);
   void forget_decision(const std::string& artifact); ///< but no denial
@@ -866,6 +880,7 @@ private:
   fs::path _asking_library;   ///< and where its library is, beside which its own are
   std::string _asking_role;   ///< and where a weave is to stand; empty for a piece, and for one that stands there
   std::map<std::string, std::string> _roles; ///< where the person let each weave stand, by artifact (approvals.json)
+  std::map<std::string, std::string> _said_no; ///< what a person asked for and then did not want, by artifact, and of which build (approvals.json)
   std::map<std::string, std::string> _folders; ///< the one the person let each boxed piece be handed, by artifact (approvals.json)
   std::set<std::string> _let_in; ///< by developer mode, and not yet asked what they may say
   struct Seed {

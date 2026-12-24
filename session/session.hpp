@@ -56,6 +56,18 @@ struct Guest {
 struct HeldBack {
   std::string name, by, why, at;
 };
+/// A library that is another than the one that runs, as it was at the last look. It is taken once it is the same at two
+/// looks, so that one that is still being written is left be: Linux gives half of it to whoever asks, and Windows gives
+/// it as soon as whoever writes it lets go for a moment.
+struct Newer {
+  fs::file_time_type stamp{};
+  std::uintmax_t size = 0;
+  bool stands(fs::file_time_type now, std::uintmax_t large) {
+    if (size == large && stamp == now) return size = 0, true;
+    return stamp = now, size = large, false;
+  }
+};
+
 /// The session's word to its desk that a piece has taken a step, so that what waits on it can be
 /// answered. Said only by the session's conductor.
 struct Stepped {
@@ -132,7 +144,8 @@ struct Piece {
   fs::path running; ///< the copy that is loaded
   fs::file_time_type stamp{};
   std::uintmax_t size = 0;
-  bool watch = false, changing = false;
+  bool watch = false;
+  Newer newer;
   loom::WeaveId id;
   std::unique_ptr<zen::Assets> assets;
   std::unique_ptr<zen::Screen> screen;
@@ -161,7 +174,8 @@ struct Service {
   fs::path file, running;
   fs::file_time_type stamp{};
   std::uintmax_t size = 0;
-  bool watch = false, changing = false;
+  bool watch = false;
+  Newer newer;
   loom::WeaveId id;
   Crashes crashes;
   bool boxed = false;
@@ -382,7 +396,7 @@ struct Absent {
   std::string role;        ///< of a weave
   fs::file_time_type stamp{};
   std::uintmax_t size = 0; ///< of its library when it was last looked at; 0 when it was not there
-  bool changing = false;
+  Newer newer;
   Crashes crashes;
 };
 

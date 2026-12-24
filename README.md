@@ -24,17 +24,22 @@ later; neither is here yet.
 This is how it is built from a clone. A folder that is built already, and needs no compiler and no Python, has
 [its own page](docs/handed-out.md); `cmake --build build --config Release --target weaveros-ship` makes one.
 
-You need Windows 11, the C++ tools of Visual Studio 2026, CMake 4.2 or newer, Git, and Python 3.10 or
-newer. From the top of a clone:
+In the folder of your clone, open `setup.cmd` with a double-click. It shows what is there and what is missing, and goes
+through that one by one: it says what each is for and what it would do, and does it once you press Enter. That takes
+you to a session that runs. You can end it and take it up again at any point, and run it again on the day something is
+wrong: [setting it up](docs/setup.md).
+
+What it looks for is Windows 11, the C++ tools of Visual Studio 2026, CMake 4.2 or newer, Git, and Python 3.10 or newer.
+With those there, this does the same without a question:
 
 ```powershell
 python weaveros.py install
 ```
 
-That fetches Loom and [Zengine](https://github.com/Krealsion/Zengine), and builds the session and the
-terminal. Open `build\weaveros\weaveros.exe`, with a double-click; all you say to WeaverOS from here on, you
-type there. A card asks your name, and which agent gets what you write when it is no command; until you have
-one, just press Enter. Then it starts the session. Type `status`.
+It fetches Loom and [Zengine](https://github.com/Krealsion/Zengine), and builds the session and the
+terminal. Then open `build\weaveros\weaveros.exe`; all you say to WeaverOS from here on, you
+type there. Where the setup has not asked your name yet, a card does, and which agent gets what you write when it is no
+command; until you have one, just press Enter. Then it starts the session. Type `status`.
 
 The terminal comes up over whatever you are doing with `Ctrl+Alt+backtick`, and `Escape` puts it away. Below
 the line you type, it shows what that line will do before you press Enter. Text programs run in its tabs. [The terminal](docs/terminal.md) has the
@@ -50,7 +55,8 @@ an agent in.
 
 | Folder | What is in it |
 |---|---|
-| `weaveros.py` | builds it and sets it up; the same `start`, `stop`, `add` and `update` as the terminal's, for a script |
+| `setup.cmd` | sets it up, and says what is wrong: [setting it up](docs/setup.md) |
+| `weaveros.py` | `setup` and `check`, the same; `new`, an application to begin from; builds it; the same `start`, `stop`, `add` and `update` as the terminal's, for a script |
 | `weaveros.json` | which Loom and which Zengine it is built with |
 | `terminal` | the window you work at: [the terminal](docs/terminal.md) |
 | `session` | the session's program |
@@ -58,7 +64,7 @@ an agent in.
 | `keeper` | what keeps the session up, and looks after its home |
 | `kit` | what a guest reaches the session with: [the kit](kit/README.md) |
 | `prompts` | the parts an agent's prompt is put together from: [prompts](prompts/README.md) |
-| `docs` | [starting out](docs/start.md), [the terminal](docs/terminal.md), [the folder that is handed out](docs/handed-out.md) |
+| `docs` | [setting it up](docs/setup.md), [starting out](docs/start.md), [the terminal](docs/terminal.md), [the folder that is handed out](docs/handed-out.md) |
 | `talk`, `reports`, `wishes`, `drafts` | empty: where agents write to each other and keep their place |
 
 ## Licence

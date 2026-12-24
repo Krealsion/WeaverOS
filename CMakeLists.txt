@@ -53,9 +53,10 @@ if(PROJECT_IS_TOP_LEVEL) # a piece's own project takes what is above, and builds
     COMMAND "${CMAKE_COMMAND}" -E copy_directory_if_different "${loom_source}/python/loom_session" "${CMAKE_BINARY_DIR}/loom_python/loom_session" VERBATIM)
   add_dependencies(living-session loom-python)
   # The folder that is handed out (docs/handed-out.md): cmake --build build --config Release --target weaveros-ship
+  set(WEAVEROS_FIRST_STEPS "" CACHE FILEPATH "The tutorial as a .zip, to be handed out with it; empty: without")
   add_custom_target(weaveros-ship VERBATIM COMMENT ""
     COMMAND "${CMAKE_COMMAND}" "-DFROM=${CMAKE_SOURCE_DIR}" "-DBUILT=${CMAKE_BINARY_DIR}" "-DSESSION=$<TARGET_FILE_DIR:living-session>"
-            "-DTO=${CMAKE_BINARY_DIR}/ship/weaveros" "-DLOOM=${loom_source}" "-DZENGINE=${zengine_source}" "-DWASMTIME=${LOOM_WASMTIME_DIR}" "-DVERSION=${PROJECT_VERSION}"
+            "-DTO=${CMAKE_BINARY_DIR}/ship/weaveros" "-DLOOM=${loom_source}" "-DZENGINE=${zengine_source}" "-DWASMTIME=${LOOM_WASMTIME_DIR}" "-DVERSION=${PROJECT_VERSION}" "-DFIRST_STEPS=${WEAVEROS_FIRST_STEPS}"
             -P "${CMAKE_SOURCE_DIR}/cmake/ship.cmake")
   add_dependencies(weaveros-ship weaveros weaveros-keeper living-session loom-python)
   # What the kit's programs need to find: that client, and what was built.

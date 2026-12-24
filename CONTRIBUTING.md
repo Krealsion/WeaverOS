@@ -32,6 +32,7 @@ side:
 | `kit/checks/whose.py` | whose an answer is, and what it covers |
 | `kit/checks/kept.py` | that what is kept stays kept, and a home is one session's |
 | `kit/checks/kept_up.py` | the keeper and `weaveros.py`: a piece that crashes, a program that cannot be put in place, one that never gets going |
+| `kit/checks/setup.py` | [the setup](docs/setup.md), against homes that are empty, half set up and broken, each in its own way; and `setup.cmd`, with Python and without. Build `weaveros-ship` first |
 | `kit/checks/ship.py` | the folder that is handed out, as a stranger has it: with no Python to be found, from its first questions to a newer one in its place. Build `weaveros-ship` first |
 | `kit/checks/boxed.py` | a piece in Loom's box: what it is let say, what it cannot do, and that what it asks the session for is no way around that. Build `boxed-piece-box` and `check-piece-box` first, with a [wasi-sdk](docs/start.md#hand-a-piece-to-somebody) |
 | `kit/checks/files.py` | a piece's pictures and sounds as whoever makes it changes them, native and boxed, watched and not. Build `boxed-piece-box` first, or it tries the native one alone |
@@ -45,7 +46,7 @@ side:
 | `kit/checks/passes.py` | a guest from another Windows account, and that a secret that was changed ends at once |
 | `kit/checks/terminal.py` | the terminal, from its first questions on, in real windows that no screen shows: what a line sends, a preview that changed, the logs, a hold |
 | `kit/checks/programs.py` | text programs in its tabs and windows, and `logs`; the same screens compared with a real console of Windows', letter for letter. What is Linux's needs WSL with `htop`, `vim`, `less` and `nano` |
-| `kit/mcp/test_docs.py`, `test_house.py`, `kit/wake/test_wake.py`, `kit/log/test_logs.py` | the parts that need no session |
+| `kit/mcp/test_docs.py`, `test_house.py`, `kit/wake/test_wake.py`, `kit/log/test_logs.py`, `kit/setup/test_setup.py` | the parts that need no session |
 
 `kit/mcp/test_mcp.py` and `test_universe.py` want a session of yours to try against; each says which.
 

@@ -2,12 +2,12 @@
   "loom": {
     "from": "fetch",
     "repo": "https://github.com/Krealsion/Loom.git",
-    "ref": "1c08a3f4e26766adaa60cdfacfbddbb051744eff"
+    "ref": "d783686d03a73ee868ecf272471b0b12930d069b"
   },
   "zengine": {
     "from": "fetch",
     "repo": "https://github.com/Krealsion/Zengine.git",
-    "ref": "95fb2fbe4d9bc3ece47329e57b60d49f211f0e48"
+    "ref": "6b16a72a87371a8ace7d87038a527750032bc648"
   },
   "wasmtime": {
     "from": "archive",

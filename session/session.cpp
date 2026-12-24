@@ -1270,7 +1270,7 @@ bool Session::picture(Piece& p, msg::Pictured* out, std::string* trouble) {
   if (p.screen->game.picture.ink.empty()) return *trouble = "'" + p.name + "' has drawn nothing yet", false;
   zen::Bitmap bm;
   try {
-    p.screen->show({}, &bm);
+    p.screen->show(mark_of(p), &bm);
   } catch (const std::exception& e) {
     return *trouble = std::string("it could not be drawn: ") + e.what(), false;
   }
@@ -1475,7 +1475,7 @@ int Session::run() {
       if (p->screen->changed() && !p->screen->hidden()) {
         const double from = now_ms();
         try {
-          p->screen->show({});
+          p->screen->show(mark_of(*p));
         } catch (const std::exception& ex) {
           note(p->name, std::string("its window could not be drawn: ") + ex.what(), true);
           if (p->boxed) stop(*p, "its window could not be drawn", "");

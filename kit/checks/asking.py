@@ -271,6 +271,42 @@ def doubled(c, kind, port, pictures):
         d.end()
 
 
+def marked(c, kind, port, pictures):
+    """A boxed piece's window says that it is boxed, also where windows have no titles."""
+    from boxed import BUILT, pixel
+    box = os.path.join(BUILT, "boxed-piece.wasm")
+    if not os.path.exists(box):
+        return c.that("a boxed piece's window says so (%s)" % kind, False, "there is no %s: build the target boxed-piece-box, with -DLIVING_WASI_SDK" % box)
+    d = unseen.KINDS[kind]()
+    s = trial.Trial(port, "marked", guests=("ada",))
+    try:
+        door = os.path.join(s.home, "door.json")
+        with open(os.path.join(s.home, "said.txt"), "ab") as said:
+            s.proc = subprocess.Popen([PROGRAM, "--home", s.home, "--developer"], env=d.env, stdout=said, stderr=said)
+        until(lambda: os.path.exists(door), 20)
+        s.guest("load", "native", PIECE)
+        s.guest("load", "box", box)
+
+        def mark(name):
+            """How many pixels of the mark's own yellow are in the upper left corner."""
+            said = s.guest("picture", name).split()
+            file = next((w for w in said if w.endswith(".png")), "")
+            return sum(p[0] > 200 and p[1] > 160 and p[2] < 140 for p in (pixel(file, x, y) for y in range(3, 16) for x in range(4, 60, 1))) if file else -1
+        until(lambda: s.guest("read", "box").strip(), 5)
+        if kind == "wayland":
+            c.that("on Wayland a boxed piece's window has the mark", until(lambda: mark("box") > 10, 5), mark("box"))
+            c.that("and a native one's has none", mark("native") == 0, mark("native"))
+            s.guest("do", "box", "press:P")  # a picture that is too much for a frame
+            c.that("it is there however much the piece wants drawn", until(lambda: mark("box") > 10, 5), mark("box"))
+            if pictures:
+                d.picture(os.path.join(pictures, "marked.png"))
+        else:
+            c.that("under X11 its title says it, and nothing stands over it", mark("box") == 0 and d.window("box, boxed: "), mark("box"))
+    finally:
+        s.stop()
+        d.end()
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     p.add_argument("--on", choices=sorted(unseen.KINDS), action="append")
@@ -289,6 +325,7 @@ def main():
     for kind in kinds:
         answers(c, kind, a.port, a.pictures)
         doubled(c, kind, a.port, a.pictures)
+        marked(c, kind, a.port, a.pictures)
     if "x11" in kinds:
         programs(c, a.port, a.pictures)
         nobody_sees(c, a.port)

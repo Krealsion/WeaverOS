@@ -557,6 +557,8 @@ private:
   // What the session does for a boxed piece is done outside of the box (boxed.cpp).
   static std::string no_boxed_one(const fs::path& file); ///< why this boxed file cannot be opened here; nothing for any other
   void hold_to_box(Piece& p, const fs::path& running); ///< whether it is boxed, and what is done for it accordingly
+  /// What stands over a boxed piece's picture, where its window may have no title to say so.
+  std::vector<zen::Mark> mark_of(const Piece& p) const;
   void held_up(Piece& p, double ms);                   ///< by one step or one picture of it
   void stop(Piece& p, const std::string& why, const std::string& note);
   void hand_files(Piece& p); ///< to one in the box

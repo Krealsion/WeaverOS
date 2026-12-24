@@ -80,6 +80,12 @@ std::string bytes_of_mouse(MouseDoes what, int button, int x, int y, bool shift,
   if (screen.mouse() == Mouse::None || x < 0 || y < 0 || x >= screen.columns() || y >= screen.rows()) return {};
   if (what == MouseDoes::Move && (screen.mouse() == Mouse::Presses || (button < 0 && screen.mouse() != Mouse::Moves))) return {};
   int b = what == MouseDoes::WheelUp ? 64 : what == MouseDoes::WheelDown ? 65 : button < 0 ? 3 : button;
+  if (!screen.mouse_in_numbers()) { // which button was let go is not said there, and nothing beyond what one byte tells
+    if (what == MouseDoes::Up) b = 3;
+    b += (what == MouseDoes::Move ? 32 : 0) + (shift ? 4 : 0) + (alt ? 8 : 0) + (ctrl ? 16 : 0);
+    if (x > 222 || y > 222) return {};
+    return std::string("\x1b[M") + char(32 + b) + char(33 + x) + char(33 + y);
+  }
   b += (what == MouseDoes::Move ? 32 : 0) + (shift ? 4 : 0) + (alt ? 8 : 0) + (ctrl ? 16 : 0);
   return std::format("\x1b[<{};{};{}{}", b, x + 1, y + 1, what == MouseDoes::Up ? 'm' : 'M');
 }

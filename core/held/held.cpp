@@ -14,6 +14,8 @@
 #include <windows.h>
 #else
 #include <dlfcn.h>
+#include <fcntl.h>
+#include <unistd.h>
 #endif
 
 namespace living {
@@ -49,9 +51,12 @@ std::string write_whole(const fs::path& file, std::string_view bytes) {
     o.flush();
     if (!o) return std::format("{} could not be written", writing.string());
   }
-#if defined(_WIN32) // on the disk before it takes the old one's place, though the power go
+  // On the disk before it takes the old one's place, though the power go.
+#if defined(_WIN32)
   if (const HANDLE h = CreateFileW(writing.c_str(), GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, 0, nullptr); h != INVALID_HANDLE_VALUE)
     (void)FlushFileBuffers(h), (void)CloseHandle(h);
+#else
+  if (const int f = ::open(writing.c_str(), O_WRONLY | O_CLOEXEC); f >= 0) (void)::fsync(f), (void)::close(f);
 #endif
   std::error_code bad;
   fs::rename(writing, file, bad); // a reader sees the old or the new

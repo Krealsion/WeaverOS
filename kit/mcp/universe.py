@@ -146,6 +146,13 @@ class Universes(object):
         except OSError:
             return []
 
+    def there(self, name):
+        """The home of the universe of that name, which there is."""
+        home = self.home(name)
+        if not os.path.isfile(os.path.join(home, "universe.json")):
+            raise Refused("there is no universe called %s: %s" % (name, "there is " + ", ".join(self.names()) if self.names() else "there is none yet, and `universe make %s` makes one" % name))
+        return home
+
     def about(self, name):
         with open(os.path.join(self.home(name), "universe.json"), encoding="utf-8") as f:
             return json.load(f)
@@ -447,7 +454,7 @@ class Universes(object):
         return out.getvalue().strip(), code in (0, None)
 
     def start(self, name):
-        home = self.home(name)
+        home = self.there(name)
         with contextlib.suppress(OSError):
             os.remove(os.path.join(home, "door.json"))  # a door from before is not this one
         self._keeper("start", home)
@@ -463,7 +470,7 @@ class Universes(object):
             name, os.path.join(home, "keeper.log")))
 
     def stop(self, name):
-        home = self.home(name)
+        home = self.there(name)
         said = self._keeper("stop", home)
         out, ok = self.ask(name, ["shutdown", "%s: universe stop" % self.who])
         if ok:
@@ -490,6 +497,7 @@ class Universes(object):
             if not names:
                 return "no universes (`universe make <name>`)"
             return "\n".join(self._line(n) for n in names)
+        self.there(name)
         said, ok = self.ask(name, ["status"])
         return self._line(name) + "\n" + (said if ok else "down")
 
@@ -501,9 +509,7 @@ class Universes(object):
             n, "up" if up else "down", a["port"], what, a["pieces"], a["made"])
 
     def drop(self, name):
-        home = self.home(name)
-        if not os.path.isfile(os.path.join(home, "universe.json")):
-            raise Refused("there is no universe called %s" % name)
+        home = self.there(name)
         with contextlib.suppress(Refused, OSError, StopIteration, ValueError):
             self.stop(name)
         self._take_away(home)

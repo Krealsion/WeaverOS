@@ -136,6 +136,13 @@ bool Asker::asking(int id) {
   return false;
 }
 
+int Asker::before(int id) {
+  std::lock_guard lock(_m);
+  for (std::size_t i = 0; i < _queue.size(); ++i)
+    if (_queue[i].id == id) return int(i) + (_showing != 0 ? 1 : 0);
+  return 0;
+}
+
 void Asker::drop(int id) {
   std::lock_guard lock(_m);
   std::erase_if(_queue, [&](const Question& q) { return q.id == id; });

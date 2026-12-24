@@ -70,6 +70,8 @@ public:
   std::vector<Answer> answers();
   /// Whether `id` is waiting to be shown, or shown now.
   bool asking(int id);
+  /// How many questions the person has to answer before they see this one: 0 while it is shown, or answered already.
+  int before(int id);
   /// It is decided another way: `id` is not asked any more, and its dialog is closed unanswered.
   void drop(int id);
 

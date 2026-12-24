@@ -7,7 +7,7 @@ if(COMMAND zen_detail_same_runtime)
   zen_detail_same_runtime(living-log)
 endif()
 
-if(COMMAND zen_add_test)
+if(PROJECT_IS_TOP_LEVEL AND COMMAND zen_add_test) # a piece's ctest has the piece's own
   zen_add_test(test-living-log test_log.cpp)
   target_link_libraries(test-living-log PRIVATE living-log)
 endif()

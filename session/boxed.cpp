@@ -135,7 +135,7 @@ void Session::hand_files(Piece& p) {
   std::string left_out;
   const zen::msg::Files files = zen::files_of(p.assets_folder, most_handed, &left_out);
   if (!left_out.empty()) note(p.name, "its files are more than the 8 MB a boxed piece is handed; it has to do without " + left_out, true);
-  if (!files.files.empty()) tell(p.id, files);
+  tell(p.id, files); // also when there is none: the last one may have been taken away
 }
 
 } // namespace living

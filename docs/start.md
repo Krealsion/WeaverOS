@@ -111,6 +111,16 @@ says what can be kept.
 
 When something goes wrong, `notes counter` says what.
 
+A [test](https://github.com/Krealsion/Zengine/blob/main/docs/testing-a-game.md) plays the piece without a window. Two more
+lines in `CMakeLists.txt` make one of a `test.cpp`:
+
+```cmake
+enable_testing()
+zen_add_test(test-counter test.cpp)
+```
+
+Build the target `test-counter`, and `ctest --test-dir build -C Release` runs it.
+
 ## Where a piece differs from a game
 
 [Zengine's guides](https://github.com/Krealsion/Zengine/blob/main/docs/README.md) hold for a piece as they do for a
@@ -118,8 +128,8 @@ game, but for this:
 
 | A game | A piece |
 |---|---|
-| has its pictures and sounds in `assets`, beside `CMakeLists.txt` | has them there too, and you name the folder as you load it: `load counter C:\src\counter\build\Release\counter.dll --watch --assets C:\src\counter\assets`. One that ran without wants a `reload counter` after it |
-| shows a picture anew when you save it | does so after `unload counter` and the same `load` |
+| has its pictures and sounds in `assets`, beside `CMakeLists.txt` | has them there too, and you name the folder as you load it: `load counter C:\src\counter\build\Release\counter.dll --watch --assets C:\src\counter\assets` |
+| shows a picture, and plays a sound, anew when you save it | does so within a second when it is loaded with `--watch`; without, after `reload counter` |
 | has the workbench, on F1 | has none; `drive counter pause` stops it, and `play`, `step` and `again` in that place do what they do there |
 | ends with `exit()` | is paused by it; `drive counter again` begins it anew, and `unload counter` takes it out |
 | has its saves in `%APPDATA%\Zengine` | has them in the session's home, in `saves\counter` |

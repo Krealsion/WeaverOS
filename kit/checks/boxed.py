@@ -26,10 +26,10 @@ import root  # noqa: E402
 BUILT = os.path.join(REPO, "build", "pieces")
 
 
-def png(wide, tall):
+def png(wide, tall, colour=(255, 128, 32)):
     def part(tag, body):
         return struct.pack(">I", len(body)) + tag + body + struct.pack(">I", zlib.crc32(tag + body))
-    return b"\x89PNG\r\n\x1a\n" + part(b"IHDR", struct.pack(">IIBBBBB", wide, tall, 8, 2, 0, 0, 0)) + part(b"IDAT", zlib.compress((b"\0" + b"\xff\x80\x20" * wide) * tall)) + part(b"IEND", b"")
+    return b"\x89PNG\r\n\x1a\n" + part(b"IHDR", struct.pack(">IIBBBBB", wide, tall, 8, 2, 0, 0, 0)) + part(b"IDAT", zlib.compress((b"\0" + bytes(colour) * wide) * tall)) + part(b"IEND", b"")
 
 
 def pixel(file, x, y):
@@ -478,6 +478,8 @@ def main():
         s.guest("do", "box", "press:H")
         c.that("one that leaves nobody any time is stopped", until(lambda: "it held up all the others" in s.guest("notes", "box"), 45), s.guest("notes", "box"))
         c.that("and all is quick again", (lambda t: words("other")[:1] == ["Count: 0"] and time.monotonic() - t < 2)(time.monotonic()), s.guest("status"))
+        said = [s.guest("drive", "box", what) for what in ("play", "step", "again")]
+        c.that("nobody sets it going again but by `reload`, and that is said", all("`reload box` begins it anew" in x for x in said), said)
         s.guest("reload", "box")
         until(lambda: "Count: 2" in words("box"), 6)
 

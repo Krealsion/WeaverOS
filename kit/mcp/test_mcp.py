@@ -137,6 +137,11 @@ def main():
         text, _ = ada.tool("send", line="status")
         check("and once read, its writer is owed nothing about it",
               "by grace" not in text, text[-300:])
+        text, bad = ada.tool("send", line="tell grace two lines:", text="one\nand another")
+        text2, _ = grace.tool("inbox")
+        check("a letter goes on with the words given as text", not bad and "two lines:\none\nand another" in text2, text + text2)
+        text, bad = ada.tool("inbox", wait_seconds="soon")
+        check("and a wait that is no number is refused in words", bad and "wait_seconds is a number of seconds" in text and "Traceback" not in text, text)
         text, _ = ada.tool("send", line="tell alan are you there")
         check("a letter to someone not here says it waits for them",
               "not here now, it waits for them: alan" in text, text)
@@ -148,6 +153,18 @@ def main():
         text, bad = ada.tool("send",
                              line="ask @living.mail living.mail.Take since=0 about=nothing tag=2")
         check("and by name", not bad and '"letters": []' in text and '"tag": 2' in text, text)
+
+        text, bad = ada.tool("send", line='ask @living.desk living.Do piece=nothing doing=[press:Space "click:some words"]')
+        check("a field that is a list is said in brackets", not bad and "there is no piece called 'nothing'" in text, text)
+        for line, words in (("ask @living.desk living.ReadNotes nothing since=soon", "is a whole number, not 'soon'"),
+                            ("ask @living.desk living.Raed nothing", "knows no shape called living.Raed"),
+                            ("ask living.desk living.Read nothing", "ask @<role> <Shape>")):
+            text, bad = ada.tool("send", line=line)
+            check("a line that is wrong is told what is, and shows no code: " + line, bad and words in text and "Traceback" not in text, text)
+
+        for verb in ("ask", "send"):
+            text, bad = ada.tool("send", line=verb + " @nobody.here living.Read nothing")
+            check("%s: a word that a guest may not say was not said" % verb, "a guest may not say living.Read to @nobody.here" in text, text)
 
         t0 = time.monotonic()
         text, bad = ada.tool("send", line="keep plan now: build the mcp")

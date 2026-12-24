@@ -40,7 +40,7 @@ files you have not committed.
 ```text
 status | read <piece> | do <piece> press:Space "click:Buy" | ...      any ask of the guest tool
 send @<role> <Shape> [field=value | value]...    a word to whoever holds the role
-ask @<role> <Shape> [field=value | value]...     the same, waiting for the answer
+ask @<role> <Shape> [field=value | value]...     the same, waiting for the answer; a list is doing=[press:Space "click:Buy"]
 tell <who>[,<who>|all] [on <conversation>:] <words>
 mail [all] [on <conversation>]
 talk [all | read <note>] | talk write <title>    with text: a note, to `shared` or committed here

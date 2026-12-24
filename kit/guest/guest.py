@@ -89,11 +89,14 @@ def way_in(name, home="", credential=None):
             door = json.load(f)
         endpoint = door.get("listen") or door["endpoint"]
     except (OSError, ValueError, KeyError) as e:
-        raise NoWay("no door is open at %s (%s)" % (home, e))
+        raise NoWay("no door is open at %s (%s): %s" % (home, e, "`start` in the terminal starts the session there" if os.path.isdir(home) else
+                                                        "there is no such folder; --home names a session's home"))
+    others = []
     if credential is None:
         try:
             with open(os.path.join(home, "guests.json"), encoding="utf-8") as f:
                 for g in json.load(f).get("guests", []):
+                    others.append(str(g.get("name")))
                     if g.get("name") == name:
                         credential = g.get("credential")
                         if not credential and g.get("credential_sha256"):
@@ -101,7 +104,8 @@ def way_in(name, home="", credential=None):
         except (OSError, ValueError):
             pass
     if not credential:
-        raise NoWay("no credential for '%s'; give one with --credential" % name)
+        raise NoWay("no credential for '%s'%s; give one with --credential" % (
+            name, ": the guests there are %s, and `add %s` in the terminal lets another in" % (", ".join(others), name) if others and name not in others else ""))
     return endpoint, credential, name
 
 
@@ -124,6 +128,8 @@ def come_in(name, home="", credential=None, say=lambda words: None):
             last = str(e)
             if "within" not in last:
                 break  # refused outright: asking again changes nothing
+        except ConnectionRefusedError:
+            raise NoWay("no door is open at %s any more, where %s was: the session is not running now. `start` in the terminal starts it" % (endpoint, home or where.HOME))
         except (Disconnected, OSError) as e:
             last = str(e) or "it closed the connection"
     raise NoWay("the door at %s did not admit '%s': %s" % (endpoint, name, last))
@@ -163,7 +169,12 @@ def ask(c, shape, fields, timeout):
     except client.Refused as e:
         print("refused: %s" % e.reason, file=sys.stderr)
         sys.exit(1)
-    except (client.NotAnswered, client.SendRefused, client.DispatchRefused, client.UnknownShape) as e:
+    except client.NotAnswered:
+        whom = "the person has not answered about '%s'" % fields["name"] if shape == "living.AwaitApproval" else "the session has not answered"
+        print("not answered: %s within %g seconds, and may yet; `--timeout 600` waits for ten minutes%s" % (
+            whom, timeout, ", and `approvals list` says what they are asked" if shape == "living.AwaitApproval" else ""), file=sys.stderr)
+        sys.exit(1)
+    except (client.SendRefused, client.DispatchRefused, client.UnknownShape) as e:
         print("not answered: %s" % e, file=sys.stderr)
         sys.exit(1)
 
@@ -184,8 +195,8 @@ def parser():
     ld = sub.add_parser("load", help="load a piece's library into the session")
     ld.add_argument("name")
     ld.add_argument("path")
-    ld.add_argument("--assets", default="")
-    ld.add_argument("--watch", action="store_true", help="reload by itself when the library changes")
+    ld.add_argument("--assets", default="", help="the folder with its pictures and sounds; `assets` beside the library when none is said")
+    ld.add_argument("--watch", action="store_true", help="reload by itself when the library changes, and read a picture or sound again that is saved")
     rl = sub.add_parser("reload", help="new code under a running piece; what it keeps goes on")
     rl.add_argument("name")
     rl.add_argument("path", nargs="?", default="")
@@ -250,7 +261,15 @@ def parser():
     sub.add_parser("take-pass", help="put a pass the person made into this account's own folder").add_argument("file")
     sd = sub.add_parser("shutdown", help="end the session; its keeper starts it again")
     sd.add_argument("why")
+    for each in sub.choices.values():  # who one is, and how long to wait, may also stand behind the command
+        for option, kind in (("--home", str), ("--as", str), ("--credential", str), ("--timeout", float)):
+            each.add_argument(option, dest="who" if option == "--as" else None, type=kind, default=argparse.SUPPRESS, help=argparse.SUPPRESS)
     return p
+
+
+def lines():
+    """The commands there are, by their names."""
+    return [name for action in parser()._subparsers._group_actions for name in action.choices]
 
 
 def run(c, args):
@@ -270,7 +289,7 @@ def run(c, args):
                                                    ("  TROUBLE: " + x["trouble"]) if x["trouble"] else ""))
     elif args.command == "load":
         print(said(ask(c, "living.Load", {"name": args.name, "path": os.path.abspath(args.path),
-                                          "assets": args.assets, "watch": args.watch}, t)))
+                                          "assets": os.path.abspath(args.assets) if args.assets else "", "watch": args.watch}, t)))
     elif args.command == "reload":
         path = os.path.abspath(args.path) if args.path else ""
         print(said(ask(c, "living.Reload", {"name": args.name, "path": path}, t)))
@@ -283,16 +302,24 @@ def run(c, args):
         print(said(ask(c, "living.UnloadWeave", {"name": args.name}, t)))
     elif args.command == "do":
         a = ask(c, "living.Do", {"piece": args.piece, "doing": args.doing}, t)
-        print("done: %s saw it at step %d" % (a["piece"], a["step"]))
+        now = next((x for x in ask(c, "living.AskStatus", {}, t)["pieces"] if x["name"] == a["piece"]), None)
+        if now and (now["paused"] or not now["shown"]):
+            print("given to %s, which has not seen it: %s goes on with it" % (a["piece"], "it is paused, and `drive %s play` or `step`" % a["piece"] if now["paused"] else
+                                                                           "its window is put away, and `drive %s show`" % a["piece"]))
+        else:
+            print("done: %s saw it at step %d" % (a["piece"], a["step"]))
     elif args.command == "drive":
         print(said(ask(c, "living.Drive", {"piece": args.piece, "what": args.what}, t)))
     elif args.command == "picture":
         a = ask(c, "living.TakePicture", {"piece": args.piece}, t)
-        where = a["file"]
+        at = a["file"]
         if args.copy:
-            shutil.copyfile(where, args.copy)
-            where = os.path.abspath(args.copy)
-        print("%s  %dx%d, step %d" % (where, a["width"], a["height"], a["step"]))
+            try:
+                at = os.path.abspath(shutil.copy(at, args.copy))
+            except OSError as e:
+                print("guest: the picture is in %s, and could not be copied to %s: %s" % (at, args.copy, e.strerror or e), file=sys.stderr)
+                sys.exit(1)
+        print("%s  %dx%d, step %d" % (at, a["width"], a["height"], a["step"]))
     elif args.command == "read":
         a = ask(c, "living.Read", {"piece": args.piece}, t)
         for w in a["words"]:
@@ -301,6 +328,8 @@ def run(c, args):
         a = ask(c, "living.ReadNotes", {"piece": args.piece, "since": args.since}, t)
         for x in a["notes"]:
             print("%s %s%s: %s" % (x["at"], "TROUBLE " if x["trouble"] else "", x["piece"] or "session", x["words"]))
+        if not a["notes"]:
+            print("(nothing is noted%s%s)" % (" of '%s'" % args.piece if args.piece else "", " since then" if args.since > 0 else ": `who` says who is here"))
         print("(next: --since %d)" % a["next"])
     elif args.command == "keep":
         print(said(ask(c, "living.Keep", {}, t)))
@@ -319,6 +348,9 @@ def run(c, args):
     elif args.command == "log":
         return read_log(c, args, t)
     elif args.command == "approvals":
+        if args.what == "list" and args.name:
+            print("guest: approvals list has them all; `approvals wait %s` waits for the answer about one" % args.name, file=sys.stderr)
+            sys.exit(2)
         if args.what == "list":
             print(said(ask(c, "living.LookApprovals", {}, t)).rstrip())
         elif args.what == "seed-running":
@@ -341,7 +373,7 @@ def run(c, args):
             print("not answered: %s" % e, file=sys.stderr)
             sys.exit(1)
         if a.shape == "living.store.Got":
-            print(a["value"] if a["state"] == "found" else "%s %s" % (a["state"], a["words"]))
+            print(a["value"] if a["state"] == "found" else "nothing is kept under '%s'" % args.key if a["state"] == "absent" else "%s %s" % (a["state"], a["words"]))
             if a["state"] == "found":
                 print("(%s; written by %s at %s)" % (a["shape"] or "no shape", a["writer"], a["at"]), file=sys.stderr)
         elif a.shape == "living.store.KeyList":
@@ -363,8 +395,10 @@ def run(c, args):
             listen(c, True, heard)
         except There:
             pass
+        me = (args.who or os.environ.get("GUEST_AS") or "").lower()
         for x in c.call("living.mail.Take", {"since": -1, "about": "", "tag": 0}, role="living.mail", timeout=t)["letters"]:
-            print(letter_text(x))
+            if x["from"].lower() != me:  # one's own are taken with them, and are no news
+                print(letter_text(x))
         print("(answer with `post <name> \"<words>\"`: nothing else reaches them. Wait again to hear the next.)")
     elif args.command in ("post", "mail"):
         if args.command == "post":
@@ -387,6 +421,8 @@ def run(c, args):
                 print(letter_text(x))
             if a["words"]:
                 print(a["words"])
+            if not a["letters"]:
+                print("(no letters%s%s)" % (" on %s" % args.about if args.about else "", " since then" if args.since > 0 else ""))
             print("(next: --since %d)" % a["next"])
     return 0
 
@@ -411,7 +447,7 @@ def read_log(c, args, t):
     most = 30
     if what.isdigit():
         most, what = int(what), ""
-    if what not in ("", "find", "show", "follow", "note"):
+    if what not in ("", "find", "show", "follow", "note") or (what in ("", "follow") and rest):
         print("guest: log [<how many>] | find <words> | show <n> | follow | note <words>", file=sys.stderr)
         return 2
     if (what in ("find", "note") and not rest) or (what == "show" and not rest.isdigit()):

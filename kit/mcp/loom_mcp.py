@@ -37,14 +37,14 @@ TOOLS = [
     {
         "name": "send",
         "description": (
-            "Say one line to a session, in the guest tool's words; common "
+            "Say one line to a session, in the guest tool's words (`help` lists them all); common "
             "phrases are made into lines first (kit/mcp/aliases.txt, and your own). Lines: "
             "`status`; `notes [piece] [--since N]`; `read <piece>`; `do <piece> press:Space "
             "\"click:words\" click:x,y`; `picture <piece> [copy.png]`; `reload <piece>`; any other "
             "guest.py command; `send @<role> <Shape> [field=value | value]...` (a word to "
             "whoever holds the role) and `ask @<role> ...` (waits for the answer); "
             "`tell <who>[,<who>|all] [on <conversation>:] <words>` (a "
-            "letter); `mail [all] [on <conversation>]`; `talk [all | read "
+            "letter, which goes on with `text`); `mail [all] [on <conversation>]`; `talk [all | read "
             "<note>]`; `lock [take <why> | release]`; `keep plan|open|decision|note <name>: "
             "<words>` and `done <name>` (the context house); `loom start|stop|status|update` "
             "(your own Loom); `universe make <name> [from own|shared] [branch <ref>] "
@@ -67,7 +67,7 @@ TOOLS = [
                 "line": {"type": "string", "description": "what to say, as one line"},
                 "text": {"type": "string",
                          "description": "words of many lines, for the line that writes them "
-                                        "(docs new, edit, append, add)"},
+                                        "(tell, talk write, report, docs new, edit, append, add)"},
                 "home": {"type": "string",
                          "description": "shared (the default), own, or a session home's path"},
             },
@@ -194,7 +194,10 @@ class Server(object):
         if name == "context":
             return a.context()
         if name == "inbox":
-            wait = min(120.0, float(args.get("wait_seconds") or 0))
+            try:
+                wait = min(120.0, float(args.get("wait_seconds") or 0))
+            except (TypeError, ValueError):
+                raise agent.Said("wait_seconds is a number of seconds, at most 120, and not '%s'" % args.get("wait_seconds"))
             home = args.get("home") or "shared"
             return a.wait_for_mail(wait, home) if wait > 0 else a.mail("", home, others=True)
         raise agent.Said("no tool called %s" % name)
@@ -232,6 +235,10 @@ class Server(object):
                         text = (text or "") + "\n\n" + owed
             except agent.Said as e:
                 text, bad = str(e), True
+            except agent.client.Refused as e:
+                text, bad = "refused: %s" % e.reason, True
+            except agent.NOT_ANSWERED as e:
+                text, bad = "not answered: %s" % e, True
             except PermissionError as e:
                 a = self.agent
                 text, bad = "%s is not yours to write in: nothing was written.%s" % (

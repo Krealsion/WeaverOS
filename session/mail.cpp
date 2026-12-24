@@ -145,7 +145,7 @@ mail::Posted Mail::told(std::int64_t n, const Telling& t) const {
     const bool brought = std::ranges::any_of(
         t.taken, [&](const mail::Taken& each) { return each.who == who; });
     if (who != "all" && who != t.from && !brought && !_s->here(who))
-      away += (away.empty() ? "" : ", ") + who;
+      away += (away.empty() ? "" : ", ") + who + (_s->reads(who) ? "" : " (no guest is called so here)");
     else if (!brought && std::ranges::any_of(connected, [&](const auto& c) { return c.second == who; }) && who != t.from) {
       const bool wakes = std::ranges::any_of(connected, [&](const auto& c) { return c.second == who && _listening.contains(c.first.value) && _listening.at(c.first.value); });
       std::string& among = wakes ? woken : asleep;

@@ -1,5 +1,6 @@
-"""test_house: the MCP's lines for the Loom's own files (talk write, report, log, missing), on a
-checkout and a session home made here, with a remote called `shared` of its own (no session needed).
+"""test_house: the MCP's lines for the Loom's own files (talk write, report, log, missing), and how it reads a
+word to a role and the name of a universe, on a checkout and a session home made here, with a remote called `shared`
+of its own (no session needed).
 
     python kit/mcp/test_house.py
 """
@@ -120,11 +121,63 @@ def main():
         check("log <words>", a.send("log garden").endswith("garden: loaded"))
 
         a.send("missing build and show only the errors")
-        other = agent.Agent("grace", checkout, shared=shared)
-        other.send("missing build, show only errors")
+        agent.Agent("grace", checkout, shared=shared).send("missing build, show only errors")
         out = a.send("missing")
         check("missing: kept for everyone, counted, flagged when asked again",
               "2  build show only errors" in out and "a command is owed here" in out, out)
+
+        # ---- the fields of a shape, as a line says them ----
+        from loom_session import values as v
+        text, whole = v.TypeRef(v.TEXT), v.TypeRef(v.INT)
+        do = v.Schema("living.Do", 1, [v.Field("piece", True, text), v.Field("doing", True, v.TypeRef(v.LIST, element=text))])
+        notes = v.Schema("living.ReadNotes", 1, [v.Field("piece", True, text), v.Field("since", True, whole), v.Field("live", True, v.TypeRef(v.BOOL))])
+
+        def read(schema, line):
+            try:
+                return agent.fields_of(schema, line)
+            except agent.Said as e:
+                return str(e)
+        want = {"piece": "box", "doing": ["press:Space", "click:Buy bread"]}
+        for line in ('piece=box doing=[press:Space "click:Buy bread"]', 'box press:Space "click:Buy bread"', 'box [press:Space "click:Buy bread"]',
+                     'piece=box doing=press:Space doing="click:Buy bread"', 'doing=["press:Space" "click:Buy bread" ] piece="box"'):
+            check("a list is said: " + line, read(do, line) == want, read(do, line))
+        check("a field that is wanted and not said is named", "living.Do wants `doing` too: it takes piece=<words> doing=[<words> ...]" in read(do, "box"), read(do, "box"))
+        check("a list may be empty", read(do, "box []") == {"piece": "box", "doing": []}, read(do, "box []"))
+        got = read(notes, '42 since=7 live=yes')
+        check("each field is read as its kind: 42 is words where words are wanted", got == {"piece": "42", "since": 7, "live": True}, got)
+        for line, words in (("box 3", "wants `live` too"), ("box since=soon", "`since` of living.ReadNotes is a whole number, not 'soon'"), ("box live=perhaps", "is true or false, not 'perhaps'"),
+                            ("peice=box", "no field 'peice': it takes piece=<words> since=<a whole number> live=<true or false>"),
+                            ("a 1 yes b", "no more fields, for 'b'"), ("piece=a piece=b", "is words, and there is more than one of it"), ("piece=[a b]", "more than one of it")):
+            check("what is wrong with a line is said: " + line, words in read(notes, line), read(notes, line))
+        check("also of a list that does not end", "no ] ends it" in read(do, "box doing=[a b"), read(do, "box doing=[a b"))
+
+        # ---- a line that is wrong ----
+        for who, line, text, words in (
+                (a, "stauts", None, ("does not know 'stauts'", "'status'", "`help`")), (a, "read", None, ("required: piece", "`read -h`")),
+                (a, "status", "a long text", ("`status` has no use for it", "nothing was done")), (a, "on nowhere status", None, ("no universe called 'nowhere'", "`universe list`")),
+                (a, "on own", None, ("on own|shared|<universe>|<home> <line>",)), (a, "talk rae", None, ("talk [all | read <note>]",)), (a, "done", None, ("done <name>",)),
+                (a, "universe make x windowed from here", None, ("from own or from shared, and not from 'here'",)),
+                (a, "universe make x windowed form shared", None, ("'form' is none of these",)), (a, "universe make x from", None, ("wants a word after it",)),
+                (other, "report append where", "words", ("you have no report yet", "`docs new reports/grace.md <title>`"))):
+            try:
+                said = "it was done: %s" % who.send(line, text=text)
+            except agent.Said as e:
+                said = str(e)
+            check("wrong, and told so: " + line, all(w in said for w in words), said)
+        said = a.send("help")
+        check("help: every line there is, the guest tool's too", all(w in said for w in ("send @<role>", "universe make", "load-weave", "report [")), said)
+        check("and `read -h` says what one takes", "piece" in a.send("read -h"))
+
+        # ---- a universe that is not there ----
+        for verb in ("status", "start", "stop", "drop"):
+            try:
+                said = a.send("universe %s nobody" % verb)
+            except agent.Said as e:
+                said = "said: %s" % e
+            except Exception as e:  # noqa: BLE001 - what an agent is shown as a traceback
+                said = "%s: %s" % (type(e).__name__, e)
+            check("universe %s: one that is not there is said to be none" % verb, said.startswith("said: there is no universe called nobody"), said)
+        check("and none is begun by that", not os.path.exists(os.path.join(checkout, ".universes")))
     finally:
         shutil.rmtree(root, ignore_errors=True)
     print("%d of %d held" % (held, held + failed))

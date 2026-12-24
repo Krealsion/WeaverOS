@@ -125,6 +125,18 @@ def main():
         c.that("no words of any came in what was published",
                not re.search("secret|for-him", json.dumps(heard()[0])), heard()[0])
         c.that("ada reads its own", "secret-one" in guest("mail", who="ada"))
+        guest("mail", "--wait", who="ada")  # what there is until now
+        guest("post", "all", "from-ada-herself", who="ada")
+        waits = subprocess.Popen([sys.executable, "-B", GUEST, "--home", home, "--as", "ada", "mail", "--wait"], stdout=subprocess.PIPE, text=True)
+        time.sleep(1.5)
+        c.that("a letter one wrote oneself ends no wait", waits.poll() is None, waits.poll())
+        post("ada", "for-ada-now")
+        try:
+            got = waits.communicate(timeout=15)[0]
+        except subprocess.TimeoutExpired:
+            waits.kill()
+            got = "it went on waiting"
+        c.that("another's does, and is all that is shown", "for-ada-now" in got and "from-ada-herself" not in got, got)
     finally:
         session.kill()
         session.wait()

@@ -9,6 +9,7 @@
 #include <iterator>
 #include <optional>
 #include <string>
+#include <string_view>
 
 namespace living {
 
@@ -46,6 +47,15 @@ inline bool is_boxed(const fs::path& file) {
   char first[4] = {};
   std::ifstream in(file, std::ios::binary);
   return in.read(first, 4) && first[0] == '\0' && first[1] == 'a' && first[2] == 's' && first[3] == 'm';
+}
+
+/// Whether this file is a library at all, by its first bytes: of Windows, of Linux, or a WebAssembly module.
+inline bool is_library(const fs::path& file) {
+  char first[4] = {};
+  std::ifstream in(file, std::ios::binary);
+  if (!in.read(first, 4)) return false;
+  const std::string_view begins(first, 4);
+  return begins.starts_with("MZ") || begins == "\x7f" "ELF" || is_boxed(file);
 }
 
 /// No more than this many bytes of it, cut where a letter ends.

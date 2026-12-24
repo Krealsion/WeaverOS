@@ -14,6 +14,7 @@
 #include <screen.hpp>
 #include <shelf.hpp>
 #include <sounder.hpp>
+#include <watch.hpp>
 
 #include <space.hpp>
 #include <store.hpp>
@@ -156,6 +157,7 @@ struct Piece {
   std::uintmax_t size = 0;
   bool watch = false, changing = false;
   loom::WeaveId id;
+  std::unique_ptr<zen::Watch> files; ///< its assets folder, when it is watched
   std::unique_ptr<zen::Assets> assets;
   std::unique_ptr<zen::Screen> screen;
   std::unique_ptr<zen::Shelf> shelf;
@@ -166,6 +168,7 @@ struct Piece {
   std::deque<std::vector<zen::msg::InputEvent>> later; ///< what a guest did, one step's worth each
   bool paused = false, fresh = true;
   std::string trouble;
+  std::set<std::string> complained; ///< what went wrong, since its code and its files are as they are
   bool to_pick_up = false; ///< what it kept is given back once its Begin has been heard
   Crashes crashes;
   bool boxed = false;     ///< it runs in Loom's box, and is handed its files, as it can read none
@@ -446,7 +449,11 @@ public:
   bool may_note(Piece& p);                             ///< whether it has written little enough lately to write again
   Piece* heard(loom::WeaveId id);                      ///< the piece that asks for something, or null when it asks for too much
   void refused(Piece& p, const std::string& what);     ///< said in the log, now and then; nothing for no words
+  /// What went wrong as something was done for it, in its name and once: a sound that is not there. Nothing for no words.
+  void complain(Piece& p, const std::string& words);
   Piece* piece_named(const std::string& name);
+  /// Why nothing can be done to a piece of this name, in words: what it is, or who is here.
+  std::string no_piece(const std::string& name) const;
   /// Write it down: in the session's log, and, when `heard`, in the notes a guest reads.
   void note(const std::string& piece, std::string words, bool trouble, bool heard = true);
   std::string who(loom::WeaveId sender) const;
@@ -570,6 +577,13 @@ private:
   void held_up(Piece& p, double ms);                   ///< by one step or one picture of it
   void stop(Piece& p, const std::string& why, const std::string& note);
   void hand_files(Piece& p); ///< to one in the box
+  /// Its pictures, sounds and fonts are read again when they are next asked for: by the session, which draws and plays
+  /// them, and with `tell_files` by the piece, which lays itself out by them.
+  void forget_files(Piece& p);
+  void tell_files(Piece& p);
+  void look_for_new_files();
+  void complain_as_drawn(Piece& p); ///< of a picture, a font or a shader that could not be used for its window
+  bool broke_down(const Piece& p); ///< whether the game stands still with what it threw, until new code or `again`
   /// The folder that `folder` is, whatever leads there; empty when there is none.
   static std::string real_folder(const fs::path& folder);
   /// Whether this boxed piece may be handed what is in there: its own, which is `assets` beside its library, or the

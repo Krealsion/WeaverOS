@@ -23,7 +23,7 @@ struct Load {
   std::string name;   ///< the piece's name in the session; one piece per name
   std::string path;   ///< the library as it is built
   std::string assets; ///< the folder its files are in; empty: `assets` beside the library
-  bool watch = false; ///< reload by itself whenever the library at `path` changes
+  bool watch = false; ///< reload by itself whenever the library at `path` changes, and read its files again when they do
   ZENGINE_SHAPE(Load, "living.Load", 1, ZEN_FIELDS(name, path, assets, watch));
 };
 

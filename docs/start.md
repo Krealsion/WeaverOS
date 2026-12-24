@@ -96,7 +96,7 @@ The answer says that it waits for the person, who is you, and a dialog comes up:
 [native](#boxed-and-native), who loads it, and three answers. **Allow this build** runs these bytes and asks again for others. **Allow its
 rebuilds** also runs whatever else you, as `ada`, load as `counter` in the next day, which is what you
 want while you are making something; what another guest puts there is asked about all the same. **Deny**
-refuses it, now and later. Choose the second, and the window opens. An answer is about what the dialog says and
+refuses it, now and later. (What you put in by `get` or `take` is asked about [in fewer words](your-applications.md#what-the-window-asks-you), and has this behind "More about it".) Choose the second, and the window opens. An answer is about what the dialog says and
 nothing else: what was put in the file's place while you read is asked about after it, and the rebuilds of a boxed one
 are boxed.
 

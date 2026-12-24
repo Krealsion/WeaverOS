@@ -55,14 +55,23 @@ which page and which release it is. Say yes, and it opens. You need no account t
 
 ## Put one in from a .zip
 
-`take` unpacks the .zip, and the session's dialog asks you before anything of it runs. Its first line says which of two
-kinds it is. A **boxed** one has its window and what it keeps, and reaches nothing else of yours. A **native** one is a program, and can do
-on your PC what you can. [What that means](start.md#boxed-and-native) is worth reading once.
+`take` unpacks the .zip, and then a window asks you, as below, before anything of it runs. A .zip that is elsewhere on the web your browser
+fetches, and `take` puts in what that saves.
 
-Say yes, and it is installed, and opens. Say no, and nothing of it is left. Until you answer, no other .zip by that name is
-taken: your answer is about the one you read of.
+## What the window asks you
 
-A .zip that is elsewhere on the web your browser fetches, and `take` puts in what that saves.
+It says in a few lines what comes in, where it is from, and what it can do. There are two kinds. A **boxed** one has its window and what it
+keeps, and reaches nothing else of yours. A **native** one is a program, and can do on your PC what you can: the window then has a yellow sign, and says
+so. [What that means](start.md#boxed-and-native) is worth reading once. A line that begins with **CAREFUL** is a reason to say no, unless you know better.
+
+- **Yes** installs it, and it opens.
+- **No** leaves nothing of it here. It is a no for now: ask for it again yourself, by `get` or `take`, and you are asked again. No agent can bring it up meanwhile.
+- **Cancel**, Escape or Enter decide nothing: it waits, and asks again when it is opened, or when the session starts.
+- **More about it** has all that is known, such as its build and where its files are, and two more answers. One is for who builds: its rebuilds may run for a day.
+  The other is **Deny**, a no for good: whatever is called so stays out, whoever asks, until you take that back [as root](terminal.md#root).
+
+When an agent asked for it, the window says that first, and its No is the one for good. Until you answer, no other .zip by that name is taken: your answer is
+about the one you read of.
 
 ## See what there is
 
@@ -76,7 +85,7 @@ whose newer version waits for your answer. What runs from the folder it was buil
 
 ## A newer one
 
-`get garden` fetches it, or `take` the newer .zip. The dialog names both versions, and says so when the one that comes is older, or comes from
+`get garden` fetches it, or `take` the newer .zip. The window names both versions, and says so when the one that comes is older, or comes from
 elsewhere than the one you have. Until you answer, the one you have goes on.
 Say no, and it stays. Say yes, and the newer one runs in its place, with what the other kept.
 
@@ -95,7 +104,7 @@ how much, and does nothing until you say one of these:
 - `drop garden --keep` leaves what it kept. Whatever is put in as `garden` later goes on with that.
 - `drop garden --delete-kept` deletes it. There is no way back.
 
-What you **denied** stays denied. You take that back [as root](terminal.md#root).
+What you **denied**, under "More about it" or when an agent asked, stays denied. You take that back [as root](terminal.md#root).
 
 ## When something is wrong
 
@@ -130,6 +139,6 @@ already and whose files are others, since nobody would ask you about those, and 
 You should now be able to do the following:
 
 - See what you could have, have it, and look whether there is a newer one.
-- Put an application in, and say what your yes and your no do.
+- Put an application in, and say what your yes, your no and the no under "More about it" do.
 - Upgrade one, and return to the version before.
 - Close one, open it again, and take it out with or without what it kept.

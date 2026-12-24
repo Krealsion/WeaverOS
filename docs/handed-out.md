@@ -43,8 +43,8 @@ What you make and keep is not in this folder but in `%USERPROFILE%\.weaveros`, a
 ## Put something in it
 
 A piece is something with a window that lives in your session. In the terminal, `apps` shows what you could have, and `get realm` fetches one
-of these from GitHub. Or somebody who made one gives you a .zip: `take "C:\...\counter.zip"` installs that. Either way the session asks you first. The first line of that question says
-which of two kinds it is. A **boxed** one has its window and what it keeps, and can reach no network, start no program,
+of these from GitHub. Or somebody who made one gives you a .zip: `take "C:\...\counter.zip"` installs that. Either way a window asks you first, and says what it is, where it is from and what it can do.
+There are two kinds. A **boxed** one has its window and what it keeps, and can reach no network, start no program,
 and read none of your files but those of a folder that the question names. A **native** one is a program, and can do on
 your PC what you can, so take such a one only from somebody you trust. [What the box holds](docs/start.md#boxed-and-native)
 has the rest, and [your applications](docs/your-applications.md) how to upgrade one, close it and take it out. To make one
@@ -57,7 +57,7 @@ has the way on one page, and [starting out](docs/start.md) the rest.
 terminal then says that a newer one is there: `restart` goes on in it.
 
 **From the .zip:** put the newer folder beside this one, `quit` the terminal, and open the newer `weaveros.exe`. Then type `update a
-newer build`: the session asks you in a dialog, and goes on in the newer one with all it kept. After that you can
+newer build`: a window asks you, and the session goes on in the newer one with all it kept. After that you can
 delete the older folder.
 
 ## To be rid of it

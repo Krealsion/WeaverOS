@@ -52,7 +52,7 @@ python3 kit/guest/guest.py --as ada load counter ~/counter/build/counter.so --wa
 
 | | On Windows | On Linux |
 |---|---|---|
-| The home, with every guest's secret | the access list of your own folder | its mode: the session closes its home to other accounts as it starts, and says so when it cannot, as on a disk of Windows' in WSL |
+| The home, with every guest's secret | the access list of your own folder | its mode: the session closes its home to other accounts as it starts, and says so when it cannot, as on a disk of Windows' in WSL. It does not start in a folder of another account's, nor where one put something in while it was open |
 | A pass for another account | a file in the home that this account may open | one in `/tmp`, in a folder that this account alone may enter, by an access list, as it cannot enter your home |
 | The session's port, while the session is down | any account may listen there, and a guest says its secret to it: start the session before you let another account's program run | any account may listen there too; the guest tool, the lock and the harness see that it is another account's, and say nothing to it |
 | A secret said on a command line, `--credential` | seen by you and by administrators | seen by every account of the machine while it runs, unless `/proc` is mounted to hide it. Leave it in `guests.json` or in a pass |

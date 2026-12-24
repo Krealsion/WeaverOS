@@ -10,6 +10,8 @@
 #include "session.hpp"
 #include "small.hpp"
 
+#include <secret.hpp>
+
 #include <algorithm>
 #include <format>
 
@@ -29,6 +31,9 @@ fs::path Session::decisions_file() const {
 }
 
 void Session::read_decisions() {
+  // It lies beside the home, where another account may have had the room to lay one of its own.
+  if (const std::string whose = secret::strangers(decisions_file()); !whose.empty())
+    throw std::runtime_error(utf8(decisions_file()) + " belongs to the account '" + whose + "', and is to say whom you hold and what you denied. Choose a home in a folder of your own");
   const auto bytes = read_file(decisions_file());
   if (!bytes) return;
   const auto all = zen::Kept::from_text(*bytes);

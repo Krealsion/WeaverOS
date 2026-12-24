@@ -52,6 +52,8 @@ int main(int argc, char** argv) {
     else return std::fprintf(stderr, "%s is not something this knows\n%s", a.c_str(), help), 2;
   }
   if (what.empty() || what == "--help" || home.empty()) return std::fputs(help, what == "--help" ? stdout : stderr), what == "--help" ? 0 : 2;
+  if (what != "status") // which writes nothing
+    if (const std::string theirs = living::secret::strangers_in(home); !theirs.empty()) return std::fprintf(stderr, "keeper: %s\n", theirs.c_str()), 1;
   try {
     if (what == "run") return keep(home);
     guest.name = name;

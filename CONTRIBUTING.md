@@ -139,9 +139,11 @@ old one would otherwise hear nothing, and nobody would say so. A page that a cha
 4. **For Linux**, with WSL, some five minutes: `python release/linux/fresh_linux.py build --to linux-dist`.
 5. **All of it**, some ten minutes: the same line without `--look`, and with `--linux linux-dist`. It builds from nothing, runs the checks, puts in what it made on a desktop that nobody sees, and starts it. What does not hold gets no `SHA256SUMS`.
 6. **Look at it as a friend does**: open the installer on a PC that has never seen WeaverOS, and read `dist\RELEASE-NOTES.md`, which is made of `release/notes.md`.
-7. **Publish it**, by hand, and only then: `gh release create v0.2.0 (Get-ChildItem dist).FullName --title "WeaverOS 0.2.0" --notes-file dist\RELEASE-NOTES.md`.
+7. **Put it on GitHub as a draft**, which nobody else sees: `gh release create v0.2.0 (Get-ChildItem dist\* -Exclude RELEASE-NOTES.md).FullName --draft --title "WeaverOS 0.2.0" --notes-file dist\RELEASE-NOTES.md`.
+   Read its page there, and press `Publish release`. Then `releases/latest` in the README leads to it, and the tag `v0.2.0` is made.
 
-An application in `applications/places.json` is shown to nobody on their first evening while its row says `"soon": true`. Take that away once its repository is public.
+An application in `applications/places.json` is shown to nobody on their first evening while its row says `"soon": true`. Take that away once its
+repository is public. The picture beside its name is `applications/<name>.png`, 8 to 5.
 
 ## Closing summary
 

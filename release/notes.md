@@ -1,7 +1,7 @@
 # WeaverOS {version}
 
-WeaverOS keeps one place on your PC for small applications. Each has a window of its own, can be changed while it is open, and goes on where it
-was, also tomorrow. You use what others made, make your own, or have an agent such as Claude Code make one while you watch.
+A place on your PC for small applications of your own. Each has a window, goes on tomorrow where it was today, and can be
+changed while it is open: have one that somebody made, or say what you want and watch an agent such as Claude Code build it.
 
 It is young. Expect rough edges, and tell the one who gave it to you about them.
 
@@ -38,12 +38,12 @@ Tomorrow it is in your Start menu: type `weaver`, and press Enter. All is there 
 
 ## What comes later
 
-The two games that you see beside the tutorial, The Field and The Realm, get a place of their own on GitHub. Until then WeaverOS says that they are
-not to be had yet. Type `get field` or `get realm` in WeaverOS to ask again.
+Two games: The Field, a tower defense, and The Realm, in which four heroes plan each turn and play it second by second. Each gets a page of its own on
+GitHub. Type `get field` or `get realm` in WeaverOS to see whether it is there yet.
 
 ## A newer one, and away with it
 
-- **A newer one:** open its installer. It goes over the one you have, and all that you made stays, also while it runs.
+- **A newer one:** open its installer, also while WeaverOS runs. All that you made stays.
 - **Something is missing or broken:** open the same installer again. It puts each file there anew.
 - **Away with it:** `Settings`, `Apps`, `Installed apps`, WeaverOS, `Uninstall`. What you made stays in `.weaveros` in your own folder until you say otherwise, and it asks you.
 

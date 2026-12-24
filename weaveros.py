@@ -4,6 +4,7 @@
     python weaveros.py check               only look: what is there, what is wrong, and what would mend it
     python weaveros.py new <name>          a small application of your own to begin from, beside this clone
     python weaveros.py make <folder>       build such an application, for the box, and say how it is loaded
+    python weaveros.py try <folder> ...    begin it where no screen shows it, play it, and say what it shows
     python weaveros.py needs [<for what>]  what WeaverOS wants from outside; gets what is missing, once you say yes
     python weaveros.py install             fetch Loom and Zengine, build the session, put it in place
     python weaveros.py start | stop | status
@@ -85,6 +86,12 @@ def make_it(a):
     sys.path.insert(0, os.path.join(HERE, "kit", "setup"))
     import made
     return made.make(a.folder, HERE, native=a.native, who=a.who, home=a.home, define=a.define)
+
+
+def try_it(a):
+    sys.path.insert(0, os.path.join(HERE, "kit", "setup"))
+    import tried
+    return tried.try_it(a.folder, HERE, a.acts)
 
 
 def needs(a):
@@ -227,6 +234,9 @@ def main():
     s.add_argument("--native", action="store_true", help="for this system alone, and not for the box: it can then do what you can")
     s.add_argument("--as", dest="who", default="", help="load it into the session too, as this guest")
     s.add_argument("-D", dest="define", action="append", default=[], metavar="NAME=VALUE", help="for its CMakeLists.txt; may be given again")
+    s = sub.add_parser("try", help="begin one that was built where no screen shows it, play it, and say what it shows")
+    s.add_argument("folder", help="as for `make`")
+    s.add_argument("acts", nargs="*", metavar="act", help='what a player does, such as click:Add type:Ada press:Enter')
     s = sub.add_parser("needs", help="what WeaverOS wants from outside, and getting it", add_help=False)
     s.add_argument("words", nargs=argparse.REMAINDER)
     sub.add_parser("build", help="the first half of `install`: build, and put nothing in place")
@@ -258,7 +268,7 @@ def main():
     a.home = os.path.abspath(a.home)
     if a.command in ("start", "status"):
         return keep(a, a.command)
-    return {"setup": set_up, "check": set_up, "new": new, "make": make_it, "needs": needs, "build": build, "install": install, "add": add, "pass": pass_for, "stop": stop, "update": update}[a.command](a)
+    return {"setup": set_up, "check": set_up, "new": new, "make": make_it, "try": try_it, "needs": needs, "build": build, "install": install, "add": add, "pass": pass_for, "stop": stop, "update": update}[a.command](a)
 
 
 if __name__ == "__main__":

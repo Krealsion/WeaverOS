@@ -78,9 +78,13 @@ python weaveros.py new mine
 ```powershell
 python weaveros.py make mine
 ```
+```powershell
+python weaveros.py try mine "click:A name" type:Ada press:Enter
+```
 
-The first makes a folder with a small application in it; the second builds it for the box and says how it is loaded. After a change, say
-the second again: with `--watch`, the open window changes. `--native` makes a native one. `--as grace` puts it into the session too, as that guest;
+The first makes a folder with a small application in it; the second builds it for the box and says how it is opened. After a change, say
+the second again: with `--watch`, the open window changes. The third begins it where no screen shows it, does what a player does, and says what is on its
+window then and where a picture of it is. `--native` makes a native one. `--as grace` puts it into the session too, as that guest;
 the session asks its person, as always.
 
 ## For whoever changes it

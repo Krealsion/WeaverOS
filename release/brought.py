@@ -51,23 +51,22 @@ def archive(of, cache):
 
 
 def members(file):
-    """(path, when, how it is read) of each file in it."""
+    """(path, when, how it is read) of each file in it, and of each folder, which is not read."""
     if file.endswith(".zip"):
         with zipfile.ZipFile(file) as z:
             for m in z.infolist():
-                if not m.is_dir():
-                    yield m.filename, calendar.timegm((*m.date_time, 0, 0, 0)), lambda m=m: z.open(m)
+                yield m.filename.rstrip("/"), calendar.timegm((*m.date_time, 0, 0, 0)), None if m.is_dir() else lambda m=m: z.open(m)
     else:
         with tarfile.open(file) as t:
             for m in t:
-                if m.isfile():
-                    yield m.name, m.mtime, lambda m=m: t.extractfile(m)
+                if m.isfile() or m.isdir():
+                    yield m.name.rstrip("/"), m.mtime, None if m.isdir() else lambda m=m: t.extractfile(m)
 
 
 def unpack(n, file, to):
     """What is wanted of it: how many files that were, and how many bytes."""
     of, top, count, size, newest = n["fetch"][SYSTEM], n["fetch"][SYSTEM].get("top", ""), 0, 0, 0
-    wanted, hit = of.get("take") or ["*"], set()
+    wanted, hit, folders = of.get("take") or ["*"], set(), []
     for path, when, read in members(file):
         path = path[len(top) + 1:] if top and path.startswith(top + "/") else path
         fits = [w for w in wanted if fnmatch.fnmatchcase(path, w)]
@@ -77,11 +76,19 @@ def unpack(n, file, to):
         out = os.path.abspath(os.path.join(to, path))
         if not out.startswith(os.path.abspath(to) + os.sep):
             raise OSError("%s names a file outside of its folder: %s" % (file, path))
-        os.makedirs(os.path.dirname(out), exist_ok=True)
+        os.makedirs(os.path.dirname(out) if read else out, exist_ok=True)
+        if not read:
+            folders.append((out, when))
+            continue
         with read() as f, open(out, "wb") as g:
             shutil.copyfileobj(f, g, 1 << 20)
         os.utime(out, (when, when))
         count, size, newest = count + 1, size + os.path.getsize(out), max(newest, when)
+    for folder, when in folders:
+        if not os.listdir(folder):  # Clang looks whether include/c++/v1 is there, and an installer may leave out what is empty
+            with open(os.path.join(folder, "empty.txt"), "w", encoding="utf-8", newline="\n") as f:
+                f.write("This folder has nothing in it, and has to be here: the compiler looks for it.\n")
+            os.utime(os.path.join(folder, "empty.txt"), (when, when))
     if hit != set(wanted):
         raise OSError("%s has nothing that is called %s: `take` in needs.json is for another version" % (file, ", ".join(sorted(set(wanted) - hit))))
     return count, size, newest

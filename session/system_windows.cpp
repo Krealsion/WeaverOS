@@ -33,6 +33,14 @@ unsigned long who_listens(std::uint16_t port) {
   return 0;
 }
 
+// Whoever will not share it with a writer is refused while there is one.
+bool written_to(const std::filesystem::path& file) {
+  const HANDLE alone = ::CreateFileW(file.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
+  if (alone == INVALID_HANDLE_VALUE) return ::GetLastError() == ERROR_SHARING_VIOLATION;
+  ::CloseHandle(alone);
+  return false;
+}
+
 namespace {
 HANDLE event(std::int64_t h) { return reinterpret_cast<HANDLE>(std::intptr_t(h)); }
 } // namespace

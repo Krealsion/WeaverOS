@@ -1503,7 +1503,7 @@ void Session::look_for_new_code() {
       w.newer = {};
       continue;
     }
-    if (w.newer.stands(stamp, size)) {
+    if (w.newer.stands(w.file, stamp, size)) {
       std::string words;
       (void)reload_weave(w, "", &words); // may take the weave out, so nothing after it uses `w`
       drain();
@@ -1520,7 +1520,7 @@ void Session::look_for_new_code() {
       p.newer = {};
       continue;
     }
-    if (p.newer.stands(stamp, size)) {
+    if (p.newer.stands(p.file, stamp, size)) {
       std::string words;
       (void)reload(std::string(p.name), "", nullptr, &words); // may take the piece out, so nothing after it uses `p`
       drain();
@@ -1538,7 +1538,7 @@ void Session::look_for_new_code() {
       a.newer = {};
       continue;
     }
-    if (a.newer.stands(stamp, size)) {
+    if (a.newer.stands(path_of(a.load.path), stamp, size)) {
       a.stamp = stamp, a.size = size;
       const std::string name = a.load.name;
       std::string words;

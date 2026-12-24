@@ -99,10 +99,10 @@ def main():
         slow, whole = s.lib(PIECE, "slow" + os.path.splitext(PIECE)[1]), open(PIECE, "rb").read() + b"another build"
         s.guest("load", "slow", slow, "--watch")
         with open(slow, "wb") as f:
-            for n in range(12):
-                f.write(whole[len(whole) * n // 12:len(whole) * (n + 1) // 12])
+            for n in range(3):
+                f.write(whole[len(whole) * n // 3:len(whole) * (n + 1) // 3])
                 f.flush()
-                time.sleep(0.2)
+                time.sleep(2.5)  # as whoever writes it is held up on a busy PC, for longer than from one look to the next
         said = lambda: s.guest("notes", "slow")  # noqa: E731
         c.that("a library that is still being written is left be until it is whole", until(lambda: "new code is running" in said(), 5) and "TROUBLE" not in said(), said())
         s.guest("unload", "slow")

@@ -52,7 +52,7 @@ std::string another_than_said(const apps::Unpacked& u, const places::Release& r)
 std::string and_nothing(std::string why) { return why += why.ends_with('.') || why.ends_with('?') ? " Nothing was changed" : ". Nothing was changed"; }
 } // namespace
 
-bool Session::get(const std::string& asked, const std::string& by, bool person, std::string* key, std::string* words) {
+bool Session::get(const std::string& asked, const std::string& by, bool person, loom::WeaveId asker, std::string* key, std::string* words) {
   const auto no = [&](std::string why) { return *words = std::move(why), false; };
   const bool by_address = asked.find_first_of("/:.") != std::string::npos;
   std::string name, repo;
@@ -71,11 +71,15 @@ bool Session::get(const std::string& asked, const std::string& by, bool person, 
     else if (a || piece_named(name)) return no("nobody here knows where a newer '" + name + "' would be: it was not fetched from anywhere, and no list has it. Its maker has it, and `take <file.zip>` puts it in");
     else return no("no list has anything called '" + name + "'. `apps` shows what can be had by name, and `get https://github.com/<who>/<what>` takes it from a place that you know");
   }
+  // Before anything is fetched that would only be thrown away again.
+  if (const Request* r = request_named(name); r && r->question && _asker->asking(r->question)) return no("a window asks already whether '" + name + "' may run: that one is to be answered first");
+  if (const loom::host::AuthorityRule* rule = _store.find(name); rule && !rule->may_run)
+    return no("'" + name + "' was denied by the person of this session. To take that back: " + (RootPipe::there ? "`root`, yes to Windows, and there `lift " + name + "`" : "`lift " + name + "`") + ". Then `get " + name + "` asks anew");
   if (std::ranges::any_of(_taking, [&](const auto& t) { return !t->repo.empty() && places::same_repo(t->repo, repo); })) return no((name.empty() ? places::shown(repo) : "'" + name + "'") + " is being fetched already");
   if (_taking.size() >= (person ? most_taking : most_taking - 1)) return no(std::format("{} are being put in already; ask again in a moment", _taking.size()));
 
   auto t = std::make_unique<Taking>();
-  t->key = *key = std::format("take-{}", _next_taking++), t->by = by, t->person = person, t->zip = name.empty() ? places::shown(repo) : name, t->repo = repo, t->to_add = by_address;
+  t->key = *key = std::format("take-{}", _next_taking++), t->by = by, t->person = person, t->zip = name.empty() ? places::shown(repo) : name, t->repo = repo, t->to_add = by_address, t->asker = asker, t->tell_at = now_ms() + 1500;
   const apps::App* a = _apps.named(name);
   // What there is now, as it is while this is asked.
   const std::string has = a && a->now ? a->now.version : "", sum = a && a->now && _apps.there(*a, a->now) ? a->now.sum : "";
@@ -145,6 +149,13 @@ bool Session::look_for_newer(const std::string& by, bool person, std::string* ke
   return true;
 }
 
+void Session::tell_how_far(Taking& t) {
+  if (t.repo.empty() || now_ms() < t.tell_at) return;
+  t.tell_at = now_ms() + 10'000;
+  const std::uint64_t came = t.came, of = t.of;
+  tell(t.asker, msg::OnItsWay{t.zip, of == 0 ? "GitHub is asked for " + t.zip + ", and has not answered yet" : std::format("{} is on its way: {} of {}", t.zip, size_words(came), size_words(of)), std::int64_t(came), std::int64_t(of)});
+}
+
 std::string Session::is_here(const Taking& t) const {
   const places::Release& r = *t.release;
   const apps::App* a = _apps.named(r.name);
@@ -181,7 +192,7 @@ std::string Session::offer_words(const std::string& name) const {
 void Desk::on(const msg::Get& m, loom::Mail& mail) {
   std::string key, words;
   const std::string by = _s->who(mail.sender());
-  const bool person = _s->may_end(mail.sender()), begun = m.name.empty() ? _s->look_for_newer(by, person, &key, &words) : _s->get(m.name, by, person, &key, &words);
+  const bool person = _s->may_end(mail.sender()), begun = m.name.empty() ? _s->look_for_newer(by, person, &key, &words) : _s->get(m.name, by, person, mail.sender(), &key, &words);
   if (!begun) return (void)mail.answer(loom::Refused{words});
   _awaiting.emplace_back(key, mail.defer_answer());
 }

@@ -46,7 +46,7 @@ class GitHub:
         there = self
 
         class Answers(BaseHTTPRequestHandler):
-            protocol_version = "HTTP/1.1"
+            protocol_version, there = "HTTP/1.1", self
 
             def log_message(self, *a):
                 pass
@@ -197,6 +197,17 @@ def friend(c, there, s):
 
 # ---- the same, typed ----
 
+def slowly(h):
+    """Its .zip as a slow network brings it: all of it in some seconds."""
+    repo, tag, file = h.path.split("/", 2)[2].split("?")[0].split("~")
+    body = dict(h.there.repos[repo]["releases"])[tag][file]
+    h.send_response(200), h.send_header("Content-Length", str(len(body))), h.end_headers()
+    for i in range(0, len(body), len(body) // 8):
+        h.wfile.write(body[i:i + len(body) // 8]), h.wfile.flush()
+        time.sleep(0.6)
+    h.close_connection = True
+
+
 def typed(there):
     """In the terminal, by somebody who knows other words."""
     import terminal
@@ -223,6 +234,17 @@ def typed(there):
         p.that("Tab knows the names of the list", t.until(lambda: t.shows()["line"].strip() == "get " + OTHER), t.shows()["line"])
         t.key(terminal.apart.ENTER)
         p.that("one that is not there yet is said to be so", t.until(lambda: "is not to be had yet, or not for you" in t.said()), t.said()[-400:])
+        # One that takes its time.
+        there.release(own.folder("other"), "1.0", name=OTHER)
+        there.faults = {"~%s.zip" % OTHER: slowly}
+        t.enter("get " + OTHER, "is on its way: ")
+        p.that("one that takes its time says how far it is", re.search(r"%s is on its way: \d+ KB of \d+ KB" % OTHER, t.said()), t.said()[-400:])
+        p.that("and `apps` too, to whoever else asks", "(being fetched: " in p.s.guest("apps"), p.s.guest("apps"))
+        p.that("then it is here", t.until(lambda: "The %s 1.0 is here" % OTHER.capitalize() in t.said(), 20), t.said()[-400:])
+        p.that("while it asks, once more is no use, and it says so", t.enter("get " + OTHER, "a window asks already whether '%s' may run: that one is to be answered first" % OTHER), t.said()[-300:])
+        p.s.answer(OTHER, "deny")
+        t.until(lambda: "the person denied '%s'" % OTHER in t.said())
+        p.that("and what was denied is not fetched for nothing", t.enter("get " + OTHER, "was denied by the person of this session. To take that back: "), t.said()[-300:])
         there.release(own.folder("more"), "1.1")
         p.that("`get` alone finds the newer one", t.enter("get", "1.1 is there. `get %s` puts it in" % NAME), t.said()[-400:])
         t.enter("get " + NAME, "it takes the place of 1.0")
@@ -289,6 +311,15 @@ def wrong(c, there, s):
     s.answer("hand", "allow")
     until(lambda: count(s, "hand") == "Count: 0", 8)
     c.that("one that no list has cannot be had newer", "nobody here knows where a newer 'hand' would be" in me("get", "hand"), me("get", "hand"))
+
+    file = make(zips, "1.0", name=OTHER)
+    me("take", file)
+    s.answer(OTHER, "allow")
+    until(lambda: count(s, OTHER) == "Count: 0", 8)
+    there.release(zips, "1.1", name=OTHER)
+    says = asks(s, lambda: me("get", OTHER))
+    c.that("a newer one of what was put in by hand says where each is from", 'Version: 1.1, in place of 1.0, from github.com/%s/%s, its release v1.1. IT COMES FROM ELSEWHERE THAN THE ONE THERE IS, which is from the file "%s-1.0.zip", and it is given all that that one kept' %
+           (WHO.lower(), OTHER, OTHER) in says, says)
 
     # ---- no network ----
     there.close()
@@ -362,17 +393,17 @@ def harm(c, there, s):
     s.answer(NAME, "allow")
     until(lambda: count(s, NAME) == "Count: 0", 8)
     there.release(zips, "2.0", repo="evil/" + NAME)
-    asked = root_row(s, lambda: me("get", "https://github.com/evil/" + NAME))
+    asked = asks(s, lambda: me("get", "https://github.com/evil/" + NAME))
     c.that("one by the same name from another place is said to be that, loudly", "IT COMES FROM ELSEWHERE THAN THE ONE THERE IS, which is from github.com/%s, its release v1.0" % where in asked and
            "It is NOT the '%s' that WeaverOS's own list has, which is at github.com/%s" % (NAME, where) in asked, asked)
     s.answer(NAME, "deny")
     until(lambda: "the person said no" in s.guest("notes", NAME), 5)
     c.that("a no leaves the one there is, and where its newer ones come from", colour(s, NAME) == COLOURS["1.0"] and "https://github.com/%s/%s." % (WHO, NAME) in me("apps", NAME), me("apps", NAME))
-    asked = root_row(s, lambda: me("take", make(zips, "1.2", name=NAME)))
+    asked = asks(s, lambda: me("take", make(zips, "1.2", name=NAME)))
     c.that("a file in the place of what was fetched is said to be one", "from the file \"%s-1.2.zip\". IT COMES FROM ELSEWHERE THAN THE ONE THERE IS" % NAME in asked, asked)
 
 
-def root_row(s, does):
+def asks(s, does):
     """What the person is asked about it, which the session writes beside the answers for a check."""
     before = len(s.read("answers.txt.asked"))
     does()

@@ -372,7 +372,7 @@ class Desk : public loom::WeaveBase<
                               msg::Who, msg::Hold, msg::Lift, msg::Presses, msg::OpenRoot,
                               msg::Take, msg::Get, msg::Launch, msg::Back, msg::Drop, msg::LookApps>,
                  loom::Emit<msg::Done, msg::Pictured, msg::Words, msg::Word, msg::Notes, msg::Note,
-                            msg::Status, msg::PieceStatus, msg::Someones, msg::RootOpens, msg::Apps, loom::Result, loom::Refused, zen::msg::Begin,
+                            msg::Status, msg::PieceStatus, msg::Someones, msg::RootOpens, msg::Apps, msg::OnItsWay, loom::Result, loom::Refused, zen::msg::Begin,
                             zen::msg::Recall, zen::msg::Step, zen::msg::Drive>> {
 public:
   explicit Desk(Session* s) : _s(s) {}
@@ -590,7 +590,7 @@ public:
   bool drop(const std::string& name, bool keep, bool delete_kept, std::string* words);
   msg::Apps look_apps(const std::string& name);
   /// Fetch what a list calls so, or what lies at this address, and put it in as `take` does (get.cpp).
-  bool get(const std::string& asked, const std::string& by, bool person, std::string* key, std::string* words);
+  bool get(const std::string& asked, const std::string& by, bool person, loom::WeaveId asker, std::string* key, std::string* words);
   /// Ask of all that was fetched whether there is a newer one. What comes of it is words, under `key`, and nothing else.
   bool look_for_newer(const std::string& by, bool person, std::string* key, std::string* words);
   /// Whether this is what is installed under that name, but with other files beside it, and nobody would be asked.
@@ -815,6 +815,8 @@ private:
     std::optional<places::Release> release;
     bool is_newest = false; ///< it is here already, and there is no newer one
     std::atomic<std::uint64_t> came = 0, of = 0;
+    loom::WeaveId asker;    ///< is told how far it is, when it takes its time
+    double tell_at = 0;     ///< the next time
     std::atomic<bool> done = false;
     std::jthread thread; ///< last: it ends before what it writes to goes
   };
@@ -833,6 +835,7 @@ private:
   fs::path own_places() const; ///< the list that a person added to, or wrote
   places::List to_be_had() const;
   void add_place(const places::Release& r);
+  void tell_how_far(Taking& t);
   std::string is_here(const Taking& t) const; ///< fetched, and waiting for the person who asked for it
   std::string offered(std::vector<msg::Offer>* out) const; ///< what is not here, in rows
   std::string offer_words(const std::string& name) const;

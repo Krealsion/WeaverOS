@@ -454,6 +454,7 @@ void Session::go_on_with_apps() {
 void Session::apps_turn() {
   for (std::size_t i = 0; i < _taking.size();) {
     if (!_taking[i]->done) {
+      tell_how_far(*_taking[i]);
       ++i;
       continue;
     }

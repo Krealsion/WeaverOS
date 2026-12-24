@@ -250,6 +250,13 @@ struct Get {
   ZENGINE_SHAPE(Get, "living.Get", 1, ZEN_FIELDS(name));
 };
 
+/// To whoever said Get, before the answer, when that takes its time: what is on its way, and how far it is.
+struct OnItsWay {
+  std::string name, words;
+  std::int64_t came = 0, of = 0; ///< bytes
+  ZENGINE_SHAPE(OnItsWay, "living.OnItsWay", 1, ZEN_FIELDS(name, words, came, of));
+};
+
 /// Open what is installed: begin it, or show its window again. `Unload` closes it.
 struct Launch {
   std::string name;

@@ -1051,6 +1051,8 @@ void Terminal::look_at_arrivals() {
       const Asked it = asked->second;
       _asked.erase(asked);
       ended(a, it);
+    } else if (a.value && a.value->schema().name() == "living.OnItsWay") {
+      say(Said::By::Session, "", a.value->get("words")->as_text());
     } else if (a.value) {
       std::string words;
       for (const std::string& l : shown(*a.value)) words += l + "\n";
@@ -1169,7 +1171,8 @@ void Terminal::ended(const Arrival& a, const Asked& asked) {
     return say(Said::By::Session, asked.label, a.words.substr(0, a.words.find("; `approvals wait")));
   }
   keep_own(asked.label + (a.kind == Kind::Refused ? ": refused: " : ": not known: ") + a.words);
-  if (a.kind == Kind::Refused) return say(Said::By::Trouble, asked.label, "refused: " + a.words);
+  const bool fetched = asked.command && asked.command->word == "get"; // where the web is in the way, nobody here refused anything
+  if (a.kind == Kind::Refused) return say(Said::By::Trouble, asked.label, (fetched ? "" : "refused: ") + a.words);
   say(Said::By::Trouble, asked.label, "NOT KNOWN whether it was done: " + a.words + ". See `status` or `log` before doing it again.");
 }
 

@@ -45,12 +45,28 @@ goes along all the same.
 | Files of keys | by their name: `id_ed25519`, `.env`, `*.pem`, `*.pfx`, `guests.json` and their like |
 | Large files | over 5 MB; GitHub takes none over 100 MB |
 | This PC | a path that is really here, and the PC's name |
-| Whose it is | another author than you, by the mail that Git has of you; a line that credits an AI |
+| Whose it is | another author than you, by the mail that Git has of you; a line that credits an AI, or names a co-author |
 | What is not done | the marks of a merge, and a title that begins with `fixup!` or `wip` |
 | What nobody else could get | a commit of another repository that is named in it and is not there |
 
 Each says its file and row, and a secret is never shown. Then `y` is not enough: `s` asks for a word. It finds what has a form. A password
 in a sentence, or a name that should not be told, it does not.
+
+## A pull request
+
+`o` on a repository that goes to GitHub opens one: your commits go to a branch of their own there, and into `main` once somebody has
+looked. The window begins with a title and a text made of your commits, and `t` and `w` write them over. `b` names the branch, `e` the one
+that it should go into, and `d` makes it a draft. Both lines that will run stand there, and `y` runs them. Then you have its address, to
+open or to copy.
+
+The title and the text are looked at as commits are, since the merge writes both into the history: a line that credits an AI, or names a
+co-author, is held.
+
+It is opened by GitHub's own tool `gh`, with your sign-in there: `needs git` in the terminal gets it, and `gh auth login` signs you in, once.
+Without it the branch is sent all the same, and GitHub's own page opens in your browser with the title and the text in it.
+
+**A repository that is not at GitHub yet**: `m` shows the two lines that make a place for it, one private and one public. That choice is
+yours, and nothing here makes it. As soon as the place is there, the list says so.
 
 ## What is new
 

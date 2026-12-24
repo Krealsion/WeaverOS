@@ -29,6 +29,28 @@ class Toys:
             f.write(words if isinstance(words, bytes) else words.encode("utf-8"))
         return path
 
+    def github(self, *signed_in):
+        """Has https://github.com lead into a folder of these toys, and a stand-in play GitHub's own tool."""
+        with open(self.path("gitconfig"), "a", encoding="utf-8") as f:
+            f.write("[url \"%s/\"]\n\tinsteadOf = https://github.com/\n" % self.path("github").replace("\\", "/"))
+        self.write("gh.json", json.dumps({"signed_in": not signed_in or bool(signed_in[0])}))
+        self.env.update({"WEAVEROS_CHECK_GH": os.path.join(os.path.dirname(os.path.abspath(__file__)), "stand_in_gh.py"), "WEAVEROS_CHECK_GH_STATE": self.path("gh.json")})
+        os.environ.update({k: self.env[k] for k in ("WEAVEROS_CHECK_GH", "WEAVEROS_CHECK_GH_STATE")})
+
+    def at_github(self, name, where):
+        """That repository goes to `https://github.com/<where>` from now on, and what it has is there."""
+        self.git("", "init", "-q", "--bare", "github/%s.git" % where)
+        self.git(name, "remote", "add", "origin", "https://github.com/%s.git" % where)
+        self.git(name, "push", "-q", "-u", "origin", "main")
+
+    def gh_state(self, **new):
+        with open(self.path("gh.json"), encoding="utf-8") as f:
+            said = json.load(f)
+        if new:
+            said.update(new)
+            self.write("gh.json", json.dumps(said))
+        return said
+
     def git(self, name, *words, author=ME, well=True):
         self.at += 60
         who, mail = author.rstrip(">").split(" <")

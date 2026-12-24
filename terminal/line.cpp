@@ -398,11 +398,12 @@ Resolved resolve(const std::string& typed, const Around& a) {
     return right.ends_with("<path>") ? wrong(std::move(r), std::move(why), std::move(right)) : nearly(std::move(r), std::move(why), std::move(right));
   if (is_reserved(first) && !said) {
     if (trimmed(line).find('\n') != std::string::npos) return wrong(std::move(r), "a command is one line, and this is more", as_prose(typed));
-    if (first == "run" || first == "open" || first == "logs") { // `logs` is one of WeaverOS's own
-      if (words.size() < 2 && first != "logs") return wrong(std::move(r), "'" + first + "' wants a program", first + " <program> ...");
-      r.own_window = first == "open", r.given = {trimmed(line.substr(first == "logs" ? 0 : words[1].begin))};
+    const bool own = first == "logs" || first == "needs"; // programs of WeaverOS's own, called by their name alone
+    if (first == "run" || first == "open" || own) {
+      if (words.size() < 2 && !own) return wrong(std::move(r), "'" + first + "' wants a program", first + " <program> ...");
+      r.own_window = first == "open", r.given = {trimmed(line.substr(own ? 0 : words[1].begin))};
       if (const Found found = a.find ? a.find(r.given.front()) : Found{zen::detail::path_of(r.given.front()).native(), {}, {}}; found.line.empty())
-        return first != "logs" && words.size() == 2 && a.installed && a.installed(words[1].text) ? wrong(std::move(r), "'" + words[1].text + "' is an application, and `" + first + "` is for text programs", "launch " + words[1].text) : wrong(std::move(r), found.wrong, found.right);
+        return !own && words.size() == 2 && a.installed && a.installed(words[1].text) ? wrong(std::move(r), "'" + words[1].text + "' is an application, and `" + first + "` is for text programs", "launch " + words[1].text) : wrong(std::move(r), found.wrong, found.right);
       else r.start = found.line;
       r.kind = Kind::Program;
       return r;

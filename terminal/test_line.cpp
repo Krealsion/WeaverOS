@@ -129,7 +129,7 @@ ZEN_TEST("a line that is nearly a command is asked about, and goes nowhere") {
   s.aliases.add("logs = notes\n", "aliases.txt", false);
   for (const auto& [typed, right] : {std::pair{"staus", "status"}, {"stauts", "status"}, {"sttatus", "status"}, {"laod counter x.dll", "load counter x.dll"},
                                      {"Status", "status"}, {"shutdwon it is late", "shutdown it is late"}, {"rnu htop", "run htop"},
-                                     {"lgos", "logs"}, {"snd @living.desk living.Keep", "send @living.desk living.Keep"}}) {
+                                     {"lgos", "logs"}, {"neds git", "needs git"}, {"snd @living.desk living.Keep", "send @living.desk living.Keep"}}) {
     const Resolved r = s(typed);
     ZEN_CHECK_SAME(r.right, right);
     ZEN_CHECK(r.kind == Kind::Near && s.sends_nothing(typed));

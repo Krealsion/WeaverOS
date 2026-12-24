@@ -12,6 +12,7 @@
 #include "session.hpp"
 #include "small.hpp"
 
+#include <line_words.hpp>
 #include <zen/content_id.hpp>
 #include <zengine/kept.hpp>
 
@@ -200,8 +201,7 @@ bool Session::hold(Request r, std::string* words) {
                        "{}. {} by itself when the "
                        "person allows it; `approvals wait {}` hears the answer",
                        held.name, build_words(held), held.id,
-                       Asker::has_dialog() || !_options.approvals_answers.empty() ? "asked of the person in the session's own dialog"
-                                                                                  : "and asked of nobody, as there is no dialog on this system yet",
+                       _asker->in_the_way().empty() ? "asked of the person in the session's own dialog" : "to be asked of the person, when the dialog can be shown",
                        then, held.name);
   note(held.name, *words, false);
   const bool remembered = held.kind == Request::Kind::Piece || held.kind == Request::Kind::Weave;
@@ -211,7 +211,7 @@ bool Session::hold(Request r, std::string* words) {
 
 std::string Session::bus_words(const Request& r) const {
   const std::vector<std::string> may = speech_for(r.artifact, path_of(r.file));
-  if (std::ranges::find(may, say_anything) != may.end()) return "anything, which `revoke " + r.name + "` as root takes back";
+  if (std::ranges::find(may, say_anything) != may.end()) return RootPipe::there ? "anything, which `revoke " + r.name + "` as root takes back" : "anything";
   if (may == what_a_window_needs()) return "what its window needs, and no more";
   std::string out;
   for (const std::string& rule : may) out += (out.empty() ? "" : ", ") + rule;
@@ -235,7 +235,7 @@ void Session::ask_person(Request& r) {
     break;
   }
   q.content = std::format("What: {}\nBuild: {}\n      ({})\nFile: {}\nWhose: {}; asked {}\n\n",
-                          what, r.build, build_words(r), r.file,
+                          what, r.build, build_words(r), terminal::harmless(r.file),
                           r.owner.empty() ? "nobody's" : r.owner, r.at);
   q.content += r.kind == Request::Kind::Core
                    ? "If allowed, this core runs the session: what it lets run is its to say."
@@ -245,8 +245,9 @@ void Session::ask_person(Request& r) {
                    : std::string(r.was_boxed ? "THE BUILD THAT RUNS NOW IS BOXED, AND THIS ONE IS NOT. " : "") +
                      "If allowed, its code runs inside the session's process, and can do on this machine whatever you "
                      "can. On the session's bus it may say " + bus_words(r) + ".";
-  q.content += "\nDeny refuses it, this build and any other, now and after restarts, until you lift it as root: "
-               "`root`, then `lift " + r.name + "`.";
+  q.content += "\nDeny refuses it, this build and any other, now and after restarts, until you lift it" +
+               std::string(RootPipe::there ? " as root: `root`, then `lift " : ": `lift ") + r.name + "`.";
+  q.later = "Nothing is decided: it is asked again at its next load";
   q.rebuilds = std::format("Allow its rebuilds until {}\nAny build of '{}' that {} loads, for 24 "
                            "hours; it is asked again after",
                            at_text(now_seconds() + day, "%Y-%m-%d %H:%M"), r.name, r.owner);
@@ -325,6 +326,11 @@ bool Session::keep_core(const fs::path& core, const std::string& build, fs::path
 // ---- the person's answers ----
 
 void Session::approvals_turn() {
+  for (const std::string& remark : _asker->remarks()) note("", remark, true);
+  if (const std::string why = _asker->in_the_way(); why != _in_the_way) {
+    _in_the_way = why;
+    note("", why.empty() ? "the person's dialog is shown now" : "the person's dialog cannot be shown: " + why + ". What waits goes on waiting, and it is tried again", !why.empty());
+  }
   for (const Answer& a : _asker->answers()) {
     const bool allowing = a.choice == Choice::AllowBuild || a.choice == Choice::AllowRebuilds;
     if (_seed && a.id == _seed->question) {
@@ -534,13 +540,17 @@ std::string Session::approvals_list() const {
                           "dialog\n";
   out += "waiting for the person:\n";
   if (_requests.empty() && !_seed) out += "  nothing\n";
+  const auto how = [&](int question) -> std::string {
+    if (question == 0) return "put off: asked again at its next load";
+    const std::string why = _asker->in_the_way();
+    return why.empty() ? "being asked" : "NOT SEEN BY ANYBODY YET: " + why;
+  };
   if (_seed)
-    out += std::format("  everything running ({}), at {}'s ask; being asked\n", _seed->rows.size(),
-                       _seed->asker);
+    out += std::format("  everything running ({}), at {}'s ask; {}\n", _seed->rows.size(),
+                       _seed->asker, how(_seed->question));
   for (const Request& r : _requests) {
     out += std::format("  #{} {}: {}; {}'s; asked by {} at {}; {}\n", r.id, what_it_is(r),
-                       build_words(r), r.owner, r.asker, r.at,
-                       r.question != 0 ? "being asked" : "put off: asked again at its next load");
+                       build_words(r), r.owner, r.asker, r.at, how(r.question));
   }
   out += "decisions, in " + _store.path() + ":\n";
   const auto rules = _store.rules();

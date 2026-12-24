@@ -46,6 +46,16 @@ bool Asker::asking(int id) {
   return false;
 }
 
+std::string Asker::in_the_way() {
+  std::lock_guard lock(_m);
+  return _showing ? _in_the_way : std::string();
+}
+
+std::vector<std::string> Asker::remarks() {
+  std::lock_guard lock(_m);
+  return std::exchange(_remarks, {});
+}
+
 std::vector<Button> buttons_of(const Question& q) {
   const auto or_else = [](const std::string& a, const char* b) { return a.empty() ? std::string(b) : a; };
   if (q.seed) return {{allow_build, or_else(q.allow, "Allow them\nEach build that runs now, as it is; a rebuild asks again")}, {deny, "Not now\nNothing is recorded"}};

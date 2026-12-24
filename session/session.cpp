@@ -304,8 +304,7 @@ Session::Session(Options options)
                  utf8(_options.approvals_answers) + ", not asked in a dialog", true);
   }
   _asker = std::make_unique<Asker>(_options.approvals_answers);
-  if (!_options.developer && _options.approvals_answers.empty() && !Asker::has_dialog())
-    note("", "there is no dialog on this system yet: what no one has decided on waits, and does not run. For your own work, `--developer` in session.args runs it unasked", true);
+  _asker->take_programs(_options.programs_answer);
   read_rebuilds();
   read_decisions();
 

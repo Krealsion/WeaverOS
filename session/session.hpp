@@ -412,6 +412,7 @@ public:
     fs::path approvals_answers;
     unsigned root_least = 0; ///< for a test session alone, as above: the level root's door asks for
     double root_idle = 0;    ///< and the seconds root stays open without a line
+    bool programs_answer = false; ///< the dialog takes what a program presses, where that is told: the person's own word
     int listen = 7766;      ///< the door's port in a guests file this start writes
     double after = 0;       ///< end after this many seconds, for a test; 0 runs until told
     bool alone = false;     ///< bring nothing back: the keeper asks it when the session goes down again and again
@@ -655,6 +656,7 @@ private:
   std::unique_ptr<log::Book> _root_log;       ///< <home>/private/root.log
   std::unique_ptr<Wake> _root_wake;
   ToldToEnd _told;
+  std::string _in_the_way; ///< why the dialog was last said not to be seen
   std::unique_ptr<Root> _root;
   std::uint16_t _port = 0;
   std::string _started, _core_started;

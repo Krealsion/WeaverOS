@@ -110,6 +110,29 @@ def main():
             os.remove(os.path.join(assets, "ship.png"))
             c.that("%s: one that is taken away is missed, in words" % kind, until(lambda: "TROUBLE: There is no picture called ship.png" in row(seen), 4), row(seen))
             put("ship.png", png(48, 24, BLUE))
+            until(lambda: shown(seen) == BLUE, 4)
+
+            # ---- a sound ----
+            _, at = told(seen)
+            s.guest("do", seen, "press:K")
+            c.that("%s: a sound that is not there is missed, in the piece's name" % kind, until(lambda: "There is no sound called bell.wav" in told(seen, at)[0], 3), (told(seen, at)[0], s.guest("notes")[-400:]))
+            c.that("%s: and `status` says so" % kind, "TROUBLE: There is no sound called bell.wav" in row(seen), row(seen))
+            put("bell.wav", wav())
+            time.sleep(1.2)
+            _, at = told(seen)
+            s.guest("do", seen, "press:K")
+            time.sleep(0.3)
+            c.that("%s: and played once it is" % kind, "bell.wav" not in told(seen, at)[0], told(seen, at)[0])
+            put("bell.wav", b"no sound at all")
+            time.sleep(1.2)
+            s.guest("do", seen, "press:K")
+            c.that("%s: one that is saved again is read again" % kind, until(lambda: "The sound bell.wav could not be read" in told(seen, at)[0], 3), told(seen, at)[0])
+
+            # ---- a save that cannot be kept ----
+            with open(os.path.join(s.home, "saves", still), "w"):
+                pass  # where its folder would be
+            s.guest("do", still, "press:S")
+            c.that("%s: so is a save that cannot be written" % kind, until(lambda: "The game could not be saved to" in told(still)[0], 3), told(still)[0])
             for each in (seen, still):
                 s.guest("unload", each)
         c.that("and the session went on through all of it", s.proc.poll() is None, s.read("said.txt")[-500:])

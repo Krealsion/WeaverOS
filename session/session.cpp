@@ -89,7 +89,7 @@ void Conductor::on(const zen::msg::Note& m, loom::Mail& mail) {
   const bool known = _s->space_of(mail.sender(), &kind, &name, &writer);
   const std::string words = p && p->boxed ? short_of(m.words, 500) : m.words;
   _s->note(known ? name : "", words, m.trouble);
-  if (p && m.trouble) p->trouble = words;
+  if (p && m.trouble) p->trouble = words, p->complained.insert(words);
 }
 
 void Conductor::on(const zen::msg::Quit&, loom::Mail& mail) {
@@ -127,17 +127,17 @@ void Windows::on(const zen::msg::Copy& m, loom::Mail& mail) {
 }
 
 void Shelves::on(const zen::msg::Save& m, loom::Mail& mail) {
-  if (Piece* p = _s->heard(mail.sender())) p->shelf->on(m, mail), _s->refused(*p, p->shelf->refused());
+  if (Piece* p = _s->heard(mail.sender())) _s->complain(*p, p->shelf->keep(m)), _s->refused(*p, p->shelf->refused());
 }
 void Shelves::on(const zen::msg::Remember& m, loom::Mail& mail) {
-  if (Piece* p = _s->heard(mail.sender())) p->shelf->on(m, mail), _s->refused(*p, p->shelf->refused());
+  if (Piece* p = _s->heard(mail.sender())) _s->complain(*p, p->shelf->keep(m)), _s->refused(*p, p->shelf->refused());
 }
 void Shelves::on(const zen::msg::DropSave& m, loom::Mail& mail) {
   if (Piece* p = _s->heard(mail.sender())) p->shelf->on(m, mail);
 }
 
 void Sounds::on(const zen::msg::PlaySound& m, loom::Mail& mail) {
-  if (Piece* p = _s->heard(mail.sender())) p->sounder->on(m, mail);
+  if (Piece* p = _s->heard(mail.sender())) _s->complain(*p, p->sounder->play(m));
 }
 void Sounds::on(const zen::msg::StopSound& m, loom::Mail& mail) {
   if (Piece* p = _s->heard(mail.sender())) p->sounder->on(m, mail);
@@ -369,6 +369,13 @@ void Session::note(const std::string& piece, std::string words, bool trouble, bo
   while (_notes.size() > most_notes) _notes.pop_front();
 }
 
+void Session::complain(Piece& p, const std::string& words) {
+  if (words.empty() || p.complained.contains(words) || (p.boxed && !may_note(p))) return;
+  p.complained.insert(words);
+  note(p.name, words, true);
+  p.trouble = words;
+}
+
 void Session::say_policy_notes() {
   const auto& all = _store.notes();
   for (; _policy_notes_said < all.size(); ++_policy_notes_said) note("", all[_policy_notes_said], false);
@@ -597,6 +604,7 @@ void Session::forget_files(Piece& p) {
   p.assets->forget();
   p.screen->forget_pictures();
   p.sounder->forget_files();
+  p.complained.clear();
 }
 
 void Session::tell_files(Piece& p) {

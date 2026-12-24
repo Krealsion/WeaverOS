@@ -160,6 +160,7 @@ struct Piece {
   std::deque<std::vector<zen::msg::InputEvent>> later; ///< what a guest did, one step's worth each
   bool paused = false, fresh = true;
   std::string trouble;
+  std::set<std::string> complained; ///< what went wrong, since its code and its files are as they are
   bool to_pick_up = false; ///< what it kept is given back once its Begin has been heard
   Crashes crashes;
   bool boxed = false;     ///< it runs in Loom's box, and is handed its files, as it can read none
@@ -440,6 +441,8 @@ public:
   bool may_note(Piece& p);                             ///< whether it has written little enough lately to write again
   Piece* heard(loom::WeaveId id);                      ///< the piece that asks for something, or null when it asks for too much
   void refused(Piece& p, const std::string& what);     ///< said in the log, now and then; nothing for no words
+  /// What went wrong as something was done for it, in its name and once: a sound that is not there. Nothing for no words.
+  void complain(Piece& p, const std::string& words);
   Piece* piece_named(const std::string& name);
   /// Write it down: in the session's log, and, when `heard`, in the notes a guest reads.
   void note(const std::string& piece, std::string words, bool trouble, bool heard = true);

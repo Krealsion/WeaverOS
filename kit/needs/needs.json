@@ -95,6 +95,7 @@
     },
     {
       "id": "ninja", "short": "Ninja", "name": "Ninja", "at_least": "1.10", "kind": "build", "purposes": ["applications"],
+      "linux": {"purposes": ["applications", "native", "build"]},
       "for": "It runs the compiler, as many times at once as your PC can.",
       "without": ["an application for the box is built only where Visual Studio's tools are"], "first": "fetch",
       "found_by": {"program": "ninja", "says": "--version"},
@@ -146,7 +147,10 @@
       "id": "sdl3-dev", "short": "SDL 3 (dev)", "name": "SDL 3, to build with", "at_least": "3.2", "kind": "build", "on": "linux", "purposes": ["native", "build"],
       "for": "What opens the windows, as the compiler reads it.",
       "without": ["WeaverOS itself and native applications cannot be built here"],
-      "found_by": {"file": ["/usr/include/SDL3/SDL.h", "/usr/local/include/SDL3/SDL.h"]},
+      "found_by": {"file": ["/usr/include/SDL3/SDL.h", "/usr/local/include/SDL3/SDL.h"],
+        "or_all": ["/usr/include/X11/extensions/Xext.h", "/usr/include/X11/extensions/XInput2.h", "/usr/include/xkbcommon/xkbcommon.h", "/usr/include/wayland-client.h", "/usr/include/EGL/egl.h"]},
+      "or": {"apt": ["libx11-dev", "libxext-dev", "libxcursor-dev", "libxi-dev", "libxfixes-dev", "libxrandr-dev", "libxss-dev", "libxtst-dev", "libxkbcommon-dev", "libwayland-dev", "libdecor-0-dev",
+        "libegl-dev", "libgl-dev", "libgles-dev", "libdbus-1-dev", "libpulse-dev", "libasound2-dev"]},
       "from": {"apt": ["libsdl3-dev"], "dnf": ["SDL3-devel"], "pacman": ["sdl3"], "zypper": ["SDL3-devel"]},
       "administrator": {"apt": true, "dnf": true, "pacman": true, "zypper": true},
       "megabytes": 2, "on_disk": 10, "licence": "Zlib", "page": "https://www.libsdl.org"

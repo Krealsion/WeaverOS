@@ -3,6 +3,7 @@
     python weaveros.py setup               all of it, one thing after another, each said before it is done
     python weaveros.py check               only look: what is there, what is wrong, and what would mend it
     python weaveros.py new <name>          a small application of your own to begin from, beside this clone
+    python weaveros.py source <name>       the source of an application, with all that it stands on, shown and asked first
     python weaveros.py make <folder>       build such an application, for the box, and say how it is loaded
     python weaveros.py try <folder> ...    begin it where no screen shows it, play it, and say what it shows
     python weaveros.py needs [<for what>]  what WeaverOS wants from outside; gets what is missing, once you say yes
@@ -58,8 +59,15 @@ def make(*targets):
         print("weaveros: there is no CMake here, 4.2 or newer: `%s weaveros.py needs build` gets it" % ("python" if system.WINDOWS else "python3"), file=sys.stderr)
         return False
     folder = os.path.join(HERE, "build")
-    steps = [["cmake", "-S", HERE, "-B", folder],
-             ["cmake", "--build", folder, "--config", "Release", "--parallel", str(os.cpu_count() or 4)]]
+    more, at_once = [], os.cpu_count() or 4
+    if not system.WINDOWS:
+        sys.path.insert(0, os.path.join(HERE, "kit", "setup"))
+        import linux
+        at_once = linux.at_once()
+        if not os.path.isfile(os.path.join(folder, "CMakeCache.txt")):
+            more = linux.first_configure(env)
+    steps = [["cmake", "-S", HERE, "-B", folder, *more],
+             ["cmake", "--build", folder, "--config", "Release", "--parallel", str(at_once)]]
     if targets:
         steps[1] += ["--target", *targets]
     for step in steps:
@@ -80,6 +88,12 @@ def new(a):
     code, said = maker.make(a.name, HERE, a.into)
     print(said, file=sys.stdout if code == 0 else sys.stderr)
     return code
+
+
+def source(a):
+    sys.path.insert(0, os.path.join(HERE, "kit", "setup"))
+    import source as fetcher
+    return fetcher.source(a.what, a.into, a.yes, a.show, tuple(a.also), a.home)
 
 
 def make_it(a):
@@ -232,6 +246,12 @@ def main():
     s = sub.add_parser("new", help="a small application of your own to begin from")
     s.add_argument("name")
     s.add_argument("--in", dest="into", default="", help="the folder to make it in (default: `weaveros-applications` in your own folder, where WeaverOS was installed; else the one this clone is in)")
+    s = sub.add_parser("source", help="the source of an application, with all that it stands on")
+    s.add_argument("what", help="a name of the list (applications/places.json), an https:// address, or a folder of yours")
+    s.add_argument("--in", dest="into", default="", help="the folder to put it in (default: the one this clone is in)")
+    s.add_argument("--show", action="store_true", help="only say what it would be")
+    s.add_argument("--yes", action="store_true", help="fetch it without asking")
+    s.add_argument("--also", action="append", default=[], metavar="HOST", help="a host beside github.com that may be asked; may be given again")
     s = sub.add_parser("make", help="build an application that `new` began")
     s.add_argument("folder", help="its folder, or its name when that is beside this clone")
     s.add_argument("--native", action="store_true", help="for this system alone, and not for the box: it can then do what you can")
@@ -274,7 +294,7 @@ def main():
         if a.command == "start" and os.path.isdir(os.path.join(a.home, "program")) and not os.path.isfile(os.path.join(a.home, where.KEEPER)):
             keep(a, "install", "--from", where.built())
         return keep(a, a.command)
-    return {"setup": set_up, "check": set_up, "new": new, "make": make_it, "try": try_it, "needs": needs, "build": build, "install": install, "add": add, "pass": pass_for, "stop": stop, "update": update}[a.command](a)
+    return {"setup": set_up, "check": set_up, "new": new, "source": source, "make": make_it, "try": try_it, "needs": needs, "build": build, "install": install, "add": add, "pass": pass_for, "stop": stop, "update": update}[a.command](a)
 
 
 if __name__ == "__main__":

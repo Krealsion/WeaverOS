@@ -224,6 +224,8 @@ You never need these. They are here so that nobody has to wonder.
 | `WEAVEROS_NEEDS_LIST` | Another list than `needs.json` for `needs`. |
 | `WEAVEROS_CHECK_PORTS` | The ports that the runner gave to a check. |
 | `WEAVEROS_TEST_PORTS` | Among which ports the runner finds some: `21000-21899`. |
+| `WEAVEROS_CHECK_GH` | The check of the git windows: a stand-in for GitHub's own program, `gh`. |
+| `WEAVEROS_CHECK_GH_STATE` | What that stand-in has been told so far. |
 | `WEAVEROS_DOOR` | What the terminal tells the desk that it starts: where their pipe is. Nobody sets it. |
 | `LIVING_SESSION_CORE` | What the session's program tells the core it loads: which file that is. Nobody sets it. |
 | `LIVING_SESSION_SINCE` | The same: since when the process runs. Nobody sets it. |

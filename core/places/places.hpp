@@ -51,6 +51,8 @@ std::string repo_of(const std::string& address, std::string* why);
 std::string address_of(const std::string& repo); ///< "https://github.com/Krealsion/realm"
 std::string shown(const std::string& repo);      ///< "github.com/krealsion/realm": GitHub makes no difference between them
 bool same_repo(const std::string& a, const std::string& b);
+/// Whether two names that are not one could be taken for each other at a glance: `rea1m` and `realm`, `the-field` and `field`.
+bool alike(const std::string& a, const std::string& b);
 
 /// What release.json says, and which release it is in.
 struct Release {

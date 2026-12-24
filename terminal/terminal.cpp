@@ -7,6 +7,7 @@
 #include "program_window.hpp"
 
 #include <home.hpp>
+#include <places.hpp>
 #include <small.hpp>
 
 #include <algorithm>
@@ -469,8 +470,8 @@ void Terminal::update(double dt) {
   if (ctrl && input.pressed(Key::E)) _whole = !_whole;
   if (ctrl && input.pressed(Key::C) && !_back->chosen().empty()) _back->copy_chosen();
   const auto sizes = [&](Key a, Key b, const char* name) { return ctrl && (input.pressed(a) || input.pressed(b)) && !_aliases.for_key(name); };
-  if (sizes(Key::Equals, Key::PadPlus, "Ctrl+Equals")) letters_for_now(_letters + 1);
-  if (sizes(Key::Minus, Key::PadMinus, "Ctrl+Minus")) letters_for_now(_letters - 1);
+  if (sizes(key_with('+', Key::Equals), Key::PadPlus, "Ctrl+Plus")) letters_for_now(_letters + 1);
+  if (sizes(key_with('-', Key::Minus), Key::PadMinus, "Ctrl+Minus")) letters_for_now(_letters - 1);
   if (sizes(Key::Num0, Key::Pad0, "Ctrl+0")) letters_for_now(0);
   Key which = Key::None;
   if (ctrl && input.any_pressed(&which) && which != Key::None) {

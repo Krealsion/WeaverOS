@@ -4,14 +4,14 @@
     {
       "name": "field",
       "title": "The Field",
-      "is": "Hire recruits, and hold your keep against waves of foes, on five maps.",
+      "is": "Tower defense: hire recruits, send them where the foes come by, and hold the keep.",
       "kind": "boxed",
       "repo": "https://github.com/Krealsion/field"
     },
     {
       "name": "realm",
       "title": "The Realm",
-      "is": "Four heroes and a keep: plan each turn in secret, and dare a little more.",
+      "is": "Four heroes, a keep and a dark land: plan each turn, and play it second by second.",
       "kind": "boxed",
       "repo": "https://github.com/Krealsion/realm"
     }

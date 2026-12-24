@@ -20,6 +20,7 @@ set_property(GLOBAL PROPERTY LIVING_PIECE_VERSION "${weaveros_VERSION}")
 function(living_add_piece name)
   cmake_parse_arguments(PARSE_ARGV 1 piece "NATIVE" "ASSETS;ABOUT;SOURCE" "")
   add_library(${name} SHARED ${piece_UNPARSED_ARGUMENTS})
+  set_target_properties(${name} PROPERTIES PREFIX "") # called the same on each system, but for its ending
   target_link_libraries(${name} PRIVATE zengine zengine-warnings)
   target_compile_definitions(${name} PRIVATE ZENGINE_AS_WEAVE)
   loom_weave_build_contract(${name})

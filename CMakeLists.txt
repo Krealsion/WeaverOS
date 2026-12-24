@@ -13,6 +13,7 @@ project(weaveros VERSION 0.1.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_POSITION_INDEPENDENT_CODE ON) # the session is a library, and all it is made of goes into it
 enable_testing() # each library's cases, run with ctest from the build folder
 
 include(cmake/sources.cmake)
@@ -22,6 +23,7 @@ weaveros_source(zengine zengine_source)
 # is let say, and no file, no network and no program.
 weaveros_archive(wasmtime wasmtime_folder)
 set(LOOM_ENABLE_WASM ON CACHE BOOL "" FORCE)
+set(LOOM_WASMTIME_SHARED ON CACHE BOOL "" FORCE) # beside the session, as on Windows, so that a core can be unloaded
 set(LOOM_WASMTIME_DIR "${wasmtime_folder}" CACHE PATH "Where Wasmtime is, as it was built" FORCE)
 # Zengine is built with the Loom above, not with the one it would fetch.
 set(ZENGINE_LOOM_DIR "${loom_source}" CACHE PATH "Where Loom's source is" FORCE)
@@ -52,12 +54,14 @@ if(PROJECT_IS_TOP_LEVEL) # a piece's own project takes what is above, and builds
   add_custom_target(loom-python ALL COMMENT ""
     COMMAND "${CMAKE_COMMAND}" -E copy_directory_if_different "${loom_source}/python/loom_session" "${CMAKE_BINARY_DIR}/loom_python/loom_session" VERBATIM)
   add_dependencies(living-session loom-python)
-  # The folder that is handed out (docs/handed-out.md): cmake --build build --config Release --target weaveros-ship
-  add_custom_target(weaveros-ship VERBATIM COMMENT ""
-    COMMAND "${CMAKE_COMMAND}" "-DFROM=${CMAKE_SOURCE_DIR}" "-DBUILT=${CMAKE_BINARY_DIR}" "-DSESSION=$<TARGET_FILE_DIR:living-session>"
-            "-DTO=${CMAKE_BINARY_DIR}/ship/weaveros" "-DLOOM=${loom_source}" "-DZENGINE=${zengine_source}" "-DWASMTIME=${LOOM_WASMTIME_DIR}" "-DVERSION=${PROJECT_VERSION}"
-            -P "${CMAKE_SOURCE_DIR}/cmake/ship.cmake")
-  add_dependencies(weaveros-ship weaveros weaveros-keeper living-session loom-python)
+  if(WIN32) # what is handed out has the terminal in it, which is not on Linux yet
+    # The folder that is handed out (docs/handed-out.md): cmake --build build --config Release --target weaveros-ship
+    add_custom_target(weaveros-ship VERBATIM COMMENT ""
+      COMMAND "${CMAKE_COMMAND}" "-DFROM=${CMAKE_SOURCE_DIR}" "-DBUILT=${CMAKE_BINARY_DIR}" "-DSESSION=$<TARGET_FILE_DIR:living-session>"
+              "-DTO=${CMAKE_BINARY_DIR}/ship/weaveros" "-DLOOM=${loom_source}" "-DZENGINE=${zengine_source}" "-DWASMTIME=${LOOM_WASMTIME_DIR}" "-DVERSION=${PROJECT_VERSION}"
+              -P "${CMAKE_SOURCE_DIR}/cmake/ship.cmake")
+    add_dependencies(weaveros-ship weaveros weaveros-keeper living-session loom-python)
+  endif()
   # What the kit's programs need to find: that client, and what was built.
   file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/where-$<CONFIG>.json" CONTENT
 "{
@@ -65,7 +69,8 @@ if(PROJECT_IS_TOP_LEVEL) # a piece's own project takes what is above, and builds
   \"loom_python\": \"${CMAKE_BINARY_DIR}/loom_python\",
   \"session\": \"$<TARGET_FILE_DIR:living-session>\",
   \"keeper\": \"$<TARGET_FILE:weaveros-keeper>\",
-  \"checks\": \"$<TARGET_FILE_DIR:check-piece>\"
+  \"checks\": \"$<TARGET_FILE_DIR:check-piece>\",
+  \"mail_listener\": \"$<TARGET_FILE:mail-listener>\"
 }
 ")
 endif()

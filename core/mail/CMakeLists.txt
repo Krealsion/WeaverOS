@@ -14,6 +14,7 @@ endif()
 
 # A weave that hears of letters and asks for one when told to, for kit/checks/letters.py.
 add_library(mail-listener SHARED mail_listener.cpp)
+set_target_properties(mail-listener PROPERTIES PREFIX "")
 target_link_libraries(mail-listener PRIVATE loom::core loom::switchboard zengine-warnings)
 target_include_directories(mail-listener PRIVATE "${ZENGINE_DIR}/include")
 loom_weave_build_contract(mail-listener)

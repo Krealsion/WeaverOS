@@ -1,0 +1,515 @@
+"""test_git: what the git windows find in a repository, what they look for before something is sent, and that they send that and
+nothing else. With toy repositories, whose other side is a folder beside them; no terminal.
+"""
+CHECK = {"seconds": 60, "needs": ["git"], "parts": {"chain": {}, "reads": {}, "looks": {}, "sends": {}, "window": {}, "hostile": {}}}
+
+import http.server
+import os
+import queue
+import subprocess
+import sys
+import threading
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, "..", "checks"))
+import own  # noqa: E402
+
+sys.path.insert(0, HERE)
+import looks  # noqa: E402
+import pages  # noqa: E402
+import repos  # noqa: E402
+import repository as repo  # noqa: E402
+import sending  # noqa: E402
+import toys  # noqa: E402
+from screen import clip  # noqa: E402
+
+ME = {"krealsion@example.org"}
+
+
+class Git(own.Check):
+    def __init__(self, name):
+        super().__init__()
+        self.t = toys.Toys(own.folder("git-" + name))
+        for k in [k for k in os.environ if k.startswith("GIT_")]:
+            del os.environ[k]
+        os.environ.update({"GIT_CONFIG_GLOBAL": self.t.env["GIT_CONFIG_GLOBAL"], "GIT_CONFIG_NOSYSTEM": "1", "WEAVEROS_DATA": self.t.path("data")})
+        self.copies = []
+        clip.copied = lambda words: self.copies.append(words) or ""      # nobody's clipboard is touched
+
+    def look(self, name, ask=True):
+        r = repo.Repository(self.t.path(name)).look()
+        return r.ask(time.time()) if ask else r
+
+    def steps(self, *names):
+        """What would be done for these, as the window puts it together."""
+        all_ = [self.look(n) for n in names]
+        first = {r: looks.named(r, all_, all_)[0] for r in all_}
+        return [sending.Step(r, first[r]) for r in looks.in_order(all_, first)]
+
+    def go(self, steps):
+        return sending.go(steps, time.time)
+
+    def end(self):
+        pass
+
+
+def reads(c):
+    t = c.t
+    first = t.repository("loom")
+    r = c.look("loom")
+    c.that("all of it is there: nothing to send", not r.commits and sending.cannot(r) == "all of it is there already" and r.now == first, (sending.cannot(r), r.now))
+    a = t.commit("loom", "One\n\nWith words under it.", {"a.txt": "1\n2\n", "caf\u00e9 \u65e5\u672c.txt": "x\n", "with space/b.txt": "y\n"})
+    t.commit("loom", "Two", {"a.txt": "1\n3\n4\n"})
+    r = c.look("loom")
+    c.that("what is here and not there, the newest first", [x.title for x in r.commits] == ["Two", "One"] and r.commits[1].words == "With words under it." and r.commits[1].sha == a, [x.title for x in r.commits])
+    c.that("the files that differ, by their names", {(f.path, f.more, f.less) for f in r.files} == {("a.txt", 3, 0), ("caf\u00e9 \u65e5\u672c.txt", 1, 0), ("with space/b.txt", 1, 0)}, [(f.path, f.more, f.less) for f in r.files])
+    c.that("it can go, to the branch that it came from", not sending.cannot(r) and (r.remote, r.to, r.fresh) == ("origin", "main", False), sending.cannot(r))
+    t.write("loom/a.txt", "5\n"), t.write("loom/new.txt", "6\n"), t.git("loom", "mv", "with space/b.txt", "c.txt")
+    r = c.look("loom")
+    c.that("what is not committed is told by its name", {p for _, p in r.loose} == {"a.txt", "new.txt", "c.txt"}, r.loose)
+    c.that("and what changed in it", "+5" in r.loose_change("a.txt") and "+6" in r.loose_change("new.txt"), r.loose_change("new.txt"))
+    c.that("and when it was last sent from here", 0 <= time.time() - r.sent_last < 12 * 3600, r.sent_last)      # a toy is ten hours old
+    # a branch that is new there
+    t.git("loom", "stash", "-u", "-q"), t.git("loom", "switch", "-q", "-c", "night/new one".replace(" ", "-"))
+    t.commit("loom", "Three", {"three.txt": "3\n"})
+    r = c.look("loom")
+    c.that("of a branch that is new there goes what no branch there has", r.fresh and [x.title for x in r.commits] == ["Three", "Two", "One"] and [f.path for f in r.files if f.path == "three.txt"], [x.title for x in r.commits])
+    # merges
+    t.git("loom", "switch", "-q", "main"), t.commit("loom", "On main", {"m.txt": "m\n"}), t.merge("loom", "night/new-one", "Merge night/new-one: three of them")
+    line = repo.folded(c.look("loom").commits)
+    c.that("a merge holds what it brought, and each commit stands once", [(x.title, [u.title for u in x.under]) for x in line] == [("Merge night/new-one: three of them", ["Three"]), ("On main", []), ("Two", []), ("One", [])], [(x.title, [u.title for u in x.under]) for x in line])
+    # something newer is there
+    t.repository("recipes"), t.commit("recipes", "Bread", {"bread.md": "b\n"}), t.by_somebody_else("recipes", {"soup.md": "s\n"})
+    here = c.look("recipes", ask=False)
+    c.that("before it was asked, it is as it was seen last", not here.behind and here.heads is None, here.behind)
+    r = c.look("recipes")
+    c.that("one that is behind is not sent, and it is said what helps", "1 newer commit is there" in sending.cannot(r) and sending.mend(r).endswith("pull --rebase"), (sending.cannot(r), sending.mend(r)))
+    c.that("and to ask changed nothing of the person's", t.git("recipes", "log", "--format=%s") == "Bread\nIt begins" and t.git("recipes", "status", "--porcelain") == "", t.git("recipes", "log", "--format=%s"))
+    # what else there may be
+    t.repository("notes", remote=False)
+    c.that("one with no remote", "no remote is named" in sending.cannot(c.look("notes")) and "remote add origin" in sending.mend(c.look("notes")))
+    t.remote("notes", "one"), t.remote("notes", "two")
+    r = c.look("notes")
+    c.that("one with two of them, and none said", "`t` chooses" in sending.cannot(r), sending.cannot(r))
+    r.aim("two")
+    r.count()
+    c.that("and the one that is chosen", not sending.cannot(r) and r.address.endswith("notes-two.git") and r.fresh, sending.cannot(r))
+    t.git("notes", "switch", "-q", "--detach")
+    c.that("one that stands on no branch", "not on a branch" in sending.cannot(c.look("notes")), sending.cannot(c.look("notes")))
+    t.git("", "init", "-q", "empty")
+    c.that("one with nothing in it", "no commit in it" in sending.cannot(c.look("empty")), sending.cannot(c.look("empty")))
+    os.makedirs(t.path("no repository"))
+    c.that("a folder that is none", "not a git repository" in c.look("no repository").wrong, c.look("no repository").wrong)
+    t.git("recipes", "fetch", "-q"), t.commit("recipes", "Soup of mine", {"soup.md": "mine\n"}), t.git("recipes", "merge", "origin/main", well=False)
+    c.that("one in the middle of a merge", "a merge is not finished" in sending.cannot(c.look("recipes")), sending.cannot(c.look("recipes")))
+    # where they are
+    os.makedirs(t.path("deep", "a", "b")), os.makedirs(t.path("deep", "build", "x"))
+    t.git("", "init", "-q", "deep/a/b/c"), t.git("", "init", "-q", "deep/build/x/y")
+    c.that("they are found in the folders under one, and not in what was built", [os.path.basename(f) for f in repo.found_in(t.path("deep"))] == ["c"], repo.found_in(t.path("deep")))
+    for address, shown in (("https://github.com/Krealsion/Loom.git", "github.com/Krealsion/Loom"), ("git@github.com:Krealsion/Loom.git", "github.com/Krealsion/Loom"), ("https://me:secret@example.org/x/y", "example.org/x/y"), ("ssh://git@example.org:22/x.git", "example.org/x"),
+                           ("file:///C:/exchange/a.git", "C:/exchange/a.git"), ("C:\\src\\a.git", "C:\\src\\a.git"), ("https://token@localhost/x", "https://localhost/x")):
+        c.that("an address is shown with no secret in it: " + shown, repo.shown_address(address) == shown, repo.shown_address(address))
+    # since when
+    r = c.look("loom")
+    r.count_since(a)
+    c.that("since a commit", {x.title for x in r.commits} == {"Two", "Three", "On main", "Merge night/new-one: three of them"} and "m.txt" in [f.path for f in r.files], [x.title for x in r.commits])
+    at = next(x.at for x in r.commits if x.title == "Two")
+    r.count_since(time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(at)))
+    c.that("since a time", {x.title for x in r.commits} == {"Two", "Three", "On main", "Merge night/new-one: three of them"} and r.since_when == at, ([x.title for x in r.commits], r.since_when, at))
+    try:
+        repo.meant_by(t.path("loom"), "the day before the flood")
+        c.that("words that are no time are not taken for now", False)
+    except repo.Wrong as e:
+        c.that("words that are no time are not taken for now", "no time that git knows" in str(e), e)
+
+
+TOKEN = "ghp_" + "a1B2c3D4e5F6g7H8i9J0" * 2
+FOUND = {      # a row, and what is found in it; split, so that this file has none in it
+    "-----BEGIN OPENSSH PRIVATE " + "KEY-----": "a private key", "key = AKIA" + "IOSFODNN7EXAMPL3": "a key of Amazon's", "x " + TOKEN: "a token of GitHub's", "github_pat_" + "a1B2c3D4e5" * 7: "a token of GitHub's",
+    "glpat-" + "x9Y8z7W6v5U4t3S2r1Q0": "a token of GitLab's", "AIza" + "SyA1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q": "a key of Google's", "sk-ant-" + "api03-a1B2c3D4e5F6g7H8i9": "a key of Anthropic's",
+    "https://me:" + "Zk3jd82hF9@example.org/x": "a name and a password in an address", "password = \"" + "kd83jf-Kd92jfl2Lq\"": "what looks like a secret", "\"api_key\": \"" + "9f86d081884c7d659a2feaa0c55ad015\"": "what looks like a secret"}
+NOTHING = ["the password is asked for", "password = \"secret-of-joshua-12\"", "token = \"your-token-goes-here-1\"", "credential: \"${CREDENTIAL_OF_THE_DAY1}\"", "https://user:password@example.org", "sk-short", "AKIA", "a = \"9f86d081884c7d659a2feaa0c55ad015\"",
+           "api_key = get(\"KEY_OF_THE_SERVICE_1\")", "\"ref\": \"c39cd6132867bfb044f70edca5843ce1eeb28af3\"", "token=\"aaaaaaaaaaaaaaaaaaaaaaa1\""]
+
+
+def the_looks(c):
+    t = c.t
+    for row, kind in FOUND.items():
+        got = looks.secret_in(row)
+        c.that("found: %s" % kind, got and got[0] == kind, (row[:12], got and got[0]))
+    for row in NOTHING:
+        c.that("not taken for one: %s" % row[:40], looks.secret_in(row) is None, looks.secret_in(row))
+    t.repository("garden")
+    bad = t.commit("garden", "It waters itself\n\nCo-Authored-By: Claude <noreply@anthropic.com>", {"settings.py": "a = 1\n\nTOKEN = '%s'\n" % TOKEN, "home/id_ed25519": "x\n", ".env": "A=1\n", ".env.example": "A=\n"})
+    t.commit("garden", "The token is out again", {"settings.py": "a = 1\n"})
+    t.commit("garden", "By another", {"b.txt": "b\n"}, author="Somebody <somebody@example.org>")
+    t.commit("garden", "wip: half of it", {"big.bin": b"\0" * (looks.LARGE + 10), "half.cpp": "<<<<<<< HEAD\nint a;\n=======\nint b;\n>>>>>>> other\n"})
+    t.commit("garden", "A path", {"docs/a.md": "Look in %s for it, or in C:/src/yours/x and C:/Windows/System32/x\n" % (t.top.replace("\\", "/") if own.WINDOWS else os.path.expanduser("~") + "/x")})
+    r = c.look("garden")
+    got = looks.through(r, ME)
+    by = {}
+    for l in got:
+        by.setdefault(l.kind, []).append(l)
+    c.that("a secret is found that a later commit took out, with its file and row", [(l.where, l.commit) for l in by.get("a token of GitHub's", [])] == [("settings.py:3", bad)], [(l.kind, l.where) for l in got])
+    c.that("and it is not shown", all(TOKEN[:12] not in l.words for l in got) and by["a token of GitHub's"][0].words.startswith("ghp_\u2026"), [l.words for l in got])
+    c.that("files that are called like one of keys, and no example of one", {l.where for l in by.get("a file that is called like one of keys", [])} == {"home/id_ed25519", ".env"}, [l.where for l in by.get("a file that is called like one of keys", [])])
+    c.that("a line that credits an AI", [l.commit for l in by.get("a line that credits an AI", [])] == [bad], by.get("a line that credits an AI"))
+    c.that("another author", ["somebody@example.org" in l.words for l in by.get("another author than you", [])] == [True, True], [l.words for l in by.get("another author than you", [])])
+    c.that("a large file", ["big.bin" in l.words for l in by.get("a large file", [])] == [True], [l.words for l in got])
+    c.that("a merge that is not done, and a commit that says so of itself", "a merge that is not done" in by and "a commit that says it is not done" in by, list(by))
+    if own.WINDOWS or os.path.expanduser("~").startswith("/home/"):
+        c.that("a folder that is really on this PC, and none that every PC has", [l.where for l in by.get("a path or the name of this PC", [])] == ["docs/a.md:1"], [(l.words, l.where) for l in by.get("a path or the name of this PC", [])])
+    c.that("the gravest first", [l.grave for l in got] == sorted((l.grave for l in got), reverse=True), [l.grave for l in got])
+    for words, is_one in (("Co-authored-by: Copilot <x@users.noreply.github.com>", True), ("\U0001f916 Generated with [Claude Code](https://claude.com/claude-code)", True), ("Assisted-by: ChatGPT", True), ("Claude-Session: https://claude.ai/code/session_013Jb", True), ("Copilot-Session: 12", True), ("https://claude.ai/code/session_013Jb", True),
+                          ("Cursor: over new code it stays where it was", False), ("The session ends as it began", False), ("Co-Authored-By: Ada <ada@example.org>", False),
+                          ("The agents' prompt for Claude says more", False), ("What was made with care", False), ("Written by hand, again", False)):
+        c.that("a credit to an AI" + ("" if is_one else ", or not") + ": " + words[:36], bool(looks.CREDIT.search("A title\n\n" + words)) == is_one)
+    t.repository("sly")
+    t.commit("sly", "Rows that look like git's own", {"a.txt": "++ /dev/null\n%s\n++ b/other.txt\n%s\n-- a/x\n" % (TOKEN, "glpat-" + "x9Y8z7W6v5U4t3S2r1Q0")})
+    got = [(l.kind, l.where) for l in looks.through(c.look("sly"), ME)]
+    c.that("a row that looks like the head of a file hides nothing", got == [("a token of GitHub's", "a.txt:2"), ("a token of GitLab's", "a.txt:4")], got)
+    for mail, mine in (("12345+krealsion@users.noreply.github.com", True), ("Krealsion@users.noreply.github.com", True), ("9+somebody@users.noreply.github.com", False), ("krealsion@example.org", True)):
+        c.that("%s is %s" % (mail, "the person, as GitHub writes them" if mine else "another"), looks.is_me(mail, "Krealsion", ME) == mine)
+    # a commit that nobody else can get
+    t.repository("loom"), t.repository("weaveros")
+    sha = t.commit("loom", "Not sent yet", {"x.txt": "x\n"})
+    t.commit("weaveros", "It names Loom's", {"weaveros.json": "{\n \"loom\": {\"ref\": \"%s\"}\n}\n" % sha})
+    loom, weaver = c.look("loom"), c.look("weaveros")
+    first, found = looks.named(weaver, [loom, weaver], [weaver])
+    c.that("a commit that is named and is not there is said, with its row", not first and len(found) == 1 and found[0].grave and sha[:9] in found[0].words and found[0].where == "weaveros.json:2", [(l.words, l.where) for l in found])
+    first, found = looks.named(weaver, [loom, weaver], [weaver, loom])
+    c.that("and not when it goes along: then that one goes first", first == [loom] and not found and looks.in_order([weaver, loom], {weaver: first}) == [loom, weaver], [(l.words, l.where) for l in found])
+    t.git("loom", "push", "-q", "origin", "main")
+    c.that("nor once it is there", looks.named(weaver, [c.look("loom"), weaver], [weaver]) == ([], []))
+
+
+def sends(c):
+    t = toys.an_evening(c.t.path("evening"))
+    c.t = t
+    os.environ["GIT_CONFIG_GLOBAL"] = t.path("gitconfig")
+    was = {n: t.there(n) for n in ("loom", "zengine", "weaveros")}
+    here = {n: t.git(n, "rev-parse", "main") for n in was}
+    # what a person's own settings could make of it: tags that follow, and everything by force
+    t.git("weaveros", "tag", "-a", "v1", "-m", "a tag"), t.git("weaveros", "config", "push.followTags", "true"), t.git("weaveros", "config", "--add", "remote.origin.push", "+refs/*:refs/*")
+    steps = c.steps("weaveros", "zengine", "loom")
+    c.that("each after what it names", [s.name() for s in steps] == ["loom", "zengine", "weaveros"], [s.name() for s in steps])
+    c.that("the line has the commit by its whole number, and the branch by its whole name", all(s.line[-1] == "%s:refs/heads/main" % here[s.name()] for s in steps), [s.line for s in steps])
+    c.that("nothing was sent by looking", {n: t.there(n) for n in was} == was)
+    changed = c.go(steps)
+    c.that("all three are there", not changed and [s.state for s in steps] == ["sent"] * 3 and {n: t.there(n) for n in was} == here, [(s.state, s.said) for s in steps])
+    c.that("no tag and no other branch went along", t.git("there/weaveros-origin.git", "for-each-ref", "--format=%(refname)") == "refs/heads/main", t.git("there/weaveros-origin.git", "for-each-ref"))
+    c.that("a second time there is nothing to send", all(sending.cannot(c.look(n)) == "all of it is there already" for n in was))
+    # the first that fails holds up those that need it, and nobody else
+    loom = t.commit("loom", "More", {"more.txt": "1\n"})
+    t.commit("zengine", "It names it", {"zengine.json": "{\"loom\": {\"ref\": \"%s\"}}\n" % loom})
+    t.commit("weaveros", "It names that", {"weaveros.json": "{\"zengine\": {\"ref\": \"%s\"}}\n" % t.git("zengine", "rev-parse", "main")})
+    t.git("garden", "reset", "-q", "--hard", "HEAD~2"), t.commit("garden", "Something of its own", {"g.txt": "g\n"})
+    hook = t.write("there/loom-origin.git/hooks/pre-receive", "#!/bin/sh\necho 'not today'\nexit 1\n")
+    os.chmod(hook, 0o755)
+    before = {n: t.there(n) for n in was}
+    steps = c.steps("weaveros", "garden", "zengine", "loom")
+    c.go(steps)
+    states = {s.name(): s.state for s in steps}
+    c.that("one that is refused holds up those that need it, and no other", states == {"loom": "failed", "zengine": "not tried", "weaveros": "not tried", "garden": "sent"} and {n: t.there(n) for n in was} == before, states)
+    loom_step = next(s for s in steps if s.name() == "loom")
+    c.that("what the other side said is there", "not today" in loom_step.said and sending.in_words(loom_step.said) in ("A hook refused it.", "The other side refused it."), loom_step.said)
+    c.that("and why the next was not tried", "loom has to be there before it" in next(s for s in steps if s.name() == "zengine").said)
+    os.remove(hook)
+    # what moves between the look and the yes
+    steps = c.steps("loom")
+    after = t.commit("loom", "Made right after the look", {"late.txt": "1\n"})
+    changed = c.go(steps)
+    c.that("a commit that came after the look does not go, and that is said", "the last commit" in changed.get(steps[0], "") and t.there("loom") == before["loom"] and steps[0].state == "waits", list(changed.values()))
+    steps = c.steps("loom")
+    t.by_somebody_else("loom", {"theirs.txt": "x\n"})
+    newer = t.there("loom")
+    changed = c.go(steps)
+    c.that("nor does anything where something newer came there", "what is there" in changed.get(steps[0], "") and t.there("loom") == newer, list(changed.values()))
+    # a race that no look can see: git itself refuses
+    sending.send(steps[0])
+    c.that("and when it comes at the very last moment, git refuses, and it is said in plain words", steps[0].state == "failed" and t.there("loom") == newer and "Something newer is there now" in sending.in_words(steps[0].said), (steps[0].state, steps[0].said))
+    # what was sent and is written anew
+    t.commit("garden", "Once"), t.git("garden", "push", "-q", "origin", "main")
+    t.git("garden", "commit", "-q", "--amend", "--allow-empty", "-m", "Written anew")
+    r = c.look("garden")
+    c.that("what was written anew after it was sent does not go over it", "newer commit is there" in sending.cannot(r), sending.cannot(r))
+    step = sending.Step(r)
+    sending.send(step)
+    c.that("not even where the line is run", step.state == "failed" and t.there("garden") != r.sha, step.said)
+    for word in ("--force", "-f", "--mirror", "--delete", "--tags", "+main", "--force-with-lease=main"):
+        r.remote, was_ = word, r.remote
+        try:
+            sending.line_of(r)
+            c.that("no line has %s in it" % word, False)
+        except AssertionError:
+            c.that("no line has %s in it" % word, True)
+        r.remote = was_
+    t.git("garden", "config", "remote.origin.mirror", "true")
+    t.git("garden", "reset", "-q", "--hard", "origin/main"), t.commit("garden", "Next", {"n.txt": "n\n"})
+    c.that("a remote that is a mirror is not sent to, as git does that by force", "by force" in sending.cannot(c.look("garden")), sending.cannot(c.look("garden")))
+    # a new branch learns where it goes
+    t.git("recipes", "reset", "-q", "--hard", "origin/main"), t.git("recipes", "switch", "-q", "-c", "a/new-one"), t.commit("recipes", "New", {"n.md": "n\n"})
+    steps = c.steps("recipes")
+    c.that("for a branch that is new there, a second line is shown", steps[0].fresh and "--set-upstream-to=origin/a/new-one" in sending.as_typed(steps[0].then), steps[0].then)
+    c.go(steps)
+    c.that("it is there, and git knows it from now on", t.there("recipes", "a/new-one") == steps[0].repository.sha and t.git("recipes", "rev-parse", "--abbrev-ref", "@{upstream}") == "origin/a/new-one", steps[0].said)
+    # who has to sign in
+    refuser = http.server.ThreadingHTTPServer(("127.0.0.1", own.port()), Refuses)
+    threading.Thread(target=refuser.serve_forever, daemon=True).start()
+    try:
+        t.repository("private", remote=False)
+        t.git("private", "remote", "add", "origin", "http://127.0.0.1:%d/x.git" % refuser.server_port)
+        began = time.monotonic()
+        r = c.look("private")
+        env = repo.environment()
+        c.that("git is told to ask nobody: not in the terminal, not in a window, not for a key", (env["GIT_TERMINAL_PROMPT"], env["GCM_INTERACTIVE"], env["GIT_SSH_COMMAND"]) == ("0", "never", "ssh -oBatchMode=yes"), env.get("GIT_SSH_COMMAND"))
+        c.that("and with whatever ssh the person has", repo.quiet_ssh({}, "ssh -i key") == {"GIT_SSH_COMMAND": "ssh -i key -oBatchMode=yes"} and repo.quiet_ssh({"GIT_SSH_COMMAND": "C:/x/plink.exe"}) == {"GIT_SSH_COMMAND": "C:/x/plink.exe -batch"} and repo.quiet_ssh({"GIT_SSH": "x"}) == {})
+        c.that("where a sign-in is wanted, that is said, and nobody is asked", r.sign_in and time.monotonic() - began < 20, (r.not_asked, r.sign_in))
+        step = sending.Step(r)
+        c.that("it can still be sent, as git asks then; and that is said", step.unasked and not sending.cannot(r), sending.cannot(r))
+        c.go([step])
+        c.that("it ends with that, and not as a failure", step.state == "sign-in", (step.state, step.said))
+        line, env = sending.by_hand(step)
+        c.that("and in the terminal it is the same line, with git free to ask", line[1:] == step.line[1:] and "GIT_TERMINAL_PROMPT" not in env and "GCM_INTERACTIVE" not in env, line)
+    finally:
+        refuser.shutdown()
+
+
+class Refuses(http.server.BaseHTTPRequestHandler):
+    """A place that wants a name and a password, whatever is asked."""
+
+    def do_GET(self):
+        self.send_response(401)
+        self.send_header("WWW-Authenticate", "Basic realm=\"here\"")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+    do_POST = do_GET
+
+    def log_message(self, *_):
+        pass
+
+
+class Hands:
+    """The window, with somebody at its keys and no terminal."""
+
+    def __init__(self, name, *folders, size=(120, 36)):
+        self.hub, self.size, self.at = repos.Hub(name, list(folders), kept=repos.Kept()), size, time.monotonic() + 100
+        self.hub.begin()
+        self.settle()
+        self.draw()
+
+    def settle(self, seconds=60):
+        end = time.monotonic() + seconds
+        while time.monotonic() < end and not (self.hub.jobs.empty() and self.hub.events.empty()):
+            try:
+                do, then, busy = self.hub.jobs.get_nowait()
+                try:
+                    what = do()
+                except Exception as e:
+                    what = e
+                self.hub.hears(("came", then, what, busy))
+            except queue.Empty:
+                pass
+            while not self.hub.events.empty():
+                self.hub.hears(self.hub.events.get())
+
+    def draw(self):
+        page = self.hub.draw(*self.size)
+        assert all(len(r) == page.width for r in page.rows)
+        return page.text()
+
+    def press(self, *keys, gap=3.0):
+        for k in keys:
+            self.at += gap
+            self.hub.hears(("key", k), self.at)
+            self.settle()
+            shown = self.draw()
+            self.settle()
+        return self.draw() if keys else shown
+
+    def letter(self, name):
+        return next(l for r, l in self.hub.letters.items() if r.name == name)
+
+
+def window(c):
+    t = toys.an_evening(c.t.path("evening"))
+    c.t = t
+    os.environ["GIT_CONFIG_GLOBAL"] = t.path("gitconfig")
+    was = {n: t.there(n) for n in ("loom", "zengine", "weaveros", "garden")}
+    here = {n: t.git(n, "rev-parse", "main") for n in was}
+    h = Hands("push", t.top)
+    text = h.draw()
+    for words in ("nothing is sent before your yes", "weaveros", "4 commits to send", "2 things to look at first", "something is in the way", "1 newer commit is there", "no remote is named in it", "2 files are changed and not committed"):
+        c.that("the list says: " + words, words in text, text)
+    c.that("p with none picked asks for one", "Pick one first" in h.press("p"))
+    text = h.press(h.letter("recipes"))
+    c.that("one that cannot go is not picked, and it is said why", not h.hub.picked and "bring that in first" in text.splitlines()[-1] + text.splitlines()[-2], text[-300:])
+    text = h.press(h.letter("weaveros"), h.letter("loom"), h.letter("zengine"))
+    c.that("three are picked by their letters", "3 picked" in text and text.count("[x]") == 3, text)
+    text = h.press("p") + h.press(" ") + h.press(" ")
+    for words in ("Send these 3?", "push --no-follow-tags --recurse-submodules=no origin", here["loom"] + ":refs/heads/main", "after loom: it names", "after loom and zengine", "sends all 3"):
+        c.that("before the yes it says: " + words, words in " ".join(text.split()), text)
+    h.press("home")
+    # whose finger is on y already
+    h.hub.pages[-1].since = None
+    h.draw()
+    h.hub.hears(("key", "y"), time.monotonic() + 0.1)
+    c.that("a y that comes with the question is none", {n: t.there(n) for n in was} == was and "too soon" in h.draw(), h.draw()[-200:])
+    c.that("n goes back, and nothing is sent", "Nothing was sent" in h.press("n") and {n: t.there(n) for n in was} == was)
+    # a commit is made between the look and the yes
+    h.press("p")
+    late = t.commit("loom", "Made in the meantime", {"late.txt": "x\n"})
+    text = h.press("y")
+    c.that("what moved is shown again, and asked again", "Something moved since you looked" in text and {n: t.there(n) for n in was} == was, text)
+    text = h.press("y")
+    c.that("then it goes: all three are there", "All of it is there" in text and t.there("loom") == late and t.there("weaveros") == here["weaveros"] and t.there("zengine") == here["zengine"], text)
+    text = h.press("r")
+    c.that("and the list says so", h.hub.pages[1:] == [] and "all of it is there" in text and not h.hub.picked, text)
+    # one with something in it to look at first
+    text = h.press(h.letter("garden"), "p")
+    c.that("a warning stands on top, with its file and row", "Look at these 2 things first" in text and "settings.py:1" in text and "ghp_\u2026" in text and "a1B2c3" not in text, text)
+    text = h.press("y")
+    c.that("y alone does not pass it", t.there("garden") == was["garden"] and "`s`, and then a word" in text, text[-300:])
+    c.that("nor does another word", "another word" in h.press("s", *"yes", "enter") and t.there("garden") == was["garden"])
+    text = h.press("s", *"send", "enter")
+    c.that("the word does", t.there("garden") == here["garden"] and "is there" in text, text)
+    # going into one
+    h = Hands("push", t.top)
+    h.press(*["down"] * 9)
+    h = Hands("commits", t.top)
+    h.hub.since = "2 days ago"
+    h.hub.look_again(), h.settle()
+    text = h.draw()
+    c.that("the commits, since a time", "commits in" in text and "Merge night/terminal-door" in text and "PUSH" not in text, text)
+    text = h.press(h.letter("weaveros"))
+    c.that("one of them, its commits under the merge that brought them", "\u2514" in text and "Commits" in text and "To look at" not in text, text)
+    c.that("its files", "terminal" in h.press("tab") and "desk_door.cpp" in h.draw())
+    text = h.press("enter")
+    c.that("and what changed in one", "@@" in text and "+// the door" in text or "+# a check" in text or "+" in text, text)
+    h.press("c")
+    c.that("c copies all of it", c.copies and "+# WeaverOS" in c.copies[-1] and "\u2514" not in c.copies[-1], c.copies[-1][:300])
+    text = h.press("escape", "escape", "s", "ctrl-u", *"the flood", "enter")
+    c.that("words that are no time are said to be none", "no time that git knows" in " ".join(text.split()), text[-300:])
+    for name in ("push", "commits"):
+        h = Hands(name, t.top)
+        for size in ((20, 5), (40, 10), (80, 24), (213, 60)):
+            h.size = size
+            h.draw()
+            for keys in (("enter",), ("tab", "tab"), ("escape",), ("*", "p"), ("escape",), ("?",), ("escape",)):
+                h.press(*keys)
+                if h.hub.over:
+                    break
+        c.that("%s can be drawn at every size" % name, True)
+    # a folder that is named is kept
+    # as the program itself, where nothing is a repository
+    out = subprocess.run([sys.executable, "-B", os.path.join(HERE, "repos.py"), "commits", "--since", "2 days ago", "--plain", "--in", t.top], cwd=os.path.dirname(t.top), capture_output=True, text=True, encoding="utf-8", **toys.system.NO_WINDOW)
+    c.that("`--since` is understood wherever it is started", out.returncode == 0 and "Merge night/terminal-door" in out.stdout and not out.stderr, out.stdout + out.stderr)
+    out = subprocess.run([sys.executable, "-B", os.path.join(HERE, "repos.py"), "commits", "--since", "the flood", "--plain"], cwd=os.path.dirname(t.top), capture_output=True, text=True, encoding="utf-8", **toys.system.NO_WINDOW)
+    c.that("and words that are no time are named", out.returncode == 1 and "no time that git knows" in out.stderr, out.stdout + out.stderr)
+    was = {n: t.there(n) for n in was}
+    out = subprocess.run([sys.executable, "-B", os.path.join(HERE, "repos.py"), "push", "--plain"], cwd=os.path.dirname(t.top), capture_output=True, text=True, encoding="utf-8", **toys.system.NO_WINDOW)
+    c.that("`--plain` says it, and does nothing", out.returncode == 0 and "recipes: " in out.stdout and {n: t.there(n) for n in was} == was, out.stdout + out.stderr)
+    os.remove(t.path("..", "data", "git", "repositories.json"))
+    h = Hands("push")
+    c.that("with none known it says how to name them", "names a folder" in h.draw(), h.draw())
+    text = h.press("+", *t.top, "enter")
+    c.that("a folder that is named is looked in, and kept", "loom" in text and repos.Kept().folders == [os.path.abspath(t.top)], (text[:300], repos.Kept().folders))
+
+
+def hostile(c):
+    """Repositories that somebody else made: names and words that steer a terminal, and settings that start programs."""
+    t = c.t
+    t.repository("odd")
+    mark = t.path("it-ran")
+    script = t.write("run.sh", "#!/bin/sh\necho x > '%s'\n" % mark.replace("\\", "/"))
+    os.chmod(script, 0o755)
+    sh = script.replace("\\", "/")
+    for key in ("core.fsmonitor", "diff.external", "diff.x.textconv", "core.pager", "core.editor", "core.askpass"):
+        t.git("odd", "config", key, sh)
+    t.write("odd/.gitattributes", "* diff=x\n")
+    t.commit("odd", "\x1b[2J\x1b]0;title\x07 it steers\u202e\n\n\x1b[31mred", {"a\u202eb.txt": "\x1b[2J\x1b[H\n" * 3, "b.txt": "x\r\ny\rz\n"})
+    if os.path.exists(mark):      # git itself ran one of them as the commit was made
+        os.remove(mark)
+    h = Hands("push", t.top)
+    seen = h.draw() + h.press("enter") + h.press("enter") + h.press("end") + h.press("escape", "tab", "enter") + h.press("escape", "tab", "enter") + h.press("escape", "tab")
+    c.that("nothing that steers a terminal comes onto a page", not any(x in seen for x in ("\x1b", "\x07", "\u202e", "\r")), repr(seen[:200]))
+    c.that("a look starts none of the programs that a repository names", not os.path.exists(mark))
+    r = c.look("odd")
+    r.commit_change(r.commits[0]), r.change(r.held_to, r.sha), looks.through(r, ME)
+    c.that("nor does anything that is shown", not os.path.exists(mark))
+    os.makedirs(t.path("data", "git"), exist_ok=True)
+    for words in ("", "[]", "null", "{", '{"folders": 5}', '{"folders": [5, null, "%s"]}' % sh, "[" * 100000):
+        t.write("data/git/repositories.json", words)
+        k = repos.Kept()
+        c.that("a file of folders that somebody spoiled: %s" % words[:20], isinstance(k.folders, list) and all(isinstance(f, str) for f in k.folders))
+        k.add(t.top)
+        if k.wrong:
+            c.that("and it is left as it is", open(t.path("data", "git", "repositories.json"), encoding="utf-8").read() == words)
+
+
+def chain(c):
+    """A game names a library, that names an engine, that names the bus: each at a commit, in a small file. And one that has no place there yet."""
+    t = c.t
+    for name in ("bus", "engine", "library", "game", "tools"):
+        t.repository(name)
+
+    def names(name, other, sha, message=None):
+        return t.commit(name, message or "It names %s at %s" % (other, sha[:7]), {name + ".json": '{\n  "form": 1,\n  "%s": {"repo": "https://github.com/x/%s", "ref": "%s"}\n}\n' % (other, other, sha)})
+    bus = t.commit("bus", "A lane", {"lane.txt": "1\n"})
+    engine = names("engine", "bus", bus)
+    library = names("library", "engine", engine)
+    names("game", "library", library)
+    all_ = {n: c.look(n) for n in ("game", "library", "engine", "bus", "tools")}
+    first, found = looks.named(all_["game"], list(all_.values()), [all_["game"]])
+    c.that("alone, each link that leads nowhere is said", not first and [(l.words.split(" is not")[0], l.where) for l in found] == [
+        ("%s of library" % library[:9], "game.json:3"), ("%s of engine, which library names," % engine[:9], "library: library.json:3"), ("%s of bus, which engine names," % bus[:9], "engine: engine.json:3")], [(l.words, l.where) for l in found])
+    steps = c.steps("game", "bus", "library", "engine")
+    c.that("together, the order is from what each names, and no list", [s.name() for s in steps] == ["bus", "engine", "library", "game"], [s.name() for s in steps])
+    t.git("library", "push", "-q", "origin", "main")      # somebody sent the one in the middle by hand
+    all_ = {n: c.look(n) for n in all_}
+    first, found = looks.named(all_["game"], list(all_.values()), [all_["game"], all_["engine"], all_["bus"]])
+    c.that("one in the middle that is there already hides nothing behind it", [r.name for r in first] == ["engine", "bus"] and not found, ([r.name for r in first], [l.words for l in found]))
+    order = looks.in_order([all_["game"], all_["engine"], all_["bus"]], {all_[n]: looks.named(all_[n], list(all_.values()), [all_["game"], all_["engine"], all_["bus"]])[0] for n in ("game", "engine", "bus")})
+    c.that("nor from the order", [r.name for r in order] == ["bus", "engine", "game"], [r.name for r in order])
+    c.go([s for s in c.steps("game", "engine", "bus")])
+    c.that("then all of it is there", all(t.there(n) == t.git(n, "rev-parse", "main") for n in ("bus", "engine", "library", "game")))
+    # two that name each other end somewhere
+    a = names("bus", "game", t.git("game", "rev-parse", "main"))
+    names("game", "bus", a, "It names what names it")
+    all_ = [c.look(n) for n in ("game", "bus")]
+    first = {r: looks.named(r, all_, all_)[0] for r in all_}
+    c.that("a circle is gone round once", sorted(r.name for r in looks.in_order(all_, first)) == ["bus", "game"])
+    # a place that is not made yet
+    t.repository("realm", remote=False)
+    place = t.path("there", "realm-origin.git")
+    t.git("realm", "remote", "add", "origin", place)
+    h = Hands("push", t.path("realm"))
+    text = " ".join(h.draw().split()).lower()
+    c.that("one whose place is not there says so, and is not picked", h.hub.shown[0].missing and "there is no repository at" in text and "goes on by itself once it is there" in text and not h.hub.picked, text[:600])
+    h.press(h.letter("realm"))
+    c.that("not by its letter either", not h.hub.picked)
+    text = " ".join(h.press("m").split())
+    c.that("`m` says how one is made, both ways, and chooses neither", "--private" in text and "--public" in text and "yours alone to choose" in text, text[:900])
+    h.press("escape")
+    t.git("", "init", "-q", "--bare", "there/realm-origin.git")
+    h.hub.asked_last = 0
+    h.hub.tick(), h.settle()
+    text = h.draw()
+    c.that("once it is there, it goes on by itself", "has a place now" in text and "1 commit to send" in text and "a new branch" in text, text[:500])
+    text = h.press(h.letter("realm"), "p", "y")
+    c.that("and is sent, as the first that is there", t.there("realm") == t.git("realm", "rev-parse", "main") and "All of it is there" in text, text[:500])
+    r = repo.Repository(t.path("realm"))
+    for address, name in (("https://github.com/Krealsion/realm.git", "gh repo create Krealsion/realm --private"), ("git@github.com:Krealsion/realm.git", "gh repo create Krealsion/realm --private")):
+        r.address = address
+        c.that("the line has the name that the address has", sending.making(r)[0][1] == name, sending.making(r))
+    r.address, r.name = "", "The Realm"
+    c.that("and for one with no address, the folder that it is in", sending.making(r)[1][1].startswith("gh repo create The-Realm --public --source ") and sending.making(r)[1][1].endswith(" --remote origin"), sending.making(r))
+    for said, is_so in (("remote: Repository not found.\nfatal: repository 'https://github.com/x/y/' not found", True), ("fatal: 'C:/x' does not appear to be a git repository", True), ("fatal: unable to access 'https://x/': Could not resolve host: x", False), ("fatal: could not read Username", False)):
+        c.that("not there, or only not reached: %s" % said[-34:], bool(repo.NOT_THERE.search(said)) == is_so)
+
+
+PARTS = {"chain": (chain, {}), "reads": (reads, {}), "looks": (the_looks, {}), "sends": (sends, {}), "window": (window, {}), "hostile": (hostile, {})}
+
+if __name__ == "__main__":
+    sys.exit(own.tried(Git, PARTS))

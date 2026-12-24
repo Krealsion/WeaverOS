@@ -30,5 +30,7 @@ std::string harmless(const std::string& s, bool lines = false);
 bool good_name(const std::string& s);
 /// A command's own word, `send` and the like among them.
 bool is_reserved(const std::string& word);
+/// One of WeaverOS's own text programs, which opens in a tab by its own word: `logs`, `push`, `commits`.
+bool opens_in_a_tab(const std::string& word);
 
 } // namespace terminal

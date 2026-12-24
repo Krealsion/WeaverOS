@@ -32,6 +32,7 @@ static Found needs(const std::vector<Word>& words, const std::string& rest) {
 Found program_of(const std::string& command) {
   const Place& place = Place::here();
   const std::vector<Word> words = words_of(command);
+  if (place.told.empty()) renew_path(); // `needs` may have brought what this wants a moment ago; a check has a PATH of its own
   if (!words.empty() && words[0].text == "needs") return needs(words, command.substr(words[0].end));
   if (words.empty() || !opens_in_a_tab(words[0].text)) return find_program(command, place.programs);
   if (words[0].text != "logs") { // the git windows

@@ -240,6 +240,20 @@ Start shell_of() {
   return L"\"" + std::wstring(system) + L"\\WindowsPowerShell\\v1.0\\powershell.exe\" -NoLogo";
 }
 
+void renew_path() {
+  const auto said = [](HKEY of, const wchar_t* key) {
+    wchar_t out[16384] = {};
+    DWORD size = sizeof out;
+    return ::RegGetValueW(of, key, L"Path", RRF_RT_REG_SZ, nullptr, out, &size) == ERROR_SUCCESS ? zen::detail::utf8(std::filesystem::path(out)) : std::string{};
+  };
+  wchar_t now[32767] = {};
+  const DWORD n = ::GetEnvironmentVariableW(L"PATH", now, 32767);
+  const std::string path = n < 32767 ? zen::detail::utf8(std::filesystem::path(std::wstring(now, n))) : std::string{};
+  if (path.empty()) return;
+  const std::string more = with_folders_of(path, {said(HKEY_CURRENT_USER, L"Environment"), said(HKEY_LOCAL_MACHINE, L"SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment")});
+  if (more != path) ::SetEnvironmentVariableW(L"PATH", zen::detail::path_of(more).c_str());
+}
+
 Found find_program(const std::string& command, const std::filesystem::path& folder) {
   const std::vector<Word> words = words_of(command);
   if (words.empty()) return {{}, "there is no program in it", {}};

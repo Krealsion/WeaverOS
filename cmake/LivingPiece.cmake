@@ -1,5 +1,5 @@
 # living_add_piece(<name> <sources...> [PARTS <libraries...>] [ASSETS <folder>] [ABOUT <what it is>]
-#                  [SOURCE <where its source is>] [NATIVE])
+#                  [SOURCE <where its source is>] [VERSION <x.y>] [NATIVE])
 #
 # A piece for the living session: a zengine game (a GameState and ZEN_GAME) built as a weave
 # library, `<name>`, that the session loads and shows in a window of its own. Its assets are
@@ -11,7 +11,8 @@
 #
 # `<name>-zip` is made with it, and built only when it is asked for: the piece as it is handed to
 # somebody who builds nothing, `<build>/pieces/<name>.zip`, which `take` in the terminal puts in
-# (docs/start.md, "Hand a piece to somebody"). ABOUT and SOURCE are for the words in it.
+# (docs/start.md, "Hand a piece to somebody"). ABOUT and SOURCE are for the words in it, and
+# VERSION is what `apps` calls it by and what an upgrade goes from and to: that of its project unless told otherwise.
 #
 # `<name>-box` is the same piece as one file for every system, which runs in Loom's box (LivingBox.cmake). It is
 # there when -DLIVING_WASI_SDK names a wasi-sdk, and then the .zip has that file, and the library only when NATIVE
@@ -23,7 +24,10 @@ set_property(GLOBAL PROPERTY LIVING_PIECE_VERSION "${weaveros_VERSION}")
 set_property(GLOBAL PROPERTY LIVING_PIECE_PARTS ON)
 
 function(living_add_piece name)
-  cmake_parse_arguments(PARSE_ARGV 1 piece "NATIVE" "ASSETS;ABOUT;SOURCE" "PARTS")
+  cmake_parse_arguments(PARSE_ARGV 1 piece "NATIVE" "ASSETS;ABOUT;SOURCE;VERSION" "PARTS")
+  if(NOT piece_VERSION)
+    set(piece_VERSION "${PROJECT_VERSION}") # of the project that makes it
+  endif()
   add_library(${name} SHARED ${piece_UNPARSED_ARGUMENTS})
   target_link_libraries(${name} PRIVATE zengine zengine-warnings ${piece_PARTS})
   target_compile_definitions(${name} PRIVATE ZENGINE_AS_WEAVE)
@@ -45,7 +49,7 @@ function(living_add_piece name)
     set(module "${CMAKE_BINARY_DIR}/pieces/${name}.wasm")
   endif()
   add_custom_target(${name}-zip VERBATIM COMMENT ""
-    COMMAND "${CMAKE_COMMAND}" "-DNAME=${name}" "-DLIBRARY=${library}" "-DMODULE=${module}" "-DASSETS=${piece_ASSETS}" "-DABOUT=${piece_ABOUT}"
+    COMMAND "${CMAKE_COMMAND}" "-DNAME=${name}" "-DLIBRARY=${library}" "-DMODULE=${module}" "-DASSETS=${piece_ASSETS}" "-DABOUT=${piece_ABOUT}" "-DITS_VERSION=${piece_VERSION}"
             "-DSOURCE=${piece_SOURCE}" "-DVERSION=${version}" "-DLICENCES=${ZENGINE_DIR}" "-DTO=${CMAKE_BINARY_DIR}/pieces" -P "${scripts}/piece_zip.cmake")
   add_dependencies(${name}-zip ${name})
   if(TARGET ${name}-box)

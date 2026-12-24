@@ -1,0 +1,347 @@
+"""desk_door: the desk in the terminal: `desk`, Ctrl+Shift+D, and the door by which a line that is picked there comes to the
+prompt (terminal/desk_door.hpp). The desk here is a toy that hands over what the check wrote down for it.
+
+`picks`: what a person does with it. `hostile`: a desk that says what it should not, and programs that would like a door.
+"""
+CHECK = {"seconds": 60, "needs": ["desk"], "parts": {"picks": {}, "hostile": {}}}
+
+import json
+import os
+import subprocess
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+from terminal import Part, apart, letters  # noqa: E402
+from trial import own, system, until  # noqa: E402
+
+D = apart.D
+TOY = '''
+import json, os, subprocess, sys, threading, time
+
+def door():
+    said = os.environ.pop("WEAVEROS_DOOR", "").split()
+    if len(said) != 2: return None
+    ends = [int(n) for n in said]
+    if os.name == "nt":
+        import msvcrt
+        for h in ends: os.set_handle_inheritable(h, False)
+        ends = [msvcrt.open_osfhandle(h, f) for h, f in zip(ends, (os.O_RDONLY, os.O_WRONLY))]
+    else:
+        for f in ends: os.set_inheritable(f, False)
+    return os.fdopen(ends[0], "r", encoding="utf-8", newline="\\n"), os.fdopen(ends[1], "w", encoding="utf-8", newline="\\n")
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+numbers = os.environ.get("WEAVEROS_DOOR", "")
+ends = door()
+
+def note(words):
+    with open(os.path.join(HERE, "heard.txt"), "a", encoding="utf-8") as f:
+        f.write(words.rstrip("\\n") + "\\n")
+
+def hear():
+    for row in ends[0]:
+        note(row)
+    note("GONE")
+
+def key():
+    if os.name == "nt":
+        import msvcrt
+        return msvcrt.getwch()
+    return os.read(0, 1).decode("latin-1")
+
+if os.name != "nt":
+    import tty
+    tty.setraw(0)
+print("THE DESK " + ("with a door" if ends else "without a door"), end="\\r\\n", flush=True)
+if ends:
+    threading.Thread(target=hear, daemon=True).start()
+while True:
+    k = key()
+    print("key", repr(k), end="\\r\\n", flush=True)
+    if k == "q":
+        break
+    if k == "z":   # what the desk starts has neither the word nor the ends
+        r = subprocess.run([sys.executable, os.path.join(HERE, "child.py"), *numbers.split()], capture_output=True, text=True)
+        note("CHILD " + r.stdout.strip() + r.stderr.strip())
+        r = os.system('"%s" "%s" %s > "%s"' % (sys.executable, os.path.join(HERE, "child.py"), numbers, os.path.join(HERE, "child.txt")) if os.name != "nt" else
+                      '""%s" "%s" %s > "%s""' % (sys.executable, os.path.join(HERE, "child.py"), numbers, os.path.join(HERE, "child.txt")))
+        with open(os.path.join(HERE, "child.txt")) as f:
+            note("SYSTEM " + f.read().strip())
+        continue
+    path = os.path.join(HERE, "say-" + k + ".txt")
+    if ends and os.path.exists(path):
+        with open(path, encoding="utf-8") as f:
+            words = f.read()
+        if words.startswith("LATER"):
+            time.sleep(float(words.split()[1]))
+            words = words.split("\\n", 1)[1]
+        try:
+            ends[1].write(words)
+            ends[1].flush()
+        except OSError as e:
+            note("NO DOOR %s" % e)
+'''
+CHILD = '''
+import os, sys
+got = [os.environ.get("WEAVEROS_DOOR", "no word")]
+for n in sys.argv[1:]:
+    try:
+        if os.name == "nt":
+            import ctypes
+            f = ctypes.c_ulong()
+            k = ctypes.WinDLL("kernel32", use_last_error=True)
+            k.GetFileType.argtypes = [ctypes.c_void_p]
+            row = b'{"put": "status", "id": "stolen"}\\n'
+            k.WriteFile.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_ulong, ctypes.c_void_p, ctypes.c_void_p]
+            got.append("WROTE" if k.WriteFile(int(n), row, len(row), ctypes.byref(f), None) else "nothing there")
+        else:
+            os.write(int(n), b'{"put": "status", "id": "stolen"}\\n')
+            got.append("WROTE")
+    except OSError:
+        got.append("nothing there")
+print(", ".join(got))
+'''
+
+
+class Desk(Part):
+    def __init__(self, name):
+        super().__init__(name)
+        self.folder = os.path.join(self.data, "a desk")  # with a space in its way
+        os.makedirs(self.folder)
+        for file, words in (("desk.py", TOY), ("child.py", CHILD)):
+            with open(os.path.join(self.folder, file), "w", encoding="utf-8") as f:
+                f.write(words)
+        self.desk, self.n = os.path.join(self.folder, "desk.py"), 0
+
+    def says(self, key, *rows, later=0):
+        """What the desk hands over when that key is pressed in it."""
+        with open(os.path.join(self.folder, "say-%s.txt" % key), "w", encoding="utf-8", newline="\n") as f:
+            f.write(("LATER %s\n" % later if later else "") + "".join((r if isinstance(r, str) else json.dumps(r)) + "\n" for r in rows))
+
+    def heard(self):
+        try:
+            with open(os.path.join(self.folder, "heard.txt"), encoding="utf-8") as f:
+                return f.read().splitlines()
+        except OSError:
+            return []
+
+    def of(self, id):
+        """What became of that line, as the desk was told."""
+        rows = [json.loads(r) for r in self.heard() if r.startswith("{")]
+        return [r["is"] + (": " + r["why"] if "why" in r else "") for r in rows if r.get("id") == id]
+
+    def front(self):
+        return self.t.shows().get("front")
+
+    def to_desk(self):
+        """There by its key, as a person goes."""
+        if self.front() != "desk":
+            self.t.key(D, apart.CTRL, apart.SHIFT)
+        return self.t.until(lambda: self.front() == "desk")
+
+    def pick(self, line, whose="vision", key="p", **more):
+        """That line, picked in the desk by a key. Its id."""
+        self.n += 1
+        id = "%s-%d" % (key, self.n)
+        self.says(key, dict({"put": line, "id": id}, **({"from": whose} if whose else {}), **more))
+        self.to_desk()
+        self.t.send(1, key)
+        until(lambda: self.of(id), 5)
+        return id
+
+
+def picks(p):
+    p.write("settings.json", json.dumps({"name": "joshua", "prose_to": "vision", "hotkey": own.hotkey(), "of the person's own": [1, 2]}))
+    t = p.begin()
+    t.type("desk")
+    p.that("where no desk was named, the row says how one is", t.until(lambda: "has not been said yet" in t.row() and "desk-is" in t.row()), t.row())
+    t.clear()
+    t.enter("desk-is " + p.desk, "`desk` opens")
+    with open(os.path.join(p.data, "terminal", "settings.json"), encoding="utf-8") as f:
+        kept = json.load(f)
+    p.that("it is kept, and what else stands there stays", kept.get("desk") == p.desk and kept.get("of the person's own") == [1, 2], kept)
+    t.key(D, apart.CTRL, apart.SHIFT)
+    p.that("Ctrl+Shift+D puts `desk` on the line while none runs, and starts nothing", t.until(lambda: t.shows()["line"] == "desk") and own.stays(lambda: not p.front(), 0.6), t.shows())
+    p.that("the row says what is started, and of nobody else who could change it", t.row().startswith("opens the desk in a tab: ") and "desk.py" in t.row(), t.row())
+    t.key(apart.ENTER)
+    p.that("Enter opens it in a tab of its own, with a door", t.until(lambda: p.front() == "desk" and "THE DESK with a door" in t.shows()["screen"], 10), t.shows())
+    p.that("which says first what it takes, and who is there", until(lambda: p.heard(), 5) and json.loads(p.heard()[0]) == {"door": 1, "takes": ["put"], "name": "joshua"}, p.heard())
+    t.key(D, apart.CTRL, apart.SHIFT, again=5)
+    p.that("Ctrl+Shift+D goes back, and held down it does so once", t.until(lambda: not p.front()) and own.stays(lambda: not p.front(), 0.4), t.shows())
+    p.that("and the desk was given no key", "key" not in t.shows().get("screen", ""))
+
+    # a line that is picked
+    p.that("Ctrl+Shift+D goes there", p.to_desk(), t.shows())
+    before = t.said()
+    id = p.pick("status")
+    p.that("a line that is picked stands on the prompt, and You is in front", t.until(lambda: not p.front() and t.shows()["line"] == "status"), t.shows())
+    p.that("with whose it is, and what Enter would do", t.shows()["whose"] == "you, from vision by the desk >" and t.until(lambda: t.row().startswith("ask @living.desk living.AskStatus")), (t.shows()["whose"], t.row()))
+    p.that("nothing is done of it", own.stays(lambda: t.said() == before, 0.6) and p.of(id) == ["there"], (t.said()[len(before):], p.of(id)))
+    t.key(apart.ENTER)
+    p.that("Enter does it", t.until(lambda: "guests connected: joshua" in t.said()[len(before):]), t.said()[len(before):])
+    p.that("and the desk hears that it was entered", until(lambda: p.of(id) == ["there", "entered"], 5), p.of(id))
+    p.that("the line is the person's own again", t.shows()["whose"] == "you >" and t.shows()["line"] == "", t.shows())
+    p.that("their own log says where it came from", until(lambda: "it is vision's" in p.s.guest("log", "--of", "joshua", who="vision"), 5), p.s.guest("log", "--of", "joshua", who="vision"))
+
+    # an Enter that was on its way
+    before = t.said()
+    p.to_desk()
+    p.says("e", {"put": "status", "id": "early", "from": "ada"})
+    t.send(1, "e")
+    for _ in range(12):  # from before it stands there until just after
+        t.key(apart.ENTER)
+        if t.shows()["line"] == "status":
+            break
+        time.sleep(0.01)
+    p.that("no Enter counts that was pressed as it came", own.stays(lambda: t.shows()["line"] in ("", "status") and "AskStatus" not in t.said()[len(before):], 0.8) and t.shows()["line"] == "status", (t.shows()["line"], t.said()[len(before):]))
+    t.key(apart.ESCAPE)
+    p.that("Escape puts it away, and not the terminal", t.until(lambda: t.shows()["line"] == "") and t.shown(), t.shows())
+    p.that("and the desk hears that", until(lambda: p.of("early") == ["there", "thrown"], 5), p.of("early"))
+
+    # what stood there before
+    t.type("half a thought")
+    one = p.pick("who")
+    two = p.pick("log", whose=None)
+    p.that("a second one lies over the first; without a name it is the desk's", t.until(lambda: t.shows()["line"] == "log" and t.shows()["whose"] == "you, from the desk >"), t.shows())
+    t.key(apart.ESCAPE)
+    p.that("under it is the first, with whose it is", t.until(lambda: t.shows()["line"] == "who" and "from vision" in t.shows()["whose"]), t.shows())
+    p.that("each is told of by itself", until(lambda: p.of(two) == ["there", "thrown"], 5) and p.of(one) == ["there"], (p.of(one), p.of(two)))
+    time.sleep(0.5)
+    t.key(apart.ENTER)
+    p.that("that is entered, and what the person was writing is there again, as theirs", t.until(lambda: t.shows()["line"] == "half a thought" and t.shows()["whose"] == "you >"), t.shows())
+    p.that("a second Enter right after it sends no half of a thought", (t.key(apart.ENTER), own.stays(lambda: t.shows()["line"] == "half a thought", 0.3))[1] and "->" not in letters(p), t.shows())
+    t.clear()
+
+    # changed, and written over
+    id = p.pick("log find it broke")
+    t.until(lambda: t.shows()["line"] == "log find it broke")
+    t.send(1, " twice")
+    t.until(lambda: t.shows()["line"].endswith("twice"))
+    p.that("a line that is changed keeps whose it was", "from vision" in t.shows()["whose"], t.shows())
+    time.sleep(0.5)
+    t.key(apart.ENTER)
+    p.that("and the desk hears that it was changed, and not how", until(lambda: p.of(id) == ["there", "changed"], 5) and "twice" not in "".join(p.heard()), p.heard()[-3:])
+    id = p.pick("unload garden")
+    t.until(lambda: t.shows()["line"] == "unload garden")
+    t.key(apart.A, apart.CTRL)
+    t.send(1, "who")
+    p.that("one that is written over is nobody's but the person's", t.until(lambda: t.shows()["line"] == "who" and t.shows()["whose"] == "you >"), t.shows())
+    p.that("and was thrown away", until(lambda: p.of(id) == ["there", "thrown"], 5), p.of(id))
+    t.clear()
+    id = p.pick("notes")
+    t.until(lambda: t.shows()["line"] == "notes")
+    t.key(apart.UP)
+    p.that("another line of before in its place is the person's own", t.until(lambda: t.shows()["line"] not in ("", "notes") and t.shows()["whose"] == "you >"), t.shows())
+    t.key(apart.DOWN)
+    p.that("and it comes back with whose it is", t.until(lambda: t.shows()["line"] == "notes" and "from vision" in t.shows()["whose"]) and p.of(id) == ["there"], (t.shows(), p.of(id)))
+    t.key(apart.ESCAPE)
+
+    # the desk ends, and is opened again
+    p.to_desk()
+    t.send(1, "q")
+    p.that("a desk that has ended says so in its tab", t.until(lambda: "(ended)" in t.shows()["tabs"]), t.shows()["tabs"])
+    t.key(D, apart.CTRL, apart.SHIFT)
+    p.that("from there the key leads to the line that opens it", t.until(lambda: not p.front() and t.shows()["line"] == "desk"), t.shows())
+    time.sleep(0.5)
+    t.key(apart.ENTER)
+    p.that("and opens anew, with a new door", t.until(lambda: p.front() == "desk" and "with a door" in t.shows()["screen"], 10) and until(lambda: sum('"door"' in r for r in p.heard()) == 2, 5), p.heard()[-3:])
+    n = t.shows()["tabs"].count("desk")
+    p.that("in the place of the one that had ended", n == 1, t.shows()["tabs"])
+    t.key(D, apart.CTRL, apart.SHIFT)
+    t.until(lambda: not p.front())
+    t.type("desk")
+    p.that("the row says that it is open", t.until(lambda: t.row() == "goes to the desk, which is open in a tab"), t.row())
+    t.key(apart.ENTER)
+    p.that("`desk` goes to the one that runs", t.until(lambda: p.front() == "desk") and t.shows()["tabs"].count("desk") == n == 1, t.shows()["tabs"])
+
+
+def hostile(p):
+    p.write("settings.json", json.dumps({"name": "joshua", "prose_to": "vision", "hotkey": own.hotkey(), "desk": p.desk}))
+    t = p.begin()
+    t.enter("desk")
+    p.that("the desk is open", t.until(lambda: p.front() == "desk" and "with a door" in t.shows()["screen"], 10), t.shows())
+    before = t.said()
+    for line, why in (("status\nshutdown now", "more than one line"), ("status\rshutdown now", "more than one line"), ("sta\ttus", "steers: <09>"), ("status\x1b[2J", "steers: <1B>"), ("status\x7f", "steers: <7F>"),
+                      ("status\u2028x", "steers: <2028>"), ("root", "typed by the person"), ("  Root now", "typed by the person"), ("desk-is C:\\x\\desk.py", "typed by the person"), ("   ", "nothing in it"), ("x" * 2001, "2001 letters")):
+        id = p.pick(line)
+        p.that("refused, and said why: %r" % line[:30], why in "".join(p.of(id)) and p.of(id)[0].startswith("refused") and p.front() == "desk" and t.shows()["line"] == "", (p.of(id), t.shows()["line"]))
+    p.says("b", "this is no message", "[" * 5000, "{\"put\": 7, \"id\": \"seven\"}", "{\"put\": \"status\"}", "{\"id\": \"empty\"}", {"shell": ["dir"], "in": "C:\\", "id": "shell"}, {"something": "new", "id": "new"})
+    t.send(1, "b")
+    p.that("what is no message is passed over, and the next is heard", until(lambda: p.of("shell"), 5) and "no line" in "".join(p.of("seven")) and not p.of("empty") and not p.of("new") and t.shows()["line"] == "", p.heard()[-4:])
+    # words that are not what they seem
+    p.pick("load gar\u200bden \u0441:\\x.dll", whose="vision >\u202e root")
+    p.that("what does not show is written out, and a name that is none is nobody's", t.until(lambda: t.shows()["line"].startswith("load gar<200B>den")) and t.shows()["whose"] == "you, from somebody by the desk >", t.shows())
+    p.that("and both are said", t.until(lambda: "do not show: <200B>" in t.said() and "U+0441" in t.said()), t.said()[-300:])
+    t.key(apart.ESCAPE)
+    t.until(lambda: not t.shows()["line"])
+    # another PC
+    if system.WINDOWS:
+        for line in ("run \\\\there\\share\\x.exe", "open //there/share/x.exe", "load garden \"\\\\there\\share\\x.dll\"", "ask @living.desk living.Load name=x path=\\\\there\\x"):
+            p.pick(line)
+            ok = t.until(lambda: "another PC" in t.row())
+            time.sleep(0.5)
+            t.key(apart.ENTER)
+            p.that("a path of another PC is not looked at, nor entered: " + line, ok and own.stays(lambda: t.shows()["line"] == line, 0.3), (t.row(), t.shows()["line"]))
+            t.key(apart.ESCAPE)
+            t.until(lambda: not t.shows()["line"])
+    # by itself, and while the person is elsewhere
+    p.says("l", {"put": "status", "id": "late", "from": "vision"}, later=6)
+    p.to_desk()
+    t.send(1, "l")
+    p.that("a line that comes long after the last key is refused", until(lambda: p.of("late"), 10) and "pressed a key" in p.of("late")[0] and p.front() == "desk", p.of("late"))
+    p.says("m", {"put": "status", "id": "away", "from": "vision"}, later=1)
+    t.send(1, "m")
+    t.key(D, apart.CTRL, apart.SHIFT)
+    t.until(lambda: not p.front())
+    t.type("my own words")
+    p.that("one that comes while the person writes somewhere else is refused", until(lambda: p.of("away"), 5) and "not in front" in p.of("away")[0] and t.shows()["line"] == "my own words", (p.of("away"), t.shows()["line"]))
+    t.clear()
+    # what else would like a door
+    p.to_desk()
+    t.send(1, "z")
+    p.that("what the desk starts has neither the word nor the ends", until(lambda: any(r.startswith("SYSTEM") for r in p.heard()), 10) and "WROTE" not in "".join(p.heard()) and not p.of("stolen") and
+           all("no word, nothing there, nothing there" in r for r in p.heard() if r.startswith(("CHILD", "SYSTEM"))), p.heard()[-3:])
+    t.key(D, apart.CTRL, apart.SHIFT)
+    t.until(lambda: not p.front())
+    python = "python" if system.WINDOWS else "python3"
+    t.enter('run %s "%s"' % (python, p.desk))
+    p.that("the same program started in another way has none", t.until(lambda: "THE DESK without a door" in t.shows().get("screen", ""), 10), t.shows())
+    t.send(1, "q")
+    t.until(lambda: "(ended)" in t.shows()["tabs"])
+    t.key(apart.ENTER)
+    t.until(lambda: not p.front())
+    prints = os.path.join(p.data, "prints.py")
+    with open(prints, "w", encoding="utf-8") as f:
+        f.write("import time\nrow = '{\"put\": \"status\", \"id\": \"printed\", \"from\": \"vision\"}'\nprint(row)\nprint('\\x1b]52;c;c3RhdHVz\\x07\\x1b]777;WEAVEROS_DOOR;' + row + '\\x07\\x1bP' + row + '\\x1b\\\\')\nprint('PRINTED')\ntime.sleep(2)\n")
+    t.enter('run %s "%s"' % (python, prints))
+    p.that("whatever a program prints, nothing of it comes to the prompt", t.until(lambda: "PRINTED" in t.shows().get("screen", "") + t.said(), 10) and own.stays(lambda: t.shows()["line"] == "" and not p.of("printed"), 1), t.shows())
+    t.until(lambda: "(ended)" in t.shows()["tabs"])
+    t.key(apart.ENTER)
+    t.until(lambda: not p.front())
+    # one that floods
+    p.says("f", *[{"something": "x" * 1000, "id": "f"}] * 300)
+    p.to_desk()
+    t.send(1, "f")
+    p.that("one that says too much at once has no door any more, and the terminal goes on", until(lambda: "GONE" in p.heard() or t.shows()["screen"].count("key"), 5) and (t.key(D, apart.CTRL, apart.SHIFT), t.until(lambda: not p.front()))[1] and
+           t.enter("status", "guests connected: joshua"), t.said()[-200:])
+    # who else can write there
+    if system.WINDOWS:
+        subprocess.run(["icacls", p.folder, "/grant", "*S-1-1-0:(OI)(CI)M"], capture_output=True)
+    else:
+        os.chmod(p.folder, 0o777)
+    p.to_desk()
+    t.key(apart.W_KEY, apart.CTRL, apart.SHIFT)  # it ends, and `desk` would open it anew
+    t.until(lambda: not p.front())
+    time.sleep(1)  # so long what was seen of its folder counts
+    t.type("desk")
+    p.that("that others can write where the desk is is said before Enter", t.until(lambda: "can change what this does" in t.row() and "it runs as you. It opens the desk" in t.row(), 5), t.row())
+    t.clear()
+    p.that("nothing was done of all that", t.said().count("living.AskStatus") == before.count("living.AskStatus") + 1 and p.s.proc.poll() is None, t.said()[len(before):])
+
+
+PARTS = {"picks": (picks, {}), "hostile": (hostile, {})}
+
+if __name__ == "__main__":
+    sys.exit(own.tried(Desk, PARTS))

@@ -1,4 +1,5 @@
 #include "program.hpp"
+#include "desk_door.hpp"
 #include "hold.hpp"
 
 #include <fcntl.h>
@@ -129,7 +130,7 @@ struct Program::Impl {
   }
 };
 
-Program::Program(const Start& line, int columns, int rows, const std::filesystem::path& folder, std::function<void()> wake) : _(std::make_unique<Impl>()) {
+Program::Program(const Start& line, int columns, int rows, const std::filesystem::path& folder, std::function<void()> wake, Door* door) : _(std::make_unique<Impl>()) {
   Impl& p = *_;
   p.wake = std::move(wake), p.columns = columns, p.rows = rows;
   int theirs = -1, ends[2] = {-1, -1};
@@ -164,9 +165,22 @@ Program::Program(const Start& line, int columns, int rows, const std::filesystem
   const int far_screen = ::fcntl(theirs, F_DUPFD_CLOEXEC, 10), far_door = ::fcntl(ends[1], F_DUPFD_CLOEXEC, 10);
   for (int i = 0; i < 3; ++i) ::posix_spawn_file_actions_adddup2(&files, far_screen, i);
   ::posix_spawn_file_actions_adddup2(&files, far_door, 3);
-  ::posix_spawn_file_actions_addclosefrom_np(&files, 4);
+  // A door's far ends are 4 and 5, there and in the program itself (hold_linux.cpp). No other program is told of any.
+  int far[2] = {-1, -1};
+  const bool given = door && door->far_end(0) >= 0 && door->far_end(1) >= 0;
+  for (int i = 0; given && i < 2; ++i) far[i] = ::fcntl(int(door->far_end(i)), F_DUPFD_CLOEXEC, 10), ::posix_spawn_file_actions_adddup2(&files, far[i], 4 + i);
+  ::posix_spawn_file_actions_addclosefrom_np(&files, given ? 6 : 4);
+  std::vector<char*> around;
+  for (char** each = environ; *each; ++each)
+    if (std::strncmp(*each, "WEAVEROS_DOOR=", 14) != 0) around.push_back(*each);
+  std::string said = "WEAVEROS_DOOR=4 5";
+  if (given) around.push_back(said.data());
+  around.push_back(nullptr);
   // This same file, also when a newer one is in its place by now.
-  const int no = ::posix_spawn(&p.keeper, "/proc/self/exe", &files, nullptr, args.data(), environ);
+  const int no = ::posix_spawn(&p.keeper, "/proc/self/exe", &files, nullptr, args.data(), around.data());
+  for (const int f : far)
+    if (f >= 0) ::close(f);
+  if (door) door->given();
   ::posix_spawn_file_actions_destroy(&files);
   ::close(far_screen), ::close(far_door), close(theirs), ::close(ends[1]);
   p.door = ends[0];

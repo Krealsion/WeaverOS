@@ -33,7 +33,7 @@ namespace terminal {
 
 namespace {
 
-constexpr int door = 3;
+constexpr int door = 3; ///< to the window; 4 and 5 are the program's, where it is given a door of its own
 
 double now() {
   timespec t{};
@@ -118,6 +118,7 @@ int hold(int count, char** args) {
     ::_exit(127);
   }
   ::close(failed[1]);
+  if (std::getenv("WEAVEROS_DOOR")) ::close(4), ::close(5); // the program's alone (desk_door.hpp), so that it is gone when the program is
   // The terminal is the program's alone from here on, so that it is closed when the program and all of its own have.
   const int nothing = ::open("/dev/null", O_RDWR | O_CLOEXEC);
   for (int i = 0; i < 3; ++i) ::dup2(nothing, i);

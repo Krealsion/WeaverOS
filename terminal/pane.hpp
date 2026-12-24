@@ -21,7 +21,8 @@ namespace terminal {
 class Pane {
 public:
   /// `command`: as it was typed. `line`: what is started for it.
-  Pane(std::string command, const Start& line, const std::filesystem::path& folder, std::function<void()> wake);
+  /// `door`: what it is given of one (desk_door.hpp); it lives at least until the program was started.
+  Pane(std::string command, const Start& line, const std::filesystem::path& folder, std::function<void()> wake, class Door* door = nullptr);
 
   const std::string& command() const { return _command; }
   /// The program's own name, for a tab: "htop".
@@ -69,6 +70,7 @@ private:
   Start _line;
   std::filesystem::path _folder;
   std::function<void()> _wake;
+  Door* _door = nullptr;
   std::size_t _up = 0;   ///< rows up from the end, into the past
   double _wheel = 0;
   struct Place {

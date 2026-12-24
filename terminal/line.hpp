@@ -45,6 +45,8 @@ struct Resolved {
   bool prose = false;
   bool own_window = false;          ///< a program: `open` and not `run`
   Start start;                      ///< a program: what is started for it, whole
+  bool desk = false;                ///< a program: the desk, which has a door to the prompt (desk_door.hpp)
+  std::string beware;               ///< what is to be known before Enter
   std::string wrong, right;
 
   /// Whether Enter does something.
@@ -63,6 +65,9 @@ struct Around {
   std::filesystem::path folder;                                      ///< paths are from here
   std::function<Found(const std::string& command)> find;             ///< the program a command names
   std::function<bool(const std::string& name)> installed;            ///< whether an application is called so
+  std::function<Found()> desk;                                       ///< what `desk` starts
+  std::string desk_beware;                                           ///< who else can write where it is, in words, or nothing
+  bool desk_runs = false;                                            ///< in a tab: `desk` goes there
 };
 
 Resolved resolve(const std::string& typed, const Around& around);

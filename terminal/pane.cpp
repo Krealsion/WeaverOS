@@ -49,8 +49,8 @@ Colours colours_of(const Style& s) {
 bool plain(const Cell& c) { return c.letter.size() == 1 && c.wide == 0; }
 } // namespace
 
-Pane::Pane(std::string command, const Start& line, const std::filesystem::path& folder, std::function<void()> wake)
-    : _command(std::move(command)), _font(Font::on_machine("monospace")), _line(line), _folder(folder), _wake(std::move(wake)) {
+Pane::Pane(std::string command, const Start& line, const std::filesystem::path& folder, std::function<void()> wake, Door* door)
+    : _command(std::move(command)), _font(Font::on_machine("monospace")), _line(line), _folder(folder), _wake(std::move(wake)), _door(door) {
   if (!_font) _font = Font::basic();
 }
 
@@ -77,7 +77,7 @@ void Pane::place(const Rectangle& box, double size) {
     if (_program) _program->resize(columns, rows);
     _from = _to = {};
   }
-  if (!_program) _program = std::make_unique<Program>(_line, columns, rows, _folder, _wake);
+  if (!_program) _program = std::make_unique<Program>(_line, columns, rows, _folder, _wake, std::exchange(_door, nullptr));
 }
 
 bool Pane::update(double dt) {

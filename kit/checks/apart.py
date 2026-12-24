@@ -56,6 +56,7 @@ a.ConvertStringSecurityDescriptorToSecurityDescriptorW.argtypes = [W.LPCWSTR, W.
 a.ConvertStringSidToSidW.argtypes = [W.LPCWSTR, C.POINTER(C.c_void_p)]
 # SDL's numbers for keys, which are the keyboard's own.
 ENTER, ESCAPE, BACK, TAB, A, E, L, UP, CTRL, SHIFT = 40, 41, 42, 43, 4, 8, 15, 82, 224, 225
+D, W_KEY, DOWN = 7, 26, 81
 
 
 class _Data(C.Structure):

@@ -28,8 +28,9 @@ std::string shown(const Start& start);
 
 class Program {
 public:
-  /// `wake` is called on a thread of this object's when there is something to take, or the program has ended.
-  Program(const Start& line, int columns, int rows, const std::filesystem::path& folder, std::function<void()> wake);
+  /// `wake` is called on a thread of this object's when there is something to take, or the program has ended. `door`: it is
+  /// given that one's far ends, and is the only program that ever is.
+  Program(const Start& line, int columns, int rows, const std::filesystem::path& folder, std::function<void()> wake, class Door* door = nullptr);
   ~Program();
   Program(const Program&) = delete;
   Program& operator=(const Program&) = delete;

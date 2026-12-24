@@ -124,14 +124,15 @@ bool Session::look_for_newer(const std::string& by, bool person, std::string* ke
     std::string name, version, sum, repo;
   };
   std::vector<Has> all;
-  std::string by_hand;
+  std::string by_hand, along;
   for (const apps::App& a : _apps.all()) {
     if (!a.now) continue;
     if (!a.now.repo.empty()) all.push_back({a.name, a.now.called(), a.now.sum, a.now.repo});
+    else if (const std::string tutorial = places::tutorial_sum(); !tutorial.empty() && !a.now.sum.empty() && tutorial.starts_with(a.now.sum)) along = "\n" + a.name + ": it came with WeaverOS, and a newer one comes with a newer WeaverOS";
     else by_hand += (by_hand.empty() ? "" : ", ") + a.name;
   }
-  const std::string rest = by_hand.empty() ? "" : "\n" + by_hand + ": put in by hand, so nobody here knows where a newer one would be";
-  if (all.empty()) return *words = (by_hand.empty() ? "nothing is installed yet. `apps` shows what can be had" : "nothing here was fetched from a place that can be asked" + rest), false;
+  const std::string rest = along + (by_hand.empty() ? "" : "\n" + by_hand + ": put in by hand, so nobody here knows where a newer one would be");
+  if (all.empty()) return *words = (rest.empty() ? "Nothing is installed yet. `apps` shows what can be had." : "Nothing you have has a newer one to look for." + rest), true; // which is an answer, and nothing went wrong
   if (_taking.size() >= (person ? most_taking : most_taking - 1)) return *words = "something is being put in; ask again in a moment", false;
   auto t = std::make_unique<Taking>();
   t->key = *key = std::format("take-{}", _next_taking++), t->by = by, t->person = person, t->only_looks = true;
@@ -199,6 +200,7 @@ void Desk::on(const msg::Get& m, loom::Mail& mail) {
   const std::string by = _s->who(mail.sender());
   const bool person = _s->may_end(mail.sender()), begun = m.name.empty() ? _s->look_for_newer(by, person, &key, &words) : _s->get(m.name, by, person, mail.sender(), &key, &words);
   if (!begun) return (void)mail.answer(loom::Refused{words});
+  if (key.empty()) return (void)mail.answer(loom::Result{words});
   _awaiting.emplace_back(key, mail.defer_answer());
 }
 

@@ -390,7 +390,7 @@ def wrong(c, there, s):
     s.answer(NAME, "allow")
     until(lambda: count(s, NAME) == "Count: 0", 8)
     s.guest("do", NAME, "click:Count one more")
-    c.that("of one that was put in by hand `get` alone knows nothing", "%s: put in by hand, so nobody here knows where a newer one would be" % NAME in me("get"), me("get"))
+    c.that("of one that was put in by hand `get` alone knows nothing", "Nothing you have has a newer one to look for.\n%s: put in by hand, so nobody here knows where a newer one would be" % NAME in me("get") and "refused" not in me("get"), me("get"))
     there.release(zips, "1.0", zipped=file)
     said = me("get", NAME)
     c.that("the very file that its release has is the newest, and from then on it is known where it is from", "You have the newest there is" in said and "from https://github.com/" in me("apps", NAME), (said, me("apps", NAME)))

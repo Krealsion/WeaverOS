@@ -182,8 +182,10 @@ def main():
         c.that("asked to stop, the keeper ends with the session", keeping.returncode == 0, s.read("keeper.log")[-300:])
         keeping = None
         c.that("four times down running, one is started with nothing in it", until(lambda: "4 times running" in log_of(never) and "started with nothing in it" in log_of(never), 45), log_of(never)[-700:])
-        starts = log_of(never).count("the session is started")
-        c.that("and is waited for longer each time", all("starting it again in %d s" % n in log_of(never) for n in (2, 4, 8, 16)) and starts < 8, log_of(never)[-700:])
+        starts = [time.mktime(time.strptime(line[:19], "%Y-%m-%d %H:%M:%S")) for line in log_of(never).splitlines() if "the session is started" in line]
+        gaps = [b - a for a, b in zip(starts, starts[1:])]
+        c.that("and is waited for longer each time", all("starting it again in %d s" % n in log_of(never) for n in (2, 4, 8, 16)) and all(gap >= n - 1 for gap, n in zip(gaps, (2, 4, 8, 16))),
+               (gaps, log_of(never)[-700:]))
     finally:
         run(KEEPER, "stop", "--home", never)
         try:

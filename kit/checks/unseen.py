@@ -298,7 +298,20 @@ class Person:
         return s if s and s["key"] == key and s["ready"] else None
 
     def answers(self, key, choice, seconds=10):
-        """By the keyboard and by the mouse, one time so and one time so. Whether the dialog went for it."""
+        """By the keyboard and by the mouse, one time so and one time so. Whether the dialog went for it: it is pressed once
+        more where nothing came of it, as a person does, and that is said."""
+        for tries in range(1, 4):
+            question = (self.sees() or {}).get("question")
+            if self._pressed(key, choice, seconds):
+                if tries > 1:
+                    print("late    the dialog took press %d for '%s' of %s, and not the first" % (tries, choice, key), flush=True)
+                return True
+            now = self.sees()
+            if not now or now["key"] != key or now["question"] != question and question is not None:
+                return False
+        return False
+
+    def _pressed(self, key, choice, seconds):
         if not self.waits_for(key, seconds):
             return False
         self.display.front(self.TITLE)

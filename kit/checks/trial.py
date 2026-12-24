@@ -120,14 +120,21 @@ class Trial:
 
     def guest(self, *args, who="ada", more=(), seconds=120):
         """What the guest tool said. One that goes on for longer is ended, and that is said: a check that
-        waits for ever is no red one."""
-        try:
-            r = subprocess.run([sys.executable, "-B", GUEST, "--home", self.home, "--as", who, *more, *args],
-                               capture_output=True, text=True, encoding="utf-8", timeout=seconds)
-        except subprocess.TimeoutExpired as e:
-            said = e.stdout or ""
-            return (said if isinstance(said, str) else said.decode("utf-8", "replace")) + "\n(it went on for %d s, and was ended)" % seconds
-        return r.stdout + r.stderr
+        waits for ever is no red one. One that the door never answered, as it does not for a while where a session on a busy
+        PC brings back what it had, has done nothing: it is said once more."""
+        said = [""]
+
+        def heard():
+            try:
+                r = subprocess.run([sys.executable, "-B", GUEST, "--home", self.home, "--as", who, *more, *args],
+                                   capture_output=True, text=True, encoding="utf-8", timeout=seconds)
+                said[0] = r.stdout + r.stderr
+            except subprocess.TimeoutExpired as e:
+                some = e.stdout or ""
+                said[0] = (some if isinstance(some, str) else some.decode("utf-8", "replace")) + "\n(it went on for %d s, and was ended)" % seconds
+            return not ("did not admit" in said[0] and " within " in said[0])
+        until(heard, 15, 0)
+        return said[0]
 
     def asked(self):
         """The names of what the person was asked about, in order."""

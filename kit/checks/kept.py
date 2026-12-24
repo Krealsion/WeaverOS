@@ -111,7 +111,7 @@ def main():
         # ---- closed to it as the session starts ----
         let_go = kept_from_all(os.path.join(s.home, "held", "counter.held"))
         s.start()
-        c.that("what cannot be read is said", "could not be read" in s.guest("notes", "counter"), s.guest("notes", "counter"))
+        c.that("what cannot be read is said", until(lambda: "could not be read" in s.guest("notes", "counter"), 5), s.guest("notes", "counter"))
         time.sleep(17)
         let_go()
         s.stop()

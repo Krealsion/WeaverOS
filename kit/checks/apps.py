@@ -300,7 +300,7 @@ def harm(p):
     for what, path, says in (("a folder", zips, "is a folder"), ("a link", "https://example.org/garden.zip", "is no file on this PC")):
         p.that("%s is said to be one" % what, says in taken(path), taken(path))
     # Linux knows no other PC by such a path: it is a folder's name there, and is looked for on this one.
-    p.that("an agent sends the session to no other PC", ("`take` it from another PC" if trial.system.WINDOWS else "there is no //") in taken("//10.255.255.1/share/garden.zip"), taken("//10.255.255.1/share/garden.zip"))
+    p.that("an agent sends the session to no other PC", ("only a person names another" if trial.system.WINDOWS else "there is no //") in taken("//10.255.255.1/share/garden.zip"), taken("//10.255.255.1/share/garden.zip"))
     waits = ThreadPoolExecutor(1).submit(taken, "//10.255.255.1/share/garden.zip", "joshua")
     time.sleep(0.5)
     began = time.monotonic()

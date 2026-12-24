@@ -119,7 +119,7 @@ bool Session::root_would(What what, const std::string& name, const std::string& 
     if (denied) return no("'" + name + "' is denied", "lift " + name);
     const auto r = std::ranges::find_if(_requests, [&](const Request& each) { return each.name == name; });
     if (r == _requests.end()) return no("nothing about '" + name + "' waits for you: " + decision_of(name));
-    return *does = std::format("{}lets '{}' run, {}'s, from {}: build {} and no other{}; it {} now, and may say {}", r->kind == Request::Kind::Core ? "" : r->boxed ? "BOXED: " : r->was_boxed ? "NATIVE, and it was boxed until now: " : "NATIVE: ", name, r->owner, r->file, r->build,
+    return *does = std::format("{}lets '{}'{} run, {}'s, from {}: build {} and no other{}; it {} now, and may say {}", r->kind == Request::Kind::Core ? "" : r->boxed ? "BOXED: " : r->was_boxed ? "NATIVE, and it was boxed until now: " : "NATIVE: ", name, r->kind == Request::Kind::Weave ? " at " + r->weave.role : "", r->owner, r->file, r->build,
                                r->folder.empty() ? "" : ", handed the files in " + r->folder,
                                r->kind == Request::Kind::Core ? "takes the session over" : r->kind == Request::Kind::Reload ? "takes the place of the code that runs" : "is loaded",
                                r->kind == Request::Kind::Core ? "anything" : listed(speech_for(artifact, r->boxed))), true;
@@ -174,13 +174,13 @@ bool Session::root_does(What what, const std::string& name, const std::string& r
     Request* r = request_named(name);
     if (!r) return *words = "nothing about '" + name + "' waits any more", false;
     if (r->question) _asker->drop(r->question); // the dialog that asks the same is closed, unanswered
-    return decide(*r, Choice::AllowBuild, as, {r->artifact, r->name, r->build, r->boxed, r->folder}, words);
+    return decide(*r, Choice::AllowBuild, as, shown(*r), words);
   }
   case What::Deny: {
     if (Request* r = request_named(name)) {
       if (r->question) _asker->drop(r->question);
       std::string ignored;
-      (void)decide(*r, Choice::Deny, as, {r->artifact, r->name, r->build, r->boxed, r->folder}, &ignored);
+      (void)decide(*r, Choice::Deny, as, shown(*r), &ignored);
     } else {
       Decision d;
       if (const Decision* had = _store.find(artifact)) d = *had;
@@ -189,8 +189,7 @@ bool Session::root_does(What what, const std::string& name, const std::string& r
       _denied[artifact] = local_time();
       if (!write_decisions(words)) return false;
     }
-    std::erase_if(_rebuilds, [&](const Rebuilds& b) { return b.artifact == artifact; });
-    write_rebuilds();
+    end_rebuilds(artifact);
     std::string gone;
     if (piece_named(name)) (void)unload(name, &gone);
     else if (weave_named(name)) (void)unload_weave(name, &gone);

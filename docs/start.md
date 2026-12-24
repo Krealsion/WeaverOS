@@ -260,6 +260,10 @@ The account has to be able to read your clone of WeaverOS and Python. Start its 
 or with `--checkout` and a clone of its own to write in. A letter wakes it there as it does
 [any other](../kit/mcp/README.md#being-woken).
 
+What it loads lies on a disk of this PC. The session looks there with your eyes, also where that account cannot: of a file that
+is no library it says no more than of one that is not there. That a library or a folder is there it can find out, by asking
+for it, and then you are asked too.
+
 While your session is down, a program of any account may listen at its port. So before a guest says its secret, it asks the
 system who took its connection, and says nothing to a program that is not your session: it tells you which one it is. A pass that
 was made before this was asked lets nobody in any more, and says so: make another, by `pass grace`. (`WEAVEROS_ANY_DOOR=1` in

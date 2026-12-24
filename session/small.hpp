@@ -65,8 +65,11 @@ inline bool is_boxed(const fs::path& file) {
   return in.read(first, 4) && first[0] == '\0' && first[1] == 'a' && first[2] == 's' && first[3] == 'm';
 }
 
-/// Whether this file is a library at all, by its first bytes: of Windows, of Linux, or a WebAssembly module.
+/// Whether this file is a library at all, by its first bytes: of Windows, of Linux, or a WebAssembly module. What is no plain
+/// file, such as a pipe, is not opened to find that out, as nobody knows when it answers.
 inline bool is_library(const fs::path& file) {
+  std::error_code bad;
+  if (!fs::is_regular_file(file, bad)) return false;
   char first[4] = {};
   std::ifstream in(file, std::ios::binary);
   if (!in.read(first, 4)) return false;

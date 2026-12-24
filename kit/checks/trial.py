@@ -65,6 +65,13 @@ def suspend(pid, on):
     ctypes.WinDLL("kernel32").CloseHandle(ctypes.c_void_p(h))
 
 
+def no_library(path):
+    """A file that begins as a library does and is none: a session looks no further before the person is asked, and it cannot be loaded."""
+    with open(path, "wb") as f:
+        f.write((b"MZ" if system.WINDOWS else b"\x7fELF") + b" and this is no library")
+    return path
+
+
 class Trial:
     def __init__(self, name, guests=("ada", "grace"), home=None, port=None):
         """`port`: that of one before it, which has ended."""

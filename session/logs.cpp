@@ -64,6 +64,7 @@ void Logs::on(const log::Write& m, loom::Mail& mail) {
   log::Book* book = _s->log_for(mail.sender(), m.of, true, &kind, &by, &words);
   log::Entries out{.of = m.of, .tag = m.tag, .words = words};
   if (book && m.words.find_first_not_of(" \t\r\n") == std::string::npos) out.words = "there are no words in it";
+  else if (book && m.words.size() > log::Book::kLongest) out.words = std::format("what is written into a log is at most {} bytes", log::Book::kLongest);
   else if (book) {
     const std::int64_t n = book->write(local_time(), by, log::as_said(m.words), false);
     if (n > 0) out.ok = true, out.next = n, out.entries.push_back(*book->entry(n));

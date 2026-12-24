@@ -214,7 +214,7 @@ def kinds(c, boxed_from):
         file, running = os.path.join(s.home, "libs", n + ".dll"), os.path.join(s.home, "running")
         shutil.copyfile(PIECE, file)
         with open(file, "ab") as f:
-            f.write(bytes(400 << 20))
+            f.write(bytes(200 << 20))
         whole, build = os.path.getsize(file), trial.build_of(file)
         os.replace(file, file + ".native")
         s.guest("status")
@@ -237,6 +237,7 @@ def kinds(c, boxed_from):
             said = asks.communicate(timeout=120)[0]
             if "still being written" not in said:
                 break  # else it was too soon, on Linux, where nobody keeps a file from being replaced: seen, and refused. So a little later
+        until(lambda: "'%s'" % n in s.guest("approvals", "list"), 30)
         listed = [l for l in s.guest("approvals", "list").splitlines() if "'%s'" % n in l]
         c.that("a native one whose file is a boxed one a moment later is asked about as native", listed and build[:8] in listed[0] and "; native" in listed[0], (listed, said))
         s.answer(n, "allow")
@@ -290,8 +291,7 @@ def words_of_a_kind(c, boxed_from):
             said = w.do("allow " + n, "could not be loaded")
             c.that("%s, native, goes on when a boxed build in its place cannot be loaded, and may say what it could" % n, "the old code goes on" in said and "boxed" not in says(n).splitlines()[0] and ANY in says(n), (said, says(n)))
         bad = os.path.join(s.home, "libs", "bad.dll")
-        with open(bad, "w") as f:
-            f.write("this is no library")
+        trial.no_library(bad)
         s.guest("reload", "turned", bad)
         s.answer("turned", "deny")
         until(lambda: not s.rules()["turned"]["may_run"])
@@ -419,6 +419,11 @@ def files_of_a_kind(c, boxed_from):
         until(lambda: s.runs("turn"), 6)
         said = s.guest("reload", "turn", nice)
         c.that("a boxed build in a native one's place is handed that folder once it is asked about", "waits for the person" in said and real(theirs) in said, said)
+        s.answer("turn", "rebuilds")
+        until(lambda: "piece, boxed" in s.guest("who", "turn"), 6)
+        trial.rebuild(turn)
+        said = s.guest("reload", "turn", turn)
+        c.that("\"rebuilds\" of the boxed one ends those of the native one that were allowed before", "waits for the person" in said and "piece, boxed" in s.guest("who", "turn"), said)
         s.answer("turn", "notnow")
 
         # ---- "rebuilds", and a restart ----

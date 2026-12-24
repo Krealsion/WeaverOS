@@ -114,6 +114,49 @@ bool Session::may_end(loom::WeaveId sender) {
   return person(sender, &name) || std::ranges::none_of(_guests, [](const auto& g) { return g.second.person; });
 }
 
+bool Session::by_a_pass(loom::WeaveId sender) {
+  std::string kind, name, writer;
+  if (!space_of(sender, &kind, &name, &writer) || kind != "guests") return false;
+  const auto g = _guests.find(name);
+  return g != _guests.end() && !g->second.fingerprint.empty();
+}
+
+std::string Session::not_to_be_named(loom::WeaveId sender, const std::string& path, bool library) {
+  std::string name;
+  if (!on_a_disk_here(path) && !person(sender, &name))
+    return "a path is on a disk of this PC, such as C:\\pieces\\counter.dll, and '" + path + "' is not: only a person names another";
+  if (library && !path.empty() && by_a_pass(sender) && !is_library(path_of(path))) return "there is no library at " + path + " that can be loaded";
+  return {};
+}
+
+std::string Session::look_first(std::string library, std::string folder, std::function<bool(std::string*)> then) {
+  auto l = std::make_unique<Looking>();
+  const std::string key = l->key = std::format("look-{}", _next_looking++);
+  l->then = std::move(then);
+  l->thread = std::jthread([library = std::move(library), folder = std::move(folder), to = l.get()] {
+    std::error_code none;
+    if (!library.empty() && !is_library(path_of(library))) to->why = "there is no library at " + library + " that can be loaded";
+    else if (!folder.empty() && !fs::is_directory(path_of(folder), none)) to->why = "there is no folder at " + folder + ", for its pictures and sounds";
+    to->done = true;
+  });
+  _looking.push_back(std::move(l));
+  return key;
+}
+
+void Session::looked_turn() {
+  for (std::size_t i = 0; i < _looking.size();) {
+    if (!_looking[i]->done) {
+      ++i;
+      continue;
+    }
+    const std::unique_ptr<Looking> l = std::move(_looking[i]);
+    _looking.erase(_looking.begin() + std::ptrdiff_t(i));
+    std::string words = l->why;
+    const bool ok = words.empty() && l->then(&words);
+    tell(_desk_id, Answered{l->key, ok, words});
+  }
+}
+
 std::string Session::under_way(const std::string& name) const {
   std::string out;
   const auto add = [&](const std::string& words) { out += "\n  " + words; };
@@ -142,7 +185,7 @@ bool Session::hold_back(const std::string& name, const std::string& by, const st
   if (name != "all" && g == _guests.end()) return *words = "no guest is called '" + name + "' here", false;
   if (g != _guests.end() && g->second.person) return *words = "'" + name + "' is a person, and a hold is for agents", false;
   if (std::ranges::any_of(_held_back, [&](const HeldBack& h) { return same_name(h.name, name); })) return *words = "'" + name + "' is held already", false;
-  _held_back.push_back({name, by, why, local_time()});
+  _held_back.push_back({name, by, short_of(why, 1000), local_time()});
   const bool lasts = write_decisions(words);
   int closed = 0;
   for (const loom::Connection& c : _door->connections())

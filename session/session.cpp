@@ -36,7 +36,7 @@ std::string without_name(const std::string& words, const std::string& name) {
 
 constexpr const char* another_zengine = "it was built with another Zengine than this session's, so it cannot begin";
 constexpr double dt = 1.0 / 60;
-constexpr std::size_t most_notes = 2000, most_pictures = 200;
+constexpr std::size_t most_notes = 2000, most_pictures = 200, most_later = 10'000;
 
 
 bool good_name(const std::string& name) {
@@ -154,10 +154,16 @@ void Sounds::on(const zen::msg::StopSound& m, loom::Mail& mail) {
 
 void Desk::on(const msg::Load& m, loom::Mail& mail) {
   std::string words;
+  if (words = _s->not_to_be_named(mail.sender(), m.path, true); words.empty()) words = _s->not_to_be_named(mail.sender(), m.assets, false);
+  if (!words.empty()) return (void)mail.answer(loom::Refused{words});
+  const bool own = m.assets.empty() || path_of(m.assets).lexically_normal() == (path_of(m.path).parent_path() / "assets").lexically_normal();
+  if (!on_a_disk_here(m.path) || !on_a_disk_here(m.assets)) {
+    const auto then = [s = _s, m, by = _s->who(mail.sender())](std::string* said) { return s->load(m, by, nullptr, said); };
+    return (void)_awaiting.emplace_back(_s->look_first(m.path, own ? "" : m.assets, then), mail.defer_answer());
+  }
   // Said here, where it was typed: one that is brought back does without a folder that has gone. `assets` beside the
   // library is where they are when nobody says, and `take` names it: a piece without pictures has none.
-  if (std::error_code bad; !m.assets.empty() && !fs::is_directory(path_of(m.assets), bad) &&
-                           path_of(m.assets).lexically_normal() != (path_of(m.path).parent_path() / "assets").lexically_normal())
+  if (std::error_code bad; !own && !_s->by_a_pass(mail.sender()) && !fs::is_directory(path_of(m.assets), bad))
     return (void)mail.answer(loom::Refused{"there is no folder at " + m.assets + ", for its pictures and sounds"});
   if (!_s->may_end(mail.sender()) && _s->has_other_files(m)) return (void)mail.answer(loom::Refused{"'" + m.name + "' is installed, and has the files that it came with. The person would not be asked about others, as its code is allowed: a person of this session loads it so, and `launch " + m.name + "` opens it as it is"});
   if (_s->load(m, _s->who(mail.sender()), &mail, &words)) (void)mail.answer(loom::Result{words});
@@ -165,7 +171,12 @@ void Desk::on(const msg::Load& m, loom::Mail& mail) {
 }
 
 void Desk::on(const msg::Reload& m, loom::Mail& mail) {
-  std::string words;
+  std::string words = _s->not_to_be_named(mail.sender(), m.path, true);
+  if (!words.empty()) return (void)mail.answer(loom::Refused{words});
+  if (!on_a_disk_here(m.path)) {
+    const auto then = [s = _s, m, by = _s->who(mail.sender())](std::string* said) { return s->reload(m.name, m.path, nullptr, said, by); };
+    return (void)_awaiting.emplace_back(_s->look_first(m.path, "", then), mail.defer_answer());
+  }
   if (_s->reload(m.name, m.path, &mail, &words, _s->who(mail.sender())))
     (void)mail.answer(loom::Result{words});
   else (void)mail.answer(loom::Refused{words});
@@ -178,7 +189,12 @@ void Desk::on(const msg::Unload& m, loom::Mail& mail) {
 }
 
 void Desk::on(const msg::LoadWeave& m, loom::Mail& mail) {
-  std::string words;
+  std::string words = _s->not_to_be_named(mail.sender(), m.path, true);
+  if (!words.empty()) return (void)mail.answer(loom::Refused{words});
+  if (!on_a_disk_here(m.path)) {
+    const auto then = [s = _s, m, by = _s->who(mail.sender())](std::string* said) { return s->load_weave(m, by, said); };
+    return (void)_awaiting.emplace_back(_s->look_first(m.path, "", then), mail.defer_answer());
+  }
   if (_s->load_weave(m, _s->who(mail.sender()), &words)) (void)mail.answer(loom::Result{words});
   else (void)mail.answer(loom::Refused{words});
 }
@@ -260,23 +276,30 @@ void Desk::on(const msg::Keep&, loom::Mail& mail) {
 }
 
 void Desk::on(const msg::HandOver& m, loom::Mail& mail) {
-  const fs::path core = path_of(m.core);
-  std::error_code bad;
-  if (!fs::is_regular_file(core, bad))
-    return (void)mail.answer(loom::Refused{"there is no session core at " + m.core});
-  // To hand over to anything else takes every piece down, and brings it back in the core there was.
-  if (read_file(core).value_or("").find("living_core_run") == std::string::npos)
-    return (void)mail.answer(loom::Refused{m.core + " is no session core: that is the " + session_core + " of a build"});
-  const std::string by = _s->who(mail.sender());
-  _s->note("", "asked by " + by + " to give way to the core at " + m.core +
-                   (m.why.empty() ? std::string() : ": " + m.why), false);
-  // A new core runs the session itself, so the person decides on its build.
-  std::string words;
-  fs::path kept;
-  if (!_s->may_hand_over(fs::absolute(core), by, &kept, &words))
-    return (void)mail.answer(loom::Refused{words});
-  _s->hand_over_to(kept);
-  (void)mail.answer(loom::Result{"after this turn the new core takes the session over, and every piece and weave comes back in it with what it kept"});
+  std::string words = _s->not_to_be_named(mail.sender(), m.core, true);
+  if (!words.empty()) return (void)mail.answer(loom::Refused{words});
+  const auto give_way = [s = _s, m, by = _s->who(mail.sender()), may_end = _s->may_end(mail.sender())](std::string* said) {
+    const auto no = [&](std::string why) { return *said = std::move(why), false; };
+    const fs::path core = path_of(m.core);
+    std::error_code bad;
+    if (!fs::is_regular_file(core, bad)) return no("there is no session core at " + m.core);
+    // To hand over to anything else takes every piece down, and brings it back in the core there was.
+    if (!is_library(core) || read_file(core).value_or("").find("living_core_run") == std::string::npos)
+      return no(m.core + " is no session core: that is the " + session_core + " of a build");
+    s->note("", "asked by " + by + " to give way to the core at " + m.core + (m.why.empty() ? std::string() : ": " + m.why), false);
+    // The one that runs already is no new one: that would be the session ended and begun anew, over and over if need be.
+    if (!may_end && s->runs_core(fs::absolute(core)))
+      return no("that core runs already; to begin it anew is for a person of this session, who types `restart`");
+    // A new core runs the session itself, so the person decides on its build.
+    fs::path kept;
+    if (!s->may_hand_over(fs::absolute(core), by, &kept, said)) return false;
+    s->hand_over_to(kept);
+    *said = "after this turn the new core takes the session over, and every piece and weave comes back in it with what it kept";
+    return true;
+  };
+  if (!on_a_disk_here(m.core)) return (void)_awaiting.emplace_back(_s->look_first(m.core, "", give_way), mail.defer_answer());
+  if (give_way(&words)) (void)mail.answer(loom::Result{words});
+  else (void)mail.answer(loom::Refused{words});
 }
 
 void Desk::on(const msg::Shutdown& m, loom::Mail& mail) {
@@ -296,6 +319,7 @@ Session::Session(Options options)
         if (--_options.cut_at == 0) std::_Exit(9);
       }) : nullptr),
       _spaces(_options.home / "store"), _post(_options.home / "mail") {
+  if (const char* core = std::getenv("LIVING_SESSION_CORE")) _core_build = loom::file_content_id_or_empty(core);
   // The process's start, which the launcher keeps for every core it runs; this core's own start.
   const char* since = std::getenv("LIVING_SESSION_SINCE");
   _core_started = local_time();
@@ -385,7 +409,7 @@ Session::~Session() {
 }
 
 void Session::note(const std::string& piece, std::string words, bool trouble, bool heard) {
-  words = as_said(words);
+  words = short_of(as_said(words), 8000); // others' words are in it, and there is no end to those
   const std::string at = local_time();
   if (!_log) _log = std::make_unique<log::Book>(_options.home / "session.log");
   (void)_log->write(at, piece, words, trouble);
@@ -626,6 +650,10 @@ fs::path Session::copy_of(const std::string& name, const fs::path& file) {
 }
 
 std::string Session::name_taken(const std::string& name) const {
+  // Said of the session itself, of every agent, of root and of everything that runs: what is decided about one of these
+  // would be written down for the other.
+  for (const char* word : {"core", "all", "root", "seed"})
+    if (same_name(word, name)) return "'" + name + "' means something else to whoever decides about it: call it another name";
   for (const auto& p : _pieces)
     if (same_name(p->name, name)) return "there is already a piece called '" + p->name + "'; reload it, or unload it first";
   for (const auto& w : _weaves)
@@ -989,6 +1017,7 @@ bool Session::load_weave(const msg::LoadWeave& m, const std::string& owner, std:
   w->stamp = fs::last_write_time(w->file, bad);
   w->size = fs::file_size(w->file, bad);
   asking_for(owner, {}, {}, {});
+  _asking_role = m.role;
   do w->running = _options.home / "running" / std::format("weave-{}-{}{}", m.name, ++_copies, utf8(w->file.extension()));
   while (fs::exists(w->running));
   try {
@@ -1403,6 +1432,7 @@ std::int64_t Session::give(Piece& p, const std::vector<std::string>& doing, std:
     }
     if (!trouble->empty()) return 0;
   }
+  if (p.later.size() + batches.size() > most_later) return *trouble = std::format("'{}' has {} things to do before this, one a step, and {} is the most", p.name, p.later.size(), most_later), 0;
   for (auto& b : batches) p.later.push_back(std::move(b));
   return p.steps_taken + std::int64_t(p.later.size());
 }
@@ -1634,6 +1664,7 @@ int Session::run() {
     if (const double t = now_ms(); t - _guests_looked > 1000) _guests_looked = t, read_guests(true);
     approvals_turn();
     apps_turn();
+    looked_turn();
     root_turn();
     say_refusals();
     tell_traps();
@@ -1738,6 +1769,8 @@ int Session::run() {
     drain();
   }
 
+  for (const auto& l : _looking) // whoever waits for another PC waits no more, and neither does the end of the session
+    while (!l->done) wait_no_more(l->thread), SDL_Delay(10);
   for (const auto& t : _taking) t->thread.request_stop(); // each is waited for as the session goes
   for (auto& p : _pieces) tell(p->id, zen::msg::Closing{});
   drain();

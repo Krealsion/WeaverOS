@@ -69,6 +69,10 @@ void hear_of_display(int (*handler)(void*)) {
 DisplayGone::DisplayGone(std::function<void()> first) { before_the_end = std::move(first), hear_of_display(on_gone); }
 DisplayGone::~DisplayGone() { before_the_end = {}, hear_of_display(nullptr); } // the handler is this core's, and goes with it
 
+bool on_a_disk_here(const std::string&) { return true; } // and what is no plain file is not opened (is_library)
+
+void wait_no_more(std::jthread&) {} // what it waits for is the disk's to end
+
 bool box_is_here() { return true; } // or this core would not have been loaded
 
 } // namespace living

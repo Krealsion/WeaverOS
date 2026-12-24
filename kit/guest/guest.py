@@ -174,15 +174,23 @@ def listen(c, wakes, heard, stop=lambda: False):
 
 
 def ask(c, shape, fields, timeout):
+    began = time.monotonic()
     try:
         return c.call(shape, fields, role=DESK, timeout=timeout)
     except client.Refused as e:
         print("refused: %s" % e.reason, file=sys.stderr)
         sys.exit(1)
-    except client.NotAnswered:
-        whom = "the person has not answered about '%s'" % fields["name"] if shape == "living.AwaitApproval" else "the session has not answered"
-        print("not answered: %s within %g seconds, and may yet; `--timeout 600` waits for ten minutes%s" % (
-            whom, timeout, ", and `approvals list` says what they are asked" if shape == "living.AwaitApproval" else ""), file=sys.stderr)
+    except client.NotAnswered as e:
+        waited = "%d second%s" % (n, "" if n == 1 else "s") if (n := round(time.monotonic() - began)) else "a moment"
+        if not getattr(e, "sent", True):  # an older client says neither
+            words = "the session was busy for %s, and was not even asked: nothing is done. Ask again" % waited
+        elif getattr(e, "there", False):
+            words = "it answered, and was too busy for %s to say how that is read: what you asked for may well be done. Look before you ask again" % waited
+        elif shape == "living.AwaitApproval":
+            words = "the person has not answered about '%s' within %s, and may yet; `--timeout 600` waits for ten minutes, and `approvals list` says what they are asked" % (fields["name"], waited)
+        else:
+            words = "the session has not answered within %s, and may yet; what you asked for may be done all the same: look before you ask again. `--timeout 600` waits for ten minutes" % waited
+        print("not answered: " + words, file=sys.stderr)
         sys.exit(1)
     except (client.SendRefused, client.DispatchRefused, client.UnknownShape) as e:
         print("not answered: %s" % e, file=sys.stderr)

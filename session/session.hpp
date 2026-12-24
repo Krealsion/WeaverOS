@@ -118,6 +118,7 @@ struct Request {
   std::string file, build, pinned, at;
   bool rebuild = false; ///< of one allowed before, as `pinned`
   bool boxed = false;   ///< `build` runs in Loom's box: told of the bytes that were judged, and not of what is at `file` since
+  bool moved = false;   ///< a weave that was allowed at another role than it asks for now
   std::string folder;   ///< boxed: where the files are that it is handed; empty when it is handed none
   bool was_boxed = false; ///< what runs under this name now does: a native build in its place can do far more
   msg::Load load;
@@ -131,8 +132,11 @@ struct Request {
 struct Asked {
   std::string artifact, name, build;
   bool boxed = false;
-  std::string folder;
+  std::string folder, role; ///< of a boxed piece, and of a weave
 };
+
+/// What is said of a request when it is asked about.
+inline Asked shown(const Request& r) { return {r.artifact, r.name, r.build, r.boxed, r.folder, r.kind == Request::Kind::Weave ? r.weave.role : std::string()}; }
 
 /// "Allow its rebuilds until": any build of `artifact` that `owner` loads, until then.
 struct Rebuilds {
@@ -520,6 +524,17 @@ public:
   bool person(loom::WeaveId sender, std::string* name);
   /// Whether the sender may end the session: a person; or anyone, where the guests file names no person.
   bool may_end(loom::WeaveId sender);
+  /// Whether the core that runs is this one, by its build.
+  bool runs_core(const fs::path& core) const;
+  /// Why the sender may not name this path, or nothing. A person names what they like; anybody else one on this PC. One that
+  /// came by a pass is told of a `library` that is none no more than of one that is not there.
+  std::string not_to_be_named(loom::WeaveId sender, const std::string& path, bool library);
+  /// A path that is not on a disk here, which only a person names, is looked for on a thread of its own, as another PC may
+  /// take long to answer or never do. `then` is done in the session's turn once it is there, and says what came of it. The
+  /// name under which the desk hears of that (`Answered`).
+  std::string look_first(std::string library, std::string folder, std::function<bool(std::string*)> then);
+  /// Whether the sender is a guest from an account of its own, which may see less of this PC than the session does.
+  bool by_a_pass(loom::WeaveId sender);
   bool hold_back(const std::string& name, const std::string& by, const std::string& why, std::string* words);
   /// The hold this name is under, or null.
   const HeldBack* held_back(const std::string& name) const;
@@ -692,6 +707,7 @@ private:
   void approvals_turn();
   void read_rebuilds();
   void write_rebuilds();
+  void end_rebuilds(const std::string& artifact); ///< whoever's: it is denied, and once that is lifted its next load asks
   /// The held request for `name` (a piece's or weave's name, or "core"), or none.
   Request* request_named(const std::string& name);
   bool drop_request(const std::string& name, Request::Kind kind);
@@ -760,7 +776,7 @@ private:
   std::map<int, Lifting> _liftings;
   std::unique_ptr<Root> _root;
   std::uint16_t _port = 0;
-  std::string _started, _core_started;
+  std::string _started, _core_started, _core_build;
   int _copies = 0, _pictures = 0;
   bool _quit = false, _bringing_back = false;
   living::Held _held;
@@ -774,6 +790,15 @@ private:
     std::jthread thread; ///< last: it ends before what it writes to goes
   };
   std::vector<std::unique_ptr<Taking>> _taking;
+  struct Looking {
+    std::string key, why; ///< `why` it is not there; written by the thread before `done`
+    std::function<bool(std::string*)> then;
+    std::atomic<bool> done = false;
+    std::jthread thread;
+  };
+  std::vector<std::unique_ptr<Looking>> _looking;
+  int _next_looking = 1;
+  void looked_turn();
   int _next_taking = 1;
   std::string _apps_trouble; ///< what could not be written down, said once
   double _apps_again = 0, _apps_wait = 0; ///< when that is tried again, and how long it waits after
@@ -788,11 +813,14 @@ private:
     std::string artifact, build, pinned;
     bool rebuild = false, boxed = false;
     std::string folder;
+    bool moved = false; ///< it was allowed, and at another role
   };
   std::optional<Undecided> _undecided;
   std::string _asking_owner; ///< whose load the policy is asked about now
   std::string _asking_folder; ///< and which folder's files it would be handed, when it is boxed; empty for any other
   fs::path _asking_library;   ///< and where its library is, beside which its own are
+  std::string _asking_role;   ///< and where a weave is to stand; empty for a piece, and for one that stands there
+  std::map<std::string, std::string> _roles; ///< where the person let each weave stand, by artifact (approvals.json)
   std::map<std::string, std::string> _folders; ///< the one the person let each boxed piece be handed, by artifact (approvals.json)
   std::set<std::string> _let_in; ///< by developer mode, and not yet asked what they may say
   struct Seed {
@@ -801,7 +829,7 @@ private:
     struct Row {
       std::string artifact, name, build;
       bool boxed = false;
-      std::string folder;
+      std::string folder, role;
     };
     std::vector<Row> rows; ///< what the person was shown, by its build
   };

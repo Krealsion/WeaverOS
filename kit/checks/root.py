@@ -6,7 +6,7 @@ program, which runs at Medium integrity: a session asks for High, and turns it a
 start theirs with `--root-level medium`, which only a headless test session takes. The window itself, and
 Windows' prompt, are tried by a person: kit/checks/root_by_hand.py.
 """
-CHECK = {"seconds": 60, "needs": ["windows"], "parts": {"door": {}, "acts": {}, "speech": {}, "guests": {}, "closes": {}, "window": {}}}
+CHECK = {"seconds": 60, "needs": ["windows"], "parts": {"door": {}, "acts": {}, "speech": {}, "guests": {}, "closes": {}, "window": {}, "running": {}}}
 
 import ctypes as C
 import ctypes.wintypes as W
@@ -250,7 +250,22 @@ def acts(p):
     said = w.do("lift counter", "taken back")
     p.that("a denial is lifted as root", "taken back" in said and "counter:" not in p.s.guest("approvals", "list"), said)
     # A hold.
+    watched = p.s.lib(trial.WEAVE, "watched.dll")
+    p.s.guest("load-weave", "watched", watched, "check.watched", "--watch", who="grace")
+    w.do("allow watched", "is loaded")
+    grace = guest.come_in("grace", p.s.home)
+    grace.call("living.AskStatus", {}, role="living.desk", timeout=10)
     p.s.guest("hold", "grace", "looping", who="joshua")
+    try:
+        said = repr(grace.call("living.AskStatus", {}, role="living.desk", timeout=3))
+    except Exception as e:  # noqa: BLE001
+        said = type(e).__name__
+    p.that("a hold closes the connection that is there", said == "Disconnected", said)
+    said = p.s.guest("hold", "joshua", who="joshua")
+    p.that("and is for agents, not for a person", "is a person" in said, said)
+    trial.rebuild(watched)
+    time.sleep(1.5)
+    p.that("new code of a held agent's weave is left alone", p.s.asked().count("watched") == 1 and "'watched'" not in p.s.guest("approvals", "list"), p.s.asked())
     said = w.do("lift grace", "may come in again")
     p.that("and so is a hold", "may come in again" in said and "connected" in p.s.guest("status", who="grace"), said)
     # The host's voice.
@@ -307,7 +322,7 @@ def speech(p):
     p.s.guest("do", "counter", "press:Space")
     time.sleep(1)
     p.that("and is heard again", p.s.guest("log", "400").count("counter's zengine.Picture") == n)
-    for line, says in (("allow counter zengine.Picture", "has no destination"), ("allow counter any shape -> role living.desk", "cannot be expressed"), ("allow nobody", "nothing here is called"),
+    for line, says in (("allow counter zengine.Picture", "has no destination"), ("allow counter any shape -> role living.desk", "cannot be expressed"), ("allow nobody", "nothing here is called"), ("allow counter observe any shape", "not what is seen"), ("allow counter observe Tick v1", "not what is seen"),
                        ("revoke counter Nothing v1 -> any target", "has no rule"), ("allow counter zengine.Picture v1 -> role zengine.screen", "may say that already")):
         row = w.line(line)
         p.that("`%s` does nothing, and says why" % line, not row[1] and says in row[2], row)
@@ -334,6 +349,27 @@ def speech(p):
     p.start()
     p.that("an older home put back gives no word back", until(lambda: "may say: nothing" in p.s.guest("who", "counter"), 5), p.s.guest("who", "counter"))
     p.that("nor lets what was denied run", "other" not in p.s.guest("status").split("pieces")[-1] or "denied" in p.s.guest("approvals", "list"), p.s.guest("approvals", "list"))
+    # Through a stand-in of its own a weave says no more than it may say itself.
+    prober, w = os.path.join(trial.where.checks(), trial.where.system.library("check-prober")), p.root()
+    for n in ("one", "two"):
+        p.s.guest("load-weave", n, p.s.lib(prober, n + "-prober.dll"), "check." + n)
+        w.do("allow " + n, "is loaded")
+
+    def tries(who, what, at=""):
+        try:
+            return p.me.call("check.prober.Try", {"what": what, "as": at, "to": ""}, role="check." + who, timeout=2)["heard"]
+        except Exception:  # noqa: BLE001 - one that may say nothing answers nothing
+            return None
+        finally:
+            time.sleep(0.4)
+    tries("one", "stand", "place.one"), tries("two", "stand", "place.two")
+    before = tries("one", "")
+    tries("two", "say", "place.two")
+    p.that("what a weave says through its stand-in is heard", tries("one", "") == before + 1, (before, tries("one", "")))
+    w.do("revoke two", "from now on")
+    w.do("allow two living.weaves.Say v1 -> role place.two", "from now on")
+    tries("two", "say", "place.two")
+    p.that("and no more once the weave may not say it", tries("one", "") == before + 1, (before, tries("one", ""), p.s.guest("log", "8")))
 
 
 def guests(p):
@@ -347,11 +383,67 @@ def guests(p):
     p.that("the shared log says so, and by which rule", until(lambda: "refused ada's living.Answered v1 to 'living.desk': a guest speaks to" in p.s.guest("log", "50"), 3), p.s.guest("log", "20"))
     said = p.raw("ada", "living.piece.counter", "zengine.ShowBoxes", {"on": False})
     p.that("it does reach what is loaded, at its role", "CapabilityDenied" not in said, said)
+    p.s.guest("load", "mine", p.s.lib(PIECE, "mine.dll"), who="grace")
+    for name, times in (("counter", 3), ("mine", 7)):
+        p.s.guest("do", name, *["press:Space"] * times)
+    time.sleep(0.6)
+    p.s.guest("keep")
+    with open(os.path.join(p.s.home, "held", "mine.held"), "rb") as f:
+        mine = f.read()
+    said = p.raw("grace", "living.piece.counter", "zengine.Recall", {"kept": mine[mine.index(b"ZK1"):]})
+    time.sleep(0.5)
+    now = p.s.guest("read", "counter").splitlines()[:1]
+    p.that("but no piece is given another's state by a guest", "CapabilityDenied" in said and now == ["Count: 3"], (now, said))
+    said = {n: p.raw("grace", "living.piece.counter", "zengine." + n, f) for n, f in (("Step", {"number": 1, "dt": 1.0, "times": 600, "width": 9.0, "height": 9.0, "events": []}), ("Closing", {}), ("Files", {"files": []}), ("AssetsChanged", {}))}
+    p.that("nor told what the session alone tells it", all("CapabilityDenied" in x for x in said.values()), said)
+    p.s.guest("unload", "mine")
     p.s.guest("unload", "counter")
     said = p.s.guest("shutdown", "I would like to", who="ada")
     p.that("an agent does not end the session where there is a person", "only a person" in said and p.s.proc.poll() is None, said)
     said = p.s.guest("who", "ada", who="grace")
     p.that("`who` says what a guest may say", "whatever is loaded hears" in said, said)
+
+
+def running(p):
+    """The question about everything running, and a denial that comes while it is up."""
+    for n in ("one", "two"):
+        p.s.guest("load", n, p.s.lib(PIECE, n + ".dll"))
+        p.s.answer(n, "allow")
+        until(lambda: p.s.runs(n), 6)
+    c = guest.come_in("ada", p.s.home)
+    c.ask("living.AskSeed", {"why": "the check"}, role="living.desk", fire=True)
+    until(lambda: "seed" in p.s.asked(), 5)
+    w = p.root()
+    w.do("deny two", "is denied")
+    p.s.answer("seed", "allow")
+    p.that("a yes to everything running", until(lambda: "allowed everything running" in p.s.guest("log", "50"), 5), p.s.guest("log", "10"))
+    p.that("does not undo what was denied while it was read", not p.s.rules()["two"]["may_run"] and p.s.rules()["one"]["may_run"], p.s.rules()["two"])
+    p.that("and says so", "two: it was denied since" in p.s.guest("log", "50"), p.s.guest("log", "10"))
+    said = p.s.guest("load", "two", p.s.lib(PIECE, "two.dll"))
+    p.that("which stays out", "denied" in said, said)
+    c.close()
+    # A denial ends what was allowed for a day before it, whoever says it: once it is lifted, the next load asks, as `lift` says.
+    for how in ("root", "dialog"):
+        name = "day-" + how
+        lib = p.s.lib(PIECE, name + ".dll")
+        p.s.guest("load", name, lib)
+        p.s.answer(name, "rebuilds")
+        until(lambda: p.s.runs(name), 6)
+        if how == "root":
+            w.do("deny " + name, "is denied")
+        else:
+            other = p.s.lib(PIECE, name + "-graces.dll")
+            trial.rebuild(other)
+            p.s.guest("reload", name, other, who="grace")
+            p.s.answer(name, "deny")
+            until(lambda: not p.s.rules()[name]["may_run"], 5)
+        row = w.line("lift " + name)
+        w.enter(row)
+        w.until(lambda: "taken back" in w.words())
+        trial.rebuild(lib)
+        said = p.s.guest("reload" if how == "dialog" else "load", name, *([] if how == "dialog" else [lib]))
+        p.that("denied by the %s and lifted, its next build asks, whatever was allowed for the day before" % how, "its next load asks you" in row[2] and "waits for the person" in said, (row, said))
+        p.s.answer(name, "notnow")
 
 
 def closes(p):
@@ -534,7 +626,7 @@ def window(p):
 
 PARTS = {"door": (door, {"more": ()}), "acts": (acts, {"asking": True}), "speech": (speech, {"asking": True}),
          "guests": (guests, {}), "closes": (closes, {"more": ("--root-level", "medium", "--root-seconds", "3")}),
-         "window": (window, {})}
+         "window": (window, {}), "running": (running, {"asking": True})}
 
 
 if __name__ == "__main__":

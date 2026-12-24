@@ -23,6 +23,11 @@ constexpr const char* guests_roles[] = {desk_role, mail::role, log::role, turns:
 /// The session's word to itself, said at its own desk; from anyone else the desk refuses it.
 bool own_word(const loom::Schema& s) { return s.name() == Stepped::zen_name || s.name() == Answered::zen_name; }
 
+/// What Zengine's pieces hear of the session that shows them: when to begin and move, their files, and what they are to be
+/// from now on. A guest has the desk for all of that, which says whose doing it was. To see where things are is for
+/// anybody.
+bool sessions_own(const loom::Schema& s) { return s.name().starts_with("zengine.") && s.name() != zen::msg::ShowBoxes::zen_name; }
+
 loom::LiveAuthority everything() {
   loom::LiveAuthority all;
   all.allow_any().allow_observe_any();
@@ -63,7 +68,8 @@ loom::LiveAuthority Session::speech_of(loom::WeaveId id) const {
   }
   // A guest: what the loaded ones hear, at the roles they stand at.
   const auto hears = [&](loom::WeaveId who, const std::string& role) {
-    for (const auto& shape : _bus.accepted_schemas(who)) out.allow_to_role(shape->name(), shape->version(), role);
+    for (const auto& shape : _bus.accepted_schemas(who))
+      if (!sessions_own(*shape)) out.allow_to_role(shape->name(), shape->version(), role);
   };
   for (const auto& p : _pieces) hears(p->id, piece_role_prefix + p->name);
   for (const auto& w : _weaves) hears(w->id, w->role);

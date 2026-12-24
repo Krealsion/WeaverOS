@@ -1,7 +1,7 @@
 """try_installer: the installer's whole life on this account: put in, opened, a newer one over it while all runs, back, mended,
 taken out. Whoever makes a release runs it on the files in dist/:
 
-    python release/windows/try_installer.py dist/weaveros-<v>-windows-x64-setup.exe --newer <another version's>
+    python release/windows/try_installer.py dist/weaveros-<v>-windows-x64-setup.exe --newer <another version's, with a file less>
 
 It really installs, with no window, for the account that it runs in: into a folder with blanks and umlauts that it makes,
 and with a data folder of its own, so that nobody's WeaverOS is touched. It writes down first what an installer may change in
@@ -111,10 +111,14 @@ class Life:
         until(lambda: not os.path.exists(os.path.join(self.app, "unins000.exe")), 30)
         return code.value
 
-    def whole(self):
-        """The files that are to be there and are not."""
+    def listed(self):
+        """The files that the installer says it has put in."""
         with open(os.path.join(self.app, "files.txt"), encoding="utf-8-sig") as f:
-            return [n for n in f.read().split("\n") if n and not os.path.isfile(os.path.join(self.app, n))]
+            return [n for n in f.read().split("\n") if n]
+
+    def whole(self):
+        """Those of them that are not there."""
+        return [n for n in self.listed() if not os.path.isfile(os.path.join(self.app, n))]
 
     def taken_away(self):
         """What a virus scanner has made away with: a program that was there and is not, or that nobody may read."""
@@ -179,10 +183,14 @@ def main():
         c.that("Enter has the tutorial, and the terminal makes room for it", t.until(lambda: "'first-steps'" in t.said() and " open" in t.said(), 40) and t.until(lambda: not t.shown(), 10), t.said()[-500:])
         t.hotkey(), t.until(t.shown)
         # ---- a newer one over it, while all of it runs ----
-        session, pid = life.keeper(), t.pid
+        session, pid, older = life.keeper(), t.pid, set(life.listed())
+        with open(os.path.join(life.app, "docs", "mine.txt"), "w") as f:
+            f.write("a person's own")
         c.that("a newer one goes over it while a session and the terminal run", life.put_in(newer, "/TASKS=desktop,signin,path", log="newer.log") == 0 and not life.whole(), life.whole()[:5])
         c.that("which both go on as they were", session.startswith("pid") and life.keeper() == session and t.running() and t.pid == pid, (session, life.keeper()))
-        c.that("what the newer has no more is gone, and what is not of the installer stays", not os.path.exists(os.path.join(life.app, "docs", "gone-in-the-newer.md")), files(os.path.join(life.app, "docs")))
+        gone = older - set(life.listed())
+        c.that("what the newer has no more is gone (%d files), and what is not of the installer stays" % len(gone),
+               gone and not [f for f in gone if os.path.exists(os.path.join(life.app, f))] and os.path.isfile(os.path.join(life.app, "docs", "mine.txt")), (sorted(gone)[:5], files(os.path.join(life.app, "docs"))))
         now = account()
         c.that("what was ticked is there: the desktop, the sign-in and the PATH", "WeaverOS.lnk" in now["desktop"] and STARTUP in now["menu"] and now["run"] == before["run"] and
                now["path"][0].endswith(life.app) and now["path"][1] == (before["path"] or (0, winreg.REG_SZ))[1], (now["desktop"], now["run"], now["path"]))
@@ -204,7 +212,7 @@ def main():
         c.that("put in once more, it has each of its files again", life.whole() != [] and life.put_in(setup, log="again.log") == 0 and not life.whole(), life.whole())
         # ---- taken out ----
         t.start(), t.until(t.let_in, 30)
-        c.that("it is taken out while it runs", life.take_out() == 0 and until(lambda: not os.path.exists(life.app), 20), files(life.app) if os.path.exists(life.app) else "")
+        c.that("it is taken out while it runs, and leaves only what somebody else put there", life.take_out() == 0 and until(lambda: files(life.app) == [r"docs\mine.txt"], 20), files(life.app)[:9])
         c.that("and nothing of it runs any more", until(lambda: not sum(map(life.runs, ("weaveros.exe", "living-session.exe", "weaveros-keeper.exe"))), 20))
         left = files(life.data)
         c.that("what was made is there, and none of its programs", any("first-steps" in f for f in left) and "session\\guests.json" in left and not [f for f in left if f.endswith((".exe", "living-core.dll"))], [f for f in left if f.endswith((".exe", ".dll"))])

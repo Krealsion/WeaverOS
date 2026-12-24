@@ -2,7 +2,7 @@
 # nothing beside it. It is copied into the home it keeps.
 add_library(weaveros-home STATIC home.cpp home.hpp keep.cpp keep.hpp system.hpp)
 target_include_directories(weaveros-home PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/session")
-target_link_libraries(weaveros-home PUBLIC zengine living-secret PRIVATE zengine-warnings)
+target_link_libraries(weaveros-home PUBLIC zengine living-secret living-door PRIVATE zengine-warnings)
 if(WIN32)
   target_sources(weaveros-home PRIVATE system_windows.cpp)
   target_link_libraries(weaveros-home PRIVATE ws2_32 advapi32 ole32 oleaut32 wbemuuid comsuppw)

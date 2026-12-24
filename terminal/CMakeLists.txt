@@ -5,7 +5,7 @@ add_library(terminal-line STATIC aliases.cpp commands.cpp line.cpp)
 if(WIN32) # what reaches a session and what runs a program from the terminal ask Windows for it, and have no other half yet
   target_sources(terminal-line PRIVATE link.cpp program.cpp)
 endif()
-target_link_libraries(terminal-line PUBLIC zengine loom::terminal loom::bridge PRIVATE zengine-warnings)
+target_link_libraries(terminal-line PUBLIC zengine loom::terminal loom::bridge PRIVATE living-door zengine-warnings)
 target_include_directories(terminal-line PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 zen_detail_same_runtime(terminal-line)
 
@@ -29,6 +29,9 @@ endif()
 # The program, with its code in it, as zen_add_game's -ship makes one; its main is its own.
 zen_add_test(test-pane test_pane.cpp pane.cpp editor.cpp)
 target_link_libraries(test-pane PRIVATE terminal-line terminal-cells)
+
+zen_add_test(test-link test_link.cpp)
+target_link_libraries(test-link PRIVATE terminal-line living-door ws2_32)
 
 add_executable(weaveros main.cpp terminal.cpp welcome.cpp pane.cpp program_window.cpp editor.cpp window.cpp errand.cpp chore.cpp again.cpp)
 target_link_libraries(weaveros PRIVATE terminal-line terminal-cells weaveros-home zengine-player zengine-warnings user32 shell32 ole32)

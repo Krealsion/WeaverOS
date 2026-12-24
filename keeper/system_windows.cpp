@@ -183,17 +183,11 @@ int free_port(int first) {
   return found;
 }
 
-std::optional<fs::path> hand_to(const std::string& account, const fs::path& folder, const std::string& name, const std::string& words, std::string* why) {
-  const fs::path to = folder / name;
-  // Whose it is to be, before anything is made.
-  BYTE theirs[SECURITY_MAX_SID_SIZE], ours[SECURITY_MAX_SID_SIZE], system[SECURITY_MAX_SID_SIZE];
-  const auto look_up = [](const std::wstring& who, BYTE* sid) {
-    DWORD n = SECURITY_MAX_SID_SIZE, m = 300;
-    wchar_t domain[300];
-    SID_NAME_USE use{};
-    return ::LookupAccountNameW(nullptr, who.c_str(), sid, &n, domain, &m, &use) && use == SidTypeUser;
-  };
-  if (!look_up(living::path_of(account).wstring(), theirs)) return *why = "Windows knows no account '" + account + "'", std::nullopt;
+namespace {
+/// Open this to the system, to this account and to that one, which may do no more than `may`, and to nobody else. What is
+/// made in a folder later is as open as the folder (`inherited`). Nothing when it is so, or why not.
+std::string open_to(const fs::path& what, BYTE* theirs, DWORD may, bool inherited) {
+  BYTE ours[SECURITY_MAX_SID_SIZE], system[SECURITY_MAX_SID_SIZE];
   {
     HANDLE token = nullptr;
     BYTE user[300];
@@ -201,29 +195,53 @@ std::optional<fs::path> hand_to(const std::string& account, const fs::path& fold
     const bool ok = ::OpenProcessToken(::GetCurrentProcess(), TOKEN_QUERY, &token) && ::GetTokenInformation(token, TokenUser, user, sizeof user, &n) &&
                     ::CopySid(SECURITY_MAX_SID_SIZE, ours, reinterpret_cast<TOKEN_USER*>(user)->User.Sid) && ::CreateWellKnownSid(WinLocalSystemSid, nullptr, system, &m);
     if (token) ::CloseHandle(token);
-    if (!ok) return *why = "Windows would not say who you are", std::nullopt;
+    if (!ok) return "Windows would not say who you are";
   }
-
-  // Closed to everyone else before anything is in it.
-  EXPLICIT_ACCESSW may[3] = {};
+  EXPLICIT_ACCESSW all[3] = {};
   DWORD rows = 0;
-  const auto let = [&](BYTE* sid, DWORD what) {
-    EXPLICIT_ACCESSW& e = may[rows++];
-    e.grfAccessPermissions = what, e.grfAccessMode = SET_ACCESS, e.grfInheritance = NO_INHERITANCE;
+  const auto let = [&](BYTE* sid, DWORD access) {
+    EXPLICIT_ACCESSW& e = all[rows++];
+    e.grfAccessPermissions = access, e.grfAccessMode = SET_ACCESS, e.grfInheritance = inherited ? SUB_CONTAINERS_AND_OBJECTS_INHERIT : NO_INHERITANCE;
     e.Trustee.TrusteeForm = TRUSTEE_IS_SID, e.Trustee.ptstrName = reinterpret_cast<LPWSTR>(sid);
   };
   let(system, FILE_ALL_ACCESS), let(ours, FILE_ALL_ACCESS);
-  if (!::EqualSid(ours, theirs)) let(theirs, FILE_GENERIC_READ | DELETE);
+  if (!::EqualSid(ours, theirs)) let(theirs, may);
   PACL list = nullptr;
+  std::wstring at = what.wstring();
+  const DWORD made = ::SetEntriesInAclW(rows, all, nullptr, &list);
+  const DWORD closed = made == ERROR_SUCCESS ? ::SetNamedSecurityInfoW(at.data(), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION, nullptr, nullptr, list, nullptr) : made;
+  if (list) ::LocalFree(list);
+  return closed == ERROR_SUCCESS ? std::string() : std::format("Windows would not close {} to others (error {})", utf8(what), closed);
+}
+bool look_up(const std::string& account, BYTE* sid) {
+  DWORD n = SECURITY_MAX_SID_SIZE, m = 300;
+  wchar_t domain[300];
+  SID_NAME_USE use{};
+  return ::LookupAccountNameW(nullptr, living::path_of(account).c_str(), sid, &n, domain, &m, &use) && use == SidTypeUser;
+}
+} // namespace
+
+std::optional<fs::path> shown_to(const std::string& account, const fs::path& folder, std::string* why) {
+  BYTE theirs[SECURITY_MAX_SID_SIZE];
+  if (!look_up(account, theirs)) return *why = "Windows knows no account '" + account + "'", std::nullopt;
+  std::error_code bad;
+  fs::remove_all(folder, bad); // it may have been another account's
+  fs::create_directories(folder, bad);
+  if (*why = open_to(folder, theirs, FILE_GENERIC_READ | FILE_GENERIC_EXECUTE, true); !why->empty()) return fs::remove_all(folder, bad), std::nullopt;
+  return folder;
+}
+
+std::optional<fs::path> hand_to(const std::string& account, const fs::path& folder, const std::string& name, const std::string& words, std::string* why) {
+  const fs::path to = folder / name;
+  // Whose it is to be, before anything is made.
+  BYTE theirs[SECURITY_MAX_SID_SIZE];
+  if (!look_up(account, theirs)) return *why = "Windows knows no account '" + account + "'", std::nullopt;
   std::error_code bad;
   fs::create_directories(folder, bad);
   fs::remove(to, bad);
   { std::ofstream(to, std::ios::binary); }
-  std::wstring at = to.wstring();
-  const DWORD made = ::SetEntriesInAclW(rows, may, nullptr, &list);
-  const DWORD closed = made == ERROR_SUCCESS ? ::SetNamedSecurityInfoW(at.data(), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION, nullptr, nullptr, list, nullptr) : made;
-  if (list) ::LocalFree(list);
-  if (closed != ERROR_SUCCESS) return fs::remove(to, bad), *why = std::format("Windows would not close the file to others (error {})", closed), std::nullopt;
+  // Closed to everyone else before anything is in it.
+  if (*why = open_to(to, theirs, FILE_GENERIC_READ | DELETE, false); !why->empty()) return fs::remove(to, bad), std::nullopt;
   {
     std::ofstream out(to, std::ios::binary | std::ios::trunc); // written in place, as a new file would be open to others
     out << words;

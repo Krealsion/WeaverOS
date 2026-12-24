@@ -55,7 +55,11 @@ def ask_session(home, who, shape, fields):
     except (OSError, ValueError, StopIteration):
         return None
     where.use_loom_client()
-    if where.strangers_door(endpoint, home, own):
+    try:
+        where.its_door(endpoint, home, own)
+    except where.NotItsDoor as e:
+        if not e.down:
+            print("lock: %s" % e, file=sys.stderr)
         return None
     try:
         from loom_session import client

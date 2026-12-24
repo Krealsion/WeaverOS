@@ -1,5 +1,7 @@
 #include "link.hpp"
 
+#include <door.hpp>
+
 #include <zen/admission.hpp>
 #include <zen/bridge/channel.hpp>
 #include <zen/bridge/client.hpp>
@@ -174,6 +176,9 @@ struct Link::Impl {
     const loom::socket_t socket =
         loom::bridge_connect_tcp(listen.substr(0, colon), std::uint16_t(std::atoi(listen.c_str() + colon + 1)), &error);
     if (socket == loom::kInvalidSocket) return "no session is up here";
+    // The secret is in the first message: so whose program it is comes before it, and after there is somebody.
+    if (const std::string why = living::not_its_door({setup.home / "door.json", std::uint16_t(std::atoi(listen.c_str() + colon + 1)), text_at(&*door, "pid"), text_at(&*door, "began")}); !why.empty())
+      return loom::bridge_close(socket), why;
     client = std::make_unique<loom::BridgeClient>(socket);
     if (!client->hello(setup.name, credential) || !client->await_admission(2500)) {
       const std::string why = client->denied() ? "the session did not let you in: " + client->denial()

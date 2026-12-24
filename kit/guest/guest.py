@@ -76,6 +76,7 @@ from loom_session.wire import Disconnected  # noqa: E402
 DESK = "living.desk"
 ADMIT_SECONDS = 2.5  # how long one connection waits to be let in
 ADMIT_TRIES = 4      # connections made before the door is said not to admit
+NOBODY = "no door is open at %s any more, where %s was: the session is not running now. `start` in the terminal starts it"
 
 class NoWay(Exception):
     """Why one cannot come in; `code` is what guest.py exits with."""
@@ -126,9 +127,10 @@ def come_in(name, home="", credential=None, say=lambda words: None):
     last = None
     home = home or where.HOME
     for attempt in range(1, ADMIT_TRIES + 1):
-        stranger = where.strangers_door(endpoint, home, where.pass_of(name, home))  # before each: the first may have ended since
-        if stranger:
-            raise NoWay(stranger)
+        try:
+            where.its_door(endpoint, home, where.pass_of(name, home))  # before each: it may have ended since the last
+        except where.NotItsDoor as e:
+            raise NoWay(str(e) if not e.down else NOBODY % (endpoint, home))
         try:
             c = client.Connection(endpoint, credential, claimed=name + "+compat",
                                   admit_timeout=ADMIT_SECONDS)
@@ -140,7 +142,7 @@ def come_in(name, home="", credential=None, say=lambda words: None):
             if "within" not in last:
                 break  # refused outright: asking again changes nothing
         except ConnectionRefusedError:
-            raise NoWay("no door is open at %s any more, where %s was: the session is not running now. `start` in the terminal starts it" % (endpoint, home or where.HOME))
+            raise NoWay(NOBODY % (endpoint, home))
         except (Disconnected, OSError) as e:
             last = str(e) or "it closed the connection"
     raise NoWay("the door at %s did not admit '%s': %s" % (endpoint, name, last))
@@ -539,7 +541,7 @@ def take_pass(file):
         print("guest: %s is no pass this account can read (%s)" % (file, e), file=sys.stderr)
         return 1
     if not system.WINDOWS:
-        p.setdefault("of", os.stat(file).st_uid)  # whoever made it: the session it lets in to is theirs (where.strangers_door)
+        p.setdefault("of", os.stat(file).st_uid)  # whoever made it: the session it lets in to is theirs (where.its_door)
     to = where.pass_file(name)
     system.made_private(to, json.dumps(p, indent=2))
     print("the pass of '%s' is in %s" % (name, to))

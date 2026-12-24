@@ -579,9 +579,21 @@ void Session::open_door() {
     else if (c.state == loom::ConnectionState::Closed) _granted.erase(c.session.value);
   });
   note("", std::format("the door is open on 127.0.0.1:{} for {} guest(s) named in guests.json", _port, _guests.size()), false);
-  write_file(_options.home / "door.json",
-             std::format("{{\n  \"listen\": \"127.0.0.1:{}\",\n  \"pid\": \"{}\",\n  \"started\": \"{}\"\n}}\n", _port,
-                         own_number(), _started));
+  // Whose door it is, by which a guest knows it from another program's that has the port one day (core/door).
+  const std::string began = living::began(own_number());
+  const std::string door = std::format("{{\n  \"listen\": \"127.0.0.1:{}\",\n  \"pid\": \"{}\",{}\n  \"started\": \"{}\"\n}}\n", _port, own_number(),
+                                       began.empty() ? "" : "\n  \"began\": \"" + began + "\",", _started);
+  write_file(_options.home / "door.json", door);
+  // Once more for each account that has a pass, where it may read it (keeper/home.cpp): it sees nothing else in here.
+  std::error_code none;
+  for (const auto& each : fs::directory_iterator(_options.home / "passes", none)) {
+    bool told = !each.is_directory(none);
+    for (int tries = 0; !told && tries < 20; ++tries) { // it may be reading it now
+      if (tries) SDL_Delay(50);
+      told = write_file(each.path() / "door.json", door);
+    }
+    if (!told) note("", utf8(each.path() / "door.json") + " could not be written, so the guest it is for cannot tell this door, and says nothing at it", true);
+  }
 }
 
 // ---- pieces ----

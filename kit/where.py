@@ -39,7 +39,7 @@ def pass_file(name):
 
 
 def pass_of(name, home=""):
-    """That pass, {"name", "listen", "credential"}, when there is one and `home` is no other session's than
+    """That pass, {"name", "listen", "credential"} and what tells its session's door (its_door), when there is one and `home` is no other session's than
     this account's own: a home that is named goes before a pass."""
     if not name or (home and os.path.normcase(os.path.abspath(home)) != os.path.normcase(os.path.abspath(HOME))):
         return None
@@ -51,18 +51,54 @@ def pass_of(name, home=""):
         return None
 
 
-def strangers_door(endpoint, home="", own=None):
-    """Why no secret is said at this door: another account of this machine listens there, and not the one whose session's
-    home, or whose pass (`own`), says that this is its door. Empty when it is that one, or when it cannot be told."""
-    try:
-        whose = own.get("of") if own else os.stat(os.path.join(home, "door.json")).st_uid
-        there = system.who_listens(int(endpoint.rpartition(":")[2]))
-    except (OSError, ValueError):
-        return ""
-    if system.WINDOWS or whose is None or there is None or there == whose:
-        return ""
-    return "a program of the account '%s' listens at %s, and the session is one of '%s': nothing was said to it. It may be waiting for your secret" % (
-        system.account_name(there), endpoint, system.account_name(whose))
+NOTHING = ": nothing was said to it"
+WAITS = ". It may be waiting for your secret"
+
+
+class NotItsDoor(Exception):
+    """Why no secret is said at a door. `down`: nobody listens there at all."""
+
+    def __init__(self, words, down=False):
+        super().__init__(words)
+        self.down = down
+
+
+def its_door(endpoint, home="", own=None):
+    """Nothing, when it is the session of this home, or the one this pass (`own`) lets in to, that listens there; else a
+    NotItsDoor. A guest says its secret in its first message, and any account may listen on a port that is free: this is
+    asked before each. core/door has the same in C++, and says what each system tells of another account's programs.
+    WEAVEROS_ANY_DOOR=1 asks nothing, for who knows better."""
+    if os.environ.get("WEAVEROS_ANY_DOOR") == "1":
+        return
+    port, file = int(endpoint.rpartition(":")[2]), own.get("door") if own else os.path.join(home, "door.json")
+    pid = began = None
+    wrong, same = "", False
+    if system.WINDOWS and file:
+        try:
+            with open(file, encoding="utf-8") as f:
+                door = json.load(f)
+            pid, began = int(door["pid"]), door.get("began")
+            # A number is given again once its process is gone, and who starts enough programs is given it: so its
+            # beginning too. A session from before that was written down is the person's own program, or is not told.
+            same = system.began(pid) == str(began) if began else not own and system.ours(pid)
+        except (OSError, ValueError, KeyError, TypeError) as e:
+            wrong = "%s cannot be read (%s)" % (file, e)
+    there = system.who_listens(port)  # last, as it may be another in a moment
+    if there is None:
+        raise NotItsDoor("nobody listens at %s" % endpoint, down=True)
+    if system.WINDOWS:
+        if same and there == pid:
+            return
+        why = ("whose it is cannot be told, as this pass is from before that was asked: have the person make another, `pass %s`" % own.get("name") if not file else
+               "whose it is cannot be told, as " + wrong if wrong else
+               "is not the session that has its door there, %d" % pid if there != pid else
+               "has the number of the session, and began at another time" if began else
+               "whose it is cannot be told, as the session is from before it wrote that down")
+        raise NotItsDoor("the process %d listens at %s, and %s%s" % (there, endpoint, why, NOTHING) + (WAITS if pid and (began or there != pid) else ""))
+    whose = own.get("of") if own else os.stat(file).st_uid
+    if there != whose:
+        raise NotItsDoor("a program of the account '%s' listens at %s, and %s%s" % (system.account_name(there), endpoint, "the session is one of '%s'" % system.account_name(whose) if whose is not None else
+                         "whose session it is, this pass does not say: have the person make another, `pass %s`" % own.get("name"), NOTHING) + (WAITS if whose is not None else ""))
 
 
 def _written(key, repo=REPO):

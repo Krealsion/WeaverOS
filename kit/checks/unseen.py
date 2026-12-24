@@ -39,6 +39,7 @@ class Display:
         self.env = {k: v for k, v in os.environ.items() if k not in ("DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "SDL_VIDEO_DRIVER", "SWAYSOCK")}
         # A folder of its own: Wayland looks for a display in it by itself, and would find this machine's.
         self.env["XDG_RUNTIME_DIR"] = self.folder
+        self.env["LIBGL_ALWAYS_SOFTWARE"], self.env["VK_DRIVER_FILES"] = "1", "/dev/null"
         self.env["DBUS_SESSION_BUS_ADDRESS"] = "unix:path=%s/none" % self.folder  # nor is anything said to its desktop
 
     @classmethod
@@ -81,14 +82,22 @@ class X11(Display):
                 continue
             self.number = n
             self.server = self.begin("Xvfb", ":%d" % n, "-screen", "0", size + "x24", "-nolisten", "tcp", "-noreset")
-            if until(lambda: self.server.poll() is not None or os.path.exists("/tmp/.X11-unix/X%d" % n), 5) and self.server.poll() is None:
-                break
+            if until(lambda: self.server.poll() is not None or (os.path.exists("/tmp/.X11-unix/X%d" % n) and self.owner(n) == self.server.pid), 5) and self.server.poll() is None:
+                break  # and not another's, that was begun in the same moment
             self.programs.remove(self.server)
         self.env["DISPLAY"] = ":%d" % self.number
         if scale != 1:
             subprocess.run(["xrdb", "-merge"], input="Xft.dpi: %d\n" % (96 * scale), env=self.env, text=True)
         self.begin("openbox")
         until(lambda: self.ask("xdotool", "get_desktop"), 5)  # the window manager is there
+
+    @staticmethod
+    def owner(number):
+        try:
+            with open("/tmp/.X%d-lock" % number) as f:
+                return int(f.read())
+        except (OSError, ValueError):
+            return 0
 
     def window(self, title):
         return (self.ask("xdotool", "search", "--onlyvisible", "--name", title).split() or [""])[-1]
@@ -260,10 +269,18 @@ class Hands:
     def now(self):
         return int(time.monotonic() * 1000) & 0xFFFFFFFF
 
+    MODIFIERS = {42: 1, 29: 4, 56: 8}  # Shift, Ctrl and Alt, as the keymap counts them: such a keyboard says them itself
+
+    def press(self, code, down):
+        self.say(self.board, 1, struct.pack("III", self.now(), code, down))
+        if code in self.MODIFIERS:
+            self.held = getattr(self, "held", 0) | self.MODIFIERS[code] if down else getattr(self, "held", 0) & ~self.MODIFIERS[code]
+            self.say(self.board, 2, struct.pack("IIII", self.held, 0, 0, 0))
+        self.settle()
+
     def key(self, code):
         for down in (1, 0):
-            self.say(self.board, 1, struct.pack("III", self.now(), code, down))
-            self.settle()
+            self.press(code, down)
             time.sleep(0.02)
 
     def click(self, x, y, of):

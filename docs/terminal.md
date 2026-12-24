@@ -53,6 +53,7 @@ or `log`, before you do it again. A command that failed never turns into a lette
 | `log`, `log find <words>`, `log show <n>`, `log follow` | the shared log; with `--of me` before the words your own, with `--of root` what was done as root |
 | `log note <words>` | a line in the shared log, for every agent |
 | `logs`, `logs <words>`, `open logs` | [the logs](#the-logs), to look through and follow, in a tab or in a window |
+| `push`, `commits`, `open push` | [your repositories](git.md): what was not sent yet, and the sending of it after your yes; what is new in them |
 | `run <program> ...`, `open <program> ...` | [a program](#programs-in-it), in a tab or in a window of its own |
 | `desk` | [your desk](#the-desk), in a tab of its own. `desk-is <path>` says where it is |
 | `hold <agent> [<why>]`, `hold all` | turn an agent away until you lift it |

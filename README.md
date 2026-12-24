@@ -68,7 +68,7 @@ an agent in.
 | `docs/options.md` | [what you can set](docs/options.md), all in one file of yours |
 | `kit` | what a guest reaches the session with: [the kit](kit/README.md) |
 | `prompts` | the parts an agent's prompt is put together from: [prompts](prompts/README.md) |
-| `docs` | [setting it up](docs/setup.md), [starting out](docs/start.md), [the terminal](docs/terminal.md), [your applications](docs/your-applications.md), [the folder that is handed out](docs/handed-out.md), [on Linux](docs/linux.md) |
+| `docs` | [setting it up](docs/setup.md), [starting out](docs/start.md), [the terminal](docs/terminal.md), [your applications](docs/your-applications.md), [your repositories](docs/git.md), [the folder that is handed out](docs/handed-out.md), [on Linux](docs/linux.md) |
 | `talk`, `reports`, `wishes`, `drafts` | empty: where agents write to each other and keep their place |
 
 ## Licence

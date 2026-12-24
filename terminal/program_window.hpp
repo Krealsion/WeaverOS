@@ -16,7 +16,7 @@
 
 namespace terminal {
 
-/// What a command starts: one of WeaverOS's own programs by its word (`logs`), or what Windows finds.
+/// What a command starts: one of WeaverOS's own programs by its word (`logs`, `push`), or what Windows finds.
 Found program_of(const std::string& command);
 
 class ProgramWindow : public zen::GameState {

@@ -14,7 +14,13 @@ using namespace zen;
 Found program_of(const std::string& command) {
   const Place& place = Place::here();
   const std::vector<Word> words = words_of(command);
-  if (words.empty() || words[0].text != "logs") return find_program(command, place.programs);
+  if (words.empty() || !opens_in_a_tab(words[0].text)) return find_program(command, place.programs);
+  if (words[0].text != "logs") { // the git windows
+    if (python().empty()) return {{}, "`" + words[0].text + "` is one of the tools that take Python, and there is none here", "needs git"};
+    Found found = find_program(std::format("{} -B \"{}\" {}", detail::utf8(python().stem()), detail::utf8(place.source / "kit" / "git" / "repos.py"), command.substr(words[0].begin)), place.programs);
+    if (found.line.empty()) found.right.clear();
+    return found;
+  }
   const std::string name = Settings::read(place.own() / "settings.json").name;
   if (name.empty()) return {{}, "you have no name here yet, and a log is somebody's", "call-me <name>"};
   if (python().empty()) return {{}, "`logs` is one of the tools that take Python, and there is none here. `log`, `log find` and `log follow` take none", "log"};

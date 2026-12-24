@@ -30,6 +30,7 @@ mail and talk, the lock, the session, and the top of your report, for after a co
 """
 
 import contextlib
+import difflib
 import io
 import json
 import os
@@ -275,9 +276,9 @@ class Loom(object):
             return said.strip(), True
         if isinstance(args, int):  # no line of the guest tool's: what is wrong with it is the last thing it said
             why = said.strip().splitlines()[-1].partition("error: ")[2]
-            meant = re.search(r"maybe you meant ('[\w-]+')", why)
+            meant = difflib.get_close_matches(argv[0], guest.lines(), 1)  # Python says it itself from 3.15 on
             raise Said("%s: %s; `%s -h` says what it takes" % (" ".join(argv), why, argv[0]) if argv[0] in guest.lines() else
-                       "guest.py does not know '%s'%s; `help` lists the lines there are" % (argv[0], ": %s, maybe?" % meant.group(1) if meant else ""))
+                       "guest.py does not know '%s'%s; `help` lists the lines there are" % (argv[0], ": '%s', maybe?" % meant[0] if meant else ""))
         for attempt in (1, 2):
             c = self.connection()
             try:

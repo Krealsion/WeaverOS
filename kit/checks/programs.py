@@ -68,8 +68,13 @@ def windows_ones(p):
     t = p.begin()
     in_tab(p, "cmd", "Microsoft Windows", ["echo caf\u00e9 \u65e5\u672c", ENTER], "\ncaf\u00e9 \u65e5\u672c", ["exit", ENTER], "cmd")
     in_tab(p, "python", ">>>", ["6*7", ENTER], "\n42", ["exit()", ENTER], "python")
-    p.that("what only says something is said as an answer, and no tab is left", t.enter("run cmd /c echo just this", "\njust this") or "just this" in t.said().split("runs in a tab")[-1], t.said()[-200:])
-    p.that("none is", t.until(lambda: not t.shows()["tabs"]), t.shows()["tabs"])
+    for n in range(8):  # what takes longer than 0.7 s gets a tab, and on a busy PC so may this: closed, and once more
+        t.enter("run cmd /c echo just this", "\necho: just this", 2)
+        if t.until(lambda: "(ended)" in t.shows()["tabs"] or not t.shows()["tabs"]) and not t.shows()["tabs"]:
+            break
+        t.key(ENTER)
+        t.until(lambda: not t.shows()["tabs"])
+    p.that("what only says something is said as an answer, and no tab is left", "\necho: just this" in t.said().split("runs in a tab")[-1] and not t.shows()["tabs"], (n, t.said()[-200:], t.shows()["tabs"]))
     t.type("run no-such-thing --at all")
     p.that("one that is not there is said before Enter", t.until(lambda: "finds no program called 'no-such-thing'" in t.row()), t.row())
     t.clear()
@@ -81,11 +86,12 @@ def windows_ones(p):
         t.key(apart.TAB, apart.CTRL)
         t.until(lambda: not t.shows().get("front"))
     seen = []
-    for with_ in ((), (), (), (apart.SHIFT,), (apart.SHIFT,), (apart.SHIFT,)):
-        t.key(apart.TAB, apart.CTRL, *with_)
-        time.sleep(0.2)
+    goes = [">", "<", "", "<", ">", ""]
+    for n, next_ in enumerate(goes):
+        t.key(apart.TAB, apart.CTRL, *((apart.SHIFT,) if n > 2 else ()))
+        t.until(lambda: t.shows().get("screen", "").strip()[:1] == next_, 3)  # noqa: B023
         seen.append(t.shows().get("screen", "").strip()[:1])
-    p.that("Ctrl+Tab goes round the tabs and You, and with Shift the other way", seen == [">", "<", "", "<", ">", ""], seen)
+    p.that("Ctrl+Tab goes round the tabs and You, and with Shift the other way", seen == goes, seen)
     for _ in range(2):
         t.key(apart.TAB, apart.CTRL)
         t.until(lambda: t.shows().get("front"))

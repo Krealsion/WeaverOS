@@ -5,7 +5,7 @@ into its box.
 It needs no session. For the CMakeLists.txt files, cmake/, kit/setup/new and the page. Each part builds Zengine, so these
 three take the longest of all.
 """
-CHECK = {"seconds": 240, "parts": {"page": {}, "library": {}, "new": {}}}
+CHECK = {"seconds": 240, "heavy": True, "parts": {"page": {}, "library": {}, "new": {}}}
 
 import json
 import os

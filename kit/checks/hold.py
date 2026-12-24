@@ -4,6 +4,7 @@ is. With a half for Windows and one for Linux, as kit/system.py has them.
 What a program starts is held with it: by a job on Windows, by its session on Linux. What gets out, as the keeper does,
 which must end with nobody, is known by the folder that was made for that one run: a path in it is the program's own, or
 stands in its command line or, on Linux, in its environment."""
+import itertools
 import os
 import re
 import signal
@@ -67,6 +68,11 @@ class Busy:
         return self.said
 
 
+def room():
+    """How much memory a program can still ask for, in GB. A compiler that gets none ends in words that name none of this."""
+    return _room() / (1 << 30)
+
+
 # ---- Windows ----
 
 if system.WINDOWS:
@@ -97,24 +103,24 @@ if system.WINDOWS:
     class _Numbers(C.Structure):  # JOBOBJECT_BASIC_PROCESS_ID_LIST
         _fields_ = [("all", W.DWORD), ("here", W.DWORD), ("pids", C.c_size_t * 1000)]
 
-    _desk, _one_at_a_time = None, threading.Lock()
+    class _Memory(C.Structure):  # MEMORYSTATUSEX
+        _fields_ = [("size", W.DWORD), ("load", W.DWORD)] + [(n, C.c_uint64) for n in ("_all", "_free", "_most", "left", "_a", "_v", "_e")]
 
-    def _desktop():
-        """Where all of them are: a desktop that is not shown, so that a window nobody thought of is seen by nobody."""
-        global _desk
-        _desk = _desk or apart.Desktop("weaveros-test-%d" % os.getpid())
-        return _desk
+    _one_at_a_time, _desks = threading.Lock(), itertools.count(1)
 
     class _HeldWindows:
         def __init__(self, args, env, log, cwd):
             self.job = k.CreateJobObjectW(None, None)
             k.SetInformationJobObject(self.job, 9, C.byref(_Limits(flags=0x2000)), C.sizeof(_Limits))  # it ends with its last handle
+            # A desktop that is not shown, so that a window nobody thought of is seen by nobody. Its own, as each has only so
+            # much room for what the programs on it have open.
+            self.desktop = apart.Desktop("weaveros-test-%d-%d" % (os.getpid(), next(_desks)))
             s, p = apart._Startup(), apart._Process()
             block = "\0".join("%s=%s" % kv for kv in sorted(env.items(), key=lambda kv: kv[0].upper())) + "\0\0"
             with _one_at_a_time, open(log, "ab") as out, open(os.devnull, "rb") as none:  # what one is given, another that is started now would be given too
                 for f in (out, none):
                     os.set_handle_inheritable(msvcrt.get_osfhandle(f.fileno()), True)
-                s.cb, s.desktop, s.flags = C.sizeof(s), _desktop().name, 0x100
+                s.cb, s.desktop, s.flags = C.sizeof(s), self.desktop.name, 0x100
                 s.i, s.o = msvcrt.get_osfhandle(none.fileno()), msvcrt.get_osfhandle(out.fileno())
                 s.e = s.o
                 # Suspended, until the job holds it; with no console window, and so with no part in this one's Ctrl+C.
@@ -150,6 +156,7 @@ if system.WINDOWS:
                 time.sleep(0.02)
             k.CloseHandle(self.job)
             k.CloseHandle(self.process)
+            self.desktop.close()
             return [x for x in left if x and "\\conhost.exe" not in x.lower()]  # Windows' own, one for each
 
     def _everybody_windows():
@@ -180,6 +187,11 @@ if system.WINDOWS:
             return True
         except OSError:
             return False
+
+    def _room():
+        m = _Memory(size=C.sizeof(_Memory))
+        k.GlobalMemoryStatusEx(C.byref(m))
+        return m.left  # with what it has on the disk for that
 
     def _spent():
         t = [W.FILETIME() for _ in range(3)]
@@ -244,6 +256,10 @@ else:
             return True
         except OSError:
             return False
+
+    def _room():
+        with open("/proc/meminfo") as f:
+            return next(int(line.split()[1]) * 1024 for line in f if line.startswith("MemAvailable:"))
 
     def _spent():
         with open("/proc/stat") as f:

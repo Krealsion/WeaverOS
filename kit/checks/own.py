@@ -8,6 +8,7 @@ one is a word in its file, which is read and never run:
 
 - `seconds`: what it takes at most on a PC with nothing else to do. It is ended after PATIENCE times that, and no sooner
   than after two minutes; or after `limit` seconds, where it says so.
+- `heavy`: True for one that builds: it takes processors and memory by the handful, so that few of those go side by side.
 - `parts`: {name: {...}}, each run by itself and given to the check as its first word. A part says what is other for it.
 - `needs`: words of run.NEEDS, for what may not be here: "windows", "box", "ship", "wsl", "person"; and "nothing" for one that
   needs nothing that is built.

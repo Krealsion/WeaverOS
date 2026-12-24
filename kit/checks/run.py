@@ -70,6 +70,7 @@ class Job:
         self.check = os.path.basename(file)[:-3]
         self.name = self.check + ("." + part if part else "")
         self.seconds, self.needs = said.get("seconds", 60), said.get("needs", [])
+        self.heavy = said.get("heavy", False)
         self.limit = said.get("limit") or max(120, self.seconds * own.PATIENCE)
 
 
@@ -160,7 +161,6 @@ def begin(job, run, log_name=None):
         f.write("%s   in %s, ports %s to %s, at most %d s\n" % (" ".join(args), folder, lease.ports[0], lease.ports[-1], job.limit))
     began, why, left, shown = time.monotonic(), "", [], 0
     held = hold.start(args, env, log, own.REPO)
-    run.held[held] = job
     try:
         code = None
         while code is None and not run.over:
@@ -173,7 +173,6 @@ def begin(job, run, log_name=None):
     finally:
         seconds = time.monotonic() - began
         left = held.end() + hold.ended(folder)
-        run.held.pop(held)
         lease.end()
     if run.over:
         return None
@@ -225,7 +224,7 @@ def away(folder, seconds=5):
 # ---- all of them ----
 
 class Run:
-    """One run: its folder among the temporary ones, its logs, and what is under way."""
+    """One run: its folder among the temporary ones, its logs, and what is under way (`held`)."""
 
     def __init__(self, a, logs=LOGS):
         self.keep, self.rounds, self.show = a.keep, a.rounds, False
@@ -240,25 +239,30 @@ class Run:
         os.makedirs(self.logs)
 
     def all(self, todo, at_once, say):
-        """`at_once` side by side, the longest first; where nobody said how many, no more is begun while this PC has no room."""
-        busy, lock, todo = hold.Busy(), threading.Lock(), sorted(todo, key=lambda j: -j.seconds)
-        most = at_once or max(2, (os.cpu_count() or 4) * 2 // 3)
-        few = at_once or max(2, (os.cpu_count() or 4) // 4)
+        """`at_once` side by side, the longest first. Where nobody said how many: two for every three processors, as most of
+        them mostly wait; and while this PC has no room, no more than a few."""
+        cores, busy, lock, todo = os.cpu_count() or 4, hold.Busy(), threading.Lock(), sorted(todo, key=lambda j: -j.seconds)
+        most, few, heavy = at_once or max(4, cores * 2 // 3), at_once or max(2, cores // 4), max(1, cores // 8)
 
         def work():
             while True:
                 with lock:
                     if self.over or not todo:
                         return
-                    if len(self.held) >= few and busy.now() > 0.9:
-                        job = None
-                    else:
-                        job = todo.pop(0)
+                    under_way, job = list(self.held.values()), None
+                    if len(under_way) < few or busy.now() < 0.9 and hold.room() > 4:
+                        job = next((j for j in todo if not j.heavy or sum(o.heavy for o in under_way) < heavy), None)
+                    if job:
+                        todo.remove(job)
                         n = self.begun[job.name] = self.begun.get(job.name, 0) + 1
+                        self.held[id(job), n] = job
                 if not job:
                     time.sleep(1)
                     continue
-                got = begin(job, self, "%s#%d" % (job.name, n) if self.rounds > 1 else None)
+                try:
+                    got = begin(job, self, "%s#%d" % (job.name, n) if self.rounds > 1 else None)
+                finally:
+                    self.held.pop((id(job), n))
                 if got:
                     self.results.append(got)
                     say(got)

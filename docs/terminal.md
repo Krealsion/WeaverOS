@@ -7,7 +7,10 @@ programs in it, root, aliases of your own, the logs, and what it guards and does
 
 `Ctrl+Alt+backtick` brings it up over whatever has the keyboard, on the screen the mouse is on. The same key,
 or `Escape`, hides it, and it goes on while it is hidden. Started a second time, it shows the one that is
-up. `quit` closes it, and the session goes on.
+up. `quit` closes it, and the session goes on. Opened after your PC was off, it starts the session; one that you ended
+by `stop` stays so until `start`.
+That key, the size of the letters, the colours, and where the window comes up are yours to change: type `config open`, or read
+[what you can set](options.md).
 
 This page tells it as it is on Windows. On Linux it is `weaveros`, with the same words; [another page](linux.md#the-terminal)
 has what differs there.
@@ -58,7 +61,9 @@ or `log`, before you do it again. A command that failed never turns into a lette
 | `desk` | [your desk](#the-desk), in a tab of its own. `desk-is <path>` says where it is |
 | `hold <agent> [<why>]`, `hold all` | turn an agent away until you lift it |
 | `root` | [the host's own console](#root), where holds and denials are lifted too |
-| `apps`, `apps <name>` | [your applications](your-applications.md): what is installed, whether it is open, what it keeps |
+| `apps`, `apps <name>` | [your applications](your-applications.md): what you have, whether it is open, what it keeps, and what you could have |
+| `begin` | what there is to begin with: the tutorial, and what you could have, to choose from with the arrows |
+| `get <name>`, `get` | have one from the list, or a newer one, fetched from GitHub; you are asked before it runs. Alone it looks for newer ones |
 | `take <zip>` | put in an application that somebody built, or a newer one of it, once you allow it |
 | `launch <name>`, `close <name>` | open one, or bring its window back; close it |
 | `back <name>` | the version before runs again, with what is kept now; `--as-it-was` with what was kept when the newer one came |
@@ -66,12 +71,13 @@ or `log`, before you do it again. A command that failed never turns into a lette
 | `restart` | the session and this terminal anew: [below](#anew-without-closing-anything) |
 | `start`, `stop`, `update <why>`, `add <name>` | the session itself, and who may come in. In a clone `update` builds first |
 | `pass <name> [<account>]` | let an agent in from [a Windows account of its own](start.md#an-agent-with-a-windows-account-of-its-own) |
+| `config`, `config <option>`, `config open` | [what you can set](options.md): what counts now, all about one, and the file to write it in |
 | `prose-to <name>`, `share-log <name>`, `call-me <name>` | who plain words go to; who else may read your own log; another name for you |
 | `send @<role> <Shape> field=value ...`, `ask` the same | a message of your own; `ask` waits for its answer |
 | `clear`, `help`, `quit`, `quit now` | the window. `exit` and `close` alone are `quit` too, here and in root, `cls` is `clear`, and `?` is `help`; `quit` ends nothing that still runs in a tab, and names it, and `quit now` ends that too |
 
 `Tab` completes commands, names, roles, shapes and files. `Up` brings back a line you entered. `PageUp` and
-the wheel go back, words can be chosen with the mouse and copied with `Ctrl+C`, and `Ctrl+E` shows a long row
+the wheel go back, `Ctrl` with the wheel, `+` or `-` makes the letters larger or smaller for now and `Ctrl+0` puts them back, words can be chosen with the mouse and copied with `Ctrl+C`, and `Ctrl+E` shows a long row
 whole. Paths in these commands are from WeaverOS's own folder.
 
 ## Programs in it
@@ -205,9 +211,8 @@ the row says why. A key puts its line
 there, and Enter does it. A tool can bring rows of its own in a file in `terminal\commands`; they cannot take a
 command's word.
 
-`terminal\settings.json` beside it has your name, who plain words go to, and the hotkey: `Ctrl`, `Alt`, `Shift`
-or `Win` with a letter, a digit, `F1` to `F24`, `Space` or `backtick`. On a keyboard with `AltGr`, `Ctrl+Alt` is
-that key. When another program has the hotkey, the terminal says so as it starts.
+The hotkey is `hotkey` in [your options](options.md). On a keyboard with `AltGr`, `Ctrl+Alt` is that key. When another
+program has the hotkey, the terminal says so as it starts.
 
 ## The logs
 

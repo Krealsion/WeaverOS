@@ -434,7 +434,7 @@ class Universes(object):
     # ---- running one -----------------------------------------------------------------------
 
     def _keeper(self, verb, home, *more):
-        code, said = where.keep(verb, home, *more, repo=self.checkout)
+        code, said = where.keep(verb, home, *more, repo=self.checkout, may_end_with_me=True)
         if code != 0:
             raise Refused("the keeper (%s): %s" % (verb, said))
         return said

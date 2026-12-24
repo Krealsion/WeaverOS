@@ -30,7 +30,7 @@ class Person:
     def __init__(self, top, name, port, setup=SETUP):
         self.data, self.port, self.setup = os.path.join(top, name), str(port), setup
         self.home = os.path.join(self.data, "session")
-        self.env = {**{k: v for k, v in os.environ.items() if not k.startswith(("WEAVEROS", "GUEST", "PYTHON"))},
+        self.env = {**{k: v for k, v in os.environ.items() if not k.startswith(("WEAVEROS", "GUEST", "PYTHON")) or k == "WEAVEROS_MAY_END_WITH_ME"},
                     "WEAVEROS_DATA": self.data, "WEAVEROS_HOME": self.home, "PYTHONIOENCODING": "utf-8"}
 
     def write(self, name, text, folder=None):
@@ -121,7 +121,7 @@ def begun(c, whole):
     c.that("taken up, it goes on to a session that runs", code == 0 and "you are ada" in said and "it runs" in said, said)
     c.that("which lets them in", whole.is_in(), whole.asks("status"))
     c.that("and nothing of it is on the person's screen, not what keeps it up either", not apart.on_screen(whole.home), apart.on_screen(whole.home))
-    c.that("and the terminal asks nothing any more", json.load(open(os.path.join(whole.data, "terminal", "settings.json"))) == {"hotkey": "Ctrl+Alt+backtick", "prose_to": "", "name": "ada"})
+    c.that("and the terminal asks nothing any more", json.load(open(os.path.join(whole.data, "terminal", "settings.json"))) == {"prose_to": "", "name": "ada"})
     pid, before = whole.pid(), whole.files()
     code, said = whole.types("")
     c.that("run again on what is whole, it does nothing", code == 0 and whole.pid() == pid and whole.files() == before, said)

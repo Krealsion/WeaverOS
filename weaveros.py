@@ -8,7 +8,9 @@
     python weaveros.py install             fetch Loom and Zengine, build the session, put it in place
     python weaveros.py start | stop | status
     python weaveros.py add <name>          let a guest in: a person or an agent, by a name
+    python weaveros.py config              what you can set, what is set, and what is wrong in your config.txt
     python weaveros.py test                try it all, each check in a home of its own; `test --help` has the rest
+    python weaveros.py release             all that is handed out, made from commits: `release --help` has the rest
     python weaveros.py update --as <name>  build again, and put the new core into the running session; a
                                            terminal that is open goes on, and says that a newer one is built
 
@@ -193,9 +195,24 @@ def test(words):
     return run.main(words)
 
 
+def release(words):
+    sys.path.insert(0, os.path.join(HERE, "release"))
+    import release as maker
+    return maker.main(words)
+
+
+def config(words):
+    import options
+    return options.main(words)
+
+
 def main():
+    if sys.argv[1:2] == ["config"]:  # and so are this one's (kit/options.py)
+        return config(sys.argv[2:])
     if sys.argv[1:2] == ["test"]:  # its words are its own (kit/checks/run.py)
         return test(sys.argv[2:])
+    if sys.argv[1:2] == ["release"]:  # and so are these (release/release.py)
+        return release(sys.argv[2:])
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     p.add_argument("--home", default=where.HOME, help="the session's home (default: %(default)s)")
     sub = p.add_subparsers(dest="command", required=True)
@@ -213,7 +230,9 @@ def main():
     s = sub.add_parser("needs", help="what WeaverOS wants from outside, and getting it", add_help=False)
     s.add_argument("words", nargs=argparse.REMAINDER)
     sub.add_parser("build", help="the first half of `install`: build, and put nothing in place")
+    sub.add_parser("config", help="what you can set, and what is set: `config <option>`, `config open`")
     sub.add_parser("test", help="try all of it, each check in a home of its own")
+    sub.add_parser("release", help="make all that is handed out, from commits, and publish nothing")
     sub.add_parser("install")
     sub.add_parser("start")
     sub.add_parser("status")

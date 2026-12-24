@@ -81,18 +81,6 @@ std::string text_at(const Kept& row, const char* name) {
   return v && v->as_text() ? *v->as_text() : std::string{};
 }
 
-/// What a maker wrote, as one line of so many letters at most, with nothing in it that is not seen or turns words
-/// around: it is shown to the person as they are asked.
-std::string line_of(const std::string& words, std::size_t most) {
-  const std::string s = zen::detail::whole_text(words);
-  std::string out;
-  for (std::size_t i = 0; i < s.size(); ++i) {
-    const auto at = [&](std::size_t n) { return i + n < s.size() ? std::uint8_t(s[i + n]) : std::uint8_t(0); };
-    if (at(0) == 0xE2 && ((at(1) == 0x80 && ((at(2) >= 0x8B && at(2) <= 0x8F) || (at(2) >= 0xA8 && at(2) <= 0xAE))) || (at(1) == 0x81 && at(2) >= 0xA0 && at(2) <= 0xAF))) i += 2;
-    else out += at(0) < 32 || at(0) == 127 ? ' ' : s[i];
-  }
-  return short_of(out, most);
-}
 bool good_version(const std::string& v) {
   return !v.empty() && v.size() <= 40 && std::ranges::all_of(v, [](char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '.' || c == '-' || c == '+' || c == '_'; });
 }
@@ -104,6 +92,7 @@ Kept row_of(const Version& v) {
   Kept row(Kept::Map{});
   row["n"] = v.n, row["version"] = v.version, row["about"] = v.about, row["source"] = v.source, row["library"] = v.library, row["build"] = v.build, row["boxed"] = v.boxed;
   row["from"] = v.from, row["sum"] = v.sum, row["by"] = v.by, row["at"] = v.at;
+  if (!v.repo.empty()) row["repo"] = v.repo, row["release"] = v.release;
   return row;
 }
 Version version_at(const Kept& all, const char* name) {
@@ -113,7 +102,7 @@ Version version_at(const Kept& all, const char* name) {
   if (!n) return v;
   v.n = int(n->as_whole().value_or(0)), v.boxed = boxed && boxed->as_bool().value_or(false);
   v.version = text_at(*row, "version"), v.about = text_at(*row, "about"), v.source = text_at(*row, "source"), v.library = text_at(*row, "library"), v.build = text_at(*row, "build");
-  v.from = text_at(*row, "from"), v.sum = text_at(*row, "sum"), v.by = text_at(*row, "by"), v.at = text_at(*row, "at");
+  v.from = text_at(*row, "from"), v.sum = text_at(*row, "sum"), v.by = text_at(*row, "by"), v.at = text_at(*row, "at"), v.repo = text_at(*row, "repo"), v.release = text_at(*row, "release");
   return v;
 }
 
@@ -141,6 +130,17 @@ bool write_lasting(const fs::path& file, const std::string& bytes, std::string* 
   beside += ".new";
   if (!put_file(beside, bytes)) return *why = utf8(beside) + " could not be written", false;
   return moved(beside, file, why);
+}
+
+std::string line_of(const std::string& words, std::size_t most) {
+  const std::string s = zen::detail::whole_text(words);
+  std::string out;
+  for (std::size_t i = 0; i < s.size(); ++i) {
+    const auto at = [&](std::size_t n) { return i + n < s.size() ? std::uint8_t(s[i + n]) : std::uint8_t(0); };
+    if (at(0) == 0xE2 && ((at(1) == 0x80 && ((at(2) >= 0x8B && at(2) <= 0x8F) || (at(2) >= 0xA8 && at(2) <= 0xAE))) || (at(1) == 0x81 && at(2) >= 0xA0 && at(2) <= 0xAF))) i += 2;
+    else out += at(0) < 32 || at(0) == 127 ? ' ' : s[i];
+  }
+  return short_of(out, most);
 }
 
 std::string size_words(std::uintmax_t bytes) {
@@ -197,7 +197,7 @@ void Folder::clear() {
   std::ranges::sort(found);
   for (const fs::path& each : found) {
     const std::string name = utf8(each.filename());
-    if (name.starts_with(".new-") || name.starts_with(".gone-")) {
+    if (name.starts_with(".new-") || name.starts_with(".gone-") || name.starts_with(".fetched-")) {
       (void)gone(each, &ignored);
       continue;
     }

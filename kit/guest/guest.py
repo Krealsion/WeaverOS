@@ -8,7 +8,7 @@ prints the answer and leaves. The words are the session's own (`session/living.h
     python guest.py ... reload field [<path>]
     python guest.py ... unload field
     python guest.py ... apps [<name>]
-    python guest.py ... take <file.zip> | launch <name> | close <name> | back <name>
+    python guest.py ... get <name> | get | take <file.zip> | launch <name> | close <name> | back <name>
     python guest.py ... load-weave agenda <its library> agenda.store [--watch]
     python guest.py ... unload-weave agenda
     python guest.py ... do field click:300,250 press:Space "type:some words"
@@ -29,8 +29,8 @@ prints the answer and leaves. The words are the session's own (`session/living.h
     python guest.py ... shutdown "<why: it is written down, and it costs everyone>"
     python guest.py ... approvals list | seed-running ["<why>"] | wait <name>
 
-An application is installed from a .zip and called by its name from then on: `take` puts it in, or a newer one of it
-in its place; `launch` and `close` open and close it, and `back` returns to the version before. Each new build
+`apps` shows the applications that are here, and those that can be had by name. `get` fetches one of these from its place on
+GitHub, or a newer one of it, and `take` puts one in from a .zip; it is called by its name from then on. `launch` and `close` open and close it, and `back` returns to the version before. Each new build
 waits for the person as a load does. Taking one out, `drop`, is a person's word alone.
 
 A load, reload or new core the person has not decided on waits for them (unless the session runs in
@@ -226,6 +226,8 @@ def parser():
     ul = sub.add_parser("unload", help="take a piece out, its state put down first")
     ul.add_argument("name")
     sub.add_parser("apps", help="the applications: what is installed, whether it is open, what it keeps; or all of one").add_argument("name", nargs="?", default="")
+    sub.add_parser("get", help="fetch an application that a list names, or a newer one of what is here; without a name: look "
+                               "whether there is a newer one of anything").add_argument("name", nargs="?", default="")
     sub.add_parser("take", help="put in an application from its .zip, or a newer one of it; it runs once the person allows it").add_argument("path")
     sub.add_parser("launch", help="open an application that is installed, or show its window again").add_argument("name")
     sub.add_parser("close", help="close an application or a piece: the same as unload").add_argument("name")
@@ -333,6 +335,8 @@ def run(c, args):
         print(said(ask(c, "living.Unload", {"name": args.name}, t)))
     elif args.command == "apps":
         print(ask(c, "living.LookApps", {"name": args.name}, t)["words"].rstrip("\n"))
+    elif args.command == "get":
+        print(said(ask(c, "living.Get", {"name": args.name}, max(t, 3600.0))).rstrip("\n"))
     elif args.command == "take":
         path = args.path if "://" in args.path else os.path.abspath(args.path)
         print(said(ask(c, "living.Take", {"path": path}, max(t, 300.0))))

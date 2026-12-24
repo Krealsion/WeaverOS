@@ -153,7 +153,8 @@ const std::vector<Command>& commands() {
       {"status", "the session, its pieces and who is connected", desk, "living.AskStatus", {}, show_status},
       {"load", "load a piece's library into the session", desk, "living.Load",
        {{"name"}, {"path", What::Path}, {"assets", What::Path, "", false, "--assets"}, {"watch", What::Flag, "", false, "--watch"}}},
-      {"apps", "the applications: what is installed, whether it is open, what it keeps; or all of one", desk, "living.LookApps", {{"name", What::Word, "", false}}, show_apps},
+      {"apps", "your applications, and those you could have; or all of one", desk, "living.LookApps", {{"name", What::Word, "", false}}, show_apps},
+      {"get", "have an application from the list, or a newer one of what you have: it is fetched from GitHub, and you are asked before it runs. `get` alone looks for newer ones, and changes nothing", desk, "living.Get", {{"name", What::Word, "", false}}, nullptr, 3600},
       {"take", "put in an application that somebody built, from its .zip, or a newer one of it; it runs once you allow it", desk, "living.Take", {{"path", What::Path}}, nullptr, 300},
       {"launch", "open an application that is installed, or show its window again", desk, "living.Launch", {{"name"}}},
       {"close", "close an application or a piece, what it keeps put down first. `close` alone is `quit`", desk, "living.Unload", {{"name"}}},
@@ -211,6 +212,7 @@ const std::vector<Command>& commands() {
       {"shutdown", "end the session; its keeper starts it again", desk, "living.Shutdown", {{"why", What::Rest}}},
 
       // What needs no session, done here or by weaveros.py.
+      {"begin", "what there is to begin with: the tutorial, and applications you could have, to choose from", "", "", {}},
       {"start", "start the session, and its keeper", "", "", {}},
       {"stop", "end the session and its keeper", "", "", {}},
       {"restart", "begin the session and this terminal anew, with what they keep: the newest of each runs then", "", "", {}},
@@ -220,6 +222,9 @@ const std::vector<Command>& commands() {
       {"pass", "let an agent in from an account of this machine's that is its own: a file that account alone takes", "", "", {{"name"}, {"account", What::Word, "", false}}},
       {"prose-to", "who plain words go to", "", "", {{"name"}}},
       {"call-me", "another name for you", "", "", {{"name"}}},
+      {"config", "what you can set, what is set and what is wrong in your config.txt; or all about one", "", "", {{"option", What::Rest, "", false}}},
+      {"config open", "your config.txt, to write in: every option is in it with its sentence. What you save counts at once", "", "", {}},
+      {"config renew", "the same file made anew, when there are options that it does not have yet: what you set is in it, and the old one is kept", "", "", {}},
       {"share-log", "let someone else read your own log", "", "", {{"name"}}},
       {"log stop", "stop following a log", "", "", {}},
       {"clear", "an empty screen", "", "", {}},

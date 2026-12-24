@@ -3,14 +3,16 @@
 ## Summary
 
 What runs in WeaverOS with a window of its own is an application of yours: you put it in once, and call it by its
-name from then on. This page is about its whole life, in the words you type in [the terminal](terminal.md). It assumes that
-somebody gave you a .zip with one in it. How such a .zip is made stands in
+name from then on. This page is about its whole life, in the words you type in [the terminal](terminal.md): how you have one from
+the list that comes with WeaverOS, or from a .zip that somebody gave you, and how you are rid of it. How one is made stands in
 [starting out](start.md#hand-a-piece-to-somebody).
 
 | To | Type |
 |---|---|
-| see what there is | `apps`, or `apps garden` for all of one |
-| put one in, or a newer one | `take "C:\Users\ada\Downloads\garden.zip"` |
+| see what you have, and what you could have | `apps`, or `apps garden` for all of one |
+| have one of these, or a newer one | `get garden` |
+| look whether there is a newer one of anything | `get` |
+| put one in from a .zip that somebody gave you | `take "C:\Users\ada\Downloads\garden.zip"` |
 | open it, or bring its window back | `launch garden` |
 | close it | `close garden` |
 | return to the version before | `back garden` |
@@ -19,7 +21,39 @@ somebody gave you a .zip with one in it. How such a .zip is made stands in
 A name may be typed in large or small letters. `open` is another word: it opens a text program. `close` with nothing
 after it closes the terminal.
 
-## Put one in
+## Have one from the list
+
+With nothing in it yet, `apps` shows what you could have:
+
+```text
+No application is here yet.
+
+To be had, by `get <name>`; each asks you before it runs:
+  realm  The Realm  Build a realm out of an empty map, and see what becomes of it.
+  field  The Field  A tower defense: hold the field against what comes over it.
+```
+
+`get realm` fetches the newest one from its page on GitHub. A window of the session then asks you whether it may run, and says from
+which page and which release it is. Say yes, and it opens. You need no account there, and nothing beside WeaverOS.
+
+- **`get realm` once more** looks whether there is a newer one, and puts that in the place of the one you have, once you said
+  yes to it. `get` alone looks for all that you have, and changes nothing.
+- **Nobody on the network is asked before you type `get`.** What is asked then is GitHub, which hears which page is wanted and the
+  address that your network has. The name of the program goes along, `WeaverOS`, and nothing that says who you are.
+- **From a page that is not in the list**: `get https://github.com/ada/garden`, with the address as your browser shows it. Once it was there,
+  the list has it as well, in `places.json` in the session's home. Know whose page it is: what is there is theirs.
+
+| It says | What it is |
+|---|---|
+| `not to be had yet, or not for you` | nobody has put anything there yet, or its maker keeps it private. GitHub says the same of both |
+| `no release yet: there is only its source` | it is not finished. Who [builds](start.md) can have it all the same |
+| `is ... now` | the page has another name, or somebody else has it. Take it from there only when you know who that is |
+| `could not show that it is GitHub` | somebody stands between you and GitHub, as the network of a hotel or an office may |
+| `answers no more for now` | many have asked from your network. It says when to try again |
+| `its sum (sha256) is another` | what came is not what its maker put there. It was thrown away |
+| `wants WeaverOS ...` | it was made for a newer WeaverOS than yours |
+
+## Put one in from a .zip
 
 `take` unpacks the .zip, and the session's dialog asks you before anything of it runs. Its first line says which of two
 kinds it is. A **boxed** one has its window and what it keeps, and reaches nothing else of yours. A **native** one is a program, and can do
@@ -28,7 +62,7 @@ on your PC what you can. [What that means](start.md#boxed-and-native) is worth r
 Say yes, and it is installed, and opens. Say no, and nothing of it is left. Until you answer, no other .zip by that name is
 taken: your answer is about the one you read of.
 
-An address (`https://...`) is not taken yet. Fetch the .zip with your browser, and `take` what that saves.
+A .zip that is elsewhere on the web your browser fetches, and `take` puts in what that saves.
 
 ## See what there is
 
@@ -42,7 +76,8 @@ whose newer version waits for your answer. What runs from the folder it was buil
 
 ## A newer one
 
-`take` the newer .zip. The dialog names both versions, and says so when the one you take is older. Until you answer, the one you have goes on.
+`get garden` fetches it, or `take` the newer .zip. The dialog names both versions, and says so when the one that comes is older, or comes from
+elsewhere than the one you have. Until you answer, the one you have goes on.
 Say no, and it stays. Say yes, and the newer one runs in its place, with what the other kept.
 
 Was the other better? `back garden` returns to it, with what is kept now, and `back garden` once more brings the newer one again. If
@@ -76,7 +111,7 @@ the next start finishes that or undoes it.
 
 ## What an agent may do
 
-An agent may look, put in, open, close and go back. Every new build waits for your answer in the dialog, whoever asks. Only you
+An agent may look, put in, open, close and go back. It may `get` what the list has by name, and no other address, as an address can carry words out. Every new build waits for your answer in the dialog, whoever asks. Only you
 take an application out, and only you say `--as-it-was`, as both lose something of yours. Only you put in one whose code is allowed
 already and whose files are others, since nobody would ask you about those, and only you take a .zip from another PC.
 
@@ -84,6 +119,7 @@ already and whose files are others, since nobody would ask you about those, and 
 
 You should now be able to do the following:
 
+- See what you could have, have it, and look whether there is a newer one.
 - Put an application in, and say what your yes and your no do.
 - Upgrade one, and return to the version before.
 - Close one, open it again, and take it out with or without what it kept.

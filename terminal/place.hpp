@@ -22,10 +22,15 @@ struct Place {
   std::filesystem::path told;     ///< for a check: what the window shows is written here too
   static inline unsigned long again = 0; ///< the terminal whose place this one takes, by its process
   static inline bool unseen = false; ///< `--headless`: it has no window, and takes no hotkey
+  static inline bool out_of_sight = false; ///< `--out-of-sight`: at the start of the day, up and put away
+  static inline std::vector<std::string> set; ///< `--set letters=20`: what goes before the person's config.txt
   static const Place& here();
   std::filesystem::path own() const { return data / "terminal"; }
+  std::filesystem::path options() const { return data / "config.txt"; } ///< the person's (core/options)
 };
 
+/// What this person is called on this PC, as a name may be here: "Joshua" of "Joshua DeMoss". Or nothing.
+std::string called_here();
 /// Python, which the agents' tools take and nothing of the person's does: its file, or empty. The one that Windows
 /// has in its place, which only offers the Store, is none.
 std::filesystem::path python();
@@ -34,6 +39,8 @@ std::filesystem::path python();
 void delete_those_before();
 /// Whole or not at all, whatever happens meanwhile.
 bool write_whole(const std::filesystem::path& file, const std::string& text);
+/// The same for a file that the person opens, with the ends of lines that the system's editors make.
+bool write_text(const std::filesystem::path& file, std::string text);
 /// Onto the clipboard.
 void copy_words(const std::string& words);
 /// What a pane wants of the clipboard, and on Linux of the other one, done for it.
@@ -41,6 +48,8 @@ void clip(class Pane& pane);
 /// Where the next letter goes, in the window that has the keyboard: an input method puts what it has to say beside it.
 void caret_is_at(const zen::Rectangle& where);
 unsigned long own_process();
+/// Have the system open this text in whatever the person opens texts with. What went wrong, or nothing.
+std::string open_text(const std::filesystem::path& file);
 /// How large the terminal's window is at first: across the top of the screen on Windows, and as windows are on Linux.
 void first_size(int* wide, int* tall);
 /// This program once more, for itself: it is there when this one is not. What went wrong, or nothing.

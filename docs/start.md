@@ -11,7 +11,7 @@ or in your editor; what you say to the session, you type in the terminal.
 ## What is running
 
 `start` starts two programs. The **session** is where everything you load lives. The
-**keeper**, a small program with no window, starts the session, starts it again when it ends, and writes down each
+**[keeper](keeper.md)**, a small program with no window, starts the session, starts it again when it ends, and writes down each
 time in `keeper.log`. Both work in the session's home, `%USERPROFILE%\.weaveros\session`:
 
 | File | What it holds |
@@ -25,7 +25,7 @@ time in `keeper.log`. Both work in the session's home, `%USERPROFILE%\.weaveros\
 | `apps` | [the applications](your-applications.md) that are installed, each version in a folder of its own |
 | `held`, `saves`, `store`, `mail` | what each piece keeps, and the letters |
 
-Beside it, `session.decisions.json` says whom you hold and what you denied, so that an older copy of the
+Beside it, `config.txt` has [what you set](options.md), and `session.decisions.json` says whom you hold and what you denied, so that an older copy of the
 home, put back, does not undo either. A program that runs as you can still change that file.
 
 Two words come back everywhere. A **piece** is something with a window. A **weave** has none, and does

@@ -14,6 +14,11 @@ set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON) # the session is a library, and all it is made of goes into it
+option(WEAVEROS_REPEATABLE "The same source gives the same programs, byte for byte: with no time in them, and no name of who built them" OFF)
+if(WEAVEROS_REPEATABLE AND MSVC)
+  add_compile_options(/Brepro)
+  add_link_options(/Brepro "/PDBALTPATH:%_PDB%")
+endif()
 enable_testing() # each library's cases, run with ctest from the build folder
 
 include(cmake/sources.cmake)
@@ -40,7 +45,7 @@ if(ZENGINE_ASAN) # -DZENGINE_ASAN=ON: ctest then finds what reads memory that is
 endif()
 
 if(NOT LIVING_BOX_ALONE)
-  foreach(part secret door held home store mail log apps)
+  foreach(part secret door held home options store mail log apps fetch places)
     add_subdirectory(core/${part})
   endforeach()
 endif()
@@ -49,6 +54,7 @@ include(cmake/LivingPiece.cmake)
 # What Windows says a program is, and its version.
 function(weaveros_described target described)
   if(WIN32)
+    set(icon "${PROJECT_SOURCE_DIR}/release/windows/weaveros.ico")
     configure_file("${PROJECT_SOURCE_DIR}/cmake/version.rc.in" "${CMAKE_CURRENT_BINARY_DIR}/${target}.rc" @ONLY)
     target_sources(${target} PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/${target}.rc")
   endif()
@@ -69,9 +75,12 @@ if(PROJECT_IS_TOP_LEVEL) # a piece's own project takes what is above, and builds
   if(WIN32) # what is handed out has the terminal in it, which is not on Linux yet
     # The folder that is handed out (docs/handed-out.md): cmake --build build --config Release --target weaveros-ship
     set(WEAVEROS_FIRST_STEPS "" CACHE FILEPATH "The tutorial as a .zip, to be handed out with it; empty: without")
+    foreach(each WEAVEROS ZENGINE LOOM)
+      set(${each}_COMMIT "" CACHE STRING "Which commit its source is of, where that is no Git repository; empty: Git is asked")
+    endforeach()
     add_custom_target(weaveros-ship VERBATIM COMMENT ""
       COMMAND "${CMAKE_COMMAND}" "-DFROM=${CMAKE_SOURCE_DIR}" "-DBUILT=${CMAKE_BINARY_DIR}" "-DSESSION=$<TARGET_FILE_DIR:living-session>"
-              "-DTO=${CMAKE_BINARY_DIR}/ship/weaveros" "-DLOOM=${loom_source}" "-DZENGINE=${zengine_source}" "-DWASMTIME=${LOOM_WASMTIME_DIR}" "-DVERSION=${PROJECT_VERSION}" "-DFIRST_STEPS=${WEAVEROS_FIRST_STEPS}"
+              "-DTO=${CMAKE_BINARY_DIR}/ship/weaveros" "-DLOOM=${loom_source}" "-DZENGINE=${zengine_source}" "-DWASMTIME=${LOOM_WASMTIME_DIR}" "-DVERSION=${PROJECT_VERSION}" "-DWEAVEROS_COMMIT=${WEAVEROS_COMMIT}" "-DZENGINE_COMMIT=${ZENGINE_COMMIT}" "-DLOOM_COMMIT=${LOOM_COMMIT}" "-DFIRST_STEPS=${WEAVEROS_FIRST_STEPS}"
               -P "${CMAKE_SOURCE_DIR}/cmake/ship.cmake")
     add_dependencies(weaveros-ship weaveros weaveros-keeper living-session loom-python)
   endif()

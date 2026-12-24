@@ -41,15 +41,14 @@ python weaveros.py install
 
 It fetches Loom and [Zengine](https://github.com/Krealsion/Zengine), and builds the session and the
 terminal. Then open `build\weaveros\weaveros.exe`; all you say to WeaverOS from here on, you
-type there. Where the setup has not asked your name yet, a card does, and which agent gets what you write when it is no
-command; until you have one, just press Enter. Then it starts the session. Type `status`.
+type there. Where the setup has not asked your name yet, a card does: it is all that is asked. Then it starts the session. Type `status`.
 
 The terminal comes up over whatever you are doing with `Ctrl+Alt+backtick`, and `Escape` puts it away. Below
 the line you type, it shows what that line will do before you press Enter. Text programs run in its tabs. [The terminal](docs/terminal.md) has the
 rest of it.
 
-Python is needed after that by the agents' tools alone, and by `update`, which builds. After a restart of the machine, open the terminal and `start` again: WeaverOS puts nothing into
-your sign-in.
+Python is needed after that by the agents' tools alone, and by `update`, which builds. After a restart of the machine, open the terminal again, and the session is
+there with all that was in it: WeaverOS puts nothing into your sign-in.
 
 [Starting out](docs/start.md) goes on from here: a first window, changing it while it runs, and letting
 an agent in.
@@ -65,6 +64,7 @@ an agent in.
 | `session` | the session's program |
 | `core` | the small libraries it is made of: what is kept, stored, logged, installed and sent as mail |
 | `keeper` | what keeps the session up, and looks after its home |
+| `docs/options.md` | [what you can set](docs/options.md), all in one file of yours |
 | `kit` | what a guest reaches the session with: [the kit](kit/README.md) |
 | `prompts` | the parts an agent's prompt is put together from: [prompts](prompts/README.md) |
 | `docs` | [setting it up](docs/setup.md), [what it wants from outside](docs/needs.md), [starting out](docs/start.md), [the terminal](docs/terminal.md), [your applications](docs/your-applications.md), [your repositories](docs/git.md), [the folder that is handed out](docs/handed-out.md), [on Linux](docs/linux.md) |

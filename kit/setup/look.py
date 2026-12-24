@@ -427,8 +427,8 @@ def look_name(p):
     got, bad = read_json(p.settings)
     if bad or (got is not None and not isinstance(got, dict)):
         return Row("name", title, WRONG, "the terminal's settings cannot be read", Mend(
-            "They have your name, your hotkey and which agent gets what you write; the terminal leaves the file as it is and asks you each time.",
-            "Sets the file aside, beside where it was. You are asked your name next, and the hotkey is the usual one.", _aside(p.settings), "or mend it: " + p.settings))
+            "They have your name and which agent gets what you write; the terminal leaves the file as it is and asks you each time.",
+            "Sets the file aside, beside where it was. You are asked your name next.", _aside(p.settings), "or mend it: " + p.settings))
     persons = p.named(True)
     if name and name in persons:
         return Row("name", title, DONE, name)
@@ -455,7 +455,7 @@ def _call(p, name):
         return False, said
     now, _ = read_json(p.settings)
     now = now if isinstance(now, dict) else {}
-    write_json(p.settings, {"hotkey": "Ctrl+Alt+backtick", "prose_to": "", **now, "name": name})
+    write_json(p.settings, {"prose_to": "", **now, "name": name})
     return True, "you are " + name
 
 
@@ -505,7 +505,7 @@ def look_session(p):
     stopped = os.path.exists(p.at("keeper.stop"))
     words = "stopped" if stopped else "not running" if os.path.exists(p.at("session.out")) else "not started yet"
     return Row("session", title, MISSING, words, Mend(
-        "The session is the one program that your applications live in. After your PC was off, it is started by hand: WeaverOS puts nothing into your sign-in.",
+        "The session is the one program that your applications live in. After your PC was off, it starts when you open WeaverOS: nothing of it starts with Windows.",
         "Starts it, and its keeper, a small program that starts it again should it end.", lambda _, tell: _start(p, tell)))
 
 

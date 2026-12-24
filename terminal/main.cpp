@@ -32,14 +32,26 @@ int main(int argc, char** argv) {
       argc -= 2, --i;
       continue;
     }
+    if (std::string(argv[i]) == "--set" && i + 1 < argc) { // an option for this once, before the person's config.txt
+      terminal::Place::set.push_back(argv[i + 1]);
+      for (int k = i; k + 2 <= argc; ++k) argv[k] = argv[k + 2];
+      argc -= 2, --i;
+      continue;
+    }
     if (std::string(argv[i]) == "--show") {
       for (int k = i; k + 1 <= argc; ++k) argv[k] = argv[k + 1];
       as_hotkey = true, --argc, --i;
       continue;
     }
+    if (std::string(argv[i]) == "--out-of-sight") {
+      for (int k = i; k + 1 <= argc; ++k) argv[k] = argv[k + 1];
+      terminal::Place::out_of_sight = true, --argc, --i;
+      continue;
+    }
     if (std::string(argv[i]) == "--headless" || std::string(argv[i]) == "--picture") alone = false;
   }
   terminal::Place::unseen = !alone;
+  if (alone && terminal::Place::out_of_sight && !terminal::the_other(terminal::Place::here().data).empty()) return 0;
   if (alone && !terminal::Place::again && terminal::show_the_other(terminal::Place::here().data, as_hotkey)) return 0;
   if (alone) terminal::delete_those_before();
   terminal::take_all_keys(true);

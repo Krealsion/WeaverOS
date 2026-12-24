@@ -32,6 +32,7 @@ struct Version {
   std::string library, build;         ///< its file's name, and which build that is, as Loom names one
   bool boxed = false;
   std::string from, sum;              ///< the .zip's name, and its bytes' name
+  std::string repo, release;          ///< where it was fetched, "Krealsion/realm" on GitHub, and out of which release there; empty: somebody gave the .zip
   std::string by, at;                 ///< who put it in, and when
   explicit operator bool() const { return n != 0; }
   /// "1.2", or for one that says no version which build it is.
@@ -134,5 +135,8 @@ private:
 bool write_lasting(const fs::path& file, const std::string& bytes, std::string* why);
 /// "1.2 KB"
 std::string size_words(std::uintmax_t bytes);
+/// What a maker wrote, as one line of so many letters at most, with nothing in it that is not seen or turns words
+/// around: it is shown to the person as they are asked.
+std::string line_of(const std::string& words, std::size_t most);
 
 } // namespace living::apps

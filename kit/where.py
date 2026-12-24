@@ -168,14 +168,16 @@ def keeper(repo=REPO):
     return _beside(os.path.join("parts", KEEPER), repo) or _written("keeper", repo) or os.path.join(repo, "build", "weaveros", "parts", KEEPER)
 
 
-def keep(verb, home, *more, repo=REPO):
+def keep(verb, home, *more, repo=REPO, may_end_with_me=False):
     """Have it do something to a home: its exit code, and what it said. A home it is in already is looked
-    after by its own copy, but for putting a newer one there."""
+    after by its own copy, but for putting a newer one there. `may_end_with_me`: for a session of an agent's own, which is
+    started also where what holds the agent would end it with itself."""
     own = os.path.join(home, KEEPER)
     program = own if verb != "install" and os.path.isfile(own) else keeper(repo)
     if not os.path.isfile(program):
         return 1, "there is no %s: build it first, with `python weaveros.py install`" % program
-    r = subprocess.run([program, verb, "--home", home, *more], capture_output=True, text=True, encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL)
+    r = subprocess.run([program, verb, "--home", home, *more], capture_output=True, text=True, encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL,
+                       env={**os.environ, "WEAVEROS_MAY_END_WITH_ME": "1"} if may_end_with_me else None)
     return r.returncode, (r.stdout + r.stderr).strip()
 
 

@@ -693,6 +693,7 @@ private:
   void approvals_turn();
   void read_rebuilds();
   void write_rebuilds();
+  void end_rebuilds(const std::string& artifact); ///< whoever's: it is denied, and once that is lifted its next load asks
   /// The held request for `name` (a piece's or weave's name, or "core"), or none.
   Request* request_named(const std::string& name);
   bool drop_request(const std::string& name, Request::Kind kind);

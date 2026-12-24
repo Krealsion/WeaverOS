@@ -189,8 +189,7 @@ bool Session::root_does(What what, const std::string& name, const std::string& r
       _denied[artifact] = local_time();
       if (!write_decisions(words)) return false;
     }
-    std::erase_if(_rebuilds, [&](const Rebuilds& b) { return b.artifact == artifact; });
-    write_rebuilds();
+    end_rebuilds(artifact);
     std::string gone;
     if (piece_named(name)) (void)unload(name, &gone);
     else if (weave_named(name)) (void)unload_weave(name, &gone);

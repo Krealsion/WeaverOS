@@ -376,6 +376,28 @@ def running(p):
     said = p.s.guest("load", "two", p.s.lib(PIECE, "two.dll"))
     p.that("which stays out", "denied" in said, said)
     c.close()
+    # A denial ends what was allowed for a day before it, whoever says it: once it is lifted, the next load asks, as `lift` says.
+    for how in ("root", "dialog"):
+        name = "day-" + how
+        lib = p.s.lib(PIECE, name + ".dll")
+        p.s.guest("load", name, lib)
+        p.s.answer(name, "rebuilds")
+        until(lambda: p.s.runs(name), 6)
+        if how == "root":
+            w.do("deny " + name, "is denied")
+        else:
+            other = p.s.lib(PIECE, name + "-graces.dll")
+            trial.rebuild(other)
+            p.s.guest("reload", name, other, who="grace")
+            p.s.answer(name, "deny")
+            until(lambda: not p.s.rules()[name]["may_run"], 5)
+        row = w.line("lift " + name)
+        w.enter(row)
+        w.until(lambda: "taken back" in w.words())
+        trial.rebuild(lib)
+        said = p.s.guest("reload" if how == "dialog" else "load", name, *([] if how == "dialog" else [lib]))
+        p.that("denied by the %s and lifted, its next build asks, whatever was allowed for the day before" % how, "its next load asks you" in row[2] and "waits for the person" in said, (row, said))
+        p.s.answer(name, "notnow")
 
 
 def closes(p):

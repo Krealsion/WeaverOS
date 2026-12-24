@@ -412,7 +412,7 @@ void Session::approvals_turn() {
       rule.note = std::format("denied by the person in the session's dialog at {}", at_text(now_seconds()));
       std::string why;
       const bool put = _store.put(rule, &why);
-      _denied[rule.artifact] = at_text(now_seconds());
+      _denied[rule.artifact] = at_text(now_seconds()), end_rebuilds(rule.artifact);
       (void)write_decisions(&why);
       note(about.name, put ? "the person denied '" + about.name + "', which nobody waits for any more: it is refused, now and after restarts"
                            : "the answer about '" + about.name + "' could not be recorded: " + why, !put);
@@ -456,7 +456,7 @@ bool Session::decide(Request r, Choice choice, const std::string& how, Asked sho
     return false;
   }
   // Kept beside the home too: no older copy of it takes a denial back.
-  if (choice == Choice::Deny) _denied[r.artifact] = at_text(now_seconds());
+  if (choice == Choice::Deny) _denied[r.artifact] = at_text(now_seconds()), end_rebuilds(r.artifact);
   if (choice == Choice::Deny || _denied.erase(r.artifact) > 0) (void)write_decisions(&why);
   if (rule.may_run && !shown.folder.empty()) _folders[r.artifact] = shown.folder, write_rebuilds();
   if (rule.may_run && !shown.role.empty()) _roles[r.artifact] = shown.role, write_rebuilds();
@@ -630,6 +630,10 @@ void Session::read_rebuilds() {
     }
     if (!b.artifact.empty() && b.until > now_seconds()) _rebuilds.push_back(std::move(b));
   }
+}
+
+void Session::end_rebuilds(const std::string& artifact) {
+  if (std::erase_if(_rebuilds, [&](const Rebuilds& b) { return b.artifact == artifact; }) > 0) write_rebuilds();
 }
 
 void Session::write_rebuilds() {

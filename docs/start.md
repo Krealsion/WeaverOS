@@ -227,10 +227,19 @@ cmake -S . -B build "-DLIVING_WASI_SDK=C:\src\wasi-sdk-34.0-x86_64-windows"
 cmake --build build --config Release --target counter-zip
 ```
 
-That makes `build\pieces\counter.zip`: the boxed piece, its assets, and what it is licensed under. Try it yourself first,
-with `load counter`, the path of `build\pieces\counter.wasm`, and `--assets` if it has any. Without the wasi-sdk the
-.zip has the native one in it; to have both, write `NATIVE` at the end of `living_add_piece`. They type, in their
-terminal:
+That makes `build\pieces\counter.zip`: the boxed piece, its assets, and what it is licensed under. Without the wasi-sdk the
+.zip has the native one in it; to have both, write `NATIVE` at the end of `living_add_piece`.
+
+Try it before you hand it out. This has a session of its own, beside yours, and says whether the piece begins, shows what
+you say it shows, does what a player does with it, and keeps it through new code and a restart. It is typed in the folder of
+WeaverOS, `--assets` names the piece's folder if it has any, and `--native` its library, which has to go on where the boxed
+one was:
+
+```powershell
+python kit/checks/try_piece.py counter ..\counter\build\pieces\counter.wasm --says "Count: 0" --do "click:Count one more" --then "Count: 1"
+```
+
+They type, in their terminal:
 
 ```text
 take "C:\Users\sam\Downloads\counter.zip"

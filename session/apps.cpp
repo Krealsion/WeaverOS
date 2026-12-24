@@ -180,7 +180,8 @@ bool Session::put_in(apps::Unpacked u, const std::string& by, bool person, std::
   if (const std::string here = as_written(name); here != name) return no("there is '" + here + "' already, and names that differ in case alone are one. If it is the same application, whoever made it has to write its name as it was; if it is another, `drop " + here + "` comes first");
   if (!piece_named(name))
     if (const std::string taken = name_taken(name); !taken.empty()) return no(taken);
-  if (const Request* r = request_named(name); r && r->owner != by && r->question && _asker->asking(r->question)) return no("the person is being asked about " + r->owner + "'s '" + name + "' now; ask again once they have answered (`approvals wait " + name + "` says when)");
+  // What they answer is about what they read. Another in its place would run by their yes, or be refused by their no.
+  if (const Request* r = request_named(name); r && r->question) return no("the person is being asked about " + r->owner + "'s '" + name + "' now, and what they say is about that one; ask again once they have answered (`approvals wait " + name + "` says when)");
 
   const loom::host::AuthorityRule* rule = _store.find(name);
   if (rule && !rule->may_run) return no("'" + name + "' is denied by the person. As root, `lift " + name + "` takes that back, and then it can be put in");

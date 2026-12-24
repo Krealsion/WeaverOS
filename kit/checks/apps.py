@@ -340,6 +340,31 @@ def harm(p):
     p.that("and no `drop` takes a denial back", s.rules()["denied"]["may_run"] is False and "is denied by the person. As root, `lift denied`" in taken(os.path.join(zips, "denied-1.0.zip")), (said, s.rules()["denied"]))
 
 
+# ---- what the person said yes to is what runs ----
+
+def yes(p):
+    s, zips = p.s, os.path.join(p.data, "zips")
+    first, second = make(zips, "1.0"), make(zips, "2.0", code=another("boxed", "1.0"))  # the same code, with other files
+
+    def take(file, who="ada"):
+        return s.guest("take", file, who=who).strip()
+
+    def asked(n):
+        return until(lambda: len(s.asked()) == n, 6)
+
+    take(first)
+    asked(1)
+    said = take(second)
+    p.that("while the person reads of one, nothing else takes its place", "the person is being asked about ada's 'garden' now" in said and len(s.asked()) == 1, said)
+    s.answer("garden", "allow")
+    p.that("and that one is what their yes puts in", until(lambda: colour(s) == COLOURS["1.0"], 6) and "garden 1.0, " in s.guest("apps", "garden"), (colour(s), s.guest("apps", "garden")))
+    take(make(zips, "1.1"))
+    asked(2)
+    take(make(zips, "1.2"))
+    s.answer("garden", "deny")
+    p.that("a no is to the version they read of too", until(lambda: "the person said no to 'garden' 1.1: 1.0 stays" in s.guest("notes", "garden"), 6), s.guest("notes", "garden"))
+
+
 # ---- a full session ----
 
 def full(p):
@@ -502,7 +527,7 @@ CUTS = {
 }
 
 PARTS = {"boxed-life": (lambda p: life(p, "boxed"), 7711, {"asking": True}), "native-life": (lambda p: life(p, "native"), 7712, {"asking": True}),
-         "harm": (harm, 7713, {"asking": True}), "full": (full, 7714, {}), "crash": (crash, 7715, {})}
+         "harm": (harm, 7713, {"asking": True}), "yes": (yes, 7720, {"asking": True}), "full": (full, 7714, {}), "crash": (crash, 7715, {})}
 
 
 def run(name):

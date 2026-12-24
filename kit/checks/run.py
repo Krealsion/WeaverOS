@@ -48,7 +48,7 @@ FOLDERS = ("kit/checks", "kit/mcp", "kit/wake", "kit/log", "kit/setup", "kit/git
 #: says who somebody is, where their session is, or how their shell is set up.
 KEPT = ("PATH PATHEXT SYSTEMROOT WINDIR SYSTEMDRIVE COMSPEC OS PROGRAMFILES PROGRAMFILES(X86) PROGRAMW6432 COMMONPROGRAMFILES COMMONPROGRAMFILES(X86) "
         "COMMONPROGRAMW6432 PROGRAMDATA ALLUSERSPROFILE PUBLIC COMPUTERNAME USERNAME USERDOMAIN NUMBER_OF_PROCESSORS PROCESSOR_ARCHITECTURE "
-        "PROCESSOR_IDENTIFIER PROCESSOR_LEVEL PROCESSOR_REVISION CMAKE_BUILD_PARALLEL_LEVEL WEAVEROS_TEST_PORTS "
+        "PROCESSOR_IDENTIFIER PROCESSOR_LEVEL PROCESSOR_REVISION CMAKE_BUILD_PARALLEL_LEVEL CXX CC CMAKE_GENERATOR WEAVEROS_TEST_PORTS "
         "USER LOGNAME SHELL LANG LC_ALL TZ XDG_RUNTIME_DIR DBUS_SESSION_BUS_ADDRESS").split()
 
 
@@ -413,6 +413,7 @@ def main(words=None):
         s.reconfigure(errors="replace")
     out = sys.stderr if a.json else sys.stdout
     tell = lambda line: print(line, file=out, flush=True)  # noqa: E731
+    os.environ.update(built.where.needs().env())  # the build and the checks find what `make` finds: a CMake that was fetched, a GCC that is called g++-14
     logs = os.path.join(a.checks, "logs") if a.checks else LOGS
     last = os.path.join(logs, "last.json")
 

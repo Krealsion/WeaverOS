@@ -127,11 +127,23 @@ def env():
     out["PATH"] = os.pathsep.join(old + [d for d in fresh if d not in old] + [out.get("PATH", "")])
     if box_compiler():
         out["LIVING_WASI_SDK"] = box_compiler()
-    if not WINDOWS and not out.get("CXX"):
-        gcc = next(r for r in the_list()["all"] if r["id"] == "gcc")
-        if _older(_version(["g++", "-dumpfullversion"]), gcc["at_least"]):
-            newer = next((c for c in gcc["found_by"]["also"] if shutil.which(c)), "")
-            out.update({"CXX": newer} if newer else {})
+    if not WINDOWS:
+        out.update(_compilers(out))
+    return out
+
+
+def _compilers(env):
+    """On Linux, what CMake would not find by itself: the compiler where it came as `g++-14`, with an older one or none beside it,
+    and with it the one for C, in which SDL is written; and Ninja, as there may be no `make`."""
+    out, gcc = {}, next(r for r in the_list()["all"] if r["id"] == "gcc")
+    if not env.get("CXX") and _older(_version(["g++", "-dumpfullversion"]), gcc["at_least"]):
+        newer = next((c for c in gcc["found_by"]["also"] if shutil.which(c)), "")
+        out.update({"CXX": newer} if newer else {})
+    c = out.get("CXX", "").replace("g++", "gcc")
+    if c and not env.get("CC") and shutil.which(c):
+        out["CC"] = c
+    if not env.get("CMAKE_GENERATOR") and shutil.which("ninja", path=env["PATH"]):
+        out["CMAKE_GENERATOR"] = "Ninja"  # of a folder that is new: one that was begun goes on as it was
     return out
 
 

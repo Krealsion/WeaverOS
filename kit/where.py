@@ -221,3 +221,10 @@ def shared_remote(checkout=REPO):
 def base_branch(checkout=REPO):
     """What a proposed change is put onto: `shared/main` where there is one, else this `main`."""
     return shared_remote(checkout) + "/main" if shared_remote(checkout) else "main"
+
+
+def needs():
+    """The helper that knows what is wanted from outside, and where it is (kit/needs/needs.py)."""
+    sys.path.insert(0, os.path.join(REPO, "kit", "needs"))
+    import needs as helper
+    return helper

@@ -5,6 +5,7 @@ The session's home and the rest of the way are in kit/checks/setup.py.
 """
 CHECK = {"seconds": 40, "needs": ["nothing"]}
 
+import contextlib
 import io
 import json
 import os
@@ -20,6 +21,7 @@ import own  # noqa: E402
 sys.path.insert(0, HERE)
 import linux  # noqa: E402
 import look  # noqa: E402
+import made  # noqa: E402
 import new  # noqa: E402
 import setup  # noqa: E402
 import windows  # noqa: E402
@@ -28,27 +30,41 @@ c = own.Check()
 check = c.that
 
 
-def stand_in(top, **has):
-    """A system with a Git, a compiler and a CMake 4.5, but for what `has` says."""
+class Helper:
+    """A stand-in for kit/needs: Git, a CMake and a compiler are here, but for what `lacks` names, and its question is
+    answered as `says` has it."""
+
+    def __init__(self, *lacks, says=0):
+        self.lacks, self.says, self.asked = list(lacks), says, 0
+
+    def wanted_for(self, purpose):
+        return [{"id": id, "short": short, "at_least": "4.2"} for id, short in (("git", "Git"), ("cmake", "CMake"), ("compiler", "Compiler"))]
+
+    def look(self, purpose):
+        return [{"id": n["id"], "state": "missing" if n["id"] in self.lacks else "here", "version": "4.5.1", "called": ""} for n in self.wanted_for(purpose)]
+
+    def get(self, purpose):
+        self.asked += 1
+        if self.says == 0:
+            self.lacks = []
+        return self.says
+
+    def program(self, name):
+        return shutil.which(name) or ""
+
+    def env(self):
+        return dict(os.environ)
+
+
+def stand_in(*lacks, says=0):
+    """A system on which the session's own parts never run, and that helper."""
     s = types.SimpleNamespace(**{k: v for k, v in vars(windows if os.name == "nt" else linux).items() if not k.startswith("__")})
-    here = {"git": shutil.which("git"), "cmake": program(top, "cmake", "cmake version 4.5.1"), "compiler": (True, "a compiler"), **has}
     s.system = lambda: (True, "a PC")
-    s.which = lambda name: here[name] or ""
-    s.compiler = lambda: here["compiler"]
-    s.get = lambda what: (has.get("line", ""), "https://example.invalid/" + what, "small")
     s.program_of = lambda pid: ""
     s.who_listens = lambda port: None
     s.blocked = lambda file: False
+    s.stand_in = Helper(*lacks, says=says)
     return s
-
-
-def program(top, name, says):
-    """A program that says one thing."""
-    file = os.path.join(top, "%s-%d%s" % (name, abs(hash(says)) % 10000, ".cmd" if os.name == "nt" else ""))
-    with open(file, "w") as f:
-        f.write("@echo %s\n" % says if os.name == "nt" else "#!/bin/sh\necho '%s'\n" % says)
-    os.chmod(file, 0o755)
-    return file
 
 
 def write(folder, name, value):
@@ -78,7 +94,7 @@ def main():
         write(repo, "weaveros.json", sources or {**by_path, "wasmtime": by_path["loom"]})
         if local is not None:
             write(repo, "weaveros.local.json", local)
-        return look.Place(system, repo=repo, home=os.path.join(repo, "..", "data", "session"), data=os.path.join(repo, "..", "data"))
+        return look.Place(system, repo=repo, home=os.path.join(repo, "..", "data", "session"), data=os.path.join(repo, "..", "data"), helper=system.stand_in)
 
     def types_(p, *lines, end=EOFError):
         """The wizard, with these lines typed: (whether it went to its end, its rows by name, what it said)."""
@@ -94,30 +110,22 @@ def main():
         return to_end, {r.id: r for r in rows}, out.getvalue()
 
     # ---- what it takes to build ----
-    flag = os.path.join(top, "installed")
-    line = '"%s" -c "open(r\'%s\', \'w\')"' % (sys.executable, flag)
-    p = clone(stand_in(top, compiler=(False, "none is here"), line=line))
+    p = clone(stand_in("compiler", "cmake", says=3))
     before = files(p.repo)
     _, rows, said = types_(p, "q")
-    check("a compiler that is missing is said to be, with what it is for", rows["compiler"].state == look.MISSING and "A compiler turns source into programs" in said, said)
-    check("and the very line that would get it, before it is run", line in said and "https://example.invalid/compiler" in said and not os.path.exists(flag), said)
-    types_(p, "yes please", "s", "s", "q")
-    check("what is neither Enter nor a letter it knows does nothing", not os.path.exists(flag) and files(p.repo) == before)
-    types_(p, "", "q")
-    check("Enter runs that line", os.path.exists(flag))
-    p = clone(stand_in(top, compiler=(False, "none is here")))
-    _, _, said = types_(p, "", "q")
-    check("where nothing can install it, it says where a person gets it, and looks again", said.count("get it from https://example.invalid/compiler") == 2 and "do it" not in said.split("Compiler (")[1], said)
-    p = clone(stand_in(top, cmake=program(top, "cmake", "cmake version 3.31.2")))
+    check("what is missing to build is handed to the helper, which shows and asks: once, and nothing before it", p.helper.asked == 1 and "Enter: do it" not in said, said)
+    check("when nothing is got, it is still said to be missing, and the build is not offered", rows["compiler"].state == rows["cmake"].state == look.MISSING and not rows["built"].mend and "takes what is missing above" in said, said)
+    check("and nothing was changed", files(p.repo) == before)
+    p = clone(stand_in("compiler"))
     _, rows, said = types_(p, "q")
-    check("a CMake that is too old is said to be, with both numbers", "3.31.2 is here, and WeaverOS takes 4.2" in said, said)
+    check("once it is got, the setup goes on by itself to what comes next", p.helper.asked == 1 and rows["compiler"].state == look.DONE and "Programs (not built yet)" in said, said)
 
     # ---- the sources ----
-    p = clone(stand_in(top), local="{\"loom\": ")
+    p = clone(stand_in(), local="{\"loom\": ")
     _, rows, said = types_(p, "", "q")
     check("a weaveros.local.json that cannot be read is set aside, and still there", "Sets it aside" in said and rows["sources"].state == look.DONE and any(f.startswith("weaveros.local.json.before-") for f in os.listdir(p.repo)), said)
     gone = os.path.join(top, "gone")
-    p = clone(stand_in(top), local={"zengine": {"from": "path", "path": gone}, "loom": {"from": "path", "path": "../../loom"}})
+    p = clone(stand_in(), local={"zengine": {"from": "path", "path": gone}, "loom": {"from": "path", "path": "../../loom"}})
     loom, zengine = os.path.join(top, "loom"), os.path.join(top, "zengine")
     _, rows, said = types_(p, top, loom, '"%s"' % zengine, "q")
     now = json.load(open(os.path.join(p.repo, "weaveros.local.json")))
@@ -125,16 +133,16 @@ def main():
     check("and Loom's folder is not taken for Zengine's", "there is no Zengine in " + loom in said, said)
     check("and what else the file says stays", now["loom"] == {"from": "path", "path": "../../loom"}, now)
     nowhere = {"from": "fetch", "repo": "file:///" + gone.replace("\\", "/"), "ref": "x"}
-    p = clone(stand_in(top), sources={"loom": nowhere, "zengine": nowhere, "wasmtime": {"from": "archive"}})
+    p = clone(stand_in(), sources={"loom": nowhere, "zengine": nowhere, "wasmtime": {"from": "archive"}})
     _, rows, said = types_(p, "q")
     check("one that cannot be fetched is known before anything is built, with Git's own words", rows["sources"].state == look.WRONG and "Loom cannot be fetched" in said and "Git says:" in said and "does not give it out to you" in said, said)
 
     # ---- the programs ----
-    p = clone(stand_in(top))
+    p = clone(stand_in())
     write(p.repo, "build/CMakeCache.txt", "CMAKE_HOME_DIRECTORY:INTERNAL=C:/somewhere/else\n")
     _, rows, said = types_(p, "", "q")
     check("a clone that was moved has its old build set aside", "This folder was at" in said and rows["built"].state == look.MISSING and any(f.startswith("build.before-") for f in os.listdir(p.repo)), said)
-    p = clone(stand_in(top))
+    p = clone(stand_in())
     write(p.repo, "weaveros.py", "import sys; print('fine\\nx.cpp(3): error C2065: no such name\\nmore'); sys.exit(1)")
     _, _, said = types_(p, "", "q")
     check("a build that fails says what went wrong first, and where the rest is", "error C2065: no such name" in said and "setup.log" in said and "fine" not in said, said)
@@ -142,16 +150,16 @@ def main():
     def built(p):
         for f in p.programs():
             write(os.path.dirname(f), os.path.basename(f), "")
-    p = clone(stand_in(top, compiler=(False, "none is here"), git=""))
+    p = clone(stand_in("compiler", "git"))
     built(p)
     rows = {r.id: r for r in setup.look_at_all(p, setup.Page(io.StringIO()), {})}
     check("what only building takes is not missed once it is built", rows["compiler"].state == rows["git"].state == look.EXTRA and not rows["compiler"].mend, rows["compiler"])
     os.remove(p.programs()[1])
     rows = {r.id: r for r in setup.look_at_all(p, setup.Page(io.StringIO()), {})}
-    check("one program that is gone makes it built in part, and the compiler missing", rows["built"].words == "built in part" and rows["compiler"].state == look.MISSING, rows["built"])
+    check("one program that is gone makes it built in part, and the compiler missing", rows["built"].words.startswith("built in part; that takes") and rows["compiler"].state == look.MISSING, rows["built"])
 
     # ---- how it ends ----
-    p = clone(stand_in(top))
+    p = clone(stand_in())
     try:
         types_(p, end=KeyboardInterrupt)
         check("Ctrl+C ends it", False)
@@ -182,7 +190,7 @@ def main():
         check("one that came from elsewhere is", windows.blocked(marked))
 
     # ---- a session that runs, and a clone that is not built (again) ----
-    s = stand_in(top)
+    s = stand_in()
     s.program_of, s.held = lambda pid: s.session_parts[0], lambda file: True
     p = clone(s)
     write(p.home, "door.json", {"pid": 7}), write(p.home, "guests.json", {"listen": 1, "guests": [{"name": "ada", "credential": "x", "person": True}]})
@@ -193,13 +201,25 @@ def main():
     check("a session that cannot be asked yet is not said to give no answer", row.state == look.DONE and row.words == "it runs (process 7)", row)
 
     # ---- a first application ----
-    repo = clone(stand_in(top)).repo
+    repo = clone(stand_in()).repo
     code, said = new.make("my-garden", repo)
     folder = os.path.join(os.path.dirname(repo), "my-garden")
     text = "".join(open(os.path.join(folder, f), encoding="utf-8").read() for f in ("my-garden.cpp", "CMakeLists.txt")) if code == 0 else ""
     check("`new` makes a folder beside the clone, with its name in it", code == 0 and "class MyGarden : public GameState" in text and "living_add_piece(my-garden my-garden.cpp ABOUT " in text and "@" not in text, text)
-    check("and says the lines that build and load it", 'cmake --build "%s"' % os.path.join(folder, "build") in said and "load my-garden " in said and "--watch" in said, said)
-    check("with the folder for its pictures, which is there", '--assets "%s"' % os.path.join(folder, "assets") in said and os.path.isdir(os.path.join(folder, "assets")), said)
+    check("and says the line that builds it", 'weaveros.py make "%s"' % folder in said, said)
+    check("with the folder for its pictures", os.path.isdir(os.path.join(folder, "assets")))
+    looked = look.where.needs()
+    was, looked.program, looked.box_compiler, looked.look = (looked.program, looked.box_compiler, looked.look), lambda name: "", lambda: "", lambda *purposes, only=(): [{"id": "wasi-sdk", "name": "The compiler for the box", "state": "missing"}]
+    out = io.StringIO()
+    with contextlib.redirect_stderr(out):
+        code = made.make("my-garden", repo)
+    looked.program, looked.box_compiler, looked.look = was
+    check("`make` without what it takes says what is missing, and which word gets it", code == 1 and "The compiler for the box" in out.getvalue() and "weaveros.py needs applications" in out.getvalue(), out.getvalue())
+    with contextlib.redirect_stderr(out):
+        code = made.make("nothing", repo)
+    check("and one that is not there says how one is begun", code == 1 and "weaveros.py new <name>" in out.getvalue(), out.getvalue())
+    check("of what a compiler says, the errors are shown and the long commands are not",
+          made.wrong_with("[1/2] x\nFAILED: a.o\nclang " + "-I" * 400 + " error\na.cpp:3:1: error: no such thing\n    3 | x\n      | ^\nninja: build stopped") == "a.cpp:3:1: error: no such thing\n    3 | x\n      | ^")
     before = files(folder)
     code, said = new.make("my-garden", repo)
     check("what is there already is left alone", code == 1 and "nothing was written" in said and files(folder) == before, said)

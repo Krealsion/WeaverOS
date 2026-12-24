@@ -3,6 +3,8 @@
     python weaveros.py setup               all of it, one thing after another, each said before it is done
     python weaveros.py check               only look: what is there, what is wrong, and what would mend it
     python weaveros.py new <name>          a small application of your own to begin from, beside this clone
+    python weaveros.py make <folder>       build such an application, for the box, and say how it is loaded
+    python weaveros.py needs [<for what>]  what WeaverOS wants from outside; gets what is missing, once you say yes
     python weaveros.py install             fetch Loom and Zengine, build the session, put it in place
     python weaveros.py start | stop | status
     python weaveros.py add <name>          let a guest in: a person or an agent, by a name
@@ -40,7 +42,7 @@ import where  # noqa: E402
 
 GUEST = os.path.join(HERE, "kit", "guest", "guest.py")
 LOCK = os.path.join(HERE, "kit", "lock.py")
-PARTS = ["living-session", "weaveros-keeper"] + (["weaveros"] if system.WINDOWS else [])
+PARTS = ["living-session", "weaveros-keeper", "weaveros"]
 
 
 def python(script, *args, quiet=False):
@@ -49,8 +51,9 @@ def python(script, *args, quiet=False):
 
 
 def make(*targets):
-    if not shutil.which("cmake"):
-        print("weaveros: cmake is not found; it takes CMake 4.2 or newer, on the PATH", file=sys.stderr)
+    env = where.needs().env()  # with what the helper got, which is on no PATH
+    if not shutil.which("cmake", path=env["PATH"]):
+        print("weaveros: there is no CMake here, 4.2 or newer: `%s weaveros.py needs build` gets it" % ("python" if system.WINDOWS else "python3"), file=sys.stderr)
         return False
     folder = os.path.join(HERE, "build")
     steps = [["cmake", "-S", HERE, "-B", folder],
@@ -58,7 +61,7 @@ def make(*targets):
     if targets:
         steps[1] += ["--target", *targets]
     for step in steps:
-        if subprocess.run(step).returncode != 0:
+        if subprocess.run([shutil.which("cmake", path=env["PATH"]), *step[1:]], env=env).returncode != 0:
             print("weaveros: that did not go: " + " ".join(step), file=sys.stderr)
             return False
     return True
@@ -75,6 +78,16 @@ def new(a):
     code, said = maker.make(a.name, HERE, a.into)
     print(said, file=sys.stdout if code == 0 else sys.stderr)
     return code
+
+
+def make_it(a):
+    sys.path.insert(0, os.path.join(HERE, "kit", "setup"))
+    import made
+    return made.make(a.folder, HERE, native=a.native, who=a.who, home=a.home, define=a.define)
+
+
+def needs(a):
+    return where.needs().main(a.words)
 
 
 def build(a):
@@ -201,6 +214,13 @@ def main():
     s = sub.add_parser("new", help="a small application of your own to begin from")
     s.add_argument("name")
     s.add_argument("--in", dest="into", default="", help="the folder to make it in (default: the one this clone is in)")
+    s = sub.add_parser("make", help="build an application that `new` began")
+    s.add_argument("folder", help="its folder, or its name when that is beside this clone")
+    s.add_argument("--native", action="store_true", help="for this system alone, and not for the box: it can then do what you can")
+    s.add_argument("--as", dest="who", default="", help="load it into the session too, as this guest")
+    s.add_argument("-D", dest="define", action="append", default=[], metavar="NAME=VALUE", help="for its CMakeLists.txt; may be given again")
+    s = sub.add_parser("needs", help="what WeaverOS wants from outside, and getting it", add_help=False)
+    s.add_argument("words", nargs=argparse.REMAINDER)
     sub.add_parser("build", help="the first half of `install`: build, and put nothing in place")
     sub.add_parser("test", help="try all of it, each check in a home of its own")
     sub.add_parser("release", help="make all that is handed out, from commits, and publish nothing")
@@ -229,7 +249,7 @@ def main():
     a.home = os.path.abspath(a.home)
     if a.command in ("start", "status"):
         return keep(a, a.command)
-    return {"setup": set_up, "check": set_up, "new": new, "build": build, "install": install, "add": add, "pass": pass_for, "stop": stop, "update": update}[a.command](a)
+    return {"setup": set_up, "check": set_up, "new": new, "make": make_it, "needs": needs, "build": build, "install": install, "add": add, "pass": pass_for, "stop": stop, "update": update}[a.command](a)
 
 
 if __name__ == "__main__":

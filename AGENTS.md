@@ -17,6 +17,9 @@ conversation has been cut short.
    something is finished, find there what happened.
 5. **Taking turns.** Take the lock to load into the shared session or to put a new core into it, and
    give it back: [the kit](kit/README.md#taking-turns).
+6. **Making an application.** `python weaveros.py new <name>` begins one, and `python weaveros.py make <name> --as <you>` builds it for
+   the box and loads it; say the second again after each change. What building takes and is not here, `python weaveros.py needs applications --dry-run`
+   says. Getting it is the person's to allow: tell them, and let them say `needs applications` in their terminal.
 
 Rules that hold for all of us:
 

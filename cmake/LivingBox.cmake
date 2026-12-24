@@ -129,6 +129,13 @@ function(living_box name)
     foreach(each IN LISTS sources)
       cmake_path(ABSOLUTE_PATH each BASE_DIRECTORY "${home}" NORMALIZE)
       if(each MATCHES "\\.cpp$")
+        if(LIVING_BOX_ALONE AND each MATCHES "/basic_font\\.cpp$")
+          # The font as a source, which Zengine's own build writes. Written here, or it would bring that build along.
+          set(each "${folder}/basic_font.cpp")
+          if(NOT EXISTS "${each}")
+            execute_process(COMMAND "${CMAKE_COMMAND}" "-DFROM=${home}/third_party/Basic/Basic-Regular.ttf" "-DTO=${each}" -P "${home}/cmake/embed_font.cmake" COMMAND_ERROR_IS_FATAL ANY)
+          endif()
+        endif()
         living_box_object(object "${each}" "${folder}")
         list(APPEND objects "${object}")
       endif()
@@ -150,7 +157,9 @@ function(living_box name)
     # The parts are made by a target of their own, here and below: MSBuild without its file tracking, as agents' account has it,
     # keeps no order among what one project makes.
     add_custom_target(living-box-engine-parts DEPENDS ${objects})
-    add_dependencies(living-box-engine-parts zengine) # which writes the font it carries as a source
+    if(NOT LIVING_BOX_ALONE)
+      add_dependencies(living-box-engine-parts zengine) # which writes the font it carries as a source
+    endif()
     add_custom_target(living-box-engine DEPENDS "${engine}")
     add_dependencies(living-box-engine living-box-engine-parts)
     set_property(GLOBAL PROPERTY LIVING_BOX_ENGINE "${engine}")

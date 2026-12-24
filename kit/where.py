@@ -5,7 +5,7 @@ session's home and what the wakes keep are in it, outside every checkout, so tha
 checkout finds the same session. `HOME` is that session's home (or `WEAVEROS_HOME`).
 
 What was built, and Loom's Python client, are where the last configure of this checkout wrote them
-down: `build/where-Release.json`. In a folder that was handed out built (docs/start.md), they are in it.
+down: `build/where-Release.json`. In a folder that was handed out built (docs/handed-out.md), they are in it.
 """
 
 import json

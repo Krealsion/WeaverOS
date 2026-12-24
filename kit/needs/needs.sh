@@ -1,5 +1,5 @@
 #!/bin/sh
-# What WeaverOS wants from outside: looks what is there, and gets what is missing once you said yes (docs/needs.md).
+# What WeaverOS wants from outside: looks what is there, and gets what is missing once you said yes (docs/setup.md).
 # needs.py does it. Where there is no Python 3.10 yet, that is the first thing to get, and this asks for it.
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 new_enough() { python3 -c 'import sys; sys.exit(sys.version_info < (3, 10))' 2>/dev/null; }

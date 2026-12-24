@@ -4,17 +4,43 @@
 #include "place.hpp"
 #include "terminal.hpp"
 
+#include <algorithm>
 #include <cstdlib>
 #include <format>
+#include <string_view>
 
 namespace terminal {
 
 using namespace zen;
 
+/// The helper that gets what is wanted from outside (kit/needs). It takes no Python, as that is one of the things it gets.
+static Found needs(const std::vector<Word>& words, const std::string& rest) {
+  const Place& place = Place::here();
+  constexpr std::string_view what_for[] = {"run", "agents", "git", "applications", "native", "build"}; // as needs.json has them
+  for (std::size_t i = 1; i < words.size(); ++i) // "needs more work" is no wish for it
+    if (const std::string& w = words[i].text; !w.starts_with("--") && !words[i - 1].text.starts_with("--") && std::ranges::find(what_for, w) == std::end(what_for))
+      return {{}, "'" + w + "' is nothing that WeaverOS wants something for: it is `needs applications`, `agents`, `git`, `native` or `build`", "needs"};
+  return find_program(std::format(
+#if defined(_WIN32)
+                          "powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File \"{}\"{}", detail::utf8(place.source / "kit" / "needs" / "needs.ps1"),
+#else
+                          "sh \"{}\"{}", detail::utf8(place.source / "kit" / "needs" / "needs.sh"),
+#endif
+                          rest), place.programs);
+}
+
 Found program_of(const std::string& command) {
   const Place& place = Place::here();
   const std::vector<Word> words = words_of(command);
-  if (words.empty() || words[0].text != "logs") return find_program(command, place.programs);
+  if (place.told.empty()) renew_path(); // `needs` may have brought what this wants a moment ago; a check has a PATH of its own
+  if (!words.empty() && words[0].text == "needs") return needs(words, command.substr(words[0].end));
+  if (words.empty() || !opens_in_a_tab(words[0].text)) return find_program(command, place.programs);
+  if (words[0].text != "logs") { // the git windows
+    if (python().empty()) return {{}, "`" + words[0].text + "` is one of the tools that take Python, and there is none here", "needs git"};
+    Found found = find_program(std::format("{} -B \"{}\" {}", detail::utf8(python().stem()), detail::utf8(place.source / "kit" / "git" / "repos.py"), command.substr(words[0].begin)), place.programs);
+    if (found.line.empty()) found.right.clear();
+    return found;
+  }
   const std::string name = Settings::read(place.own() / "settings.json").name;
   if (name.empty()) return {{}, "you have no name here yet, and a log is somebody's", "call-me <name>"};
   if (python().empty()) return {{}, "`logs` is one of the tools that take Python, and there is none here. `log`, `log find` and `log follow` take none", "log"};

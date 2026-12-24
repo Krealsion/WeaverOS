@@ -4,7 +4,7 @@ chosen is held against what stands on the screen, and all that was sent against 
 
 `WEAVEROS_CHANCE=<seconds>,<a number to begin with>` for longer than a few seconds, or for the one that was red.
 """
-CHECK = {"seconds": 60, "needs": ["git"], "parts": {"push": {}, "commits": {}, "commit": {}, "pulls": {}, "faults": {}, "hurry": {}}}
+CHECK = {"seconds": 60, "needs": ["git"], "parts": {"push": {}, "commits": {}, "commit": {}, "pulls": {}, "hurry": {}, "faults_push": {}, "faults_open": {}, "faults_commit": {}, "faults_answer": {}, "faults_merge": {}}}
 
 import collections
 import json
@@ -383,56 +383,56 @@ def tried(c, name, only_begin=False):
     c.that("%s: %d steps at random, in %d windows; %d yeses, and %d things done: each was shown whole, and said yes to" % (name, steps, starts, said_yes, sent), steps > 20 and (sent or name == "commits"), (steps, said_yes, sent))
 
 
-def faults(c):
+def faults(c, way):
     """Whatever goes wrong in a page that asks: nothing is done without a yes to what was shown, and after a fault that yes is none."""
     os.environ["WEAVEROS_CHANCE"] = "0.01,1"
-    ways = {"push": (["*", "p", "@", "@"], pages.Sure), "push o": (["o", "@", "@"], pullpages.Opening), "commit": (["enter", "@", "*", "@", "m", "=A title", "escape", "p", "@", "@"], commitpages.Commit),
-            "pulls": (["a", "@", "@", "v", "1"], reviewpages.Verdict), "pulls g": (["a", "@", "@", "g", "@", "@"], reviewpages.Merge)}
+    name, to, asks = {"push": ("push", ["*", "p", "@", "@"], pages.Sure), "open": ("push", ["#hub", "o", "@", "@"], pullpages.Opening), "commit": ("commit", ["enter", "@", "*", "@", "m", "=A title", "escape", "p", "@", "@"], commitpages.Commit),
+            "answer": ("pulls", ["a", "@", "@", "v", "1"], reviewpages.Verdict), "merge": ("pulls", ["a", "@", "@", "g", "@", "@"], reviewpages.Merge)}[way]
     new_day = tried(c, "commits", only_begin=True)
     os.environ["GIT_CONFIG_GLOBAL"] = c.t.path("gitconfig")
-    for way, (to, asks) in ways.items():
-        for where in ("nowhere", "lines", "title", "foot", "press", "yes", "as it is taken over", "as its answer comes"):
-            new_day()
-            h = Hurried(c.t, way.split()[0], random.Random(7))
-            h.world, h.chance = (lambda: None), type("Calm", (), {"random": lambda s: 0.5, "choice": lambda s, x: x[0], "shuffle": lambda s, x: None})()
-            begun = []
+    for where in ("nowhere", "lines", "title", "foot", "press", "yes", "as it is taken over", "as its answer comes"):
+        new_day()
+        h = Hurried(c.t, name, random.Random(7))
+        h.world, h.chance = (lambda: None), type("Calm", (), {"random": lambda s: 0.5, "choice": lambda s, x: x[0], "shuffle": lambda s, x: None})()
+        begun = []
 
-            def go(keys, h=h):
-                AIMS["one way"], h.t_name = [keys], "one way"
-                h.wants()
-            try:
-                go(to)
-                page = h.hub.pages[-1]
-                if type(page) is not asks:
-                    c.that("%s: it asks" % way, False, h.hub.page.text())
-                    break
-                if where == "as it is taken over":      # the yes was heard, and the fault is in what begins it
-                    was_work = h.hub.work
-                    h.hub.work = lambda do, then, busy="", was=was_work: (_ for _ in ()).throw(ValueError("MADE HERE")) if busy in ("sending", "committing", "merging") else was(do, then, busy)
-                elif where == "as its answer comes":
-                    was_work = h.hub.work
+        def go(keys, h=h):
+            h.answers(all_=True), h.draw()
+            AIMS["one way"], h.t_name = [[next(l for r, l in h.hub.letters.items() if r.name == k[1:]) if k[0] == "#" else k for k in keys]], "one way"
+            h.wants()
+        try:
+            go(to)
+            page = h.hub.pages[-1]
+            if type(page) is not asks:
+                c.that("%s: it asks" % way, False, h.hub.page.text())
+                break
+            if where == "as it is taken over":      # the yes was heard, and the fault is in what begins it
+                was_work = h.hub.work
+                h.hub.work = lambda do, then, busy="", was=was_work: (_ for _ in ()).throw(ValueError("MADE HERE")) if busy in ("sending", "committing", "merging") else was(do, then, busy)
+            elif where == "as its answer comes":
+                was_work = h.hub.work
 
-                    def bad(*_):
-                        raise ValueError("MADE HERE")
-                    h.hub.work = lambda do, then, busy="", was=was_work: was(do, bad if busy in window.YESES else then, busy)
-                elif where == "yes":
-                    h.breaks(page, "yes")
-                elif where != "nowhere":
-                    h.breaks(page, where)
-                    page.kept = (None, page.kept[1])
-                go(["s", "=" + page.word] if page.warned else ["y"])
-                h.answers(all_=True), h.draw()
-                begun = [h.by_gh() + sum(h.done.values()), h.hub.said[0], page in h.hub.pages]
-            except (Wrong, SystemExit) as e:
-                begun = [-1, str(e), None]
-            finally:
-                h.unwatch()
-            if where == "as its answer comes":
-                c.that("%s: a fault as its answer comes: it is not said that nothing was done" % way, begun[0] > 0 and "MADE HERE" in begun[1] and "which is done, or a part of it" in begun[1], begun)
-            elif where == "nowhere":
-                c.that("%s: with no fault in it, it is done" % way, begun[0] > 0, begun)
-            else:
-                c.that("%s: a fault in its `%s`: nothing is done, the page is closed, and it is said" % (way, where), begun[0] == 0 and "MADE HERE" in begun[1] and "Nothing was sent or changed by it" in begun[1] and begun[2] is False, begun)
+                def bad(*_):
+                    raise ValueError("MADE HERE")
+                h.hub.work = lambda do, then, busy="", was=was_work: was(do, bad if busy in window.YESES else then, busy)
+            elif where == "yes":
+                h.breaks(page, "yes")
+            elif where != "nowhere":
+                h.breaks(page, where)
+                page.kept = (None, page.kept[1])
+            go(["s", "=" + page.word] if page.warned else ["y"])
+            h.answers(all_=True), h.draw()
+            begun = [h.by_gh() + sum(h.done.values()), h.hub.said[0], page in h.hub.pages]
+        except (Wrong, SystemExit) as e:
+            begun = [-1, str(e), None]
+        finally:
+            h.unwatch()
+        if where == "as its answer comes":
+            c.that("%s: a fault as its answer comes: it is not said that nothing was done" % way, begun[0] > 0 and "MADE HERE" in begun[1] and "which is done, or a part of it" in begun[1], begun)
+        elif where == "nowhere":
+            c.that("%s: with no fault in it, it is done" % way, begun[0] > 0, begun)
+        else:
+            c.that("%s: a fault in its `%s`: nothing is done, the page is closed, and it is said" % (way, where), begun[0] == 0 and "MADE HERE" in begun[1] and "Nothing was sent or changed by it" in begun[1] and begun[2] is False, begun)
 
 
 def hurry(c):
@@ -521,7 +521,7 @@ def hurry(c):
 
 
 PARTS = {name: (lambda c, name=name: tried(c, name), {}) for name in ("push", "commits", "commit", "pulls")}
-PARTS.update({"faults": (faults, {}), "hurry": (hurry, {})})
+PARTS.update({"hurry": (hurry, {}), **{"faults_" + way: (lambda c, way=way: faults(c, way), {}) for way in ("push", "open", "commit", "answer", "merge")}})
 
 if __name__ == "__main__":
     sys.exit(own.tried(Git, PARTS))

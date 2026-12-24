@@ -82,18 +82,22 @@ std::vector<std::string> Session::what_a_window_needs() {
   return out;
 }
 
-std::vector<std::string> Session::first_speech(const std::string& artifact, const fs::path& file) const {
+bool Session::runs_boxed(const std::string& artifact) const {
+  return std::ranges::any_of(_pieces, [&](const auto& p) { return p->name == artifact && p->boxed; }) || std::ranges::any_of(_weaves, [&](const auto& w) { return "weave." + w->name == artifact && w->boxed; });
+}
+
+std::vector<std::string> Session::first_speech(const std::string& artifact, bool boxed) const {
   if (const auto at = _speech.find(artifact); at != _speech.end()) return at->second;
-  if (!is_boxed(file)) return {"any shape -> any target"};
+  if (!boxed) return {"any shape -> any target"};
   return artifact.starts_with("weave.") ? std::vector<std::string>{} : what_a_window_needs();
 }
 
-std::vector<std::string> Session::speech_for(const std::string& artifact, const fs::path& file) const {
+std::vector<std::string> Session::speech_for(const std::string& artifact, bool boxed) const {
   const Decision* had = _store.find(artifact);
-  if (had == nullptr) return first_speech(artifact, file);
+  if (had == nullptr) return first_speech(artifact, boxed);
   // Anything at all is what a native one is given, as it could do as much anyway. A boxed one in its place could not,
   // so it does not come by that with the name.
-  if (is_boxed(file) && !_speech.contains(artifact) && std::ranges::find(had->send, "any shape -> any target") != had->send.end()) return first_speech(artifact, file);
+  if (boxed && !_speech.contains(artifact) && std::ranges::find(had->send, "any shape -> any target") != had->send.end()) return first_speech(artifact, boxed);
   return had->send;
 }
 
@@ -119,7 +123,7 @@ bool Session::root_would(What what, const std::string& name, const std::string& 
     if (r == _requests.end()) return no("nothing about '" + name + "' waits for you: " + decision_of(name));
     return *does = std::format("{}lets '{}' run, {}'s, from {}: build {} and no other; it {} now, and may say {}", r->kind == Request::Kind::Core ? "" : r->boxed ? "BOXED: " : r->was_boxed ? "NATIVE, and it was boxed until now: " : "NATIVE: ", name, r->owner, r->file, r->build,
                                r->kind == Request::Kind::Core ? "takes the session over" : r->kind == Request::Kind::Reload ? "takes the place of the code that runs" : "is loaded",
-                               r->kind == Request::Kind::Core ? "anything" : listed(speech_for(artifact, path_of(r->file)))), true;
+                               r->kind == Request::Kind::Core ? "anything" : listed(speech_for(artifact, r->boxed))), true;
   }
   case What::Deny:
     if (denied) return no("'" + name + "' is denied already");
@@ -134,12 +138,7 @@ bool Session::root_would(What what, const std::string& name, const std::string& 
     if (denied) return no("'" + name + "' is denied, and says nothing", "lift " + name);
     if (!now && !runs) return no("'" + name + "' is not decided about yet", "allow " + name);
     // One let in by developer mode has no decision yet: this makes it one, for the build that runs.
-    fs::path running;
-    for (const auto& p : _pieces)
-      if (p->name == artifact) running = p->running;
-    for (const auto& w : _weaves)
-      if ("weave." + w->name == artifact) running = w->running;
-    const std::vector<std::string> has = now ? now->send : first_speech(artifact, running);
+    const std::vector<std::string> has = now ? now->send : first_speech(artifact, runs_boxed(artifact));
     const bool any = std::ranges::find(has, "any shape -> any target") != has.end();
     const std::string now_and_later = runs ? ", from now on and at each load; it goes on running" : ", from its next load on";
     if (what == What::MayNotSay && rule.empty()) {
@@ -176,13 +175,13 @@ bool Session::root_does(What what, const std::string& name, const std::string& r
     Request* r = request_named(name);
     if (!r) return *words = "nothing about '" + name + "' waits any more", false;
     if (r->question) _asker->drop(r->question); // the dialog that asks the same is closed, unanswered
-    return decide(*r, Choice::AllowBuild, as, r->build, words);
+    return decide(*r, Choice::AllowBuild, as, {r->artifact, r->name, r->build, r->boxed}, words);
   }
   case What::Deny: {
     if (Request* r = request_named(name)) {
       if (r->question) _asker->drop(r->question);
       std::string ignored;
-      (void)decide(*r, Choice::Deny, as, r->build, &ignored);
+      (void)decide(*r, Choice::Deny, as, {r->artifact, r->name, r->build, r->boxed}, &ignored);
     } else {
       Decision d;
       if (const Decision* had = _store.find(artifact)) d = *had;
@@ -225,7 +224,7 @@ bool Session::root_does(What what, const std::string& name, const std::string& r
         if (p->name == artifact) running = p->running;
       for (const auto& w : _weaves)
         if ("weave." + w->name == artifact) running = w->running;
-      d.artifact = artifact, d.may_run = true, d.send = first_speech(artifact, running), d.content_id = loom::file_content_id_or_empty(utf8(running));
+      d.artifact = artifact, d.may_run = true, d.send = first_speech(artifact, runs_boxed(artifact)), d.content_id = loom::file_content_id_or_empty(utf8(running));
       if (d.content_id.empty()) return *words = "its build could not be read, so nothing could be recorded about it", false;
     }
     if (what == What::MaySay) d.send.push_back(rule);

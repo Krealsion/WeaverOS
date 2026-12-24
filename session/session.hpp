@@ -114,13 +114,19 @@ struct Request {
   std::string asker;    ///< who asked this time
   std::string file, build, pinned, at;
   bool rebuild = false; ///< of one allowed before, as `pinned`
-  bool boxed = false;   ///< it runs in Loom's box (small.hpp)
+  bool boxed = false;   ///< `build` runs in Loom's box: told of the bytes that were judged, and not of what is at `file` since
   bool was_boxed = false; ///< what runs under this name now does: a native build in its place can do far more
   msg::Load load;
   msg::LoadWeave weave;
   std::string reload_path;
-  int question = 0;        ///< the question shown or queued; 0 when none is
-  std::string asked_build; ///< the build that question is about
+  int question = 0;        ///< the question shown or queued, which `_asked` says the facts of; 0 when none is
+};
+
+/// What a question says it is about. Its answer is about this and nothing else, though what waits be gone or another
+/// by then.
+struct Asked {
+  std::string artifact, name, build;
+  bool boxed = false;
 };
 
 /// "Allow its rebuilds until": any build of `artifact` that `owner` loads, until then.
@@ -612,15 +618,17 @@ private:
   bool drop_request(const std::string& name, Request::Kind kind);
   bool request_waits(const std::string& name) const;
   /// The person decided about what waits: recorded, and what waited is tried or refused. `how`: "by the
-  /// person in the session's dialog at ...". `build`: the one they were shown.
+  /// person in the session's dialog at ...". `shown`: the build they were shown, and whether it is boxed.
   /// Both are copies: what waits is taken out as it is decided.
-  bool decide(Request r, Choice choice, const std::string& how, std::string build, std::string* words);
+  bool decide(Request r, Choice choice, const std::string& how, Asked shown, std::string* words);
   void root_turn();
   std::string artifact_named(const std::string& name) const;
   /// What a build that is allowed for the first time may say: anything, but for what root made of it.
-  /// One in the box may say what a window is made of, at its first and in developer mode too; `file`: its library.
-  std::vector<std::string> first_speech(const std::string& artifact, const fs::path& file) const;
-  std::vector<std::string> speech_for(const std::string& artifact, const fs::path& file) const;   ///< this build, once it is allowed
+  /// One in the box may say what a window is made of, at its first and in developer mode too. Which it is, is told
+  /// with its build, and is not looked up in a file that may be another by now.
+  std::vector<std::string> first_speech(const std::string& artifact, bool boxed) const;
+  std::vector<std::string> speech_for(const std::string& artifact, bool boxed) const;   ///< such a build, once it is allowed
+  bool runs_boxed(const std::string& artifact) const; ///< whether what runs of it now does
   static std::vector<std::string> what_a_window_needs(); ///< what a boxed piece may say, until root gives it more
   void unmount(Piece& p);
   /// The name its standing decision is under: a piece's, a weave's, or for a stand-in its weave's.
@@ -673,7 +681,7 @@ private:
   /// Set by the policy when a load it refused waits on a decision: which, and about what build.
   struct Undecided {
     std::string artifact, build, pinned;
-    bool rebuild = false;
+    bool rebuild = false, boxed = false;
   };
   std::optional<Undecided> _undecided;
   std::string _asking_owner; ///< whose load the policy is asked about now
@@ -683,16 +691,12 @@ private:
     std::string asker;
     struct Row {
       std::string artifact, name, build;
-      fs::path running;
+      bool boxed = false;
     };
     std::vector<Row> rows; ///< what the person was shown, by its build
   };
   std::optional<Seed> _seed;
-  /// What each question not answered yet is about, though its request be gone.
-  struct Asked {
-    std::string artifact, name, build;
-  };
-  std::map<int, Asked> _asked;
+  std::map<int, Asked> _asked; ///< each question that is not answered yet
   fs::path _next_core;                 ///< set when a hand-over was asked
   store::Spaces _spaces;
   mail::PostOffice _post;

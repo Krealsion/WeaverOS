@@ -57,11 +57,7 @@ loom::LiveAuthority Session::speech_of(loom::WeaveId id) const {
     if (!rule) {
       if (!_options.developer) return out;
       loom::host::AuthorityRule first; // one in the box is held to as little there as anywhere
-      first.may_run = true;
-      for (const auto& p : _pieces)
-        if (p->name == artifact) first.send = first_speech(artifact, p->running);
-      for (const auto& w : _weaves)
-        if ("weave." + w->name == artifact) first.send = first_speech(artifact, w->running);
+      first.may_run = true, first.send = first_speech(artifact, runs_boxed(artifact));
       return loom::host::to_live_authority(first, &out, &why) ? out : loom::LiveAuthority::nothing();
     }
     if (rule->may_run && loom::host::to_live_authority(*rule, &out, &why)) return out;

@@ -59,6 +59,7 @@ python3 kit/guest/guest.py --as ada load counter ~/counter/build/counter.so --wa
 | That a window is boxed | its title says it | its title says it too; and on Wayland, where a window may have none, `BOXED` and the piece's name stand in its upper left corner, over whatever the piece draws |
 | The dialog, against a program that runs as you | none: it can press it | none: on X11 it can cover it, on both it can change the files behind it |
 | Who can end the session | a program that runs as you | the same, and it is asked first: at `SIGTERM` it puts down what is kept, and ends |
+| The end of its keeper | the session goes on, and a keeper that is started waits on it | where systemd keeps it, the session ends too, and puts down what is kept; a keeper that was killed comes back, and starts it again |
 | The end of your login | the session ends | the session ends with your last login, as systemd's part of it does, unless you `loginctl enable-linger` |
 
 ## The dialog

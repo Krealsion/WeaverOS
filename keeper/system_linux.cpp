@@ -174,6 +174,9 @@ unsigned long by_systemd(const fs::path& program, const std::vector<std::string>
   const std::string unit = std::format("weaveros-keeper-{}-{}", ::getpid(), std::chrono::system_clock::now().time_since_epoch().count() % 1'000'000'000);
   std::vector<std::string> command{"systemd-run", "--user", "--quiet", "--collect", "--unit=" + unit, "--service-type=exec",
                                    "--description=WeaverOS: keeps the session up in " + utf8(folder), "--working-directory=" + utf8(folder)};
+  // The session is in the keeper's part of systemd's tree. As systemd comes, the keeper would be ended with a session that
+  // Linux ends for want of memory, and a keeper that was killed would not come back, though the session is ended with it.
+  command.insert(command.end(), {"--property=OOMPolicy=continue", "--property=Restart=on-abnormal"});
   // What a window and its words need, which systemd's own surroundings may lack.
   for (const char* name : {"DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "XDG_SESSION_TYPE", "XDG_CURRENT_DESKTOP", "PULSE_SERVER", "LANG", "LC_ALL", "TZ"})
     if (std::getenv(name)) command.push_back(std::string("--setenv=") + name);

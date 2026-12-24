@@ -700,17 +700,17 @@ bool Session::load(const msg::Load& m, const std::string& owner, loom::Mail* mai
   asking_for(owner, p->running, p->file, p->assets_folder);
   const loom::LoadResult r = _kernel->load(m.name, utf8(p->running), piece_role_prefix + m.name);
   say_policy_notes();
-  if (r.ok && !_kernel->accepts(r.id, zen::msg::Step::zen_name, zen::msg::Step::zen_version)) {
-    // It never shows anything, and nobody would hear why.
-    _kernel->unload(m.name);
-    fs::remove(p->running, bad);
-    return *words = m.path + " is no piece, as it has no window: a weave is loaded by `load-weave " + m.name + " <path> <role>`", false;
-  }
   if (r.ok && coming && !begins(r.id)) { // and it takes nobody's place then
     _kernel->unload(m.name);
     fs::remove(p->running, bad);
     note(m.name, std::string("not put in: ") + another_zengine, true);
     return *words = another_zengine, false;
+  }
+  if (r.ok && !_kernel->accepts(r.id, zen::msg::Step::zen_name, zen::msg::Step::zen_version)) {
+    // It never shows anything, and nobody would hear why.
+    _kernel->unload(m.name);
+    fs::remove(p->running, bad);
+    return *words = m.path + " is no piece, as it has no window: a weave is loaded by `load-weave " + m.name + " <path> <role>`", false;
   }
   if (!r.ok) {
     fs::remove(p->running, bad);
@@ -784,9 +784,11 @@ bool Session::reload(const std::string& name, const std::string& path, loom::Mai
   const bool coming = is_next(name, file); // of what is installed, and with files of its own beside it
   if (coming) keep_for_back(name);
   const auto taken = [&] {
+    if (other) p->file = file; // beside which a boxed one's own files are, and it is handed them as it begins
     if (!coming) return;
     p->assets_folder = file.parent_path() / "assets";
     *p->assets = zen::Assets(p->assets_folder); // read anew as it begins, and drawn
+    if (p->files) p->files = std::make_unique<zen::Watch>(p->assets_folder); // as it was loaded, by whoever makes it
   };
   const double from = now_ms();
   asking_for(owner, fresh, file, coming ? file.parent_path() / "assets" : p->assets_folder);
@@ -859,7 +861,7 @@ bool Session::reload(const std::string& name, const std::string& path, loom::Mai
   if (std::exchange(p->stopped, false)) p->paused = false;
   const bool told = std::exchange(p->crashes, {}).n != 0 || other;
   if (other) {
-    p->file = file, p->owner = owner;
+    p->owner = owner;
     p->stamp = fs::last_write_time(file, bad), p->size = fs::file_size(file, bad);
   }
   drop_request(name, Request::Kind::Reload);

@@ -86,12 +86,14 @@ python weaveros.py new mine
 ```
 
 In a clone, that makes a folder `mine` beside it, with a window and a button in it to begin from, and says the lines that
-build it and load it. `--in <folder>` puts it somewhere else. [Starting out](start.md#your-first-piece) has what is in one.
+build it and load it. `--in <folder>` puts it somewhere else. [Starting out](start.md#your-first-piece) has what is in one, and
+how you [hand it to somebody](start.md#hand-a-piece-to-somebody).
 
 ## The tutorial
 
 `first-steps` is WeaverOS's tutorial, and itself an application in it. When it came with your folder, as
-`pieces\first-steps.zip`, the setup says at its end how to take it in.
+`pieces\first-steps.zip`, the setup says at its end how to take it in. [Your applications](your-applications.md) has how
+to close it, open it again, and be rid of it.
 
 ## Another home, another port
 

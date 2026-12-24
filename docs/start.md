@@ -133,7 +133,7 @@ game, but for this:
 | has its pictures and sounds in `assets`, beside `CMakeLists.txt` | has them there too, and you name the folder as you load it: `load counter C:\src\counter\build\Release\counter.dll --watch --assets C:\src\counter\assets` |
 | shows a picture, and plays a sound, anew when you save it | does so within a second when it is loaded with `--watch`; without, after `reload counter` |
 | has the workbench, on F1 | has none; `drive counter pause` stops it, and `play`, `step` and `again` in that place do what they do there |
-| ends with `exit()` | is paused by it; `drive counter again` begins it anew, and `unload counter` takes it out |
+| ends with `exit()` | is paused by it; `drive counter again` begins it anew, and `close counter` closes it |
 | has its saves in `%APPDATA%\Zengine` | has them in the session's home, in `saves\counter` |
 | brings the weaves it speaks with, by `WEAVES` | finds them in the session: `load-weave riddler C:\src\riddles\build\Release\riddler.dll riddler`, before the piece, as what is said to a role that nobody holds is lost |
 
@@ -259,7 +259,7 @@ or with `--checkout` and a clone of its own to write in. A letter wakes it there
 
 When one does what it should not, `hold grace` closes its connection and turns it away until you
 lift it [as root](terminal.md#root), and says what it had under way. `hold all` does it for every agent. What it loaded goes on running;
-`close` takes a piece out.
+`close <name>` closes a piece.
 
 ## What the dialog holds
 

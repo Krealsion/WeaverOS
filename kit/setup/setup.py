@@ -181,7 +181,7 @@ def close(p, page, rows, to_end):
     page.say("     It is where you type to WeaverOS. %s bring it up later on, and Escape puts it away. Type `status`." % system.key)
     n = 2
     if p.tutorial() and "first-steps" not in look.loaded(p):
-        page.say('  %d. Type this in it, for a tutorial that you grow a plant in:\n     take "%s"' % (n, p.tutorial()))
+        page.say('  %d. Type this in it, for a tutorial that you grow a plant in:\n     take "%s"\n     `close first-steps` closes it then, `launch first-steps` opens it, and `drop first-steps` takes it out.' % (n, p.tutorial()))
         n += 1
     if p.cloned:
         page.say("  %d. For an application of your own, here in %s:\n     python weaveros.py new mine" % (n, system.shell))

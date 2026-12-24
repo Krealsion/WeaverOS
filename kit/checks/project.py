@@ -8,11 +8,13 @@ With `--build` they are built too, which takes some minutes, and the test is run
 configured with a wasi-sdk. It needs no session. For the CMakeLists.txt files, cmake/, kit/setup/new and the page.
 """
 import argparse
+import json
 import os
 import re
 import subprocess
 import sys
 import tempfile
+import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -104,6 +106,13 @@ def main():
     if a.build:
         code, said = run("cmake", "--build", "build", "--config", "Release", "--parallel", "4", "--target", "mine", at=mine)
         c.that("and builds", code == 0, said[-1500:])
+        code, said = run("cmake", "--build", "build", "--config", "Release", "--parallel", "4", "--target", "mine-zip", at=mine)
+        try:
+            with zipfile.ZipFile(os.path.join(mine, "build", "pieces", "mine.zip")) as z:
+                says = json.loads(z.read("mine/piece.json"))
+        except (OSError, KeyError, ValueError) as e:
+            says = {"none": str(e)}
+        c.that("and its .zip says which version it is, and what", says.get("name") == "mine" and says.get("version") == "0.1.0" and says.get("about") == "A button that counts.", (says, said[-800:]))
     return c.done()
 
 

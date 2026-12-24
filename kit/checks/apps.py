@@ -101,7 +101,7 @@ def life(p, kind):
     # ---- put in ----
     p.that("`take` says that it waits for an answer", t.enter(take("1.0"), "'garden' 1.0 is unpacked, and waits for the person's answer", 20), t.said()[-400:])
     p.that("and so does `apps`", waits(1) and re.search(r"garden\s+1\.0\s+%s\s+waits for the person's answer" % kind, rows()), rows())
-    p.that("nothing of it runs until then", not s.runs("garden") and "no piece called" in s.guest("read", "garden"), s.guest("status"))
+    p.that("nothing of it runs until then", not s.runs("garden") and "does not run yet" in s.guest("read", "garden"), (s.guest("read", "garden"), s.guest("status")))
     s.answer("garden", "allow")
     p.that("allowed, it is installed and open", until(lambda: count(s) == "Count: 0", 8), rows())
     p.that("with the files that came with it", until(lambda: colour(s) == COLOURS["1.0"], 4), colour(s))
@@ -342,6 +342,44 @@ def harm(p):
 
 # ---- a full session ----
 
+def making(p):
+    """One that is made on this PC, watched as whoever makes it has it, is taken from its own .zip: from then on its files
+    are those that came with that, and nobody is asked who has said yes to rebuilds."""
+    s = p.s
+    for kind, name in (("boxed", "garden"), ("native", "tree")):
+        made = os.path.join(p.data, "made", name)
+        library = os.path.join(made, "build", name + (".wasm" if kind == "boxed" else ".dll"))
+        os.makedirs(os.path.dirname(library)), os.makedirs(os.path.join(made, "assets"))
+
+        def paint(folder, version):
+            with open(os.path.join(folder, "ship.png"), "wb") as f:
+                f.write(png(48, 24, COLOURS[version]))
+        shutil.copyfile(BUILT[kind], library)
+        paint(os.path.join(made, "assets"), "1.0")
+        s.guest("load", name, library, "--watch", "--assets", os.path.join(made, "assets"), who="ada")
+        s.answer(name, "rebuilds")
+        until(lambda: colour(s, name) == COLOURS["1.0"], 5)  # noqa: B023
+        s.guest("do", name, "press:A", "click:Count one more", who="ada")
+        p.that("%s: made here, it is listed as never installed" % kind, re.search(name + r"\s.*NOT INSTALLED", s.guest("apps")), s.guest("apps"))
+        asked = len(s.asked())
+        said = s.guest("take", make(os.path.join(p.data, "zips"), "1.1", name=name, kind=kind), who="ada")
+        p.that("%s: its .zip is a rebuild, which was allowed: nobody is asked" % kind, "is installed" in said and len(s.asked()) == asked, (said, s.asked()))
+        p.that("%s: it shows the picture that came in it, and goes on" % kind, until(lambda: colour(s, name) == COLOURS["1.1"], 3) and count(s, name) == "Count: 1", (colour(s, name), count(s, name)))  # noqa: B023
+        p.that("%s: and is in no trouble" % kind, "TROUBLE" not in s.guest("apps", name) and "nobody allowed" not in s.guest("notes", name), s.guest("notes", name))
+        paint(os.path.join(made, "assets"), "1.2")
+        time.sleep(1.5)
+        p.that("%s: the folder it was made in is not its folder any more" % kind, colour(s, name) == COLOURS["1.1"], colour(s, name))
+        paint(os.path.join(p.home, "apps", name, "1", "assets"), "2.0")
+        p.that("%s: the one it has is watched, as it was loaded so" % kind, until(lambda: colour(s, name) == COLOURS["2.0"], 3), colour(s, name))  # noqa: B023
+        s.guest("close", name, who="ada")
+        p.that("%s: closed, whoever asks for its window is told how to open it" % kind, "is closed: `launch %s` opens it" % name in s.guest("read", name), s.guest("read", name))
+        s.guest("launch", name, who="ada")
+        until(lambda: count(s, name) == "Count: 1", 5)  # noqa: B023
+        paint(os.path.join(p.home, "apps", name, "1", "assets"), "1.0")
+        time.sleep(1.5)
+        p.that("%s: opened by its name, nothing watches it" % kind, "watched" not in next(l for l in s.guest("status").splitlines() if l.split()[:1] == [name]) and colour(s, name) == COLOURS["2.0"], s.guest("status"))  # noqa: B023
+
+
 def full(p):
     s, zips = p.s, os.path.join(p.data, "zips")
     names = ["piece-%02d" % i for i in range(30)]
@@ -452,7 +490,7 @@ def cut(name, port, before, does, may):
             up = t.start("--cut-at", str(n), asking=True)
             if up:
                 does(t, zipped)
-                time.sleep(1.0)
+                trial.until(lambda: t.proc.poll() is not None, 2)  # noqa: B023 - what else it writes, it writes by then
             whole = up and t.proc.poll() is None
             if whole:
                 t.stop()
@@ -499,7 +537,7 @@ CUTS = {
 }
 
 PARTS = {"boxed-life": (lambda p: life(p, "boxed"), 7731, {"asking": True}), "native-life": (lambda p: life(p, "native"), 7732, {"asking": True}),
-         "harm": (harm, 7733, {"asking": True}), "full": (full, 7734, {}), "crash": (crash, 7735, {})}
+         "making": (making, 7730, {"asking": True}), "harm": (harm, 7733, {"asking": True}), "full": (full, 7734, {}), "crash": (crash, 7735, {})}
 
 
 def run(name):

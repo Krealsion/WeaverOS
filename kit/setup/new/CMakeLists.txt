@@ -13,4 +13,5 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(WEAVEROS "@WEAVEROS@" CACHE PATH "A clone of WeaverOS")
 add_subdirectory("${WEAVEROS}" weaveros EXCLUDE_FROM_ALL)
 
-living_add_piece(@NAME@ @NAME@.cpp)
+# For whoever you hand it to, as @NAME@-zip makes it: its version is the project's, above, and ABOUT is what `apps` says of it.
+living_add_piece(@NAME@ @NAME@.cpp ABOUT "A button that counts.")

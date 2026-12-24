@@ -7,7 +7,7 @@ if(COMMAND zen_detail_same_runtime)
   zen_detail_same_runtime(living-apps)
 endif()
 
-if(COMMAND zen_add_test)
+if(PROJECT_IS_TOP_LEVEL AND COMMAND zen_add_test) # a piece's ctest has the piece's own
   zen_add_test(test-living-apps test_apps.cpp)
   target_include_directories(test-living-apps PRIVATE "${PROJECT_SOURCE_DIR}/session")
   target_link_libraries(test-living-apps PRIVATE living-apps)

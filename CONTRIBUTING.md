@@ -37,7 +37,7 @@ side:
 | `kit/checks/boxed.py` | a piece in Loom's box: what it is let say, what it cannot do, and that what it asks the session for is no way around that. Build `boxed-piece-box` and `check-piece-box` first, with a [wasi-sdk](docs/start.md#hand-a-piece-to-somebody) |
 | `kit/checks/files.py` | a piece's pictures and sounds as whoever makes it changes them, native and boxed, watched and not. Build `boxed-piece-box` first, or it tries the native one alone |
 | `kit/checks/words.py` | what the guest tool and the session answer to a line that is wrong: what is wrong with it, and what to type |
-| `kit/checks/project.py` | a piece's own project, as [starting out](docs/start.md) has it. `--build` builds it too |
+| `kit/checks/project.py` | a piece's own project, as [starting out](docs/start.md) has it and as `weaveros.py new` makes it, and a library that a piece stands on. `--build` builds them too |
 | `kit/checks/new_core.py` | a new core put into a running session, and one that cannot be loaded |
 | `kit/checks/stand_ins.py` | that one weave cannot use what is another's |
 | `kit/checks/letters.py`, `lock.py` | the mail and the lock |

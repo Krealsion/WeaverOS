@@ -1,6 +1,9 @@
 #pragma once
 
-// The one way into root (root.cpp): a named pipe to the helper that Windows' own prompt started with
+// The one way into root (root.cpp). What follows is so on Windows; on Linux there is no such way yet, and whoever asks
+// for root is told that (root_pipe_linux.cpp).
+//
+// It is a named pipe to the helper that Windows' own prompt started with
 // higher rights. It is made when a person asks for root and is gone when root closes; nothing else in the
 // session reaches root's console.
 //
@@ -54,8 +57,5 @@ private:
   struct Impl;
   std::unique_ptr<Impl> _;
 };
-
-/// Letters or digits nobody can guess, of these.
-std::string unguessed(std::size_t n, const std::string& of);
 
 } // namespace living

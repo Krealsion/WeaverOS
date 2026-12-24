@@ -59,8 +59,3 @@ ZEN_TEST("one is there at a time, and the pipe goes with its object") {
   }
   ZEN_CHECK(knock(name, GENERIC_READ | GENERIC_WRITE) == INVALID_HANDLE_VALUE);
 }
-
-ZEN_TEST("letters are drawn from those that are given, and are not the same twice") {
-  const std::string a = living::unguessed(40, "ABC"), b = living::unguessed(40, "ABC");
-  ZEN_CHECK(a.size() == 40 && a.find_first_not_of("ABC") == std::string::npos && a != b);
-}

@@ -8,7 +8,11 @@
 #include <cstdio>
 #include <string>
 
+#if defined(_WIN32)
 #define LIVING_CORE_EXPORT extern "C" __declspec(dllexport)
+#else
+#define LIVING_CORE_EXPORT extern "C" __attribute__((visibility("default")))
+#endif
 
 namespace {
 constexpr const char* help = R"(living-session: one Loom session, kept up, holding many pieces at once.

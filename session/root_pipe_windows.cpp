@@ -4,7 +4,8 @@
 #define NOMINMAX
 #include <windows.h>
 
-#include <bcrypt.h>
+#include <secret.hpp>
+
 #include <sddl.h>
 
 #include <deque>
@@ -59,17 +60,6 @@ std::wstring user_of(HANDLE token) {
 const char* named(DWORD level) { return level >= 0x4000 ? "System" : level >= 0x3000 ? "High" : level >= 0x2000 ? "Medium" : level >= 0x1000 ? "Low" : "no level"; }
 
 } // namespace
-
-std::string unguessed(std::size_t n, const std::string& of) {
-  std::string out;
-  while (out.size() < n) {
-    UCHAR b[64];
-    if (::BCryptGenRandom(nullptr, b, sizeof b, BCRYPT_USE_SYSTEM_PREFERRED_RNG) != 0) return {};
-    for (const UCHAR x : b)
-      if (x < 256 / of.size() * of.size() && out.size() < n) out += of[x % of.size()]; // each as likely as another
-  }
-  return out;
-}
 
 struct RootPipe::Impl {
   std::string name, trouble;
@@ -203,7 +193,7 @@ RootPipe::RootPipe(unsigned least, std::function<void()> wake, std::string name)
     Handle own;
     if (::OpenProcessToken(::GetCurrentProcess(), TOKEN_QUERY, &own.h)) p.us = user_of(own);
   }
-  if (name.empty()) name = unguessed(24, "abcdefghijklmnopqrstuvwxyz0123456789");
+  if (name.empty()) name = secret::unguessed(24, "abcdefghijklmnopqrstuvwxyz0123456789");
   if (p.us.empty() || name.empty()) {
     p.trouble = "Windows would not say who runs this session, or gave no random letters";
     return;

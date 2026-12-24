@@ -24,7 +24,8 @@ std::string text_at(const zen::Kept& row, const char* name) {
 } // namespace
 
 fs::path Session::decisions_file() const {
-  return _options.home.parent_path() / (_options.home.filename().wstring() + L".decisions.json");
+  fs::path beside = _options.home;
+  return beside += ".decisions.json";
 }
 
 void Session::read_decisions() {

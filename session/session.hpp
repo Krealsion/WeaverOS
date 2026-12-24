@@ -8,6 +8,7 @@
 #include "approvals.hpp"
 #include "living.hpp"
 #include "root.hpp"
+#include "system.hpp"
 #include "weaves.hpp"
 
 #include <held.hpp>
@@ -55,21 +56,6 @@ struct Guest {
 struct HeldBack {
   std::string name, by, why, at;
 };
-/// Ends the session's wait from another thread.
-class Wake {
-public:
-  Wake();
-  ~Wake();
-  Wake(const Wake&) = delete;
-  Wake& operator=(const Wake&) = delete;
-  void raise();
-  void lower();
-  std::int64_t handle() const { return std::int64_t(reinterpret_cast<std::intptr_t>(_h)); }
-
-private:
-  void* _h = nullptr;
-};
-
 /// The session's word to its desk that a piece has taken a step, so that what waits on it can be
 /// answered. Said only by the session's conductor.
 struct Stepped {
@@ -400,12 +386,6 @@ struct Absent {
   Crashes crashes;
 };
 
-/// The SHA-256 of these bytes, in small hex digits; empty when Windows would not say.
-std::string sha256(const std::string& bytes);
-
-/// The process that listens on this port of this machine already; 0 when none does.
-unsigned long who_listens(std::uint16_t port);
-
 class Session {
 public:
   struct Options {
@@ -660,6 +640,7 @@ private:
   std::map<std::string, std::vector<std::string>> _speech; ///< what each may say, where root set it, by artifact
   std::unique_ptr<log::Book> _root_log;       ///< <home>/private/root.log
   std::unique_ptr<Wake> _root_wake;
+  ToldToEnd _told;
   std::unique_ptr<Root> _root;
   std::uint16_t _port = 0;
   std::string _started, _core_started;

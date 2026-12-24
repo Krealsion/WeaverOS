@@ -8,6 +8,7 @@
 // Only the dialog decides. The answers are read here from the asker, which hears nothing from the
 // bus; the desk's shapes for approvals ask and wait, and carry no decision.
 
+#include "names.hpp"
 #include "session.hpp"
 #include "small.hpp"
 
@@ -196,9 +197,12 @@ bool Session::hold(Request r, std::string* words) {
                      : held.kind == Request::Kind::Reload ? "The new code runs"
                                                           : "It loads";
   *words = std::format("'{}' waits for the person's decision about its {}: held as request #{}, "
-                       "asked of the person in the session's own dialog. {} by itself when the "
+                       "{}. {} by itself when the "
                        "person allows it; `approvals wait {}` hears the answer",
-                       held.name, build_words(held), held.id, then, held.name);
+                       held.name, build_words(held), held.id,
+                       Asker::has_dialog() || !_options.approvals_answers.empty() ? "asked of the person in the session's own dialog"
+                                                                                  : "and asked of nobody, as there is no dialog on this system yet",
+                       then, held.name);
   note(held.name, *words, false);
   const bool remembered = held.kind == Request::Kind::Piece || held.kind == Request::Kind::Weave;
   if (remembered && !_bringing_back) remember_pieces();
@@ -298,7 +302,7 @@ bool Session::keep_core(const fs::path& core, const std::string& build, fs::path
   const fs::path folder = _options.home / "cores";
   std::error_code bad;
   fs::create_directories(folder, bad);
-  *kept = folder / ("core-" + build + ".dll");
+  *kept = folder / ("core-" + build + library_end);
   if (loom::file_content_id_or_empty(utf8(*kept)) != build) {
     fs::copy_file(core, *kept, fs::copy_options::overwrite_existing, bad);
     if (bad || loom::file_content_id_or_empty(utf8(*kept)) != build) {

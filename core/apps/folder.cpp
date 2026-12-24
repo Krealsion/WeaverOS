@@ -449,7 +449,7 @@ bool Keeps::put_back(const fs::path& from, const std::function<void()>& step, st
   std::error_code bad;
   if (!fs::is_directory(from, bad)) return *why = "there is no copy of what it kept", false;
   step();
-  if (!remove(why)) return false;
+  if (!delete_these(all(), why)) return false;
   step();
   fs::copy(from, _home, fs::copy_options::recursive | fs::copy_options::overwrite_existing, bad);
   return !bad || (*why = "what it kept could not be put back: " + bad.message(), false);
@@ -460,6 +460,11 @@ bool Keeps::remove(std::string* why) const {
   std::vector<fs::path> those = all();
   for (const auto& each : fs::directory_iterator(_home / "pictures", bad))
     if (picture_of(_name, utf8(each.path().filename()))) those.push_back(fs::path("pictures") / each.path().filename());
+  return delete_these(those, why);
+}
+
+bool Keeps::delete_these(const std::vector<fs::path>& those, std::string* why) const {
+  std::error_code bad;
   for (const fs::path& each : those)
     if (fs::remove_all(_home / each, bad); bad) return *why = utf8(_home / each) + " could not be deleted: " + bad.message(), false;
   return true;

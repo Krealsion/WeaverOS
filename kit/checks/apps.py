@@ -391,6 +391,8 @@ def kept(p):
     put(who="ada", answer="deny")
     said = s.guest("back", "garden", "--as-it-was", who="joshua")
     p.that("what an agent asked for and the person refused has not cost the copy for going back", until(lambda: count(s) == "Count: 2", 5), (said, count(s)))
+    p.that("nor has going back cost the pictures of its window", os.path.exists(picture), os.listdir(os.path.join(p.home, "pictures")))
+
     # A copy that cannot be made leaves none from another time in its place.
     s.guest("do", "garden", *["click:Count one more"] * 6)
     save = os.path.join(p.home, "saves", "garden", "one.save.json")

@@ -108,6 +108,9 @@ ZEN_TEST("a command shows the message it is, with what was not given said apart"
   ZEN_CHECK_SAME(s.row("add grace"), "add grace | let someone into the session, by a name");
   ZEN_CHECK_SAME(s.row("run htop -d 5"), "runs in a tab: htop -d 5");
   ZEN_CHECK_SAME(s.row("open htop"), "opens in a window of its own: htop");
+  ZEN_CHECK_SAME(s.row("push"), "runs in a tab: push");
+  ZEN_CHECK_SAME(s.row("commits --since yesterday"), "runs in a tab: commits --since yesterday");
+  ZEN_CHECK_SAME(s.row("open push"), "opens in a window of its own: push");
 }
 
 ZEN_TEST("prose is one letter, every character as it was typed") {
@@ -115,7 +118,7 @@ ZEN_TEST("prose is one letter, every character as it was typed") {
   for (const char* words : {"Can you check \"blue\" and $r3.field?", "two  spaces   and a tab\tstay", "  so do these at the ends  ",
                             "caf\xc3\xa9, \xe6\x97\xa5\xe6\x9c\xac, \xf0\x9f\x98\x80", "a line\nstatus\nshutdown now\n",
                             "Read this for me, please", "Do you think so?", "why?", "no", "C:\\new\\table is where it is", "one \" quote",
-                            "Shutdown is what I fear", "it says allow, y, yes and Enter"})
+                            "Shutdown is what I fear", "it says allow, y, yes and Enter", "push the branch when it is done", "commits from outside wait"})
     ZEN_CHECK_SAME(s.letter(words), std::string("vision: ") + words);
   ZEN_CHECK_SAME(s.row("How is \"it\" going?"), "send @living.mail living.mail.Post to=vision text=How is \"it\" going? | not given: about, tag (0)");
   ZEN_CHECK_SAME(s.letter("> status"), "vision: status");
@@ -129,7 +132,7 @@ ZEN_TEST("a line that is nearly a command is asked about, and goes nowhere") {
   s.aliases.add("logs = notes\n", "aliases.txt", false);
   for (const auto& [typed, right] : {std::pair{"staus", "status"}, {"stauts", "status"}, {"sttatus", "status"}, {"laod counter x.dll", "load counter x.dll"},
                                      {"Status", "status"}, {"shutdwon it is late", "shutdown it is late"}, {"rnu htop", "run htop"},
-                                     {"lgos", "logs"}, {"snd @living.desk living.Keep", "send @living.desk living.Keep"}}) {
+                                     {"lgos", "logs"}, {"psuh", "push"}, {"snd @living.desk living.Keep", "send @living.desk living.Keep"}}) {
     const Resolved r = s(typed);
     ZEN_CHECK_SAME(r.right, right);
     ZEN_CHECK(r.kind == Kind::Near && s.sends_nothing(typed));

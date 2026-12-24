@@ -77,7 +77,7 @@
     {
       "id": "gh", "name": "GitHub's own tool, gh", "at_least": "2.40", "kind": "optional", "purposes": ["git"],
       "for": "It opens a pull request, and brings in those of others for you to read. It signs in with your browser.",
-      "without": ["pull requests are opened in your browser, and not from here"],
+      "without": ["pull requests are opened in your browser, and not from here"], "first": "fetch",
       "found_by": {"program": "gh", "says": "--version", "windows_files": ["%ProgramFiles%\\GitHub CLI\\gh.exe"]},
       "from": {"winget": "GitHub.cli", "apt": ["gh"], "dnf": ["gh"], "pacman": ["github-cli"], "zypper": ["gh"]},
       "fetch": {"windows-x64": {
@@ -89,22 +89,22 @@
     {
       "id": "cmake", "name": "CMake", "at_least": "4.2", "kind": "build", "purposes": ["applications", "native", "build"],
       "for": "It tells the compiler what to build, and in which order.",
-      "without": ["nothing can be built here, neither an application of yours nor WeaverOS"],
+      "without": ["nothing can be built here, neither an application of yours nor WeaverOS"], "first": "fetch",
       "found_by": {"program": "cmake", "says": "--version", "windows_files": ["%ProgramFiles%\\CMake\\bin\\cmake.exe"]},
       "from": {"winget": "Kitware.CMake", "apt": ["cmake"], "dnf": ["cmake"], "pacman": ["cmake"], "zypper": ["cmake"]},
       "winget_more": "--installer-type wix",
       "fetch": {
         "windows-x64": {"version": "4.5.2", "url": "https://github.com/Kitware/CMake/releases/download/v4.5.2/cmake-4.5.2-windows-x86_64.zip", "bytes": 56586402,
-          "sha256": "146cb18047db605762c0ac1297fc52236d6d03ac0b866a40bbd680534d96d01d", "unpack": "cmake-4.5.2", "programs": "bin"},
+          "sha256": "146cb18047db605762c0ac1297fc52236d6d03ac0b866a40bbd680534d96d01d", "unpack": "cmake-4.5.2", "top": "cmake-4.5.2-windows-x86_64", "programs": "bin"},
         "linux-x64": {"version": "4.5.2", "url": "https://github.com/Kitware/CMake/releases/download/v4.5.2/cmake-4.5.2-linux-x86_64.tar.gz", "bytes": 66999551,
-          "sha256": "0a00a79ae6bf9f829d9b88a9b1a770db7a5d6fc188cc18cdec698916ec9c257a", "unpack": "cmake-4.5.2", "programs": "bin"}},
+          "sha256": "0a00a79ae6bf9f829d9b88a9b1a770db7a5d6fc188cc18cdec698916ec9c257a", "unpack": "cmake-4.5.2", "top": "cmake-4.5.2-linux-x86_64", "programs": "bin"}},
       "administrator": {"winget": true, "fetch": false, "apt": true, "dnf": true, "pacman": true, "zypper": true},
       "megabytes": 54, "on_disk": 160, "licence": "BSD-3-Clause", "page": "https://cmake.org/download"
     },
     {
       "id": "ninja", "name": "Ninja", "at_least": "1.10", "kind": "build", "purposes": ["applications"],
       "for": "It runs the compiler, as many times at once as your PC can.",
-      "without": ["an application for the box is built only where Visual Studio's tools are"],
+      "without": ["an application for the box is built only where Visual Studio's tools are"], "first": "fetch",
       "found_by": {"program": "ninja", "says": "--version"},
       "from": {"winget": "Ninja-build.Ninja", "apt": ["ninja-build"], "dnf": ["ninja-build"], "pacman": ["ninja"], "zypper": ["ninja"]},
       "fetch": {"windows-x64": {"version": "1.13.2", "url": "https://github.com/ninja-build/ninja/releases/download/v1.13.2/ninja-win.zip", "bytes": 291570,
@@ -113,18 +113,19 @@
       "megabytes": 1, "on_disk": 1, "licence": "Apache-2.0", "page": "https://ninja-build.org"
     },
     {
-      "id": "wasi-sdk", "name": "The compiler for the box, wasi-sdk", "at_least": "34", "kind": "build", "purposes": ["applications"],
+      "id": "wasi-sdk", "name": "The compiler for the box, wasi-sdk 34", "at_least": "34", "kind": "build", "purposes": ["applications"],
       "for": "It turns what you write into an application for the box: walled off from the PC, and one file for Windows and Linux.",
-      "without": ["applications for the box cannot be built here; native ones can"],
+      "without": ["applications for the box cannot be built here; native ones can"], "first": "fetch",
       "found_by": {"folder": "wasi-sdk-34"},
       "from": {},
       "fetch": {
         "windows-x64": {"version": "34.0", "url": "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-34/wasi-sdk-34.0-x86_64-windows.tar.gz", "bytes": 619003408,
-          "sha256": "cccb5c323a9b34f0349a9b09e8804a0a7632c68c3310f4b5f437ed57d7e71d8f", "unpack": "wasi-sdk-34"},
+          "sha256": "cccb5c323a9b34f0349a9b09e8804a0a7632c68c3310f4b5f437ed57d7e71d8f", "unpack": "wasi-sdk-34", "top": "wasi-sdk-34.0-x86_64-windows",
+          "take": ["VERSION", "bin/clang++.exe", "bin/wasm-ld.exe", "bin/llvm-ar.exe", "bin/libxml2.dll", "lib/clang/*", "share/cmake/*", "share/wasi-sysroot/include/wasm32-wasip1/*", "share/wasi-sysroot/include/c++/*", "share/wasi-sysroot/lib/wasm32-wasip1/*"]},
         "linux-x64": {"version": "34.0", "url": "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-34/wasi-sdk-34.0-x86_64-linux.tar.gz", "bytes": 192383077,
-          "sha256": "b761e3a0721dbae9c09a0059e5fdb2bf917d1b4a8a7b430fb3b5aafb0984b2c4", "unpack": "wasi-sdk-34"}},
+          "sha256": "b761e3a0721dbae9c09a0059e5fdb2bf917d1b4a8a7b430fb3b5aafb0984b2c4", "unpack": "wasi-sdk-34", "top": "wasi-sdk-34.0-x86_64-linux"}},
       "administrator": {"fetch": false},
-      "megabytes": 591, "on_disk": 1530, "licence": "Apache-2.0 with LLVM's exception", "page": "https://github.com/WebAssembly/wasi-sdk/releases/tag/wasi-sdk-34"
+      "megabytes": 591, "on_disk": 200, "licence": "Apache-2.0 with LLVM's exception", "page": "https://github.com/WebAssembly/wasi-sdk/releases/tag/wasi-sdk-34"
     },
     {
       "id": "compiler", "name": "Visual Studio's build tools 2026", "at_least": "18", "kind": "build", "on": "windows", "purposes": ["native", "build"],
@@ -145,7 +146,7 @@
       "for": "The compiler: it turns source into programs.",
       "without": ["WeaverOS itself and native applications cannot be built here"],
       "found_by": {"program": "g++", "says": "-dumpfullversion", "also": ["g++-15", "g++-14"]},
-      "from": {"apt": ["g++"], "dnf": ["gcc-c++"], "pacman": ["gcc"], "zypper": ["gcc-c++"]},
+      "or": {"apt": ["g++-14"]}, "from": {"apt": ["g++"], "dnf": ["gcc-c++"], "pacman": ["gcc"], "zypper": ["gcc-c++"]},
       "administrator": {"apt": true, "dnf": true, "pacman": true, "zypper": true},
       "megabytes": 65, "on_disk": 250, "licence": "GPL-3.0", "page": "https://gcc.gnu.org/install/binaries.html"
     },

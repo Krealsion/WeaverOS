@@ -514,6 +514,11 @@ public:
   bool person(loom::WeaveId sender, std::string* name);
   /// Whether the sender may end the session: a person; or anyone, where the guests file names no person.
   bool may_end(loom::WeaveId sender);
+  /// Why the sender may not name this path, or nothing. A person names what they like; anybody else one on this PC. One that
+  /// came by a pass is told of a `library` that is none no more than of one that is not there.
+  std::string not_to_be_named(loom::WeaveId sender, const std::string& path, bool library);
+  /// Whether the sender is a guest from an account of its own, which may see less of this PC than the session does.
+  bool by_a_pass(loom::WeaveId sender);
   bool hold_back(const std::string& name, const std::string& by, const std::string& why, std::string* words);
   /// The hold this name is under, or null.
   const HeldBack* held_back(const std::string& name) const;

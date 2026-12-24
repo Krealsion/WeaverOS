@@ -45,6 +45,12 @@ ToldToEnd::ToldToEnd() = default;
 ToldToEnd::~ToldToEnd() = default;
 std::string ToldToEnd::how() const { return {}; }
 
+bool on_a_disk_here(const std::string& path) {
+  // `\\machine\folder`, `\\?\` and `\\.\` before any device, and `\??\`, which means the same; `/` is as good as `\`.
+  const auto slash = [](char c) { return c == '\\' || c == '/'; };
+  return path.size() < 2 || !slash(path[0]) || !(slash(path[1]) || path[1] == '?');
+}
+
 // The session's program may be from before there was a box, with a newer core in it; and to look for what runs a
 // module only as the first one is opened would end the session.
 bool box_is_here() {

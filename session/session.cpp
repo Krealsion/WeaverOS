@@ -154,9 +154,11 @@ void Sounds::on(const zen::msg::StopSound& m, loom::Mail& mail) {
 
 void Desk::on(const msg::Load& m, loom::Mail& mail) {
   std::string words;
+  if (words = _s->not_to_be_named(mail.sender(), m.path, true); words.empty()) words = _s->not_to_be_named(mail.sender(), m.assets, false);
+  if (!words.empty()) return (void)mail.answer(loom::Refused{words});
   // Said here, where it was typed: one that is brought back does without a folder that has gone. `assets` beside the
   // library is where they are when nobody says, and `take` names it: a piece without pictures has none.
-  if (std::error_code bad; !m.assets.empty() && !fs::is_directory(path_of(m.assets), bad) &&
+  if (std::error_code bad; !m.assets.empty() && !_s->by_a_pass(mail.sender()) && !fs::is_directory(path_of(m.assets), bad) &&
                            path_of(m.assets).lexically_normal() != (path_of(m.path).parent_path() / "assets").lexically_normal())
     return (void)mail.answer(loom::Refused{"there is no folder at " + m.assets + ", for its pictures and sounds"});
   if (_s->load(m, _s->who(mail.sender()), &mail, &words)) (void)mail.answer(loom::Result{words});
@@ -164,7 +166,8 @@ void Desk::on(const msg::Load& m, loom::Mail& mail) {
 }
 
 void Desk::on(const msg::Reload& m, loom::Mail& mail) {
-  std::string words;
+  std::string words = _s->not_to_be_named(mail.sender(), m.path, true);
+  if (!words.empty()) return (void)mail.answer(loom::Refused{words});
   if (_s->reload(m.name, m.path, &mail, &words, _s->who(mail.sender())))
     (void)mail.answer(loom::Result{words});
   else (void)mail.answer(loom::Refused{words});
@@ -177,7 +180,8 @@ void Desk::on(const msg::Unload& m, loom::Mail& mail) {
 }
 
 void Desk::on(const msg::LoadWeave& m, loom::Mail& mail) {
-  std::string words;
+  std::string words = _s->not_to_be_named(mail.sender(), m.path, true);
+  if (!words.empty()) return (void)mail.answer(loom::Refused{words});
   if (_s->load_weave(m, _s->who(mail.sender()), &words)) (void)mail.answer(loom::Result{words});
   else (void)mail.answer(loom::Refused{words});
 }
@@ -259,18 +263,19 @@ void Desk::on(const msg::Keep&, loom::Mail& mail) {
 }
 
 void Desk::on(const msg::HandOver& m, loom::Mail& mail) {
+  std::string words = _s->not_to_be_named(mail.sender(), m.core, true);
+  if (!words.empty()) return (void)mail.answer(loom::Refused{words});
   const fs::path core = path_of(m.core);
   std::error_code bad;
   if (!fs::is_regular_file(core, bad))
     return (void)mail.answer(loom::Refused{"there is no session core at " + m.core});
   // To hand over to anything else takes every piece down, and brings it back in the core there was.
-  if (read_file(core).value_or("").find("living_core_run") == std::string::npos)
+  if (!is_library(core) || read_file(core).value_or("").find("living_core_run") == std::string::npos)
     return (void)mail.answer(loom::Refused{m.core + " is no session core: that is the " + session_core + " of a build"});
   const std::string by = _s->who(mail.sender());
   _s->note("", "asked by " + by + " to give way to the core at " + m.core +
                    (m.why.empty() ? std::string() : ": " + m.why), false);
   // A new core runs the session itself, so the person decides on its build.
-  std::string words;
   fs::path kept;
   if (!_s->may_hand_over(fs::absolute(core), by, &kept, &words))
     return (void)mail.answer(loom::Refused{words});

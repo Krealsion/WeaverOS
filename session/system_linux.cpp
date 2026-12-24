@@ -84,6 +84,8 @@ std::string ToldToEnd::how() const {
   return signal ? std::format("SIG{}", ::sigabbrev_np(signal)) : std::string();
 }
 
+bool on_a_disk_here(const std::string&) { return true; } // and what is no plain file is not opened (is_library)
+
 bool box_is_here() { return true; } // or this core would not have been loaded
 
 } // namespace living

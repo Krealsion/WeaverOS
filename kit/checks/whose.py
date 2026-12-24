@@ -13,7 +13,7 @@ import json
 import os
 import time
 
-from trial import PIECE, WEAVE, PROGRAM, Check, Trial, build_of, client, rebuild, until, where
+from trial import PIECE, WEAVE, PROGRAM, Check, Trial, build_of, client, no_library, rebuild, until, where
 
 
 def main():
@@ -104,8 +104,7 @@ def main():
 
         # ---- a build that is allowed and cannot be loaded ----
         bad = os.path.join(s.home, "libs", "bad.dll")
-        with open(bad, "w") as f:
-            f.write("this is no library")
+        no_library(bad)
         s.guest("reload", "garden", bad)
         s.answer("garden", "allow")
         said = s.guest("approvals", "wait", "garden")

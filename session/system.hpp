@@ -41,6 +41,10 @@ public:
   std::string how() const; ///< how it was said; empty until then
 };
 
+/// Whether a path as somebody spelled it is one on a disk of this machine. Windows takes others for files as well: another
+/// machine's, to which it goes in this person's name, and pipes, which may let one wait for good.
+bool on_a_disk_here(const std::string& path);
+
 /// Whether what runs a boxed piece is with this session.
 bool box_is_here();
 

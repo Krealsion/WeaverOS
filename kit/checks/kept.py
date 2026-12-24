@@ -17,7 +17,7 @@ import subprocess
 import tempfile
 import time
 
-from trial import PIECE, PROGRAM, Check, Trial, client, system, until, where
+from trial import PIECE, PROGRAM, Check, Trial, client, no_library, system, until, where
 
 
 def kept_from_all(path):
@@ -165,8 +165,7 @@ def main():
         c.that("nothing is put down for a piece before it was given what it kept",
                until(lambda: count("counter") == "Count: 3"), count("counter"))
         bad = os.path.join(s.home, "libs", "bad.dll")
-        with open(bad, "w") as f:
-            f.write("this is no library")
+        no_library(bad)
         s.guest("reload", "counter", bad, who="grace")
         s.stop()
         s.start()

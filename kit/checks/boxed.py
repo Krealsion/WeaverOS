@@ -282,8 +282,7 @@ def words_of_a_kind(c, boxed_from, port):
             said = w.do("allow " + n, "could not be loaded")
             c.that("%s, native, goes on when a boxed build in its place cannot be loaded, and may say what it could" % n, "the old code goes on" in said and "boxed" not in says(n).splitlines()[0] and ANY in says(n), (said, says(n)))
         bad = os.path.join(s.home, "libs", "bad.dll")
-        with open(bad, "w") as f:
-            f.write("this is no library")
+        trial.no_library(bad)
         s.guest("reload", "turned", bad)
         s.answer("turned", "deny")
         until(lambda: not s.rules()["turned"]["may_run"])

@@ -257,6 +257,10 @@ The account has to be able to read your clone of WeaverOS and Python. Start its 
 or with `--checkout` and a clone of its own to write in. A letter wakes it there as it does
 [any other](../kit/mcp/README.md#being-woken).
 
+What it loads lies on a disk of this PC. The session looks there with your eyes, also where that account cannot: of a file that
+is no library it says no more than of one that is not there. That a library or a folder is there it can find out, by asking
+for it, and then you are asked too.
+
 When one does what it should not, `hold grace` closes its connection and turns it away until you
 lift it [as root](terminal.md#root), and says what it had under way. `hold all` does it for every agent. What it loaded goes on running;
 `close <name>` closes a piece.

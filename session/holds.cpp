@@ -109,6 +109,21 @@ bool Session::may_end(loom::WeaveId sender) {
   return person(sender, &name) || std::ranges::none_of(_guests, [](const auto& g) { return g.second.person; });
 }
 
+bool Session::by_a_pass(loom::WeaveId sender) {
+  std::string kind, name, writer;
+  if (!space_of(sender, &kind, &name, &writer) || kind != "guests") return false;
+  const auto g = _guests.find(name);
+  return g != _guests.end() && !g->second.fingerprint.empty();
+}
+
+std::string Session::not_to_be_named(loom::WeaveId sender, const std::string& path, bool library) {
+  std::string name;
+  if (!on_a_disk_here(path) && !person(sender, &name))
+    return "a path is on a disk of this PC, such as C:\\pieces\\counter.dll, and '" + path + "' is not: only a person names another";
+  if (library && !path.empty() && by_a_pass(sender) && !is_library(path_of(path))) return "there is no library at " + path + " that can be loaded";
+  return {};
+}
+
 std::string Session::under_way(const std::string& name) const {
   std::string out;
   const auto add = [&](const std::string& words) { out += "\n  " + words; };

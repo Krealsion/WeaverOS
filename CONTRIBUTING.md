@@ -30,6 +30,7 @@ side:
 | `kit/checks/minimal.py` | a session with nothing in it, set up as a newcomer would |
 | `kit/checks/approvals.py` | that only the person decides what runs |
 | `kit/checks/whose.py` | whose an answer is, and what it covers |
+| `kit/checks/paths.py` | what a guest learns by naming a path, and that one leads the session to no other machine and into no pipe |
 | `kit/checks/kept.py` | that what is kept stays kept, and a home is one session's |
 | `kit/checks/kept_up.py` | the keeper and `weaveros.py`: a piece that crashes, a program that cannot be put in place, one that never gets going |
 | `kit/checks/setup.py` | [the setup](docs/setup.md), against homes that are empty, half set up and broken, each in its own way; and `setup.cmd`, with Python and without. Build `weaveros-ship` first |

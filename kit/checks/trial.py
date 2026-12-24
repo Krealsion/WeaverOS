@@ -51,6 +51,13 @@ def rebuild(path):
         f.write(os.urandom(16))
 
 
+def no_library(path):
+    """A file that begins as a library does and is none: a session looks no further before the person is asked, and it cannot be loaded."""
+    with open(path, "wb") as f:
+        f.write((b"MZ" if system.WINDOWS else b"\x7fELF") + b" and this is no library")
+    return path
+
+
 def until(test, seconds=10):
     end = time.monotonic() + seconds
     while time.monotonic() < end:

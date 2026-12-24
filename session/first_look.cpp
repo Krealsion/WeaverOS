@@ -86,7 +86,7 @@ FirstLook Session::first_look(const Request& r) const {
   else if (of_the_list && !a.now) say(&out.plain, terminal::harmless(listed->is));
   else if (!a.now && !a.next.about.empty()) say(&out.plain, "Its maker says: " + quoted(a.next.about, 120));
 
-  std::string from = is_tutorial           ? "It came with your WeaverOS, version " + is + "."
+  std::string from = is_tutorial           ? "Version " + is + ", which came with your WeaverOS."
                      : a.next.repo.empty() ? "From " + origin(a.next) + ", version " + is + ". Nobody here knows who made it."
                                            : "From " + places::shown(a.next.repo) + ", version " + is + (of_the_list ? ". It is on WeaverOS's own list." : ". WeaverOS does not know whose page that is.");
   if (a.now) from += "\n\nYou have " + a.now.called() + (older ? ", which is NEWER." : ".") + " What it remembers goes on in this one" + (back ? "." : ", and `back " + a.name + "` brings " + a.now.called() + " back.");

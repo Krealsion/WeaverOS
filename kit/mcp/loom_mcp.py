@@ -232,6 +232,10 @@ class Server(object):
                         text = (text or "") + "\n\n" + owed
             except agent.Said as e:
                 text, bad = str(e), True
+            except agent.client.Refused as e:
+                text, bad = "refused: %s" % e.reason, True
+            except agent.NOT_ANSWERED as e:
+                text, bad = "not answered: %s" % e, True
             except PermissionError as e:
                 a = self.agent
                 text, bad = "%s is not yours to write in: nothing was written.%s" % (

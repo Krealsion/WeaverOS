@@ -8,7 +8,8 @@ terminal and the guest tool already use, after the aliases have made common phra
     status | notes [piece] [--since N] | read <piece> | do <piece> <act>... | picture <piece> ...
                                   any guest.py command, as guest.py spells it
     send @<role> <Shape> [field=value | value]...   a word to whoever holds the role (Loom's own
-    ask @<role> <Shape> [field=value | value]...    address grammar); ask waits for the answer
+    ask @<role> <Shape> [field=value | value]...    address grammar); ask waits for the answer. A list is
+                                  field=[one "and another"]
     tell <who>[,<who>] [on <conversation>:] <words>  a letter by the session's mail
     mail [all] [on <conversation>]                   the letters since you last looked
     talk [all | read <note>]                         the talk notes since you last looked
@@ -45,12 +46,14 @@ import where  # noqa: E402
 where.use_loom_client()
 
 import guest  # noqa: E402
-from loom_session import client  # noqa: E402
+from loom_session import client, values  # noqa: E402
 from loom_session.wire import Disconnected  # noqa: E402
 
 #: What a kept connection raises when its Loom went away (ended, started again by its keeper,
 #: handed to a new core): the ask is made once more, on a new connection.
 GONE = (Disconnected, OSError)
+#: What an ask ends with that nobody answered, though the session is there: in words, each of them.
+NOT_ANSWERED = (client.NotAnswered, client.SendRefused, client.DispatchRefused, client.UnknownShape)
 
 SHARED_HOME = where.HOME
 #: Where the ports of the agents' own Looms begin; the shared session's is 7766.
@@ -64,21 +67,93 @@ class Said(Exception):
     """A line that could not be said, with why, in words."""
 
 
-def _words(value):
-    """A typed value as Loom's terminal reads it: a bare whole number is a number, true and false
-    are yes and no, anything quoted or else is words."""
-    if isinstance(value, tuple):  # (text, quoted)
-        text, quoted = value
-        if quoted:
-            return text
-        value = text
-    if re.fullmatch(r"-?\d+", value):
-        return int(value)
-    if re.fullmatch(r"-?\d+\.\d*", value):
-        return float(value)
-    if value in ("true", "false"):
-        return value == "true"
-    return value
+def _word(line, i, ends):
+    """The word that begins at `i`, its "quoted parts" whole: the word, and where it ends."""
+    out, quote = "", False
+    while i < len(line) and (quote or line[i] not in ends):
+        if line[i] == '"':
+            quote = not quote
+        else:
+            out += line[i]
+        i += 1
+    return out, i
+
+
+def _arguments(line):
+    """What stands behind a shape, as [(field or "", its words, whether they were in brackets)]:
+    `since=3`, `"some words"`, `doing=[press:Space "click:Count one more"]`."""
+    out, i = [], 0
+    while True:
+        while i < len(line) and line[i].isspace():
+            i += 1
+        if i == len(line):
+            return out
+        named = re.compile(r"(\w+)=").match(line, i)
+        i = named.end() if named else i
+        words, listed = [], line[i:i + 1] == "["
+        if listed:
+            i += 1
+            while line[i:i + 1] != "]":
+                if i >= len(line):
+                    raise Said("a list begins with [ in that line, and no ] ends it")
+                if line[i].isspace():
+                    i += 1
+                    continue
+                word, i = _word(line, i, " \t\r\n]")
+                words.append(word)
+            i += 1
+        else:
+            word, i = _word(line, i, " \t\r\n")
+            words.append(word)
+        out.append((named.group(1) if named else "", words, listed))
+
+
+KINDS = {values.INT: "a whole number", values.FLOAT: "a number", values.TEXT: "words", values.BOOL: "true or false", values.BYTES: "bytes"}
+
+
+def _kind(t):
+    return "a list of " + _kind(t.element) if t.kind == values.LIST else KINDS.get(t.kind) or "a " + t.label()
+
+
+def takes(schema):
+    """What a shape takes, as a line says it: `piece=<words> doing=[<words> ...]`."""
+    return " ".join("%s=%s" % (f.name, "[<%s> ...]" % _kind(f.type.element) if f.type.kind == values.LIST else "<%s>" % _kind(f.type))
+                    for f in schema.fields) or "nothing"
+
+
+def fields_of(schema, line):
+    """The fields of a shape as a line says them: each by its name, or by its place where it is not named. A list is
+    said in brackets, or a word at a time."""
+    def one(f, t, word):
+        if t.kind == values.TEXT:
+            return word
+        if t.kind == values.BYTES:
+            return word.encode("utf-8")
+        if t.kind == values.INT and re.fullmatch(r"[-+]?\d+", word):
+            return int(word)
+        if t.kind == values.FLOAT and re.fullmatch(r"[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?", word, re.I):
+            return float(word)
+        if t.kind == values.BOOL and word.lower() in ("true", "false", "yes", "no"):
+            return word.lower() in ("true", "yes")
+        if t.kind not in KINDS:
+            raise Said("`%s` of %s is %s, which has fields of its own, and a line cannot say those" % (f.name, schema.name, _kind(t)))
+        raise Said("`%s` of %s is %s, not '%s'" % (f.name, schema.name, _kind(t), word))
+    fields, last = {}, None
+    for name, words, listed in _arguments(line):
+        f = schema.by_name.get(name) if name else next((f for f in schema.fields if f.name not in fields), last)
+        if f is None:
+            raise Said("%s has no %s: it takes %s" % (schema.name, "field '%s'" % name if name else "more fields, for '%s'" % words[0], takes(schema)))
+        if f.type.kind == values.LIST:
+            fields.setdefault(f.name, []).extend(one(f, f.type.element, w) for w in words)
+            last = None if name else f  # what follows with no name of its own, and no other field, goes there too
+        elif listed or f.name in fields:
+            raise Said("`%s` of %s is %s, and there is more than one of it" % (f.name, schema.name, _kind(f.type)))
+        else:
+            fields[f.name] = one(f, f.type, words[0])
+    missing = [f.name for f in schema.fields if f.required and f.name not in fields]
+    if missing:
+        raise Said("%s wants %s too: it takes %s" % (schema.name, " and ".join("`%s`" % n for n in missing), takes(schema)))
+    return fields
 
 
 def _tokens(line):
@@ -515,7 +590,7 @@ class Agent(object):
         verb = toks[0][0]
         rest = line.strip()[len(verb):].strip() if not toks[0][1] else ""
         if verb in ("send", "ask"):
-            return self._loom_word(verb, toks[1:], home)
+            return self._loom_word(verb, rest, home)
         if verb == "tell":
             return self._tell(rest, home)
         if verb == "mail":
@@ -544,41 +619,38 @@ class Agent(object):
         out, ok = self.loom(home).guest_line(argv)
         return out if ok else "refused or not answered:\n" + out
 
-    def _loom_word(self, verb, toks, home):
-        if len(toks) < 2 or not toks[0][0].startswith("@"):
-            raise Said("%s @<role> <Shape> [field=value | value]..." % verb)
-        role, shape = toks[0][0][1:], toks[1][0]
+    def _loom_word(self, verb, rest, home):
+        m = re.match(r"@(\S+)\s+(\S+)\s*(.*)$", rest, re.S)
+        if not m:
+            raise Said("%s @<role> <Shape> [field=value | value]..., as in `%s @living.desk living.Read piece=garden`" % (verb, verb))
+        role, shape = m.group(1), m.group(2)
         if "." not in shape:
             raise Said("a shape is named in full, as `living.mail.Post`, not '%s'" % shape)
         loom = self.loom(home)
-        c = loom.connection()
-        fields, order = {}, None
-        for i, (text, quoted) in enumerate(toks[2:]):
-            if not quoted and "=" in text:
-                k, v = text.split("=", 1)
-                fields[k] = _words((v, False))
-                continue
-            if order is None:
-                try:
-                    order = [f.name for f in c.schema(shape).fields]
-                except Exception as e:
-                    raise Said("%s is not a shape this Loom can describe (%s): name its fields, "
-                               "field=value" % (shape, e))
-            left = [n for n in order if n not in fields]
-            if not left:
-                raise Said("%s has no more fields for '%s'" % (shape, text))
-            fields[left[0]] = _words((text, quoted))
-        if verb == "send":
-            loom.call(shape, fields, role, fire=True)
-            return "sent %s to @%s" % (shape, role)
         try:
-            a = loom.call(shape, fields, role)
+            schema = loom.connection().schema(shape)
+        except client.UnknownShape:
+            raise Said("this session knows no shape called %s: it is named in full, with its small and large letters, as `living.mail.Post`" % shape)
+        fields = fields_of(schema, m.group(3))
+        may_not = ("not said: a guest may not say %s to @%s, or nobody stands there. It speaks to the session's desk, mail, log, lock and "
+                   "store, and to what is loaded, at its role: `who` says who is here" % (shape, role))
+        try:
+            if verb == "ask":
+                a = loom.call(shape, fields, role)
+                return "%s %s" % (a.shape, json.dumps(a.fields, ensure_ascii=False, default=str))
+            c = loom.connection()
+            c.fire_failures.clear()
+            loom.call(shape, fields, role, fire=True)
+            c.poll(0.25)  # nobody waits for its answer; that it was refused comes at once
+            if not c.fire_failures:
+                return "sent %s to @%s" % (shape, role)
+            raise c.fire_failures.popleft()[1]
         except client.Refused as e:
             return "refused: %s" % e.reason
-        except (client.NotAnswered, client.SendRefused, client.DispatchRefused,
-                client.UnknownShape) as e:
+        except client.DispatchRefused as e:
+            return may_not if "CapabilityDenied" in str(e) else "not answered: %s" % e
+        except NOT_ANSWERED as e:
             return "not answered: %s" % e
-        return "%s %s" % (a.shape, json.dumps(a.fields, ensure_ascii=False, default=str))
 
     # ---- mail -------------------------------------------------------------------------------
 

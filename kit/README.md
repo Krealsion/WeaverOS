@@ -5,6 +5,7 @@ install; `where.py` says where it finds the session and what was built.
 
 | Part | What it is for |
 |---|---|
+| `setup/setup.py` | from a folder to a session that runs, and what is wrong with one that does not ([how](../docs/setup.md)) |
 | [`guest/guest.py`](guest/README.md) | one ask of the session, from a terminal: load, read, press, picture, notes, mail |
 | `log/logs.py` | the session's logs, to look through and follow, in a terminal ([how](../docs/terminal.md#the-logs)) |
 | [`mcp/loom_mcp.py`](mcp/README.md) | the same and more for an agent's harness, over MCP |

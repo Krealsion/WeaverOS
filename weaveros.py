@@ -1,12 +1,15 @@
 """weaveros: set WeaverOS up on this machine, and start and stop its session.
 
+    python weaveros.py setup               all of it, one thing after another, each said before it is done
+    python weaveros.py check               only look: what is there, what is wrong, and what would mend it
     python weaveros.py install             fetch Loom and Zengine, build the session, put it in place
     python weaveros.py start | stop | status
     python weaveros.py add <name>          let a guest in: a person or an agent, by a name
     python weaveros.py update --as <name>  build again, and put the new core into the running session; a
                                            terminal that is open goes on, and says that a newer one is built
 
-`install` takes Loom and Zengine from where `weaveros.json` says, builds in `build/`, and copies the
+`setup` is kit/setup, and docs/setup.md is its page. The others ask nothing: they are for a script, and for who knows
+what they want. `install` takes Loom and Zengine from where `weaveros.json` says, builds in `build/`, and copies the
 program to the session's home. That is `%USERPROFILE%\\.weaveros\\session` (`--home`, or
 `WEAVEROS_HOME`, says another). `start` starts a keeper there, which starts the session and starts it
 again whenever it ends, until `stop`. After the machine was restarted, `start` it again: nothing is
@@ -56,8 +59,17 @@ def make(*targets):
     return True
 
 
+def set_up(a):
+    more = ["--check"] if a.command == "check" else ["--listen", str(a.listen)] if a.listen else []
+    return python(os.path.join(HERE, "kit", "setup", "setup.py"), "--home", a.home, *more)[0]
+
+
+def build(a):
+    return 0 if make("living-session", "weaveros", "weaveros-keeper") else 1
+
+
 def install(a):
-    if not make("living-session", "weaveros", "weaveros-keeper"):
+    if build(a) != 0:
         return 1
     code = keep(a, "install", "--from", where.built())
     if code == 0:
@@ -154,6 +166,10 @@ def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     p.add_argument("--home", default=where.HOME, help="the session's home (default: %(default)s)")
     sub = p.add_subparsers(dest="command", required=True)
+    s = sub.add_parser("setup", help="set it up, or mend it, one thing after another")
+    s.add_argument("--listen", type=int, default=0, help="the session's port, where none is chosen yet")
+    sub.add_parser("check", help="only look, and say what is wrong")
+    sub.add_parser("build", help="the first half of `install`: build, and put nothing in place")
     sub.add_parser("install")
     sub.add_parser("start")
     sub.add_parser("status")
@@ -177,7 +193,7 @@ def main():
     a.home = os.path.abspath(a.home)
     if a.command in ("start", "status"):
         return keep(a, a.command)
-    return {"install": install, "add": add, "pass": pass_for, "stop": stop, "update": update}[a.command](a)
+    return {"setup": set_up, "check": set_up, "build": build, "install": install, "add": add, "pass": pass_for, "stop": stop, "update": update}[a.command](a)
 
 
 if __name__ == "__main__":

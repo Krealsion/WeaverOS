@@ -17,11 +17,16 @@ terminal](docs/terminal.md) has the rest of it.
 
 After you restart your PC, open `weaveros.exe` and type `start`.
 
+When something is wrong, open `setup.cmd`: it looks at what is there, says what is missing or broken and what would mend
+it, and changes nothing before you say yes. [Setting it up](docs/setup.md) has what it may find. Without Python on your PC
+it has a shorter look.
+
 ## What is where
 
 | | |
 |---|---|
 | `weaveros.exe` | the terminal, which you work at, and the one program to open |
+| `setup.cmd` | what is there, and what is wrong: for the day something is |
 | `parts` | two programs that it starts itself: `weaveros-root.exe`, its window for [root](docs/terminal.md#root), before which Windows asks you, and `weaveros-keeper.exe`, which starts the session again when it ends |
 | `session` | the session's program |
 | `kit`, `loom_python`, `prompts`, `AGENTS.md` | what an agent comes in with; these take [Python](https://www.python.org) 3.10 or newer |

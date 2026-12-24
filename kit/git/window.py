@@ -29,9 +29,19 @@ def bare(row):
 
 def change_rows(change, width, most=30000):
     """A change as git writes it, as rows: none is cut, as it is what the yes is to."""
-    out, inks = [], {"+": "good", "-": "gone", "@": "place"}
+    out, inks, was, now = [], {"+": "good", "-": "gone", "@": "place"}, [], []
     rows = change.split("\n")
+
+    def ends():      # of one place: rows that differ in nothing that one sees
+        if was != now and [w.rstrip("\r") for w in was] == [n.rstrip("\r") for n in now]:
+            out.extend(own("(only the ends of these rows changed: Windows writes them in another way than Linux)", width, "dim"))
+        was.clear(), now.clear()
     for row in rows[:most]:
+        if row[:1] in ("@", "d", ""):
+            ends()
+        elif row[:1] in "+-":
+            (was if row[0] == "-" else now).append(row[1:])
+        row = row.removesuffix("\r")
         if row.startswith("diff --git ") or row.startswith("diff --cc "):
             name = row.split(" b/")[-1] if " b/" in row else row.split(" ")[-1]
             out += [([("", "")], None, None), ([(" " + name.strip('"'), "head")], None, None)]
@@ -43,6 +53,7 @@ def change_rows(change, width, most=30000):
             ink = inks.get(row[:1], "")
             for i, part in enumerate(pieces(plain(row.expandtabs(4)), max(width - 4, 10))):
                 out.append(([(" " if i == 0 else " \u2514", "rule"), (part, ink)], None, None))
+    ends()
     if len(rows) > most:
         out += own("and %d rows more, which are not shown here" % (len(rows) - most), width, "ask")
     return out

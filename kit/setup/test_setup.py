@@ -209,7 +209,7 @@ def main():
     check("and says the line that builds it", 'weaveros.py make "%s"' % folder in said, said)
     installed = os.path.join(top, "Programs", "WeaverOS")
     write(installed, "files.txt", ""), write(installed, "unins000.exe", ""), write(installed, "source/WeaverOS/CMakeLists.txt", "")
-    check("the source that an installer brought is no place for it: that is a folder of the person's own", new.beside(os.path.join(installed, "source", "WeaverOS")) == os.path.join(os.path.expanduser("~"), "WeaverOS") and new.beside(repo) == os.path.dirname(repo), new.beside(repo))
+    check("the source that an installer brought is no place for it: that is a folder of the person's own", new.beside(os.path.join(installed, "source", "WeaverOS")) == os.path.join(os.path.expanduser("~"), "weaveros-applications") and new.beside(repo) == os.path.dirname(repo), new.beside(repo))
     check("with the folder for its pictures", os.path.isdir(os.path.join(folder, "assets")))
     looked = look.where.needs()
     was, looked.program, looked.box_compiler, looked.look = (looked.program, looked.box_compiler, looked.look), lambda name: "", lambda: "", lambda *purposes, only=(): [{"id": "wasi-sdk", "name": "The compiler for the box", "state": "missing"}]

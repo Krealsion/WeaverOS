@@ -228,7 +228,7 @@ def main():
     sub.add_parser("check", help="only look, and say what is wrong")
     s = sub.add_parser("new", help="a small application of your own to begin from")
     s.add_argument("name")
-    s.add_argument("--in", dest="into", default="", help="the folder to make it in (default: the one this clone is in)")
+    s.add_argument("--in", dest="into", default="", help="the folder to make it in (default: `weaveros-applications` in your own folder, where WeaverOS was installed; else the one this clone is in)")
     s = sub.add_parser("make", help="build an application that `new` began")
     s.add_argument("folder", help="its folder, or its name when that is beside this clone")
     s.add_argument("--native", action="store_true", help="for this system alone, and not for the box: it can then do what you can")

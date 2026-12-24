@@ -2,8 +2,8 @@
 
     python weaveros.py try <folder> [<act>...]
 
-It has a session of its own, in a folder that is gone afterwards: nothing of the person's is touched, and nobody is asked.
-Each act is what a player does, as kit/guest/README.md spells them: `click:Add`, `type:Ada`, `press:Enter`, `click:120,80`,
+It has a session of its own, in the system's folder for temporary files, which is gone afterwards: nothing of the person's is
+touched, and nobody is asked. The application begins with nothing in it each time, so say every act that leads to what you want to see. Each act is what a player does, as kit/guest/README.md spells them: `click:Add`, `type:Ada`, `press:Enter`, `click:120,80`,
 `down:`, `move:`, `up:`, `wheel:1`. Then it says which words are on the window, whether anything went wrong, whether the same is there
 once the application was begun anew with what it keeps, and where a picture of the window is.
 
@@ -123,7 +123,7 @@ def try_it(folder, repo, acts):
             s.ask("unload", name), s.ask("load", name, library, *(["--assets", assets] if os.path.isdir(assets) else []))
             again = s.words(name)
             say("Closed and opened again, it shows the same: what matters is kept." if again == shown else
-                "Closed and opened again, it shows this. What is not as before is missing in ZEN_KEEP, or moves by itself:\n" + indented(again))
+                "Closed and opened again, it shows this. What is not as before is missing in ZEN_KEEP, unless it is for the moment alone, as an open question is:\n" + indented(again))
             say("A picture of it, to look at: %s" % picture if ok else said)
             trouble = [line for line in s.ask("notes", name)[1].splitlines() if "TROUBLE" in line]
             if trouble:

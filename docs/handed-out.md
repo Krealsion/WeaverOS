@@ -37,8 +37,8 @@ it has a shorter look.
 | `docs` | the pages. [What runs](docs/keeper.md) says what each program is that you see in the Task Manager, and how it ends |
 | `licences`, `LICENSE`, `SOURCE.txt` | what it is licensed under, and where all of its source is |
 
-What you make and keep is not in this folder but in `%USERPROFILE%\.weaveros`, so you can take another folder in
-this one's place at any time.
+What you make and keep is not in this folder but in `%USERPROFILE%\.weaveros`, and the source of applications that you build in
+`%USERPROFILE%\weaveros-applications`. So another folder can take this one's place at any time.
 
 ## Put something in it
 
@@ -53,10 +53,10 @@ has the way on one page, and [starting out](docs/start.md) the rest.
 
 ## A newer one
 
-Put the newer folder beside this one, `quit` the terminal, and open the newer `weaveros.exe`. Then type `update a
+Where an installer put WeaverOS here, run the newer installer, and that is all. Otherwise put the newer folder beside this one, `quit` the terminal, and open the newer `weaveros.exe`. Then type `update a
 newer build`: the session asks you in a dialog, and goes on in the newer one with all it kept. After that you can
 delete the older folder.
 
 ## To be rid of it
 
-Type `stop`, then `quit`. Delete this folder, and `%USERPROFILE%\.weaveros` if you want nothing kept.
+Where an installer put WeaverOS here: Windows' Settings, Apps, WeaverOS, Uninstall. Otherwise type `stop`, then `quit`. Delete this folder, and `%USERPROFILE%\.weaveros` if you want nothing kept.

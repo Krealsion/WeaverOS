@@ -2,11 +2,10 @@
 
 ## Summary
 
-WeaverOS is made for Windows, and part of it runs on Linux: the session, what keeps it up, and the tools by which an
-agent and a program reach it. There is no terminal there yet, no hotkey, no dialog and no root. So it is of use for
-work of your own and of agents you trust, and for trying a piece on both systems; it is not yet where you decide what
-somebody else's native code may do. This page says how to set it up, what is not there, and what it guards less well.
-It assumes that you have read [starting out](start.md).
+WeaverOS is made for Windows, and part of it runs on Linux: the session, what keeps it up, the dialog in which you decide
+what runs, and the tools by which an agent and a program reach it. There is no terminal there yet, no hotkey and no
+root. This page says how to set it up, what is not there, and what it guards less well. It assumes that you have read
+[starting out](start.md).
 
 ## Set it up
 
@@ -22,17 +21,12 @@ python3 weaveros.py install
 ```bash
 python3 weaveros.py add ada --person
 ```
-
-The session's home is `~/.weaveros/session`. `session.args` in it holds more words for the session, one a line. Until there
-is a dialog, `--developer` is the word with which your own work runs, and all that any guest loads with it; `--headless`
-leaves out the windows, for a machine that has no desktop.
-
-```bash
-echo --developer > ~/.weaveros/session/session.args
-```
 ```bash
 python3 weaveros.py start
 ```
+
+The session's home is `~/.weaveros/session`. `session.args` in it holds more words for the session, one a line:
+`--headless` leaves out the windows of pieces, for a machine that has no desktop.
 
 What you would type in the terminal is said to [the guest tool](../kit/guest/README.md), and
 [the harness](../kit/mcp/README.md) works for an agent as it does on Windows:
@@ -48,8 +42,8 @@ python3 kit/guest/guest.py --as ada load counter ~/counter/build/counter.so --wa
 | The session: native and boxed pieces, weaves, what they keep, mail, the lock, the log, a new core | as on Windows. A boxed piece is the same file there and here |
 | Windows of pieces | on X11 and on Wayland |
 | The keeper, `weaveros.py`, the guest tool, the harness, `logs.py` | as on Windows |
-| The dialog | none: what nobody has decided on waits, and does not run. The log and `approvals list` say so |
-| Root | none. `lift`, `allow` and `revoke` are root's, so **a hold or a denial cannot be taken back from inside**: end the session, and take the line out of `~/.weaveros/session.decisions.json` |
+| The dialog | the same questions, words and answers, in a window of its own ([below](#the-dialog)) |
+| Root | none. `allow` and `revoke` are root's, and cannot be said. `lift` is asked for by a person, `guest.py --as ada lift grace`, and the dialog asks you whether it is to be |
 | The terminal, its tabs, the hotkey | none |
 | A folder that is handed out built | none |
 | Waking a Claude Code session for a letter | written, and tried with a program that stands in for it alone |
@@ -61,9 +55,38 @@ python3 kit/guest/guest.py --as ada load counter ~/counter/build/counter.so --wa
 | The home, with every guest's secret | the access list of your own folder | its mode: the session closes its home to other accounts as it starts, and says so when it cannot, as on a disk of Windows' in WSL |
 | A pass for another account | a file in the home that this account may open | one in `/tmp`, in a folder that this account alone may enter, by an access list, as it cannot enter your home |
 | A secret said on a command line, `--credential` | seen by you and by administrators | seen by every account of the machine while it runs, unless `/proc` is mounted to hide it. Leave it in `guests.json` or in a pass |
-| That a window is boxed | its title says it | its title says it where windows have titles. On Wayland some desktops leave that to the program, which needs `libdecor` for it: **without that a boxed window has no title at all**. `SDL_VIDEO_DRIVER=x11` gives it one |
+| That a window is boxed | its title says it | its title says it too; and on Wayland, where a window may have none, `BOXED` and the piece's name stand in its upper left corner, over whatever the piece draws |
+| The dialog, against a program that runs as you | none: it can press it | none: on X11 it can cover it, on both it can change the files behind it |
 | Who can end the session | a program that runs as you | the same, and it is asked first: at `SIGTERM` it puts down what is kept, and ends |
 | The end of your login | the session ends | the session ends with your last login, as systemd's part of it does, unless you `loginctl enable-linger` |
+
+## The dialog
+
+It comes up by itself, over what you are doing, and works with the keyboard alone: Tab goes from one answer to the next,
+Enter takes the one that is marked, Escape puts it off. It begins at Cancel, so that no one key allows anything, and
+hears nothing in its first moment nor while somebody goes on typing. When its words do not fit, Page Down shows the
+rest, and nothing can be allowed before.
+
+When nobody can see it, as there is no display or its screen is gone, what waits goes on waiting. `approvals list` says
+so, and why, and it is tried again, at least once a minute. A session that was started where there is no display finds
+the one of your desktop.
+
+What it holds against is what [Windows' does](start.md#what-the-dialog-holds): no guest and no boxed piece can answer it.
+Against a program that runs as you it is no fence, on either system. An agent whose word you would not take for yours has
+an account of its own: `pass`. Know what differs:
+
+- **On Wayland** no program presses or reads it, unless you let one, in your desktop's own dialog; a window of another
+  may come to lie over it. A few compositors, sway among them, let any program of yours type into others. The dialog
+  takes Wayland where there is one.
+- **On X11** every program that may open a window can press, read and cover all others, also one in a sandbox. The dialog
+  can tell a press that came from a program and does not take it, says so, and the log says it too. That tells you of an
+  agent that worked your desktop to get on. It stops nobody who means harm. If the program is yours, as from another
+  machine or for keys on the screen, `--dialog-takes-programs` in `session.args` lets it.
+
+A screen reader hears of the question by the desktop's notification, for which there is `libnotify-bin`; it cannot read
+the dialog itself yet.
+
+## Good to know
 
 In WSL the session's door is Windows' `127.0.0.1` as well, at the same port. Give it another than a session on Windows
 has: `--listen` at the first `add`, or `listen` in `guests.json`.

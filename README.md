@@ -24,7 +24,7 @@ later; neither is here yet.
 This is how it is built from a clone. A folder that is built already, and needs no compiler and no Python, has
 [its own page](docs/handed-out.md); `cmake --build build --config Release --target weaveros-ship` makes one.
 
-On Linux part of it runs, without the terminal and the dialog: [its own page](docs/linux.md) says which part, and how.
+On Linux part of it runs, without the terminal: [its own page](docs/linux.md) says which part, and how.
 
 You need Windows 11, the C++ tools of Visual Studio 2026, CMake 4.2 or newer, Git, and Python 3.10 or
 newer. From the top of a clone:

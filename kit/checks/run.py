@@ -43,7 +43,7 @@ import system  # noqa: E402
 
 LOGS = os.path.join(built.BUILD, "test")
 #: Where the checks are, and what else is in those folders and is none.
-FOLDERS = ("kit/checks", "kit/mcp", "kit/wake", "kit/log", "kit/setup")
+FOLDERS = ("kit/checks", "kit/mcp", "kit/wake", "kit/log", "kit/setup", "kit/git")
 #: What a check gets of the environment of whoever runs this: what the system and the compilers need, and nothing that
 #: says who somebody is, where their session is, or how their shell is set up.
 KEPT = ("PATH PATHEXT SYSTEMROOT WINDIR SYSTEMDRIVE COMSPEC OS PROGRAMFILES PROGRAMFILES(X86) PROGRAMW6432 COMMONPROGRAMFILES COMMONPROGRAMFILES(X86) "
@@ -132,7 +132,7 @@ NEEDS = {"windows": lambda: "" if system.WINDOWS else "it is about Windows, or a
          "desk": _desk, "texts": lambda: _programs("htop", "vim", "less", "nano", "tmux"), "gnome": _gnome,
          "box": lambda: built.can("box"), "ship": lambda: built.can("ship"), "wsl": _wsl,
          "root": lambda: "root does it, by `sudo python3 kit/checks/accounts.py`, as it makes three accounts",
-         "person": lambda: "a person does it, by `python kit/checks/root_by_hand.py`", "nothing": lambda: ""}
+         "person": lambda: "a person does it, by `python kit/checks/root_by_hand.py`", "nothing": lambda: "", "git": lambda: _programs("git")}
 
 
 # ---- one of them ----

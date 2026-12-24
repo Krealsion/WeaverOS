@@ -514,6 +514,8 @@ public:
   bool person(loom::WeaveId sender, std::string* name);
   /// Whether the sender may end the session: a person; or anyone, where the guests file names no person.
   bool may_end(loom::WeaveId sender);
+  /// Whether the core that runs is this one, by its build.
+  bool runs_core(const fs::path& core) const;
   /// Why the sender may not name this path, or nothing. A person names what they like; anybody else one on this PC. One that
   /// came by a pass is told of a `library` that is none no more than of one that is not there.
   std::string not_to_be_named(loom::WeaveId sender, const std::string& path, bool library);
@@ -742,7 +744,7 @@ private:
   ToldToEnd _told;
   std::unique_ptr<Root> _root;
   std::uint16_t _port = 0;
-  std::string _started, _core_started;
+  std::string _started, _core_started, _core_build;
   int _copies = 0, _pictures = 0;
   bool _quit = false, _bringing_back = false;
   living::Held _held;

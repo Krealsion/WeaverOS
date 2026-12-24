@@ -271,6 +271,8 @@ void Session::ask_person(Request& r) {
   _asker->ask(std::move(q));
 }
 
+bool Session::runs_core(const fs::path& core) const { return !_core_build.empty() && loom::file_content_id_or_empty(utf8(core)) == _core_build; }
+
 bool Session::may_hand_over(const fs::path& core, const std::string& asker, fs::path* kept, std::string* words) {
   const std::string build = loom::file_content_id_or_empty(utf8(core));
   if (build.empty())

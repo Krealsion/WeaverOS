@@ -275,6 +275,9 @@ void Desk::on(const msg::HandOver& m, loom::Mail& mail) {
   const std::string by = _s->who(mail.sender());
   _s->note("", "asked by " + by + " to give way to the core at " + m.core +
                    (m.why.empty() ? std::string() : ": " + m.why), false);
+  // The one that runs already is no new one: that would be the session ended and begun anew, over and over if need be.
+  if (!_s->may_end(mail.sender()) && _s->runs_core(fs::absolute(core)))
+    return (void)mail.answer(loom::Refused{"that core runs already; to begin it anew is for a person of this session, who types `restart`"});
   // A new core runs the session itself, so the person decides on its build.
   fs::path kept;
   if (!_s->may_hand_over(fs::absolute(core), by, &kept, &words))
@@ -300,6 +303,7 @@ Session::Session(Options options)
         if (--_options.cut_at == 0) std::_Exit(9);
       }) : nullptr),
       _spaces(_options.home / "store"), _post(_options.home / "mail") {
+  if (const char* core = std::getenv("LIVING_SESSION_CORE")) _core_build = loom::file_content_id_or_empty(core);
   // The process's start, which the launcher keeps for every core it runs; this core's own start.
   const char* since = std::getenv("LIVING_SESSION_SINCE");
   _core_started = local_time();

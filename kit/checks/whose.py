@@ -165,6 +165,29 @@ def main():
         c.that("and once it is over, one is asked about again", "waits for the person" in said, said)
         s.stop()
 
+        # ---- to begin the session anew is to end it ----
+        s = Trial(a.port, "whose")
+        guests = json.loads(s.read("guests.json"))
+        guests["guests"].append({"name": "joshua", "credential": "secret-of-joshua", "person": True})
+        s.write("guests.json", guests)
+        s.start(asking=True)
+        since = lambda: s.guest("status").split("running since")[-1][:21]  # noqa: E731
+        core = os.path.join(s.home, "libs", "core.dll")
+        with open(os.path.join(os.path.dirname(PROGRAM), where.CORE), "rb") as f, open(s.lib(WEAVE, "core.dll"), "wb") as to:
+            to.write(f.read() + b"a newer one")
+        s.guest("hand-over", core, "a newer one", who="grace")
+        before = since()
+        s.answer("core", "allow")
+        c.that("an agent has a new core put in, once the person allows it", until(lambda: since() != before, 15), s.guest("status"))
+        time.sleep(1.2)
+        before = since()
+        said = s.guest("hand-over", core, "once more", who="grace")
+        time.sleep(3)
+        c.that("but does not begin the one that runs anew, which only a person may", "runs already" in said and since() == before, said)
+        s.guest("hand-over", core, "once more", who="joshua")
+        c.that("who does", until(lambda: since() != before, 15), s.guest("status"))
+        s.stop()
+
         # ---- everything running: what was shown, and no more ----
         s = Trial(a.port, "whose")
         s.start("--approvals-answer-file", os.path.join(s.home, "answers.txt"))

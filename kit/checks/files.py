@@ -85,6 +85,33 @@ def main():
             c.that("%s: and misses nothing" % kind, "There is no picture" not in told(once, at)[0] and "TROUBLE" not in row(once), told(once, at)[0])
             c.that("%s: and has what it kept" % kind, "Count: 1" in s.guest("read", once), s.guest("read", once))
             s.guest("unload", once)
+
+            # ---- saved again, while it rests ----
+            s.guest("load", seen, lib, "--watch", "--assets", assets)
+            s.guest("load", still, lib, "--assets", assets)
+            for each in (seen, still):
+                s.guest("do", each, "press:I")
+            c.that("%s: both show the picture, and rest" % kind, until(lambda: shown(seen) == shown(still) == ORANGE and "resting" in row(seen) and "resting" in row(still), 5), (shown(seen), row(seen)))
+            put("ship.png", png(48, 24, BLUE))
+            began = time.monotonic()
+            c.that("%s: a picture that is saved again is seen, in a piece that is watched" % kind, until(lambda: shown(seen) == BLUE, 4), shown(seen))
+            print("        (after %.1f s, with the asking)" % (time.monotonic() - began))
+            c.that("%s: one that is not watched goes on as it was" % kind, shown(still) == ORANGE, shown(still))
+            s.guest("reload", still)
+            c.that("%s: until it is reloaded" % kind, until(lambda: shown(still) == BLUE, 4), shown(still))
+            put("ship.png", png(96, 48, GREEN))
+            c.that("%s: one of another size has the room it needs" % kind, until(lambda: shown(seen, 80, 40) == GREEN, 4), shown(seen, 80, 40))
+            s.guest("drive", seen, "pause")
+            put("ship.png", png(48, 24, ORANGE))
+            c.that("%s: also while it is paused" % kind, until(lambda: shown(seen) == ORANGE, 4) and "paused" in row(seen), (shown(seen), row(seen)))
+            s.guest("drive", seen, "play")
+
+            # ---- one that is missing, and then is there ----
+            os.remove(os.path.join(assets, "ship.png"))
+            c.that("%s: one that is taken away is missed, in words" % kind, until(lambda: "TROUBLE: There is no picture called ship.png" in row(seen), 4), row(seen))
+            put("ship.png", png(48, 24, BLUE))
+            for each in (seen, still):
+                s.guest("unload", each)
         c.that("and the session went on through all of it", s.proc.poll() is None, s.read("said.txt")[-500:])
     finally:
         s.stop()

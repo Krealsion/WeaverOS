@@ -14,6 +14,7 @@
 #include <screen.hpp>
 #include <shelf.hpp>
 #include <sounder.hpp>
+#include <watch.hpp>
 
 #include <space.hpp>
 #include <store.hpp>
@@ -148,6 +149,7 @@ struct Piece {
   std::uintmax_t size = 0;
   bool watch = false, changing = false;
   loom::WeaveId id;
+  std::unique_ptr<zen::Watch> files; ///< its assets folder, when it is watched
   std::unique_ptr<zen::Assets> assets;
   std::unique_ptr<zen::Screen> screen;
   std::unique_ptr<zen::Shelf> shelf;
@@ -562,6 +564,11 @@ private:
   void held_up(Piece& p, double ms);                   ///< by one step or one picture of it
   void stop(Piece& p, const std::string& why, const std::string& note);
   void hand_files(Piece& p); ///< to one in the box
+  /// Its pictures, sounds and fonts are read again when they are next asked for: by the session, which draws and plays
+  /// them, and with `tell_files` by the piece, which lays itself out by them.
+  void forget_files(Piece& p);
+  void tell_files(Piece& p);
+  void look_for_new_files();
   void tell_traps();         ///< which of them stopped on a fault, and go on
   void step(Piece& p, int times);
   fs::path copy_of(const std::string& name, const fs::path& file);

@@ -19,7 +19,7 @@ python kit/guest/guest.py --as ada read garden
 | Ask | What it does |
 |---|---|
 | `status` | the session, what runs in it, and who is here |
-| `load`, `reload`, `unload` | a piece, from its library; `--watch` reloads it whenever that is built again, `--assets <folder>` says where its pictures and sounds are |
+| `load`, `reload`, `unload` | a piece, from its library; `--assets <folder>` says where its pictures and sounds are; `--watch` takes up both by itself, whenever the library is built again or one of them saved |
 | `load-weave`, `unload-weave` | a weave with no window, at a role the pieces can ask |
 | `do` | what a player does: `press:`, `hold:`, `release:`, `type:`, `click:` (words or a place), `move:`, `down:` and `up:` (a place), `wheel:` (where the mouse is) |
 | `read`, `picture`, `notes` | the words on its window, a picture of it, what it said and what went wrong |

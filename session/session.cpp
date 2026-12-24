@@ -586,10 +586,22 @@ void Session::begin(Piece& p, loom::Mail* mail) {
   b.saves = p.shelf->all();
   b.remembered = p.shelf->remembered();
   b.being_made = true;
+  forget_files(p); // new code, or a `reload` of the same: it has its files as they are now
   hand_files(p);
   if (mail) (void)mail->send(p.id, b);
   else tell(p.id, b);
   p.fresh = true;
+}
+
+void Session::forget_files(Piece& p) {
+  p.assets->forget();
+  p.screen->forget_pictures();
+  p.sounder->forget_files();
+}
+
+void Session::tell_files(Piece& p) {
+  if (p.boxed) hand_files(p);
+  else tell(p.id, zen::msg::AssetsChanged{});
 }
 
 bool Session::load(const msg::Load& m, const std::string& owner, loom::Mail* mail, std::string* words) {
@@ -644,6 +656,7 @@ bool Session::load(const msg::Load& m, const std::string& owner, loom::Mail* mai
   hold_to_box(*p, p->running);
   // What it kept when it was last put down (core/held) comes back once its Begin is heard.
   p->to_pick_up = fs::exists(_held.file_of(m.name), bad);
+  if (p->watch) p->files = std::make_unique<zen::Watch>(p->assets_folder); // before it reads the first of them
   Piece& piece = *p;
   _pieces.push_back(std::move(p));
   regrant(piece.id), regrant_guests();
@@ -1231,17 +1244,15 @@ void Session::step(Piece& p, int times) {
     s.events.push_back(event(zen::Event::Kind::Unfocused));
     p.fresh = false;
   }
-  s.events.insert(s.events.end(), p.screen->game.events.begin(), p.screen->game.events.end());
-  p.screen->game.events.clear();
-  if (times > 0 && !p.later.empty()) {
-    s.events.insert(s.events.end(), p.later.front().begin(), p.later.front().end());
-    p.later.pop_front();
-  }
-  if (times > 0) {
+  if (times > 0) { // only to be looked at, it is told nothing, and what somebody did waits for the next
+    s.events.insert(s.events.end(), p.screen->game.events.begin(), p.screen->game.events.end());
+    p.screen->game.events.clear();
+    if (!p.later.empty()) {
+      s.events.insert(s.events.end(), p.later.front().begin(), p.later.front().end());
+      p.later.pop_front();
+    }
     p.step += times;
     ++p.steps_taken;
-  } else {
-    s.events.clear();
   }
   s.number = p.step;
   p.said = 0;
@@ -1404,6 +1415,15 @@ void Session::look_for_new_code() {
   }
 }
 
+void Session::look_for_new_files() {
+  for (auto& p : _pieces) {
+    if (!p->files || p->stopped || held_back(p->owner) || !p->files->changed()) continue;
+    forget_files(*p);
+    tell_files(*p);
+    step(*p, 0); // seen at once, also in one that rests or is paused
+  }
+}
+
 int Session::run() {
   double last = now_ms(), last_look = 0, last_keep = now_ms(), played = 0;
   std::set<std::string> guests_seen;
@@ -1420,7 +1440,7 @@ int Session::run() {
 
     const double now = now_ms(), gone = now - std::exchange(last, now);
     played += gone / 1000;
-    if (now - last_look > 250) look_for_new_code(), last_look = now;
+    if (now - last_look > 250) look_for_new_code(), look_for_new_files(), last_look = now;
     beat(gone / 1000);
     lock_turn(gone / 1000);
     if (const double t = now_ms(); t - _guests_looked > 1000) _guests_looked = t, read_guests(true);

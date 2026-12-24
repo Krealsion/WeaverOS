@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 
@@ -58,7 +59,9 @@ def settled(c, shape, fields, role, seconds=10):
 
 
 def suspend(pid, on):
-    """A process that stands still, as one does in which something does not come to an end (Windows')."""
+    """A process that stands still, as one does in which something does not come to an end, or as all do on a PC that is asleep."""
+    if not system.WINDOWS:
+        return os.kill(int(pid), signal.SIGSTOP if on else signal.SIGCONT)
     import ctypes
     h = ctypes.WinDLL("kernel32").OpenProcess(0x0800, False, int(pid))
     getattr(ctypes.WinDLL("ntdll"), "NtSuspendProcess" if on else "NtResumeProcess")(ctypes.c_void_p(h))

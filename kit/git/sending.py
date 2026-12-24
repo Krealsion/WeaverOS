@@ -7,6 +7,7 @@ import re
 import shutil
 import subprocess
 
+import pulls
 from repository import SIGN_IN, Repository, SignIn, Wrong, environment, git, shown_address, system
 
 NOT_FROM_HERE = ("-f", "--force", "--mirror", "--delete", "-d", "--tags", "--all", "--branches", "--prune", "--follow-tags")
@@ -67,9 +68,9 @@ def homeless(r):
 
 def making(r):
     """How a place for it is made on GitHub: [(what it does, the line)]. Who may see it is the person's to choose, so both stand there."""
-    m = re.match(r"github\.com/([\w.-]+/[\w.-]+)$", shown_address(r.address)) if r.address else None
-    name = m[1] if m else re.sub(r"[^\w.-]", "-", r.name)
-    more = "" if m else " --source %s --remote %s" % (as_typed([r.folder]), "origin" if "origin" not in r.remotes else "github")
+    at = pulls.place(r)
+    name = at or re.sub(r"[^\w.-]", "-", r.name)
+    more = "" if at else " --source %s --remote %s" % (as_typed([r.folder]), "origin" if "origin" not in r.remotes else "github")
     return [("Private: you see it, and whom you let in", "gh repo create %s --private%s" % (name, more)), ("Public: everybody sees it, and what was seen is not taken back", "gh repo create %s --public%s" % (name, more))]
 
 

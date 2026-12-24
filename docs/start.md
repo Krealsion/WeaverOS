@@ -195,12 +195,12 @@ commit of it that you built with. A branch or a tag will not do, as it may be an
 ```
 
 ```cmake
-add_subdirectory("${WEAVEROS_DIR}" weaveros EXCLUDE_FROM_ALL)
+add_subdirectory("${WEAVEROS}" weaveros EXCLUDE_FROM_ALL)
 weaveros_stands_on()
 living_add_piece(counter counter.cpp PARTS tally)
 ```
 
-`weaveros_stands_on()` fetches it into your build folder and adds it, and what it stands on in turn, by its own
+The second line fetches it into your build folder and adds it, and what it stands on in turn, by its own
 `stands-on.json`. So name only what you use yourself, and leave the rest to it. Zengine and Loom come with WeaverOS, for the
 session that you build for, and are not fetched again.
 
@@ -227,21 +227,21 @@ python weaveros.py make ..\counter
 ```
 
 The box takes a compiler of its own, the wasi-sdk, and [`needs applications`](needs.md) gets it; nothing else that compiles is wanted. This
-makes `build-boxed\pieces\counter.zip`: the boxed piece, its assets, and what it is licensed under. Try it yourself first, with the
-`load` line that `make` says. With `--native` the .zip, in `build-native\pieces`, has the native one in it. In a build of your own,
-`-DLIVING_WASI_SDK=<its folder>` makes both kinds side by side; a wasi-sdk 34 may lie in [WSL](https://learn.microsoft.com/windows/wsl/install),
-as `wsl:/home/ada/wasi-sdk-34.0-x86_64-linux`; the target is `counter-zip`, and `NATIVE` at the end of `living_add_piece` puts both into the .zip.
+makes `build-boxed\pieces\counter.zip`: the boxed piece, its assets, and the licences of all that is in it. With `--native` the .zip,
+in `build-native\pieces`, has the native one in it. In a build of your own, `-DLIVING_WASI_SDK=<its folder>` makes both kinds side by
+side; a wasi-sdk 34 may lie in [WSL](https://learn.microsoft.com/windows/wsl/install), as `wsl:/home/ada/wasi-sdk-34.0-x86_64-linux`;
+the target is `counter-zip`, and `NATIVE` at the end of `living_add_piece` puts both into the .zip.
 
-Try it before you hand it out. This has a session of its own, beside yours, and says whether the piece begins, shows what
-you say it shows, does what a player does with it, and keeps it through new code and a restart. It is typed in the folder of
-WeaverOS, `--assets` names the piece's folder if it has any, and `--native` its library, which has to go on where the boxed
-one was:
+**Try it before you hand it out:** by hand, with the `load` line that `make` says, and by one line that tries what is easily
+forgotten. That has a session of its own beside yours, and says whether the piece begins, shows what you say it shows, does
+what a player does with it, and keeps it through new code and a restart. `--assets` names the piece's folder if it has any, and
+`--native` its library, which has to go on where the boxed one was. In your clone:
 
 ```powershell
 python kit/checks/try_piece.py counter ..\counter\build-boxed\pieces\counter.wasm --says "Count: 0" --do "click:Count one more" --then "Count: 1"
 ```
 
-They type, in their terminal:
+Whoever gets it types, in their terminal:
 
 ```text
 take "C:\Users\sam\Downloads\counter.zip"
@@ -249,8 +249,8 @@ take "C:\Users\sam\Downloads\counter.zip"
 
 The session unpacks it into its own home and asks them before it runs, as it asks about anything new. From then on it is one of
 [their applications](your-applications.md): a newer one is taken the same way, and goes on with what the one before kept. The piece has to be
-built with the Zengine that their session has: `weaveros.json` in the WeaverOS of that version names it. Another
-is not put in, and `take` or `notes counter` says so.
+built with a Zengine that says the same messages as the one in their session. That of the same WeaverOS does, and an older one
+for as long as no message is changed; where it does not, the piece is not put in, and `take` or `notes counter` says so.
 
 Its version is that of your `project` line, `project(counter VERSION 1.1 LANGUAGES CXX)`, or what you write after `VERSION` in
 `living_add_piece`. Give each one you hand out another: it is what they read when an upgrade asks them.

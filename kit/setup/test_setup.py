@@ -75,11 +75,11 @@ def main():
         """A clone with nothing built. Loom and Zengine are in folders here, unless told otherwise."""
         n[0] += 1
         repo = os.path.join(top, "clone-%d" % n[0], "WeaverOS")
-        lib = os.path.join(top, "lib")
-        write(lib, "CMakeLists.txt", "")
+        write(top, "loom/CMakeLists.txt", "cmake_minimum_required(VERSION 4.2)\nproject(loom\n  VERSION 1)\n")
+        write(top, "zengine/CMakeLists.txt", "project(zengine VERSION 0.3.0 LANGUAGES CXX)\n")
         write(repo, "CMakeLists.txt", ""), write(repo, "weaveros.py", "import sys; sys.exit(0)")
-        by_path = {"from": "path", "path": lib.replace("\\", "/")}
-        write(repo, "weaveros.json", sources or {"loom": by_path, "zengine": by_path, "wasmtime": by_path})
+        by_path = {name: {"from": "path", "path": os.path.join(top, name).replace("\\", "/")} for name in ("loom", "zengine")}
+        write(repo, "weaveros.json", sources or {**by_path, "wasmtime": by_path["loom"]})
         if local is not None:
             write(repo, "weaveros.local.json", local)
         return look.Place(system, repo=repo, home=os.path.join(repo, "..", "data", "session"), data=os.path.join(repo, "..", "data"))
@@ -122,12 +122,13 @@ def main():
         _, rows, said = types_(p, "", "q")
         check("a weaveros.local.json that cannot be read is set aside, and still there", "Sets it aside" in said and rows["sources"].state == look.DONE and any(f.startswith("weaveros.local.json.before-") for f in os.listdir(p.repo)), said)
         gone = os.path.join(top, "gone")
-        p = clone(stand_in(top), local={"zengine": {"from": "path", "path": gone}, "loom": {"from": "path", "path": "../../lib"}})
-        lib = os.path.join(top, "lib")
-        _, rows, said = types_(p, top, '"%s"' % lib, "q")
+        p = clone(stand_in(top), local={"zengine": {"from": "path", "path": gone}, "loom": {"from": "path", "path": "../../loom"}})
+        loom, zengine = os.path.join(top, "loom"), os.path.join(top, "zengine")
+        _, rows, said = types_(p, top, loom, '"%s"' % zengine, "q")
         now = json.load(open(os.path.join(p.repo, "weaveros.local.json")))
-        check("a folder that is gone is asked for, until there is one with Zengine in it", "there is no Zengine in " + top in said and now["zengine"]["path"] == lib.replace("\\", "/") and rows["sources"].state == look.DONE, said)
-        check("and what else the file says stays", now["loom"] == {"from": "path", "path": "../../lib"}, now)
+        check("a folder that is gone is asked for, until there is one with Zengine in it", "there is no Zengine in " + top in said and now["zengine"]["path"] == zengine.replace("\\", "/") and rows["sources"].state == look.DONE, said)
+        check("and Loom's folder is not taken for Zengine's", "there is no Zengine in " + loom in said, said)
+        check("and what else the file says stays", now["loom"] == {"from": "path", "path": "../../loom"}, now)
         nowhere = {"from": "fetch", "repo": "file:///" + gone.replace("\\", "/"), "ref": "x"}
         p = clone(stand_in(top), sources={"loom": nowhere, "zengine": nowhere, "wasmtime": {"from": "archive"}})
         _, rows, said = types_(p, "q")

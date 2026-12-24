@@ -221,6 +221,18 @@ def look_cmake(p):
     return _tool(p, "cmake", "CMake", "CMake tells the compiler what to build, and in which order.", v >= CMAKE, _dots(v) if v >= CMAKE else "%s is here, and WeaverOS takes %s" % (_dots(v), _dots(CMAKE)) if v else "not here")
 
 
+def _holds(folder, name):
+    """Whether the source of that one is in this folder: Loom's, named for Zengine's, would be found out by a build that fails."""
+    if name == "wasmtime":
+        return os.path.isdir(folder)
+    try:
+        with open(os.path.join(folder, "CMakeLists.txt"), encoding="utf-8", errors="replace") as f:
+            called = re.search(r"^\s*project\s*\(\s*(\w+)", f.read(), re.M | re.I)
+    except OSError:
+        return False
+    return bool(called) and called.group(1).lower() == name
+
+
 def look_sources(p):
     """Where Loom, Zengine and Wasmtime come from, as cmake/sources.cmake reads it, and whether they are to be had."""
     title, local = "Sources", os.path.join(p.repo, "weaveros.local.json")
@@ -243,7 +255,7 @@ def look_sources(p):
         of = says.get(name, {})
         if of.get("from") == "path":
             folder = os.path.normpath(os.path.join(p.repo, str(of.get("path", ""))))
-            if not (os.path.isdir(folder) if name == "wasmtime" else os.path.isfile(os.path.join(folder, "CMakeLists.txt"))):
+            if not _holds(folder, name):
                 return Row("sources", title, WRONG, "there is no %s at %s" % (called, folder), _to_name(p, name, called, "weaveros.local.json says that %s is there, and it is not." % called))
         elif of.get("from") == "fetch" and not os.path.isfile(os.path.join(p.repo, "build", "_deps", "weaveros-%s-src" % name, "CMakeLists.txt")):
             git = p.system.which("git")
@@ -260,7 +272,7 @@ def look_sources(p):
 def _to_name(p, name, called, why):
     def act(folder, tell):
         folder = os.path.abspath(os.path.expanduser(folder.strip().strip('"')))
-        if not (os.path.isdir(folder) if name == "wasmtime" else os.path.isfile(os.path.join(folder, "CMakeLists.txt"))):
+        if not _holds(folder, name):
             return False, "there is no %s in %s" % (called, folder)
         file = os.path.join(p.repo, "weaveros.local.json")
         now, _ = read_json(file)

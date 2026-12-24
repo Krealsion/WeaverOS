@@ -1,9 +1,9 @@
 ; weaveros.iss: the two installers for Windows, for one person, with no administrator. `python weaveros.py release` makes
 ; both, from the folder that the .zip has too (cmake/ship.cmake), so that none of them differ:
 ;
-;   ISCC -dVersion=0.1.0 -dShip=<that folder> -dFiles=<files.txt> -dHelper=<kit/needs> -dStamp=<yyyy-mm-dd> -dMegabytes=<n> [-dSource=<folder>] weaveros.iss
+;   ISCC -dVersion=0.1.0 -dShip=<that folder> -dFiles=<files.txt> -dHelper=<kit/needs> -dStamp=<yyyy-mm-dd> -dMegabytes=<n> [-dSource=<folder> -dTools=<folder>] weaveros.iss
 ;
-; With -dSource it is the builder's: the same, and the source that applications are built with.
+; With those two it is the builder's: the same, the source that applications are built with, and what builds them (release/brought.py).
 ; Every sentence that is shown is for somebody who has never opened a terminal. Nothing is changed before the last page,
 ; which says all of it. What is done to a session or an open window is asked of WeaverOS's own programs
 ; (weaveros.exe --chore ..., weaveros-keeper.exe): this file knows where things are, and not how they work.
@@ -93,6 +93,7 @@ Source: "{#Helper}\*"; Flags: dontcopy
 Source: "{#Ship}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 #ifdef Source
 Source: "{#Source}\*"; DestDir: "{app}\source"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#Tools}\*"; DestDir: "{app}\tools"; Flags: ignoreversion recursesubdirs createallsubdirs
 #endif
 ; What this one put here, so that a newer one can take away what it no longer has, and nothing else.
 Source: "{#Files}"; DestDir: "{app}"; DestName: "files.txt"; Flags: ignoreversion
@@ -304,6 +305,9 @@ end;
 function Shown(const N: TNeed): Boolean;
 begin
   Result := (Pos(',agents,', N.Purposes) > 0) or (Pos(',git,', N.Purposes) > 0){#Kind == "" ? "" : " or (Pos(',applications,', N.Purposes) > 0)"};
+#ifdef Tools
+  if Pos(',' + N.Id + ',', ',wasi-sdk,cmake,ninja,') > 0 then Result := False; { which it brings along: release/brought.py }
+#endif
 end;
 
 procedure MakeNeedsPage;
@@ -416,7 +420,7 @@ var
   I: Integer;
   Outside, Runs: String;
 begin
-  Result := 'WeaverOS {#Version} goes into' + NewLine + Gap + WizardDirValue + NewLine + Gap + '({#Megabytes} MB{#Kind == "" ? "" : ", with the source that applications are built with"})' + NewLine + NewLine;
+  Result := 'WeaverOS {#Version} goes into' + NewLine + Gap + WizardDirValue + NewLine + Gap + '({#Megabytes} MB{#Kind == "" ? "" : ", with all that applications are built with but Python"})' + NewLine + NewLine;
   Result := Result + 'You find it in the Start menu, as WeaverOS';
   if WizardIsTaskSelected('desktop') then Result := Result + ', and on the desktop';
   Result := Result + '.' + NewLine;

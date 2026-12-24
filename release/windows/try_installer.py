@@ -83,7 +83,8 @@ def scanner_said(since):
 class Life:
     """One installed WeaverOS: where it is, where its data is, and what is done to it."""
 
-    def __init__(self, top, port):
+    def __init__(self, top, port, windows=False):
+        """`windows`: what is opened in its session has a window, on the desktop that is not shown."""
         self.top, self.app, self.data = top, os.path.join(top, "Programme für Ünal", "WeaverOS"), os.path.join(top, "Was ich mache")
         self.home = os.path.join(self.data, "session")
         self.env = {**os.environ, "WEAVEROS_DATA": self.data, "WEAVEROS_HOME": self.home, "SDL_AUDIO_DRIVER": "dummy", "WEAVEROS_MAY_END_WITH_ME": "1"}
@@ -91,7 +92,7 @@ class Life:
         with open(os.path.join(self.home, "guests.json"), "w") as f:
             json.dump({"listen": str(port), "guests": []}, f)
         with open(os.path.join(self.home, "session.args"), "w") as f:
-            f.write("--headless\n--developer\n")
+            f.write("--developer\n" if windows else "--headless\n--developer\n")
         self.desktop = apart.Desktop("weaveros-installer-%d" % os.getpid())
         self.seat = apart.Seat(os.path.join(self.app, "weaveros.exe"), self.data, self.home, self.desktop)
         self.seat.env["WEAVEROS_MAY_END_WITH_ME"] = "1"
@@ -101,10 +102,14 @@ class Life:
         return r.returncode
 
     def take_out(self):
-        """The uninstaller goes on from a copy of itself, and is over when its folder is gone."""
-        r = subprocess.run([os.path.join(self.app, "unins000.exe"), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/LOG=" + os.path.join(self.top, "out.log")], env=self.env, **QUIET)
+        """The uninstaller goes on from a copy of itself, and is over when its folder is gone. It is on the terminal's desktop,
+        as a person's is: from another one it does not see that a terminal is open."""
+        process, _, _ = self.desktop.start([os.path.join(self.app, "unins000.exe"), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/LOG=" + os.path.join(self.top, "out.log")], self.env)
+        code = apart.W.DWORD(1)
+        if apart.k.WaitForSingleObject(apart.W.HANDLE(process), 90_000) == 0:
+            apart.k.GetExitCodeProcess(apart.W.HANDLE(process), apart.C.byref(code))
         until(lambda: not os.path.exists(os.path.join(self.app, "unins000.exe")), 30)
-        return r.returncode
+        return code.value
 
     def whole(self):
         """The files that are to be there and are not."""

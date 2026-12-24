@@ -80,7 +80,11 @@ LIVING_CORE_EXPORT void* living_core_open(int argc, char** argv, int* exit_code)
     else return std::fprintf(stderr, "%s is not something this knows; try --help\n", a.c_str()), nullptr;
   }
   SDL_SetAppMetadata("living-session", nullptr, nullptr);
-  if (o.headless) SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
+  if (o.headless) {
+    SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
+    // Nothing else can draw there. Left to find that out, SDL takes half a second for each piece, and more on a busy PC.
+    SDL_SetHint(SDL_HINT_RENDER_DRIVER, "software");
+  }
   if (!SDL_Init(SDL_INIT_VIDEO)) {
     std::fprintf(stderr, "SDL could not start: %s\n", SDL_GetError());
     return nullptr;

@@ -28,7 +28,7 @@ SECRETS = [(name, re.compile(form)) for name, form in (
     ("a token of PyPI's", r"\bpypi-AgEI[A-Za-z0-9_-]{40,}"),
     ("a signed token", r"\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}"),
     ("a key of Azure's", r"AccountKey=[A-Za-z0-9+/=]{40,}"),
-    ("a name and a password in an address", r"\b[a-z][a-z0-9+.-]*://[^\s:/@\"'<>{}$]+:(?!\*|x{3}|<|\$|%s|\{|pass|secret|token)[^\s/@\"'<>{}$]{6,}@"),
+    ("a name and a password in an address", r"\b[a-z][a-z0-9+.-]*://[^\s:/@\"'<>{}$()\[\]?*\\]+:(?!\*|x{3}|<|\$|%s|\{|pass|secret|token)[^\s/@\"'<>{}$()\[\]?*\\]{6,}@\w"),
 )]
 NAMED = re.compile(r"(?i)(?:secret|token|passw(?:or)?d|pwd|api[_-]?key|access[_-]?key|credential|client[_-]?secret)[\w-]*[\"']?\s*[:=]\s*[\"']([^\"'\s]{12,200})[\"']")
 MADE_UP = re.compile(r"(?i)secret-of|example|placeholder|dummy|sample|changeme|change-me|your|xxx|\.\.\.|\$\{|\{\{|%s|<|test|fake|hunter2|correct.horse|0000|1234567")
@@ -36,6 +36,8 @@ KEY_FILES = re.compile(r"(?i)(?:^|/)(?:id_(?:rsa|dsa|ecdsa|ed25519)|\.env(?:\.(?
                        r"secrets?\.(?:json|ya?ml|toml|txt)|guests\.json|[^/]+\.(?:pem|key|pfx|p12|jks|keystore|kdbx|ppk|asc|pass))$")
 MACHINES = r"claude|anthropic|copilot|chatgpt|openai|codex|gemini|cursor(?:agent)?|devin|aider|windsurf|\bgpt\b|\bllm\b|\bai\b"
 CREDIT = re.compile(r"(?im)^\s*(?:(?:co-authored-by|assisted-by|generated-by|co-developed-by)\s*:.*(?:%s).*|.*(?:generated|written|made|created|authored)\s+(?:with|by|using)\s+\[?(?:%s).*|(?:claude|copilot|codex|cursor|gemini|chatgpt)-session\s*:.*|.*\bnoreply@anthropic\.com\b.*|.*\bclaude\.ai/code/.*)$" % (MACHINES, MACHINES))
+OTHERS = re.compile(r"(?im)^\s*co-(?:authored|developed)-by\s*:.*$")
+IN_WORDS = re.compile(r"(?i)[a-z]+(?:[-_.][a-z]+)*(?:[-_.]\d{1,4})?(?:[-_.][a-z]+)*")      # `the-first-of-the-two-names-1`: words, and no lot
 HALF = re.compile(r"(?i)^(?:fixup!|squash!|amend!|wip\b|temp\b|tmp\b)")
 CONFLICT = re.compile(r"^(?:<{7} |>{7} |={7}$)")
 OF_WINDOWS = {"windows", "program files", "program files (x86)", "programdata", "users", "perflogs", "$recycle.bin", "system volume information", "recovery", "documents and settings", "msys64", "temp"}
@@ -102,7 +104,7 @@ def secret_in(row):
         if m:
             return name, m[0]
     m = NAMED.search(row)
-    if m and not MADE_UP.search(m[1]) and much(m[1]) > 3.4 and re.search(r"\d", m[1]) and re.search(r"[A-Za-z]", m[1]) and not re.search(r"[(){}]|::|->", m[1]):
+    if m and not MADE_UP.search(m[1]) and not IN_WORDS.fullmatch(m[1]) and much(m[1]) > 3.4 and re.search(r"\d", m[1]) and re.search(r"[A-Za-z]", m[1]) and not re.search(r"[(){}]|::|->", m[1]):
         return "what looks like a secret", m[1]
     return None
 
@@ -188,6 +190,8 @@ def through(repository, me, pc=None, stop=lambda: False):
         m = CREDIT.search(c.title + "\n" + c.words)
         if m:
             add("a line that credits an AI", m[0].strip()[:160], commit=c.sha, key=c.sha)
+        elif OTHERS.search(c.words):
+            add("a line that names another author", OTHERS.search(c.words)[0].strip()[:160], commit=c.sha, key=c.sha)
         for name, mail, how in ((c.author, c.mail, "written"), (c.by, c.by_mail, "committed")):
             if me and not is_me(mail, repository.setting("user.name"), me) and not (how == "committed" and mail.lower() == "noreply@github.com"):      # by GitHub's own button
                 add("another author than you", "%s by %s <%s>" % (how, name, mail), commit=c.sha, key=(name, mail, how))

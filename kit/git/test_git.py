@@ -91,7 +91,7 @@ def reads(c):
     c.that("one with no remote", "no remote is named" in sending.cannot(c.look("notes")) and "remote add origin" in sending.mend(c.look("notes")))
     t.remote("notes", "one"), t.remote("notes", "two")
     r = c.look("notes")
-    c.that("one with two of them, and none said", "`t` chooses" in sending.cannot(r), sending.cannot(r))
+    c.that("one with two of them, and none said", "`t` chooses" in sending.cannot(r) and sending.homeless(r) and sending.making(r)[0][1].endswith(" --remote origin"), sending.cannot(r))
     r.aim("two")
     r.count()
     c.that("and the one that is chosen", not sending.cannot(r) and r.address.endswith("notes-two.git") and r.fresh, sending.cannot(r))
@@ -130,7 +130,8 @@ FOUND = {      # a row, and what is found in it; split, so that this file has no
     "glpat-" + "x9Y8z7W6v5U4t3S2r1Q0": "a token of GitLab's", "AIza" + "SyA1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q": "a key of Google's", "sk-ant-" + "api03-a1B2c3D4e5F6g7H8i9": "a key of Anthropic's",
     "https://me:" + "Zk3jd82hF9@example.org/x": "a name and a password in an address", "password = \"" + "kd83jf-Kd92jfl2Lq\"": "what looks like a secret", "\"api_key\": \"" + "9f86d081884c7d659a2feaa0c55ad015\"": "what looks like a secret"}
 NOTHING = ["the password is asked for", "password = \"secret-of-joshua-12\"", "token = \"your-token-goes-here-1\"", "credential: \"${CREDENTIAL_OF_THE_DAY1}\"", "https://user:password@example.org", "sk-short", "AKIA", "a = \"9f86d081884c7d659a2feaa0c55ad015\"",
-           "api_key = get(\"KEY_OF_THE_SERVICE_1\")", "\"ref\": \"c39cd6132867bfb044f70edca5843ce1eeb28af3\"", "token=\"aaaaaaaaaaaaaaaaaaaaaaa1\""]
+           "api_key = get(\"KEY_OF_THE_SERVICE_1\")", "\"ref\": \"c39cd6132867bfb044f70edca5843ce1eeb28af3\"", "token=\"aaaaaaaaaaaaaaaaaaaaaaa1\"",
+           "(?:https?://|git://)?(?:[\\w.-]+@)?([\\w.-]+)", "credential = \"the-first-of-the-two-names-1\"", "\"secret\": \"a.name.with.points.12\""]
 
 
 def the_looks(c):
@@ -216,6 +217,18 @@ def sends(c):
     c.that("what the other side said is there", "not today" in loom_step.said and sending.in_words(loom_step.said) in ("A hook refused it.", "The other side refused it."), loom_step.said)
     c.that("and why the next was not tried", "loom has to be there before it" in next(s for s in steps if s.name() == "zengine").said)
     os.remove(hook)
+    # another name there, as for one that is sent for the first time
+    t.git("garden", "switch", "-q", "-c", "release/all"), t.commit("garden", "On its own branch", {"r.txt": "r\n"})
+    r = c.look("garden")
+    r.name_there("main")
+    step = sending.Step(r)
+    c.that("a branch goes to another name there, when that is said", step.line[-1].endswith(":refs/heads/main") and [x.title for x in r.commits] == ["On its own branch"] and not c.go([step]) and t.there("garden") == r.sha and not t.there("garden", "release/all"), (step.line, step.said))
+    try:
+        r.name_there("no name")
+        c.that("and not to one that git does not take", False)
+    except repo.Wrong as e:
+        c.that("and not to one that git does not take", "no name for a branch" in str(e) and r.to == "main", e)
+    t.git("garden", "switch", "-q", "main"), t.git("garden", "merge", "-q", "--ff-only", "release/all")
     # what moves between the look and the yes
     steps = c.steps("loom")
     after = t.commit("loom", "Made right after the look", {"late.txt": "1\n"})

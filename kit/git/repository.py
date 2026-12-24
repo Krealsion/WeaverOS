@@ -216,6 +216,15 @@ class Repository:
                 return int(m[1])
         return 0
 
+    def name_there(self, name):
+        """Another name for the branch there; Wrong when git takes it for none."""
+        try:
+            self.git("check-ref-format", "--branch", name)
+        except Wrong:
+            raise Wrong("`%s` is no name for a branch: letters, digits, - and /, and no space" % name)
+        self.to = name
+        self.count()
+
     def known(self, *shas):
         """Those of these commits that are here."""
         if not shas:

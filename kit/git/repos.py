@@ -223,6 +223,22 @@ class Hub(Window):
         self.say("%s goes to %s now, in this window: %s" % (r.name, r.remote, repo.shown_address(r.address)))
         self.ask(r)
 
+    def name_branch(self, r):
+        """Another name for the branch there, for this time."""
+        def then(said):
+            try:
+                r.name_there(said.strip())
+            except repo.Wrong as e:
+                return self.say(e, "ask", 30)
+            self.writing = None
+            self.version += 1
+            self.looks.pop(r, None)
+            if r in self.picked and sending.cannot(r):
+                self.picked.remove(r)
+            self.look_through(r)
+            return self.say("%s goes to the branch %s there, this time%s" % (r.name, r.to, ", which is new" if r.fresh else ""))
+        self.writing = pages.Typing(self, "the branch of %s at %s" % (r.name, repo.shown_address(r.address)), "sends it to that", pages.Line(r.to, many=False), then)
+
     def sign_in(self, r):
         """Git asks the person itself, for a line that only looks."""
         words = ["git", "-C", r.folder, "ls-remote", "--heads", "--", r.place]

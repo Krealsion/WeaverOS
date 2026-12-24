@@ -47,7 +47,7 @@ def cannot(r):
     if not r.remotes:
         return "it has no place to go to yet: no remote is named in it. `m` says how one is made"
     if not r.remote:
-        return "it has %d places to go to (%s), and none is said for this branch: `t` chooses" % (len(r.remotes), ", ".join(r.remotes))
+        return "it has %d places to go to (%s), and none is said for this branch: `t` chooses one of them, and `m` says how one is made on GitHub" % (len(r.remotes), ", ".join(r.remotes))
     if r.mirror:
         return "its remote is set up as a mirror, for which git sends everything there is, by force. That is not done from here"
     if r.missing:
@@ -60,11 +60,16 @@ def cannot(r):
     return ""
 
 
+def homeless(r):
+    """Whether it has no place to go to where others could be, so that one says how it is made."""
+    return bool(r.sha) and not r.wrong and (not r.remotes or r.missing or not r.remote)
+
+
 def making(r):
     """How a place for it is made on GitHub: [(what it does, the line)]. Who may see it is the person's to choose, so both stand there."""
     m = re.match(r"github\.com/([\w.-]+/[\w.-]+)$", shown_address(r.address)) if r.address else None
     name = m[1] if m else re.sub(r"[^\w.-]", "-", r.name)
-    more = "" if m else " --source %s --remote origin" % as_typed([r.folder])
+    more = "" if m else " --source %s --remote %s" % (as_typed([r.folder]), "origin" if "origin" not in r.remotes else "github")
     return [("Private: you see it, and whom you let in", "gh repo create %s --private%s" % (name, more)), ("Public: everybody sees it, and what was seen is not taken back", "gh repo create %s --public%s" % (name, more))]
 
 
@@ -101,6 +106,8 @@ def moved(step, now):
     if old.remote != r.remote:      # it was chosen in the window
         r.aim(old.remote)
         r.count()
+    if old.to != r.to:              # and so was the name there
+        r.name_there(old.to)
     if not step.unasked:
         r.ask(now)
         if r.not_asked:

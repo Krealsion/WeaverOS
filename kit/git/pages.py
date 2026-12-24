@@ -9,7 +9,7 @@ from screen.line import Line
 from screen.words import cells, clock, cut, end_of, lasted, many, plain, wrapped
 from window import GUARD, Page, Typing, change_rows, folder_completed, own
 
-LETTERS = "asdfghwevbxzioun"      # c, j, k, l, m, p, q, r, t and y do something themselves; and `s` in `commits`
+LETTERS = "asdfghwevxziun"      # b, c, j, k, l, m, o, p, q, r, t and y do something themselves; and `s` in `commits`
 
 
 def counted(files):
@@ -155,9 +155,11 @@ class List(Page):
             w.plan()
         elif key == "t" and chosen and chosen[0] == "repository" and len(chosen[1].remotes) > 1:
             w.aim(chosen[1])
+        elif key == "b" and self.sends and chosen and chosen[0] == "repository" and chosen[1].remote:
+            w.name_branch(chosen[1])
         elif key == "l" and chosen and chosen[0] == "repository" and chosen[1].remote:
             w.sign_in(chosen[1])
-        elif key == "m" and chosen and chosen[0] == "repository" and (not chosen[1].remotes or chosen[1].missing):
+        elif key == "m" and chosen and chosen[0] == "repository" and sending.homeless(chosen[1]):
             w.push(Making(w, chosen[1]))
         elif key == "r":
             w.look_again()
@@ -177,7 +179,7 @@ class List(Page):
             out.append(("p", "shows all that will be done"))
         out += [("Enter", "goes into it")] * (self.sends and bool(r))
         if r is not None and chosen[0] == "repository":
-            out += [("m", "how one is made")] * (not r.remotes or r.missing) + [("l", "signs in")] * r.sign_in + [("t", "another place to go to")] * (len(r.remotes) > 1)
+            out += [("m", "how one is made")] * sending.homeless(r) + [("l", "signs in")] * r.sign_in + [("t", "another place to go to")] * (len(r.remotes) > 1) + [("b", "the branch there")] * (self.sends and bool(r.remote))
         return out + [("*", "picks all")] * (self.sends and bool(w.shown)) + [("s", "since when")] * (not self.sends) + [("r", "looks again"), ("+", "a folder")]
 
 
@@ -196,7 +198,7 @@ class Making(Page):
         if r.address:
             out += own("There is nothing at %s that you can see. It is not made yet; or it is somebody's who did not let you in, for which GitHub says the same." % repo.shown_address(r.address), width) + own("", width)
         else:
-            out += own("This one was never sent anywhere. A place for it is made once, by one of these two lines, which also tells the repository where it is.", width) + own("", width)
+            out += own(("This one was never sent anywhere." if not r.remotes else "This one goes to %s, and to nowhere on GitHub." % " and ".join(r.remotes)) + " A place for it is made once, by one of these two lines, which also tells the repository where it is.", width) + own("", width)
         for what, line in sending.making(r):
             out += own(what, width, "strong") + [([("    ", ""), (l, "key")], ("line", line) if i == 0 else None, None) for i, l in enumerate(wrapped(line, max(width - 6, 20), "  "))] + own("", width)
         out += own("`Enter` copies the line that is chosen. `gh` is GitHub's own tool, and signs you in with your browser; or make it by hand at https://github.com/new, empty, with no README in it.", width, "dim")
@@ -365,16 +367,14 @@ class Change(Page):
         return [("Space", "further down", " ")]
 
 
-class Sure(Page):
-    """All that will be done, as the lines of git, and one yes. A key that was down as it came up decides nothing."""
+class Question(Page):
+    """What will be done, all of it, and one yes. A key that was down as it came up decides nothing; and where something was found that
+    one should look at first, a word is typed, and not only a key."""
+    since, warned = None, 0
+    word, does, nothing = "yes", "does it", "nothing is done"
 
-    def __init__(self, window, steps, looks, again=""):
-        super().__init__(window)
-        self.steps, self.looks, self.again, self.since = steps, looks, again, None
-        self.warned = sum(len(l) for l in looks.values())
-
-    def title(self, now):
-        return [("Send %s?" % (self.steps[0].name() if len(self.steps) == 1 else "these %d" % len(self.steps)), "ask")], [("nothing was sent yet", "dim")]
+    def yes(self):
+        """It was said."""
 
     def draw(self, area, now):
         super().draw(area, now)
@@ -386,12 +386,58 @@ class Sure(Page):
             area.put(0, 0, "\u2500" * area.width, "rule")
             if self.top + self.height < len(self.kept[1]):
                 area.put(1, 0, " there is more below: Space goes on ", "ask")
-            words = "sends it" if len(self.steps) == 1 else "sends all %d" % len(self.steps)
-            key = " y " if not self.warned else " s "
-            n = 1 + area.spans(1, 1, [(key, "key"), (" %s " % (words if not self.warned else "sends them all the same: a word is asked for" if len(self.steps) > 1 else "sends it all the same: a word is asked for"), "strong")], "sure")
-            area.click(1, ("key", key.strip()), 1, n)
-            area.click(1, ("key", "n"), n + 3, area.spans(n + 3, 1, [("n", "key"), ("  goes back, and nothing is sent", "")]))
+            key = "s" if self.warned else "y"
+            n = 1 + area.spans(1, 1, [(" %s " % key, "key"), (" %s " % (self.does + (" all the same: a word is asked for" if self.warned else "")), "strong")], "sure")
+            area.click(1, ("key", key), 1, n)
+            area.click(1, ("key", "n"), n + 3, area.spans(n + 3, 1, [("n", "key"), ("  goes back, and " + self.nothing, "")]))
         return 2
+
+    def soon(self):
+        w = self.window
+        return self.since is None or w.at - self.since < GUARD or w.held(self.since)
+
+    def press(self, key):
+        w = self.window
+        if key in ("n", "escape", "back", "q"):
+            w.back()
+            w.say(self.nothing.replace(" is ", " was ").capitalize())
+        elif key == "y" and self.warned:
+            w.say("There is something to look at first. When you have: `s`, and then a word", "ask")
+        elif key == "y" or key == "s" and self.warned:
+            if self.soon():
+                w.say("That was too soon to be a yes to this. `%s` once more, when you have read it" % key, "ask")
+            elif key == "y":
+                self.yes()
+            else:
+                w.writing = Typing(w, "type the word %s to do it with %s" % (self.word, "this in it" if self.warned == 1 else "these %d things in it" % self.warned), self.does, Line("", many=False), self.said)
+        else:
+            return False
+        return True
+
+    def said(self, said):
+        w = self.window
+        w.writing = None
+        if said.strip().lower() == self.word:
+            self.yes()
+        else:
+            w.say("That was another word, so %s" % self.nothing.replace(" is ", " was "), "ask")
+
+
+class Sure(Question):
+    """All that will be sent, as the lines of git, and one yes."""
+    word, nothing = "send", "nothing is sent"
+
+    def __init__(self, window, steps, looks, again=""):
+        super().__init__(window)
+        self.steps, self.looks, self.again = steps, looks, again
+        self.warned = sum(len(l) for l in looks.values())
+        self.does = "sends it" if len(steps) == 1 else "sends all %d" % len(steps)
+
+    def yes(self):
+        self.window.send(self)
+
+    def title(self, now):
+        return [("Send %s?" % (self.steps[0].name() if len(self.steps) == 1 else "these %d" % len(self.steps)), "ask")], [("nothing was sent yet", "dim")]
 
     def lines(self, width, now):
         out = own("", width)
@@ -429,38 +475,6 @@ class Sure(Page):
             c = next((c for c in r.commits if c.sha == opens[1].commit), None)
             if c:
                 self.window.push(OneCommit(self.window, r, c, opens[1].where.rpartition(":")[0] or None))
-
-    def soon(self):
-        w = self.window
-        return self.since is None or w.at - self.since < GUARD or w.held(self.since)
-
-    def press(self, key):
-        w = self.window
-        if key in ("n", "escape", "back", "q"):
-            w.back()
-            w.say("Nothing was sent")
-        elif key == "y" and self.warned:
-            w.say("There is something to look at first. When you have: `s`, and then a word", "ask")
-        elif key == "y" or key == "s" and self.warned:
-            if self.soon():
-                w.say("That was too soon to be a yes to this. `%s` once more, when you have read it" % key, "ask")
-            elif key == "y":
-                w.send(self)
-            else:
-                word = "send"
-                w.writing = Typing(w, "type the word %s to send it with %s" % (word, "this in it" if self.warned == 1 else "these %d things in it" % self.warned), "sends it", Line("", many=False),
-                                   lambda said: self.said(said, word))
-        else:
-            return False
-        return True
-
-    def said(self, said, word):
-        w = self.window
-        w.writing = None
-        if said.strip().lower() == word:
-            w.send(self)
-        else:
-            w.say("That was another word, so nothing was sent", "ask")
 
     def keys(self):
         return [("Enter", "opens a commit"), ("Space", "further down", " ")]
@@ -539,6 +553,7 @@ HELP = """Your repositories, what each of them has that was not sent yet, and th
   Up, Down      goes through what is there; Space, further down
   Tab           what else there is of a repository: its files, what is not committed, what to look at first
   p             shows all that will be done, as the lines of git. Nothing is sent before your yes to that
+  b             another name for the branch there: `main`, for one that is sent for the first time
   t             another place to go to, when a repository has more than one
   s             in `commits`: since when. A time (`9 hours ago`, `yesterday`), a commit, or nothing: since it was last sent
   m             how a place is made for one that has none yet

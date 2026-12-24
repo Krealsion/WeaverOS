@@ -46,12 +46,13 @@ python3 kit/guest/guest.py --as ada load counter ~/counter/build/counter.so --wa
 | Part | On Linux |
 |---|---|
 | The session: native and boxed pieces, weaves, what they keep, mail, the lock, the log, a new core | as on Windows. A boxed piece is the same file there and here |
+| [Applications](your-applications.md) | as on Windows, through the guest tool: `take`, `launch`, `close`, `back`, `drop`. A .zip with a boxed one is the same file there and here |
 | Windows of pieces | on X11 and on Wayland |
 | The keeper, `weaveros.py`, the guest tool, the harness, `logs.py` | as on Windows |
 | The dialog | none: what nobody has decided on waits, and does not run. The log and `approvals list` say so |
 | Root | none. `lift`, `allow` and `revoke` are root's, so **a hold or a denial cannot be taken back from inside**: end the session, and take the line out of `~/.weaveros/session.decisions.json` |
 | The terminal, its tabs, the hotkey | none |
-| A folder that is handed out built | none |
+| A folder that is handed out built, and [the setup](setup.md) | none |
 | Waking a Claude Code session for a letter | written, and tried with a program that stands in for it alone |
 
 ## What it guards, where that differs

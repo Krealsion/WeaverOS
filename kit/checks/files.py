@@ -56,7 +56,7 @@ def main():
     def row(piece):
         return next((l for l in s.guest("status").splitlines() if l.split()[:1] == [piece]), "")
 
-    kinds = [("native", os.path.join(where.checks(), "boxed-piece.dll"))]
+    kinds = [("native", os.path.join(where.checks(), where.system.library("boxed-piece")))]
     box = os.path.join(BUILT, "boxed-piece.wasm")
     if os.path.exists(box):
         kinds.append(("boxed", box))

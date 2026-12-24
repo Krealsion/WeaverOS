@@ -102,8 +102,9 @@ session that has none yet. Without, that is the first free one from 7766.
 
 ## On Linux
 
-The session does not run there yet. The setup does: it says so in its first row, and what it asks of the system is kept in
-one file for each, `kit/setup/windows.py` and `kit/setup/linux.py`, for the day it does.
+The setup ends with the terminal, which is not there yet, so its first row sends you to `docs/linux.md` of a clone, which has
+how the rest is put up. What the setup asks of the system is in one file for each, `kit/setup/windows.py` and
+`kit/setup/linux.py`, for the day the terminal is.
 
 ## Closing summary
 

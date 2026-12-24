@@ -276,7 +276,8 @@ ZEN_TEST("applications have words of their own, and `open` stays the programs'")
   ZEN_CHECK_SAME(s.row("open garden"), std::string("'garden' is an application, and `open` is for text programs | launch garden"));
   ZEN_CHECK_SAME(s.row("open htop"), std::string("opens in a window of its own: C:\\bin\\htop.exe")); // no application takes a program's place
   ZEN_CHECK_SAME(s.row("open field"), std::string("there is no program field"));
-  ZEN_CHECK_SAME(s.row("take \"C:\\my files\\garden.zip\""), std::string("ask @living.desk living.Take path=\"C:\\my files\\garden.zip\""));
+  const std::string zip = "\"" + std::string(folder) + char(std::filesystem::path::preferred_separator) + "my files.zip\"";
+  ZEN_CHECK_SAME(s.row("take " + zip), "ask @living.desk living.Take path=" + zip);
   ZEN_CHECK_SAME(s.row("drop garden --delete-kept"), std::string("ask @living.desk living.Drop name=garden delete_kept=true | not given: keep (false)"));
   ZEN_CHECK_SAME(s.row("back garden"), std::string("ask @living.desk living.Back name=garden | not given: as_it_was (false)"));
   ZEN_CHECK_SAME(s("drop the idea").wrong, std::string("'drop' has no place for 'idea'"));

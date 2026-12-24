@@ -11,6 +11,7 @@ built, each with a picture of another colour. The windows are on a desktop that 
 import json
 import os
 import re
+import shlex
 import shutil
 import sys
 import tempfile
@@ -24,9 +25,11 @@ import trial  # noqa: E402
 from trial import REPO, WEAVE  # noqa: E402
 from boxed import pixel, png  # noqa: E402
 from kept import kept_from_all  # noqa: E402
-import terminal  # noqa: E402
+TERMINAL = trial.system.WINDOWS
+if TERMINAL:
+    import terminal  # noqa: E402
 
-BUILT = {"boxed": os.path.join(REPO, "build", "pieces", "boxed-piece.wasm"), "native": os.path.join(trial.where.checks(), "boxed-piece.dll")}
+BUILT = {"boxed": os.path.join(REPO, "build", "pieces", "boxed-piece.wasm"), "native": os.path.join(trial.where.checks(), trial.system.library("boxed-piece"))}
 COLOURS = {"1.0": (255, 0, 0), "1.1": (0, 255, 0), "1.2": (0, 0, 255), "2.0": (255, 255, 0)}
 
 
@@ -43,12 +46,16 @@ def another(kind, words):
     return b + (more if kind == "native" else b"\0" + bytes([len(more) + 2, 1]) + b"v" + more)
 
 
+def called(name, kind):
+    return name + ".wasm" if kind == "boxed" else trial.system.library(name)
+
+
 def make(folder, version, name="garden", kind="boxed", code=None, says=None, files=None):
     """`<name>-<version>.zip`, as living_add_piece makes one."""
     to = os.path.join(folder, "%s-%s.zip" % (name, version))
     os.makedirs(folder, exist_ok=True)
     with zipfile.ZipFile(to, "w", zipfile.ZIP_DEFLATED) as z:
-        z.writestr("%s/%s.%s" % (name, name, "wasm" if kind == "boxed" else "dll"), another(kind, version) if code is None else code)
+        z.writestr("%s/%s" % (name, called(name, kind)), another(kind, version) if code is None else code)
         z.writestr(name + "/assets/ship.png", png(48, 24, COLOURS.get(version, (9, 9, 9))))
         z.writestr(name + "/piece.json", json.dumps({"name": name, "version": version, "about": "It counts, and shows a ship.", "source": "https://example.org/" + name, **(says or {})}))
         for n, b in (files or {}).items():
@@ -86,6 +93,59 @@ def called_so(home, name="garden"):
         folders[:] = [f for f in folders if f not in ("libs", "private")]
         out += [os.path.relpath(os.path.join(at, f), home) for f in folders + files if f == name or re.match(re.escape(name) + r"[.-]", f)]
     return sorted(out)
+
+
+def not_deleted(path):
+    """What is at `path` cannot be deleted until what this gives is called: somebody has it open, on Windows. Linux deletes
+    what is open, and there the folder's mode says that nothing in it is taken away."""
+    if trial.system.WINDOWS:
+        return kept_from_all(path)
+    folder = os.path.dirname(path)
+    mode = os.stat(folder).st_mode & 0o777
+    os.chmod(folder, 0o500)
+    return lambda: os.chmod(folder, mode)
+
+
+class Typed:
+    """The terminal's lines where there is no terminal, on Linux until now: the guest tool says them, as the person."""
+
+    def __init__(self, s):
+        self.s, self.last = s, ""
+
+    def enter(self, line, expected, seconds=8):
+        self.last = self.s.guest(*shlex.split(line), who="joshua")
+        return expected in self.last
+
+    def said(self):
+        return self.last
+
+    def let_in(self):
+        return self.s.guest("status").startswith("session ")
+
+    def until(self, test, seconds=8):
+        return until(test, seconds)
+
+
+class Part:
+    """What terminal.Part is, without the terminal."""
+
+    def __init__(self, name, port, asking=False):
+        self.data = tempfile.mkdtemp(prefix="weaveros-apps-%s-" % name)
+        self.home, self.lines = os.path.join(self.data, "session"), []
+        self.s = trial.Trial(port, name, home=self.home)
+        self.s.write("guests.json", {"listen": self.s.port, "guests": [{"name": n, "credential": "secret-of-" + n, "person": n == "joshua"} for n in ("joshua", "vision", "ada", "grace")]})
+        if not self.s.start(asking=asking):
+            raise RuntimeError(self.s.read("said.txt"))
+
+    def that(self, what, ok, seen=""):
+        self.lines.append((bool(ok), what, str(seen).strip()))
+
+    def begin(self):
+        return Typed(self.s)
+
+    def end(self):
+        self.s.stop()
+        shutil.rmtree(self.data, ignore_errors=True)
 
 
 # ---- whole lives, in the terminal's words ----
@@ -140,10 +200,11 @@ def life(p, kind):
     again(s)
     t.until(t.let_in)
     p.that("a restart does not open it", not s.runs("garden") and "closed since" in rows(), rows())
-    p.that("a sentence that begins with that word is a letter", t.enter("close the garden, please", "letter 1 kept"), t.said()[-300:])
-    t.type("open garden")
-    p.that("`open` says which word opens it", t.until(lambda: "launch garden" in t.row()), t.row())
-    t.clear()
+    if TERMINAL:
+        p.that("a sentence that begins with that word is a letter", t.enter("close the garden, please", "letter 1 kept"), t.said()[-300:])
+        t.type("open garden")
+        p.that("`open` says which word opens it", t.until(lambda: "launch garden" in t.row()), t.row())
+        t.clear()
     p.that("`launch` opens it where it was, and nobody is asked", t.enter("launch garden", "'garden' 1.1 is open") and until(lambda: count(s) == "Count: 4", 5) and len(s.asked()) == 4, (count(s), s.asked()))
 
     # ---- a newer one of what is closed ----
@@ -233,7 +294,7 @@ def harm(p):
             ("thousands of files", [("garden/garden.wasm", code)] + [("garden/assets/%d" % i, "") for i in range(3000)], "it has 3001 files and folders in it, and 2000 are the most"),
             ("two folders", [("garden/garden.wasm", code), ("other/x", "x")], "it is no built piece"),
             ("one that calls itself another", [("garden/garden.wasm", code), ("garden/piece.json", '{"name": "bank"}')], "it calls itself 'bank'"),
-            ("one for another system", [("garden/garden.so", code)], "it was built for another system"),
+            ("one for another system", [("garden/garden" + (".so" if trial.system.WINDOWS else ".dll"), code)], "it was built for another system"),
             ("a guest's name", [("grace/grace.wasm", code)], "'grace' is a guest's name"),
             ("the session's own word", [("core/core.wasm", code)], "nothing is called 'core' here")):
         if file is None or isinstance(file, str):
@@ -313,7 +374,7 @@ def harm(p):
     p.that("its .zip mends it, with what it kept", until(lambda: count(s) == "Count: 1", 6), s.guest("apps"))
 
     # ---- one that cannot be taken out whole ----
-    let_go = kept_from_all(os.path.join(p.home, "held", "garden.held"))
+    let_go = not_deleted(os.path.join(p.home, "held", "garden.held"))
     said = s.guest("drop", "garden", "--delete-kept", who="joshua")
     let_go()
     p.that("what cannot be deleted now is, at the next start, and that is said", "it is not taken out whole yet" in said and "That is done as the session starts the next time" in said, said)
@@ -348,7 +409,7 @@ def making(p):
     s = p.s
     for kind, name in (("boxed", "garden"), ("native", "tree")):
         made = os.path.join(p.data, "made", name)
-        library = os.path.join(made, "build", name + (".wasm" if kind == "boxed" else ".dll"))
+        library = os.path.join(made, "build", called(name, kind))
         os.makedirs(os.path.dirname(library)), os.makedirs(os.path.join(made, "assets"))
 
         def paint(folder, version):
@@ -431,7 +492,7 @@ def crash(p):
     s.write(os.path.join("apps", "garden", "app.json"), "{")
     s.start()
     said = s.guest("apps")
-    p.that("an app.json that cannot be read takes nothing away", "cannot be read" in said and os.path.exists(os.path.join(p.home, "apps", "garden", "2", "garden.dll")), said)
+    p.that("an app.json that cannot be read takes nothing away", "cannot be read" in said and os.path.exists(os.path.join(p.home, "apps", "garden", "2", called("garden", "native"))), said)
     p.that("nothing is put over it", "`drop garden` takes it out, and then it can be put in anew" in s.guest("take", os.path.join(zips, "garden-1.1.zip")), said)
     said = s.guest("drop", "garden", "--keep", who="joshua")
     p.that("and it can be taken out", "is taken out" in said and not os.path.exists(os.path.join(p.home, "apps", "garden")) and "is installed, and open" in s.guest("take", os.path.join(zips, "garden-1.1.zip")) and until(lambda: count(s) == "Count: 2", 5), (said, s.guest("apps")))
@@ -546,8 +607,20 @@ def run(name):
             return cut(name, *CUTS[name])
         except Exception as e:  # noqa: BLE001 - as terminal.run has it: one red line, and the others are still said
             return [(False, "%s went through" % name, "%s: %s" % (type(e).__name__, e))]
-    terminal.PARTS[name] = PARTS[name]
-    return terminal.run(name)
+    if TERMINAL:
+        terminal.PARTS[name] = PARTS[name]
+        return terminal.run(name)
+    p = None
+    try:
+        what, port, how = PARTS[name]
+        p = Part(name, port, **how)
+        what(p)
+        return p.lines
+    except Exception as e:  # noqa: BLE001 - the same
+        return (p.lines if p else []) + [(False, "%s went through" % name, "%s: %s" % (type(e).__name__, e))]
+    finally:
+        if p:
+            p.end()
 
 
 def main():

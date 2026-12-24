@@ -1,8 +1,8 @@
 """linux: what the setup asks of Linux, by the names that `windows.py` has for it. The looks and their words are the
 same in both.
 
-What WeaverOS's programs are called there, and which packages it wants, is a first answer: the session does not
-run on Linux yet, and `system` says so until it does."""
+The session runs on Linux, and the terminal, which the setup ends with, does not yet: so `system` sends whoever asks to
+the page that says how the rest is put up, until it does."""
 import os
 import re
 import shutil
@@ -13,11 +13,11 @@ name = "Linux"
 shell = "a terminal"
 key = "Ctrl+Alt and the key left of the 1"
 terminal = "weaveros"
-session_parts = ("living-session", "libliving-core.so", "libwasmtime.so")
+session_parts = ("living-session", "living-core.so", "libwasmtime.so")
 keeper = "weaveros-keeper"
 folder_parts = (terminal, os.path.join("parts", keeper), *(os.path.join("session", each) for each in session_parts))
 quiet = {}
-runs = False  # true once the session does
+runs = False  # true once the terminal does
 
 _WITH = [("apt-get", "sudo apt-get install -y "), ("dnf", "sudo dnf install -y "), ("pacman", "sudo pacman -S --needed "), ("zypper", "sudo zypper install -y ")]
 _CALLED = {
@@ -39,7 +39,7 @@ def system():
         pass
     if os.uname().machine != "x86_64":
         return False, "%s on %s: WeaverOS runs on 64-bit PCs with an Intel or AMD processor" % (called, os.uname().machine)
-    return runs, called + ("" if runs else ": WeaverOS does not run on Linux yet")
+    return runs, called + ("" if runs else ": the terminal is not on Linux yet, and docs/linux.md says how the rest of WeaverOS is put up there")
 
 
 def which(program):

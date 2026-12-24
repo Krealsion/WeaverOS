@@ -9,5 +9,7 @@ target_include_directories(living-secret PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_features(living-secret PUBLIC cxx_std_23)
 zen_detail_same_runtime(living-secret)
 
-zen_add_test(test-living-secret test_secret.cpp)
-target_link_libraries(test-living-secret PRIVATE living-secret)
+if(PROJECT_IS_TOP_LEVEL AND COMMAND zen_add_test) # a piece's ctest has the piece's own
+  zen_add_test(test-living-secret test_secret.cpp)
+  target_link_libraries(test-living-secret PRIVATE living-secret)
+endif()

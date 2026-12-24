@@ -1,4 +1,5 @@
 #include "session.hpp"
+#include "names.hpp"
 #include "small.hpp"
 
 #include <zengine/bitmap.hpp>
@@ -71,13 +72,13 @@ W* mount(loom::Switchboard& bus, const char* role, loom::WeaveId* id, Session* s
 /// Why there is no library at this path, in words, or nothing.
 std::string no_library(const std::string& path) {
   std::error_code bad;
-  if (fs::is_directory(path_of(path), bad)) return path + " is a folder: name the library in it, a .dll, or a .wasm for a boxed one";
+  if (fs::is_directory(path_of(path), bad)) return path + " is a folder: name the library in it, a " + library_end + ", or a .wasm for a boxed one";
   return fs::is_regular_file(path_of(path), bad) ? std::string() : "there is no library at " + path;
 }
 /// And why what is there is none.
 std::string not_a_library(const std::string& path) {
   if (std::string none = no_library(path); !none.empty() || is_library(path_of(path))) return none;
-  return path + " is no library, which is a .dll, or a .wasm when it is boxed" + (path.ends_with(".zip") ? ": `take`, in the terminal, puts a .zip in" : "");
+  return path + " is no library, which is a " + library_end + ", or a .wasm when it is boxed" + (path.ends_with(".zip") ? ": `take`, in the terminal, puts a .zip in" : "");
 }
 
 zen::msg::InputEvent event(zen::Event::Kind kind, std::int64_t which = 0, zen::Vector2 at = {}, std::string text = {}) {
@@ -264,7 +265,7 @@ void Desk::on(const msg::HandOver& m, loom::Mail& mail) {
     return (void)mail.answer(loom::Refused{"there is no session core at " + m.core});
   // To hand over to anything else takes every piece down, and brings it back in the core there was.
   if (read_file(core).value_or("").find("living_core_run") == std::string::npos)
-    return (void)mail.answer(loom::Refused{m.core + " is no session core: that is the living-core.dll of a build"});
+    return (void)mail.answer(loom::Refused{m.core + " is no session core: that is the " + session_core + " of a build"});
   const std::string by = _s->who(mail.sender());
   _s->note("", "asked by " + by + " to give way to the core at " + m.core +
                    (m.why.empty() ? std::string() : ": " + m.why), false);

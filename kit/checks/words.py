@@ -46,7 +46,7 @@ def main():
         piece, weave = s.lib(PIECE, "piece.dll"), s.lib(WEAVE, "weave.dll")
         libs, words = os.path.dirname(piece), os.path.join(s.home, "guests.json")
         wrong(["load", "box", libs], "is a folder: name the library in it")
-        wrong(["load", "box", words], "is no library, which is a .dll")
+        wrong(["load", "box", words], "is no library, which is a %s" % trial.where.system.library(""))
         wrong(["load", "box", os.path.join(libs, "none.dll")], "there is no library at")
         wrong(["load", "box", weave], "is no piece", "`load-weave box <path> <role>`")
         wrong(["load-weave", "helper", piece, "check.helper"], "is a piece", "`load helper <path>`")

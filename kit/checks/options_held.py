@@ -4,7 +4,7 @@ and for Python, make the same of it, however it is written. And the terminal and
 
 For kit/options.json, kit/options.py, core/options, docs/options.md, and terminal/ where it goes by them.
 """
-CHECK = {"seconds": 40, "parts": {"list": {"needs": ["nothing"]}, "both": {}, "session": {}, "terminal": {"seconds": 90, "needs": ["windows"]}}}
+CHECK = {"seconds": 40, "parts": {"list": {"needs": ["nothing"]}, "both": {}, "session": {}, "terminal": {"seconds": 90, "needs": ["desk"]}}}
 
 import copy
 import json
@@ -253,10 +253,8 @@ def session(c):
 # ---- the terminal ----
 
 def terminal(c):
-    import ctypes
-    from ctypes import wintypes
     import terminal as t_
-    u = ctypes.WinDLL("user32")
+    plus, zero = (46, 39) if WINDOWS else ("equal", "0")
     key = own.hotkey()
     p = t_.Part("options", up=False)
     p.write("settings.json", json.dumps({"name": "joshua", "prose_to": "vision", "hotkey": key, "of the person's own": [1, 2]}))
@@ -271,6 +269,14 @@ def terminal(c):
             f.write("\n".join(rows) + "\n" + (base or ""))
 
     def where():
+        """(left, top, wide, tall), in hundredths of the screen that it is on."""
+        if not WINDOWS:
+            at, (wide, tall) = t.window()[3], getattr(t.d, "size", (1280, 900))
+            return tuple(round(n * 100 / of) for n, of in zip(at, (wide, tall, wide, tall)))
+        import ctypes
+        from ctypes import wintypes
+        u = ctypes.WinDLL("user32")
+
         def ask():
             r, m = wintypes.RECT(), (ctypes.c_long * 10)()
             m[0] = 40
@@ -283,6 +289,12 @@ def terminal(c):
         return p.desktop.there.submit(ask).result()
 
     def above():
+        """Whether it stays in front of other windows; None where that is the desktop's to know."""
+        if not WINDOWS:
+            return None
+        import ctypes
+        from ctypes import wintypes
+        u = ctypes.WinDLL("user32")
         return p.desktop.there.submit(lambda: bool(u.GetWindowLongW(wintypes.HWND(t.window()[0]), -20) & 8)).result()
     try:
         t.start()
@@ -292,16 +304,16 @@ def terminal(c):
         now = json.loads(text(notes))
         p.that("it stands there no more, and all else of that file does", now == {"name": "joshua", "prose_to": "vision", "of the person's own": [1, 2]}, now)
         p.that("and the file as it was is kept", json.loads(text(os.path.join(p.data, "terminal", "settings.before-config.json"))).get("hotkey") == key)
-        p.that("it comes up across the top, 40 hundredths high, above all others", where() == (0, 0, 100, 40) and above(), (where(), above()))
+        p.that("it comes up across the top, 40 hundredths high, above all others", where() == (0, 0, 100, 40) and above() is not False, (where(), above()))
 
         made = text(file)
         t.enter("config", "What you can set")
         p.that("`config` lists them, with where a value comes from", t.until(lambda: "letters = 16" in t.said() and "your file, row" in t.said() and "Wrong" not in t.said()), t.said())
         t.enter("config letters", "How large the letters are")
         p.that("`config letters` says all about one", "From 10 to 40. Counts at once." in t.said() and "WEAVEROS_SET_LETTERS" in t.said(), t.said()[-900:])
-        t.key(46, t_.apart.CTRL), t.key(46, t_.apart.CTRL)
+        t.key(plus, t_.apart.CTRL), t.key(plus, t_.apart.CTRL)
         p.that("Ctrl and + makes the letters larger for now, and it is said how they stay so", t.until(lambda: t.shows().get("letters") == 18 and "`letters = 18` in your file keeps them so" in t.said()), t.shows().get("letters"))
-        t.key(39, t_.apart.CTRL)
+        t.key(zero, t_.apart.CTRL)
         p.that("and Ctrl+0 puts them back", t.until(lambda: t.shows().get("letters") == 16) and text(file) == made, t.shows().get("letters"))
         t.type("config le")
         t.key(t_.apart.TAB)
@@ -314,7 +326,7 @@ def terminal(c):
         t.enter("config open", "Your file is open")
         p.that("`config open` says where it is", file.lower() in t.said().lower(), t.said()[-400:])
         p.that("and the terminal goes out of the editor's way, until it is called", t.until(lambda: not t.shown()))
-        t.hotkey()
+        t.hotkey() if WINDOWS else t.again("--show")
         t.until(t.shown)
 
         keep = "hotkey = " + key
@@ -351,7 +363,8 @@ def terminal(c):
 
         # ---- as it opens again ----
         p.s.write("session.args", "--headless\n")  # what a keeper starts is on the desktop of whoever is logged on
-        save(keep, "typed_lines = 5", "start_session = yes", "letters = 22")
+        save(keep, "typed_lines = 5", "letters = 22")
+        no = t.env.pop("WEAVEROS_SET_START_SESSION")
         t.more = ["--set", "letters=30"]
         t.env["WEAVEROS_SET_COLORS"] = "contrast"
         t.start()
@@ -363,10 +376,12 @@ def terminal(c):
         t.enter("stop", "stop", 5)
         t.until(lambda: not os.path.exists(os.path.join(p.home, "door.json")) or "done" in t.said()[-200:], 30)
         t.end()
-        save(keep, "typed_lines = 0")
+        save(keep, "typed_lines = 0", "start_session = no")
         t.more = []
         t.start()
         t.enter("config sound", "Whether you hear")
+        p.that("with `start_session = no` it waits for `start`", "began" not in t.said() and not t.let_in(), (t.shows().get("standing"), t.said()))
+        t.env["WEAVEROS_SET_START_SESSION"] = no
         p.that("with 0 none is written down, and what was there is gone", not os.path.exists(os.path.join(p.data, "terminal", "history.txt")))
     finally:
         p.end()

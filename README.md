@@ -48,8 +48,8 @@ The terminal comes up over whatever you are doing with `Ctrl+Alt+backtick`, and 
 the line you type, it shows what that line will do before you press Enter. Text programs run in its tabs. [The terminal](docs/terminal.md) has the
 rest of it.
 
-Python is needed after that by the agents' tools alone, and by `update`, which builds. After a restart of the machine, open the terminal and `start` again: WeaverOS puts nothing into
-your sign-in.
+Python is needed after that by the agents' tools alone, and by `update`, which builds. After a restart of the machine, open the terminal: it starts the session again. WeaverOS puts nothing
+into your sign-in.
 
 [Starting out](docs/start.md) goes on from here: a first window, changing it while it runs, and letting
 an agent in.

@@ -342,7 +342,7 @@ void Terminal::config(const Resolved& r) {
   // A check looks at what is said, and has nobody to close an editor.
   if (const std::string wrong = place.told.empty() && !Place::unseen ? open_text(place.options()) : ""; !wrong.empty())
     return say(Said::By::Trouble, "", wrong + ". The file is " + utf8(place.options()));
-  say(Said::By::Terminal, "", "Your file is open: " + utf8(place.options()) + ". Take the # in front of a row away, write your value, and save. What it does is seen here at once.");
+  say(Said::By::Terminal, "", "Your file is open: " + utf8(place.options()) + ". Take the # in front of a row away, write your value, and save. What it does is seen here at once, or it is said when.");
   window_ways.hide = !Place::unseen && Panel::lies_over() && _options.yes("stays_above"); // it would lie over the editor
 }
 

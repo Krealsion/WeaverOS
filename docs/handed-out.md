@@ -18,7 +18,7 @@ terminal](docs/terminal.md) has the rest of it.
 Larger letters, light in place of dark, another key, sound: type `config open`, and the file in which you set them opens.
 [What you can set](docs/options.md) has all of it.
 
-After you restart your PC, open `weaveros.exe` and type `start`. The option `start_session` does that for you.
+After you restart your PC, open `weaveros.exe`: it starts the session again.
 
 When something is wrong, open `setup.cmd`: it looks at what is there, says what is missing or broken and what would mend
 it, and changes nothing before you say yes. [Setting it up](docs/setup.md) has what it may find. Without Python on your PC

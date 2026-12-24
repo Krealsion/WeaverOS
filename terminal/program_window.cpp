@@ -29,7 +29,7 @@ Window ProgramWindow::window() {
   const living::Options said = living::Options::read(Place::here().options(), Place::set);
   letters_larger = double(said.whole("letters")) / 16;
   const double k = larger();
-  return {.title = "WeaverOS: " + harmless(command), .width = int(1000 * k * letters_larger), .height = int(640 * k * letters_larger), .scaled = false};
+  return {.title = "WeaverOS: " + harmless(command), .width = int(1000 * k * std::min(1.5, letters_larger)), .height = int(640 * k * std::min(1.5, letters_larger)), .scaled = false};
 }
 
 ProgramWindow::ProgramWindow() {

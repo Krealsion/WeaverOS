@@ -531,7 +531,7 @@ def look_session(p):
     stopped = os.path.exists(p.at("keeper.stop"))
     words = "stopped" if stopped else "not running" if os.path.exists(p.at("session.out")) else "not started yet"
     return Row("session", title, MISSING, words, Mend(
-        "The session is the one program that your applications live in. After your PC was off, it is started by hand: WeaverOS puts nothing into your sign-in.",
+        "The session is the one program that your applications live in. After your PC was off, the terminal starts it again when you open it: WeaverOS puts nothing into your sign-in.",
         "Starts it, and its keeper, a small program that starts it again should it end.", lambda _, tell: _start(p, tell)))
 
 

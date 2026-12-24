@@ -80,7 +80,6 @@
     {"name": "WEAVEROS_FIRST_STEPS", "says": "The tutorial as a .zip, to go into what is handed out."},
     {"name": "WEAVEROS_OWN_SDL", "says": "On Linux, SDL is built from its source, also where the system has one, so that what is handed out runs on another Linux too."},
     {"name": "WEAVEROS_REPEATABLE", "says": "The same source gives the same programs, byte for byte. `weaveros.py release` says it."},
-    {"name": "WEAVEROS_OWN_SDL", "says": "On Linux, SDL from its source, also where the system has one: what is handed out carries its own."},
     {"name": "ZENGINE_ASAN", "says": "Memory is checked in all that is built."}
   ],
   "for_tests": [

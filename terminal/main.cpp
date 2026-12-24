@@ -1,4 +1,5 @@
-// weaveros.exe. One for each data folder: started again, it shows the one that is up and ends.
+// weaveros. One for each data folder: started again, it shows the one that is up and ends. `--show` is what the hotkey does,
+// so it also puts away one that is in front: for the desktop's own settings to call, where no program has a key for itself.
 
 #include "chore.hpp"
 #include "program_window.hpp"
@@ -15,7 +16,7 @@ loom::WeaveId zen_mount_game(loom::Switchboard& bus);
 
 int main(int argc, char** argv) {
   if (argc > 1 && std::string(argv[1]) == "--chore") return terminal::chore({argv + 2, argv + argc}); // with no window (chore.hpp)
-  bool alone = true;
+  bool alone = true, as_hotkey = false;
   for (int i = 1; i < argc; ++i) {
     // A program in a window of its own (`open`) is a window apart, however many there are.
     if (std::string(argv[i]) == "--run") {
@@ -31,10 +32,15 @@ int main(int argc, char** argv) {
       argc -= 2, --i;
       continue;
     }
+    if (std::string(argv[i]) == "--show") {
+      for (int k = i; k + 1 <= argc; ++k) argv[k] = argv[k + 1];
+      as_hotkey = true, --argc, --i;
+      continue;
+    }
     if (std::string(argv[i]) == "--headless" || std::string(argv[i]) == "--picture") alone = false;
   }
   terminal::Place::unseen = !alone;
-  if (alone && !terminal::Place::again && terminal::show_the_other(terminal::Place::here().data)) return 0;
+  if (alone && !terminal::Place::again && terminal::show_the_other(terminal::Place::here().data, as_hotkey)) return 0;
   if (alone) terminal::delete_those_before();
   terminal::take_all_keys(true);
   return zen::player_main(argc, argv, {"weaveros", &zen_mount_game, ""});

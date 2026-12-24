@@ -73,7 +73,7 @@ struct Program::Impl {
   }
 };
 
-Program::Program(const std::wstring& line, int columns, int rows, const std::filesystem::path& folder, std::function<void()> wake)
+Program::Program(const Start& line, int columns, int rows, const std::filesystem::path& folder, std::function<void()> wake)
     : _(std::make_unique<Impl>()) {
   Impl& p = *_;
   p.wake = std::move(wake), p.columns = columns, p.rows = rows;
@@ -191,7 +191,24 @@ std::optional<unsigned long> Program::ended() const {
   return _->over && _->held.empty() ? _->code : std::nullopt;
 }
 
-// ---- finding it ----
+// ---- what is started, and finding it ----
+
+Start start_of(const std::filesystem::path& program, const std::vector<std::string>& words) {
+  Start line = L"\"" + program.wstring() + L"\"";
+  for (const std::string& each : words) {
+    line += L" \""; // as Windows' own programs take a line apart
+    std::size_t slashes = 0;
+    for (const wchar_t c : zen::detail::path_of(each).wstring()) {
+      if (c == L'"') line.append(slashes + 1, L'\\');
+      slashes = c == L'\\' ? slashes + 1 : 0;
+      line += c;
+    }
+    line.append(slashes, L'\\');
+    line += L'"';
+  }
+  return line;
+}
+std::string shown(const Start& start) { return zen::detail::utf8(std::filesystem::path(start)); }
 
 Found find_program(const std::string& command, const std::filesystem::path& folder) {
   const std::vector<Word> words = words_of(command);

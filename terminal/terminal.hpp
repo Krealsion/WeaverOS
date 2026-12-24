@@ -117,6 +117,7 @@ private:
   Resolved _row;          ///< what the row shows, and what Enter does
   bool _changed = false;  ///< it is not what it was, though the line is: Enter is only "I saw"
   int _updates = 0; ///< the first few alone
+  double _larger = 1; ///< than usual, all that is drawn here
   bool _whole = false;    ///< the row is shown whole, however long
   std::vector<std::string> _offers;
   std::map<std::uint64_t, Asked> _asked;

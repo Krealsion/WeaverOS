@@ -17,7 +17,7 @@ Found program_of(const std::string& command) {
   const std::string name = Settings::read(place.own() / "settings.json").name;
   if (name.empty()) return {{}, "you have no name here yet, and a log is somebody's", "call-me <name>"};
   if (python().empty()) return {{}, "`logs` is one of the tools that take Python, and there is none here. `log`, `log find` and `log follow` take none", "log"};
-  Found found = find_program(std::format("python -B \"{}\" --home \"{}\" --as {}{}", detail::utf8(place.source / "kit" / "log" / "logs.py"), detail::utf8(place.home), name,
+  Found found = find_program(std::format("{} -B \"{}\" --home \"{}\" --as {}{}", detail::utf8(python().stem()), detail::utf8(place.source / "kit" / "log" / "logs.py"), detail::utf8(place.home), name,
                                          command.substr(words[0].end)), place.programs);
   if (found.line.empty()) found.right.clear();
   return found;
@@ -32,7 +32,7 @@ ProgramWindow::ProgramWindow() {
   rests = true; // the program's thread wakes it
   theme.ground = Color::hex(0x101318);
   const Place& place = Place::here();
-  if (!place.told.empty()) _tried = std::make_unique<Panel>(place.data / std::format("program {}", static_cast<const void*>(this)), L"", true);
+  if (!place.told.empty()) _tried = std::make_unique<Panel>(place.data / std::format("program {}", static_cast<const void*>(this)), "", true);
   const Found found = program_of(command);
   if (found.line.empty()) _wrong = found.wrong + (found.right.empty() ? "" : ". " + found.right);
   else _pane = std::make_unique<Pane>(command, found.line, place.programs, [w = waker()] { w.wake(); });

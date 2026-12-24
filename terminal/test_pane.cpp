@@ -1,4 +1,5 @@
-// A program in its pane: what is typed, pasted and chosen with the mouse, with a real program of Windows'.
+// A program in its pane: what is typed, pasted and chosen with the mouse, with a real program: the
+// system's own shell, by its own words.
 
 #include "pane.hpp"
 
@@ -11,10 +12,15 @@ using namespace zen;
 using Kind = Event::Kind;
 
 namespace {
+#if defined(_WIN32)
+constexpr const char *place = "C:\\", *shell = "cmd /d /q /k prompt $G", *says = "cmd /d /c \"echo said and done & exit 7\"", *no_program = "C:\\Windows";
+#else
+constexpr const char *place = "/", *shell = "env PS1='>' sh -i", *says = "sh -c 'echo said and done; exit 7'", *no_program = "/usr";
+#endif
 struct Tried {
   Pane pane;
   Input input;
-  explicit Tried(const std::string& command) : pane(command, find_program(command, "C:\\").line, "C:\\", {}) { pane.place({10, 20, 720, 400}, 16); }
+  explicit Tried(const std::string& command) : pane(command, find_program(command, place).line, place, {}) { pane.place({10, 20, 720, 400}, 16); }
   void does(std::vector<Event> events) { input.step(1.0 / 60, events), pane.hears(input), pane.update(1.0 / 60); }
   bool until(const std::string& words, int tries = 600) {
     for (int i = 0; i < tries && pane.said().find(words) == std::string::npos; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(10)), does({});
@@ -25,7 +31,7 @@ struct Tried {
 } // namespace
 
 ZEN_TEST("a program hears what is typed and pasted, and what is chosen is copied") {
-  Tried t("cmd /d /q /k prompt $G");
+  Tried t(shell);
   ZEN_CHECK(t.until(">"));
   t.does({{Kind::Typed, 0, {}, "echo one caf\xc3\xa9"}});
   t.key(Key::Enter);
@@ -49,11 +55,11 @@ ZEN_TEST("a program hears what is typed and pasted, and what is chosen is copied
 }
 
 ZEN_TEST("a program that ends says how, and one that is not there says so") {
-  Tried t("cmd /d /c \"echo said and done & exit 7\"");
+  Tried t(says);
   for (int i = 0; i < 500 && !t.pane.ended(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(10)), t.does({});
   ZEN_CHECK(t.pane.ended() && *t.pane.ended() == 7 && t.pane.said() == "said and done" && !t.pane.was_used());
-  const Found none = find_program("no-such-program-anywhere -x", "C:\\");
+  const Found none = find_program("no-such-program-anywhere -x", place);
   ZEN_CHECK(none.line.empty() && none.wrong.find("no-such-program-anywhere") != std::string::npos);
-  ZEN_CHECK(find_program("C:\\Windows", "C:\\").line.empty() && find_program("", "C:\\").line.empty());
-  ZEN_CHECK_SAME(Pane("wsl -e htop -d 5", L"", "C:\\", {}).name() + " " + Pane("python C:\\a\\tool.py x", L"", "C:\\", {}).name(), std::string("htop tool.py"));
+  ZEN_CHECK(find_program(no_program, place).line.empty() && find_program("", place).line.empty());
+  ZEN_CHECK_SAME(Pane("wsl -e htop -d 5", {}, place, {}).name() + " " + Pane("python C:\\a\\tool.py x", {}, place, {}).name(), std::string("htop tool.py"));
 }

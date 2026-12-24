@@ -17,7 +17,7 @@ struct Errand::Impl {
   std::optional<unsigned long> code;
 };
 
-Errand::Errand(std::string what, const std::wstring& line, const std::filesystem::path& folder)
+Errand::Errand(std::string what, const Start& line, const std::filesystem::path& folder)
     : _what(std::move(what)), _(std::make_shared<Impl>()) {
   SECURITY_ATTRIBUTES handed{sizeof handed, nullptr, TRUE};
   HANDLE read = nullptr, write = nullptr;

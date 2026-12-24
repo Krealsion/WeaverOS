@@ -21,7 +21,7 @@ namespace terminal {
 class Pane {
 public:
   /// `command`: as it was typed. `line`: what is started for it.
-  Pane(std::string command, const std::wstring& line, const std::filesystem::path& folder, std::function<void()> wake);
+  Pane(std::string command, const Start& line, const std::filesystem::path& folder, std::function<void()> wake);
 
   const std::string& command() const { return _command; }
   /// The program's own name, for a tab: "htop".
@@ -60,7 +60,7 @@ private:
   double _ran = 0, _size = 16;
   zen::Vector2 _cell{8, 16};
   bool _used = false, _took_whole = false;
-  std::wstring _line;
+  Start _line;
   std::filesystem::path _folder;
   std::function<void()> _wake;
   std::size_t _up = 0;   ///< rows up from the end, into the past

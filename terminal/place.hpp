@@ -1,9 +1,11 @@
 #pragma once
 
-// Where everything is, found once as the program starts, and two small things its windows share.
+// Where everything is, found once as the program starts, and what its windows share. What asks the system for it is in
+// window_windows.cpp and window_linux.cpp.
 
 #include <filesystem>
 #include <string>
+#include <vector>
 
 namespace terminal {
 
@@ -13,6 +15,7 @@ struct Place {
   std::filesystem::path source;   ///< WeaverOS's own, where kit/ is: a clone, or the folder that was handed out built
   std::filesystem::path session;  ///< the folder with the session's program, as it was built
   std::filesystem::path programs; ///< where a program that is run begins: the person's own folder
+  std::filesystem::path file;     ///< this program, as it was started: a newer one may be there by now
   std::filesystem::path beside;   ///< the folder this program is in
   std::filesystem::path told;     ///< for a check: what the window shows is written here too
   static inline unsigned long again = 0; ///< the terminal whose place this one takes, by its process
@@ -31,5 +34,10 @@ void delete_those_before();
 bool write_whole(const std::filesystem::path& file, const std::string& text);
 /// Onto the clipboard.
 void copy_words(const std::string& words);
+unsigned long own_process();
+/// How large the terminal's window is at first: across the top of the screen on Windows, and as windows are on Linux.
+void first_size(int* wide, int* tall);
+/// This program once more, for itself: it is there when this one is not. What went wrong, or nothing.
+std::string begin_apart(const std::vector<std::string>& words);
 
 } // namespace terminal

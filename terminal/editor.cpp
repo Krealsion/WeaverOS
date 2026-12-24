@@ -91,12 +91,12 @@ void ready_letters(std::string_view words) {
     ready = (c >= 0x1100 && c < 0x1200) || (c >= 0x2e80 && c < 0xa4d0) || (c >= 0xac00 && c < 0xd7b0) || (c >= 0xf900 && c < 0xfb00) || (c >= 0xff00 && c < 0xfff0) || (c >= 0x20000 && c < 0x40000);
   }
   if (!ready) return;
-  char* root = nullptr;
-  std::size_t length = 0;
-  const std::string fonts = std::string(_dupenv_s(&root, &length, "WINDIR") == 0 && root ? root : "C:\\Windows") + "\\Fonts\\";
-  std::free(root);
-  for (const char* file : {"msyh.ttc", "msgothic.ttc", "malgun.ttf"}) { // Chinese, Japanese and Korean
-    std::ifstream in(fonts + file, std::ios::binary);
+  // Chinese, Japanese and Korean: by their files, as collections go by no name in Zengine. On Linux those that it can read:
+  // what most desktops come with, Noto's, is drawn in another way (CFF).
+  const std::filesystem::path fonts = std::filesystem::path(Font::machine_file("Arial")).parent_path();
+  for (const char* file : {"msyh.ttc", "msgothic.ttc", "malgun.ttf", "/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf", "/usr/share/fonts/truetype/wqy/wqy-microhei.ttc",
+                           "/usr/share/fonts/truetype/fonts-japanese-gothic.ttf", "/usr/share/fonts/truetype/nanum/NanumGothic.ttf"}) {
+    std::ifstream in(fonts / file, std::ios::binary);
     if (in) Font::add_fallback(Font::from_bytes(first_of(std::string(std::istreambuf_iterator<char>(in), {}))));
   }
 }

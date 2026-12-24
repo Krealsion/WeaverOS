@@ -49,7 +49,7 @@ Colours colours_of(const Style& s) {
 bool plain(const Cell& c) { return c.letter.size() == 1 && c.wide == 0; }
 } // namespace
 
-Pane::Pane(std::string command, const std::wstring& line, const std::filesystem::path& folder, std::function<void()> wake)
+Pane::Pane(std::string command, const Start& line, const std::filesystem::path& folder, std::function<void()> wake)
     : _command(std::move(command)), _font(Font::on_machine("monospace")), _line(line), _folder(folder), _wake(std::move(wake)) {
   if (!_font) _font = Font::basic();
 }

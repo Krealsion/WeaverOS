@@ -3,6 +3,8 @@
 // A program run in the background for the person, what it says shown line by line: weaveros.py, for
 // what is not the session's to do. It gets no window and no keyboard.
 
+#include "program.hpp"
+
 #include <filesystem>
 #include <memory>
 #include <optional>
@@ -13,8 +15,8 @@ namespace terminal {
 
 class Errand {
 public:
-  /// `line`: a whole command line. What went wrong with starting it is its only line.
-  Errand(std::string what, const std::wstring& line, const std::filesystem::path& folder);
+  /// What went wrong with starting it is its only line.
+  Errand(std::string what, const Start& line, const std::filesystem::path& folder);
   ~Errand(); ///< the program goes on, unheard
   const std::string& what() const { return _what; }
   std::vector<std::string> said();

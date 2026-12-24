@@ -44,7 +44,7 @@ struct Resolved {
   std::vector<std::string> left;    ///< fields nobody gave, at their default
   bool prose = false;
   bool own_window = false;          ///< a program: `open` and not `run`
-  std::wstring start;               ///< a program: what is started for it, whole
+  Start start;                      ///< a program: what is started for it, whole
   std::string wrong, right;
 
   /// Whether Enter does something.

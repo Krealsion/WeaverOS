@@ -919,6 +919,7 @@ void Terminal::write_told() {
   all["line"] = _text;
   all["standing"] = root.find("standing")->words();
   all["waiting"] = std::int64_t(_waiting);
+  all["enter"] = _panel->enter_counts();
   all["said"] = _back->words();
   all["card"] = card;
   all["front"] = _front < 0 ? "" : _tabs[std::size_t(_front)].pane->name();

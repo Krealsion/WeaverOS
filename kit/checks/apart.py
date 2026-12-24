@@ -297,7 +297,8 @@ class Seat:
     def gives(self, words):
         """Type a line and enter it once the row says something of it."""
         self.type(words)
-        self.until(lambda: self.row() and "asking the session" not in self.row())
+        # An Enter in the first moment is not taken, and on a busy PC that begins late: when the window has the keyboard.
+        self.until(lambda: self.row() and "asking the session" not in self.row() and self.shows().get("enter"))
         self.key(ENTER)
 
     def enter(self, words, sees=None, seconds=10):

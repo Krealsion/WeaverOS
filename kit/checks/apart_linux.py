@@ -227,7 +227,8 @@ class Seat:
         """Type a line and enter it once the row says something of it; whether `sees` then came up after it."""
         before = len(self.said())
         self.type(words)
-        self.until(lambda: self.row() and "asking the session" not in self.row())
+        # An Enter in the first moment is not taken, and on a busy PC that begins late: when the window has the keyboard.
+        self.until(lambda: self.row() and "asking the session" not in self.row() and self.shows().get("enter"))
         self.key(ENTER)
         return self.until(lambda: (sees or words.split("\n")[0]) in self.said()[before:], seconds)
 

@@ -78,7 +78,8 @@ def main():
             s.answer(name, "allow")
             end = time.monotonic() + 0.5
             while time.monotonic() < end:
-                grace.ask("living.Load", {"name": name, "path": theirs, "assets": "", "watch": False}, role="living.desk", fire=True)
+                if len(grace._book) < 8:  # and not more than it answers soon: on a slow disk each takes its time
+                    grace.ask("living.Load", {"name": name, "path": theirs, "assets": "", "watch": False}, role="living.desk", fire=True)
                 grace.poll(0.001)
             came.append(until(lambda: s.runs(name), 3) and s.rules()[name]["content_id"] == build_of(mine) and s.asked().count(name) == 1)
             s.answer(name, "notnow")

@@ -103,7 +103,7 @@ def main():
         wrong(["status"], "the session is not running now", "`start` in the terminal", code=3)
         s.start(asking=True)
         guest("load", "asked", s.lib(PIECE, "asked.dll"))
-        wrong(["approvals", "wait", "asked", "--timeout", "1"], "the person has not answered about 'asked' within 1 seconds", "`approvals list`")
+        wrong(["approvals", "wait", "asked", "--timeout", "1"], "the person has not answered about 'asked' within 1 second", "`approvals list`")
         wrong(["read", "asked"], "waits for the person's decision")
     finally:
         s.stop()

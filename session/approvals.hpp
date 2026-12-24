@@ -48,6 +48,14 @@ struct Question {
   std::string allow;       ///< its yes, in words of its own; empty: of "allow everything running"
 };
 
+/// A button and what it says: what it does, and under that what it comes to.
+struct Button {
+  int id = 0;
+  std::string words;
+};
+/// The question's buttons but for Cancel, the same on each system.
+std::vector<Button> buttons_of(const Question& q);
+
 struct Answer {
   int id = 0;
   Choice choice = Choice::NotNow;

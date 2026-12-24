@@ -2,6 +2,7 @@
 // time (approvals.hpp). The dialog itself is the system's: dialog_windows.cpp, dialog_linux.cpp.
 
 #include "approvals.hpp"
+#include "root_pipe.hpp"
 
 #include <chrono>
 #include <fstream>
@@ -43,6 +44,15 @@ bool Asker::asking(int id) {
   for (const Question& q : _queue)
     if (q.id == id) return true;
   return false;
+}
+
+std::vector<Button> buttons_of(const Question& q) {
+  const auto or_else = [](const std::string& a, const char* b) { return a.empty() ? std::string(b) : a; };
+  if (q.seed) return {{allow_build, or_else(q.allow, "Allow them\nEach build that runs now, as it is; a rebuild asks again")}, {deny, "Not now\nNothing is recorded"}};
+  std::vector<Button> out{{allow_build, or_else(q.allow, "Allow this build\nThis build only: a rebuild asks again")}};
+  if (!q.rebuilds.empty()) out.push_back({allow_rebuilds, q.rebuilds});
+  out.push_back({deny, "Deny\nRefused now and after restarts, until you lift it" + std::string(RootPipe::there ? " as root" : "")});
+  return out;
 }
 
 void Asker::drop(int id) {

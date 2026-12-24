@@ -89,7 +89,9 @@ The answer says that it waits for you, and a dialog comes up: this build of `cou
 [native](#boxed-and-native), who loads it, and three answers. **Allow this build** runs these bytes and asks again for others. **Allow its
 rebuilds** also runs whatever else you, as `ada`, load as `counter` in the next day, which is what you
 want while you are making something; what another guest puts there is asked about all the same. **Deny**
-refuses it, now and later. Choose the second, and the window opens.
+refuses it, now and later. Choose the second, and the window opens. An answer is about what the dialog says and
+nothing else: what was put in the file's place while you read is asked about after it, and the rebuilds of a boxed one
+are boxed.
 
 ## Change it while it runs
 
@@ -122,7 +124,8 @@ asks about, and `who counter` says it later.
 
 A boxed piece is the same source. This is what it has to do without:
 
-- **Files.** It is given what is in its `assets` as it begins, 8 MB at most; pictures and sounds do not count. It keeps
+- **Files.** It is given what is in its `assets` as it begins, 8 MB at most; pictures and sounds do not count. That is the
+  folder beside it, or the one that `--assets` names: then the dialog says which, and another one is asked about anew. It keeps
   things with `ZEN_KEEP`, `ZEN_REMEMBER` and saves, 4 MB of those.
 - **Windows' fonts.** It has the one Zengine carries, and those in its `assets`.
 - **Much time or memory.** An update may take 200 million instructions, some tens of milliseconds, and all of it 64 MB. What

@@ -92,8 +92,46 @@ void Session::stop(Piece& p, const std::string& why, const std::string& said) {
   tell(_desk_id, Stepped{p.name, p.step + 1'000'000'000}); // whoever waits for a step of it waits no more
 }
 
+std::string Session::real_folder(const fs::path& folder) {
+  std::error_code none;
+  const fs::path real = fs::canonical(folder, none);
+  return none || !fs::is_directory(real, none) ? std::string() : utf8(real);
+}
+
+bool Session::folder_allowed(const std::string& artifact, const std::string& folder, const fs::path& library) const {
+  if (folder.empty()) return true;
+  if (const std::string beside = real_folder(library.parent_path()); !beside.empty() && same_name(folder, utf8(path_of(beside) / "assets"))) return true;
+  const auto at = _folders.find(artifact);
+  return at != _folders.end() && same_name(folder, at->second);
+}
+
+void Session::asking_for(const std::string& owner, const fs::path& copy, const fs::path& library, const fs::path& folder) {
+  _asking_owner = owner, _undecided.reset(), _asking_folder.clear();
+  if (folder.empty() || !is_boxed(copy)) return; // a native one reads what it likes
+  _asking_folder = real_folder(folder);
+  _asking_library = library;
+}
+
+namespace {
+/// A folder, held so that nothing else takes its place, nor makes it lead elsewhere, while what is in it is read.
+struct Still {
+  HANDLE h;
+  explicit Still(const fs::path& folder) : h(::CreateFileW(folder.c_str(), FILE_LIST_DIRECTORY, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr)) {}
+  ~Still() {
+    if (h != INVALID_HANDLE_VALUE) ::CloseHandle(h);
+  }
+  Still(const Still&) = delete;
+  Still& operator=(const Still&) = delete;
+};
+} // namespace
+
 void Session::hand_files(Piece& p) {
   if (!p.boxed || !_kernel->accepts(p.id, zen::msg::Files::zen_name, zen::msg::Files::zen_version)) return;
+  const Still held(p.assets_folder);
+  const std::string real = real_folder(p.assets_folder);
+  if (real.empty()) return;
+  if (held.h == INVALID_HANDLE_VALUE) return note(p.name, "its files could not be read now, and it is handed none", true);
+  if (!_options.developer && !folder_allowed(p.name, real, p.file)) return note(p.name, "its files are to come from " + real + " now, which nobody allowed: it is handed none. Load it again to be asked", true);
   std::string left_out;
   const zen::msg::Files files = zen::files_of(p.assets_folder, most_handed, &left_out);
   if (!left_out.empty()) note(p.name, "its files are more than the 8 MB a boxed piece is handed; it has to do without " + left_out, true);

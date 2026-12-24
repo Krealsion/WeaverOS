@@ -130,7 +130,15 @@ class Part:
     def start(self):
         if not self.s.start(*self.more, asking=self.asking):
             raise RuntimeError(self.s.read("said.txt")[-800:])
-        self.me = guest.come_in("joshua", self.s.home)
+        # It brings back what was loaded before it hears anybody: a boxed piece takes it most of a second, and more on a busy PC.
+        until(self.come_in, 60)
+
+    def come_in(self):
+        try:
+            self.me = guest.come_in("joshua", self.s.home)
+            return True
+        except guest.NoWay:
+            return False
 
     def that(self, what, ok, seen=""):
         self.lines.append((bool(ok), what, str(seen).strip()[-700:]))
@@ -262,6 +270,7 @@ def acts(p):
     p.that("`quit`, `exit` and `close` are one", rows == {"closes root; the terminal stays"}, rows)
     w.do("exit", "x", 1)
     p.that("and close it", w.bye is not None and "joshua closed it" in w.bye, w.bye)
+    w.said.clear()  # `exit` itself is among it
     p.that("and nothing in it is heard after", not w.write("enter 1") or not w.until(lambda: w.said, 1.2), w.said)
 
 

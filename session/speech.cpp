@@ -52,20 +52,14 @@ std::string Session::artifact_of(loom::WeaveId id) const {
 loom::LiveAuthority Session::speech_of(loom::WeaveId id) const {
   loom::LiveAuthority out;
   if (const std::string artifact = artifact_of(id); !artifact.empty()) {
-    const loom::host::AuthorityRule* rule = _store.find(artifact);
+    const loom::host::AuthorityRule* had = _store.find(artifact);
+    if (had ? !had->may_run : !_options.developer) return loom::LiveAuthority::nothing();
+    // By the kind that runs, and not by the decision's words alone: they may have been written for another build under
+    // this name, and one in the box is held to as little in developer mode as anywhere.
+    loom::host::AuthorityRule rule = had ? *had : loom::host::AuthorityRule{};
     std::string why;
-    if (!rule) {
-      if (!_options.developer) return out;
-      loom::host::AuthorityRule first; // one in the box is held to as little there as anywhere
-      first.may_run = true;
-      for (const auto& p : _pieces)
-        if (p->name == artifact) first.send = first_speech(artifact, p->running);
-      for (const auto& w : _weaves)
-        if ("weave." + w->name == artifact) first.send = first_speech(artifact, w->running);
-      return loom::host::to_live_authority(first, &out, &why) ? out : loom::LiveAuthority::nothing();
-    }
-    if (rule->may_run && loom::host::to_live_authority(*rule, &out, &why)) return out;
-    return loom::LiveAuthority::nothing();
+    rule.may_run = true, rule.send = speech_for(artifact, runs_boxed(artifact));
+    return loom::host::to_live_authority(rule, &out, &why) ? out : loom::LiveAuthority::nothing();
   }
   // A guest: what the loaded ones hear, at the roles they stand at.
   const auto hears = [&](loom::WeaveId who, const std::string& role) {

@@ -2,7 +2,7 @@
 // and does on a key what a piece should not: T faults, L never ends, D goes too deep, M wants all the memory there
 // is, and O asks for a window with no frame on top of all others. What it asks the session for is no better: W shows a
 // picture from outside of its folder, C puts words on the clipboard, S saves more than fits, N writes a thousand notes,
-// F plays a thousand sounds at once, P draws what cannot be drawn, and H leaves nobody else any time. Q is a
+// F plays a thousand sounds at once, R says what is in secret.txt and B what is in deeper/secret.txt, P draws what cannot be drawn, and H leaves nobody else any time. Q is a
 // piece that has much to do, and means well.
 #include <zengine.hpp>
 
@@ -13,6 +13,7 @@ using namespace zen;
 
 struct Copier : Component {
   void copy() { ui()->copy("what nobody copied"); }
+  std::string read(const std::string& name) { return ui()->assets()->read(name).value_or("there is no " + name); }
 };
 
 class Boxed : public GameState {
@@ -51,6 +52,8 @@ public:
     if (input.pressed(Key::G)) shown = "ship.png";
     if (input.pressed(Key::C)) _copier->copy();
     if (input.pressed(Key::S)) _saves = 20;
+    if (input.pressed(Key::R)) said = _copier->read("secret.txt");
+    if (input.pressed(Key::B)) said = _copier->read("deeper/secret.txt");
     much = _saves > 0 ? std::string(1 << 18, 'x') : "";
     if (_saves > 0) save_game(std::to_string(_saves--));
     if (input.pressed(Key::N))

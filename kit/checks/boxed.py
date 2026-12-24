@@ -726,11 +726,12 @@ def what_day(c, boxed_from):
     words = lambda n: s.guest("read", n).strip().splitlines()  # noqa: E731
     try:
         s.start()
-        s.guest("load", "now", s.lib(boxed_from, "box.wasm"))
+        box = s.lib(boxed_from, "box.wasm")
+        s.guest("load", "now", box)
         c.that("a boxed piece is told the day and the time here", until(lambda: time.strftime("%Y-%m-%d %H:%M") in words("now"), 10), words("now"))
         s.stop()
         s.start("--clock", "2026-12-31 23:59:20+01:00")  # what comes before midnight takes a while on a busy machine
-        s.guest("load", "box", s.lib(boxed_from, "box.wasm"))
+        s.guest("load", "box", box)  # and not copied anew: the session reads it now, as it brings `now` back
         c.that("and knows it as it starts", until(lambda: {"since 23:59", "2026-12-31 23:59"} <= set(words("box")), 4), words("box"))
         s.guest("load", "falls", s.lib(boxed_from, "falls.wasm"))
         s.guest("do", "falls", "press:Z")

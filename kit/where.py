@@ -158,14 +158,21 @@ def _beside(name, repo=REPO):
     return here if not os.path.exists(os.path.join(repo, "CMakeLists.txt")) and os.path.exists(here) else ""
 
 
+def _around(name, repo=REPO):
+    """That, in the WeaverOS that this source came with: the builder's installer puts it into `source/WeaverOS` of that."""
+    top = os.path.normpath(os.path.join(repo, "..", ".."))
+    here = os.path.join(top, name)
+    return here if os.path.isfile(os.path.join(top, system.program("weaveros"))) and os.path.exists(here) else ""
+
+
 def built(repo=REPO):
     """The folder with the session's program, as this checkout (or another) builds it."""
-    return _beside("session", repo) or _written("session", repo) or os.path.join(repo, "build", "session", "Release")
+    return _beside("session", repo) or _written("session", repo) or _around("session", repo) or os.path.join(repo, "build", "session", "Release")
 
 
 def keeper(repo=REPO):
     """The program that keeps a session up and looks after its home, as this checkout builds it."""
-    return _beside(os.path.join("parts", KEEPER), repo) or _written("keeper", repo) or os.path.join(repo, "build", "weaveros", "parts", KEEPER)
+    return _beside(os.path.join("parts", KEEPER), repo) or _written("keeper", repo) or _around(os.path.join("parts", KEEPER), repo) or os.path.join(repo, "build", "weaveros", "parts", KEEPER)
 
 
 def keep(verb, home, *more, repo=REPO, may_end_with_me=False):
@@ -193,7 +200,7 @@ def mail_listener():
 
 def loom_client():
     """The folder with Loom's Python client, of the Loom this checkout is built with, or nothing before it is."""
-    found = _beside("loom_python") or _written("loom_python")
+    found = _beside("loom_python") or _written("loom_python") or _around("loom_python")
     return found if os.path.isdir(found) else ""
 
 

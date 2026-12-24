@@ -73,8 +73,9 @@ def make(folder, repo, native=False, who="", home="", define=()):
             if code:
                 return code
             continue
-        say("Load it once, in WeaverOS's terminal; from then on its window changes whenever this is said again:\n     " + " ".join('"%s"' % w if re.search(r"[\s\\]", w) else w for w in load))
-        say("To hand it to somebody: %s, which they `take`." % os.path.join(pieces, name + ".zip"))
+        say("See it without a screen:\n     %s weaveros.py try %s" % (PYTHON, folder if " " not in folder else '"%s"' % folder))
+        say("Open it while it is being made, in WeaverOS's terminal: its window then changes whenever it is built.\n     " + " ".join('"%s"' % w if re.search(r"[\s\\]", w) else w for w in load))
+        say("Put it in once it is finished, there too, or hand it to somebody who does:\n     take \"%s\"" % os.path.join(pieces, name + ".zip"))
     return 0
 
 

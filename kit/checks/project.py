@@ -109,7 +109,7 @@ def made_by_new(c, folder):
             says = json.loads(z.read("mine/piece.json"))
     except (OSError, KeyError, ValueError) as e:
         says = {"none": str(e)}
-    c.that("and its .zip says which version it is, and what", says.get("name") == "mine" and says.get("version") == "0.1.0" and says.get("about") == "A button that counts.", (says, said[-800:]))
+    c.that("and its .zip says which version it is, and what", says.get("name") == "mine" and says.get("version") == "0.1.0" and says.get("about") == "A list of names, each with a number that counts.", (says, said[-800:]))
 
 
 def main():

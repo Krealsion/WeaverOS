@@ -17,8 +17,8 @@ commands on your machine can do there what you can, and its own try-out sessions
 [What the dialog holds](docs/start.md#what-the-dialog-holds) says exactly what it does and does not do.
 
 It is at its beginning. What is here is the core: the session, what keeps it up, the terminal you work
-at, and the tools an agent reaches the session with. A desktop comes
-later, and so do applications from a link; today one is put in [from its .zip](docs/your-applications.md).
+at, the applications you put in, [from a list or from a .zip](docs/your-applications.md), and the tools an agent reaches the
+session with. A desktop comes later.
 
 ## Set it up
 

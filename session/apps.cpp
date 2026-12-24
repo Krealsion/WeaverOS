@@ -275,6 +275,13 @@ std::string Session::version_words(const Request& r) const {
   if (a.now && !places::same_repo(a.now.repo, a.next.repo)) from += ". IT COMES FROM ELSEWHERE THAN THE ONE THERE IS, which is from " + origin(a.now) + ", and it is given all that that one kept";
   const places::List all = to_be_had();
   if (const places::Place* p = all.named(a.name); p && !p->own && !places::same_repo(p->repo, a.next.repo)) from += ". It is NOT the '" + p->name + "' that WeaverOS's own list has, which is at " + places::shown(p->repo);
+  // Another by nearly the same name is a word to somebody who reads quickly, whoever chose it.
+  if (!a.now) {
+    for (const places::Place& p : all.all)
+      if (const apps::App* had = _apps.named(p.name); !p.own && !(had && had->now) && places::alike(p.name, a.name)) from += ". Its name is nearly that of ANOTHER one, '" + p.name + "', which WeaverOS's own list has at " + places::shown(p.repo);
+    for (const apps::App& other : _apps.all())
+      if (other.now && places::alike(other.name, a.name)) from += ". Its name is nearly that of ANOTHER one that you have, '" + other.name + "', from " + origin(other.now);
+  }
   const std::uintmax_t kept = a.now ? 0 : apps::Keeps(_options.home, a.name).size();
   if (r.build != a.next.build) return "\nVersion: NOT KNOWN, as its code was changed after it was put in";
   if (!a.now) return "\nVersion: " + a.next.called() + ", new here" + from + (kept ? ". It is given what was kept under this name before, " + apps::size_words(kept) : "");

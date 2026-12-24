@@ -7,6 +7,7 @@
 #include "program_window.hpp"
 
 #include <home.hpp>
+#include <places.hpp>
 #include <small.hpp>
 
 #include <algorithm>

@@ -90,6 +90,8 @@
     {"name": "WEAVEROS_NEEDS_LIST", "says": "Another list than `needs.json` for `needs`."},
     {"name": "WEAVEROS_CHECK_PORTS", "says": "The ports that the runner gave to a check."},
     {"name": "WEAVEROS_TEST_PORTS", "says": "Among which ports the runner finds some: `21000-21899`."},
+    {"name": "WEAVEROS_CHECK_GH", "says": "The check of the git windows: a stand-in for GitHub's own program, `gh`."},
+    {"name": "WEAVEROS_CHECK_GH_STATE", "says": "What that stand-in has been told so far."},
     {"name": "WEAVEROS_DOOR", "says": "What the terminal tells the desk that it starts: where their pipe is. Nobody sets it."},
     {"name": "LIVING_SESSION_CORE", "says": "What the session's program tells the core it loads: which file that is. Nobody sets it."},
     {"name": "LIVING_SESSION_SINCE", "says": "The same: since when the process runs. Nobody sets it."}

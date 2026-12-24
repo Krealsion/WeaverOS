@@ -3,6 +3,7 @@
 // Where everything is, found once as the program starts, and what its windows share. What asks the system for it is in
 // window_windows.cpp and window_linux.cpp.
 
+#include <zengine/input.hpp>
 #include <zengine/types.hpp>
 
 #include <filesystem>
@@ -41,6 +42,9 @@ void delete_those_before();
 bool write_whole(const std::filesystem::path& file, const std::string& text);
 /// The same for a file that the person opens, with the ends of lines that the system's editors make.
 bool write_text(const std::filesystem::path& file, std::string text);
+/// The key on which this letter stands on the keyboard as it is set now: `+` is on another in Germany than in America.
+/// `usual`: where it is on most, when that cannot be told.
+zen::Key key_with(char letter, zen::Key usual);
 /// Onto the clipboard.
 void copy_words(const std::string& words);
 /// What a pane wants of the clipboard, and on Linux of the other one, done for it.

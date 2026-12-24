@@ -1223,12 +1223,12 @@ void Session::bring_back_pieces() {
   const std::string culprit = brought_down(&weave_did);
   const auto bytes = read_file(_options.home / "pieces.json");
   if (!bytes) return go_on_with_apps();
-  const auto all = zen::Kept::from_text(*bytes);
-  const zen::Kept* rows = all ? all->find("pieces") : nullptr;
+  auto all = zen::Kept::from_text(*bytes);
+  zen::Kept* rows = all ? all->find("pieces") : nullptr;
   if (!rows || !rows->list()) return note("", "pieces.json is not a list of pieces, so none was brought back", true), go_on_with_apps();
   _bringing_back = true;
   int back = 0, lost = 0;
-  const auto bring = [&](const zen::Kept& row, bool weave) {
+  const auto bring = [&](zen::Kept& row, bool weave) {
     const auto text = [&](const char* key) {
       const zen::Kept* k = row.find(key);
       return k && k->as_text() ? *k->as_text() : std::string{};
@@ -1251,6 +1251,9 @@ void Session::bring_back_pieces() {
     if (a.load.name == culprit && weave == weave_did) {
       crashes = {crashes.n + 1, seconds_now(), build};
       note(culprit, "it brought the session down", true);
+      // Written down before it begins, as it may do it again while it does, and this would count it as the first each time.
+      row["crashes"] = crashes.n, row["crashed_at"] = crashes.at, row["crashed_build"] = crashes.build;
+      if (!write_file(_options.home / "pieces.json", all->to_text())) note("", "pieces.json could not be written", true);
     }
     std::string words;
     if (_options.alone) words = "the session went down again and again, so it was started with nothing in it";
@@ -1275,9 +1278,9 @@ void Session::bring_back_pieces() {
     _absent.push_back(std::move(a));
   };
   // The weaves first: the pieces may ask them for something as soon as they begin.
-  if (const zen::Kept* weaves = all->find("weaves"); weaves && weaves->list())
-    for (const zen::Kept& row : *weaves->list()) bring(row, true);
-  for (const zen::Kept& row : *rows->list()) bring(row, false);
+  if (zen::Kept* weaves = all->find("weaves"); weaves && weaves->list())
+    for (zen::Kept& row : *weaves->list()) bring(row, true);
+  for (zen::Kept& row : *rows->list()) bring(row, false);
   go_on_with_apps();
   _bringing_back = false;
   drain();

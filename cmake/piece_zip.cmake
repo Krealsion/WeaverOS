@@ -15,6 +15,8 @@ if(IS_DIRECTORY "${ASSETS}")
   file(COPY "${ASSETS}/" DESTINATION "${folder}/assets")
 endif()
 file(COPY "${LICENCES}/LICENSE" "${LICENCES}/THIRD_PARTY_NOTICES.md" DESTINATION "${folder}/licences")
+# Zengine's font is built into every piece, and its licence wants to come along. It stands where the notices say it does.
+file(COPY "${LICENCES}/third_party/Basic/OFL.txt" DESTINATION "${folder}/licences/third_party/Basic")
 # What the session reads of it (core/apps/folder.cpp).
 set(says "{}")
 foreach(key NAME ITS_VERSION ABOUT SOURCE VERSION)

@@ -107,9 +107,11 @@ def made_by_new(c, folder):
     try:
         with zipfile.ZipFile(os.path.join(mine, "build", "pieces", "mine.zip")) as z:
             says = json.loads(z.read("mine/piece.json"))
+            licences = [n for n in z.namelist() if n.startswith("mine/licences/") and not n.endswith("/")]
     except (OSError, KeyError, ValueError) as e:
-        says = {"none": str(e)}
+        says, licences = {"none": str(e)}, []
     c.that("and its .zip says which version it is, and what", says.get("name") == "mine" and says.get("version") == "0.1.0" and says.get("about") == "A button that counts.", (says, said[-800:]))
+    c.that("and has the licence of all that is in it: Zengine's and Loom's, and that of the font", {"mine/licences/LICENSE", "mine/licences/third_party/Basic/OFL.txt"} <= set(licences), licences)
 
 
 def main():

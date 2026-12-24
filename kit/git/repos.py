@@ -65,7 +65,7 @@ class Hub(Window):
         super().__init__(name)
         self.folders, self.named, self.kept_in = list(folders), list(repositories), kept
         self.all, self.shown, self.picked, self.letters = [], [], [], {}
-        self.once_again = False
+        self.once_again, self.closed = False, []      # `closed`: why a folder that is kept cannot be looked into
         self.since, self.since_when, self.asked_last = "", 0, time.monotonic()
         self.looks, self.asking, self.first, self.looking, self.pc = {}, set(), {}, False, looking.ThisPC()
         self.places, self.no_gh, self.me = {}, "", ""      # for `pulls`: what is open in each, why nobody can be asked, and who asks
@@ -87,7 +87,7 @@ class Hub(Window):
         self.looking, self.once_again, was = True, False, [r.folder for r in self.picked]
 
         def found():
-            out = folders_of(self)
+            out, self.closed = folders_of(self), [why for f in self.folders for why in [repo.cannot_look(f)] if why]
             if self.since:
                 self.since_when = self.understood(self.since, out)
             return out
@@ -262,8 +262,9 @@ class Hub(Window):
     def name_folder(self):
         def then(said):
             folder = os.path.abspath(os.path.expanduser(said.strip().strip('"')))
-            if not said.strip() or not os.path.isdir(folder):
-                return self.say("There is no folder %s" % (said.strip() or "without a name"), "ask")
+            why = repo.cannot_look(folder) if said.strip() else "that has no name"
+            if why:
+                return self.say(why[0].upper() + why[1:], "ask", 30)
             self.writing = None
             if self.kept_in:
                 self.kept_in.add(folder)

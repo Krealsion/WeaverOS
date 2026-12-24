@@ -661,6 +661,7 @@ private:
   bool folder_allowed(const std::string& artifact, const std::string& folder, const fs::path& library) const;
   void asking_for(const std::string& owner, const fs::path& copy, const fs::path& library, const fs::path& folder); ///< what the policy is asked about next
   void tell_traps();         ///< which of them stopped on a fault, and go on
+  bool made_anew(Piece& p);  ///< boxed: the code that runs once more, with what it kept and none of its faults counted
   void step(Piece& p, int times);
   fs::path copy_of(const std::string& name, const fs::path& file);
   bool put_down(Piece& p);
@@ -896,6 +897,7 @@ private:
   std::map<std::string, double> _refused; ///< what was refused whom, and when it was last written down
   std::vector<std::string> _to_note;
   std::vector<loom::WeaveId> _trapped; ///< a delivery of theirs did not end as it should
+  std::set<std::uint64_t> _overtaken;  ///< those of them that the clock overtook, by no fault of their own
   double _beat_waited = 0; ///< seconds since the last beat was published
   double _lock_looked = 0;  ///< seconds since the lock was last looked at by its turn
   double _holder_unseen = 0; ///< seconds the lock's holder has had no connection, when it matters

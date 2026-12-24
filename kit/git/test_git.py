@@ -5,6 +5,7 @@ CHECK = {"seconds": 60, "needs": ["git"], "parts": {"review": {}, "commit": {}, 
 
 import os
 import queue
+import re
 import subprocess
 import sys
 import time
@@ -285,7 +286,10 @@ def sends(c):
         c.that("it can still be sent, as git asks then; and that is said", step.unasked and not sending.cannot(r), sending.cannot(r))
         c.go([step])
         c.that("it ends with that, and not as a failure", step.state == "sign-in", (step.state, step.said))
+        os.environ.update({"GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never"})      # as somebody's own surroundings may say, and those of a check do
         line, env = sending.by_hand(step)
+        for k in ("GIT_TERMINAL_PROMPT", "GCM_INTERACTIVE"):
+            del os.environ[k]
         c.that("and in the terminal it is the same line, with git free to ask", line[1:] == step.line[1:] and "GIT_TERMINAL_PROMPT" not in env and "GCM_INTERACTIVE" not in env, line)
     finally:
         refuser.shutdown()
@@ -343,6 +347,19 @@ def window(c):
     text = h.draw()
     for words in ("nothing is sent before your yes", "weaveros", "4 commits to send", "2 things to look at first", "something is in the way", "1 newer commit is there", "no remote is named in it", "2 files are changed and not committed"):
         c.that("the list says: " + words, words in text, text)
+    def under(text):
+        """{the heading: the repositories below it} of the list."""
+        out, at = {}, "to send"
+        for l in text.split("\n"):
+            m = re.match(r" \u2500\u2500 (.+?)\s*$", l)
+            at = m[1] if m else at
+            m = re.match(r" (\w)  (?:\[.\] |    )?([\w-]+) ", l)
+            if m:
+                out.setdefault(at, []).append(m[2])
+        return out
+    got = under(text)
+    c.that("each stands under a heading that is so: one that turned out to be behind parts nothing", got == {"to send": ["garden", "loom", "weaveros", "zengine"], "something is in the way": ["recipes"], "nothing to send": ["elsewhere-recipes", "notes"]}, got)
+    c.that("and none of them slips out of the list", sum(map(len, got.values())) == len(h.hub.shown), got)
     c.that("p with none picked asks for one", "Pick one first" in h.press("p"))
     text = h.press(h.letter("recipes"))
     c.that("one that cannot go is not picked, and it is said why", not h.hub.picked and "bring that in first" in text.splitlines()[-1] + text.splitlines()[-2], text[-300:])
@@ -378,6 +395,18 @@ def window(c):
     h.settle()
     repos.repo.found_in = was_look
     c.that("`r` that is pressed while it looks is not lost: it looks once more", seen[0] == 2, seen)
+    # what comes in above what is chosen moves the rows, and not the choice
+    page = h.hub.pages[-1]
+    page.at = next(i for i, x in enumerate(page.kept[1]) if x[1] and x[1][0] == "repository" and x[1][1].name == "notes")
+    page.mine = True      # as Down, a letter or a click have it
+    h.draw()
+    first = next(x[1][1] for x in page.kept[1] if x[1])
+    h.hub.looks[first] = [] if h.hub.looks.get(first) else [looks.Look("a secret", "x")]
+    h.hub.version += 1
+    h.draw()
+    c.that("what is chosen stays chosen, whatever comes in above it", page.chosen()[1].name == "notes", page.chosen()[1].name)
+    h.hub.look_again(), h.settle(), h.draw()
+    c.that("also when all of them were looked at anew", page.chosen()[1].name == "notes" and page.chosen()[1] in h.hub.shown, page.chosen()[1].name)
     # one with something in it to look at first
     text = h.press(h.letter("garden"), "p")
     c.that("a warning stands on top, with its file and row", "Look at these 2 things first" in text and "settings.py:1" in text and "ghp_\u2026" in text and "a1B2c3" not in text, text)
@@ -425,6 +454,17 @@ def window(c):
     os.remove(t.path("..", "data", "git", "repositories.json"))
     h = Hands("push")
     c.that("with none known it says how to name them", "names a folder" in h.draw(), h.draw())
+    text = h.press("+", *t.path("nowhere"), "enter")
+    c.that("one that is not there is said, and the line stays to be mended", "is not there" in " ".join(text.split()) and h.hub.writing is not None, " ".join(text.split())[-300:])
+    h.press("escape")
+    was_scan, os.scandir = os.scandir, lambda f=".": (_ for _ in ()).throw(PermissionError(13, "no")) if str(f) == t.path("shut") else was_scan(f)
+    os.makedirs(t.path("shut"))
+    try:
+        text = h.press("+", *t.path("shut"), "enter")
+        c.that("one that this account may not look into is not called empty", "may not look into" in " ".join(text.split()), text[-300:])
+        h.press("escape")
+    finally:
+        os.scandir = was_scan
     text = h.press("+", *t.top, "enter")
     c.that("a folder that is named is looked in, and kept", "loom" in text and repos.Kept().folders == [os.path.abspath(t.top)], (text[:300], repos.Kept().folders))
 

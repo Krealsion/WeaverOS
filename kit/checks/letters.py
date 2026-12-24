@@ -11,6 +11,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 
 from trial import GUEST, PROGRAM, REPO, Check, own, settled, until, where
 

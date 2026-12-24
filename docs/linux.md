@@ -65,5 +65,8 @@ python3 kit/guest/guest.py --as ada load counter ~/counter/build/counter.so --wa
 | Who can end the session | a program that runs as you | the same, and it is asked first: at `SIGTERM` it puts down what is kept, and ends |
 | The end of your login | the session ends | the session ends with your last login, as systemd's part of it does, unless you `loginctl enable-linger` |
 
+In WSL the session's door is Windows' `127.0.0.1` as well, at the same port. Give it another than a session on Windows
+has: `--listen` at the first `add`, or `listen` in `guests.json`.
+
 A piece that brings the session down is named on both; Linux names one also when it used up the stack or ended the
 program itself, which Windows does not.

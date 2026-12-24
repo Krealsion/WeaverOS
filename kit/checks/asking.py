@@ -226,8 +226,9 @@ def nobody_sees(c, port):
         c.that("a session that was started without one finds the desktop's", a.p.waits_for("elsewhere", 10) and a.p.answers("elsewhere", "deny") and until(lambda: s.rules().get("elsewhere", {}).get("may_run") is False, 3), a.list())
         a.load("killed")
         first = a.p.waits_for("killed")
-        os.kill(first["pid"], 9)
-        c.that("a dialog that is killed has decided nothing, and comes up again", until(lambda: (lambda up: up and up["pid"] != first["pid"])(a.p.waits_for("killed", 1)), 10) and "killed" not in s.rules(), a.list())
+        if first:
+            os.kill(first["pid"], 9)
+        c.that("a dialog that is killed has decided nothing, and comes up again", first and until(lambda: (lambda up: up and up["pid"] != first["pid"])(a.p.waits_for("killed", 1)), 10) and "killed" not in s.rules(), a.list())
         a.p.answers("killed", "deny")
         s.stop()
         d.env["DISPLAY"] = "localhost:%d.0" % (d.number + 1)  # which nobody has any more, as after an `ssh -X` that is over

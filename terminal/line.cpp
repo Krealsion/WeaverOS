@@ -121,7 +121,8 @@ std::shared_ptr<const loom::Schema> shape_for(Resolved& r, const Around& a, cons
 Resolved prose(Resolved r, const std::string& words, const Around& a) {
   r.prose = true;
   if (trimmed(words).empty()) return wrong(std::move(r), "there are no words after the >");
-  if (a.prose_to.empty()) return wrong(std::move(r), "plain words go to nobody yet", "prose-to <name>");
+  // Who writes a sentence here without an agent has tried a word, and wants to know which there are.
+  if (a.prose_to.empty()) return wrong(std::move(r), "that is no word WeaverOS knows, and no agent is here yet to read sentences", "help");
   if (!a.prose_wrong.empty()) return wrong(std::move(r), a.prose_wrong, a.prose_right);
   if (words.size() > most_text) return wrong(std::move(r), std::format("{} letters are too many for one letter; {} go", words.size(), most_text));
   if (zen::detail::whole_text(words) != words) return wrong(std::move(r), "some of it is no text, and would not arrive as it is");

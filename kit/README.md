@@ -14,8 +14,8 @@ install; `where.py` says where it finds the session and what was built.
 | `lock.py` | the one lock over the shared session |
 | `wake/wake.py`, `wake/fresh.py` | wakes an agent's Claude Code session for a letter, or starts a fresh one |
 | `prompts/compose.py` | puts an agent's prompt together from [its parts](../prompts/README.md) |
-| [`mutate/mutate.py`](mutate/README.md) | shows that a test can go red |
-| `checks/` | tries the session, the keeper and the tools end to end: `python weaveros.py test` ([how](../docs/testing.md)) |
+| `mutate/mutate.py` | shows that a test can go red. This and the next are in the source alone |
+| `checks/` | tries the session, the keeper and the tools end to end: `python weaveros.py test` |
 
 ## Taking turns
 

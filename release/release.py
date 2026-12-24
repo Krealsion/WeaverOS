@@ -207,7 +207,16 @@ def with_windows(clone, dist, name, log):
 def notes(v, found, linux, tried, to):
     with open(os.path.join(HERE, "notes.md"), encoding="utf-8") as f:
         text = f.read()
-    for mark, value in (("version", v), ("linux", linux.strip() or "There is none for Linux in this one."), ("tried", tried),
+    with open(os.path.join(REPO, "kit", "options.json"), encoding="utf-8") as f:
+        silent = next(o["value"] for o in json.load(f)["options"] if o["name"] == "sound") == "no"
+    sound = "It makes no sound until you want it to: type `config open`, change `#sound = no` into `sound = yes`, save that, and type `restart`." if silent else (
+        "You hear it as well. If you do not want that: type `config open`, change `#sound = yes` into `sound = no`, save that, and type `restart`.")
+    with open(os.path.join(REPO, "applications", "places.json"), encoding="utf-8") as f:
+        listed = json.load(f)["all"]
+    there, later = ([r for r in listed if bool(r.get("soon")) == soon] for soon in (False, True))
+    games = ("## What there is to have\n\nBeside the tutorial you see these, each fetched from its own page on GitHub when you choose it:\n\n" + "".join("- **%s.** %s\n" % (r["title"], r["is"]) for r in there) if there else "") + (
+        "\n" if there and later else "") + ("## What comes later\n\n%s. They are not to be had yet; a newer WeaverOS will show them.\n" % " and ".join(r["title"] for r in later) if later else "")
+    for mark, value in (("version", v), ("sound", sound), ("games", games.rstrip()), ("linux", linux.strip() or "There is none for Linux in this one."), ("tried", tried),
                         ("commits", "\n".join("- %s: commit `%s`, of %s" % (NAMES[id], commit, day) for id, (_, commit, day, _) in found.items()))):
         text = text.replace("{%s}" % mark, value)
     with open(to, "w", encoding="utf-8", newline="\n") as f:

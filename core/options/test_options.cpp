@@ -28,7 +28,7 @@ ZEN_TEST("a file that is not there sets nothing, and nothing is wrong with that"
   const Options o = Options::read(folder() / "none.txt");
   ZEN_CHECK_SAME(o.whole("letters"), 16);
   ZEN_CHECK_SAME(o.words("colors"), "dark");
-  ZEN_CHECK(!o.yes("sound") && !o.there() && o.troubles().empty() && o.newer().empty());
+  ZEN_CHECK(!o.there() && o.troubles().empty() && o.newer().empty());
 }
 
 ZEN_TEST("the file as it is made sets nothing, and nothing in it is wrong or strange") {

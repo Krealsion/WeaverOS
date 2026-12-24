@@ -44,8 +44,8 @@ so nothing has to be told that something changed.
 what is kept is found again: leave them as they are once somebody uses it.
 
 **What nobody expects:** a window that is closed or put away stands still. No time goes by in it, and it makes no sound: say so in it, if that matters, and go by
-`wall_clock`, which is right to the minute, for what has to be. And **sound is off** until your person types `config open`, writes `sound = yes` there, and types `restart`. Tell them when you
-make something that is to be heard.
+`wall_clock`, which is right to the minute, for what has to be. And **whether sound is heard is theirs to set**: `config sound` in WeaverOS's terminal says how
+it is, and `config open` has the file. Tell them, when you make something that is to be heard.
 
 **It runs in a box**, walled off from the PC: no files, no network, no other programs, no threads, and at most 64 MB. With `std::ifstream` or the like in it
 it is not loaded at all. Pictures and sounds go into its `assets` folder. If what is asked for wants more than that, say so before you build

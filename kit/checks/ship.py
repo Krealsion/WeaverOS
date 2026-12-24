@@ -78,7 +78,7 @@ def main():
         about = subprocess.run(["powershell", "-NoProfile", "-Command", "Get-ChildItem -LiteralPath $env:SHIPPED -Recurse -Filter *.exe | ForEach-Object { '{0}: {1} {2}' -f $_.Name, $_.VersionInfo.FileDescription, $_.VersionInfo.ProductVersion }"],
                                capture_output=True, text=True, env={**os.environ, "SHIPPED": first}).stdout
         c.that("and so does each program to Windows", about.count("0.1.0") == 4 and "weaveros-root.exe: WeaverOS root 0.1.0" in about, about)
-        c.that("`status` answers", t.enter("status", "guests connected: maria"), t.said()[-300:])
+        c.that("`status` answers", t.enter("status", "Here now: maria"), t.said()[-300:])
         t.enter("add vision", "vision may come in", 15), t.enter("prose-to vision", "Plain words go to vision now")
         c.that("a letter goes to the agent", t.enter("Good morning, Vision", "letter 1 kept"), t.said()[-300:])
         t.type("logs")
@@ -144,7 +144,7 @@ def main():
         program, aside = os.path.join(newer, "weaveros.exe"), os.path.join(top, "aside.exe")
         t.enter("restart", "began"), time.sleep(0.2)
         os.rename(program, aside), shutil.copy(os.path.join(WINDOWS, "System32", "whoami.exe"), program)  # one that does not come up
-        c.that("a terminal that does not open leaves the one that is there", t.until(lambda: "did not open: it ended with 1" in t.said(), 60) and t.running() and t.pid == pid and t.until(t.let_in, 15) and t.enter("status", "guests connected"), t.said()[-500:])
+        c.that("a terminal that does not open leaves the one that is there", t.until(lambda: "did not open: it ended with 1" in t.said(), 60) and t.running() and t.pid == pid and t.until(t.let_in, 15) and t.enter("status", "Here now"), t.said()[-500:])
         c.that("the session and its keeper are others", up() and not set(up()) & set(before), (before, up()))
         os.remove(program), shutil.copy(aside, program)
         t.type("run cmd /k prompt $G"), t.until(lambda: "runs in a tab" in t.row()), t.key(apart.ENTER)

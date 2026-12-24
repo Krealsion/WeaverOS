@@ -1,4 +1,4 @@
-# needs: looks at what WeaverOS wants from outside, and gets what is missing once the person said yes (docs/needs.md).
+# needs: looks at what WeaverOS wants from outside, and gets what is missing once the person said yes (docs/setup.md).
 #
 # This is all of it on Windows, in the PowerShell that every Windows has, as Python is one of the things it gets: needs.cmd
 # starts it, and so do needs.py and the terminal's word `needs`. On Linux needs.py does the same. What there is to get, from

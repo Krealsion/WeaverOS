@@ -134,7 +134,7 @@ def main():
         g.type("status")
         until(lambda: "AskStatus" in told().get("row", ""), 5)
         g.key(ENTER)
-        c.that("a line goes to the session and is answered", until(lambda: "guests connected: joshua" in told().get("said", ""), 5), told())
+        c.that("a line goes to the session and is answered", until(lambda: "Here now: joshua" in told().get("said", ""), 5), told())
 
         # ---- a question, while the person types ----
         s.guest("load", "counter", s.lib(PIECE, "counter.so"))

@@ -201,7 +201,7 @@ They are given to the first command of a build, as `-DZENGINE_ASAN=ON`.
 
 | Option | What it does |
 |---|---|
-| `LIVING_WASI_SDK` | Where a wasi-sdk is, with which [boxed pieces](start.md#hand-a-piece-to-somebody) are made. Without one they are native alone. |
+| `LIVING_WASI_SDK` | Where a wasi-sdk is, with which [boxed pieces](start.md#boxed-and-native) are made. Without one they are native alone. |
 | `WEAVEROS_FIRST_STEPS` | The tutorial as a .zip, to go into what is handed out. |
 | `WEAVEROS_OWN_SDL` | On Linux, SDL is built from its source along with WeaverOS, also where the system has one. What is handed out is made so. |
 | `WEAVEROS_REPEATABLE` | The same source gives the same programs, byte for byte. `weaveros.py release` says it. |

@@ -8,7 +8,7 @@
         [--yes]            fetch it without asking
         [--also <host>]    a library may come from there too, and not from github.com alone
 
-It reads each `stands-on.json` (docs/start.md, "Stand on somebody's library"), looks which commit of each is wanted, says
+It reads each `stands-on.json` (docs/start.md, "Stand on a library"), looks which commit of each is wanted, says
 all of it, and asks. The application is put beside this clone, as `new` does it, and the libraries in `stands-on` there,
 a folder for each commit. What is there is not fetched again, so without a network it goes on with what it has.
 

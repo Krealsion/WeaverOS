@@ -45,20 +45,21 @@ std::string joined(const loom::Cell::Array& texts) {
 }
 
 Lines show_status(const loom::Value& v) {
-  Lines out{std::format("session {}, process {}, since {} ({}), {}", text(v, "home"), whole(v, "pid"), text(v, "started"),
-                        text(v, "loom"), yes(v, "developer") ? "developer mode" : "asks a person")};
-  const std::string guests = joined(list(v, "guests"));
-  out.push_back("guests connected: " + (guests.empty() ? "none" : guests));
-  for (const loom::Cell& w : list(v, "weaves")) out.push_back("  weave " + w.as_text());
+  Lines out{std::format("WeaverOS runs since {}, and {}", text(v, "started"),
+                        yes(v, "developer") ? "is in developer mode: what is loaded runs without asking you." : "asks you before anything new runs.")};
+  out.push_back(list(v, "pieces").empty() ? "Nothing is open. `apps` shows what you have, and what you could have." : "In it:");
   for (const loom::Cell& c : list(v, "pieces")) {
     const loom::Value& p = *c.as_message();
-    std::string how;
-    for (const auto& [is, word] : {std::pair{yes(p, "paused"), " paused"}, {yes(p, "rests"), " resting"},
-                                   {yes(p, "watched"), " watched"}, {!yes(p, "shown"), " hidden"}})
-      if (is) how += word;
-    out.push_back(std::format("  {}  step {}, {}'s{}", text(p, "name"), whole(p, "step"), text(p, "owner"), how));
-    if (const std::string trouble = text(p, "trouble"); !trouble.empty()) out.push_back("    TROUBLE: " + trouble);
+    const std::string trouble = text(p, "trouble");
+    std::string how = !trouble.empty() ? "in trouble" : !yes(p, "shown") ? "put away" : yes(p, "paused") ? "paused" : "open";
+    if (yes(p, "watched")) how += ", and takes each newer build";
+    out.push_back(std::format("  {:<16} {}", text(p, "name"), how));
+    if (!trouble.empty()) out.push_back("    TROUBLE: " + trouble);
   }
+  for (const loom::Cell& w : list(v, "weaves")) out.push_back("  " + w.as_text() + ", with no window");
+  const std::string guests = joined(list(v, "guests"));
+  out.push_back("Here now: " + (guests.empty() ? "nobody" : guests) + ".");
+  out.push_back(std::format("What it keeps is in {}. It is process {}.", text(v, "home"), whole(v, "pid")));
   return out;
 }
 Lines show_apps(const loom::Value& v) { return lines_of(text(v, "words")); } // the session's own words, which an agent is told too
@@ -150,8 +151,8 @@ constexpr const char *desk = "living.desk", *mail = "living.mail", *store = "liv
 
 const std::vector<Command>& commands() {
   static const std::vector<Command> all{
-      {"status", "the session, its pieces and who is connected", desk, "living.AskStatus", {}, show_status},
-      {"load", "load a piece's library into the session", desk, "living.Load",
+      {"status", "what runs, how it is, and who is here", desk, "living.AskStatus", {}, show_status},
+      {"load", "open an application from the file that a build made, while you work on it", desk, "living.Load",
        {{"name"}, {"path", What::Path}, {"assets", What::Path, "", false, "--assets"}, {"watch", What::Flag, "", false, "--watch"}}},
       {"apps", "your applications, and those you could have; or all of one", desk, "living.LookApps", {{"name", What::Word, "", false}}, show_apps},
       {"get", "have an application from the list, or a newer one of what you have: it is fetched from GitHub, and you are asked before it runs. `get` alone looks for newer ones, and changes nothing", desk, "living.Get", {{"name", What::Word, "", false}}, nullptr, 3600},
@@ -232,7 +233,7 @@ const std::vector<Command>& commands() {
       {"clear", "an empty screen", "", "", {}},
       {"quit", "close the terminal; the session goes on. `exit` and `close` are the same word", "", "", {}},
       {"quit now", "the same, and what still runs in its tabs ends", "", "", {}},
-      {"help", "the commands, or what one of them wants", "", "", {{"command", What::Word, "", false}}},
+      {"help", "the words you need first; about one of them; or `help all` of them", "", "", {{"command", What::Word, "", false}}},
   };
   return all;
 }

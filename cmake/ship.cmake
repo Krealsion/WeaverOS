@@ -26,7 +26,6 @@ if(SDL)
   file(COPY "${SDL_SOURCE}/LICENSE.txt" DESTINATION "${TO}/licences/third_party/SDL3")
   set(system "Linux")
   set(readme "docs/handed-out-linux.md")
-  set(not_for_it "handed-out.md")
 else()
   foreach(each weaveros.exe parts SDL3.dll licences)
     file(COPY "${BUILT}/weaveros/${each}" DESTINATION "${TO}")
@@ -37,7 +36,6 @@ else()
   file(COPY "${FROM}/setup.cmd" DESTINATION "${TO}")
   set(system "Windows")
   set(readme "docs/handed-out.md")
-  set(not_for_it "linux.md")
 endif()
 
 file(MAKE_DIRECTORY "${TO}/licences/third_party/Wasmtime")
@@ -47,7 +45,7 @@ file(COPY "${WASMTIME}/LICENSE" DESTINATION "${TO}/licences/third_party/Wasmtime
 file(COPY "${FROM}/kit" DESTINATION "${TO}" PATTERN "checks" EXCLUDE PATTERN "mutate" EXCLUDE PATTERN "__pycache__" EXCLUDE PATTERN "test_*.py" EXCLUDE
      REGEX "/setup/new(\\.py)?$" EXCLUDE) # which makes applications, and takes a clone
 file(COPY "${FROM}/prompts" "${BUILT}/loom_python" DESTINATION "${TO}" PATTERN "__pycache__" EXCLUDE)
-file(COPY "${FROM}/docs" DESTINATION "${TO}" PATTERN "handed-out.md" EXCLUDE PATTERN "handed-out-linux.md" EXCLUDE PATTERN "${not_for_it}" EXCLUDE PATTERN "testing.md" EXCLUDE) # it is for one system, and for who builds nothing
+file(COPY "${FROM}/docs" DESTINATION "${TO}" PATTERN "handed-out.md" EXCLUDE PATTERN "handed-out-linux.md" EXCLUDE)
 file(COPY "${FROM}/AGENTS.md" "${FROM}/LICENSE" "${FROM}/THIRD_PARTY_NOTICES.md" DESTINATION "${TO}")
 if(FIRST_STEPS) # the tutorial, as a piece that is taken in like any other; the setup says how
   file(MAKE_DIRECTORY "${TO}/pieces")

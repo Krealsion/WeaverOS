@@ -50,7 +50,7 @@ refused at once with the words that it waits, and a dialog of the session's own 
 nothing waits; that is for a session of your own, to try things in.
 
 A guest that runs under another Windows account comes in by a pass: `take-pass <file>` there, once, and then
-`--as` alone ([how](../../docs/start.md#an-agent-with-a-windows-account-of-its-own)).
+`--as` alone ([how](../../docs/agents.md#an-agent-with-a-windows-account-of-its-own)).
 
 `GUEST_AS` stands for `--as`, which may stand behind the command too, as `--timeout` may; `--home` or `GUEST_HOME` names another session's home, and
 `--credential` gives the secret instead of reading `guests.json`. Exit codes: 0 answered, 1 refused or

@@ -186,7 +186,7 @@ def picks(p):
     p.that("with whose it is, and what Enter would do", t.shows()["whose"] == "you, from vision by the desk >" and t.until(lambda: t.row().startswith("ask @living.desk living.AskStatus")), (t.shows()["whose"], t.row()))
     p.that("nothing is done of it", own.stays(lambda: t.said() == before, 0.6) and p.of(id) == ["there"], (t.said()[len(before):], p.of(id)))
     t.key(apart.ENTER)
-    p.that("Enter does it", t.until(lambda: "guests connected: joshua" in t.said()[len(before):]), t.said()[len(before):])
+    p.that("Enter does it", t.until(lambda: "Here now: joshua" in t.said()[len(before):]), t.said()[len(before):])
     p.that("and the desk hears that it was entered", until(lambda: p.of(id) == ["there", "entered"], 5), p.of(id))
     p.that("the line is the person's own again", t.shows()["whose"] == "you >" and t.shows()["line"] == "", t.shows())
     p.that("their own log says where it came from", until(lambda: "it is vision's" in p.s.guest("log", "--of", "joshua", who="vision"), 5), p.s.guest("log", "--of", "joshua", who="vision"))
@@ -201,7 +201,7 @@ def picks(p):
         if t.shows()["line"] == "status":
             break
         time.sleep(0.01)
-    p.that("no Enter counts that was pressed as it came", own.stays(lambda: t.shows()["line"] in ("", "status") and "AskStatus" not in t.said()[len(before):], 0.8) and t.shows()["line"] == "status", (t.shows()["line"], t.said()[len(before):]))
+    p.that("no Enter counts that was pressed as it came", own.stays(lambda: t.shows()["line"] in ("", "status") and "WeaverOS runs since" not in t.said()[len(before):], 0.8) and t.shows()["line"] == "status", (t.shows()["line"], t.said()[len(before):]))
     t.key(apart.ESCAPE)
     p.that("Escape puts it away, and not the terminal", t.until(lambda: t.shows()["line"] == "") and t.shown(), t.shows())
     p.that("and the desk hears that", until(lambda: p.of("early") == ["there", "thrown"], 5), p.of("early"))
@@ -331,7 +331,7 @@ def hostile(p):
     p.to_desk()
     t.send(1, "f")
     p.that("one that says too much at once has no door any more, and the terminal goes on", until(lambda: "GONE" in p.heard() or t.shows()["screen"].count("key"), 5) and (t.key(D, apart.CTRL, apart.SHIFT), t.until(lambda: not p.front()))[1] and
-           t.enter("status", "guests connected: joshua"), t.said()[-200:])
+           t.enter("status", "Here now: joshua"), t.said()[-200:])
     # who else can write there
     if system.WINDOWS:
         subprocess.run(["icacls", p.folder, "/grant", "*S-1-1-0:(OI)(CI)M"], capture_output=True)
@@ -344,7 +344,7 @@ def hostile(p):
     t.type("desk")
     p.that("that others can write where the desk is is said before Enter", t.until(lambda: "can change what this does" in t.row() and "it runs as you. It opens the desk" in t.row(), 5), t.row())
     t.clear()
-    p.that("nothing was done of all that", t.said().count("living.AskStatus") == before.count("living.AskStatus") + 1 and p.s.proc.poll() is None, t.said()[len(before):])
+    p.that("nothing was done of all that", t.said().count("WeaverOS runs since") == before.count("WeaverOS runs since") + 1 and p.s.proc.poll() is None, t.said()[len(before):])
 
 
 def shell(p):

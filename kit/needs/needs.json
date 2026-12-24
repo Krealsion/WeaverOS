@@ -1,6 +1,6 @@
 {
   "form": 1,
-  "about": "What WeaverOS wants from outside. docs/needs.md says what each word here means. Checked against the lists of winget, apt, dnf, pacman and zypper on 2026-12-24.",
+  "about": "What WeaverOS wants from outside. docs/setup.md is its page. Checked against the lists of winget, apt, dnf, pacman and zypper on 2026-12-24.",
   "purposes": [
     {"id": "run", "says": "to use WeaverOS"},
     {"id": "agents", "says": "to have an agent in it, such as Claude Code"},
@@ -79,6 +79,7 @@
     },
     {
       "id": "cmake", "short": "CMake", "name": "CMake", "at_least": "4.2", "kind": "build", "purposes": ["applications", "native", "build"],
+      "linux": {"at_least": "3.28"},
       "for": "It tells the compiler what to build, and in which order.",
       "without": ["nothing can be built here, neither an application of yours nor WeaverOS"], "first": "fetch",
       "found_by": {"program": "cmake", "says": "--version", "windows_files": ["%ProgramFiles%\\CMake\\bin\\cmake.exe"]},

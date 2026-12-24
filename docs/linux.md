@@ -36,7 +36,7 @@ in its own copy: `update a newer build` in the terminal has it go on in the newe
 ### From a clone
 
 It takes GCC 14 or newer, CMake, Ninja and SDL 3. The setup gets what is missing, once you say yes: by your system's own packages,
-and CMake from its maker where your system's is older than 4.2.
+and CMake from its maker where your system's is too old.
 
 ```bash
 python3 weaveros.py setup
@@ -47,8 +47,8 @@ It goes through the rest one by one, [as on Windows](setup.md), and names the pr
 `weaveros.json` names.
 
 An application of your own is built by `python3 weaveros.py make <folder>`, which finds what the setup got. That is not on your `PATH`:
-on Ubuntu 24.04 the compiler is called `g++-14`, and CMake lies in `~/.weaveros/tools`. For CMake by hand, as [starting
-out](start.md) has it, this tells the shell that you are in, from the folder of your clone:
+on Ubuntu 24.04 the compiler is called `g++-14`, and CMake lies in `~/.weaveros/tools`. For CMake by hand, as in
+[a project by hand](start.md#a-project-by-hand), this tells the shell that you are in, from the folder of your clone:
 
 ```bash
 eval "$(python3 weaveros.py needs --shell)"

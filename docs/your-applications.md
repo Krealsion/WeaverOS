@@ -59,7 +59,7 @@ fetches, and `take` puts in what that saves.
 
 It says in a few lines what comes in, where it is from, and what it can do. There are two kinds. A **boxed** one has its window and what it
 keeps, and reaches nothing else of yours. A **native** one is a program, and can do on your PC what you can: the window then has a yellow sign, and says
-so. [What that means](start.md#boxed-and-native) is worth reading once. A line that begins with **CAREFUL** is a reason to say no, unless you know better.
+so. [What that means](agents.md#what-asks-you) is worth reading once. A line that begins with **CAREFUL** is a reason to say no, unless you know better.
 
 - **Yes** installs it, and it opens.
 - **No** leaves nothing of it here. It is a no for now: ask for it again yourself, by `get` or `take`, and you are asked again. No agent can bring it up meanwhile.

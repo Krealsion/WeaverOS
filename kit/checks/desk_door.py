@@ -278,7 +278,7 @@ def hostile(p):
     p.that("what is no message is passed over, and the next is heard", until(lambda: p.of("shell"), 5) and "no line" in "".join(p.of("seven")) and not p.of("empty") and not p.of("new") and t.shows()["line"] == "", p.heard()[-4:])
     # words that are not what they seem
     p.pick("load gar\u200bden \u0441:\\x.dll", whose="vision >\u202e root")
-    p.that("what does not show is written out, and a name that is none is nobody's", t.until(lambda: t.shows()["line"].startswith("load gar<200B>den")) and t.shows()["whose"] == "you, from somebody by the desk >", t.shows())
+    p.that("what does not show is written out, and a name that is none is nobody's", t.until(lambda: t.shows()["line"].startswith("load gar<200B>den") and t.shows()["whose"] == "you, from somebody by the desk >"), t.shows())
     p.that("and both are said", t.until(lambda: "do not show: <200B>" in t.said() and "U+0441" in t.said()), t.said()[-300:])
     t.key(apart.ESCAPE)
     t.until(lambda: not t.shows()["line"])

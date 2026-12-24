@@ -316,7 +316,8 @@ running session's place, once you allow it. A new terminal is built too, and ope
 was on it; when something runs in a tab, `restart now` does that later. `restart` by itself begins the session and the
 terminal [anew](terminal.md#anew-without-closing-anything), with nothing to stop or to open by hand. The program to
 open is always `build\weaveros\weaveros.exe`. Every piece closes and comes back with what it kept. What a piece holds and does not keep, such as an open file, is gone,
-as after a restart. A core that cannot be loaded gives way to the one before it, and one you deny
+and one that was paused goes on, as after a restart. The new core takes over whenever you allow it, also hours later; leave the
+terminal open until then, as it puts the program in for the next start as well. A core that cannot be loaded gives way to the one before it, and one you deny
 never runs.
 
 ## When something goes down
@@ -331,6 +332,10 @@ it comes back by itself; without, `reload counter` brings it back, and `unload c
 A native piece can also stand still, as in a loop that never ends. Then every window does, and `status` gets no answer.
 Mend the loop and build first, as the piece would do it again. Then type `restart now`: it ends such a session, and
 begins it anew with what was kept. A boxed piece that takes too long is ended by the box, and holds up nobody.
+
+A virus scanner may take the keeper away, as one does with programs it does not know. The session goes on, and nobody would
+start it again. The terminal says so, and `start` puts the keeper back. When it goes again, look in Windows Security under
+"Protection history": there you see what was taken, and can bring it back.
 
 ## Closing summary
 

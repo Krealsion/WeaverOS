@@ -11,7 +11,7 @@ or in your editor; what you say to the session, you type in the terminal.
 ## What is running
 
 `start` starts two programs. The **session** is where everything you load lives. The
-**keeper**, a small program with no window, starts the session, starts it again when it ends, and writes down each
+**[keeper](keeper.md)**, a small program with no window, starts the session, starts it again when it ends, and writes down each
 time in `keeper.log`. Both work in the session's home, `%USERPROFILE%\.weaveros\session`:
 
 | File | What it holds |

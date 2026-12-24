@@ -227,7 +227,7 @@ Done start(const fs::path& home) {
   if (!fs::is_regular_file(program, bad)) return {2, "keeper: install first, so the keeper runs from the home's own copy"};
   std::string why;
   const unsigned long id = started_apart(program, {"run", "--home", utf8(home)}, home, &why);
-  if (id == 0) return {1, "keeper: it could not be started apart: " + why};
+  if (id == 0) return {1, "keeper: it was not started: " + why};
   return {0, std::format("{}the keeper is started apart (pid {}); it writes to {}", words, id, utf8(home / "keeper.log"))};
 }
 

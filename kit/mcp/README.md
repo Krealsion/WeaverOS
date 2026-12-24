@@ -64,7 +64,7 @@ missing <what you needed>                        what this tool lacks, counted f
 
 `loom start`, or the first `keep`, starts a session that is yours alone, in `.own/<you>/` of your
 checkout, with no windows unless asked. It runs your checkout's build, on a port of its own, kept up by
-a keeper of its own, so it outlives your conversation. What you `keep` lives there. It runs in developer
+a keeper of its own, so it outlives your conversation, but not a program that holds on to all it starts, as Claude Code's shell does on Windows. What you `keep` lives there. It runs in developer
 mode: what you load into it asks nobody, and runs on the person's machine with all they can do there.
 
 ## Parallel universes

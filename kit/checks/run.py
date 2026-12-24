@@ -144,7 +144,7 @@ def environment(folder, name, ports):
     home, tmp = os.path.join(folder, "home"), os.path.join(folder, "tmp")
     for each in (tmp, os.path.join(home, "AppData", "Local"), os.path.join(home, "AppData", "Roaming")) if system.WINDOWS else (tmp, home):
         os.makedirs(each)
-    env.update(HOME=home, WEAVEROS_CHECK=name, WEAVEROS_CHECK_PORTS=",".join(map(str, ports)), WEAVEROS_CHECK_PATIENCE="%g" % own.PATIENCE,
+    env.update(HOME=home, WEAVEROS_CHECK=name, WEAVEROS_MAY_END_WITH_ME="1", WEAVEROS_CHECK_PORTS=",".join(map(str, ports)), WEAVEROS_CHECK_PATIENCE="%g" % own.PATIENCE,
                PATH=os.path.dirname(sys.executable) + os.pathsep + env.get("PATH", ""), PYTHONDONTWRITEBYTECODE="1", PYTHONUTF8="1",
                GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="safe.directory", GIT_CONFIG_VALUE_0="*", GIT_TERMINAL_PROMPT="0")
     if system.WINDOWS:

@@ -5,7 +5,7 @@ that what went wrong half way is said with what is there.
 
 For kit/needs/. The real thing, from the makers themselves, is by hand (docs/needs.md, "Trying it").
 """
-CHECK = {"seconds": 60, "needs": ["nothing"], "parts": {"list": {}, "yes": {}, "wrong": {}}}
+CHECK = {"seconds": 60, "needs": ["nothing"], "parts": {"list": {}, "yes": {}, "wrong": {}, "tab": {"needs": ["windows"]}}}
 
 import hashlib
 import http.server
@@ -17,6 +17,7 @@ import subprocess
 import sys
 import tarfile
 import threading
+import time
 import zipfile
 
 import own
@@ -81,7 +82,13 @@ class Maker:
                 if at:
                     self.send_header("Content-Range", "bytes %d-%d/%d" % (at, len(body) - 1, len(body)))
                 self.end_headers()
-                self.wfile.write(body[at:])
+                if "slow" not in self.path:
+                    return self.wfile.write(body[at:])
+                try:
+                    for i in range(at, len(body), 1000):
+                        self.wfile.write(body[i:i + 1000]), self.wfile.flush(), time.sleep(0.1)
+                except OSError:
+                    pass  # who asked is gone
 
             def log_message(self, *_):
                 pass
@@ -273,6 +280,10 @@ def the_wrong(maker):
         pc.has(manager, brings="")
         code, said = pc.says("--only", "old", "--yes")
         c.that("%s: when it says that all went well and nothing came, that is seen" % manager, code == 1 and "Still missing: The old." in said, (code, said))
+        pc = Pc("needs-number-" + manager, maker)
+        pc.has(manager, code=10)
+        code, said = pc.says("--only", "old", "--yes")
+        c.that("%s: when it ends with a number and the thing is there, that counts" % manager, code == 0 and "There now" in said and pc.noted().count("new-old") == 1, (code, said, pc.noted()))
     if WINDOWS:
         pc = Pc("needs-falls-back", maker)
         pc.has("winget", code=1, brings="")
@@ -301,8 +312,47 @@ def the_wrong(maker):
         c.that("without sudo it says the lines for an administrator, and does nothing", os.geteuid() == 0 or code == 1 and "There is no sudo here" in said and not pc.noted(), (code, said))
 
 
+def the_tab(maker):
+    """In the terminal, by its word: one key answers, and Ctrl+C half way still says what is there."""
+    import apart
+    import terminal
+    pc = Pc("needs-tab-pc", maker)
+    pc.fetch["take"] = []
+    slow = maker.files["slow.zip"] = os.urandom(400_000)
+    pc.list["all"].append({**pc.list["all"][2], "id": "slow", "name": "The slow", "found_by": {"program": "slow"}, "fetch": {SYSTEM: {**pc.fetch, "url": maker.at + "slow.zip", "bytes": len(slow), "sha256": hashlib.sha256(slow).hexdigest(), "unpack": "slow-1.0"}}})
+    with open(os.path.join(pc.top, "list.json"), "w", encoding="utf-8") as f:
+        json.dump(pc.list, f)
+    os.environ["WEAVEROS_NEEDS_LIST"] = os.path.join(pc.top, "list.json")
+    p = terminal.Part("needs-tab")
+    try:
+        t = p.begin()
+        screen = lambda: t.shows().get("screen", "")  # noqa: E731
+        t.type("needs more work")
+        p.that("a sentence that begins with the word starts nothing", t.until(lambda: "'more' is nothing that WeaverOS wants something for" in t.row()), t.row())
+        t.clear()
+
+        def opened():
+            t.type("needs build"), t.until(lambda: "runs in a tab" in t.row()), t.key(apart.ENTER)
+            return t.until(lambda: "change nothing >" in screen(), 30)
+        p.that("`needs build` opens in a tab, and asks", opened(), screen())
+        t.key(apart.ESCAPE)
+        p.that("Escape changes nothing, and is said to", t.until(lambda: "Nothing was changed." in screen()) and not os.path.exists(os.path.join(p.data, "tools")), screen()[-300:])
+        t.key(26, apart.CTRL, apart.SHIFT), t.until(lambda: not t.shows()["front"])
+        p.that("(once more)", opened(), screen())
+        t.key(apart.ENTER)
+        p.that("Enter gets what is first", t.until(lambda: "The slow" in screen().rsplit(" of ", 1)[-1] and os.path.exists(os.path.join(p.data, "tools", "fetched", "slow.zip.part")), 30), screen()[-600:])
+        t.key(6, apart.CTRL)
+        p.that("Ctrl+C half way ends it, and it says what is there and what is not", t.until(lambda: "It was ended before it was done" in screen() and "The tool: delete the folder" in screen() and "The slow" in screen().split("Still missing:")[-1]), screen()[-600:])
+        p.that("and what came of the other is kept for the next time", os.path.getsize(os.path.join(p.data, "tools", "fetched", "slow.zip.part")) < len(slow))
+    finally:
+        p.end()
+    return p.done()
+
+
 def main():
     maker = Maker()
+    if sys.argv[1:] == ["tab"]:
+        return the_tab(maker)
     {"list": the_list, "yes": the_yes, "wrong": the_wrong}[sys.argv[1] if len(sys.argv) > 1 else "list"](maker)
     return c.done()
 

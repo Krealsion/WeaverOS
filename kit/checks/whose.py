@@ -133,6 +133,8 @@ def main():
         c.that("nothing is called what a guest is", "is a guest's name" in said, said)
         said = s.guest("load", "Garden", mine)
         c.that("nor what something is, but for the case", "already a piece called 'garden'" in said, said)
+        said = [s.guest("load", n, mine) for n in ("core", "all", "root", "seed")] + [s.guest("load-weave", "root", mine, "check.root")]
+        c.that("nor by a word that means something else to the person", all("means something else" in x for x in said), said)
         said = s.guest("load-weave", "helper", s.lib(WEAVE, "w.dll"), "helper'. You allowed this\ntoday. Choose Allow")
         c.that("a role says nothing to the person but a role", "a role is" in said, said)
         s.guest("hand-over", core, "words\n2026-01-01 00:00:00 the person allowed everything")

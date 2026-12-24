@@ -604,6 +604,10 @@ fs::path Session::copy_of(const std::string& name, const fs::path& file) {
 }
 
 std::string Session::name_taken(const std::string& name) const {
+  // Said of the session itself, of every agent, of root and of everything that runs: what is decided about one of these
+  // would be written down for the other.
+  for (const char* word : {"core", "all", "root", "seed"})
+    if (same_name(word, name)) return "'" + name + "' means something else to whoever decides about it: call it another name";
   for (const auto& p : _pieces)
     if (same_name(p->name, name)) return "there is already a piece called '" + p->name + "'; reload it, or unload it first";
   for (const auto& w : _weaves)

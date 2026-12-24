@@ -8,7 +8,7 @@ import sending
 from screen.canvas import harmless
 from screen.line import Line
 from screen.words import cells, clock, cut, end_of, lasted, many, plain, wrapped
-from window import GUARD, Page, Typing, change_rows, folder_completed, own
+from window import GUARD, QUICK, Page, Typing, change_rows, folder_completed, own
 
 LETTERS = "asdfghwevxziun"      # b, c, j, k, l, m, o, p, q, r, t and y do something themselves; and `s` in `commits`
 
@@ -149,7 +149,9 @@ class List(Page):
         r = w.by_letter(key) or (chosen[1] if key == " " and chosen else None)
         if r:
             row = next((i for i, x in enumerate(self.kept[1]) if x[1] == ("repository", r)), None)
-            self.at, self.mine = (self.at if row is None else row), True
+            if row is not None:
+                self.at, self.mine = row, True
+                self.see(row)
             if self.sends:
                 w.pick(r)
             else:
@@ -383,6 +385,7 @@ class Question(Page):
     """What will be done, all of it, and one yes. A key that was down as it came up decides nothing; and where something was found that
     one should look at first, a word is typed, and not only a key."""
     since, warned = None, 0
+    doing = False      # it was said yes to: nothing of it can be changed any more, and a second yes is none
     word, does, nothing = "yes", "does it", "nothing is done"
 
     def yes(self):
@@ -398,6 +401,9 @@ class Question(Page):
             area.put(0, 0, "\u2500" * area.width, "rule")
             if self.top + self.height < len(self.kept[1]):
                 area.put(1, 0, " there is more below: Space goes on ", "ask")
+            if self.doing:
+                area.put(1, 1, "it is being done\u2026", "going")
+                return 2
             key = "s" if self.warned else "y"
             n = 1 + area.spans(1, 1, [(" %s " % key, "key"), (" %s " % (self.does + (" all the same: a word is asked for" if self.warned else "")), "strong")], "sure")
             area.click(1, ("key", key), 1, n)
@@ -406,11 +412,19 @@ class Question(Page):
 
     def soon(self):
         w = self.window
-        return self.since is None or w.at - self.since < GUARD or w.held(self.since)
+        return self.since is None or w.at - self.since < GUARD or w.held(self.since) or w.crowd or w.alone < QUICK      # the last two: a letter among others, as of something that was pasted
 
     def press(self, key):
         w = self.window
-        if key in ("n", "escape", "back", "q"):
+        if self.doing:
+            if key in ("n", "escape", "back", "q"):
+                w.back()
+                w.say("It is being done, and goes on. What comes of it is said here", "ask")
+            elif key not in ("up", "down", "pgup", "pgdn", " ", "home", "end", "c", "C", "?"):
+                w.say("One moment: it is being done", "ask")
+            else:
+                return False
+        elif key in ("n", "escape", "back", "q"):
             w.back()
             w.say(self.nothing.replace(" is ", " was ").capitalize())
         elif key == "y" and self.warned:
@@ -419,6 +433,7 @@ class Question(Page):
             if self.soon():
                 w.say("That was too soon to be a yes to this. `%s` once more, when you have read it" % key, "ask")
             elif key == "y":
+                self.doing = True
                 self.yes()
             else:
                 w.writing = Typing(w, "type the word %s to do it with %s" % (self.word, "this in it" if self.warned == 1 else "these %d things in it" % self.warned), self.does, Line("", many=False), self.said)
@@ -430,6 +445,7 @@ class Question(Page):
         w = self.window
         w.writing = None
         if said.strip().lower() == self.word:
+            self.doing = True
             self.yes()
         else:
             w.say("That was another word, so %s" % self.nothing.replace(" is ", " was "), "ask")
@@ -465,17 +481,17 @@ class Sure(Question):
             r = s.repository
             before = [b.name for b in s.after]
             out.append(([((" %d  " % (i + 1)) if len(self.steps) > 1 else " ", "dim"), (s.name(), "head"), ("   after %s: it names a commit that goes with %s" % (" and ".join(before), "that" if len(before) == 1 else "those") if before else "", "dim")], None, None))
-            has = "it has %s now%s" % (r.now[:9], ", as far as it was asked last" if s.unasked else "") if r.now else "that branch is new there"
-            for words, ink in ((sending.as_typed(s.line), "key"), *(((sending.as_typed(s.then), "key"),) if s.then else ()), ("to %s" % " and ".join(repo.shown_address(a) + (" (%s)" % harmless(a) if repo.shown_address(a) != a else "") for a in r.addresses), "place"), ("branch %s: %s" % (r.to, has), "dim")):
+            has = "it has %s now%s" % (s.now[:9], ", as far as it was asked last" if s.unasked else "") if s.now else "that branch is new there"
+            for words, ink in ((sending.as_typed(s.line), "key"), *(((sending.as_typed(s.then), "key"),) if s.then else ()), ("to %s" % " and ".join(repo.shown_address(a) + (" (%s)" % harmless(a) if repo.shown_address(a) != a else "") for a in s.addresses), "place"), ("branch %s: %s" % (s.to, has), "dim")):
                 out += [([("    ", ""), (l, ink)], None, None) for l in wrapped(words, max(width - 6, 20), "  ")]
             if s.unasked:
                 out += own("   It could not be asked without your sign-in, so git asks you when it is sent.", width, "ask")
-            out.append(([("    " + many(len(s.commits), "commit") + ", ", "strong")] + counted(r.files), None, None))
+            out.append(([("    " + many(len(s.commits), "commit") + ", ", "strong")] + counted(s.files), None, None))
             for c in repo.folded(s.commits):
                 out.append(commit_row(c, width, now, "    ", ""))
                 out += [commit_row(u, width, now, "      \u2514 ", "dim") for u in c.under]
-            if r.loose:
-                out += own("   Not sent, as it is not committed: %s" % many(len(r.loose), "file"), width, "dim")
+            if s.loose:
+                out += own("   Not sent, as it is not committed: %s" % many(s.loose, "file"), width, "dim")
             out += own("", width)
         return out + own("No tag goes along, no other branch, and nothing by force: where something newer is there, git refuses it.", width, "dim")
 

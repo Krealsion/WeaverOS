@@ -75,6 +75,8 @@ class Opening(Question):
 
     def press(self, key):
         w = self.window
+        if self.doing:
+            return super().press(key)
         if key == "t":
             def title(said):
                 w.writing, self.subject = None, " ".join(said.split())

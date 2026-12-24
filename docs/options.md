@@ -228,6 +228,7 @@ You never need these. They are here so that nobody has to wonder.
 | `WEAVEROS_TEST_PORTS` | Among which ports the runner finds some: `21000-21899`. |
 | `WEAVEROS_CHECK_GH` | The check of the git windows: a stand-in for GitHub's own program, `gh`. |
 | `WEAVEROS_CHECK_GH_STATE` | What that stand-in has been told so far. |
+| `WEAVEROS_CHANCE` | How many seconds the check that presses at random in the git windows goes on, and the number it begins with: `240,41`. |
 | `WEAVEROS_NEEDS_LIST` | Another list than `kit/needs/needs.json`, for the check of the helper. |
 | `WEAVEROS_DOOR` | What the terminal tells the desk that it starts: where their pipe is. Nobody sets it. |
 | `LIVING_SESSION_CORE` | What the session's program tells the core it loads: which file that is. Nobody sets it. |

@@ -223,6 +223,16 @@ def _as_json(n):
 
 # ---- getting ----
 
+def _by_apt(packages):
+    """What apt would fetch for these with all that they stand on, in MB; 0 where it does not say, as on a system whose lists
+    are not there yet."""
+    try:
+        said = subprocess.run(["apt-get", "-y", "--print-uris", "install", *packages], capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL, env={**os.environ, "LC_ALL": "C"}).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return 0
+    return round(sum(int(m) for m in re.findall(r"^'\S+' \S+ (\d+) ", said, re.M)) / 1e6)
+
+
 def _run(line):
     print("  $ " + line, flush=True)
     return subprocess.run(line, shell=True).returncode
@@ -403,7 +413,13 @@ def main(args=None):
         fetched = [n for n in todo if n not in by_manager]
         lines = _by_manager(by_manager) if by_manager else []
         sudo = bool(lines) and lines[0].startswith("sudo ")
-        _say("Together: about %s to fetch, %s on the disk. %s" % (*(_much(sum(each)) for each in zip(*map(_sizes, todo))),
+        fetch, disk = (sum(each) for each in zip(*map(_sizes, todo)))
+        whole = _by_apt([p for n in by_manager for p in n["ways"][0]["packages"]]) if by_manager and _manager()[1] == "apt" else 0
+        if whole > sum(_sizes(n)[0] for n in by_manager):  # with what they stand on, and what of the system is brought up to date for them
+            more = whole - sum(_sizes(n)[0] for n in by_manager)
+            fetch, disk = fetch + more, disk + 2 * more
+        _say("Together: %s %s to fetch, %s on the disk%s. %s" % ("at least" if by_manager and not whole else "about", _much(fetch), _much(disk),
+             ", with what these stand on in your system" if whole else ", as what these stand on in your system comes along, and it does not say yet how much that is" if by_manager else "",
              "You are asked for your password once, as an administrator, for what your system's own installer brings: %s." % _and(n["name"] for n in by_manager) if sudo else "No administrator is asked for."))
         for line in lines:
             print("       " + line)

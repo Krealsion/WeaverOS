@@ -29,7 +29,8 @@ a word after it, it is about that alone:
 
 It looks at what is there, and shows what is missing: what each thing is for, what does not work without it, whom it comes
 from, how large it is, its licence, and the exact line or address. **Nothing has changed until then.** Below that it says
-how much it is together, and whether Windows will ask you for an administrator.
+how much it is together, and whether Windows will ask you for an administrator. On a new Linux it can only say `at least`: the
+system knows what else comes along once its lists are fetched, which is the first of the lines.
 
 - `Enter` gets all of it.
 - A number leaves that row out, or takes it in again.

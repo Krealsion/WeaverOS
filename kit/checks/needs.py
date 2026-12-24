@@ -129,12 +129,13 @@ class Pc:
         program(self.bin, {"apt": "apt-get"}.get(manager, manager), notes=self.notes, code=code, does=put if brings else [])
         if not WINDOWS:
             says = {"apt": "  Candidate: 1:%s-2ubuntu1", "dnf": "%s", "pacman": "Version         : %s-1", "zypper": "Version        : %s-1.1"}[manager] % offers
+            asks = "*repoquery*|-Si*|*info*) echo '%s'" % says  # it is the same program that says what there is and that installs
             if manager == "apt":
                 program(self.bin, "apt-cache", says)
-            else:  # it is the same program that says what there is and that installs
-                with open(os.path.join(self.bin, manager), "r+") as f:
-                    text = f.read()
-                    f.seek(0), f.write(text.replace("#!/bin/sh\n", "#!/bin/sh\ncase \"$*\" in *repoquery*|-Si*|*info*) echo '%s'; exit 0 ;; esac\n" % says, 1))
+                asks = "*--print-uris*) echo \"'http://example.invalid/new-old.deb' new-old.deb 9000000 SHA256:0\""
+            with open(os.path.join(self.bin, {"apt": "apt-get"}.get(manager, manager)), "r+") as f:
+                text = f.read()
+                f.seek(0), f.write(text.replace("#!/bin/sh\n", "#!/bin/sh\ncase \"$*\" in %s; exit 0 ;; esac\n" % asks, 1))
             program(self.bin, "sudo", notes=self.notes + ".sudo", does=['"$@"', "exit $?"])
 
     def noted(self, more=""):
@@ -197,6 +198,8 @@ def the_list(maker):
         c.that("%s: what is too old is said so, with both numbers" % manager, "The old: 3.1.9 is here, and 3.2 is wanted" in words, said)
         c.that("%s: of each, what it is for, what does not work without it, how much, and its licence" % manager, all(w in words for w in ("It is for old.", "Without it no old is done.", "7 MB to fetch, 20 MB on the disk", "Its licence: MIT", "It is for tool.")), said)
         c.that("%s: and the exact line, or the address and the folder" % manager, INSTALLS[manager] in words and pc.fetch["url"] in said and os.path.join("tools", "tool-2.0") in said, said)
+        if manager == "apt":
+            c.that("apt: how much it is together is what apt says that it will fetch", "Together: about 16 MB to fetch" in words and "with what these stand on" in words, said)
         c.that("%s: whether an administrator is asked for, once, and for what" % manager, ("asks you once" in words if WINDOWS else "asked for your password once" in words) and "The old" in words.split("once", 1)[1], said)
         c.that("%s: what another purpose wants is not in it" % manager, "The other" not in said, said)
         c.that("%s: --dry-run says so, ends with 4 and changes nothing" % manager, code == 4 and "Nothing was done" in said and pc.files() == before, (code, said[-200:]))

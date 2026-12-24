@@ -30,8 +30,12 @@ places::List Session::to_be_had() const {
   return all;
 }
 
-void Session::add_place(const places::Release& r) {
-  if (to_be_had().named(r.name)) return;
+void Session::add_place(const apps::App& a) {
+  const auto known = _by_address.extract(a.name);
+  if (a.now.repo.empty() || to_be_had().named(a.name)) return;
+  // After a restart what its release said is gone, and what it says of itself has to do.
+  places::Release r{.name = a.name, .title = a.name, .is = apps::line_of(a.now.about, 120), .kind = a.now.boxed ? "boxed" : "native", .repo = a.now.repo};
+  if (known && places::same_repo(known.mapped().repo, r.repo)) r.title = known.mapped().title, r.is = known.mapped().is;
   // Written by hand it may have something in it that is not understood here, and is not to be lost.
   places::List own;
   if (const auto text = read_file(own_places())) own = places::read(*text, true);
@@ -79,7 +83,7 @@ bool Session::get(const std::string& asked, const std::string& by, bool person, 
   if (_taking.size() >= (person ? most_taking : most_taking - 1)) return no(std::format("{} are being put in already; ask again in a moment", _taking.size()));
 
   auto t = std::make_unique<Taking>();
-  t->key = *key = std::format("take-{}", _next_taking++), t->by = by, t->person = person, t->zip = name.empty() ? places::shown(repo) : name, t->repo = repo, t->to_add = by_address, t->asker = asker, t->tell_at = now_ms() + 1500;
+  t->key = *key = std::format("take-{}", _next_taking++), t->by = by, t->person = person, t->zip = name.empty() ? places::shown(repo) : name, t->repo = repo, t->by_address = by_address, t->asker = asker, t->tell_at = now_ms() + 1500;
   const apps::App* a = _apps.named(name);
   // What there is now, as it is while this is asked.
   const std::string has = a && a->now ? a->now.version : "", sum = a && a->now && _apps.there(*a, a->now) ? a->now.sum : "";

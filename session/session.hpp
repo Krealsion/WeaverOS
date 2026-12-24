@@ -813,7 +813,7 @@ private:
   /// A .zip that is being unpacked, and before that fetched when it has a `repo`; or only words that are fetched.
   struct Taking {
     std::string key, by, zip, repo;
-    bool person = false, only_looks = false, to_add = false; ///< `to_add`: to a person's own list, once it is here
+    bool person = false, only_looks = false, by_address = false; ///< `by_address`: which a person named, and no list
     apps::Unpacked got;
     std::optional<places::Release> release;
     bool is_newest = false; ///< it is here already, and there is no newer one
@@ -835,9 +835,10 @@ private:
   void looked_turn();
   int _next_taking = 1;
   // What could be had (get.cpp).
+  std::map<std::string, places::Release> _by_address; ///< by name, what was fetched from no list's place, until its answer: a list wants its title
   fs::path own_places() const; ///< the list that a person added to, or wrote
   places::List to_be_had() const;
-  void add_place(const places::Release& r);
+  void add_place(const apps::App& a); ///< to the person's own list, now that it is in: what they said no to is not offered to them
   void tell_how_far(Taking& t);
   std::string is_here(const Taking& t) const; ///< fetched, and waiting for the person who asked for it
   std::string offered(std::vector<msg::Offer>* out) const; ///< what is not here, in rows

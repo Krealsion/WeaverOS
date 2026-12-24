@@ -411,6 +411,7 @@ def harm(c, there, s):
     c.that("one whose name can be read as that of another is said to be that", "Its name is nearly that of ANOTHER one that you have, '%s', from github.com/%s" % (NAME, where) in asked and asked.count("ANOTHER one") == 1, asked)
     s.answer(like, "deny")
     until(lambda: "denied" in s.guest("notes", like), 5)
+    c.that("and what the person said no to is not in their list", like not in me("apps") and "evil/" + like not in s.read("places.json"), me("apps") + s.read("places.json"))
     c.that("a no leaves the one there is, and where its newer ones come from", colour(s, NAME) == COLOURS["1.0"] and "https://github.com/%s/%s." % (WHO, NAME) in me("apps", NAME), me("apps", NAME))
     asked = asks(s, lambda: me("take", make(zips, "1.2", name=NAME)))
     c.that("a file in the place of what was fetched is said to be one", "from the file \"%s-1.2.zip\". IT COMES FROM ELSEWHERE THAN THE ONE THERE IS" % NAME in asked, asked)

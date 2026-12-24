@@ -6,8 +6,10 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <exception>
 #include <stdexcept>
 #include <thread>
 #include <vector>
@@ -42,6 +44,17 @@ public:
     case 4: state_.n = deep(nullptr); break;
     case 5: std::abort(); break;
     case 6: std::thread([] { throw std::runtime_error("nobody catches it"); }).join(); break;
+    case 7: std::thread([this] { state_.n = deep(nullptr); }).join(); break;
+    case 8: std::terminate(); break;
+#if defined(_WIN32)
+    case 9: (void)std::fputs(nullptr, nullptr); break;
+    case 10: __fastfail(7); break;
+    case 11: {
+      auto* room = static_cast<char*>(std::malloc(100));
+      std::memset(room - 16, 0x41, 200), std::free(room), std::free(std::malloc(100));
+      break;
+    }
+#endif
     default: break;
     }
   }

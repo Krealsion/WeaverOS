@@ -129,6 +129,7 @@ int main(int argc, char** argv) {
     if (code != LIVING_CORE_HANDING_OVER) {
       core.close(session);
       core.unload();
+      fs::remove(home / "crashed", bad); // it ended as it was asked to, so nobody brought it down
       return code;
     }
     const std::string next = core.next(session);

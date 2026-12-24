@@ -9,6 +9,7 @@
 
 #include "hold.hpp"
 
+#include <dirent.h>
 #include <fcntl.h>
 #include <poll.h>
 #include <signal.h>
@@ -25,10 +26,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
-#include <filesystem>
-#include <fstream>
-#include <map>
-#include <string>
+#include <utility>
 #include <vector>
 
 namespace terminal {
@@ -49,24 +47,30 @@ void say(const char* what, long number) {
   (void)::send(door, words, std::size_t(n), MSG_NOSIGNAL);
 }
 
-/// All that run below this one, whoever started them.
+/// All that run below this one, whoever started them. With plain calls alone: one of them may end while it is looked at, and
+/// nothing that is thrown here may end this, or all that it keeps would go on without it.
 std::vector<pid_t> below() {
-  std::map<pid_t, std::vector<pid_t>> of;
-  std::error_code bad;
-  for (const auto& each : std::filesystem::directory_iterator("/proc", bad)) {
-    const std::string name = each.path().filename().string();
-    if (name.find_first_not_of("0123456789") != std::string::npos) continue;
-    std::ifstream in(each.path() / "stat");
-    std::string line;
-    if (!std::getline(in, line)) continue;
+  std::vector<std::pair<pid_t, pid_t>> of; // each by its parent
+  DIR* all_of_them = ::opendir("/proc");
+  while (const dirent* each = all_of_them ? ::readdir(all_of_them) : nullptr) {
+    const long id = std::atol(each->d_name);
+    if (id <= 0) continue;
+    char name[64], line[512];
+    std::snprintf(name, sizeof name, "/proc/%ld/stat", id);
+    const int f = ::open(name, O_RDONLY | O_CLOEXEC);
+    const ssize_t n = f >= 0 ? ::read(f, line, sizeof line - 1) : -1;
+    if (f >= 0) ::close(f);
+    if (n <= 0) continue;
+    line[n] = 0;
     // "<id> (<name>) <state> <parent> ...", and the name may have anything in it.
-    const std::size_t end = line.rfind(')');
-    if (end == std::string::npos || end + 4 >= line.size() || line[end + 2] == 'Z') continue;
-    of[pid_t(std::atol(line.c_str() + end + 4))].push_back(pid_t(std::atol(name.c_str())));
+    const char* end = std::strrchr(line, ')');
+    if (end && end[1] && end[2] && end[2] != 'Z') of.emplace_back(pid_t(std::atol(end + 3)), pid_t(id));
   }
+  if (all_of_them) ::closedir(all_of_them);
+  std::ranges::sort(of);
   std::vector<pid_t> all{::getpid()};
   for (std::size_t i = 0; i < all.size(); ++i)
-    if (const auto at = of.find(all[i]); at != of.end()) all.insert(all.end(), at->second.begin(), at->second.end());
+    for (auto at = std::ranges::lower_bound(of, std::pair{all[i], pid_t(0)}); at != of.end() && at->first == all[i]; ++at) all.push_back(at->second);
   all.erase(all.begin());
   return all;
 }
@@ -103,6 +107,7 @@ int hold(int count, char** args) {
     (void)::setsid();
     (void)::ioctl(0, TIOCSCTTY, 0);
     for (int s = 1; s < 32; ++s) (void)::signal(s, SIG_DFL); // what the window ignores is nothing to it
+    ::prctl(PR_SET_PDEATHSIG, SIGHUP); // should somebody end what keeps it
     ::sigemptyset(&before);
     ::sigprocmask(SIG_SETMASK, &before, nullptr);
     put_around();

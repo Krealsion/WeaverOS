@@ -52,7 +52,8 @@ int with(const std::string& said) {
     const std::string name = each.path().filename().string();
     if (name.find_first_not_of("0123456789") != std::string::npos || std::atoi(name.c_str()) == ::getpid()) continue;
     std::ifstream in(each.path() / "cmdline", std::ios::binary);
-    const std::string line((std::istreambuf_iterator<char>(in)), {});
+    std::string line;
+    std::getline(in, line, '\n'); // which throws nothing when that one has just gone
     n += line.find(word) != std::string::npos;
   }
   return n;
@@ -114,6 +115,14 @@ ZEN_TEST("a window that is ended in the middle, by whatever, takes its programs 
   ZEN_CHECK(none_with("@4", 5));
 }
 
+ZEN_TEST("when what keeps a tab is ended itself, the program hears of it and the tab says so") {
+  Runs r("trap 'echo told; exit 5' HUP; echo $PPID.; while :; do sleep 0.05; done");
+  ZEN_CHECK(r.until("."));
+  ::kill(pid_t(std::atol(r.said.c_str())), SIGKILL);
+  ZEN_CHECK(r.until("told"));
+  ZEN_CHECK_SAME(r.ends(), 1L); // how it ended itself nobody heard
+}
+
 ZEN_TEST("one that is asked to end may put down what it has") {
   const std::string file = std::format("/tmp/weaveros-test-program-{}", ::getpid());
   // In a session of its own, which the end of the terminal says nothing to: it hears it from what keeps the tab.
@@ -169,14 +178,15 @@ ZEN_TEST("a command is taken apart as a shell does it, and what is a shell's to 
   ZEN_CHECK_SAME(say("/etc"), std::string("no: '/etc' is a folder, and no program"));
   ZEN_CHECK_SAME(say("no-such-program"), std::string("no: there is no program called 'no-such-program' on your PATH"));
   // A file dropped where it runs is not it, also when the PATH has an empty place in it.
-  std::ofstream("/tmp/weaveros-dropped") << "#!/bin/sh\n";
-  std::filesystem::permissions("/tmp/weaveros-dropped", std::filesystem::perms::owner_all);
+  const std::string dropped = std::format("/tmp/weaveros-dropped-{}", ::getpid());
+  std::ofstream(dropped) << "#!/bin/sh\n";
+  std::filesystem::permissions(dropped, std::filesystem::perms::owner_all);
   const std::string path = std::getenv("PATH");
   const std::filesystem::path was = std::filesystem::current_path();
   std::filesystem::current_path("/tmp");
   ::setenv("PATH", (":" + path + ":.").c_str(), 1);
-  ZEN_CHECK(say("weaveros-dropped").starts_with("no: ") && say("./weaveros-dropped") == "/tmp/weaveros-dropped");
+  ZEN_CHECK(say(dropped.substr(5)).starts_with("no: ") && say("./" + dropped.substr(5)) == dropped);
   ::setenv("PATH", path.c_str(), 1);
   std::filesystem::current_path(was);
-  std::filesystem::remove("/tmp/weaveros-dropped");
+  std::filesystem::remove(dropped);
 }

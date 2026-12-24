@@ -333,6 +333,14 @@ ZEN_TEST("completion offers what may stand there") {
   ZEN_CHECK(c("load counter bu") == V{"bulib.dll"} && c("load counter x --w") == V{"--watch"} && c("> sta").empty() && c("Hello sta").empty());
 }
 
+ZEN_TEST("a folder that Windows put on the PATH since is found, after those there were") {
+  ZEN_CHECK_SAME(with_folders_of("C:\\Windows;C:\\Git\\cmd", {"C:\\Users\\ada\\Python314\\;c:\\git\\CMD\\;", "C:\\WINDOWS;C:\\new"}), "C:\\Windows;C:\\Git\\cmd;C:\\Users\\ada\\Python314;C:\\new");
+  ZEN_CHECK_SAME(with_folders_of("C:\\Windows;", {"", "C:\\new"}), "C:\\Windows;C:\\new");
+  ZEN_CHECK_SAME(with_folders_of("C:\\Windows", {"C:\\Windows\\"}), "C:\\Windows");
+  // Windows' own `python` is a name that only offers the Store: a real one that came since goes before it.
+  ZEN_CHECK_SAME(with_folders_of("C:\\Windows;C:\\Users\\ada\\AppData\\Local\\Microsoft\\WindowsApps;C:\\x", {"C:\\Python314"}), "C:\\Windows;C:\\Python314;C:\\Users\\ada\\AppData\\Local\\Microsoft\\WindowsApps;C:\\x");
+}
+
 ZEN_TEST("no words steer, hide or turn around what stands beside them") {
   ZEN_CHECK_SAME(harmless("C:\\new\\table caf\xc3\xa9 \xf0\x9f\x98\x80"), "C:\\new\\table caf\xc3\xa9 \xf0\x9f\x98\x80");
   ZEN_CHECK_SAME(harmless("\x1b[2J\x07\x7f"), "\xe2\x90\x9b[2J\xe2\x90\x87\xe2\x90\xa1");

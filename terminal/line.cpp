@@ -359,6 +359,33 @@ bool is_reserved(const std::string& word) {
   return command_named(word) || std::ranges::find(own_words, word, [](const char* w) { return std::string(w); }) != std::end(own_words);
 }
 
+std::string with_folders_of(std::string path, const std::vector<std::string>& others) {
+  const auto each_of = [](const std::string& all, auto&& what) {
+    for (std::size_t at = 0; at <= all.size();) {
+      const std::size_t end = std::min(all.find(';', at), all.size());
+      std::string folder = all.substr(at, end - at);
+      while (folder.size() > 3 && (folder.back() == '\\' || folder.back() == '/')) folder.pop_back();
+      if (!folder.empty()) what(folder);
+      at = end + 1;
+    }
+  };
+  std::vector<std::string> there;
+  std::string fresh;
+  each_of(path, [&](const std::string& folder) { there.push_back(small(folder)); });
+  for (const std::string& other : others)
+    each_of(other, [&](const std::string& folder) {
+      if (std::ranges::find(there, small(folder)) != there.end()) return;
+      there.push_back(small(folder)), fresh += folder + ";";
+    });
+  if (fresh.empty()) return path;
+  if (const std::size_t store = small(path).find("\\microsoft\\windowsapps"); store != std::string::npos) {
+    const std::size_t begins = path.rfind(';', store);
+    return path.insert(begins == std::string::npos ? 0 : begins + 1, fresh);
+  }
+  fresh.pop_back();
+  return path + (path.empty() || path.ends_with(';') ? "" : ";") + fresh;
+}
+
 bool opens_in_a_tab(const std::string& word) { return word == "logs" || word == "push" || word == "commits" || word == "needs"; }
 
 // ---- a line ----

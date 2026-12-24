@@ -181,6 +181,32 @@ function Ways($n, $found) {
   $ways
 }
 
+function Run-Here($file, $words) {
+  # In this window, until it ends: its exit code. Ctrl+C ends it and all that was to come after it, and what is there is then said;
+  # by itself that would end this helper too, before it could say anything.
+  if (-not $live -or [Console]::IsInputRedirected) { & $file @words | Out-Host; return $LASTEXITCODE }
+  $line = ($words | ForEach-Object { if ($_ -match '[\s"]') { '"' + $_ + '"' } else { $_ } }) -join ' '
+  $before = [Console]::TreatControlCAsInput
+  [Console]::TreatControlCAsInput = $true
+  try {
+    $p = Start-Process -FilePath $file -ArgumentList $line -NoNewWindow -PassThru
+    $null = $p.Handle # or its exit code is not kept
+    while (-not $p.WaitForExit(150)) {
+      if ([Console]::KeyAvailable) {
+        $key = [Console]::ReadKey($true)
+        if ($key.Key -eq 'C' -and $key.Modifiers -band [ConsoleModifiers]::Control) {
+          try { $p.Kill() } catch { }
+          $p.WaitForExit(); [Console]::WriteLine()
+          $script:stopped = $true
+          throw 'you ended it'
+        }
+      }
+    }
+    $p.WaitForExit()
+    $p.ExitCode
+  } finally { [Console]::TreatControlCAsInput = $before }
+}
+
 function Get-File($n, $from) {
   # Fetched whole, looked at, and only then used. One that was cut off is taken up where it ended.
   $folder = Join-Path $tools 'fetched'
@@ -192,8 +218,8 @@ function Get-File($n, $from) {
   $how += if ($live) { '--progress-bar' } else { '--silent', '--show-error' }
   $whole = (Test-Path -LiteralPath $part) -and $from.bytes -gt 0 -and (Get-Item -LiteralPath $part).Length -eq $from.bytes
   if (-not $whole) {
-    & (Join-Path $env:SystemRoot 'System32\curl.exe') @how $from.url
-    if ($LASTEXITCODE -ne 0) { throw "it could not be fetched (curl ended with $LASTEXITCODE). What came so far is kept, and taken up the next time" }
+    $code = Run-Here (Join-Path $env:SystemRoot 'System32\curl.exe') ($how + $from.url)
+    if ($code -ne 0) { throw "it could not be fetched (curl ended with $code). What came so far is kept, and taken up the next time" }
   }
   $why = $null
   if ($from.sha256) {
@@ -220,8 +246,7 @@ function Unpack($from, $file) {
     $words = @('-xf', $file, '-C', $new)
     if ($from.top) { $words += '--strip-components', '1' }
     foreach ($each in @($from.take | Where-Object { $_ })) { $words += $(if ($from.top) { "$($from.top)/$each" } else { $each }) }
-    & (Join-Path $env:SystemRoot 'System32\tar.exe') @words
-    if ($LASTEXITCODE -ne 0) { throw 'it could not be unpacked' }
+    if ((Run-Here (Join-Path $env:SystemRoot 'System32\tar.exe') $words) -ne 0) { throw 'it could not be unpacked' }
     if (Test-Path -LiteralPath $to) { Rename-Item -LiteralPath $to "$($from.unpack).before-$(Get-Date -Format yyyyMMdd-HHmmss)" }
     Rename-Item -LiteralPath $new $from.unpack
   } finally { if (Test-Path -LiteralPath $new) { Remove-Item -LiteralPath $new -Recurse -Force } }
@@ -392,7 +417,7 @@ while ($true) {
   Say
 }
 
-$script:again = $false; $done = @(); $failed = @(); $at = 0; $ended = $false
+$script:again = $script:stopped = $false; $done = @(); $failed = @(); $at = 0; $ended = $false
 try {
   foreach ($n in $todo) {
     $at++
@@ -402,22 +427,27 @@ try {
     foreach ($way in $n.ways) {
       if ($why) { Say "$($why[-1]). So now $($way.by)." 2 }
       try {
-        Do-Way $n $way
+        $said = $null
+        try { Do-Way $n $way } catch { $said = "$($_.Exception.Message)" }
         Renew-Path
         $found = Look $n
-        if ($found.state -ne 'here') { throw 'its installer said that all went well, and it is not found' }
+        # What is there now counts, and not what an installer ends with: winget has a number also for `start Windows anew`.
+        if ($found.state -ne 'here') { throw $(if ($said) { $said } else { 'its installer said that all went well, and it is not found' }) }
+        if ($said) { Say "$said, and it is there all the same." 2 }
         $n.found = $found; $n | Add-Member -Force undo (How-Undone $n $way)
         $done += $n; $why = $null
         Say "$tick  it is there: $(if ($found.version) { $found.version } else { $found.at })" 2 'Green'
         break
       } catch { $why += "$($_.Exception.Message)" }
+      if ($script:stopped) { break }
     }
+    if ($script:stopped) { break }
     if ($why) { $failed += $n; Say "That did not go: $($why -join '; and then ')." 2 'Red' }
   }
-  $ended = $true
+  $ended = -not $script:stopped
 } finally {
-  # Also when it was ended by Ctrl+C: what is there now, and what is not.
-  if (-not $ended) { [Console]::WriteLine(); [Console]::WriteLine('It was ended before it was done.') }
+  # Also when it was ended half way: what is there now, and what is not.
+  if (-not $ended) { [Console]::WriteLine(); [Console]::WriteLine('It was ended before it was done. What was fetched in part is kept, and taken up the next time.') }
   [Console]::WriteLine()
   if ($done) {
     [Console]::WriteLine('There now, and how each goes again:')
@@ -428,4 +458,4 @@ try {
   if ($failed) { [Console]::WriteLine("By hand: $((@($failed | ForEach-Object { $_.page })) -join ', ')") }
   if ($script:again) { [Console]::WriteLine('Windows wants to be started anew before all of it works.') }
 }
-exit $(if ($failed) { 1 } else { 0 })
+exit $(if ($failed -or $script:stopped) { 1 } else { 0 })

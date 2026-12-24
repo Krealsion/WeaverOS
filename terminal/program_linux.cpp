@@ -371,4 +371,6 @@ Found find_program(const std::string& command, const std::filesystem::path& fold
   return {{}, "there is no program called '" + name + "' on your PATH", {}};
 }
 
+void renew_path() {}
+
 } // namespace terminal

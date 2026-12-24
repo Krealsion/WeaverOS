@@ -1,10 +1,12 @@
 #include "terminal.hpp"
+#include "chore.hpp"
 #include "line_words.hpp"
 #include "outside.hpp"
 #include "shelf.hpp"
 #include "welcome.hpp"
 #include "program_window.hpp"
 
+#include <home.hpp>
 #include <small.hpp>
 
 #include <algorithm>
@@ -418,7 +420,7 @@ void Terminal::update(double dt) {
   if (_next) return look_at_next(), void(_panel->to_hide()); // the other one is coming up over it: it stays until then
   if (!covered && (_panel->to_hide() || std::exchange(_room, false))) window_ways.hide = true;
   _looked += dt, _by_itself += dt;
-  if (_looked > 0.5) _looked = 0, look_at_files(), look_at_options();
+  if (_looked > 0.5) _looked = 0, look_at_files(), look_at_options(), look_at_keeper();
   look_at_arrivals();
   look_at_errands();
   ask_by_itself();
@@ -902,6 +904,16 @@ void Terminal::look_at_closing() {
 
 // ---- lines for a shell ----
 
+namespace {
+/// PowerShell's own prompt, `PS C:\a folder> `, with or without something before it, says where it is. Empty for any other.
+std::string powershell_is_in(const std::string& before) {
+  const std::size_t from = before.find("PS ");
+  if (from == std::string::npos || !before.ends_with("> ") || before.ends_with(">> ")) return {};
+  const std::string in = before.substr(from + 3, before.size() - from - 5);
+  return in.size() >= 3 && in[1] == ':' ? in : std::string{};
+}
+} // namespace
+
 bool Terminal::at_prompt(const Tab& tab, std::string* folder) {
   const Program* program = tab.pane->program();
   if (!program || tab.pane->ended() || tab.pane->up() > 0 || tab.pane->screen().whole_screen() || !program->alone()) return false;
@@ -909,14 +921,9 @@ bool Terminal::at_prompt(const Tab& tab, std::string* folder) {
   const std::string before = tab.pane->before_cursor(&behind);
   if (behind) return false;
   if (folder) *folder = utf8(program->in());
-  // PowerShell's own: `PS C:\a folder> `, with or without something before it. It says where it is.
-  const std::size_t from = before.find("PS ");
-  if (from != std::string::npos && before.ends_with("> ") && !before.ends_with(">> ")) {
-    const std::string in = before.substr(from + 3, before.size() - from - 5);
-    if (in.size() >= 3 && in[1] == ':') {
-      if (folder) *folder = in;
-      return true;
-    }
+  if (const std::string in = powershell_is_in(before); !in.empty()) {
+    if (folder) *folder = in;
+    return true;
   }
   return !tab.prompt.empty() && before == tab.prompt;
 }
@@ -973,19 +980,22 @@ void Terminal::look_at_lines(Tab& tab) {
   if (tab.pane->ended()) return lines_gone(tab);
   const auto now = std::chrono::steady_clock::now();
   if (const std::uint64_t c = tab.pane->screen().changes(); c != l.seen) l.seen = c, l.still = now;
-  if (l.is == Is::Stands) return;
   const std::string& line = l.lines[l.at];
+  const auto as_sent = [&] { return trimmed(tab.pane->before_cursor()).ends_with(trimmed(line)); };
+  if (l.is == Is::Stands) return (void)(l.as_sent = l.as_sent || (!l.touched && as_sent()));
   if (l.is == Is::Typed) {
-    // It has to be there to be read, and to be what was sent: a shell can be set up to write along.
-    const std::string stands = trimmed(tab.pane->before_cursor());
-    l.as_sent = stands.ends_with(trimmed(line));
-    if (!l.as_sent && now - l.since < std::chrono::seconds(2)) return;
+    // It has to be there to be read, and to be what was sent: a shell can be set up to write along. On a busy PC one takes
+    // its time to begin, and between two letters: it is waited for while it writes.
+    l.as_sent = as_sent();
+    const bool begun = tab.pane->before_cursor() != tab.prompt;
+    if (!l.as_sent && now - (begun ? std::max(l.still, l.since) : l.since) < std::chrono::seconds(begun ? 2 : 10) && now - l.since < std::chrono::seconds(30)) return;
     l.is = Is::Stands, l.since = now, l.touched = false;
     return tell_of(l, "there");
   }
   // A prompt that is known is there at once. Of another it is a guess: nothing is written any more, and nothing runs in front.
+  // PowerShell runs much by itself, and says nothing meanwhile: where its own prompt stood before, that is waited for.
   const Program* program = tab.pane->program();
-  const bool guess = program && program->alone() && tab.pane->screen().cursor().shown && !tab.pane->screen().whole_screen() &&
+  const bool guess = program && powershell_is_in(tab.prompt).empty() && !tab.pane->before_cursor().empty() && program->alone() && tab.pane->screen().cursor().shown && !tab.pane->screen().whole_screen() &&
                      now - l.still > milliseconds(as_on_linux && l.is == Is::Coming ? 400 : l.is == Is::Coming ? 1500 : 3000) && now - l.since > milliseconds(400);
   if (!(at_prompt(tab) && now - l.still > milliseconds(60) && now - l.since > milliseconds(150)) && !guess) {
     if (l.is == Is::Coming && now - l.since > std::chrono::seconds(30)) tell_of(l, "refused", "the shell did not come to its prompt"), tab.lines.reset();
@@ -1108,6 +1118,16 @@ void Terminal::look_at_files() {
   _stamps = std::move(stamps);
   _aliases = Aliases::read(own / "aliases.txt", own / "commands");
   for (const std::string& c : _aliases.complaints()) say(Said::By::Trouble, "aliases", c);
+}
+
+void Terminal::look_at_keeper() {
+  // A virus scanner may take the keeper away in the middle, and the session goes on without a word of it. `start` and the
+  // others take their time, and are not looked at on their way; nor is a home that nobody was to keep.
+  const fs::path& home = Place::here().home;
+  std::error_code none;
+  if (!_stood.connected || !_errands.empty() || !fs::exists(home / "keeper.json", none) || fs::exists(home / "keeper.stop", none) || keeper::is_kept(home)) return void(_unkept = 0);
+  if (++_unkept != 8) return; // some four seconds
+  say(Said::By::Trouble, "", std::string("The keeper of this session is gone. The session goes on, but nobody starts it again when it ends. `start` puts the keeper back. ") + taken_away);
 }
 
 void Terminal::look_at_errands() {

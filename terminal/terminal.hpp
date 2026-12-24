@@ -242,6 +242,8 @@ private:
   zen::Layout* _head = nullptr;
   std::filesystem::file_time_type _own_stamp{};
   bool _newer_said = false;
+  void look_at_keeper();
+  int _unkept = 0;       ///< looks in a row in which the session was there, and nobody to start it again when it ends
   bool _again = false;          ///< asked for: it is begun as soon as the errands are done
   std::unique_ptr<Next> _next;
   std::unique_ptr<Before> _before;

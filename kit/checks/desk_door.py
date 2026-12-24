@@ -372,9 +372,13 @@ def shell(p):
     for _ in range(5):  # while the shell still comes up
         t.key(apart.ENTER)
     p.that("the line stands there, and the desk hears it", t.until(lambda: makes("one") in screen(), 20) and until(lambda: p.of(id) == ["there"], 5), (t.shows()["screen"], p.of(id)))
-    t.key(apart.ENTER)  # on its way
+    stood = os.path.getmtime(os.path.join(p.folder, "heard.txt"))
     p.that("the row under it says whose it is, and that it is not entered", "vision's line, by the desk, is typed and not entered" in t.shows()["foot"], t.shows()["foot"])
-    p.that("no Enter counted that was pressed before it could be read", own.stays(lambda: not there("one") and p.of(id) == ["there"], 1), (os.listdir(repo), p.of(id)))
+    t.key(apart.ENTER)  # on its way
+    if time.time() - stood < 0.35:  # on a busy PC it may come later than that, and is one that counts then
+        p.that("no Enter counted that was pressed before it could be read", own.stays(lambda: not there("one") and p.of(id) == ["there"], 1), (os.listdir(repo), p.of(id)))
+    else:
+        print("late    the Enter that comes too early came %.1f s after the line stood there, and was no such one" % (time.time() - stood), flush=True)
     t.key(apart.ENTER)
     p.that("Enter does it, in that folder", until(lambda: there("one"), 10) and until(lambda: p.of(id) == ["there", "entered"], 5), (os.listdir(repo), p.of(id)))
     p.that("and what it says is not told", len(p.heard()) == 3 and t.shows()["foot"] == "", p.heard())
@@ -436,6 +440,18 @@ def shell(p):
         t.send(2, "%d 0 0 0" % apart.ENTER)
     t.key(apart.W_KEY, apart.CTRL, apart.SHIFT)
     p.that("a tab that is closed lets go of the rest", until(lambda: told()[3:] == [(1, "thrown"), (2, "thrown")], 5) and there("a1", other) and not there("a2", other), (told(), os.listdir(other)))
+
+    if system.WINDOWS:  # as on a PC that is busy: a second goes by at each `t`
+        id = give([makes("six")], other)
+        t.until(lambda: p.of(id) == ["there"], 20)
+        time.sleep(0.5)
+        t.key(apart.ENTER)
+        until(lambda: there("six", other), 10)
+        t.send(1, "Set-PSReadLineKeyHandler -Chord t -ScriptBlock { Start-Sleep -Milliseconds 1200; [Microsoft.PowerShell.PSConsoleReadLine]::Insert('t') }")
+        t.key(apart.ENTER)
+        id = give([makes("seven")], other)
+        p.that("a shell that is slow to write it down is waited for", t.until(lambda: p.of(id) == ["there"], 30) and makes("seven") in screen() and "DOES NOT STAND" not in t.shows()["foot"], (screen()[-200:], t.shows()["foot"]))
+        t.key(apart.ESCAPE)
 
     # what is refused
     bad = [("dir\nexit", "more than one line"), ("dir\x1b", "steers"), ("dir\u200b", "does not show"), ("", "nothing in it")] + ([("type \\\\there\\x", "another PC")] if system.WINDOWS else [])

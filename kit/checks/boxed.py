@@ -6,7 +6,7 @@ For session/speech.cpp, decide.cpp, approvals.cpp and session.cpp, and cmake/Liv
 would have shown or taken back is not tried.
 """
 CHECK = {"seconds": 60, "needs": ["box"], "parts": {
-    "life": {"seconds": 120}, "kinds": {}, "seed": {}, "words": {"needs": ["box", "windows"]}, "files": {}, "watched": {}, "own": {}, "clock": {"seconds": 90}, "old": {"needs": ["box", "windows"]}}}
+    "life": {"seconds": 120}, "kinds": {}, "seed": {}, "words": {"needs": ["box", "windows"]}, "files": {}, "watched": {}, "own": {}, "clock": {"seconds": 90}, "crowded": {"seconds": 120}, "old": {"needs": ["box", "windows"]}}}
 
 import json
 import os
@@ -753,6 +753,55 @@ def what_day(c, boxed_from):
         s.stop()
 
 
+class Crowd:
+    """Programs that want the processor all the time, on one core, and the session on that core alone: it has a quarter of what
+    a PC with nothing else to do would give it, and nobody else on this one is kept from anything."""
+
+    def __init__(self, pid, others=3):
+        self.pid, core = pid, [os.cpu_count() - 1]
+        self.all = [subprocess.Popen([sys.executable, "-c", "while True: pass"]) for _ in range(others)]
+        for each in [pid] + [p.pid for p in self.all]:
+            trial.on_cores(each, core)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        for p in self.all:
+            p.kill(), p.wait()
+        trial.on_cores(self.pid, range(os.cpu_count()))
+
+
+def beside_others(c, boxed_from):
+    """On a PC that is busy with other programs: a game is not blamed for them, and one that never ends is stopped all the same."""
+    p = part("crowded")
+    s = p.s
+    held = "it held up all the others"
+    step = lambda: int(next((line.split()[2] for line in s.guest("status").splitlines() if line.split()[:2] == ["box", "step"]), -1))  # noqa: E731
+    try:
+        w = p.root()
+        for name, file in (("box", boxed_from), ("other", os.path.join(BUILT, "check-piece.wasm"))):
+            s.guest("load", name, s.lib(file, name + ".wasm"))
+            w.do("allow " + name, "is loaded")
+        c.that("two run", until(lambda: s.runs("box") and s.runs("other"), 8), s.guest("status"))
+        s.guest("do", "box", "press:Y")
+        with Crowd(s.proc.pid):
+            c.that("a game that has some to do goes on, however little of the processor it gets", own.stays(lambda: held not in s.guest("notes", "box"), 40, 2), s.guest("notes", "box"))
+            before = step()
+            c.that("and it moves", until(lambda: step() > before + 5 > 5, 5), (before, step(), s.guest("status")))
+            c.that("and the others have their turn", s.guest("read", "other").startswith("Count: 0"), s.guest("read", "other"))
+            s.guest("do", "box", "press:Y")
+            s.guest("do", "box", "press:H")
+            began = time.monotonic()
+            c.that("one that leaves nobody any time is stopped there too", until(lambda: held in s.guest("notes", "box"), 90), s.guest("notes", "box"))
+            print("(it was stopped after %.0f s)" % (time.monotonic() - began))
+        s.guest("reload", "box")
+        s.guest("do", "box", "press:L")
+        c.that("one that never ends stops on a fault, and goes on from what it kept", until(lambda: "it stopped on a fault" in s.guest("notes", "box"), 5) and until(lambda: s.runs("box"), 5), s.guest("notes", "box"))
+    finally:
+        p.end()
+
+
 def without_the_box(c, boxed_from):
     """A session whose program is from before the box, with a newer core in it. On Linux the box is in the core, so that none
     is without it."""
@@ -777,7 +826,7 @@ def without_the_box(c, boxed_from):
 
 
 #: `words` is Windows' alone as root is, which lifts, and takes a word back.
-PARTS = {"life": life, "kinds": kinds, "seed": seed, "words": words_of_a_kind, "files": files_of_a_kind, "watched": watched_files, "own": of_an_agent, "clock": what_day, "old": without_the_box}
+PARTS = {"life": life, "kinds": kinds, "seed": seed, "words": words_of_a_kind, "files": files_of_a_kind, "watched": watched_files, "own": of_an_agent, "clock": what_day, "crowded": beside_others, "old": without_the_box}
 
 
 def main():

@@ -42,9 +42,15 @@ function(living_box_object out source folder)
   living_box_path(to "${object}")
   living_box_tool(compiler clang++)
   file(MAKE_DIRECTORY "${folder}")
-  add_custom_command(OUTPUT "${object}" VERBATIM DEPENDS "${source}" COMMENT "boxed: ${stem}"
+  # The compiler says which headers it read, so that a changed one builds this anew; from Windows' Linux, in its words.
+  set(in_our_words "")
+  if(LIVING_WASI_SDK MATCHES "^wsl:")
+    set(in_our_words COMMAND wsl -e sed -i -E "s,/mnt/([a-z])/,\\1:/,g" "${to}.d")
+  endif()
+  add_custom_command(OUTPUT "${object}" VERBATIM DEPENDS "${source}" DEPFILE "${object}.d" COMMENT "boxed: ${stem}"
     COMMAND ${compiler} --target=wasm32-wasip1 "--sysroot=${sdk}/share/wasi-sysroot" -std=c++23 -O2 -g0 -fwasm-exceptions -mllvm -wasm-use-legacy-eh=false
-            ${where} -DZENGINE_AS_WEAVE -c "${from}" -o "${to}")
+            ${where} -DZENGINE_AS_WEAVE -MMD -MF "${to}.d" -MT "${to}" -c "${from}" -o "${to}"
+    ${in_our_words})
   set(${out} "${object}" PARENT_SCOPE)
 endfunction()
 

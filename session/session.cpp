@@ -43,7 +43,7 @@ std::string without_name(const std::string& words, const std::string& name) {
 constexpr double dt = 1.0 / 60;
 constexpr std::size_t most_notes = 2000, most_pictures = 200;
 
-double now_ms() { return double(SDL_GetTicksNS()) / 1e6; }
+constexpr std::uintmax_t most_of_a_module = 16 * 1024 * 1024; // the engine and a game are 1 MB
 
 bool good_name(const std::string& name) {
   if (name.empty() || name.size() > 64) return false;
@@ -85,10 +85,12 @@ zen::msg::InputEvent event(zen::Event::Kind kind, std::int64_t which = 0, zen::V
 
 void Conductor::on(const zen::msg::Note& m, loom::Mail& mail) {
   Piece* p = _s->piece_of(mail.sender());
+  if (p && p->boxed && (_s->heard(p->id) == nullptr || !_s->may_note(*p))) return;
   std::string kind, name, writer;
   const bool known = _s->space_of(mail.sender(), &kind, &name, &writer);
-  _s->note(known ? name : "", m.words, m.trouble);
-  if (p && m.trouble) p->trouble = m.words;
+  const std::string words = p && p->boxed ? short_of(m.words, 500) : m.words;
+  _s->note(known ? name : "", words, m.trouble);
+  if (p && m.trouble) p->trouble = words;
 }
 
 void Conductor::on(const zen::msg::Quit&, loom::Mail& mail) {
@@ -104,39 +106,42 @@ void Conductor::on(const zen::msg::Drive& m, loom::Mail& mail) {
 }
 
 void Windows::on(const zen::msg::Picture& m, loom::Mail& mail) {
-  if (Piece* p = _s->piece_of(mail.sender())) p->screen->on(m, mail);
+  if (Piece* p = _s->heard(mail.sender())) p->screen->on(m, mail), _s->refused(*p, p->screen->refused());
 }
 void Windows::on(const zen::msg::WindowWish& m, loom::Mail& mail) {
-  Piece* p = _s->piece_of(mail.sender());
+  Piece* p = _s->heard(mail.sender());
   if (!p) return;
+  zen::msg::WindowWish wish = m;
+  // Whose window it is stands before what it calls itself, where nothing it says can hide it.
+  if (p->boxed) wish.title = same_name(m.title, p->name) ? m.title + ", boxed" : p->name + ", boxed: " + short_of(as_said(m.title), 120);
   try {
-    p->screen->on(m, mail);
+    p->screen->on(wish, mail);
   } catch (const std::exception& e) {
     _s->note(p->name, std::string("its window could not be made: ") + e.what(), true);
   }
 }
 void Windows::on(const zen::msg::WindowWays& m, loom::Mail& mail) {
-  if (Piece* p = _s->piece_of(mail.sender())) p->screen->on(m, mail);
+  if (Piece* p = _s->heard(mail.sender())) p->screen->on(m, mail);
 }
 void Windows::on(const zen::msg::Copy& m, loom::Mail& mail) {
-  if (Piece* p = _s->piece_of(mail.sender())) p->screen->on(m, mail);
+  if (Piece* p = _s->heard(mail.sender())) p->screen->on(m, mail), _s->refused(*p, p->screen->refused());
 }
 
 void Shelves::on(const zen::msg::Save& m, loom::Mail& mail) {
-  if (Piece* p = _s->piece_of(mail.sender())) p->shelf->on(m, mail);
+  if (Piece* p = _s->heard(mail.sender())) p->shelf->on(m, mail), _s->refused(*p, p->shelf->refused());
 }
 void Shelves::on(const zen::msg::Remember& m, loom::Mail& mail) {
-  if (Piece* p = _s->piece_of(mail.sender())) p->shelf->on(m, mail);
+  if (Piece* p = _s->heard(mail.sender())) p->shelf->on(m, mail), _s->refused(*p, p->shelf->refused());
 }
 void Shelves::on(const zen::msg::DropSave& m, loom::Mail& mail) {
-  if (Piece* p = _s->piece_of(mail.sender())) p->shelf->on(m, mail);
+  if (Piece* p = _s->heard(mail.sender())) p->shelf->on(m, mail);
 }
 
 void Sounds::on(const zen::msg::PlaySound& m, loom::Mail& mail) {
-  if (Piece* p = _s->piece_of(mail.sender())) p->sounder->on(m, mail);
+  if (Piece* p = _s->heard(mail.sender())) p->sounder->on(m, mail);
 }
 void Sounds::on(const zen::msg::StopSound& m, loom::Mail& mail) {
-  if (Piece* p = _s->piece_of(mail.sender())) p->sounder->on(m, mail);
+  if (Piece* p = _s->heard(mail.sender())) p->sounder->on(m, mail);
 }
 
 // ---- the desk ----
@@ -528,6 +533,9 @@ fs::path Session::copy_of(const std::string& name, const fs::path& file) {
   fs::path to;
   do to = _options.home / "running" / std::format("piece-{}-{}{}", name, ++_copies, utf8(file.extension()));
   while (fs::exists(to));
+  // Loom compiles a boxed one whole as it opens it, and nothing ends that.
+  if (std::error_code gone; fs::file_size(file, gone) > most_of_a_module && !gone && is_boxed(file))
+    throw fs::filesystem_error(std::format("a boxed one is at most {} MB", most_of_a_module >> 20), file, std::make_error_code(std::errc::file_too_large));
   fs::copy_file(file, to, fs::copy_options::overwrite_existing);
   return to;
 }
@@ -577,7 +585,7 @@ void Session::begin(Piece& p, loom::Mail* mail) {
   if (!_kernel->accepts(p.id, zen::msg::Begin::zen_name, zen::msg::Begin::zen_version))
     return note(p.name, "it was built with another Zengine than this session's, so it cannot begin; build it again", true);
   zen::msg::Begin b;
-  b.assets = utf8(p.assets_folder);
+  if (!p.boxed) b.assets = utf8(p.assets_folder); // in the box there is no folder, and a path says who its person is
   b.seed = std::int64_t(std::random_device{}());
   b.saves = p.shelf->all();
   b.remembered = p.shelf->remembered();
@@ -586,15 +594,6 @@ void Session::begin(Piece& p, loom::Mail* mail) {
   if (mail) (void)mail->send(p.id, b);
   else tell(p.id, b);
   p.fresh = true;
-}
-
-void Session::hand_files(Piece& p) {
-  if (!p.boxed || !_kernel->accepts(p.id, zen::msg::Files::zen_name, zen::msg::Files::zen_version)) return;
-  constexpr std::size_t most = 8 * 1024 * 1024; // it holds them in the 64 MB that are its own
-  std::string left_out;
-  const zen::msg::Files files = zen::files_of(p.assets_folder, most, &left_out);
-  if (!left_out.empty()) note(p.name, "its files are more than the 8 MB a boxed piece is handed; it has to do without " + left_out, true);
-  if (!files.files.empty()) tell(p.id, files);
 }
 
 bool Session::load(const msg::Load& m, const std::string& owner, loom::Mail* mail, std::string* words) {
@@ -645,7 +644,7 @@ bool Session::load(const msg::Load& m, const std::string& owner, loom::Mail* mai
   drop_absent(m.name);
   p->id = r.id;
   p->screen->game.from = r.id;
-  p->boxed = is_boxed(p->running);
+  hold_to_box(*p, p->running);
   // What it kept when it was last put down (core/held) comes back once its Begin is heard.
   p->to_pick_up = fs::exists(_held.file_of(m.name), bad);
   Piece& piece = *p;
@@ -733,7 +732,7 @@ bool Session::reload(const std::string& name, const std::string& path, loom::Mai
     _granted.erase(p->id.value);
     p->id = l.id;
     p->screen->game.from = l.id;
-    p->boxed = is_boxed(fresh);
+    hold_to_box(*p, fresh);
     regrant(p->id), regrant_guests();
     begin(*p, mail);
     const zen::msg::Recall recall{held.kept};
@@ -746,7 +745,7 @@ bool Session::reload(const std::string& name, const std::string& path, loom::Mai
       return *words = p->trouble + "; the old code goes on", false;
     }
   } else {
-    p->boxed = is_boxed(fresh);
+    hold_to_box(*p, fresh);
     regrant(p->id); // its decision may be another than the build before had
     begin(*p, mail); // it keeps its place, and is told again what it does not carry with it
   }
@@ -1237,6 +1236,7 @@ void Session::step(Piece& p, int times) {
     s.events.clear();
   }
   s.number = p.step;
+  p.said = 0;
   tell(p.id, s);
   if (times > 0) tell(_desk_id, Stepped{p.name, p.steps_taken});
 }
@@ -1422,9 +1422,14 @@ int Session::run() {
     tell_traps();
 
     bool moving = false;
-    for (auto& each : _pieces) {
-      Piece& p = *each;
+    std::vector<loom::WeaveId> all; // by who they are: what comes of a step may take a piece out
+    for (const auto& each : _pieces) all.push_back(each->id);
+    for (const loom::WeaveId id : all) {
+      Piece* const at = piece_of(id);
+      if (!at) continue;
+      Piece& p = *at;
       p.gathered += gone;
+      p.late = std::max(0.0, p.late - gone / 5);
       const double step_ms = dt * 1000;
       if (std::abs(p.gathered - step_ms) < step_ms * 0.25) p.gathered = step_ms;
       int times = int(p.gathered / step_ms);
@@ -1436,7 +1441,17 @@ int Session::run() {
         p.gathered = 0;
       } else if (!still) {
         moving = true;
-        if (times > 0) step(p, times);
+        if (times > 0 && p.boxed) {
+          drain(); // what waited until now is not its doing
+          const double from = now_ms();
+          // Each by itself: the box counts what a piece may do over one message, and to have fallen behind is no fault of its own.
+          for (int i = 0; i < times; ++i)
+            if (Piece* it = piece_of(id)) step(*it, 1);
+          drain();
+          if (Piece* it = piece_of(id)) held_up(*it, now_ms() - from);
+        } else if (times > 0) {
+          step(p, times);
+        }
       } else {
         p.gathered = 0;
       }
@@ -1448,11 +1463,14 @@ int Session::run() {
 
     for (auto& p : _pieces) {
       if (p->screen->changed() && !p->screen->hidden()) {
+        const double from = now_ms();
         try {
           p->screen->show({});
         } catch (const std::exception& ex) {
           note(p->name, std::string("its window could not be drawn: ") + ex.what(), true);
+          if (p->boxed) stop(*p, "its window could not be drawn", "");
         }
+        if (p->boxed) held_up(*p, now_ms() - from);
       }
     }
 

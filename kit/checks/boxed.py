@@ -29,12 +29,38 @@ def png(wide, tall):
     return b"\x89PNG\r\n\x1a\n" + part(b"IHDR", struct.pack(">IIBBBBB", wide, tall, 8, 2, 0, 0, 0)) + part(b"IDAT", zlib.compress((b"\0" + b"\xff\x80\x20" * wide) * tall)) + part(b"IEND", b"")
 
 
+def pixel(file, x, y):
+    """One pixel of a picture the session took: a .png as Zengine writes it, each row as it is or as it differs from the one above."""
+    with open(file, "rb") as f:
+        b = f.read()
+    wide, at, packed = struct.unpack(">I", b[16:20])[0], 8, b""
+    while at < len(b):
+        n = struct.unpack(">I", b[at:at + 4])[0]
+        packed += b[at + 8:at + 8 + n] if b[at + 4:at + 8] == b"IDAT" else b""
+        at += n + 12
+    raw, row, above = zlib.decompress(packed), wide * 4 + 1, bytes(wide * 4)
+    for i in range(y + 1):
+        line = raw[i * row:(i + 1) * row]
+        above = line[1:] if line[0] == 0 else bytes((p + q) & 255 for p, q in zip(line[1:], above))
+    return tuple(above[x * 4:x * 4 + 3])
+
+
+def module_that_wants(name):
+    """A module that does nothing but ask for one call of the system's, as WASI names it."""
+    def part(kind, body):
+        return bytes([kind, len(body)]) + body
+    text = lambda t: bytes([len(t)]) + t.encode()  # noqa: E731
+    return b"\0asm\x01\0\0\0" + part(1, b"\x01\x60\x00\x01\x7f") + part(2, b"\x01" + text("wasi_snapshot_preview1") + text(name) + b"\x00\x00")
+
+
 def main():
     c = trial.Check()
+    os.environ["SDL_VIDEO_DRIVER"] = "dummy"  # its clipboard is its own, whatever goes wrong here
     missing = [n for n in ("boxed-piece.wasm", "check-piece.wasm") if not os.path.exists(os.path.join(BUILT, n))]
     if missing:
         print("there is no %s in %s: build the targets boxed-piece-box and check-piece-box, with -DLIVING_WASI_SDK" % (" and no ".join(missing), BUILT))
         return 1
+    boxed_from = os.path.join(BUILT, "boxed-piece.wasm")
     p = root.Part("boxed", 7757, asking=True)
     s = p.s
     words = lambda n: s.guest("read", n).strip().splitlines()  # noqa: E731
@@ -42,10 +68,11 @@ def main():
     try:
         folder = os.path.join(s.home, "libs")
         os.makedirs(os.path.join(folder, "assets"))
-        with open(os.path.join(folder, "assets", "ship.png"), "wb") as f:
-            f.write(png(48, 24))
+        for each in (os.path.join("assets", "ship.png"), "outside.png"):
+            with open(os.path.join(folder, each), "wb") as f:
+                f.write(png(48, 24))
         boxed, other = os.path.join(folder, "box.wasm"), os.path.join(folder, "other.wasm")
-        shutil.copyfile(os.path.join(BUILT, "boxed-piece.wasm"), boxed)
+        shutil.copyfile(boxed_from, boxed)
         shutil.copyfile(os.path.join(BUILT, "check-piece.wasm"), other)
         w = p.root()
 
@@ -89,6 +116,44 @@ def main():
         s.guest("reload", "box")
         c.that("`reload` begins it anew, with what it kept", until(lambda: "Count: 2" in words("box"), 6), (words("box"), s.guest("status")))
 
+        # ---- what it asks of the session, which is in no box ----
+        def shown():
+            said = s.guest("picture", "box").split()
+            file = next((w.strip("',()") for w in said if w.strip("',()").endswith(".png")), "")
+            return pixel(file, 30, 130) if file else said
+        s.guest("do", "box", "press:G")
+        c.that("it shows a picture of its own", until(lambda: shown() == (255, 128, 32), 4), shown())
+        s.guest("do", "box", "press:W")
+        c.that("and none from outside of its folder", until(lambda: shown() != (255, 128, 32), 4), shown())
+        s.guest("do", "box", "press:C")
+        c.that("it puts nothing on the clipboard by itself", until(lambda: "nobody had pressed anything" in s.guest("notes", "box"), 4), s.guest("notes", "box"))
+        s.guest("do", "box", "press:S")
+        c.that("it does not fill the disk", until(lambda: "it may keep 4 MB in all" in s.guest("notes", "box"), 8), s.guest("notes", "box"))
+        saves = os.path.join(s.home, "saves", "box")
+        c.that("what it saved until then is there", 0 < sum(os.path.getsize(os.path.join(saves, n)) for n in os.listdir(saves)) <= 4 << 20, os.listdir(saves))
+        time.sleep(10)  # of notes, so many in ten seconds
+        s.guest("do", "box", "press:N")
+        c.that("nor the log", until(lambda: "it writes more than 20 notes in 10 seconds" in s.guest("notes", "box"), 4) and "another: 19" in s.guest("notes", "box") and "another: 25" not in s.guest("notes", "box"), s.guest("notes", "box"))
+        time.sleep(10)
+        s.guest("do", "box", "press:F")
+        c.that("a thousand sounds in one step are not a thousand", until(lambda: "more than 300 things in one step" in s.guest("notes", "box"), 4), s.guest("notes", "box"))
+        s.guest("do", "box", "press:P")
+        time.sleep(1)
+        began = time.monotonic()
+        c.that("what cannot be drawn takes nobody with it", words("other")[:1] == ["Count: 0"] and time.monotonic() - began < 6 and s.proc.poll() is None, time.monotonic() - began)
+        s.guest("do", "box", "press:P")
+        s.guest("reload", "box")
+        faults = s.guest("notes", "box").count("stopped")
+        s.guest("do", "box", "press:Q")
+        time.sleep(4)
+        c.that("one that has much to do, and is always behind, goes on", s.guest("notes", "box").count("stopped") == faults and "stopped" not in s.guest("status"), s.guest("notes", "box"))
+        s.guest("do", "box", "press:Q")
+        s.guest("do", "box", "press:H")
+        c.that("one that leaves nobody any time is stopped", until(lambda: "it held up all the others" in s.guest("notes", "box"), 45), s.guest("notes", "box"))
+        c.that("and all is quick again", (lambda t: words("other")[:1] == ["Count: 0"] and time.monotonic() - t < 2)(time.monotonic()), s.guest("status"))
+        s.guest("reload", "box")
+        until(lambda: "Count: 2" in words("box"), 6)
+
         # ---- boxed is what was allowed, and no native build gets in under that ----
         shutil.copyfile(PIECE, os.path.join(folder, "box.dll"))
         said = s.guest("reload", "box", os.path.join(folder, "box.dll"))
@@ -103,13 +168,67 @@ def main():
         said = s.guest("reload", "third", os.path.join(folder, "third.dll"))
         c.that("\"allow its rebuilds\", given to a boxed piece, lets no native one in", "waits for the person" in said and "piece, boxed" in s.guest("who", "third"), said)
 
+        s.guest("load", "fourth", s.lib(PIECE, "fourth.dll"))
+        w.do("allow fourth", "is loaded")
+        native = s.guest("who", "fourth")
+        s.guest("reload", "fourth", os.path.join(folder, "other.wasm"))
+        w.do("allow fourth", "new code is running")
+        now = s.guest("who", "fourth")
+        c.that("a boxed build in a native one's place may say what a window needs, and not anything", "any shape" in native and "piece, boxed" in now and "any shape" not in now and "zengine.Picture" in now, (native, now))
+
+        # ---- what is no piece of ours ----
+        for call in ("path_open", "sock_accept"):
+            wants = os.path.join(folder, call + ".wasm")
+            with open(wants, "wb") as f:
+                f.write(module_that_wants(call))
+            s.guest("load", call, wants)
+            w.enter(w.line("allow " + call))  # as root: the dialog has another question up
+            c.that("a module that asks for %s is not opened, though it was allowed" % call, until(lambda: call in s.guest("notes", call) and "wasi_snapshot_preview1" in s.guest("notes", call), 5) and not s.runs(call), (s.guest("notes", call), s.guest("log", "5")))
+        large = os.path.join(folder, "large.wasm")
+        with open(large, "wb") as f:
+            f.write(b"\0asm\x01\0\0\0" + bytes(17 << 20))
+        said = s.guest("load", "large", large)
+        c.that("one that is far too large is not looked at", "at most 16 MB" in said, said)
+        s.guest("load-weave", "quiet", os.path.join(folder, "other.wasm"), "check.quiet")
+        row = w.line("allow quiet")
+        c.that("a boxed weave may say nothing, until root gives it a word", row[1] and row[2].startswith("BOXED: ") and "may say nothing" in row[2], row)
+
         # ---- a restart ----
         s.guest("shutdown", "to see it come back", who="joshua")
         s.proc.wait(10)
+        with open(os.path.join(s.home, "held", "box.held"), "rb") as f:
+            c.that("it was not told where on this PC it is", b"libs" not in f.read())
         p.start()
         c.that("it comes back after a restart, with its count", until(lambda: "Count: 2" in words("box"), 8), words("box"))
     finally:
         p.end()
+
+    # ---- a session of an agent's own asks nobody, and boxed is boxed there too ----
+    s = trial.Trial(7757, "boxed-own")
+    try:
+        s.start()
+        os.makedirs(os.path.join(s.home, "libs", "assets"))
+        with open(os.path.join(s.home, "libs", "assets", "world.bin"), "wb") as f:
+            f.write(bytes(9 * 1024 * 1024))
+        with open(os.path.join(s.home, "libs", "assets", "as much as it is given.bin"), "wb") as f:
+            f.write(bytes(8 * 1024 * 1024 - 100))
+        s.guest("load", "box", s.lib(boxed_from, "box.wasm"))
+        who = s.guest("who", "box")
+        c.that("in developer mode a boxed piece may say no more than in another", "piece, boxed" in who and "zengine.Picture" in who and "any shape" not in who and "zengine.WindowWays" not in who, who)
+        c.that("a file that is too much to hand over is named", "world.bin" in s.guest("notes", "box") and "8 MB" in s.guest("notes", "box") and "as much" not in s.guest("notes", "box"), s.guest("notes", "box"))
+        s.guest("do", "box", "press:S")
+        until(lambda: "it may keep 4 MB in all" in s.guest("notes", "box"), 8)
+        s.stop()
+        s.start()
+        c.that("one with all the files and all the saves it may have begins again", until(lambda: s.guest("read", "box").splitlines()[:2] == ["Count: 0", "well"], 6), s.guest("notes", "box"))
+        s.stop()
+        for i in range(16):  # as another WeaverOS might have let it
+            with open(os.path.join(s.home, "saves", "box", "%d.save.json" % i), "w") as f:
+                f.write('{"much": "%s"}' % ("x" * (1 << 20)))
+        s.start()
+        c.that("one that cannot hold what it is given says so, and that is called no fault", until(lambda: "something it did failed" in s.guest("notes", "box"), 6) and "stopped on a fault" not in s.guest("notes", "box") and s.proc.poll() is None, s.guest("notes", "box"))
+    finally:
+        s.stop()
     return c.done()
 
 

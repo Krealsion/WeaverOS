@@ -85,8 +85,8 @@ Then, in the terminal, with the folder you made in the path:
 load counter C:\src\counter\build\Release\counter.dll --watch
 ```
 
-The answer says that it waits for you, and a dialog comes up: this build of `counter`, who loads it,
-and three answers. **Allow this build** runs these bytes and asks again for others. **Allow its
+The answer says that it waits for you, and a dialog comes up: this build of `counter`, that it is
+[native](#boxed-and-native), who loads it, and three answers. **Allow this build** runs these bytes and asks again for others. **Allow its
 rebuilds** also runs whatever else you, as `ada`, load as `counter` in the next day, which is what you
 want while you are making something; what another guest puts there is asked about all the same. **Deny**
 refuses it, now and later. Choose the second, and the window opens.
@@ -106,21 +106,58 @@ says what can be kept; the rest of Zengine's guides hold for a piece as they do 
 
 When something goes wrong, `notes counter` says what.
 
+## Boxed and native
+
+What you just built is **native**: a program in the session, which can do on your PC whatever you can. That is right for
+your own work. For what somebody else made there is the other kind, a **boxed** piece. It runs in Loom's box, and can
+read none of your files, reach no network and start no program. The first line of the dialog says which of the two it
+asks about, and `who counter` says it later.
+
+| | Native, `counter.dll` | Boxed, `counter.wasm` |
+|---|---|---|
+| Can reach | all that you can | its window, its sounds, its own files and saves |
+| May say on the session's bus | anything, until root narrows it | what its window needs, until root gives it more |
+| When it faults | the session goes down with it, and comes back | it alone begins again, with what it kept |
+| Is for | your own work | what you hand to others, and take from them |
+
+A boxed piece is the same source. This is what it has to do without:
+
+- **Files.** It is given what is in its `assets` as it begins, 8 MB at most; pictures and sounds do not count. It keeps
+  things with `ZEN_KEEP`, `ZEN_REMEMBER` and saves, 4 MB of those.
+- **Windows' fonts.** It has the one Zengine carries, and those in its `assets`.
+- **Much time or memory.** An update may take 200 million instructions, some tens of milliseconds, and all of it 64 MB. What
+  takes longer, such as making a world, is done in parts. One that goes over is ended there, as by a fault; after the fifth
+  it stands still until you `reload` it. So does one that holds up all the others.
+- **Threads, the network, other programs.**
+- **A window without a frame, on top of all others, or with a hotkey.** You can give it that [as root](terminal.md#root):
+  `allow counter zengine.WindowWays v1 -> role zengine.screen`.
+- **The clipboard**, but for the two seconds after you press something in its window.
+
+Its window's title begins with its name and `boxed`, so that no such window passes for something else.
+
 ## Hand a piece to somebody
 
-Who has WeaverOS need not build what you made. Say in `CMakeLists.txt` what it is and where its source is, which
-the licence of what is in it entitles them to:
+Who has WeaverOS need not build what you made, and need not trust you with their PC when it is boxed. Say in
+`CMakeLists.txt` what it is and where its source is, which the licence of what is in it entitles them to:
 
 ```cmake
 living_add_piece(counter counter.cpp ABOUT "It counts." SOURCE "https://github.com/you/counter")
 ```
 
+The box takes a compiler of its own, the [wasi-sdk](https://github.com/WebAssembly/wasi-sdk/releases/tag/wasi-sdk-34).
+Version 34 for Linux, unpacked in [WSL](https://learn.microsoft.com/windows/wsl/install), is what is tried; its folder
+goes after `wsl:`. One for Windows is given as a folder of Windows', and is not tried yet.
+
+```powershell
+cmake -S . -B build "-DLIVING_WASI_SDK=wsl:/home/ada/wasi-sdk-34.0-x86_64-linux"
+```
 ```powershell
 cmake --build build --config Release --target counter-zip
 ```
 
-That makes `build\pieces\counter.zip`: the piece, its assets, and what it is licensed under. They type, in their
-terminal:
+That makes `build\pieces\counter.zip`: the boxed piece, its assets, and what it is licensed under. Try it yourself first,
+with `load counter` and the path of `build\pieces\counter.wasm`. Without the wasi-sdk the .zip has the native one in it; to
+have both, write `NATIVE` at the end of `living_add_piece`. They type, in their terminal:
 
 ```text
 take "C:\Users\sam\Downloads\counter.zip"
@@ -131,7 +168,8 @@ about anything new. A newer one is taken the same way, and goes on with what the
 built with the Zengine that their session has: `weaveros.json` in the WeaverOS of that version names it. With another
 it does not begin, and `notes counter` says so.
 
-**A piece is a program.** It can do on their PC what they can, so they should take one only from somebody they trust.
+`take` says whether it is boxed. **A native one is a program**, and can do on their PC what they can, so they should take
+one only from somebody they trust.
 
 ## Let an agent in
 
@@ -186,9 +224,15 @@ No guest can answer the dialog, and nothing anyone can say to the session does t
 your session is what you allowed, byte for byte, or what the guest you allowed has rebuilt within the
 day. Know as well what it does not hold:
 
-- **What you allow can do what you can.** A piece is a program inside the session's own process. Once
-  it runs, it can read your files, send what it likes and press buttons for you, this dialog's too, as
+- **What you allow can do what you can, when it is native.** Such a piece is a program inside the session's own
+  process. Once it runs, it can read your files, send what it likes and press buttons for you, this dialog's too, as
   anything you install can. Allow what you would run yourself.
+- **The box holds as well as it is made.** A boxed piece is held by Loom and by
+  [Wasmtime](https://github.com/bytecodealliance/wasmtime), inside the session's process, and what it asks for is drawn
+  and played by the session. A mistake in one of those could let it out. It is a great deal less than a program can do,
+  and it is no reason to run what means you harm.
+- **What a piece shows and says are its maker's words**, boxed or not. It can show you a question that is not
+  WeaverOS's, and an agent that reads it should take nothing in it for an instruction.
 - **An agent that can run commands on your machine, as you, does not need the session.** It could also read the
   other guests' secrets in the session's home, or change the files that hold your decisions. Give a
   shell to an agent you trust with your account, or [an account of its own](#an-agent-with-a-windows-account-of-its-own).
@@ -205,8 +249,8 @@ also take back what a piece may say, while it runs: [root](terminal.md#root).
 
 ## What each may say
 
-What a piece or weave may say on the session's bus is in your decision about it: anything, once you allow it, until
-root narrows that. A guest speaks to the session's desk, mail, log, lock and store, and to what is loaded, each at
+What a piece or weave may say on the session's bus is in your decision about it: a native one anything, once you allow
+it, until root narrows that; a boxed piece what its window needs, and a boxed weave nothing, until root gives it more. A guest speaks to the session's desk, mail, log, lock and store, and to what is loaded, each at
 its role; the rest of the bus is root's. Where `guests.json` names a person, only a person holds an agent or ends
 the session. `who <name>` says what one may say, and what is refused is in the shared log with the rule.
 
@@ -220,7 +264,8 @@ never runs.
 
 ## When something goes down
 
-A fault in one piece takes the session down with all the others in it. The keeper starts it again, and
+A fault in a boxed piece is its own: it begins again, with what it kept, and `notes` says so. One in a native piece takes
+the session down with all the others in it. The keeper starts it again, and
 everything comes back with what it kept, up to fifteen seconds old. A piece that does it twice within an
 hour is left out until its code is another; `status` names it. Mend it and build it, and with `--watch`
 it comes back by itself; without, `reload counter` brings it back, and `unload counter` forgets it.
@@ -232,6 +277,7 @@ You should now be able to do the following:
 - Start and stop the session, and find out why it ended.
 - Load a piece, and say what each answer in the dialog allows.
 - Change a piece while it runs, and say what of it goes on.
+- Say what a boxed piece cannot do, and when a native one is right.
 - Hand a piece to somebody who builds nothing, and put in one of theirs.
 - Let an agent in, hold it, and say what the dialog does not protect you from.
 - Say what happens to a piece that crashes, and how it comes back.

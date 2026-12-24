@@ -1,0 +1,74 @@
+#include "session.hpp"
+
+// What the session does for a boxed piece. The box ends what the piece does itself; what it asks for is done out here,
+// by code that may do anything. So what it asks for is held to what a window needs: its own folder's files, a
+// picture that others can wait for, and so much room and no more. A native piece is held to none of it, as it could do
+// all of that itself.
+
+#include "small.hpp"
+
+#include <handed.hpp>
+
+namespace living {
+
+namespace {
+constexpr int most_asked = 300;                              // between two steps: pictures, sounds, saves, words
+// It is given all its files and saves as it begins, and holds each several times while it reads them, in the 64 MB
+// that are its own.
+constexpr std::uintmax_t most_kept = 4 * 1024 * 1024;
+constexpr std::size_t most_handed = 8 * 1024 * 1024;
+// A step or a picture may take 25 ms, and a fifth of all the time beyond that. A game that is heavy and means well
+// stays within it at thirty steps a second; one that leaves the others nothing is stopped within a quarter of a minute.
+constexpr double free_ms = 25, most_late = 5000;
+} // namespace
+
+void Session::hold_to_box(Piece& p, const fs::path& running) {
+  if (std::exchange(p.boxed, is_boxed(running)) != p.boxed) p.assets->forget(); // what the other kind was shown
+  p.assets->stay_inside(p.boxed);
+  p.screen->strict(p.boxed);
+  p.shelf->hold_to(p.boxed ? most_kept : 0);
+  p.said = 0, p.late = 0, p.faults = 0;
+}
+
+Piece* Session::heard(loom::WeaveId id) {
+  Piece* p = piece_of(id);
+  if (!p || !p->boxed) return p;
+  if (p->stopped) return nullptr;
+  if (++p->said <= most_asked) return p;
+  refused(*p, "it asked for more than " + std::to_string(most_asked) + " things in one step, and the rest was not done");
+  return nullptr;
+}
+
+bool Session::may_note(Piece& p) {
+  const double now = now_ms();
+  if (now - p.notes_from > 10'000) p.notes_from = now, p.notes = 0;
+  if (++p.notes == 21) note(p.name, "it writes more than 20 notes in 10 seconds, and the rest is left out", true);
+  return p.notes <= 20;
+}
+
+void Session::refused(Piece& p, const std::string& what) {
+  if (!what.empty() && may_note(p)) note(p.name, what, true);
+}
+
+void Session::held_up(Piece& p, double ms) {
+  if (p.stopped) return;
+  p.late += std::max(0.0, ms - free_ms);                     // and Session::run takes a fifth of the time off it
+  if (p.late > most_late)
+    stop(p, "it held up all the others", "it held up all the others, by 5 seconds and more, and is stopped now. `reload " + p.name + "` begins it anew, with what it kept");
+}
+
+void Session::stop(Piece& p, const std::string& why, const std::string& said) {
+  if (!p.stopped && !said.empty()) note(p.name, said, true);
+  p.trouble = why, p.stopped = p.paused = true;
+  tell(_desk_id, Stepped{p.name, p.step + 1'000'000'000}); // whoever waits for a step of it waits no more
+}
+
+void Session::hand_files(Piece& p) {
+  if (!p.boxed || !_kernel->accepts(p.id, zen::msg::Files::zen_name, zen::msg::Files::zen_version)) return;
+  std::string left_out;
+  const zen::msg::Files files = zen::files_of(p.assets_folder, most_handed, &left_out);
+  if (!left_out.empty()) note(p.name, "its files are more than the 8 MB a boxed piece is handed; it has to do without " + left_out, true);
+  if (!files.files.empty()) tell(p.id, files);
+}
+
+} // namespace living

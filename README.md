@@ -6,6 +6,11 @@ while it runs, and keeps what it holds. Nothing an agent loads **into your sessi
 have said yes to it, to that build or to its rebuilds for a day, in a dialog that no guest can answer,
 or as root, behind Windows' own prompt.
 
+What somebody else made is best run **boxed**: such a piece has its window and what it keeps, and can read none of
+your files, reach no network and start no program. What you make yourself runs as native code, with all that a program
+can do. The dialog says which of the two it asks about, and [starting out](docs/start.md#boxed-and-native) says what
+each is for.
+
 That dialog looks after the session you share. It is no fence around an agent: one that can run
 commands on your machine can do there what you can, and its own try-out sessions ask nobody.
 [What the dialog holds](docs/start.md#what-the-dialog-holds) says exactly what it does and does not do.

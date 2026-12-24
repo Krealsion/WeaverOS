@@ -4,7 +4,7 @@
 # Loom, which a running session can hand everything to a new build of (core_api.h).
 
 add_library(living-core SHARED core.cpp core_api.h session.cpp store.cpp mail.cpp
-            turns.cpp stand_ins.cpp speech.cpp root.cpp root.hpp root_pipe.cpp root_pipe.hpp decide.cpp port.cpp logs.cpp holds.cpp small.hpp session.hpp living.hpp weaves.hpp approvals.cpp
+            turns.cpp stand_ins.cpp speech.cpp boxed.cpp root.cpp root.hpp root_pipe.cpp root_pipe.hpp decide.cpp port.cpp logs.cpp holds.cpp small.hpp session.hpp living.hpp weaves.hpp approvals.cpp
             asker.cpp approvals.hpp)
 target_link_libraries(living-core PRIVATE zengine-player living-held living-store living-mail living-log
                       loom::bridge loom::host-policy loom::console terminal-line

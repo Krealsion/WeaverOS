@@ -154,14 +154,16 @@ void Session::tell_traps() {
     // The box said it where nobody looks; what it says of itself has how often, and whether it goes on.
     const std::string box = _kernel->containment(p->name);
     if (box.find("quarantine") != std::string::npos) {
-      constexpr const char* stopped = "it stopped on a fault too often";
-      if (!p->stopped) note(p->name, "it stopped on a fault too often, and is stopped now. What it kept is as it was before. `reload " + p->name + "` begins it anew, and session.out has the fault", true);
-      p->trouble = stopped, p->stopped = p->paused = true;
-      tell(_desk_id, Stepped{p->name, p->step + 1'000'000'000}); // whoever waits for a step of it waits no more
+      stop(*p, "it stopped on a fault too often", "it stopped on a fault too often, and is stopped now. What it kept is as it was before. `reload " + p->name + "` begins it anew, and session.out has the fault");
       continue;
     }
     const std::size_t at = box.find("reloads after a trap: ");
-    note(p->name, "it stopped on a fault, and goes on from what it last kept" + (at == std::string::npos ? "" : " (" + box.substr(at + 22, box.find(" spent", at) - at - 22) + " times)") + "; session.out has the fault", true);
+    const std::string times = at == std::string::npos ? "" : box.substr(at + 22, box.find(" spent", at) - at - 22);
+    if (const int faults = std::atoi(times.c_str()); std::exchange(p->faults, faults) == faults) { // it said so itself, and is as it was
+      if (may_note(*p)) note(p->name, "something it did failed, such as finding more memory; it goes on", true);
+      continue;
+    }
+    note(p->name, "it stopped on a fault, and goes on from what it last kept (" + times + " times); session.out has the fault", true);
     hand_files(*p); // it was made anew, and has none
   }
   for (const auto& w : _weaves)

@@ -120,7 +120,8 @@ says `CHANGED`, and the next Enter only says that you saw it.
 | `quit` | closes root, and leaves the terminal |
 
 A rule is written as `zengine.Picture v1 -> role zengine.screen`, `Tick v1 -> any target`, or `any shape -> any
-target`, which is what a piece has once you allow it. A piece needs some of its words to be of use: one that
+target`, which is what a [native](start.md#boxed-and-native) piece has once you allow it. A boxed one has just what its
+window needs. What `allow` shows begins with `BOXED` or `NATIVE`. A piece needs some of its words to be of use: one that
 may not say `zengine.Picture` draws nothing new. What you take back is taken back at once, and stays so after
 restarts, for its rebuilds, and when an older copy of the session's home is put back.
 
@@ -183,8 +184,9 @@ words do not.
 - **No guest, piece or weave can type into the terminal through the session.** But a program that runs as you can press keys, and read and
   write your files, your own log and your decisions too; and it can write into a running program of yours,
   such as the session.
-- **A piece is a program inside the session.** What it says is checked. What it does is not: it can do
-  whatever the session can. Allow what you would run yourself.
+- **A native piece is a program inside the session.** What it says is checked. What it does is not: it can do
+  whatever the session can. Allow what you would run yourself. [A boxed one](start.md#boxed-and-native) can do no more than
+  its window needs, as far as the box holds.
 - **A key that was already down** when the window or the session's dialog came up decides nothing.
 - A **hold** closes the door to an agent. It does not stop a program that the agent runs on your machine.
 

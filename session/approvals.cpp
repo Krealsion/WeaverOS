@@ -116,7 +116,7 @@ loom::AdmissionPolicy Session::approvals_policy() {
         a.artifact = req.name;
         a.may_run = true;
         a.content_id = build;
-        if (rule == nullptr) a.send = first_speech(a.artifact, path_of(req.path));
+        a.send = speech_for(a.artifact, path_of(req.path));
         a.note = std::format("build {} allowed by the person's \"rebuilds until {}\" for {}",
                              brief(build), allowed->until_text, allowed->owner);
         std::string why;
@@ -206,9 +206,9 @@ bool Session::hold(Request r, std::string* words) {
 }
 
 std::string Session::bus_words(const Request& r) const {
-  const Decision* had = _store.find(r.artifact);
-  const std::vector<std::string> may = had ? had->send : first_speech(r.artifact, path_of(r.file));
+  const std::vector<std::string> may = speech_for(r.artifact, path_of(r.file));
   if (std::ranges::find(may, say_anything) != may.end()) return "anything, which `revoke " + r.name + "` as root takes back";
+  if (may == what_a_window_needs()) return "what its window needs, and no more";
   std::string out;
   for (const std::string& rule : may) out += (out.empty() ? "" : ", ") + rule;
   return out.empty() ? "nothing" : "this and no more: " + out;
@@ -342,7 +342,7 @@ void Session::approvals_turn() {
         rule.may_run = true;
         rule.trust_rebuilds = false;
         rule.content_id = build;
-        if (_store.find(artifact) == nullptr) rule.send = first_speech(artifact, running);
+        rule.send = speech_for(artifact, running);
         rule.note = std::format("allowed by the person with everything running at {}, at {}'s ask",
                                 at_text(now_seconds()), seed.asker);
         std::string why;
@@ -409,7 +409,7 @@ bool Session::decide(Request r, Choice choice, const std::string& how, std::stri
   rule.trust_rebuilds = false;
   // One allowed for the first time may say anything, or what root said it may. Another build of it says what
   // the one before was let say: no more, though its code is new.
-  if (rule.may_run && r.kind != Request::Kind::Core && had == nullptr) rule.send = first_speech(r.artifact, path_of(r.file));
+  if (rule.may_run && r.kind != Request::Kind::Core) rule.send = speech_for(r.artifact, path_of(r.file));
   const char* chose = choice == Choice::Deny ? "denied" : choice == Choice::AllowBuild ? "allowed this build" : "allowed its rebuilds for a day";
   rule.note = std::format("{} {}, asked by {}", chose, how, r.asker);
   std::string why;

@@ -137,6 +137,8 @@ struct Crashes {
   std::string build;
 };
 
+inline double now_ms() { return double(SDL_GetTicksNS()) / 1e6; }
+
 /// One piece in the session.
 struct Piece {
   std::string name, owner; ///< `owner`: whose library it runs, who loaded or last reloaded it from there
@@ -159,7 +161,12 @@ struct Piece {
   bool to_pick_up = false; ///< what it kept is given back once its Begin has been heard
   Crashes crashes;
   bool boxed = false;     ///< it runs in Loom's box, and is handed its files, as it can read none
-  bool stopped = false;   ///< it faulted there more often than the box takes, and moves no more until it is reloaded
+  bool stopped = false;   ///< it faulted there more often than the box takes, or held up the others: it moves no more until it is reloaded
+  int faults = 0;         ///< boxed: how often the box made it anew after one
+  int said = 0;           ///< boxed: how much it asked of the session since its last step
+  double late = 0;        ///< boxed: how long it held up the others lately, in milliseconds
+  int notes = 0;          ///< boxed: how many were written of it, since then
+  double notes_from = -1e9;
 };
 
 /// One weave with no window, at a role of its own: a service the pieces ask.
@@ -427,6 +434,10 @@ public:
   // ---- for the session's own participants, inside a delivery ----
 
   Piece* piece_of(loom::WeaveId id);
+  // For what a boxed piece asks of the session (boxed.cpp):
+  bool may_note(Piece& p);                             ///< whether it has written little enough lately to write again
+  Piece* heard(loom::WeaveId id);                      ///< the piece that asks for something, or null when it asks for too much
+  void refused(Piece& p, const std::string& what);     ///< said in the log, now and then; nothing for no words
   Piece* piece_named(const std::string& name);
   /// Write it down: in the session's log, and, when `heard`, in the notes a guest reads.
   void note(const std::string& piece, std::string words, bool trouble, bool heard = true);
@@ -545,6 +556,10 @@ public:
 
 private:
   void begin(Piece& p, loom::Mail* mail);
+  // What the session does for a boxed piece is done outside of the box (boxed.cpp).
+  void hold_to_box(Piece& p, const fs::path& running); ///< whether it is boxed, and what is done for it accordingly
+  void held_up(Piece& p, double ms);                   ///< by one step or one picture of it
+  void stop(Piece& p, const std::string& why, const std::string& note);
   void hand_files(Piece& p); ///< to one in the box
   void tell_traps();         ///< which of them stopped on a fault, and go on
   void step(Piece& p, int times);
@@ -604,6 +619,8 @@ private:
   /// What a build that is allowed for the first time may say: anything, but for what root made of it.
   /// One in the box may say what a window is made of, at its first and in developer mode too; `file`: its library.
   std::vector<std::string> first_speech(const std::string& artifact, const fs::path& file) const;
+  std::vector<std::string> speech_for(const std::string& artifact, const fs::path& file) const;   ///< this build, once it is allowed
+  static std::vector<std::string> what_a_window_needs(); ///< what a boxed piece may say, until root gives it more
   void unmount(Piece& p);
   /// The name its standing decision is under: a piece's, a weave's, or for a stand-in its weave's.
   std::string artifact_of(loom::WeaveId id) const;

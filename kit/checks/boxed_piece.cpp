@@ -1,6 +1,9 @@
 // boxed-piece: what kit/checks/boxed.py runs in Loom's box. It shows a picture and words of its own, keeps a count,
 // and does on a key what a piece should not: T faults, L never ends, D goes too deep, M wants all the memory there
-// is, and O asks for a window with no frame on top of all others.
+// is, and O asks for a window with no frame on top of all others. What it asks the session for is no better: W shows a
+// picture from outside of its folder, C puts words on the clipboard, S saves more than fits, N writes a thousand notes,
+// F plays a thousand sounds at once, P draws what cannot be drawn, and H leaves nobody else any time. Q is a
+// piece that has much to do, and means well.
 #include <zengine.hpp>
 
 #include <cstdlib>
@@ -8,11 +11,18 @@
 #include <vector>
 using namespace zen;
 
+struct Copier : Component {
+  void copy() { ui()->copy("what nobody copied"); }
+};
+
 class Boxed : public GameState {
 public:
   int count = 0;
-  ZEN_KEEP(count);
-  std::string said = "well";
+  std::string much;
+  ZEN_KEEP(count, much);
+  std::string said = "well", shown;
+  int heavy = 0, busy = 0;
+  bool absurd = false;
 
   static Window window() { return {.title = "Boxed", .width = 320, .height = 200}; }
 
@@ -37,9 +47,40 @@ public:
       }
     }
     if (input.pressed(Key::O)) window_ways.frameless = window_ways.on_top = true;
+    if (input.pressed(Key::W)) shown = "../outside.png";
+    if (input.pressed(Key::G)) shown = "ship.png";
+    if (input.pressed(Key::C)) _copier->copy();
+    if (input.pressed(Key::S)) _saves = 20;
+    much = _saves > 0 ? std::string(1 << 18, 'x') : "";
+    if (_saves > 0) save_game(std::to_string(_saves--));
+    if (input.pressed(Key::N))
+      for (int i = 0; i < 250; ++i) log("a word, and another: {}", i);
+    if (input.pressed(Key::F))
+      for (int i = 0; i < 1000; ++i) play(Tone{});
+    if (input.pressed(Key::P)) absurd = !absurd;
+    if (input.pressed(Key::H)) heavy = 15;
+    if (input.pressed(Key::Q)) busy = busy ? 0 : 7; // 140 of the 200 million steps it may take
+    for (volatile int i = 0; i < busy * 2'000'000;) i = i + 1; // quick ones
+    for (volatile int i = 0; i < heavy * 4'000; i = i + 1) {   // and slow ones
+      try {
+        if (i >= 0) throw std::to_string(i);
+      } catch (const std::string& s) {
+        _last = s;
+      }
+    }
+  }
+  void draw(Graphics& g) override {
+    if (!shown.empty()) g.draw_image(shown, Rectangle{0, 100, 60, 60});
+    if (!absurd) return;
+    g.fill_shader({0, 0, 50, 50}, "r = " + std::string(20000, '('));
+    g.draw_image("ship.png", {-1e7, -1e7, 1e9, 1e9});
+    for (int i = 0; i < 300; ++i) g.fill_pattern({0, 0, 5000, 5000}, {"dots", colors::white, 9.0 + i, 3});
   }
 
 private:
+  int _saves = 0;
+  std::string _last;
+  Copier* _copier = &root.add<Copier>();
   static int deep(int n) {
     volatile char room[512];
     room[0] = char(n);

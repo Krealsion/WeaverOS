@@ -69,10 +69,7 @@ std::string Session::artifact_named(const std::string& name) const {
   return {};
 }
 
-std::vector<std::string> Session::first_speech(const std::string& artifact, const fs::path& file) const {
-  if (const auto at = _speech.find(artifact); at != _speech.end()) return at->second;
-  if (!is_boxed(file)) return {"any shape -> any target"};
-  if (artifact.starts_with("weave.")) return {};
+std::vector<std::string> Session::what_a_window_needs() {
   // What a window is made of. Not how it stands among the others (WindowWays): one with no frame, on top of
   // everything, could look like something else.
   std::vector<std::string> out;
@@ -83,6 +80,21 @@ std::vector<std::string> Session::first_speech(const std::string& artifact, cons
   may.operator()<Save, DropSave, Remember>(zen::role::shelf);
   may.operator()<Note, Quit>(zen::role::conductor);
   return out;
+}
+
+std::vector<std::string> Session::first_speech(const std::string& artifact, const fs::path& file) const {
+  if (const auto at = _speech.find(artifact); at != _speech.end()) return at->second;
+  if (!is_boxed(file)) return {"any shape -> any target"};
+  return artifact.starts_with("weave.") ? std::vector<std::string>{} : what_a_window_needs();
+}
+
+std::vector<std::string> Session::speech_for(const std::string& artifact, const fs::path& file) const {
+  const Decision* had = _store.find(artifact);
+  if (had == nullptr) return first_speech(artifact, file);
+  // Anything at all is what a native one is given, as it could do as much anyway. A boxed one in its place could not,
+  // so it does not come by that with the name.
+  if (is_boxed(file) && !_speech.contains(artifact) && std::ranges::find(had->send, "any shape -> any target") != had->send.end()) return first_speech(artifact, file);
+  return had->send;
 }
 
 bool Session::root_would(What what, const std::string& name, const std::string& rule, std::string* does, std::string* right) const {
@@ -107,7 +119,7 @@ bool Session::root_would(What what, const std::string& name, const std::string& 
     if (r == _requests.end()) return no("nothing about '" + name + "' waits for you: " + decision_of(name));
     return *does = std::format("{}lets '{}' run, {}'s, from {}: build {} and no other; it {} now, and may say {}", r->kind == Request::Kind::Core ? "" : r->boxed ? "BOXED: " : r->was_boxed ? "NATIVE, and it was boxed until now: " : "NATIVE: ", name, r->owner, r->file, r->build,
                                r->kind == Request::Kind::Core ? "takes the session over" : r->kind == Request::Kind::Reload ? "takes the place of the code that runs" : "is loaded",
-                               r->kind == Request::Kind::Core ? "anything" : listed(now ? now->send : first_speech(artifact, path_of(r->file)))), true;
+                               r->kind == Request::Kind::Core ? "anything" : listed(speech_for(artifact, path_of(r->file)))), true;
   }
   case What::Deny:
     if (denied) return no("'" + name + "' is denied already");

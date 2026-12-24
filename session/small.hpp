@@ -48,6 +48,13 @@ inline bool is_boxed(const fs::path& file) {
   return in.read(first, 4) && first[0] == '\0' && first[1] == 'a' && first[2] == 's' && first[3] == 'm';
 }
 
+/// No more than this many bytes of it, cut where a letter ends.
+inline std::string short_of(const std::string& words, std::size_t most) {
+  if (words.size() <= most) return words;
+  while (most > 0 && (std::uint8_t(words[most]) & 0xC0) == 0x80) --most;
+  return words.substr(0, most) + "...";
+}
+
 /// Written beside and moved into place, so that a reader never finds half of it.
 inline bool write_file(const fs::path& p, const std::string& bytes) {
   const fs::path tmp = p.string() + ".tmp";

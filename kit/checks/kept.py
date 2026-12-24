@@ -202,6 +202,18 @@ def main():
             s.guest("load", "nolib", bad)  # which is written down
         c.that("it goes on when nobody reads any more what it prints", s.proc.poll() is None and "session " in s.guest("status"), s.proc.poll())
 
+        # ---- whom one holds and what one denied, when it cannot be read ----
+        s.stop()
+        beside = s.home + ".decisions.json"
+        with open(beside, encoding="utf-8") as f:
+            whole = f.read()
+        with open(beside, "w", encoding="utf-8") as f:
+            f.write(whole[:len(whole) // 2])
+        c.that("a session that cannot read whom its person holds does not begin as if there were nobody", not s.start() and "says whom you hold" in s.read("said.txt"), s.read("said.txt")[-300:])
+        with open(beside, "w", encoding="utf-8") as f:
+            f.write(whole)
+        s.start()
+
         # ---- one session a home, and no home of somebody else's ----
         r = subprocess.run([PROGRAM, "--home", s.home, "--headless"], capture_output=True, text=True, timeout=20)
         c.that("a second session in the same home is refused", r.returncode == 1 and "runs in" in r.stderr, r.stderr)

@@ -46,6 +46,14 @@ It goes through the rest one by one, [as on Windows](setup.md), and names the pr
 `build/weaveros/weaveros` in your clone. Ubuntu 24.04 has no SDL 3; there it is built along, from the source that
 `weaveros.json` names.
 
+An application of your own is built by `python3 weaveros.py make <folder>`, which finds what the setup got. That is not on your `PATH`:
+on Ubuntu 24.04 the compiler is called `g++-14`, and CMake lies in `~/.weaveros/tools`. For CMake by hand, as [starting
+out](start.md) has it, this tells the shell that you are in, from the folder of your clone:
+
+```bash
+eval "$(python3 weaveros.py needs --shell)"
+```
+
 ### In WSL
 
 WeaverOS runs in WSL on Windows 11, and its windows come up on Windows' desktop. That was tried on a display that nobody sees,

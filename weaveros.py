@@ -65,7 +65,7 @@ def make(*targets):
         import linux
         at_once = linux.at_once()
         if not os.path.isfile(os.path.join(folder, "CMakeCache.txt")):
-            more = linux.first_configure(env)
+            more = ["-DCMAKE_BUILD_TYPE=Release"]
     steps = [["cmake", "-S", HERE, "-B", folder, *more],
              ["cmake", "--build", folder, "--config", "Release", "--parallel", str(at_once)]]
     if targets:
@@ -237,6 +237,8 @@ def main():
         return test(sys.argv[2:])
     if sys.argv[1:2] == ["release"]:  # and so are these (release/release.py)
         return release(sys.argv[2:])
+    if sys.argv[1:2] == ["needs"]:  # and these, of which the first may begin with a dash (kit/needs)
+        return where.needs().main(sys.argv[2:])
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     p.add_argument("--home", default=where.HOME, help="the session's home (default: %(default)s)")
     sub = p.add_subparsers(dest="command", required=True)

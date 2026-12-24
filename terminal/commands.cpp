@@ -192,6 +192,7 @@ const std::vector<Command>& commands() {
       {"log follow", "what comes into a log, as it comes; `log stop` ends it", logs, "living.log.Look", {of, tag}, show_log, 30, 1, {{"words", ""}, {"since", "-1"}, {"most", "5"}}},
       {"log note", "put a line into the shared log, for every agent", logs, "living.log.Write", {{"words", What::Rest}}, show_log, 30, 1, {{"of", ""}, {"tag", "0"}}},
       {"logs", "the logs, to look through and to follow, in a tab; `open logs`: in a window", "", "", {{"words", What::Rest, "", false}}},
+      {"needs", "what WeaverOS wants from outside, and getting what is missing, in a tab: `needs applications`, `agents`, `git`, `native` or `build`", "", "", {{"words", What::Rest, "", false}}},
       {"push", "your repositories, what each has that was not sent yet, and the sending of it after your yes, in a tab; `open push`: in a window", "", "", {{"words", What::Rest, "", false}}},
       {"commits", "what is new in your repositories since it was last sent, in a tab; `commits --since yesterday`: since then", "", "", {{"words", What::Rest, "", false}}},
       {"run", "a text program, in a tab of this window", "", "", {{"program", What::Rest}}},

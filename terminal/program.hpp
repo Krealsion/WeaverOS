@@ -26,6 +26,10 @@ Start start_of(const std::filesystem::path& program, const std::vector<std::stri
 /// The same to be read by a person.
 std::string shown(const Start& start);
 
+/// Has what was installed since this was started found too, by this and by what it starts: Windows puts its folder on the
+/// PATH of what is opened anew from the desk alone. On Linux it is found where it always was.
+void renew_path();
+
 class Program {
 public:
   /// `wake` is called on a thread of this object's when there is something to take, or the program has ended. `door`: it is

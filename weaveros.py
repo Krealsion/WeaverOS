@@ -201,6 +201,8 @@ def main():
     s = sub.add_parser("update")
     s.add_argument("--as", dest="who", required=True)
     s.add_argument("--why", default="a newer build")
+    for each in sub.choices.values():  # after the command as well as before it: here only when it is said
+        each.add_argument("--home", default=argparse.SUPPRESS, help="the session's home")
     a = p.parse_args()
     a.home = os.path.abspath(a.home)
     if a.command in ("start", "status"):

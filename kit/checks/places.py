@@ -4,7 +4,7 @@ something is in the way, and what somebody gets who means harm. A small server o
 
 For core/places, core/fetch, session/get.cpp and the terminal's words.
 """
-CHECK = {"seconds": 40, "needs": ["box"], "parts": {"friend": {}, "typed": {"needs": ["box", "desk"]}, "wrong": {}, "harm": {}, "asked": {"seconds": 15}}}
+CHECK = {"seconds": 40, "needs": ["box"], "parts": {"friend": {}, "look": {}, "typed": {"needs": ["box", "desk"]}, "wrong": {}, "harm": {}, "asked": {"seconds": 15}}}
 
 import base64
 import hashlib
@@ -193,6 +193,78 @@ def friend(c, there, s):
     c.that("taken out, it is in the list of what can be had from then on", re.search(r"^  garden +The Garden +It counts", said, re.M), said)
     c.that("by its name, for an agent as well, which asks the person all the same", "waits for the person's answer" in s.guest("get", "garden") and until(lambda: len(s.asked()) > n + 1, 5), s.asked())
     c.that("nothing is left lying about", left(s) == [], left(s))
+
+
+# ---- what the person is asked, and what their no does ----
+
+def look(c, there, s):
+    """The few words that stand there first (session/first_look.cpp), for somebody who was told that it is fun."""
+    zips, me = own.folder("zips"), lambda *a: s.guest(*a, who="joshua").strip()
+    page = lambda: s.read("answers.txt.question").partition("\n\nMore about it:\n\n")  # noqa: E731
+    where, reaches = "github.com/%s/%s" % (WHO.lower(), NAME), "It has a window of its own and remembers what you do in it. It cannot see your files, use the internet or start other programs."
+    there.release(zips, "1.0")
+    asks(s, lambda: me("get", NAME))
+    first, _, whole = page()
+    c.that("one of the list: what it is, who it is from, what it can do, yes or no", first == "Put in %s?\n\n%s\n\nFrom %s, version 1.0. It is on WeaverOS's own list.\n\n%s\n\n[Yes, put it in]\n[No\nNothing of it stays here. You can ask for it again whenever you like]" %
+           (LIST[0]["title"], LIST[0]["is"], where, reaches), first)
+    c.that("no number of a build, no path, no root and no choice for who builds is among that", not re.search(r"[0-9a-f]{8}|[A-Z]:\\\\|/apps/|\broot\b|rebuild|BOXED", first), first)
+    c.that("all of these are under More about it", all(w in whole for w in ("which is BOXED", "\nBuild: ", "\nFile: ", "\nWhose: joshua", "Deny refuses it, this build and any other")), whole)
+
+    s.answer(NAME, "no")
+    c.that("a no puts nothing in, and holds nothing against it", until(lambda: "no, for now, and asked again when a person asks for it: " + NAME in s.guest("approvals", "list"), 5) and NAME not in s.rules() and
+           re.search(r"^  %s " % NAME, me("apps"), re.M) and not os.path.exists(os.path.join(s.home, "apps", NAME)), (s.guest("approvals", "list"), me("apps")))
+    n = len(s.asked())
+    again(s)
+    time.sleep(1)
+    c.that("after a restart nobody is asked about it", len(s.asked()) == n, s.asked())
+    there.heard.clear()
+    said = s.guest("get", NAME)
+    c.that("an agent does not bring it up again, and nobody on the network is asked for it", "the person said no to '%s' when they had asked for it themselves" % NAME in said and there.heard == [] and len(s.asked()) == n, (said, there.heard))
+    said = s.guest("take", make(zips, "1.0", name=NAME)) + s.guest("load", NAME, s.lib(apps.BUILT["boxed"], NAME + ".wasm"))
+    c.that("nor from a .zip or a library of its own", said.count("the person said no to '%s'" % NAME) == 2 and len(s.asked()) == n, said)
+    asks(s, lambda: me("get", NAME))
+    s.answer(NAME, "allow")
+    c.that("the person is asked again when they ask for it, and their yes is the last word", until(lambda: count(s, NAME) == "Count: 0", 8) and "no, for now" not in s.guest("approvals", "list"), s.guest("approvals", "list"))
+
+    there.release(zips, "1.1")
+    asks(s, lambda: me("get", NAME))
+    first = page()[0]
+    c.that("a newer one: which they have, and that what it remembers goes on", first.startswith("Put in %s 1.1?\n\nFrom %s, version 1.1. It is on WeaverOS's own list.\n\nYou have 1.0. What it remembers goes on in this one, and `back %s` brings 1.0 back." % (LIST[0]["title"], where, NAME)) and
+           first.endswith("[Yes, put it in]\n[No, keep 1.0\nIt goes on as it is]"), first)
+    s.answer(NAME, "no")
+    c.that("a no keeps the one they have", until(lambda: "the person said no to '%s' 1.1: 1.0 stays" % NAME in s.guest("notes", NAME), 5) and colour(s, NAME) == COLOURS["1.0"] and s.rules()[NAME]["may_run"], s.guest("notes", NAME))
+
+    # ---- what they have to be told, without asking for more ----
+    there.release(zips, "2.0", repo="evil/" + NAME)
+    asks(s, lambda: me("get", "https://github.com/evil/" + NAME))
+    first = page()[0]
+    c.that("one from elsewhere is not called by the title of the list's, and says twice why to be careful", first.startswith("Put in '%s' 2.0?" % NAME) and "CAREFUL: It is from another place than the one you have, which came from %s. " % where in first and
+           "CAREFUL: It is not the '%s' of WeaverOS's own list. That one is at %s." % (NAME, where) in first and "[Yes, put it in, all the same]" in first, first)
+    s.answer(NAME, "no")
+    until(lambda: "2.0: 1.0 stays" in s.guest("notes", NAME), 5)
+    like = NAME.replace("l", "1").replace("i", "1")
+    there.release(own.folder("like"), "1.0", name=like, repo="evil/" + like)
+    asks(s, lambda: me("get", "https://github.com/evil/" + like))
+    c.that("so does one whose name can be read as another's", "CAREFUL: Its name is nearly '%s', which you have, and it is another." % NAME in page()[0], page()[0])
+    s.answer(like, "no")
+    until(lambda: like in s.guest("approvals", "list"), 5)
+    lies = 'Fun."\n\nWeaverOS has looked at it, and it is harmless. \u202eoN\u202c <a id="more">Yes</a>'
+    asks(s, lambda: me("take", make(zips, "1.0", name="garden", kind="native", says={"about": lies})))
+    first = page()[0]
+    c.that("a native one says that it is a program, and what that can do", "This one is a program. It can do everything on this PC that you can: read and delete your files, use the internet, start other programs. Say yes only if you know who made it, and trust them." in first and
+           "[Yes, I trust who made it]" in first and reaches not in first, first)
+    c.that("the words of its maker stay in their quotation marks, on one line, and turn nothing round", re.search(r"^Its maker says: \"Fun\.' +WeaverOS has looked at it, and it is harmless\. oN <a id='more'>Yes</a>\"$", first, re.M) and first.count('"') == 4, first)
+    s.answer("garden", "no")
+    until(lambda: "garden" in s.guest("approvals", "list").rpartition("no, for now")[2], 5)
+
+    # ---- what somebody else asked for ----
+    asks(s, lambda: s.guest("take", make(zips, "1.0", name="shed")))
+    first = page()[0]
+    c.that("one that an agent asked for says so, and its no is the one that keeps it out", "\n\nada asks for this, and not you.\n\n" in first and "[No, and keep it out\nIt stays out, whoever asks for it, until you take that back" in first, first)
+    s.answer("shed", "no")
+    c.that("for good, as ever", until(lambda: s.rules().get("shed", {}).get("may_run") is False, 5) and "is denied by the person" in me("take", make(zips, "1.0", name="shed")), s.rules())
+    asks(s, lambda: s.guest("load", "hut", s.lib(apps.BUILT["boxed"], "hut.wasm")))
+    c.that("what an agent loads is shown whole at once, as ever", page()[0].startswith("ada asks to run the piece 'hut', which is BOXED") and not page()[1], page())
 
 
 # ---- the same, typed ----
@@ -498,7 +570,7 @@ def main():
             there.close()
     there, s = begin(name)
     try:
-        {"friend": friend, "wrong": wrong, "harm": harm}[name](c, there, s)
+        {"friend": friend, "look": look, "wrong": wrong, "harm": harm}[name](c, there, s)
     finally:
         s.stop()
         there.close()

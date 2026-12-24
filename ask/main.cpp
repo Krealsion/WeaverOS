@@ -43,6 +43,7 @@
 namespace {
 
 constexpr int door = 3;
+constexpr int more = 301, less = 302; ///< from the first look to the whole question, and back: neither is an answer
 void say(const std::string& words) { (void)!::send(door, words.data(), words.size(), MSG_NOSIGNAL); }
 int cannot(const std::string& why) { return say("cannot " + why), 1; }
 
@@ -87,7 +88,10 @@ void notify(const std::string& title, const std::string& words) {
 /// The window, and the sheet in it. Its sizes: points, in which the sheet is laid out; the window's own; and pixels.
 class Window {
 public:
-  Window(const ask::Question& q, std::string key, int id, bool programs) : _sheet(q), _key(std::move(key)), _id(id), _title(q.title), _says(q.instruction + "\n" + q.content), _programs(programs) {
+  /// `first`: what stands there until "More about it" shows the question itself; the same is asked on both.
+  Window(const ask::Question& q, std::optional<ask::Question> first, std::string key, int id, bool programs)
+      : _sheet(q), _key(std::move(key)), _id(id), _title(q.title), _says(q.instruction + "\n" + q.content), _programs(programs) {
+    if (first) _first_says = first->instruction + "\n" + first->content, _first.emplace(std::move(*first)), _is_first = true;
     if (const char* told = std::getenv("WEAVEROS_ASK_TOLD")) _told = told;
   }
   ~Window() {
@@ -114,7 +118,7 @@ public:
 
   /// Until it is answered, or nobody wants to know any more.
   std::string run() {
-    _sheet.appeared(now());
+    page().appeared(now());
     bool said_up = false, was_ready = false;
     int programs = 0;
     while (true) {
@@ -132,7 +136,10 @@ public:
         if (n <= 0) return {}; // the session went, or it was decided another way
         take(std::string(words, std::size_t(n)) == "take");
       }
-      if (const auto id = front().chosen()) {
+      if (const auto id = front().chosen(); id && !_warning && (*id == more || *id == less)) {
+        _is_first = *id == less;
+        front().appeared(now()), fit(); // it hears nothing at first, as what was pressed here may be pressed twice
+      } else if (id) {
         if (!_warning) return (*id == ask::cancel ? "put off" : std::format("pressed {}", *id)) + (_by_program ? " program" : "");
         if (*id != ask::cancel) say("seen"); // and the session says what comes of it
         back(*id == ask::cancel ? "What programs press here goes on being refused." : "");
@@ -146,15 +153,17 @@ public:
 private:
   static double now() { return double(SDL_GetTicksNS()) / 1e9; }
 
-  ask::Sheet& front() { return _warning ? *_warning : _sheet; }
-  const ask::Sheet& front() const { return _warning ? *_warning : _sheet; }
+  ask::Sheet& page() { return _is_first ? *_first : _sheet; }
+  const ask::Sheet& page() const { return _is_first ? *_first : _sheet; }
+  ask::Sheet& front() { return _warning ? *_warning : page(); }
+  const ask::Sheet& front() const { return _warning ? *_warning : page(); }
 
   /// A program pressed here, and nothing of it was taken. The first time that is all there is to see, until a hand of this
   /// machine's says that it was read. A press that comes from a program is no such word, wherever it lands: somebody who has
   /// no other says it in another place, and as who they are (session/decide.cpp).
   void warn() {
     if (_warning) return _warning->remark("That came from a program too, or from another machine, and this cannot be said so. Type `presses allow` in the terminal."), fit();
-    if (std::exchange(_warned, true)) return _sheet.remark("A program pressed that again: it was not taken. `presses allow` in the terminal has such presses taken."), fit();
+    if (std::exchange(_warned, true)) return page().remark("A program pressed that again: it was not taken. `presses allow` in the terminal has such presses taken."), fit();
     ask::Question q{"WeaverOS warns you", "A PROGRAM PRESSED HERE, and no keyboard or mouse of this machine",
                     "Nothing of it was taken.\n\n"
                     "What it means: any program that has a window on this display can press in this dialog, and so answer in your place. It could allow code that can do on "
@@ -174,7 +183,7 @@ private:
   }
   void back(std::string words) {
     _warning.reset();
-    _sheet.remark(std::move(words)), _sheet.appeared(now());
+    page().remark(std::move(words)), page().appeared(now());
     fit();
   }
   void take(bool yes) {
@@ -189,6 +198,7 @@ private:
     if (const float s = SDL_GetWindowDisplayScale(_window); s > 0) _scale = s;
     if (const float d = SDL_GetWindowPixelDensity(_window); d > 0) _density = d;
     _sheet.arrange(zen::Vector2(w, h) / _scale);
+    if (_first) _first->arrange(zen::Vector2(w, h) / _scale);
     if (_warning) _warning->arrange(zen::Vector2(w, h) / _scale);
     _drawn = false;
   }
@@ -265,7 +275,7 @@ private:
   /// For a check, which sees no window: what is shown, and where, in the window's own measure. It is told, and says nothing.
   void tell() const {
     zen::Kept all(zen::Kept::Map{});
-    all["pid"] = std::int64_t(::getpid()), all["key"] = _key, all["says"] = _warning ? _loud : _says, all["warning"] = _warning.has_value(), all["takes"] = _programs, all["question"] = std::int64_t(_id), all["driver"] = SDL_GetCurrentVideoDriver(), all["scale"] = _scale;
+    all["pid"] = std::int64_t(::getpid()), all["key"] = _key, all["says"] = _warning ? _loud : _is_first ? _first_says : _says, all["first"] = _is_first, all["warning"] = _warning.has_value(), all["takes"] = _programs, all["question"] = std::int64_t(_id), all["driver"] = SDL_GetCurrentVideoDriver(), all["scale"] = _scale;
     all["ready"] = front().ready(now()) && front().hears_keys(now()), all["whole"] = front().seen_whole(), all["focus"] = std::int64_t(front().focus());
     int w = 0, h = 0;
     SDL_GetWindowSize(_window, &w, &h);
@@ -285,6 +295,9 @@ private:
   }
 
   ask::Sheet _sheet;
+  std::optional<ask::Sheet> _first;
+  bool _is_first = false; ///< that page is up
+  std::string _first_says;
   std::string _key;
   int _id;
   std::string _title, _says, _loud, _told; ///< `_loud`: what the warning says
@@ -310,10 +323,16 @@ int main(int, char**) {
   words.resize(std::size_t(n));
   const auto asked = zen::Kept::from_text(words);
   if (!asked) return cannot("the question did not read");
-  ask::Question q{text_at(*asked, "title"), text_at(*asked, "instruction"), text_at(*asked, "content"), {}, text_at(*asked, "later")};
-  if (const zen::Kept* rows = asked->find("choices"); rows && rows->list())
-    for (const zen::Kept& row : *rows->list())
-      if (const zen::Kept* id = row.find("id")) q.choices.push_back({int(id->as_whole().value_or(0)), text_at(row, "words"), !text_at(row, "allows").empty()});
+  const auto read = [&](const zen::Kept& from) {
+    ask::Question q{text_at(*asked, "title"), text_at(from, "instruction"), text_at(from, "content"), {}, text_at(*asked, "later")};
+    if (const zen::Kept* rows = from.find("choices"); rows && rows->list())
+      for (const zen::Kept& row : *rows->list())
+        if (const zen::Kept* id = row.find("id")) q.choices.push_back({int(id->as_whole().value_or(0)), text_at(row, "words"), !text_at(row, "allows").empty()});
+    return q;
+  };
+  ask::Question q = read(*asked);
+  std::optional<ask::Question> first;
+  if (const zen::Kept* f = asked->find("first")) first = read(*f), first->choices.push_back({more, "More about it"}), q.choices.push_back({less, "Less"});
 
   bool looked = !std::getenv("WAYLAND_DISPLAY") && !std::getenv("DISPLAY");
   if (looked) (void)find_display();
@@ -340,7 +359,7 @@ int main(int, char**) {
       SDL_free(SDL_GetDisplays(&screens));
       if (screens == 0) wrong = "it has no screen now";
       else {
-        Window window(q, text_at(*asked, "key"), id ? int(id->as_whole().value_or(0)) : 0, !text_at(*asked, "programs").empty());
+        Window window(q, first, text_at(*asked, "key"), id ? int(id->as_whole().value_or(0)) : 0, !text_at(*asked, "programs").empty());
         if (window.open(&wrong)) {
           notify(q.title, text_at(*asked, "notify"));
           // Said before the window goes, and not after: Xlib may end the program there, as SDL wakes itself by a word to its

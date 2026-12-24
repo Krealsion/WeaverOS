@@ -79,6 +79,7 @@ bool Session::get(const std::string& asked, const std::string& by, bool person, 
   if (const Request* r = request_named(name); r && r->question && _asker->asking(r->question)) return no("a window asks already whether '" + name + "' may run: that one is to be answered first");
   if (const loom::host::AuthorityRule* rule = _store.find(name); rule && !rule->may_run)
     return no("'" + name + "' was denied by the person of this session. To take that back: " + (RootPipe::there ? "`root`, yes to Windows, and there `lift " + name + "`" : "`lift " + name + "`") + ". Then `get " + name + "` asks anew");
+  if (said_no_to(name, "", by, words)) return false;
   if (std::ranges::any_of(_taking, [&](const auto& t) { return !t->repo.empty() && places::same_repo(t->repo, repo); })) return no((name.empty() ? places::shown(repo) : "'" + name + "'") + " is being fetched already");
   if (_taking.size() >= (person ? most_taking : most_taking - 1)) return no(std::format("{} are being put in already; ask again in a moment", _taking.size()));
 

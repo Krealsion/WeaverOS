@@ -31,14 +31,22 @@ std::string put(const Question& q, bool programs) {
   all["title"] = "WeaverOS asks you", all["instruction"] = q.instruction, all["content"] = q.content, all["notify"] = q.notify;
   all["later"] = q.later, all["key"] = q.key, all["question"] = std::int64_t(q.id);
   if (programs) all["programs"] = "yes";
-  zen::Kept rows(zen::Kept::List{});
-  for (const Button& b : buttons_of(q)) {
-    zen::Kept row(zen::Kept::Map{});
-    row["id"] = std::int64_t(b.id), row["words"] = b.words;
-    if (choice_of(b.id, q.seed) != Choice::NotNow && b.id != deny) row["allows"] = "yes";
-    rows.push(std::move(row));
+  const auto choices = [&](bool first) {
+    zen::Kept rows(zen::Kept::List{});
+    for (const Button& b : buttons_of(q, first)) {
+      zen::Kept row(zen::Kept::Map{});
+      row["id"] = std::int64_t(b.id), row["words"] = b.words;
+      if (const Choice c = choice_of(b.id, q.seed); c == Choice::AllowBuild || c == Choice::AllowRebuilds) row["allows"] = "yes";
+      rows.push(std::move(row));
+    }
+    return rows;
+  };
+  all["choices"] = choices(false);
+  if (q.first) {
+    zen::Kept first(zen::Kept::Map{});
+    first["instruction"] = q.first.bold, first["content"] = q.first.plain, first["choices"] = choices(true);
+    all["first"] = std::move(first);
   }
-  all["choices"] = std::move(rows);
   return all.to_text();
 }
 

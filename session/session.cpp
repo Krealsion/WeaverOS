@@ -159,6 +159,7 @@ void Desk::on(const msg::Load& m, loom::Mail& mail) {
   if (std::error_code bad; !m.assets.empty() && !fs::is_directory(path_of(m.assets), bad) &&
                            path_of(m.assets).lexically_normal() != (path_of(m.path).parent_path() / "assets").lexically_normal())
     return (void)mail.answer(loom::Refused{"there is no folder at " + m.assets + ", for its pictures and sounds"});
+  if (!_s->may_end(mail.sender()) && _s->has_other_files(m)) return (void)mail.answer(loom::Refused{"'" + m.name + "' is installed, and has the files that it came with. The person would not be asked about others, as its code is allowed: a person of this session loads it so, and `launch " + m.name + "` opens it as it is"});
   if (_s->load(m, _s->who(mail.sender()), &mail, &words)) (void)mail.answer(loom::Result{words});
   else (void)mail.answer(loom::Refused{words});
 }
@@ -602,6 +603,8 @@ std::string Session::name_taken(const std::string& name) const {
     if (same_name(p->name, name)) return "there is already a piece called '" + p->name + "'; reload it, or unload it first";
   for (const auto& w : _weaves)
     if (same_name(w->name, name)) return "there is already a weave called '" + w->name + "'; reload it, or unload it first";
+  // What is kept is kept by the name alone, also of what does not run now.
+  if (const apps::App* a = _apps.named(name); a && a->name != name) return "'" + a->name + "' is an application here, and names that differ in case alone are one";
   // The mail and the lock know who asks by the name alone, so nothing loaded goes by a guest's.
   for (const auto& [guest, row] : _guests)
     if (same_name(guest, name)) return "'" + guest + "' is a guest's name, so nothing else is called that";
@@ -702,7 +705,6 @@ bool Session::load(const msg::Load& m, const std::string& owner, loom::Mail* mai
     return *words = std::string("its library could not be copied to be loaded: ") + e.what(), false;
   }
   const bool coming = is_next(m.name, p->file); // a version of what is installed that never ran here
-  if (coming) keep_for_back(m.name);
   asking_for(owner, p->running, p->file, p->assets_folder);
   const loom::LoadResult r = _kernel->load(m.name, utf8(p->running), piece_role_prefix + m.name);
   say_policy_notes();
@@ -734,6 +736,7 @@ bool Session::load(const msg::Load& m, const std::string& owner, loom::Mail* mai
     note(m.name, "could not be loaded: " + r.error, true);
     return *words = "it could not be loaded: " + r.error, false;
   }
+  if (coming) keep_for_back(m.name); // it is let in, and has not begun
   drop_request(m.name, Request::Kind::Piece);
   drop_absent(m.name);
   p->id = r.id;
@@ -788,10 +791,11 @@ bool Session::reload(const std::string& name, const std::string& path, loom::Mai
     p->size = fs::file_size(file, bad);
   }
   const bool coming = is_next(name, file); // of what is installed, and with files of its own beside it
-  if (coming) keep_for_back(name);
-  const auto taken = [&] {
+  if (coming) (void)put_down(*p);
+  const auto taken = [&] { // it is let in, and has not begun
     if (other) p->file = file; // beside which a boxed one's own files are, and it is handed them as it begins
     if (!coming) return;
+    keep_for_back(name);
     p->assets_folder = file.parent_path() / "assets";
     *p->assets = zen::Assets(p->assets_folder); // read anew as it begins, and drawn
     if (p->files) p->files = std::make_unique<zen::Watch>(p->assets_folder); // as it was loaded, by whoever makes it
@@ -935,6 +939,7 @@ bool Session::role_free(const std::string& role) const {
 bool Session::load_weave(const msg::LoadWeave& m, const std::string& owner, std::string* words) {
   if (!good_name(m.name)) return *words = "a weave's name is letters, digits, - and _, not '" + m.name + "'", false;
   if (*words = name_taken(m.name); !words->empty()) return false;
+  if (_apps.named(m.name)) return *words = "'" + m.name + "' is an application here, and what it keeps goes by its name: call the weave something else", false;
   if (!good_role(m.role)) return *words = "a role is at most 100 letters, digits, `.`, - and _", false;
   for (const auto& w : _weaves)
     if (w->role == m.role) return *words = "the weave '" + w->name + "' holds the role '" + m.role + "' already", false;
@@ -1693,6 +1698,7 @@ int Session::run() {
     drain();
   }
 
+  for (const auto& t : _taking) t->thread.request_stop(); // each is waited for as the session goes
   for (auto& p : _pieces) tell(p->id, zen::msg::Closing{});
   drain();
   const int kept = keep_all();

@@ -316,7 +316,8 @@ def run(c, args):
     elif args.command == "apps":
         print(ask(c, "living.LookApps", {"name": args.name}, t)["words"].rstrip("\n"))
     elif args.command == "take":
-        print(said(ask(c, "living.Take", {"path": os.path.abspath(args.path)}, max(t, 300.0))))
+        path = args.path if "://" in args.path else os.path.abspath(args.path)
+        print(said(ask(c, "living.Take", {"path": path}, max(t, 300.0))))
     elif args.command == "launch":
         print(said(ask(c, "living.Launch", {"name": args.name}, t)))
     elif args.command == "back":

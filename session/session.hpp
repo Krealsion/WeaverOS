@@ -553,6 +553,8 @@ public:
   bool go_back(const std::string& name, bool as_it_was, const std::string& by, std::string* words);
   bool drop(const std::string& name, bool keep, bool delete_kept, std::string* words);
   msg::Apps look_apps(const std::string& name);
+  /// Whether this is what is installed under that name, but with other files beside it, and nobody would be asked.
+  bool has_other_files(const msg::Load& m) const;
   /// What is called so here, as it is written: names that differ in case alone are one.
   std::string as_written(const std::string& name) const;
 
@@ -654,13 +656,14 @@ private:
   bool is_next(const std::string& name, const fs::path& file) const; ///< whether that is what this library is
   bool is_installed(const std::string& name, const fs::path& file) const;
   fs::path installed_library(const std::string& name, const fs::path& remembered) const; ///< which of its versions is to be loaded
-  void keep_for_back(const std::string& name);       ///< a copy of what it keeps, before its next version has it
+  void keep_for_back(const std::string& name);       ///< a copy of what it has put down, before its next version, which is let in, has it
   std::string came_in(const std::string& name);      ///< its next version runs: from now on it is the one there is
   void nothing_came(const std::string& name);        ///< of its next version
   void stop_asking(const std::string& name);         ///< the person: it is not wanted any more
   void was_opened(const std::string& name);
   std::string was_closed(const std::string& name);   ///< and what to say of it, or nothing when it is not installed
   bool said_no(const Request& r);                    ///< to a newer version of what is installed: that alone is refused
+  bool is_weave(const std::string& name);            ///< and no application, though it does not run now
   bool has_another(const std::string& name) const;   ///< that goes on when its next version is refused
   std::string version_words(const Request& r) const; ///< for the person's question
   bool puts_back(apps::App& a, std::string* words);  ///< what it kept as it left this version
@@ -765,6 +768,7 @@ private:
   std::vector<std::unique_ptr<Taking>> _taking;
   int _next_taking = 1;
   std::string _apps_trouble; ///< what could not be written down, said once
+  double _apps_again = 0, _apps_wait = 0; ///< when that is tried again, and how long it waits after
   std::string _dropping; ///< not taken out whole yet; as the session begins, not to be brought back
   bool _dropped = false; ///< and it is out, whole
   std::unique_ptr<Asker> _asker;

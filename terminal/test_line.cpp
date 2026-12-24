@@ -283,6 +283,24 @@ ZEN_TEST("applications have words of their own, and `open` stays the programs'")
   ZEN_CHECK_SAME(s("drop the idea").wrong, std::string("'drop' has no place for 'idea'"));
 }
 
+ZEN_TEST("who knows other words for applications is told the ones here, and writes no letter by that") {
+  Set s;
+  s.around.find = [](const std::string& command) { return Found{{}, "there is no program " + command, {}}; };
+  s.around.installed = [](const std::string& name) { return name == "garden"; };
+  const auto meant = [&](const char* line) { return s(line).kind == Resolved::Kind::Near || s(line).kind == Resolved::Kind::Wrong ? s(line).right : "sent"; };
+  for (const auto& [line, right] : {std::pair{"uninstall garden", "drop garden"}, {"Remove garden", "drop garden"}, {"delete garden", "drop garden"}, {"stop garden", "close garden"}, {"kill garden", "close garden"},
+                                   {"start garden", "launch garden"}, {"run garden", "launch garden"}, {"undo garden", "back garden"}, {"update garden", "take <path>"}, {"list", "apps"},
+                                   {"install C:\\my files\\garden.zip", "take \"C:\\my files\\garden.zip\""}, {"C:\\my files\\garden.zip", "take \"C:\\my files\\garden.zip\""},
+                                   {"\"C:\\my files\\garden.zip\"", "take \"C:\\my files\\garden.zip\""}, {"take C:\\my files\\garden.zip", "take \"C:\\my files\\garden.zip\""},
+                                   {"take 'C:\\garden.zip'", "take \"C:\\garden.zip\""}, {"take \xe2\x80\x9c" "C:\\garden.zip\xe2\x80\x9d", "take \"C:\\garden.zip\""}})
+    ZEN_CHECK_SAME(std::string(line) + ": " + meant(line), std::string(line) + ": " + right);
+  // What is said to somebody stays so, and what has another meaning keeps it.
+  for (const char* line : {"remove the second row", "delete field", "install it when you are done", "show me the garden", "I put it into garden.zip"}) ZEN_CHECK_SAME(std::string(line) + ": " + meant(line), std::string(line) + ": sent");
+  for (const char* line : {"uninstall garden", "stop garden", "take C:\\my files\\garden.zip"}) ZEN_CHECK(s(line).kind == Resolved::Kind::Near); // so Tab puts it in, and it may still go as a letter
+  ZEN_CHECK_SAME(s.row("take C:\\garden.zip"), std::string("ask @living.desk living.Take path=C:\\garden.zip"));
+  ZEN_CHECK_SAME(s.row("take https://example.org/garden.zip"), std::string("ask @living.desk living.Take path=https://example.org/garden.zip"));
+}
+
 ZEN_TEST("root is opened by its own word alone") {
   Set s;
   s.aliases.add("admin = root\n", "aliases.txt", false);

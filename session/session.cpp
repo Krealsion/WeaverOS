@@ -1028,6 +1028,9 @@ void Session::pick_up_waiting() {
   for (auto& p : _pieces) {
     if (!std::exchange(p->to_pick_up, false)) continue;
     const Held::PickUp got = _held.pick_up(_bus, p->id, p->name);
+    // What it kept has the folder in it that its files were in then, which is another after an upgrade. Said again, as
+    // after new code, it looks where they are.
+    if (got.was == Held::PickUp::Was::PickedUp && !p->boxed) begin(*p, nullptr);
     note(p->name, without_name(got.words, p->name), got.was == Held::PickUp::Was::Refused || got.was == Held::PickUp::Was::Failed);
     p->fresh = true;
   }

@@ -36,7 +36,7 @@ in its own copy: `update a newer build` in the terminal has it go on in the newe
 ### From a clone
 
 It takes GCC 14 or newer, CMake, Ninja and SDL 3. The setup gets what is missing, once you say yes: by your system's own packages,
-and CMake from its maker where your system's is older than 4.2.
+and CMake from its maker where your system's is too old.
 
 ```bash
 python3 weaveros.py setup

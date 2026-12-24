@@ -48,6 +48,15 @@ const Command* command_named(const std::string& word);
 std::string usage(const Command& c);
 /// Any value as lines, for an answer no command has a way of its own to show.
 std::vector<std::string> shown(const loom::Value& v);
+
+/// Whether the host has a console of its own here (root_window.cpp). Where it has none, `lift` is said here and the session's
+/// dialog asks whether it is to be.
+inline constexpr bool root_is_there =
+#if defined(_WIN32)
+    true;
+#else
+    false;
+#endif
 /// One value of a field, in a line's own way of writing it.
 std::string as_typed(const loom::Cell& c);
 

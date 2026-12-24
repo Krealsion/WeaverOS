@@ -21,16 +21,17 @@ double landing(double t) {
 
 Welcome::Welcome() {
   see_through = runs_below = true;
-  window_ways.frameless = window_ways.on_top = true; // as the terminal's under it
-  auto& card = root.add<Layout>().panel().padding({30, 22}).spacing(10).width(820).pin(Spot::Middle).nudge([this] {
+  window_ways.frameless = window_ways.on_top = Panel::lies_over(); // as the terminal's under it
+  const double k = larger(); // its letters are as large as the terminal's already
+  auto& card = root.add<Layout>().panel().padding({30 * k, 22 * k}).spacing(10 * k).width(820 * k).pin(Spot::Middle).nudge([this] {
     return Vector2{0, -(height() * 0.5 + 200) * (1 - landing(_shown_for / 0.5))};
   });
   _card = &card;
   card.name("card");
-  card.add<Text>([this] { return _step == Step::Name ? "1 of 2" : _step == Step::ProseTo ? "2 of 2" : "Is this right?"; }).color(theme.accent).text_size(15);
-  card.add<Text>([this] { return question(); }).text_size(27).color(colors::white).name("question");
+  card.add<Text>([this] { return _step == Step::Name ? "1 of 2" : _step == Step::ProseTo ? "2 of 2" : "Is this right?"; }).color(theme.accent).text_size(15 * k);
+  card.add<Text>([this] { return question(); }).text_size(27 * k).color(colors::white).name("question");
   card.add<Text>([this] { return about(); }).faint().width(fill()).name("about");
-  auto& box = card.add<Layout>().width(fill()).padding({12, 9}).background(theme.ground).shown_when([this] { return _step != Step::Sure; });
+  auto& box = card.add<Layout>().width(fill()).padding({12 * k, 9 * k}).background(theme.ground).shown_when([this] { return _step != Step::Sure; });
   box.border([this] { return ready() ? theme.accent : theme.line; }, 2);
   _line = &box.add<LineEditor>(&_text);
   _line->on_enter = [this] { enter(); };

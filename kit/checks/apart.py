@@ -146,6 +146,16 @@ class Seat:
         self.process, self.pid, self.tid = self.desktop.start([self.program, "--silent", *self.more], self.env, self.out)
         return self.until(lambda: self.window() and self.shows(), 15)
 
+    def again(self, *words):
+        """The same program started once more, as a person does it; what it ended with, or None when it goes on."""
+        process, _, _ = self.desktop.start([self.program, *words], self.env)
+        code = W.DWORD()
+        if k.WaitForSingleObject(W.HANDLE(process), 8000) != 0:
+            k.TerminateProcess(W.HANDLE(process), 1)
+            return None
+        k.GetExitCodeProcess(W.HANDLE(process), C.byref(code))
+        return code.value
+
     def resize(self, wide, tall):
         w = self.window()[0]
         self.desktop.there.submit(lambda: u.SetWindowPos(W.HWND(w), None, 0, 0, wide, tall, 0x0016)).result()

@@ -9,6 +9,9 @@ programs in it, root, aliases of your own, the logs, and what it guards and does
 or `Escape`, hides it, and it goes on while it is hidden. Started a second time, it shows the one that is
 up. `quit` closes it, and the session goes on.
 
+This page tells it as it is on Windows. On Linux it is `weaveros`, with the same words; [another page](linux.md#the-terminal)
+has what differs there.
+
 ## What a line comes to
 
 You speak in it as **You**, a guest of the session like any other. Under the line stands what Enter will do,

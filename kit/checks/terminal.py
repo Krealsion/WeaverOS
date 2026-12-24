@@ -20,11 +20,15 @@ from concurrent.futures import ThreadPoolExecutor
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import trial  # noqa: E402
-from trial import REPO, WEAVE, PIECE, until  # noqa: E402
+from trial import REPO, WEAVE, PIECE, system, until  # noqa: E402
 
-import apart  # noqa: E402
+if system.WINDOWS:
+    import apart  # noqa: E402
+else:
+    import apart_linux as apart  # noqa: E402
 
-PROGRAM = os.path.join(REPO, "build", "weaveros", "weaveros.exe")
+PROGRAM = os.path.join(REPO, "build", "weaveros", system.program("weaveros"))
+LIB = os.path.splitext(PIECE)[1]
 
 
 class Part:
@@ -176,10 +180,10 @@ def changes(p):
 def answers(p):
     """03, an answer that never comes: the session is stopped with an ask open."""
     t = p.begin()
-    p.s.guest("load", "counter", p.s.lib(PIECE, "check-piece.dll"), who="grace")
+    p.s.guest("load", "counter", p.s.lib(PIECE, "check-piece" + LIB), who="grace")
     p.that("something waits for the person", until(lambda: "counter" in p.s.asked()), p.s.asked())
     p.that("06 it is said on the panel once, and nothing on it can answer", t.until(lambda: t.shows().get("waiting") == 1), t.shows())
-    p.s.guest("load", "later", p.s.lib(PIECE, "later.dll"), who="grace")
+    p.s.guest("load", "later", p.s.lib(PIECE, "later" + LIB), who="grace")
     p.that("06 what is to be asked after it is counted too", t.until(lambda: t.shows().get("waiting") == 2), t.shows())
     p.s.guest("unload", "later", who="grace")
     t.enter("approvals wait counter", "AwaitApproval")
@@ -199,7 +203,7 @@ def answers(p):
     t.until(lambda: "AskStatus" in t.row())
     t.key(apart.ESCAPE)
     p.that("Escape puts it away", t.until(lambda: not t.shown()), t.window())
-    p.s.guest("load", "second", p.s.lib(PIECE, "second.dll"), who="grace")
+    p.s.guest("load", "second", p.s.lib(PIECE, "second" + LIB), who="grace")
     until(lambda: "second" in p.s.asked())
     n = t.said().count("living.AskStatus")
     t.hotkey()
@@ -251,12 +255,12 @@ def logs(p):
 
 def holds(p):
     t = p.begin()
-    lib = p.s.lib(PIECE, "check-piece.dll")
+    lib = p.s.lib(PIECE, "check-piece" + LIB)
     p.s.guest("load", "counter", lib, "--watch", who="ada")
     until(lambda: "counter" in p.s.asked())
     p.s.answer("counter", "rebuilds")
     p.that("ada has a piece that runs", until(lambda: p.s.runs("counter")), p.s.guest("status"))
-    p.s.guest("load", "second", p.s.lib(PIECE, "second.dll"), who="ada")
+    p.s.guest("load", "second", p.s.lib(PIECE, "second" + LIB), who="ada")
     until(lambda: "second" in p.s.asked())
     p.that("only a person holds", "refused" in p.s.guest("hold", "ada", who="grace"), p.s.guest("hold", "ada", who="grace"))
     shutil.copytree(p.home, os.path.join(p.data, "older"), ignore=shutil.ignore_patterns("running", "session.lock"))
@@ -282,7 +286,16 @@ def holds(p):
     t.until(lambda: t.let_in())
     p.that("12 after an older home was put back it is held still", "held by joshua" in p.s.guest("status", who="ada"), p.s.guest("status", who="ada"))
     p.that("12 and what was denied is denied still", p.s.rules().get("second", {}).get("may_run") is False, p.s.rules())
-    p.that("lifting is root's, and the terminal says how", t.enter("lift ada", "opens root with `root` in the terminal") and "held by joshua" in p.s.guest("status", who="ada"), t.said()[-300:])
+    if system.WINDOWS:
+        p.that("lifting is root's, and the terminal says how", t.enter("lift ada", "opens root with `root` in the terminal") and "held by joshua" in p.s.guest("status", who="ada"), t.said()[-300:])
+    else:
+        t.enter("lift ada")
+        p.that("lifting is asked about in the session's dialog, and until then nothing is lifted", until(lambda: p.s.asked().count("lift") == 1, 5) and "held by joshua" in p.s.guest("status", who="ada"), p.s.asked())
+        p.s.answer("lift", "deny")
+        p.that("not now leaves it held, and the terminal says so", t.until(lambda: "stays as it was" in t.said()) and "held by joshua" in p.s.guest("status", who="ada"), t.said()[-300:])
+        t.type("root")
+        p.that("there is no root, and the line says what there is", t.until(lambda: "no root on Linux yet" in t.row()), t.row())
+        t.clear()
     t.enter("hold all", "every agent is held")
     p.that("all can be held at once", all("held by joshua" in p.s.guest("status", who=w) for w in ("ada", "grace", "vision")), p.s.guest("status", who="grace"))
     p.that("and the person is not one of them", t.enter("status", "guests connected: joshua"), t.said()[-300:])
@@ -307,7 +320,7 @@ def first(p):
     p.write("settings.json", json.dumps({"hotkey": "Ctrl+Alt+Shift+F24"}))
     t = p.t.start()
     p.that("a card asks for a name", t.until(lambda: "What is your name?" in t.shows().get("card", "")), t.shows())
-    t.hotkey()  # it comes up anew, and so does the moment in which it takes nothing
+    t.hotkey() if system.WINDOWS else t.again("--silent")  # it comes up anew, and so does the moment in which it takes nothing
     time.sleep(0.1)
     t.send(1, "help")
     t.key(apart.ENTER)
@@ -351,10 +364,8 @@ def first(p):
            (t.said()[-300:], guests_of(p)))
     t.key(apart.ESCAPE)
     t.until(lambda: not t.shown())
-    other = apart.Seat(PROGRAM, p.data, p.home, p.desktop, "2")
-    other.process, other.pid, other.tid = p.desktop.start([PROGRAM, "--silent"], other.env, other.out)
-    p.that("a second start shows the first and ends", other.until(lambda: not other.running()) and t.until(t.shown), (other.running(), t.window()))
-    other.end()
+    ended = t.again("--silent")
+    p.that("a second start shows the first and ends", ended == 0 and t.until(t.shown), (ended, t.window()))
 
 
 def fresh(p):

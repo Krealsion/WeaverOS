@@ -11,10 +11,6 @@
 #include <set>
 #include <sstream>
 
-#define WIN32_LEAN_AND_MEAN
-#define NOMINMAX
-#include <windows.h>
-
 namespace terminal {
 
 using namespace zen;
@@ -25,13 +21,9 @@ using zen::detail::utf8;
 namespace {
 
 constexpr const char* title = "WeaverOS";
+constexpr double letters = 16; ///< how large, where nothing is larger than usual
 constexpr std::size_t most_answers = 200, most_history = 1000;
 
-std::wstring env(const wchar_t* name) {
-  wchar_t out[4096];
-  const DWORD n = ::GetEnvironmentVariableW(name, out, 4096);
-  return n > 0 && n < 4096 ? std::wstring(out, n) : std::wstring{};
-}
 std::optional<std::string> read_file(const fs::path& file) {
   std::ifstream in(file, std::ios::binary);
   if (!in) return std::nullopt;
@@ -120,17 +112,18 @@ std::string Settings::write(const fs::path& file) const {
 // ---- the window ----
 
 Window Terminal::window() {
-  const int w = ::GetSystemMetrics(SM_CXSCREEN), h = ::GetSystemMetrics(SM_CYSCREEN);
-  return {.title = title, .width = std::max(640, w), .height = std::max(300, h * 2 / 5), .scaled = false};
+  int w = 0, h = 0;
+  first_size(&w, &h);
+  return {.title = title, .width = std::max(640, w), .height = std::max(300, h), .scaled = false};
 }
 
 Terminal::Terminal() {
   const Place& place = Place::here();
-  theme.text_size = 16;
+  theme.text_size = letters;
   theme.ground = Color::hex(0x101318);
-  window_ways.frameless = window_ways.on_top = true;
+  window_ways.frameless = window_ways.on_top = Panel::lies_over();
   _settings = Settings::read(place.own() / "settings.json");
-  _panel = std::make_unique<Panel>(place.data, L"WeaverOS", !place.told.empty());
+  _panel = std::make_unique<Panel>(place.data, title, !place.told.empty());
 
   root.padding({14, 8}).spacing(6);
   auto& head = root.add<Layout>().horizontal().spacing(18).width(fill());
@@ -187,10 +180,8 @@ Terminal::Terminal() {
   } else take_hotkey();
   // A command's word as a name was meant as the command, by who had not seen that they were asked.
   _welcome = !good_name(_settings.name) || is_reserved(small(_settings.name)) || !_settings.asked_prose;
-  if (wchar_t me[4096]; ::GetModuleFileNameW(nullptr, me, 4096) > 0) {
-    std::error_code none;
-    _own_stamp = fs::last_write_time(me, none);
-  }
+  std::error_code none;
+  _own_stamp = fs::last_write_time(place.file, none);
   if (!_before) begin_link();
   look_at_files();
 }
@@ -239,6 +230,12 @@ Resolved Terminal::resolved() {
 }
 
 void Terminal::update(double dt) {
+  if (const double now = larger(); now != _larger) {
+    _larger = now, theme.text_size = letters * now;
+    root.padding({14 * now, 8 * now}).spacing(6 * now);
+  }
+  caret_is_at(_front >= 0 ? _tabs[std::size_t(_front)].pane->caret() : _line->drawn_caret());
+  _panel->look();
   if (_before && waits_for_the_one_before()) return;
   if (_updates < 3 && ++_updates == 3) _panel->show(); // its window is made by now, and has lost its frame
   if (_welcome && _updates == 3) _welcome = false, push<Welcome>();
@@ -256,15 +253,17 @@ void Terminal::update(double dt) {
   if (const std::string wrong = _panel->root_trouble(); !wrong.empty()) say(Said::By::Trouble, "", wrong);
 
   const bool ctrl = input.ctrl() && !input.alt();
-  if (!covered && ctrl && input.pressed(Key::Tab)) return to_next(input.shift()), write_told(); // from You it is the line's to say
+  const std::vector<Stroke> strokes = strokes_of(input);
+  if (!covered)
+    if (const auto tab = std::ranges::find_if(strokes, [](const Stroke& s) { return s.key == Key::Tab && s.ctrl && !s.alt && !s.again; }); tab != strokes.end())
+      return to_next(tab->shift), write_told(); // from You it is the line's to say
   if (_front >= 0) { // every other key is the program's
     Tab& tab = _tabs[std::size_t(_front)];
-    if (ctrl && input.shift() && input.pressed(Key::W)) return close_tab(std::size_t(_front)), write_told();
+    if (std::ranges::any_of(strokes, [](const Stroke& s) { return s.key == Key::W && s.ctrl && s.shift && !s.alt && !s.again; })) return close_tab(std::size_t(_front)), write_told();
     if (tab.pane->ended()) {
       if (input.pressed(Key::Enter) || input.pressed(Key::Escape)) close_tab(std::size_t(_front));
     } else if (!covered) tab.pane->hears(input);
-    if (_front >= 0)
-      if (const std::string words = tab.pane->copied(); !words.empty()) copy_words(words);
+    if (_front >= 0) clip(*tab.pane);
     return write_told();
   }
   // Keys that are not the line's.
@@ -454,45 +453,23 @@ void Terminal::run_kit(const std::string& what, const std::vector<std::string>& 
   std::vector<std::string> line{"--chore"};
   line.insert(line.end(), args.begin(), args.end());
   line.insert(line.end(), {"--home", utf8(place.home)});
-  wchar_t me[4096] = {};
-  ::GetModuleFileNameW(nullptr, me, 4096);
-  begin_errand(what, me, line);
+  begin_errand(what, place.file, line);
 }
 
 void Terminal::begin_errand(const std::string& what, const fs::path& program, const std::vector<std::string>& args) {
-  std::wstring line = L"\"" + program.wstring() + L"\"";
-  for (const std::string& each : args) {
-    const std::wstring a = path_of(each).wstring();
-    line += L" \""; // as Windows' own programs take a line apart
-    std::size_t slashes = 0;
-    for (const wchar_t c : a) {
-      if (c == L'"') line.append(slashes + 1, L'\\');
-      slashes = c == L'\\' ? slashes + 1 : 0;
-      line += c;
-    }
-    line.append(slashes, L'\\');
-    line += L'"';
-  }
-  _errands.push_back(std::make_unique<Errand>(what, line, Place::here().source));
+  _errands.push_back(std::make_unique<Errand>(what, start_of(program, args), Place::here().source));
 }
 
 // ---- programs ----
 
-zen::Rectangle Terminal::area() const { return {8, 34, std::max(40.0, width() - 16), std::max(40.0, height() - 62)}; }
+zen::Rectangle Terminal::area() const { return {8, 34 * _larger, std::max(40.0, width() - 16), std::max(40.0, height() - 62 * _larger)}; }
 
 void Terminal::run(const Resolved& r) {
   const Place& place = Place::here();
   say(Said::By::Terminal, "", row_of(r).does);
   keep_own("> " + r.typed + "\n" + row_of(r).does);
   if (r.own_window) {
-    wchar_t me[4096] = {};
-    ::GetModuleFileNameW(nullptr, me, 4096);
-    std::wstring line = L"\"" + std::wstring(me) + L"\" --silent --run " + path_of(r.given.front()).wstring();
-    STARTUPINFOW how{sizeof how};
-    PROCESS_INFORMATION made{};
-    if (!::CreateProcessW(nullptr, line.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &how, &made))
-      return say(Said::By::Trouble, "", std::format("the window could not be opened: Windows' error {}", ::GetLastError()));
-    ::CloseHandle(made.hThread), ::CloseHandle(made.hProcess);
+    if (const std::string wrong = begin_apart({"--silent", "--run", r.given.front()}); !wrong.empty()) return say(Said::By::Trouble, "", "the window could not be opened: " + wrong);
     window_ways.hide = !Place::unseen; // it comes up where the terminal was
     return;
   }
@@ -563,7 +540,7 @@ void Terminal::draw(Graphics& g) {
   const auto code = pane.ended();
   g.draw_text(code ? std::format("{} has ended with {}. Enter closes the tab.", pane.name(), std::int64_t(*code))
                    : std::format("{}   \xc2\xb7   Ctrl+Tab: the next, and You   \xc2\xb7   Ctrl+Shift+W ends it{}", one_line(pane.command()), pane.up() ? "   \xc2\xb7   looking back" : ""),
-              {box.x, box.bottom() + 6}, 14, code ? theme.accent : theme.faint);
+              {box.x, box.bottom() + 6 * _larger}, 14 * _larger, code ? theme.accent : theme.faint);
 }
 
 void Terminal::look_at_files() {
@@ -616,10 +593,8 @@ void Terminal::look_at_errands() {
 // ---- a newer terminal in this one's place ----
 
 bool Terminal::newer_is_built() const {
-  wchar_t me[4096];
-  if (::GetModuleFileNameW(nullptr, me, 4096) == 0) return false;
   std::error_code none;
-  const auto stamp = fs::last_write_time(me, none);
+  const auto stamp = fs::last_write_time(Place::here().file, none);
   return !none && _own_stamp != fs::file_time_type{} && stamp != _own_stamp;
 }
 
@@ -772,11 +747,12 @@ void Terminal::ended(const Arrival& a, const Asked& asked) {
     if (asked.command && asked.command->word == "log follow" && a.value->get("ok")->as_bool()) _follow = {a.value->get("of")->as_text(), a.value->get("next")->as_int()};
     // What the mail said is who reads it now, and who when. Where an answer comes is said once.
     if (asked.prose && !std::exchange(_told_where, true)) say(Said::By::Terminal, "", "An answer comes up here by itself.");
-    if (const loom::Cell* ok = a.value->get("ok"); !asked.wake.empty() && ok && ok->is(loom::Kind::Bool) && ok->as_bool() && a.value->schema().name() == "living.mail.Posted")
+    if (const loom::Cell* ok = a.value->get("ok"); !asked.wake.empty() && ok && ok->is(loom::Kind::Bool) && ok->as_bool() && a.value->schema().name() == "living.mail.Posted") {
       if (python().empty()) {
         if (!std::exchange(_told_no_python, true)) say(Said::By::Terminal, "", "Nobody is woken from here: that is one of the agents' tools, which take Python, and there is none. The letter waits until they look.");
       } else for (const std::string& who : asked.wake)
         run_kit("wake", {"kit/wake/wake.py", "post", "--to", who, "--from", _settings.name, "a letter from " + _settings.name + ": `mail` has it"});
+    }
     return;
   }
   if (a.kind == Kind::Done) return say(Said::By::Terminal, asked.label, a.words);
@@ -867,7 +843,7 @@ void Terminal::complete() {
     const std::string kept = begun.substr(0, begun.find_last_of("/\\") == std::string::npos ? 0 : begun.find_last_of("/\\") + 1);
     std::error_code none;
     for (const auto& each : fs::directory_iterator(folder, none)) {
-      out.push_back(kept + utf8(each.path().filename()) + (each.is_directory(none) ? "\\" : ""));
+      out.push_back(kept + utf8(each.path().filename()) + (each.is_directory(none) ? std::string(1, char(fs::path::preferred_separator)) : ""));
       if (out.size() == 500) break;
     }
     return out;
@@ -884,7 +860,7 @@ void Terminal::complete() {
   if (!fresh && agreed.size() > words.back().text.size()) {
     const bool quoted = agreed.find(' ') != std::string::npos;
     _line->set(_text.substr(0, words.back().begin) + (quoted ? "\"" + agreed + "\"" : agreed) +
-               (all.size() == 1 && !agreed.ends_with('=') && !agreed.ends_with('\\') ? " " : ""));
+               (all.size() == 1 && !agreed.ends_with('=') && !agreed.ends_with('\\') && !agreed.ends_with('/') ? " " : ""));
   }
   if (all.size() > 1) _offers.assign(all.begin(), all.begin() + std::ptrdiff_t(std::min<std::size_t>(all.size(), 12)));
 }
@@ -904,7 +880,7 @@ void Terminal::write_told() {
   const fs::path& file = Place::here().told;
   if (file.empty()) return;
   Kept all(Kept::Map{});
-  all["process"] = std::int64_t(::GetCurrentProcessId());
+  all["process"] = std::int64_t(own_process());
   all["row"] = root.find("row")->words();
   all["line"] = _text;
   all["standing"] = root.find("standing")->words();
@@ -914,6 +890,10 @@ void Terminal::write_told() {
   all["front"] = _front < 0 ? "" : _tabs[std::size_t(_front)].pane->name();
   all["screen"] = _front < 0 ? "" : _tabs[std::size_t(_front)].pane->screen().words();
   all["tabs"] = root.find("tabs")->words();
+  if (_front >= 0) {
+    const Pane& pane = *_tabs[std::size_t(_front)].pane;
+    all["up"] = std::int64_t(pane.up()), all["cell"] = Kept::List{Kept(pane.letter().y), Kept(pane.letter().x)};
+  }
   std::string now = all.to_text();
   if (now == _told) return;
   if (write_whole(file, now)) _told = std::move(now);

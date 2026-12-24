@@ -1,9 +1,15 @@
 # The terminal: the window a person works at (docs/terminal.md).
 
 # What a line means, with no window and no session in it, so that a test reaches all of it.
-add_library(terminal-line STATIC aliases.cpp commands.cpp line.cpp)
-if(WIN32) # what reaches a session and what runs a program from the terminal ask Windows for it, and have no other half yet
-  target_sources(terminal-line PRIVATE link.cpp program.cpp)
+if(WIN32)
+  set(half windows)
+else()
+  set(half linux)
+  set(hold hold_linux.cpp)
+endif()
+add_library(terminal-line STATIC aliases.cpp commands.cpp line.cpp link.cpp signal_${half}.cpp program_${half}.cpp ${hold} ../session/system_${half}.cpp)
+if(WIN32)
+  target_link_libraries(terminal-line PRIVATE iphlpapi ws2_32) # for the last: whose program listens at a port
 endif()
 target_link_libraries(terminal-line PUBLIC zengine loom::terminal loom::bridge PRIVATE zengine-warnings)
 target_include_directories(terminal-line PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
@@ -21,17 +27,22 @@ target_link_libraries(test-keys PRIVATE terminal-cells)
 zen_add_test(test-line test_line.cpp)
 target_link_libraries(test-line PRIVATE terminal-line living-mail living-store living-log)
 
-# The terminal itself is Windows' alone until its tabs, its hotkey and its door to a session have a half for Linux.
 if(NOT WIN32)
-  return()
+  zen_add_test(test-program test_program_linux.cpp)
+  target_link_libraries(test-program PRIVATE terminal-line)
 endif()
 
 # The program, with its code in it, as zen_add_game's -ship makes one; its main is its own.
 zen_add_test(test-pane test_pane.cpp pane.cpp editor.cpp)
 target_link_libraries(test-pane PRIVATE terminal-line terminal-cells)
 
-add_executable(weaveros main.cpp terminal.cpp welcome.cpp pane.cpp program_window.cpp editor.cpp window.cpp errand.cpp chore.cpp again.cpp)
-target_link_libraries(weaveros PRIVATE terminal-line terminal-cells weaveros-home zengine-player zengine-warnings user32 shell32 ole32)
+add_executable(weaveros main.cpp terminal.cpp welcome.cpp pane.cpp program_window.cpp editor.cpp window.cpp window_${half}.cpp errand_${half}.cpp chore.cpp again.cpp again_${half}.cpp)
+target_link_libraries(weaveros PRIVATE terminal-line terminal-cells weaveros-home zengine-player zengine-warnings)
+if(WIN32)
+  target_link_libraries(weaveros PRIVATE user32 shell32 ole32)
+else()
+  target_link_options(weaveros PRIVATE "LINKER:-rpath,$ORIGIN:$ORIGIN/session:$ORIGIN/../session" "LINKER:--as-needed" "LINKER:--gc-sections")
+endif()
 zen_detail_same_runtime(weaveros)
 zen_detail_utf8_names(weaveros)
 weaveros_described(weaveros "WeaverOS")
@@ -39,8 +50,10 @@ target_compile_definitions(weaveros PRIVATE "WEAVEROS_VERSION=\"${PROJECT_VERSIO
 set_target_properties(weaveros PROPERTIES
   RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/weaveros/$<0:>"
   PDB_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
-add_custom_command(TARGET weaveros PRE_LINK VERBATIM
-  COMMAND "${CMAKE_COMMAND}" "-DPROGRAM=$<TARGET_FILE:weaveros>" -P "${CMAKE_CURRENT_SOURCE_DIR}/aside.cmake")
+if(WIN32) # one that runs cannot be written over there
+  add_custom_command(TARGET weaveros PRE_LINK VERBATIM
+    COMMAND "${CMAKE_COMMAND}" "-DPROGRAM=$<TARGET_FILE:weaveros>" -P "${CMAKE_CURRENT_SOURCE_DIR}/aside.cmake")
+endif()
 if(MSVC) # a window, and no console behind it
   target_link_options(weaveros PRIVATE /SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup)
 endif()

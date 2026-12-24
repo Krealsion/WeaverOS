@@ -1,0 +1,249 @@
+"""A program's real window on a display of its own that no screen shows (unseen.py): what apart.py is on Windows, by the same
+names. The keys are the display's own, so what is tried is all the way that a person's take. What the terminal shows is read
+from the file it writes when `WEAVEROS_TERMINAL_TOLD` names one.
+
+Which display: `WEAVEROS_CHECK_ON`, x11 (as long as nothing is said) or wayland. Besides what unseen.py wants:
+
+    apt install xclip                   # for X11
+    apt install wtype wl-clipboard      # for Wayland
+"""
+import json
+import os
+import re
+import signal
+import subprocess
+import time
+
+import unseen
+
+# As Windows' checks call them; here they are the names of X11's keys.
+ENTER, ESCAPE, BACK, TAB, A, E, L, UP, CTRL, SHIFT = "Return", "Escape", "BackSpace", "Tab", "a", "e", "l", "Up", "ctrl", "shift"
+W, C, V, F10, HOME, END = "w", "c", "v", "F10", "Home", "End"
+CODES = {**{letter: first + i for first, row in ((16, "qwertyuiop"), (30, "asdfghjkl"), (44, "zxcvbnm")) for i, letter in enumerate(row)},
+         "BackSpace": 14, "F10": 68, "Home": 102, "End": 107, "Left": 105, "Right": 106, "F1": 59, "F4": 62, "ctrl": 29, "shift": 42, "alt": 56, **unseen.KEYS}
+unseen.KEYS.update(CODES)
+
+
+class Desktop:
+    def __init__(self, name, on=None, **how):
+        self.kind = on or os.environ.get("WEAVEROS_CHECK_ON", "x11")
+        self.display = unseen.KINDS[self.kind](**how)
+
+    def close(self):
+        self.display.end()
+
+
+class Seat:
+    """One terminal, in a data folder and with a session's home of its own."""
+
+    def __init__(self, program, data, home, desktop, name="1", more=()):
+        self.program, self.data, self.home, self.desktop, self.d = program, data, home, desktop, desktop.display
+        self.told = os.path.join(data, "told-%s.json" % name)
+        self.out = os.path.join(data, "terminal-%s.txt" % name)
+        self.env = dict(self.d.env, WEAVEROS_DATA=data, WEAVEROS_HOME=home, WEAVEROS_TERMINAL_TOLD=self.told)
+        self.more = list(more)
+        self.title = "WeaverOS" if not self.more else None
+        self.process = self.pid = None
+
+    def start(self):
+        if os.path.exists(self.told):
+            os.remove(self.told)
+        self.start_program()
+        time.sleep(0.4)  # an Enter in the first moment is not taken
+        return self
+
+    def start_program(self):
+        with open(self.out, "wb") as f:
+            self.process = subprocess.Popen([self.program, "--silent", *self.more], env=self.env, stdin=subprocess.DEVNULL, stdout=f, stderr=f, cwd="/")
+        self.pid = self.process.pid
+        self.until(self.shows, 15)
+        if self.title is None:
+            self.title = "WeaverOS: " + (self.more[1] if len(self.more) == 2 else " ".join(self.more[1:]))
+        return self.until(self.window, 15)
+
+    def again(self, *words):
+        """The same program started once more, as a person or a desktop's own key does it; what it ended with."""
+        return subprocess.run([self.program, *words], env=self.env, stdin=subprocess.DEVNULL, capture_output=True, timeout=20).returncode
+
+    def resize(self, wide, tall):
+        if self.desktop.kind == "x11":
+            self.d.ask("xdotool", "windowsize", "--sync", str(self.d.window("^%s$" % self.title)), str(wide), str(tall))
+        else:
+            self.d.tell('[title="%s"]' % self.title, "resize", "set", str(wide), str(tall))
+
+    def window(self):
+        """What the display says of it: something, while it is there to be seen."""
+        w = self.d.window("^%s$" % self.title if self.desktop.kind == "x11" else self.title)
+        return (w, self.title, True, self.d.place("^%s$" % self.title if self.desktop.kind == "x11" else self.title)) if w else None
+
+    def shown(self):
+        return bool(self.window())
+
+    def became_another(self, seconds=30):
+        """Another terminal took this one's place (`restart`): from now on it is the one that is meant."""
+        if not self.until(lambda: self.shows().get("process") not in (None, self.pid), seconds):
+            return False
+        self.pid = self.shows()["process"]
+        time.sleep(0.5)  # an Enter in the first moment is not taken
+        return self.process.wait(5) is not None
+
+    def running(self):
+        if self.process is None:
+            return False
+        if self.pid == self.process.pid:
+            return self.process.poll() is None
+        return os.path.exists("/proc/%d" % self.pid)
+
+    def shows(self):
+        for _ in range(20):  # it may be written this moment
+            try:
+                with open(self.told, encoding="utf-8") as f:
+                    return json.load(f)
+            except (OSError, ValueError):
+                time.sleep(0.01)
+        return {}
+
+    def until(self, test, seconds=8):
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            if test():
+                return True
+            time.sleep(0.03)
+        return bool(test())
+
+    def key(self, code, *with_, again=0, up=True):
+        """A key down and up, with others held; `again`: it is held for so many times that it repeats."""
+        held = 0.7 + again * 0.04 if again else 0.02
+        if self.desktop.kind == "x11":
+            if code[0] == "F":  # by its number: by its name xdotool presses it with another
+                code = str(CODES[code] + 8)
+            for m in with_:
+                self.d.ask("xdotool", "keydown", m)
+            self.d.ask("xdotool", "keydown", code)
+            time.sleep(held)
+            for each in ([code] if up else []) + list(reversed(with_)):
+                self.d.ask("xdotool", "keyup", each)
+        else:
+            hands = self.d.hands
+            for m in with_:
+                hands.press(CODES[m], 1)
+            hands.press(CODES[code], 1)
+            time.sleep(held)
+            for each in ([code] if up else []) + list(reversed(with_)):
+                hands.press(CODES[each], 0)
+        time.sleep(0.05)
+
+    def letters(self, words):
+        """Letters as somebody types them."""
+        if self.desktop.kind == "x11":
+            # xdotool puts a letter that no key has onto a spare one, and takes it away before a window has asked for it.
+            for part in re.findall(r"[ -~]+|[^ -~]+", words):
+                if part.isascii():
+                    self.d.ask("xdotool", "type", "--delay", "8", part)
+                else:
+                    self.copy(part)
+                    self.key(V, CTRL, *([SHIFT] if self.more or self.shows().get("front") else []))  # a program has Ctrl+V for itself
+        else:
+            self.d.ask("wtype", "-d", "4", words)
+
+    def copy(self, words):
+        """Onto the display's clipboard, by another program."""
+        tool = ["xclip", "-selection", "clipboard"] if self.desktop.kind == "x11" else ["wl-copy", "--type", "text/plain;charset=utf-8"]
+        subprocess.run(tool, input=words.encode("utf-8"), env=self.d.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5)
+        self.until(lambda: self.pasted() == words, 3)
+        time.sleep(0.1)  # until our window has heard of it too
+
+    def burst(self, words):
+        """Letters and Enter faster than any hand, so that several lines come in one step of the window. Not faster than this:
+        a key that goes down again within two milliseconds SDL takes for one that is held."""
+        line = []
+        for each in words.splitlines():
+            line += ["type", "--delay", "2", "--args", "1", each, "key", "--delay", "2", "Return"] if self.desktop.kind == "x11" else [each, "-k", "Return"]
+        self.d.ask("xdotool" if self.desktop.kind == "x11" else "wtype", *line)
+
+    def pasted(self):
+        """What another program gets from the clipboard."""
+        tool = ["xclip", "-selection", "clipboard", "-o"] if self.desktop.kind == "x11" else ["wl-paste", "-n"]
+        return subprocess.run(tool, env=self.d.env, capture_output=True, timeout=5).stdout.decode("utf-8", "replace")
+
+    def picked(self):
+        """What the middle button of another program would put in."""
+        tool = ["xclip", "-selection", "primary", "-o"] if self.desktop.kind == "x11" else ["wl-paste", "-n", "--primary"]
+        return subprocess.run(tool, env=self.d.env, capture_output=True, timeout=5).stdout.decode("utf-8", "replace")
+
+    def drag(self, name, x, y, to_x, to_y):
+        """The left button down at one place of the window, and let go at another."""
+        self.d.drag(name, x, y, to_x, to_y)
+
+    def middle(self, name, x, y):
+        self.d.click(name, x, y, button=2)
+
+    def cell(self):
+        """How tall and how wide one letter is, as the terminal says it."""
+        return self.shows()["cell"]
+
+    def close_window(self):
+        """As its frame's cross does it."""
+        if self.desktop.kind == "x11":
+            self.key("F4", "alt")  # which the window manager hears
+        else:
+            self.d.tell('[title="%s"]' % self.title, "kill")
+
+    def send(self, what, words):
+        self.type(words, wait=False)
+
+    def type(self, words, wait=True):
+        """Words with lines in them are pasted, as nobody types those into one line."""
+        if "\n" in words:
+            self.copy(words)
+            self.key(V, CTRL)
+        else:
+            self.letters(words)
+        if wait:
+            self.until(lambda: self.shows().get("line", "").endswith(words.replace("\r", "")))
+
+    def how_it_is(self):
+        if self.process is None:
+            return "not started"
+        if not self.running():
+            return "it has ended with %s" % self.process.returncode
+        with open(self.out, encoding="utf-8", errors="replace") as f:
+            return "shown: %s; %s" % (self.shown(), f.read().strip()[-300:])
+
+    def clear(self):
+        """The line emptied: all of it chosen, and taken out."""
+        self.key(A, CTRL)
+        self.key(BACK)
+        self.until(lambda: not self.shows().get("line"))
+
+    def empty_card(self):
+        self.key(A, CTRL)
+        self.key(BACK)
+        time.sleep(0.1)
+
+    def let_in(self):
+        return self.shows().get("standing", "").endswith("\u00b7  connected")
+
+    def row(self):
+        return self.shows().get("row", "")
+
+    def said(self):
+        return self.shows().get("said", "")
+
+    def enter(self, words, sees=None, seconds=10):
+        """Type a line and enter it once the row says something of it; whether `sees` then came up after it."""
+        before = len(self.said())
+        self.type(words)
+        self.until(lambda: self.row() and "asking the session" not in self.row())
+        self.key(ENTER)
+        return self.until(lambda: (sees or words.split("\n")[0]) in self.said()[before:], seconds)
+
+    def hotkey(self):
+        """As a desktop's own settings call it."""
+        self.again("--show")
+
+    def end(self):
+        if self.running():
+            os.kill(self.pid, signal.SIGKILL)
+        if self.process:
+            self.process.wait(5)

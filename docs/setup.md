@@ -102,9 +102,9 @@ session that has none yet. Without, that is the first free one from 7766.
 
 ## On Linux
 
-The setup ends with the terminal, which is not there yet, so its first row sends you to `docs/linux.md` of a clone, which has
-how the rest is put up. What the setup asks of the system is in one file for each, `kit/setup/windows.py` and
-`kit/setup/linux.py`, for the day the terminal is.
+There is no `setup.cmd`: in a clone it is `python3 weaveros.py setup`, which shows the same rows and asks the same questions.
+What it asks of the system is in one file for each, `kit/setup/windows.py` and `kit/setup/linux.py`. What else is another way
+there [has its own page](linux.md).
 
 ## Closing summary
 

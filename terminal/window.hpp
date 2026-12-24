@@ -1,8 +1,10 @@
 #pragma once
 
-// What the terminal asks of Windows beyond Zengine: to come up over the screen the person is on by
-// a key pressed anywhere, to go away again, and to be one program however often it is started. A
-// small window that is never shown hears all three, so it works while the real one is put away.
+// What the terminal asks of the system beyond Zengine: to come up over the screen the person is on by
+// a key pressed anywhere, to go away again, and to be one program however often it is started. On Windows a
+// small window that is never shown hears all three, so it works while the real one is put away (window_windows.cpp). On
+// Linux no program takes a key for itself: the desktop's own settings call `weaveros --show`, and that is heard on a
+// socket (window_linux.cpp).
 
 #include <cstdint>
 #include <filesystem>
@@ -12,26 +14,34 @@
 
 namespace terminal {
 
-/// Tell the terminal of this data folder that is up already to show itself. False when none is.
-bool show_the_other(const std::filesystem::path& data);
+/// Tell the terminal of this data folder that is up already to show itself. False when none is. `as_hotkey`: what the
+/// hotkey does, so one that is in front is put away.
+bool show_the_other(const std::filesystem::path& data, bool as_hotkey = false);
 
 /// The words after `--run` on this program's own command line, as they were given.
 std::string after_run();
 /// F1, F11 and F12 are Zengine's player's own; from now on they reach the window's state, under other
 /// numbers (keys.hpp). `panel`: closing the window, by Alt+F4 say, only puts it away.
 void take_all_keys(bool panel);
+/// The one that closing puts away: none, or this.
+void hear_closing(class Panel* panel);
+/// What SDL is to be told before it makes any window, and whether its "quit" is the system's word and not a window's.
+void before_windows(bool panel);
+bool quit_is_the_systems();
+/// How much larger than usual all that this program draws is to be, where the window's own sizes do not say it: on X11.
+double larger();
 
 class Panel {
 public:
-  /// `title`: of the window Zengine makes, on this same thread. `tried`: a check drives it, on a
+  /// `title`: of the window Zengine makes, on this same thread. `tried`: a check drives it. On Windows that is on a
   /// desktop where no window ever has the keyboard, so keys are taken from the check instead
   /// (kit/checks/apart.py). A terminal at which a person works is never started so.
-  Panel(const std::filesystem::path& data, std::wstring title, bool tried);
+  Panel(const std::filesystem::path& data, std::string title, bool tried);
   ~Panel();
   Panel(const Panel&) = delete;
   Panel& operator=(const Panel&) = delete;
 
-  /// "Ctrl+Alt+Space". What is wrong with it, or nothing.
+  /// "Ctrl+Alt+Space". What is wrong with it, or nothing. On Linux nothing is done with it.
   std::string hotkey(const std::string& keys);
   /// Over the screen the mouse is on, across its top.
   bool show(); ///< false: there is no window yet
@@ -41,6 +51,8 @@ public:
   void put_away();
   /// The hotkey was pressed while it was in front: it is to be put away, which is Zengine's to do.
   bool to_hide();
+  /// At each update: whether an Enter that was down as the window came up has been let go since.
+  void look();
   /// Whether Enter is a key pressed for what is on the window: not one that was down already when
   /// the window came up, nor one pressed before a person could have read it.
   bool enter_counts();
@@ -49,6 +61,9 @@ public:
   void open_root(const std::filesystem::path& beside, const std::string& pipe, std::int64_t session);
   /// Why root's window did not come, said once.
   std::string root_trouble();
+  /// Whether it is a panel over the screen with no frame. On Wayland no program puts itself anywhere: there it is a window
+  /// like any other.
+  static bool lies_over();
   /// How often it has come up.
   int times_up() const;
 

@@ -401,7 +401,7 @@ Resolved resolve(const std::string& typed, const Around& a) {
     if (first == "run" || first == "open" || first == "logs") { // `logs` is one of WeaverOS's own
       if (words.size() < 2 && first != "logs") return wrong(std::move(r), "'" + first + "' wants a program", first + " <program> ...");
       r.own_window = first == "open", r.given = {trimmed(line.substr(first == "logs" ? 0 : words[1].begin))};
-      if (const Found found = a.find ? a.find(r.given.front()) : Found{zen::detail::path_of(r.given.front()).wstring(), {}, {}}; found.line.empty())
+      if (const Found found = a.find ? a.find(r.given.front()) : Found{zen::detail::path_of(r.given.front()).native(), {}, {}}; found.line.empty())
         return first != "logs" && words.size() == 2 && a.installed && a.installed(words[1].text) ? wrong(std::move(r), "'" + words[1].text + "' is an application, and `" + first + "` is for text programs", "launch " + words[1].text) : wrong(std::move(r), found.wrong, found.right);
       else r.start = found.line;
       r.kind = Kind::Program;
@@ -412,6 +412,7 @@ Resolved resolve(const std::string& typed, const Around& a) {
     const std::string both = words.size() > 1 && !words[1].quoted ? first + " " + words[1].text : "";
     const Command* c = command_named(both);
     if (first == "load" && words.size() > 2 && small(words[2].text).ends_with(".zip")) return wrong(std::move(r), "`load` wants the piece's library; a .zip is put in by `take`", "take \"" + words[2].text + "\"");
+    if (first == "root" && !root_is_there) return wrong(std::move(r), "there is no root on Linux yet: what wants to run asks you in the session's dialog, and so does `lift`", "approvals");
     if (first == "root" && !r.through.empty()) return wrong(std::move(r), "root is opened by its own word, and never by an alias", "root");
     return command(std::move(r), c ? *c : *command_named(first), trimmed(line), words_of(trimmed(line)), a);
   }
@@ -438,7 +439,7 @@ Row row_of(const Resolved& r) {
   case Kind::Waiting: return {"", r.wrong};
   case Kind::Near:
   case Kind::Wrong: return {r.wrong, r.right};
-  case Kind::Program: return {(r.own_window ? "opens in a window of its own: " : "runs in a tab: ") + zen::detail::utf8(std::filesystem::path(r.start)), ""};
+  case Kind::Program: return {(r.own_window ? "opens in a window of its own: " : "runs in a tab: ") + shown(r.start), ""};
   case Kind::Local: {
     std::string does = r.command->word;
     for (const std::string& g : r.given)

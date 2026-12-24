@@ -1,8 +1,9 @@
 #pragma once
 
-// A text program run in a pseudo console of Windows': what it writes is gathered here, and what is typed
-// goes to it. It is a process apart, and no participant of the session. It and all it starts end with
-// this object: they are one job.
+// A text program run in a terminal of the system's, a pseudo console on Windows and a pseudo terminal on Linux: what it
+// writes is gathered here, and what is typed goes to it. It is a process apart, and no participant of the session. It and
+// all it starts end with this object: on Windows they are one job, on Linux a process of ours keeps them (hold_linux.cpp).
+// Each system has a half of its own: program_windows.cpp, program_linux.cpp.
 //
 // What it writes is held up to a limit. Past that the program waits, as it would for a slow screen, so
 // that one that floods takes no memory and no time from the window.
@@ -14,14 +15,21 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace terminal {
 
+/// What is started, as the system takes it: on Windows a whole command line, which the program takes apart itself; on
+/// Linux the program's file and its words, with a NUL between each two.
+using Start = std::filesystem::path::string_type;
+Start start_of(const std::filesystem::path& program, const std::vector<std::string>& words);
+/// The same to be read by a person.
+std::string shown(const Start& start);
+
 class Program {
 public:
-  /// `line`: a whole command line, as Windows takes it apart. `wake` is called on a thread of this
-  /// object's when there is something to take, or the program has ended.
-  Program(const std::wstring& line, int columns, int rows, const std::filesystem::path& folder, std::function<void()> wake);
+  /// `wake` is called on a thread of this object's when there is something to take, or the program has ended.
+  Program(const Start& line, int columns, int rows, const std::filesystem::path& folder, std::function<void()> wake);
   ~Program();
   Program(const Program&) = delete;
   Program& operator=(const Program&) = delete;
@@ -42,10 +50,10 @@ private:
   std::unique_ptr<Impl> _;
 };
 
-/// The program a command's first word names, found as Windows' own shell finds it: beside, or on the
-/// PATH, with .exe and the like put on. What is to be started then, whole, or nothing and why not.
+/// The program a command's first word names, found as the system's own shell finds it: beside, or on the
+/// PATH; on Windows with .exe and the like put on. What is to be started then, whole, or nothing and why not.
 struct Found {
-  std::wstring line;
+  Start line;
   std::string wrong, right;
 };
 Found find_program(const std::string& command, const std::filesystem::path& folder);

@@ -7,6 +7,44 @@ namespace terminal {
 
 using zen::Key;
 
+std::vector<Stroke> strokes_of(const zen::Input& input) {
+  using Kind = zen::Event::Kind;
+  // What was held as the step began: what is held now, but for those that went down or up since.
+  struct With {
+    Key left, right;
+    bool held[2];
+    bool now() const { return held[0] || held[1]; }
+  } with[] = {{Key::LeftShift, Key::RightShift, {}}, {Key::LeftCtrl, Key::RightCtrl, {}}, {Key::LeftAlt, Key::RightAlt, {}}};
+  for (With& w : with)
+    for (int side = 0; side < 2; ++side) {
+      const Key key = side ? w.right : w.left;
+      w.held[side] = input.held(key);
+      for (const zen::Event& e : input.happened())
+        if ((e.kind == Kind::KeyDown || e.kind == Kind::KeyUp) && Key(e.which) == key) {
+          w.held[side] = e.kind == Kind::KeyUp;
+          break;
+        }
+    }
+  std::vector<Stroke> out;
+  for (const zen::Event& e : input.happened()) {
+    const Key key = Key(e.which);
+    if (e.kind == Kind::Unfocused)
+      for (With& w : with) w.held[0] = w.held[1] = false;
+    if (e.kind == Kind::KeyDown || e.kind == Kind::KeyUp)
+      for (With& w : with) {
+        if (key == w.left) w.held[0] = e.kind == Kind::KeyDown;
+        if (key == w.right) w.held[1] = e.kind == Kind::KeyDown;
+      }
+    Stroke s{.again = e.kind == Kind::KeyAgain, .shift = with[0].now(), .ctrl = with[1].now(), .alt = with[2].now()};
+    if (e.kind == Kind::KeyDown || (e.kind == Kind::KeyAgain && input.repeated(key))) s.key = key;
+    else if (e.kind == Kind::Typed) s.typed = e.text;
+    else if (e.kind == Kind::Pasted) s.pasted = e.text;
+    else continue;
+    out.push_back(std::move(s));
+  }
+  return out;
+}
+
 std::string bytes_of(Key key, bool shift, bool ctrl, bool alt, const Screen& screen) {
   const auto k = std::int64_t(key);
   const int with = 1 + shift + 2 * alt + 4 * ctrl;
@@ -80,6 +118,12 @@ std::string bytes_of_mouse(MouseDoes what, int button, int x, int y, bool shift,
   if (screen.mouse() == Mouse::None || x < 0 || y < 0 || x >= screen.columns() || y >= screen.rows()) return {};
   if (what == MouseDoes::Move && (screen.mouse() == Mouse::Presses || (button < 0 && screen.mouse() != Mouse::Moves))) return {};
   int b = what == MouseDoes::WheelUp ? 64 : what == MouseDoes::WheelDown ? 65 : button < 0 ? 3 : button;
+  if (!screen.mouse_in_numbers()) { // which button was let go is not said there, and nothing beyond what one byte tells
+    if (what == MouseDoes::Up) b = 3;
+    b += (what == MouseDoes::Move ? 32 : 0) + (shift ? 4 : 0) + (alt ? 8 : 0) + (ctrl ? 16 : 0);
+    if (x > 222 || y > 222) return {};
+    return std::string("\x1b[M") + char(32 + b) + char(33 + x) + char(33 + y);
+  }
   b += (what == MouseDoes::Move ? 32 : 0) + (shift ? 4 : 0) + (alt ? 8 : 0) + (ctrl ? 16 : 0);
   return std::format("\x1b[<{};{};{}{}", b, x + 1, y + 1, what == MouseDoes::Up ? 'm' : 'M');
 }

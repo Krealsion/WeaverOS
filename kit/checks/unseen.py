@@ -39,6 +39,7 @@ class Display:
         self.env = {k: v for k, v in os.environ.items() if k not in ("DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "SDL_VIDEO_DRIVER", "SWAYSOCK")}
         # A folder of its own: Wayland looks for a display in it by itself, and would find this machine's.
         self.env["XDG_RUNTIME_DIR"] = self.folder
+        self.env["LIBGL_ALWAYS_SOFTWARE"], self.env["VK_DRIVER_FILES"] = "1", "/dev/null"
         self.env["DBUS_SESSION_BUS_ADDRESS"] = "unix:path=%s/none" % self.folder  # nor is anything said to its desktop
 
     @classmethod
@@ -81,14 +82,22 @@ class X11(Display):
                 continue
             self.number = n
             self.server = self.begin("Xvfb", ":%d" % n, "-screen", "0", size + "x24", "-nolisten", "tcp", "-noreset")
-            if until(lambda: self.server.poll() is not None or os.path.exists("/tmp/.X11-unix/X%d" % n), 5) and self.server.poll() is None:
-                break
+            if until(lambda: self.server.poll() is not None or (os.path.exists("/tmp/.X11-unix/X%d" % n) and self.owner(n) == self.server.pid), 5) and self.server.poll() is None:
+                break  # and not another's, that was begun in the same moment
             self.programs.remove(self.server)
         self.env["DISPLAY"] = ":%d" % self.number
         if scale != 1:
             subprocess.run(["xrdb", "-merge"], input="Xft.dpi: %d\n" % (96 * scale), env=self.env, text=True)
         self.begin("openbox")
         until(lambda: self.ask("xdotool", "get_desktop"), 5)  # the window manager is there
+
+    @staticmethod
+    def owner(number):
+        try:
+            with open("/tmp/.X%d-lock" % number) as f:
+                return int(f.read())
+        except (OSError, ValueError):
+            return 0
 
     def window(self, title):
         return (self.ask("xdotool", "search", "--onlyvisible", "--name", title).split() or [""])[-1]
@@ -114,10 +123,22 @@ class X11(Display):
         x.XSync(d, 0)
         x.XCloseDisplay(d)
 
-    def click(self, title, x, y):
+    def click(self, title, x, y, button=1):
         self.ask("xdotool", "mousemove", "--window", self.window(title), str(int(x)), str(int(y)))
         time.sleep(0.05)
-        self.ask("xdotool", "click", "1")
+        self.ask("xdotool", "mousedown", str(button))
+        time.sleep(0.04)
+        self.ask("xdotool", "mouseup", str(button))
+
+    def drag(self, title, x, y, to_x, to_y):
+        self.ask("xdotool", "mousemove", "--window", self.window(title), str(int(x)), str(int(y)))
+        time.sleep(0.05)
+        self.ask("xdotool", "mousedown", "1")
+        for part in (0.5, 1, 1):
+            time.sleep(0.05)
+            self.ask("xdotool", "mousemove", "--window", self.window(title), str(int(x + (to_x - x) * part)), str(int(y + (to_y - y) * part)))
+        time.sleep(0.05)
+        self.ask("xdotool", "mouseup", "1")
 
     def front(self, title):
         """Given the keyboard, as whoever wants to type in it does first."""
@@ -179,9 +200,18 @@ class Wayland(Display):
             self.hands.key(KEYS[name])
             time.sleep(0.03)
 
-    def click(self, title, x, y):
+    def click(self, title, x, y, button=1):
         wx, wy, _, _ = self.place(title)
-        self.hands.click(wx + x, wy + y, [n / self.scale for n in self.size])
+        self.hands.click(wx + x, wy + y, [n / self.scale for n in self.size], {1: 0x110, 2: 0x112, 3: 0x111}[button])
+
+    def drag(self, title, x, y, to_x, to_y):
+        wx, wy, _, _ = self.place(title)
+        of = [n / self.scale for n in self.size]
+        self.hands.move(wx + x, wy + y, of)
+        self.hands.button(0x110, 1)
+        for part in (0.5, 1, 1):
+            self.hands.move(wx + x + (to_x - x) * part, wy + y + (to_y - y) * part, of)
+        self.hands.button(0x110, 0)
 
     def tell(self, *words):
         return self.ask("swaymsg", *words)
@@ -261,22 +291,36 @@ class Hands:
     def now(self):
         return int(time.monotonic() * 1000) & 0xFFFFFFFF
 
+    MODIFIERS = {42: 1, 29: 4, 56: 8}  # Shift, Ctrl and Alt, as the keymap counts them: such a keyboard says them itself
+
+    def press(self, code, down):
+        self.say(self.board, 1, struct.pack("III", self.now(), code, down))
+        if code in self.MODIFIERS:
+            self.held = getattr(self, "held", 0) | self.MODIFIERS[code] if down else getattr(self, "held", 0) & ~self.MODIFIERS[code]
+            self.say(self.board, 2, struct.pack("IIII", self.held, 0, 0, 0))
+        self.settle()
+
     def key(self, code):
         for down in (1, 0):
-            self.say(self.board, 1, struct.pack("III", self.now(), code, down))
-            self.settle()
+            self.press(code, down)
             time.sleep(0.02)
 
-    def click(self, x, y, of):
+    def move(self, x, y, of):
         self.say(self.mouse, 1, struct.pack("IIIII", self.now(), int(x), int(y), int(of[0]), int(of[1])))
         self.say(self.mouse, 4)
         self.settle()
         time.sleep(0.05)
+
+    def button(self, which, down):
+        self.say(self.mouse, 2, struct.pack("III", self.now(), which, down))
+        self.say(self.mouse, 4)
+        self.settle()
+        time.sleep(0.04)
+
+    def click(self, x, y, of, which=0x110):
+        self.move(x, y, of)
         for down in (1, 0):
-            self.say(self.mouse, 2, struct.pack("III", self.now(), 0x110, down))
-            self.say(self.mouse, 4)
-            self.settle()
-            time.sleep(0.03)
+            self.button(which, down)
 
     def close(self):
         self.s.close()

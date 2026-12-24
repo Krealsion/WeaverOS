@@ -73,7 +73,7 @@ struct Set {
 ZEN_TEST("every command that asks the session fits the shape the session has") {
   Set s;
   for (const Command& c : commands()) {
-    if (c.shape.empty()) continue;
+    if (c.shape.empty() || (c.word == "root" && !root_is_there)) continue;
     std::string line = c.word;
     for (const Wants& w : c.wants)
       if (w.option.empty()) line += w.what == Wants::What::Path ? " a.dll" : w.what == Wants::What::Number ? " 7" : " words";
@@ -271,10 +271,10 @@ ZEN_TEST("what goes by several names elsewhere is one command here") {
 
 ZEN_TEST("applications have words of their own, and `open` stays the programs'") {
   Set s;
-  s.around.find = [](const std::string& command) { return command == "htop" ? Found{L"C:\\bin\\htop.exe", {}, {}} : Found{{}, "there is no program " + command, {}}; };
+  s.around.find = [](const std::string& command) { return command == "htop" ? Found{std::filesystem::path("/bin/htop").native(), {}, {}} : Found{{}, "there is no program " + command, {}}; };
   s.around.installed = [](const std::string& name) { return name == "garden" || name == "htop"; };
   ZEN_CHECK_SAME(s.row("open garden"), std::string("'garden' is an application, and `open` is for text programs | launch garden"));
-  ZEN_CHECK_SAME(s.row("open htop"), std::string("opens in a window of its own: C:\\bin\\htop.exe")); // no application takes a program's place
+  ZEN_CHECK_SAME(s.row("open htop"), std::string("opens in a window of its own: /bin/htop")); // no application takes a program's place
   ZEN_CHECK_SAME(s.row("open field"), std::string("there is no program field"));
   const std::string zip = "\"" + std::string(folder) + char(std::filesystem::path::preferred_separator) + "my files.zip\"";
   ZEN_CHECK_SAME(s.row("take " + zip), "ask @living.desk living.Take path=" + zip);
@@ -305,8 +305,12 @@ ZEN_TEST("who knows other words for applications is told the ones here, and writ
 ZEN_TEST("root is opened by its own word alone") {
   Set s;
   s.aliases.add("admin = root\n", "aliases.txt", false);
-  ZEN_CHECK(s("root").kind == Kind::Ask && s.row("root").find("Windows asks you first") != std::string::npos);
-  ZEN_CHECK_SAME(s.row("admin"), std::string("root is opened by its own word, and never by an alias | root"));
+  if (root_is_there) {
+    ZEN_CHECK(s("root").kind == Kind::Ask && s.row("root").find("Windows asks you first") != std::string::npos);
+    ZEN_CHECK_SAME(s.row("admin"), std::string("root is opened by its own word, and never by an alias | root"));
+  } else {
+    ZEN_CHECK(s("root").kind == Kind::Wrong && s.row("root").starts_with("there is no root on Linux yet"));
+  }
   ZEN_CHECK(!s("admin").acts());
 }
 

@@ -1,4 +1,7 @@
 #include "link.hpp"
+#include "signal.hpp"
+
+#include "../session/system.hpp"
 
 #include <zen/admission.hpp>
 #include <zen/bridge/channel.hpp>
@@ -10,6 +13,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cstdlib>
 #include <deque>
 #include <format>
 #include <fstream>
@@ -17,10 +21,6 @@
 #include <mutex>
 #include <set>
 #include <thread>
-
-#define WIN32_LEAN_AND_MEAN
-#define NOMINMAX
-#include <windows.h>
 
 namespace terminal {
 
@@ -78,7 +78,7 @@ struct Link::Impl {
   std::vector<loom::Value> half_known;   ///< descriptions that name a shape not known yet
   std::string closed;                    ///< why the connection is over, once it is
 
-  HANDLE poked = ::CreateEventW(nullptr, FALSE, FALSE, nullptr);
+  Signal poked;
   std::thread thread;
 
   explicit Impl(Setup s) : setup(std::move(s)) {
@@ -91,9 +91,8 @@ struct Link::Impl {
       std::lock_guard lock(m);
       stop = true;
     }
-    ::SetEvent(poked);
+    poked.raise();
     thread.join();
-    ::CloseHandle(poked);
   }
 
   /// Under the lock. An end of an ask is always kept; of plain words, the newest.
@@ -123,7 +122,7 @@ struct Link::Impl {
       if (!standing.connected) end(ask, Arrival::Kind::Refused, "not sent: " + standing.words);
       else out.push_back({ask, to, loom::serialize(message), answers});
     }
-    ::SetEvent(poked);
+    poked.raise();
     if (setup.wake) setup.wake();
     return ask;
   }
@@ -153,7 +152,7 @@ struct Link::Impl {
         if (stop) return;
       }
       if (setup.wake) setup.wake();
-      (void)::WaitForSingleObject(poked, 500);
+      poked.wait({}, {}, 500);
     }
   }
 
@@ -171,9 +170,15 @@ struct Link::Impl {
     if (credential.empty()) return "'" + setup.name + "' is no guest of this session yet";
     std::string error;
     if (!loom::bridge_net_init(&error)) return error;
-    const loom::socket_t socket =
-        loom::bridge_connect_tcp(listen.substr(0, colon), std::uint16_t(std::atoi(listen.c_str() + colon + 1)), &error);
+    // The first thing that is said is the secret, before the door has shown whose it is; and any account may listen where
+    // the session did, once it is down. So Linux is asked whose program is there: who listens, and then who took this.
+    const auto port = std::uint16_t(std::atoi(listen.c_str() + colon + 1));
+    const auto strangers = [&](const std::string& who) { return "a program of the account '" + who + "' listens where the session did, and nothing was said to it: it may be waiting for your secret"; };
+    if (const std::string who = living::stranger_listens(port); !who.empty()) return strangers(who);
+    const loom::socket_t socket = loom::bridge_connect_tcp(listen.substr(0, colon), port, &error);
     if (socket == loom::kInvalidSocket) return "no session is up here";
+    const std::optional<std::string> took = stranger_took(std::int64_t(socket), port);
+    if (!took || !took->empty()) return loom::bridge_close(socket), took ? strangers(*took) : std::string("the session's door did not answer");
     client = std::make_unique<loom::BridgeClient>(socket);
     if (!client->hello(setup.name, credential) || !client->await_admission(2500)) {
       const std::string why = client->denied() ? "the session did not let you in: " + client->denial()
@@ -225,10 +230,9 @@ struct Link::Impl {
         if (something && setup.wake) setup.wake();
         continue; // there may be more, and what it needs asked for
       }
-      std::vector<HANDLE> on{poked};
-      for (const std::int64_t h : client->wait_set().handles) on.push_back(reinterpret_cast<HANDLE>(std::intptr_t(h)));
+      const loom::host::WaitSet on = client->wait_set();
       const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(until - Clock::now()).count();
-      (void)::WaitForMultipleObjects(DWORD(on.size()), on.data(), FALSE, DWORD(std::clamp<std::int64_t>(left + 1, 0, 3600'000)));
+      poked.wait(on.handles, on.writable, int(std::clamp<std::int64_t>(left + 1, 0, 3600'000)));
     }
   }
 
@@ -349,11 +353,7 @@ std::uint64_t Link::send(const To& to, const loom::Value& message) { return _->p
 bool Link::session_runs(const std::filesystem::path& home) {
   // The door's file outlives a session that crashed, so it is the process it names that is looked for.
   const auto door = read_kept(home / "door.json");
-  const HANDLE process = ::OpenProcess(SYNCHRONIZE, FALSE, DWORD(std::atoi(text_at(door ? &*door : nullptr, "pid").c_str())));
-  if (!process) return false;
-  const bool runs = ::WaitForSingleObject(process, 0) == WAIT_TIMEOUT;
-  ::CloseHandle(process);
-  return runs;
+  return process_runs(std::strtoul(text_at(door ? &*door : nullptr, "pid").c_str(), nullptr, 10));
 }
 
 Standing Link::standing() const {
@@ -370,7 +370,7 @@ std::shared_ptr<const loom::Schema> Link::shape(const std::string& name, std::ui
   if (auto s = _->shapes->lookup(name, version)) return s;
   if (_->standing.connected && !_->absent.contains({name, version}) && !_->asked.contains({name, version})) {
     _->wanted.insert({name, version});
-    ::SetEvent(_->poked);
+    _->poked.raise();
   }
   return nullptr;
 }

@@ -1,5 +1,6 @@
 #include "editor.hpp"
 #include "cells.hpp"
+#include "keys.hpp"
 
 #include <zengine/font.hpp>
 #include <zengine/words.hpp>
@@ -91,12 +92,12 @@ void ready_letters(std::string_view words) {
     ready = (c >= 0x1100 && c < 0x1200) || (c >= 0x2e80 && c < 0xa4d0) || (c >= 0xac00 && c < 0xd7b0) || (c >= 0xf900 && c < 0xfb00) || (c >= 0xff00 && c < 0xfff0) || (c >= 0x20000 && c < 0x40000);
   }
   if (!ready) return;
-  char* root = nullptr;
-  std::size_t length = 0;
-  const std::string fonts = std::string(_dupenv_s(&root, &length, "WINDIR") == 0 && root ? root : "C:\\Windows") + "\\Fonts\\";
-  std::free(root);
-  for (const char* file : {"msyh.ttc", "msgothic.ttc", "malgun.ttf"}) { // Chinese, Japanese and Korean
-    std::ifstream in(fonts + file, std::ios::binary);
+  // Chinese, Japanese and Korean: by their files, as collections go by no name in Zengine. On Linux those that it can read:
+  // what most desktops come with, Noto's, is drawn in another way (CFF).
+  const std::filesystem::path fonts = std::filesystem::path(Font::machine_file("Arial")).parent_path();
+  for (const char* file : {"msyh.ttc", "msgothic.ttc", "malgun.ttf", "/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf", "/usr/share/fonts/truetype/wqy/wqy-microhei.ttc",
+                           "/usr/share/fonts/truetype/fonts-japanese-gothic.ttf", "/usr/share/fonts/truetype/nanum/NanumGothic.ttf"}) {
+    std::ifstream in(fonts / file, std::ios::binary);
     if (in) Font::add_fallback(Font::from_bytes(first_of(std::string(std::istreambuf_iterator<char>(in), {}))));
   }
 }
@@ -161,27 +162,56 @@ void LineEditor::move(std::size_t to, bool choosing) {
 }
 
 bool LineEditor::on_keys(const Input& input) {
-  const bool shift = input.shift(), ctrl = input.ctrl() && !input.alt();
+  // In their order. An Enter that came with letters before it in this same step waits for the next, as the row under the
+  // line has not said yet what those come to; and so does what came after it.
+  std::vector<Stroke> now = std::exchange(_waits, {});
+  const std::vector<Stroke> more = strokes_of(input);
+  now.insert(now.end(), more.begin(), more.end());
+  if (now.empty()) return !input.ctrl() || input.alt();
+  bool all = true, wrote = false; // all of it was the line's
+  for (std::size_t i = 0; i < now.size(); ++i) {
+    const Stroke& s = now[i];
+    const bool enter = s.key == Key::Enter || s.key == Key::PadEnter;
+    if (enter && wrote && !s.shift) {
+      _waits.assign(now.begin() + std::ptrdiff_t(i), now.end());
+      return true;
+    }
+    const std::string before = *_text;
+    all &= does(s);
+    wrote |= before != *_text;
+    if (enter && !s.shift && i + 1 < now.size()) { // the next line is one of its own
+      _waits.assign(now.begin() + std::ptrdiff_t(i) + 1, now.end());
+      return true;
+    }
+  }
+  return all;
+}
+
+/// Whether it is used up with that.
+bool LineEditor::does(const Stroke& s) {
+  const bool shift = s.shift, ctrl = s.ctrl && !s.alt;
   _caret = std::min(_caret, _text->size()), _anchor = std::min(_anchor, _text->size());
   const auto [from, to] = std::minmax(_caret, _anchor);
-  // `pressed` and never `repeated`: a key held down enters nothing.
-  if (input.pressed(Key::Enter) || input.pressed(Key::PadEnter)) {
+  if (!s.typed.empty()) return type(s.typed), !ctrl;
+  if (!s.pasted.empty()) return type(s.pasted), !ctrl;
+  switch (s.key) {
+  case Key::Enter: case Key::PadEnter:
+    if (s.again) return !ctrl; // a key held down enters nothing
     if (shift) type("\n");
     else if (!ctrl && on_enter) on_enter();
     return !ctrl; // Ctrl+Enter is the window's
-  }
-  if (input.pressed(Key::Tab)) {
+  case Key::Tab:
+    if (s.again) return true;
     if (ctrl && on_ctrl_tab) on_ctrl_tab(shift);
     else if (!ctrl && on_tab) on_tab();
     return true;
-  }
-  if (input.pressed(Key::Escape) || input.pressed(Key::PageUp) || input.pressed(Key::PageDown)) return false;
-  if (input.repeated(Key::Left)) move(from != to && !shift ? from : ctrl ? word(*_text, _caret, false) : before(*_text, _caret), shift);
-  if (input.repeated(Key::Right)) move(from != to && !shift ? to : ctrl ? word(*_text, _caret, true) : after(*_text, _caret), shift);
-  if (input.pressed(Key::Home)) move(0, shift);
-  if (input.pressed(Key::End)) move(_text->size(), shift);
-  for (const auto& [key, by] : {std::pair{Key::Up, -1}, {Key::Down, 1}}) {
-    if (!input.repeated(key)) continue;
+  case Key::Escape: case Key::PageUp: case Key::PageDown: return false;
+  case Key::Left: move(from != to && !shift ? from : ctrl ? word(*_text, _caret, false) : before(*_text, _caret), shift); break;
+  case Key::Right: move(from != to && !shift ? to : ctrl ? word(*_text, _caret, true) : after(*_text, _caret), shift); break;
+  case Key::Home: move(0, shift); break;
+  case Key::End: move(_text->size(), shift); break;
+  case Key::Up: case Key::Down: {
+    const int by = s.key == Key::Up ? -1 : 1;
     const auto rows = broken(*_text, across(box().width));
     std::size_t row = 0;
     while (row + 1 < rows.size() && _caret >= rows[row + 1].first) ++row;
@@ -192,24 +222,26 @@ bool LineEditor::on_keys(const Input& input) {
       const std::size_t in = count(std::string_view(*_text).substr(rows[row].first, _caret - rows[row].first));
       move(on_from(*_text, rows[next].first, in, rows[next].second), shift);
     }
+    break;
   }
-  const bool back = input.repeated(Key::Backspace), ahead = input.repeated(Key::Delete);
-  if (back || ahead) {
+  case Key::Backspace: case Key::Delete: {
+    const bool back = s.key == Key::Backspace;
     if (_caret == _anchor)
       _anchor = back ? (ctrl ? word(*_text, _caret, false) : before(*_text, _caret)) : (ctrl ? word(*_text, _caret, true) : after(*_text, _caret));
     if (_caret != _anchor) erase_chosen(), changed();
+    break;
   }
-  if (ctrl) {
-    if (input.pressed(Key::A)) _anchor = 0, _caret = _text->size();
-    const bool cut = input.pressed(Key::X);
-    if ((input.pressed(Key::C) || cut) && _caret != _anchor) {
-      const auto [a, b] = std::minmax(_caret, _anchor);
-      ui()->copy(_text->substr(a, b - a));
-      if (cut) erase_chosen(), changed();
-    } else if (input.pressed(Key::C)) return false; // what is chosen above, then
+  case Key::A:
+    if (ctrl) _anchor = 0, _caret = _text->size();
+    break;
+  case Key::X: case Key::C:
+    if (!ctrl || s.again) break;
+    if (from == to) return false; // what is chosen above, then
+    ui()->copy(_text->substr(from, to - from));
+    if (s.key == Key::X) erase_chosen(), changed();
+    break;
+  default: break;
   }
-  if (!input.typed().empty()) type(input.typed());
-  if (!input.pasted().empty()) type(input.pasted());
   return !ctrl; // a key of an alias's, perhaps
 }
 
@@ -236,8 +268,9 @@ void LineEditor::draw(Graphics& g) {
       g.fill_rectangle({x_of(std::max(a, from)), corner.y, x_of(std::min(b, to)) - x_of(std::max(a, from)) + (b > to ? w / 2 : 0), h}, theme().accent.faded(0.35));
     g.draw_text(std::string_view(*_text).substr(from, to - from), corner, size, theme().text);
     const bool last = i + 1 == rows.size();
-    if (focused() && std::fmod(_blink, 1.0) < 0.55 && _caret >= from && (_caret < to || last || _caret < rows[i + 1].first))
-      g.fill_rectangle({x_of(std::min(_caret, to)), corner.y, 2, h}, theme().accent);
+    if (_caret < from || !(_caret < to || last || _caret < rows[i + 1].first)) continue;
+    _drawn = {x_of(std::min(_caret, to)), corner.y, 2, h};
+    if (focused() && std::fmod(_blink, 1.0) < 0.55) g.fill_rectangle(_drawn, theme().accent);
   }
 }
 

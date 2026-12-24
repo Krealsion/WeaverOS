@@ -199,7 +199,7 @@ int chore(const std::vector<std::string>& args) {
   if (what == "update") return update(home, place.session, as, why);
   if (what == "take") return take(home, path_of(guest.name), as);
   if (what == "add") return told(keeper::add(home, guest));
-  if (what == "pass") return told(keeper::pass(home, guest.name, account, "python \"" + utf8(place.source / "kit" / "guest" / "guest.py") + "\""));
+  if (what == "pass") return told(keeper::pass(home, guest.name, account, (python().empty() ? "python" : utf8(python().stem())) + " \"" + utf8(place.source / "kit" / "guest" / "guest.py") + "\""));
   return say("weaveros --chore start|stop|restart|add|pass|update|take"), 2;
 }
 

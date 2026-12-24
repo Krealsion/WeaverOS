@@ -1,0 +1,302 @@
+#include "window.hpp"
+#include "keys.hpp"
+#include "place.hpp"
+
+#include <small.hpp>
+#include <zengine/assets.hpp>
+#include <zengine/kept.hpp>
+
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+
+#include <objbase.h>
+#include <shellapi.h>
+
+#include <algorithm>
+#include <cwctype>
+#include <format>
+#include <mutex>
+#include <thread>
+#include <deque>
+#include <sstream>
+#include <utility>
+
+#include <SDL3/SDL.h>
+
+namespace terminal {
+
+namespace {
+constexpr UINT show_yourself = WM_APP + 1;
+constexpr int the_hotkey = 1;
+
+/// One name for each data folder, so that a terminal tried out in another is another terminal.
+std::wstring class_of(const std::filesystem::path& data) {
+  std::wstring where = std::filesystem::weakly_canonical(data).wstring();
+  std::ranges::transform(where, where.begin(), [](wchar_t c) { return std::towlower(c); });
+  return std::format(L"WeaverOS terminal {:016x}", std::hash<std::wstring>{}(where));
+}
+HWND other_of(const std::filesystem::path& data) { return ::FindWindowExW(HWND_MESSAGE, nullptr, class_of(data).c_str(), nullptr); }
+} // namespace
+
+bool show_the_other(const std::filesystem::path& data, bool as_hotkey) {
+  const HWND other = other_of(data);
+  if (!other) return false;
+  DWORD process = 0;
+  ::GetWindowThreadProcessId(other, &process);
+  ::AllowSetForegroundWindow(process); // the person started this one, so it may hand the front on
+  return ::PostMessageW(other, show_yourself, as_hotkey, 0) != FALSE;
+}
+
+struct Panel::Impl {
+  /// What came of starting root's window; its own, as Windows' prompt may outlast this one.
+  struct Rooting {
+    std::mutex m;
+    std::string wrong;
+  };
+  std::shared_ptr<Rooting> root = std::make_shared<Rooting>();
+  std::wstring name, title;
+  HWND ear = nullptr, window = nullptr;
+  bool tried = false;
+  std::deque<std::string> typed; ///< by a check; SDL holds on to the letters until they are read
+  bool away = false, enter_was_down = false;
+  ULONGLONG came_up = 0;
+  int times = 0;
+
+  static LRESULT CALLBACK hear(HWND w, UINT m, WPARAM a, LPARAM b) {
+    auto* self = reinterpret_cast<Impl*>(::GetWindowLongPtrW(w, GWLP_USERDATA));
+    if (self && m == WM_HOTKEY) return self->toggle(), 0;
+    if (self && m == show_yourself) return a ? self->toggle() : void(self->show()), 0;
+    if (self && self->tried && m == WM_COPYDATA) return self->take(*reinterpret_cast<const COPYDATASTRUCT*>(b)), TRUE;
+    return ::DefWindowProcW(w, m, a, b);
+  }
+
+  /// What a check types: words, or "<scancode> <down> <again> <modifiers>".
+  void take(const COPYDATASTRUCT& d) {
+    const std::string said(static_cast<const char*>(d.lpData), d.cbData);
+    SDL_Event e{};
+    if (d.dwData == 1) {
+      typed.push_back(said);
+      if (typed.size() > 1000) typed.pop_front();
+      e.type = SDL_EVENT_TEXT_INPUT, e.text.text = typed.back().c_str();
+    } else {
+      int code = 0, down = 0, again = 0, with = 0;
+      std::istringstream(said) >> code >> down >> again >> with;
+      e.type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
+      e.key.scancode = SDL_Scancode(code), e.key.down = down != 0, e.key.repeat = again != 0, e.key.mod = SDL_Keymod(with);
+    }
+    SDL_PushEvent(&e);
+  }
+
+  /// The window Zengine made for this program, once it has.
+  HWND the_window() {
+    if (window && ::IsWindow(window)) return window;
+    window = nullptr;
+    ::EnumThreadWindows(::GetCurrentThreadId(), [](HWND w, LPARAM me) -> BOOL {
+      wchar_t said[200] = {};
+      ::GetWindowTextW(w, said, 200);
+      auto& self = *reinterpret_cast<Impl*>(me);
+      if (self.title != said) return TRUE;
+      self.window = w;
+      return FALSE;
+    }, reinterpret_cast<LPARAM>(this));
+    return window;
+  }
+  bool in_front() { return the_window() && ::IsWindowVisible(window) && ::GetForegroundWindow() == window; }
+  /// Root's window lies over this one, and goes with it.
+  static bool root_in_front() {
+    wchar_t what[40] = {};
+    const HWND w = ::GetForegroundWindow();
+    return w && ::GetClassNameW(w, what, 40) > 0 && std::wstring(what) == L"weaveros-root";
+  }
+  void toggle() { in_front() || root_in_front() ? void(away = true) : void(show()); }
+  bool show() {
+    POINT mouse{};
+    ::GetCursorPos(&mouse);
+    return show_over(mouse);
+  }
+  bool show_over(POINT here) {
+    if (!the_window()) return false;
+    MONITORINFO screen{sizeof screen};
+    ::GetMonitorInfoW(::MonitorFromPoint(here, MONITOR_DEFAULTTOPRIMARY), &screen);
+    const RECT& r = screen.rcMonitor;
+    const int tall = (r.bottom - r.top) * 2 / 5;
+    ::SetWindowPos(window, HWND_TOPMOST, r.left, r.top, r.right - r.left, tall, SWP_SHOWWINDOW);
+    ::SetForegroundWindow(window);
+    away = false, came_up = ::GetTickCount64(), ++times;
+    enter_was_down = ::GetAsyncKeyState(VK_RETURN) < 0;
+    return true;
+  }
+};
+
+Panel::Panel(const std::filesystem::path& data, std::string title, bool tried) : _(std::make_unique<Impl>()) {
+  _->name = class_of(data), _->title = zen::detail::path_of(title).wstring(), _->tried = tried;
+  WNDCLASSW c{};
+  c.lpfnWndProc = Impl::hear, c.hInstance = ::GetModuleHandleW(nullptr), c.lpszClassName = _->name.c_str();
+  ::RegisterClassW(&c);
+  _->ear = ::CreateWindowExW(0, _->name.c_str(), L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, c.hInstance, nullptr);
+  if (_->ear) ::SetWindowLongPtrW(_->ear, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(_.get()));
+  hear_closing(this);
+}
+void Panel::put_away() { _->away = true; }
+
+Panel::~Panel() {
+  hear_closing(nullptr);
+  if (_->ear) ::DestroyWindow(_->ear); // its hotkey goes with it
+  ::UnregisterClassW(_->name.c_str(), ::GetModuleHandleW(nullptr));
+}
+
+std::string Panel::hotkey(const std::string& keys) {
+  ::UnregisterHotKey(_->ear, the_hotkey);
+  UINT with = MOD_NOREPEAT, key = 0;
+  std::stringstream all(keys);
+  for (std::string part; std::getline(all, part, '+');) {
+    std::ranges::transform(part, part.begin(), [](char c) { return char(std::tolower(std::uint8_t(c))); });
+    if (part == "ctrl") with |= MOD_CONTROL;
+    else if (part == "alt") with |= MOD_ALT;
+    else if (part == "shift") with |= MOD_SHIFT;
+    else if (part == "win") with |= MOD_WIN;
+    else if (part == "space") key = VK_SPACE;
+    else if (part == "backtick" || part == "`") key = VK_OEM_3;
+    else if (part.size() == 1 && std::isalnum(std::uint8_t(part[0]))) key = UINT(std::toupper(part[0]));
+    else if (part.size() > 1 && part[0] == 'f' && std::atoi(part.c_str() + 1) >= 1 && std::atoi(part.c_str() + 1) <= 24) key = VK_F1 + UINT(std::atoi(part.c_str() + 1)) - 1;
+    else return "'" + keys + "' is no hotkey: Ctrl, Alt, Shift or Win with a letter, a digit, F1 to F24, Space or backtick";
+  }
+  if (!key || with == MOD_NOREPEAT) return "'" + keys + "' is no hotkey: it wants Ctrl, Alt, Shift or Win, and a key";
+  if (!::RegisterHotKey(_->ear, the_hotkey, with, key)) return "the hotkey " + keys + " is another program's";
+  return {};
+}
+bool Panel::show() { return _->show(); }
+bool Panel::show_at(std::int64_t x, std::int64_t y) { return _->show_over({LONG(x), LONG(y)}); }
+void Panel::where(std::int64_t* x, std::int64_t* y) {
+  RECT r{};
+  if (_->the_window()) ::GetWindowRect(_->window, &r);
+  *x = (r.left + r.right) / 2, *y = (r.top + r.bottom) / 2;
+}
+bool Panel::to_hide() { return std::exchange(_->away, false); }
+void Panel::look() {
+  if (_->enter_was_down) _->enter_was_down = ::GetAsyncKeyState(VK_RETURN) < 0;
+}
+int Panel::times_up() const { return _->times; }
+bool Panel::lies_over() { return true; }
+void before_windows(bool) {}
+double larger() { return 1; }
+bool quit_is_the_systems() { return false; } // SDL says it of the last window that is closed
+std::string Panel::root_trouble() {
+  std::lock_guard lock(_->root->m);
+  return std::exchange(_->root->wrong, {});
+}
+
+void Panel::open_root(const std::filesystem::path& beside, const std::string& pipe, std::int64_t session) {
+  // With no prompt when a check drives it: that window has no more rights than the check, and a session as a
+  // person's own is turns it away.
+  const HWND over = _->the_window();
+  std::wstring args = L"--pipe " + std::wstring(pipe.begin(), pipe.end()) + L" --session " + std::to_wstring(session) + L" --over " + std::to_wstring(reinterpret_cast<std::uintptr_t>(over));
+  if (_->tried) args += L" --told \"" + Place::here().told.wstring() + L".root\"";
+  std::thread([args, over, ask = !_->tried, file = (beside / L"parts" / L"weaveros-root.exe").wstring(), root = _->root] {
+    (void)::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+    SHELLEXECUTEINFOW how{sizeof how};
+    how.fMask = SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI, how.hwnd = over, how.lpVerb = ask ? L"runas" : L"open", how.lpFile = file.c_str(), how.lpParameters = args.c_str(), how.nShow = SW_SHOWNORMAL;
+    if (::ShellExecuteExW(&how)) return;
+    const DWORD bad = ::GetLastError();
+    std::lock_guard lock(root->m);
+    root->wrong = bad == ERROR_CANCELLED ? "Root was not opened: Windows was told no." : "Root's window could not be started: Windows' error " + std::to_string(bad);
+  }).detach();
+}
+
+bool Panel::enter_counts() {
+  return ::GetTickCount64() - _->came_up >= 300 && !_->enter_was_down;
+}
+
+std::string after_run() {
+  const std::wstring all = ::GetCommandLineW();
+  const std::size_t at = all.find(L"--run");
+  const std::size_t from = at == std::wstring::npos ? at : all.find_first_not_of(L' ', at + 5);
+  return from == std::wstring::npos ? std::string{} : zen::detail::utf8(std::filesystem::path(all.substr(from)));
+}
+
+// ---- where things are ----
+
+const Place& Place::here() {
+  static const Place place = [] {
+    const auto env = [](const wchar_t* name) {
+      wchar_t out[4096];
+      const DWORD n = ::GetEnvironmentVariableW(name, out, 4096);
+      return n > 0 && n < 4096 ? std::wstring(out, n) : std::wstring{};
+    };
+    Place p;
+    const std::wstring data = env(L"WEAVEROS_DATA"), home = env(L"WEAVEROS_HOME");
+    p.programs = std::filesystem::path(env(L"USERPROFILE"));
+    p.data = data.empty() ? p.programs / ".weaveros" : std::filesystem::path(data);
+    p.home = home.empty() ? p.data / "session" : std::filesystem::path(home);
+    p.told = env(L"WEAVEROS_TERMINAL_TOLD");
+    wchar_t me[4096] = {};
+    ::GetModuleFileNameW(nullptr, me, 4096);
+    p.file = me, p.beside = p.file.parent_path();
+    // Handed out built, all of it is beside this; built here, the build says where the rest is.
+    p.source = p.beside, p.session = p.beside / "session";
+    if (const auto said = living::read_file(p.beside.parent_path() / "where-Release.json"))
+      if (const auto all = zen::Kept::from_text(*said)) {
+        const auto at = [&](const char* name, std::filesystem::path& to) {
+          if (const zen::Kept* v = all->find(name); v && v->as_text()) to = zen::detail::path_of(*v->as_text()).make_preferred();
+        };
+        at("source", p.source), at("session", p.session);
+      }
+    return p;
+  }();
+  return place;
+}
+
+void delete_those_before() {
+  namespace fs = std::filesystem;
+  const Place& at = Place::here();
+  if (at.source == at.beside) return; // handed out built: nothing is built here, and what is around is not ours
+  std::error_code none;
+  bool one_runs = false;
+  for (const auto& each : fs::directory_iterator(at.beside.parent_path() / "aside", none)) {
+    std::error_code runs;
+    fs::remove(each.path(), runs);
+    one_runs |= bool(runs);
+  }
+  if (one_runs) return; // and may want what is beside it
+  // Where they and this one's parts were at first.
+  for (const auto& each : fs::directory_iterator(at.beside, none)) {
+    const std::wstring name = each.path().filename().wstring();
+    std::error_code runs;
+    if (name.ends_with(L".exe") && (name.starts_with(L"weaveros-") || name.starts_with(L"weaveros.before-"))) fs::remove(each.path(), runs);
+  }
+}
+
+std::filesystem::path python() {
+  static const std::filesystem::path found = []() -> std::filesystem::path {
+    wchar_t at[4096] = {};
+    if (::SearchPathW(nullptr, L"python", L".exe", 4096, at, nullptr) == 0) return {};
+    std::error_code none;
+    if (std::filesystem::path(at).parent_path().filename() != L"WindowsApps" || std::filesystem::file_size(at, none) > 0) return at;
+    // One of the Store's is a name for the real one, or for an offer of it: only running it tells.
+    std::wstring line = L"\"" + std::wstring(at) + L"\" -c \"\"";
+    STARTUPINFOW how{sizeof how};
+    PROCESS_INFORMATION made{};
+    if (!::CreateProcessW(nullptr, line.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &how, &made)) return {};
+    DWORD code = 1;
+    if (::WaitForSingleObject(made.hProcess, 3000) == WAIT_OBJECT_0) ::GetExitCodeProcess(made.hProcess, &code);
+    ::CloseHandle(made.hThread), ::CloseHandle(made.hProcess);
+    return code == 0 ? std::filesystem::path(at) : std::filesystem::path{};
+  }();
+  return found;
+}
+
+unsigned long own_process() { return ::GetCurrentProcessId(); }
+void first_size(int* wide, int* tall) { *wide = ::GetSystemMetrics(SM_CXSCREEN), *tall = ::GetSystemMetrics(SM_CYSCREEN) * 2 / 5; }
+std::string begin_apart(const std::vector<std::string>& words) {
+  // The last is a program's own line (`--run`), which goes as it is.
+  std::wstring line = L"\"" + Place::here().file.wstring() + L"\"";
+  for (const std::string& each : words) line += L" " + zen::detail::path_of(each).wstring();
+  STARTUPINFOW how{sizeof how};
+  PROCESS_INFORMATION made{};
+  if (!::CreateProcessW(nullptr, line.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &how, &made)) return std::format("Windows' error {}", ::GetLastError());
+  ::CloseHandle(made.hThread), ::CloseHandle(made.hProcess);
+  return {};
+}
+
+} // namespace terminal

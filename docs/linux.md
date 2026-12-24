@@ -2,35 +2,33 @@
 
 ## Summary
 
-WeaverOS is made for Windows, and part of it runs on Linux: the session, what keeps it up, the dialog in which you decide
-what runs, and the tools by which an agent and a program reach it. There is no terminal there yet, no hotkey and no
-root. This page says how to set it up, what is not there, and what it guards less well. It assumes that you have read
-[starting out](start.md).
+WeaverOS is made for Windows, and most of it runs on Linux: the session, what keeps it up, the terminal, the dialog in
+which you decide what runs, and the tools by which an agent and a program reach it. There is no root there yet, and no
+hotkey that WeaverOS takes for itself. This page says how to set it up, what differs, and what it guards less well. It
+assumes that you have read [starting out](start.md).
 
 ## Set it up
 
 It is built and tried on Ubuntu 26.04 with GCC 15.2, CMake 4.2 and SDL 3.4, on x86-64. GCC 14 is the oldest that
-has a chance, and no other processor has one.
+has a chance, and no other processor has one. Its windows are tried on GNOME 50, on sway, and under X11 with openbox; each
+without a screen, and not at a desk yet.
 
 ```bash
 sudo apt install g++ cmake ninja-build git python3 libsdl3-dev libdecor-0-plugin-1-gtk
 ```
 ```bash
-python3 weaveros.py install
+python3 weaveros.py setup
 ```
-```bash
-python3 weaveros.py add ada --person
-```
-```bash
-python3 weaveros.py start
-```
+
+The setup goes through the rest one by one, [as on Windows](setup.md), and names the program to open at its end:
+`build/weaveros/weaveros` in your clone.
 
 The session's home is `~/.weaveros/session`. `session.args` in it holds more words for the session, one a line:
 `--headless` leaves out the windows of pieces, for a machine that has no desktop. Without it a session that
 finds no display does not begin, and its keeper tries again, at least once a minute. Under X11 it ends when the display
 goes, once what is kept is put down; on Wayland it goes on without windows until its next start.
 
-What you would type in the terminal is said to [the guest tool](../kit/guest/README.md), and
+What you type in the terminal a script says to [the guest tool](../kit/guest/README.md), and
 [the harness](../kit/mcp/README.md) works for an agent as it does on Windows:
 
 ```bash
@@ -42,13 +40,14 @@ python3 kit/guest/guest.py --as ada load counter ~/counter/build/counter.so --wa
 | Part | On Linux |
 |---|---|
 | The session: native and boxed pieces, weaves, what they keep, mail, the lock, the log, a new core | as on Windows. A boxed piece is the same file there and here |
-| [Applications](your-applications.md) | as on Windows, through the guest tool: `take`, `launch`, `close`, `back`, `drop`. A .zip with a boxed one is the same file there and here |
+| [Applications](your-applications.md) | as on Windows: `take`, `launch`, `close`, `back`, `drop`. A .zip with a boxed one is the same file there and here |
 | Windows of pieces | on X11 and on Wayland |
 | The keeper, `weaveros.py`, the guest tool, the harness, `logs.py` | as on Windows |
 | The dialog | the same questions, words and answers, in a window of its own ([below](#the-dialog)) |
-| Root | none. `allow` and `revoke` are root's, and cannot be said. `lift` is asked for by a person, `guest.py --as ada lift grace`, and the dialog asks you whether it is to be |
-| The terminal, its tabs, the hotkey | none |
-| A folder that is handed out built, and [the setup](setup.md) | none |
+| Root | none. `allow` and `revoke` are root's, and cannot be said. `lift grace` is a person's to say, in the terminal or by the guest tool, and the dialog asks you whether it is to be |
+| [The terminal](terminal.md), its tabs and windows, and [the setup](setup.md) | the same words; [below](#the-terminal) is what differs |
+| The hotkey | none that is taken: a key of your desktop's calls `weaveros --show` |
+| A folder that is handed out built | none |
 | Waking a Claude Code session for a letter | written, and tried with a program that stands in for it alone |
 
 ## What it guards, where that differs
@@ -57,7 +56,7 @@ python3 kit/guest/guest.py --as ada load counter ~/counter/build/counter.so --wa
 |---|---|---|
 | The home, with every guest's secret | the access list of your own folder | its mode: the session closes its home to other accounts as it starts, and says so when it cannot, as on a disk of Windows' in WSL. It does not start in a folder of another account's, nor where one put something in while it was open |
 | A pass for another account | a file in the home that this account may open | one in `/tmp`, in a folder that this account alone may enter, by an access list, as it cannot enter your home |
-| The session's port, while the session is down | any account may listen there, and a guest says its secret to it: start the session before you let another account's program run | any account may listen there too; the guest tool, the lock and the harness see that it is another account's, and say nothing to it |
+| The session's port, while the session is down | any account may listen there, and a guest says its secret to it: start the session before you let another account's program run | any account may listen there too; the terminal, the guest tool, the lock and the harness see that it is another account's, and say nothing to it. One that listens for moments alone, over and over, may be missed by the tools, though seldom; the terminal asks who took the connection, and does not miss it |
 | A secret said on a command line, `--credential` | seen by you and by administrators | seen by every account of the machine while it runs, unless `/proc` is mounted to hide it. Leave it in `guests.json` or in a pass |
 | That a window is boxed | its title says it | its title says it too; and on Wayland, where a window may have none, `BOXED` and the piece's name stand in its upper left corner, over whatever the piece draws |
 | The dialog, against a program that runs as you | none: it can press it | none: on X11 it can cover it, on both it can change the files behind it |
@@ -67,6 +66,31 @@ python3 kit/guest/guest.py --as ada load counter ~/counter/build/counter.so --wa
 
 An account that comes in by a pass has to be able to read your clone, and a home folder is closed to it on Ubuntu and
 Fedora. Give it a clone of its own, or keep yours where others may read, in `/srv` say.
+
+## The terminal
+
+`build/weaveros/weaveros` opens it. What [its page](terminal.md) says holds, but for this:
+
+- **A key to bring it up.** No program takes one for itself here. In your desktop's settings, under the keyboard's own
+  shortcuts, let a key of your choice run `<your clone>/build/weaveros/weaveros --show`: it brings the terminal up, and puts
+  it away when it is in front. `hotkey` in `settings.json` says nothing here.
+- **Where it stands.** On X11 it lies across the top of the screen the mouse is on, as on Windows. On Wayland the desktop
+  places every window, so it is one like any other there, with a frame. Closing it puts it away, and a second start shows it
+  again; `quit` ends it, and so does the system when it asks, by `SIGTERM`.
+- **Programs.** `run bash`, `run htop`, `run vim notes.txt`. A program is found on your `PATH`, never in the folder it runs
+  in, and is started as it is: words may stand in `'...'` and `"..."`, and `~/` is your own folder. What a shell would do,
+  as in `ls *.c | wc -l`, is said under the line and not done; `run sh -c 'ls *.c | wc -l'` does it.
+- **Keys in a tab.** `Ctrl+Shift+V` pastes and `Ctrl+Shift+C` copies, since `Ctrl+V` and `Ctrl+C` are the program's. What you
+  choose with the mouse is there for the middle button, here and in other windows.
+- **What a tab started ends with it**, also what puts itself in the background, and also when the terminal is killed. It is
+  told first (`SIGHUP`), and ended a second later. What is to stay you start with `systemd-run --user`, or `open` it in a
+  window of its own. Out of reach is what runs as another account by then, as with `sudo`: it is told, and may not listen.
+- **Letters.** Dead keys, AltGr and input methods work. Of these last, `ibus` with Korean was tried, under X11.
+  Chinese and Japanese are drawn where `fonts-droid-fallback` is, and Korean where `fonts-nanum` is; Noto's, which most
+  desktops come with, Zengine cannot read.
+
+**Whoever can press keys in it speaks as you**, as on Windows. On X11 that is every program that may open a window, one in a
+sandbox too; on Wayland none, unless you or your compositor let it.
 
 ## The dialog
 

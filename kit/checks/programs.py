@@ -17,14 +17,16 @@ from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import apart  # noqa: E402
 import trial  # noqa: E402
-from terminal import PROGRAM, Part  # noqa: E402
+from terminal import PROGRAM, Part, apart  # noqa: E402
 from trial import REPO, until  # noqa: E402
 
 TRY = os.path.join(REPO, "build", "terminal", "Release", "try-program.exe")
 LINUX = subprocess.run(["wsl", "-e", "sh", "-c", "command -v htop vim less"], capture_output=True).returncode == 0 if shutil.which("wsl") else False
 F10, HOME, END = 67, 74, 77
+PYTHON = "python"
+if not trial.system.WINDOWS:  # its part about the logs is Linux' too (programs_linux.py)
+    HOME, END, PYTHON = apart.HOME, apart.END, "python3"
 
 
 def pids(name):
@@ -254,7 +256,7 @@ def the_logs(p):
     t.key(ENTER)
     t.until(lambda: not t.shows()["front"])
     script = os.path.join(REPO, "kit", "log", "logs.py")
-    t.type('run python -B "%s" --home "%s" --as ada --of joshua' % (script, p.home))
+    t.type('run %s -B "%s" --home "%s" --as ada --of joshua' % (PYTHON, script, p.home))
     t.until(lambda: "runs in a tab" in t.row()), t.key(ENTER), front(t, "THE SHARED LOG"), t.key(apart.TAB)
     p.that("another's log is not there for an agent", front(t, "there is no log of 'joshua' for you here") and "lantern" not in shows(), shows())
     t.send(1, "q")

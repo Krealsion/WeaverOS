@@ -31,7 +31,9 @@ ZEN_TEST("the mouse is told of as far as the program asked") {
   Screen s(80, 24);
   const auto m = [&](MouseDoes what, int button, int x = 4, int y = 2) { return bytes_of_mouse(what, button, x, y, false, false, false, s); };
   ZEN_CHECK(m(MouseDoes::Down, 0).empty());
-  s.write("\x1b[?1000h\x1b[?1006h");
+  s.write("\x1b[?1000h"); // the old way, in one byte each: which button was let go cannot be said, nor what is far to the right
+  ZEN_CHECK(m(MouseDoes::Down, 0) == "\x1b[M %#" && m(MouseDoes::Up, 2) == "\x1b[M#%#" && m(MouseDoes::WheelUp, -1) == "\x1b[M`%#");
+  s.write("\x1b[?1006h");
   ZEN_CHECK(m(MouseDoes::Down, 0) == "\x1b[<0;5;3M" && m(MouseDoes::Up, 2) == "\x1b[<2;5;3m" && m(MouseDoes::WheelUp, -1) == "\x1b[<64;5;3M" && m(MouseDoes::Move, 0).empty());
   ZEN_CHECK(m(MouseDoes::Down, 0, 80).empty());
   s.write("\x1b[?1002h");

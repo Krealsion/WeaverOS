@@ -9,7 +9,8 @@ import sys
 
 name = "Windows"
 shell = "PowerShell"
-key = "Ctrl+Alt and the key left of the 1"
+back = "Ctrl+Alt and the key left of the 1 bring it up later on"
+python = "python"  # as it is called on a command line
 terminal = "weaveros.exe"
 session_parts = ("living-session.exe", "living-core.dll", "SDL3.dll", "wasmtime.dll")
 keeper = "weaveros-keeper.exe"

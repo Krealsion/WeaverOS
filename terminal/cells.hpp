@@ -75,6 +75,7 @@ public:
   bool marks_pasted() const { return _mark_pasted; }
   enum class Mouse { None, Presses, Drags, Moves };
   Mouse mouse() const { return _mouse; }
+  bool mouse_in_numbers() const { return _mouse_numbers; } ///< as programs of today want it told; else in single letters
   bool wants_focus() const { return _wants_focus; }
 
   /// What it is owed as an answer, such as where the cursor is; to be written to it.
@@ -115,6 +116,7 @@ private:
   bool _app_arrows = false, _mark_pasted = false, _wants_focus = false, _lines[2] = {false, false};
   int _charset = 0;
   Mouse _mouse = Mouse::None;
+  bool _mouse_numbers = false;
   std::vector<bool> _tabs;
   std::string _title, _answers;
   std::uint64_t _changes = 0;

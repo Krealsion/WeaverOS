@@ -60,7 +60,7 @@ void Screen::fresh() {
   _cursor = _saved = _saved_usual = {};
   _shown.assign(std::size_t(_rows), blank_row()), _kept.clear(), _past.clear();
   _top = 0, _bottom = _rows - 1;
-  _wrap_next = _inserts = _origin = _other = _app_arrows = _mark_pasted = _wants_focus = false;
+  _wrap_next = _inserts = _origin = _other = _app_arrows = _mark_pasted = _wants_focus = _mouse_numbers = false;
   _lines[0] = _lines[1] = false, _charset = 0, _wraps = true, _mouse = Mouse::None;
   _tabs.assign(kMost, false);
   for (std::size_t i = 0; i < _tabs.size(); i += 8) _tabs[i] = true;
@@ -474,6 +474,7 @@ void Screen::private_mode(int which, bool on) {
   case 1002: _mouse = on ? Mouse::Drags : Mouse::None; break;
   case 1003: _mouse = on ? Mouse::Moves : Mouse::None; break;
   case 1004: _wants_focus = on; break;
+  case 1006: _mouse_numbers = on; break;
   case 2004: _mark_pasted = on; break;
   default: break;
   }

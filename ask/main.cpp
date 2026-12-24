@@ -276,6 +276,7 @@ int main(int, char**) {
   if (wanted && *wanted && std::strcmp(wanted, "wayland") != 0 && std::strcmp(wanted, "x11") != 0)
     return cannot(std::format("SDL_VIDEO_DRIVER is \"{}\" where the session was started, and nobody sees a window there", wanted));
   SDL_SetAppMetadata("WeaverOS asks you", nullptr, "weaveros-ask");
+  SDL_SetHint(SDL_HINT_VIDEO_ALLOW_SCREENSAVER, "1"); // a question that waits keeps no screen on
   const zen::Kept* id = asked->find("question");
   std::string why;
   do {

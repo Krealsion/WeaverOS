@@ -4,6 +4,8 @@
 // typed or pasted as it is, several lines too, and the scrollback, whose words can be chosen and
 // copied across lines. Both are in a font whose letters are all as wide.
 
+#include "keys.hpp"
+
 #include <zengine/ui/components.hpp>
 #include <zengine/ui/interface.hpp>
 
@@ -26,6 +28,7 @@ std::vector<std::pair<std::size_t, std::size_t>> broken(const std::string& text,
 class LineEditor : public zen::Component {
 public:
   explicit LineEditor(std::string* text) : _text(text) { width(zen::fill()); }
+  const zen::Rectangle& drawn_caret() const { return _drawn; }
   void set(std::string words);
   std::size_t caret() const { return _caret; }
   /// Enter went down, and was not already down when the window came up.
@@ -52,6 +55,9 @@ protected:
   zen::Cursor cursor(zen::Vector2) const override { return zen::Cursor::Words; }
 
 private:
+  bool does(const Stroke& s);
+  zen::Rectangle _drawn; ///< the caret, where it was last
+  std::vector<Stroke> _waits; ///< for the next step
   double size_now() const { return theme().text_size; }
   double letter() const { return font(mono)->advance(U'0', size_now()); }
   double tall() const { return font(mono)->line_height(size_now()); }

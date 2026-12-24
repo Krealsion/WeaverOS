@@ -184,7 +184,9 @@ struct Piece {
   bool stopped = false;   ///< it faulted there more often than the box takes, or held up the others: it moves no more until it is reloaded
   int faults = 0;         ///< boxed: how often the box made it anew after one
   int said = 0;           ///< boxed: how much it asked of the session since its last step
-  double late = 0;        ///< boxed: how long it held up the others lately, in milliseconds
+  double late = 0;        ///< boxed: how long the processor worked for it lately while the others waited, in milliseconds
+  double waited = 0;      ///< boxed: how long they waited by the clock, beyond what a busy PC makes of that
+  double share = 1;       ///< boxed: how much of the time its steps took the processor was at them; other programs have the rest
   int notes = 0;          ///< boxed: how many were written of it, since then
   double notes_from = -1e9;
 };
@@ -632,7 +634,8 @@ private:
   void hold_to_box(Piece& p, const fs::path& running); ///< whether it is boxed, and what is done for it accordingly
   /// What stands over a boxed piece's picture, where its window may have no title to say so.
   std::vector<zen::Mark> mark_of(const Piece& p) const;
-  void held_up(Piece& p, double ms);                   ///< by one step or one picture of it
+  void held_up(Piece& p, const Worked& by, double most_by_clock); ///< by what it did in one turn, or by one picture of it
+  void steps_boxed(loom::WeaveId id, int times);       ///< the steps that a turn has for it
   void stop(Piece& p, const std::string& why, const std::string& note);
   void hand_files(Piece& p); ///< to one in the box
   /// The folder whose files a boxed piece may be handed, and have drawn and played, as it really is now; empty for none.

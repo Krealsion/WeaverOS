@@ -160,6 +160,37 @@ def main():
             json.dump(old, f)
         c.that("the next session is known by both again", s.start() and "guests connected: ada" in s.guest("status") and "guests connected: vision" in runs("kit/guest/guest.py", "--as", "vision", "status"),
                runs("kit/guest/guest.py", "--as", "vision", "status"))
+
+        # ---- the inbox of a Claude Code session, to which a wake says a token ----
+        inbox = r"\\.\pipe\weaveros-door-%d" % os.getpid() if system.WINDOWS else os.path.join(theirs, "inbox")
+        from multiprocessing import connection
+        got = []
+        listener = connection.Listener(inbox)
+
+        def hears():
+            try:
+                with listener.accept() as one:
+                    got.append(os.read(one.fileno(), 100) if not system.WINDOWS else one.recv_bytes())
+            except (OSError, EOFError):
+                pass
+        for mine in (False, True):
+            t = threading.Thread(target=hears, daemon=True)
+            t.start()
+            # Another account's is stood in for: what the system says of this one is changed for a moment.
+            of, name = (system, "ours") if system.WINDOWS else (os, "getuid")
+            before = getattr(of, name)
+            if not mine:
+                setattr(of, name, lambda *_: False if system.WINDOWS else before() + 1)
+            try:
+                system.say_into(inbox, b"a-token")
+                went = True
+            except PermissionError:
+                went = False
+            finally:
+                setattr(of, name, before)
+            t.join(3)
+            c.that("a wake says its token %s" % ("to a program of this account" if mine else "to no other account's program that has the inbox"), went is mine and (b"a-token" in got) is mine, (went, got))
+        listener.close()
     finally:
         s.stop()
         shutil.rmtree(theirs, ignore_errors=True)

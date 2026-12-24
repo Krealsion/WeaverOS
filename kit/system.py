@@ -251,15 +251,24 @@ def is_apart(pid):
 
 def say_into(inbox, words):
     """Put these bytes into another program's inbox, by the name it handed out: a pipe on Windows, a socket on Linux.
-    What goes wrong is an OSError."""
+    What goes wrong is an OSError. So is that another account's program has that name: whoever it was handed out by may
+    be gone, and there is a secret among the words."""
     if WINDOWS:
+        import ctypes
+        import msvcrt
         with open(inbox, "r+b", buffering=0) as f:
+            its = ctypes.c_ulong()
+            if not ctypes.WinDLL("kernel32").GetNamedPipeServerProcessId(ctypes.c_void_p(msvcrt.get_osfhandle(f.fileno())), ctypes.byref(its)) or not ours(its.value):
+                raise PermissionError("it is no program of this account that has the inbox now")
             f.write(words)
         return
     import socket
+    import struct
     with socket.socket(socket.AF_UNIX) as s:
         s.settimeout(10)
         s.connect(inbox)
+        if struct.unpack("iII", s.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))[1] != os.getuid():
+            raise PermissionError("it is no program of this account that has the inbox now")
         s.sendall(words)
 
 

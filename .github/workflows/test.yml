@@ -1,0 +1,72 @@
+name: Tests
+
+# What CONTRIBUTING.md says to type, on a Windows and on a Linux that nobody watches. Zengine is a private repository: the
+# secret ZENGINE_KEY is the private half of a deploy key of its, which reads it and can do nothing else.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    name: WeaverOS / ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            os: windows-2025 # with Visual Studio 2026
+            lacks: wsl,person
+            sdk: wasi-sdk-34.0-x86_64-windows
+            sum: cccb5c323a9b34f0349a9b09e8804a0a7632c68c3310f4b5f437ed57d7e71d8f
+          - name: Linux
+            os: ubuntu-26.04
+            lacks: windows,ship,wsl,person
+            sdk: wasi-sdk-34.0-x86_64-linux
+            sum: b761e3a0721dbae9c09a0059e5fdb2bf917d1b4a8a7b430fb3b5aafb0984b2c4
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+        working-directory: WeaverOS
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: WeaverOS
+          persist-credentials: false
+      - id: pinned
+        run: echo "zengine=$(jq -r .zengine.ref weaveros.json)" >> "$GITHUB_OUTPUT"
+      - name: Zengine, by the key that reads it
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Krealsion/Zengine
+          ref: ${{ steps.pinned.outputs.zengine }}
+          ssh-key: ${{ secrets.ZENGINE_KEY }}
+          path: zengine
+          persist-credentials: false
+      - name: The compiler of boxed pieces
+        run: |
+          curl -fsSL -o ../sdk.tar.gz https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-34/${{ matrix.sdk }}.tar.gz
+          echo "${{ matrix.sum }}  ../sdk.tar.gz" | sha256sum -c
+          tar -xzf ../sdk.tar.gz -C ..
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y ninja-build libsdl3-dev
+      - run: |
+          echo '{"zengine": {"from": "path", "path": "../zengine"}}' > weaveros.local.json
+          cmake -S . -B build ${{ runner.os == 'Linux' && '-G Ninja' || '' }} -DLIVING_WASI_SDK="${{ github.workspace }}/${{ matrix.sdk }}"
+      - run: python weaveros.py test --build --lacks ${{ matrix.lacks }}
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: logs, ${{ matrix.name }}
+          path: WeaverOS/build/test
+          retention-days: 7

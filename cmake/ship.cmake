@@ -20,7 +20,7 @@ file(COPY "${WASMTIME}/LICENSE" DESTINATION "${TO}/licences/third_party/Wasmtime
 file(COPY "${FROM}/kit" DESTINATION "${TO}" PATTERN "checks" EXCLUDE PATTERN "mutate" EXCLUDE PATTERN "__pycache__" EXCLUDE PATTERN "test_*.py" EXCLUDE
      REGEX "/setup/new(\\.py)?$" EXCLUDE) # which makes applications, and takes a clone
 file(COPY "${FROM}/prompts" "${BUILT}/loom_python" DESTINATION "${TO}" PATTERN "__pycache__" EXCLUDE)
-file(COPY "${FROM}/docs" DESTINATION "${TO}" PATTERN "handed-out.md" EXCLUDE PATTERN "linux.md" EXCLUDE) # it is for Windows
+file(COPY "${FROM}/docs" DESTINATION "${TO}" PATTERN "handed-out.md" EXCLUDE PATTERN "linux.md" EXCLUDE PATTERN "testing.md" EXCLUDE) # it is for Windows, and for who builds nothing
 file(COPY "${FROM}/AGENTS.md" "${FROM}/LICENSE" "${FROM}/THIRD_PARTY_NOTICES.md" "${FROM}/setup.cmd" DESTINATION "${TO}")
 if(FIRST_STEPS) # the tutorial, as a piece that is taken in like any other; the setup says how
   file(MAKE_DIRECTORY "${TO}/pieces")

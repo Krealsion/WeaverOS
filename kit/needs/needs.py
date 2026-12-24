@@ -17,6 +17,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -372,6 +373,9 @@ def main(args=None):
     args = sys.argv[1:] if args is None else list(args)
     if WINDOWS:
         return subprocess.run(_shell(*args)).returncode
+    if args == ["--shell"]:  # for who calls CMake by hand (docs/linux.md)
+        print("\n".join("export %s=%s" % (k, shlex.quote(v)) for k, v in sorted(env().items()) if os.environ.get(k) != v))
+        return 0
     said, purposes, only, without, flags = the_list(), [], None, [], set()
     known, ids = [p["id"] for p in said["purposes"]], [n["id"] for n in said["all"]]
     while args:

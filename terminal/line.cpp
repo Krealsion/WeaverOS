@@ -423,7 +423,7 @@ Resolved resolve(const std::string& typed, const Around& a) {
   const std::vector<Word> words = words_of(line, &open);
   const std::string first = words.front().quoted ? "" : words.front().text;
   const bool said = (first == "close" && words.size() > 2) // "close the door, please", and "push the branch when it is done"
-                    || (first != "logs" && opens_in_a_tab(first) && words.size() > 1 && !words[1].text.starts_with("-"));
+                    || (first != "logs" && first != "needs" && opens_in_a_tab(first) && words.size() > 1 && !words[1].text.starts_with("-"));
   if (std::string why, right = through.empty() ? meant_of_application(line, words, a, &why) : ""; !right.empty())
     return right.ends_with("<path>") ? wrong(std::move(r), std::move(why), std::move(right)) : nearly(std::move(r), std::move(why), std::move(right));
   if (is_reserved(first) && !said) {

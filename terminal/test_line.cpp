@@ -109,6 +109,7 @@ ZEN_TEST("a command shows the message it is, with what was not given said apart"
   ZEN_CHECK_SAME(s.row("run htop -d 5"), "runs in a tab: htop -d 5");
   ZEN_CHECK_SAME(s.row("open htop"), "opens in a window of its own: htop");
   ZEN_CHECK_SAME(s.row("push"), "runs in a tab: push");
+  ZEN_CHECK_SAME(s.row("needs applications"), "runs in a tab: needs applications"); // it is told for what, where `push the branch` is a sentence
   ZEN_CHECK_SAME(s.row("commits --since yesterday"), "runs in a tab: commits --since yesterday");
   ZEN_CHECK_SAME(s.row("pulls"), "runs in a tab: pulls");
   ZEN_CHECK_SAME(s.row("commit"), "runs in a tab: commit");

@@ -2,10 +2,14 @@
 // nothing it starts is there when the tab is not, however far apart that puts itself.
 
 #include "program.hpp"
+#include "signal.hpp"
 
 #include <zengine/rehearsal.hpp>
 
+#include <arpa/inet.h>
+#include <netinet/in.h>
 #include <signal.h>
+#include <sys/socket.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -157,6 +161,24 @@ ZEN_TEST("one that floods waits for whoever reads it, and one that reads nothing
   const auto from = std::chrono::steady_clock::now();
   deaf.p.reset();
   ZEN_CHECK(std::chrono::steady_clock::now() - from < std::chrono::milliseconds(500));
+}
+
+ZEN_TEST("whose program took a connection is known, and that none did") {
+  sockaddr_in at{};
+  at.sin_family = AF_INET, at.sin_addr.s_addr = ::htonl(INADDR_LOOPBACK);
+  socklen_t size = sizeof at;
+  const int door = ::socket(AF_INET, SOCK_STREAM, 0);
+  ZEN_CHECK(::bind(door, reinterpret_cast<sockaddr*>(&at), size) == 0 && ::listen(door, 4) == 0 && ::getsockname(door, reinterpret_cast<sockaddr*>(&at), &size) == 0);
+  const int first = ::socket(AF_INET, SOCK_STREAM, 0), second = ::socket(AF_INET, SOCK_STREAM, 0);
+  ZEN_CHECK(::connect(first, reinterpret_cast<const sockaddr*>(&at), size) == 0);
+  int taken = -1;
+  std::thread late([&] { std::this_thread::sleep_for(std::chrono::milliseconds(200)), taken = ::accept(door, nullptr, nullptr); });
+  const auto took = stranger_took(first, ::ntohs(at.sin_port)); // it waits for that: an answer before would be a guess
+  late.join();
+  ZEN_CHECK(took && took->empty()); // this account's
+  ZEN_CHECK(::connect(second, reinterpret_cast<const sockaddr*>(&at), size) == 0);
+  ZEN_CHECK(!stranger_took(second, ::ntohs(at.sin_port))); // and nobody takes this one
+  for (const int s : {first, second, taken, door}) ::close(s);
 }
 
 ZEN_TEST("a command is taken apart as a shell does it, and what is a shell's to do is said") {

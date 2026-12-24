@@ -4,6 +4,8 @@
 // Linux (signal_windows.cpp, signal_linux.cpp).
 
 #include <cstdint>
+#include <optional>
+#include <string>
 #include <vector>
 
 namespace terminal {
@@ -23,5 +25,10 @@ private:
 };
 
 bool process_runs(unsigned long id);
+
+/// The account, by its name, whose program has the other end of this connection to a port of this machine, when it is not
+/// this one's. Who listens there tells less: one that does so for moments alone is not seen, and is connected to all the
+/// same. Empty too where it cannot be told, as on Windows; and nothing when no program took it within two seconds.
+std::optional<std::string> stranger_took(std::int64_t socket, std::uint16_t port);
 
 } // namespace terminal

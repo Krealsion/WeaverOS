@@ -52,6 +52,8 @@ def main():
     for folder, to in ((os.path.join(REPO, "kit"), "kit"), (where.built(), "session"), (where._written("loom_python"), "loom_python")):
         shutil.copytree(folder, os.path.join(here, to), ignore=shutil.ignore_patterns("CMakeFiles", "test-*", "__pycache__"))
     os.makedirs(os.path.join(here, "parts"))
+    os.makedirs(os.path.join(here, "weaveros"))
+    shutil.copy2(os.path.join(REPO, "build", "weaveros", "weaveros"), os.path.join(here, "weaveros"))
     shutil.copy2(where.keeper(), os.path.join(here, "parts"))
     shutil.copy2(os.path.join(REPO, "weaveros.py"), here)
     subprocess.run(["chmod", "-R", "a+rX", here])
@@ -113,6 +115,17 @@ def main():
         late.wait(15)
         takes.join()
         c.that("whoever takes the session's port while it is down is told no secret", "listens" in heard[0] and "heard" not in heard[0] and all("nothing was said" in t for t in told), (heard, told))
+        # The terminal comes in by itself, over and over, for as long as it is open; and with no window it does so too.
+        heard.clear()
+        takes = threading.Thread(target=lambda: heard.append(says(stranger, sys.executable, "-c", LISTENS, str(a.port))))
+        takes.start()
+        until(lambda: trial.system.who_listens(a.port) is not None)
+        data = os.path.join(shared, "data")
+        sh(person, """umask 077; mkdir -p %s/terminal; echo '{"name": "ada", "prose_to": ""}' > %s/terminal/settings.json""" % (data, data))
+        told = says(person, "env", "WEAVEROS_DATA=" + data, "WEAVEROS_HOME=" + home, "WEAVEROS_TERMINAL_TOLD=%s/told.json" % data, os.path.join(here, "weaveros", "weaveros"), "--headless", "--silent", "--after", "4")
+        takes.join()
+        shows = sh(person, "cat %s/told.json" % data)
+        c.that("nor by the terminal, which says who is there", "listens" in heard[0] and "heard" not in heard[0] and "nothing was said" in shows, (heard, told[-300:], shows[-600:]))
 
         c.that("and the session that finds them there says whose program it is", late.returncode == 1 and stranger in said(), said())
 

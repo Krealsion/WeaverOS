@@ -30,6 +30,8 @@ unsigned long own_number(); ///< this process's
 
 /// The process that listens on this port of this machine already; 0 when none does, or it cannot be told.
 unsigned long who_listens(std::uint16_t port);
+/// The account whose program that is, when it is another one than this; empty when it is not, or nobody can tell.
+std::string stranger_listens(std::uint16_t port);
 
 /// Hears the system ask this process to end, for as long as it is there. Linux asks before it ends a program, as
 /// the machine goes down say, and what is kept is put down first. Windows asks nothing of one like this.

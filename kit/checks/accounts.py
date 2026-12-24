@@ -109,8 +109,12 @@ def main():
         takes.start()
         until(lambda: trial.system.who_listens(a.port) is not None)
         told = guest(person, "--home", home, "--as", "ada", "status"), guest(agent, "--as", "grace", "status")
+        late = session(home, 5)
+        late.wait(15)
         takes.join()
         c.that("whoever takes the session's port while it is down is told no secret", "listens" in heard[0] and "heard" not in heard[0] and all("nothing was said" in t for t in told), (heard, told))
+
+        c.that("and the session that finds them there says whose program it is", late.returncode == 1 and stranger in said(), said())
 
         # ---- a folder that was there before, and open ----
         for n, (what, lay) in enumerate((("a file that they can read", "touch guests.json.tmp; chmod 666 guests.json.tmp"), ("a link to one of the person's", "ln -s %s guests.json.tmp" % os.path.join(shared, "precious")),

@@ -36,6 +36,8 @@ unsigned long who_listens(std::uint16_t port) {
 namespace {
 HANDLE event(std::int64_t h) { return reinterpret_cast<HANDLE>(std::intptr_t(h)); }
 } // namespace
+std::string stranger_listens(std::uint16_t) { return {}; }
+
 Wake::Wake() : _h(std::int64_t(reinterpret_cast<std::intptr_t>(::CreateEventW(nullptr, TRUE, FALSE, nullptr)))) {}
 Wake::~Wake() { ::CloseHandle(event(_h)); }
 void Wake::raise() { ::SetEvent(event(_h)); }

@@ -4,6 +4,7 @@
 #include <dirent.h>
 #include <dlfcn.h>
 #include <netinet/in.h>
+#include <pwd.h>
 #include <signal.h>
 #include <sys/eventfd.h>
 #include <unistd.h>
@@ -22,8 +23,12 @@ unsigned long own_number() { return (unsigned long)::getpid(); }
 
 namespace {
 
-/// The number Linux gives the socket that listens on this port here; empty when none does.
-std::string listener(const char* table, std::uint16_t port) {
+struct Listener {
+  std::string socket; ///< the number Linux gives it; empty when none listens
+  uid_t account = 0;
+};
+/// What listens on this port here.
+Listener listener(const char* table, std::uint16_t port) {
   std::ifstream in(table);
   std::string line;
   std::getline(in, line); // what the columns are
@@ -35,16 +40,27 @@ std::string listener(const char* table, std::uint16_t port) {
     if (state != "0A" || colon == std::string::npos || std::strtoul(local.c_str() + colon + 1, nullptr, 16) != port) continue;
     const std::string at = local.substr(0, colon); // in hex, as the processor has it
     const bool here = at == std::format("{:08X}", ::htonl(INADDR_LOOPBACK)) || at.find_first_not_of('0') == std::string::npos;
-    if (here) return inode;
+    if (here) return {inode, uid_t(std::strtoul(user.c_str(), nullptr, 10))};
   }
   return {};
 }
 
+Listener listener(std::uint16_t port) {
+  const Listener one = listener("/proc/net/tcp", port);
+  return one.socket.empty() ? listener("/proc/net/tcp6", port) : one; // one that listens to both kinds is there
+}
+
 } // namespace
 
+std::string stranger_listens(std::uint16_t port) {
+  const Listener at = listener(port);
+  if (at.socket.empty() || at.account == ::geteuid()) return {};
+  const passwd* them = ::getpwuid(at.account);
+  return them != nullptr ? them->pw_name : "number " + std::to_string(at.account);
+}
+
 unsigned long who_listens(std::uint16_t port) {
-  std::string socket = listener("/proc/net/tcp", port);
-  if (socket.empty()) socket = listener("/proc/net/tcp6", port); // one that listens to both kinds is there
+  std::string socket = listener(port).socket;
   if (socket.empty()) return 0;
   socket = "socket:[" + socket + "]";
   // Whose it is, Linux says of this account's own processes alone; of another's, the door is tried and refused.

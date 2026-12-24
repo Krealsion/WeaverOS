@@ -482,6 +482,9 @@ void Session::open_door() {
     throw std::runtime_error(std::format("the door could not open on 127.0.0.1:{}: the process {} listens there already. Is "
                                          "another session up? \"listen\" in {} names the port",
                                          _port, other, utf8(file)));
+  if (const std::string stranger = stranger_listens(_port); !stranger.empty())
+    throw std::runtime_error(std::format("the door could not open on 127.0.0.1:{}: a program of the account '{}' listens there. It may be there to be "
+                                         "told what is meant for this session. \"listen\" in {} names the port", _port, stranger, utf8(file)));
   const loom::socket_t listener = loom::bridge_listen_tcp(_port, &error);
   if (listener == loom::kInvalidSocket)
     throw std::runtime_error(std::format("the door could not open on 127.0.0.1:{} ({}): is another session up?", _port, error));

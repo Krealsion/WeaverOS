@@ -76,6 +76,8 @@ public:
   bool to_hide();
   /// It was asked to quit (quit_the_other).
   bool to_quit();
+  /// It was asked to while it was out of sight, and does not: whoever asked sees why.
+  void come_up();
   /// At each update: whether an Enter that was down as the window came up has been let go since.
   void look();
   /// Whether Enter is a key pressed for what is on the window: not one that was down already when

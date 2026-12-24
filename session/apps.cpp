@@ -622,7 +622,7 @@ msg::Apps Session::look_apps(const std::string& asked) {
     if (!a.next.empty()) out.words += "    " + a.next + " waits for the person's answer, to take its place\n";
   }
   const std::string more = offered(&out.to_be_had);
-  if (out.all.empty()) out.words = more.empty() ? "no application is here. `take <file.zip>` puts one in\n" : "No application is here yet.\n";
+  if (out.all.empty()) out.words = more.empty() ? "No application is here yet. `take <file.zip>` puts one in.\n" : "No application is here yet.\n";
   if (!more.empty()) out.words += "\n" + more;
   return out;
 }

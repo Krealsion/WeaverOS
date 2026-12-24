@@ -321,6 +321,7 @@ void Panel::where(std::int64_t* x, std::int64_t* y) {
 void Panel::put_away() { _->away = true; }
 bool Panel::to_hide() { return std::exchange(_->away, false); }
 bool Panel::to_quit() { return std::exchange(_->quit, false); }
+void Panel::come_up() {}
 void Panel::look() {
   if (SDL_GetTicks() - _->came_up < 300 || _->enter_was_down) _->enter_was_down = _->enter_is_down();
 }

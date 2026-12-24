@@ -231,13 +231,15 @@ def both(c):
 
 def session(c):
     import trial
-    for row, sounds in (("sound = yes", True), ("#sound = yes", False), ("sound = perhaps", False)):
+    by_itself = options.OPTIONS["sound"]["value"] == "yes"  # one word there, and no other place knows it
+    for row, sounds in (("sound = yes", True), ("sound = no", False), ("#sound = %s" % ("no" if by_itself else "yes"), by_itself), ("sound = perhaps", by_itself), (None, False)):
         data = own.folder("data")
-        with open(os.path.join(data, "config.txt"), "w", encoding="utf-8") as f:
-            f.write(row + "\n")
+        if row:
+            with open(os.path.join(data, "config.txt"), "w", encoding="utf-8") as f:
+                f.write(row + "\n")
         s = trial.Trial("options", home=os.path.join(data, "session"))
         try:
-            c.that("a session starts beside `%s`" % row, s.start(), s.last_words())
+            c.that("a session starts beside %s" % ("`%s`" % row if row else "no file, as a check's does"), s.start(), s.last_words())
             c.that("and plays sounds" if sounds else "and plays none", ("with the pieces' sounds" in s.read("session.log")) == sounds, s.read("session.log"))
         finally:
             s.stop()

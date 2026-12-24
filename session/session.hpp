@@ -7,6 +7,7 @@
 
 #include "approvals.hpp"
 #include "living.hpp"
+#include "pace.hpp"
 #include "root.hpp"
 #include "system.hpp"
 #include "weaves.hpp"
@@ -175,7 +176,7 @@ struct Piece {
   std::unique_ptr<zen::Sounder> sounder;
   std::string since; ///< it is open; a restart of the session does not count
   std::int64_t step = 0;
-  double gathered = 0;
+  Pace pace;
   zen::ClockTeller clock; ///< what the clock on the wall says, and what of it the piece was told
   std::int64_t steps_taken = 0; ///< how many times it was told to move, however far each went
   std::deque<std::vector<zen::msg::InputEvent>> later; ///< what a guest did, one step's worth each
@@ -453,6 +454,7 @@ public:
     std::optional<zen::ClockSet> clock; ///< for a test: what the clock on the wall says to the pieces as it starts
     bool alone = false;     ///< bring nothing back: the keeper asks it when the session goes down again and again
     std::string stand_in;   ///< for a test session alone, as above: the server on this PC that stands for GitHub (core/places)
+    double screen = 0;      ///< for a test session alone, as above: how many pictures a second a screen shows that stands in for one; 0 is none
     int cut_at = 0;         ///< for a test session alone, as above: end before this change to what is installed, as the power would
   };
 

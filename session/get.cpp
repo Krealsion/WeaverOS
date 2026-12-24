@@ -174,7 +174,7 @@ std::string Session::offered(std::vector<msg::Offer>* out) const {
   std::size_t name = 0, title = 0;
   std::vector<const places::Place*> those;
   for (const places::Place& p : all.all)
-    if (const apps::App* a = _apps.named(p.name); !a || !a->now) those.push_back(&p), name = std::max(name, p.name.size()), title = std::max(title, p.title.size());
+    if (const apps::App* a = _apps.named(p.name); (!p.soon || !_options.stand_in.empty()) && (!a || !a->now)) those.push_back(&p), name = std::max(name, p.name.size()), title = std::max(title, p.title.size());
   for (const places::Place* p : those) {
     out->push_back({p->name, p->title, p->is, p->kind, places::address_of(p->repo), p->own});
     const auto t = std::ranges::find_if(_taking, [&](const auto& each) { return each->repo == p->repo; });

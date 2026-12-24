@@ -90,6 +90,15 @@ def fell(life, since):
     return [line[20:] for line in log_of(life)[since:] if " ended after " in line]
 
 
+def stopped(life):
+    """`stop`, and all of it written down; how the session ended, where that was not because of it."""
+    since = len(log_of(life))
+    life.seat.enter("stop")
+    if not until(lambda: any("the keeper ends" in line for line in log_of(life)[since:]), 30):
+        return "`stop` did not end it"
+    return next((how for how in fell(life, since) if "asked to end by" not in how), None)
+
+
 def look(life, since, seconds):
     """The session that was started a moment ago: (what went wrong or None, whose drivers it had, cramped() of it)."""
     if not until(lambda: fell(life, since) or (number(life) and window(life, number(life))), 40):
@@ -139,7 +148,7 @@ def main(words=None):
             if n:
                 if not t.shown():
                     t.hotkey(), t.until(t.shown)
-                t.enter("stop"), until(lambda: not number(life), 30)
+                went[-1] = went[-1] or stopped(life)
                 since = len(log_of(life))
                 t.enter("start")
             wrong, whom, (tight, looked) = look(life, since, a.seconds)

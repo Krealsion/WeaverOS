@@ -43,6 +43,10 @@ so nothing has to be told that something changed.
 `ZEN_KEEP` of its own. In a `Repeat`, look a thing up by its place each time, and keep no pointer to it. The class's name and those in `ZEN_KEEP` are how
 what is kept is found again: leave them as they are once somebody uses it.
 
+**What nobody expects:** a window that is closed or put away stands still. No time goes by in it, and it makes no sound: say so in it, if that matters, and go by
+`wall_clock`, which is right to the minute, for what has to be. And **whether sound is heard is theirs to set**: `config sound` in WeaverOS's terminal says how
+it is, and `config open` has the file. Tell them, when you make something that is to be heard.
+
 **It runs in a box**, walled off from the PC: no files, no network, no other programs, no threads, and at most 64 MB. With `std::ifstream` or the like in it
 it is not loaded at all. Pictures and sounds go into its `assets` folder. If what is asked for wants more than that, say so before you build
 something else: [what the box holds](docs/start.md#boxed-and-native).

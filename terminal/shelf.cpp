@@ -27,12 +27,16 @@ std::vector<ToHave> what_there_is(const fs::path& source) {
   for (const fs::path& zip : {source / "pieces" / "first-steps.zip", source / "build" / "pieces" / "first-steps.zip"})
     if (out.empty() && fs::is_regular_file(zip, none)) out.push_back({"first-steps", "Grow a plant", "The way in: eight small things to do, and you know how WeaverOS works.", picture("first-steps"), zip, {}});
   for (const living::places::Place& each : places_known())
-    if (std::ranges::none_of(out, [&](const ToHave& one) { return one.name == each.name; }))
+    if (!each.soon && std::ranges::none_of(out, [&](const ToHave& one) { return one.name == each.name; }))
       out.push_back({each.name, each.title.empty() ? each.name : each.title, each.is, picture(each.name), {}, living::places::shown(each.repo)});
   return out;
 }
 
 namespace {
+/// One of them. Which is chosen is the card's to say: with the keyboard's own frame there were two, and the words below were of the other.
+class Tile : public Layout {
+  bool takes_focus() const override { return false; }
+};
 constexpr double before_it_hears = 0.6; ///< seconds in which it takes no key, as whoever opened it may be typing already
 }
 
@@ -52,7 +56,7 @@ Shelf::Shelf() {
   auto& row = card.add<Layout>().horizontal().spacing(14 * k);
   for (int i = 0; i < int(_all.size()); ++i) {
     const ToHave& one = _all[std::size_t(i)];
-    auto& tile = row.add<Layout>().panel().padding(10 * k).spacing(5 * k).width(wide + 20 * k).name("tile-" + one.name);
+    auto& tile = row.add<Tile>().panel().padding(10 * k).spacing(5 * k).width(wide + 20 * k).name("tile-" + one.name);
     tile.border([this, i] { return i == _at ? theme.accent : theme.line; }, 2).background([this, i] { return i == _at ? theme.raised : theme.panel; });
     if (!one.picture.empty()) tile.add<Image>(one.picture).size(wide, wide / 1.6);
     else { // its first letter, large and quiet

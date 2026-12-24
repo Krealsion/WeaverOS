@@ -277,7 +277,7 @@ int main(int, char**) {
       no(SDL_GetError());
       continue;
     }
-    std::string last, wrong;
+    std::string wrong;
     int screens = 0;
     SDL_free(SDL_GetDisplays(&screens));
     if (screens == 0) wrong = "it has no screen now";
@@ -285,12 +285,14 @@ int main(int, char**) {
       Window window(q, text_at(*asked, "key"), id ? int(id->as_whole().value_or(0)) : 0, !text_at(*asked, "programs").empty());
       if (window.open(&wrong)) {
         notify(q.title, text_at(*asked, "notify"));
-        last = window.run();
+        // Said before the window goes, and not after: Xlib may end the program there, as SDL wakes itself by a word to its
+        // window over a second connection, which the server may come to when that window is no more.
+        if (const std::string last = window.run(); !last.empty()) say(last);
         wrong.clear();
       }
     }
     SDL_Quit();
-    if (wrong.empty()) return last.empty() ? 0 : (say(last), 0);
+    if (wrong.empty()) return 0;
     no(wrong);
   }
   return cannot("there is no display that it can open (" + why + ")");

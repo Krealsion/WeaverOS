@@ -3,7 +3,7 @@ and on Wayland. That no one key allows, that its buttons do what they say, and w
 can see. For ask/, session/dialog_linux.cpp and what the session asks by it. Windows' own dialog has dialog.py.
 """
 CHECK = {"seconds": 60, "needs": ["linux", "x11"], "parts": {
-    "x11": {}, "x11-double": {}, "x11-mark": {"needs": ["linux", "x11", "box"]}, "x11-shown": {"needs": ["linux", "x11", "box"]}, "x11-programs": {}, "x11-nobody": {},
+    "x11": {}, "x11-double": {}, "x11-mark": {"needs": ["linux", "x11", "box"]}, "x11-shown": {"needs": ["linux", "x11", "box"]}, "x11-programs": {}, "x11-nobody": {}, "x11-falls": {},
     "wayland": {"needs": ["linux", "wayland"]}, "wayland-double": {"needs": ["linux", "wayland"]}, "wayland-mark": {"needs": ["linux", "wayland", "box"]}, "wayland-shown": {"needs": ["linux", "wayland", "box"]}}}
 
 import json
@@ -141,6 +141,21 @@ def answers(c, kind):
         c.that("a dialog that is up goes with the session, and has decided nothing" + on, until(lambda: not p.sees(), 3) and "last" not in s.rules(), s.rules())
     finally:
         s.stop()
+        d.end()
+
+
+def falls(c):
+    """The dialog that ends as its window goes (falls_late.cpp) has said by then what was pressed."""
+    d = unseen.X11()
+    d.env["LD_PRELOAD"] = os.path.join(os.path.dirname(PIECE), "check-falls-late" + LIB)
+    a = Asked(d)
+    try:
+        a.load("counter")
+        pressed = a.p.answers("counter", "allow")
+        c.that("what the person pressed holds, though the dialog falls as it closes", until(lambda: a.s.runs("counter"), 5), (pressed, a.s.guest("status"), a.s.read("session.log")[-400:]))
+        c.that("and it fell", "falls-late: ended" in a.s.read("said.txt"), a.s.read("said.txt")[-400:])
+    finally:
+        a.s.stop()
         d.end()
 
 
@@ -356,7 +371,7 @@ def shown(c, kind):
 
 
 PARTS = {"x11": lambda c: answers(c, "x11"), "x11-double": lambda c: doubled(c, "x11"), "x11-mark": lambda c: marked(c, "x11"), "x11-shown": lambda c: shown(c, "x11"),
-         "x11-programs": programs, "x11-nobody": nobody_sees,
+         "x11-programs": programs, "x11-nobody": nobody_sees, "x11-falls": falls,
          "wayland": lambda c: answers(c, "wayland"), "wayland-double": lambda c: doubled(c, "wayland"), "wayland-mark": lambda c: marked(c, "wayland"), "wayland-shown": lambda c: shown(c, "wayland")}
 
 

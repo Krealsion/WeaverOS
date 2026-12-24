@@ -31,8 +31,9 @@ if(WIN32)
   target_sources(living-session PRIVATE launch_windows.cpp)
 else()
   target_sources(living-session PRIVATE launch_linux.cpp)
-  # What it asks for by name is looked for beside it first.
-  target_link_options(living-session PRIVATE "LINKER:-rpath,$ORIGIN")
+  # What it asks for by name is looked for beside it first, and so is what a core asks for, wherever that core lies:
+  # the older of the two ways to say it holds for all that this program loads.
+  target_link_options(living-session PRIVATE "LINKER:--disable-new-dtags,-rpath,$ORIGIN")
   target_link_libraries(living-session PRIVATE ${CMAKE_DL_LIBS})
 endif()
 add_dependencies(living-session living-core)

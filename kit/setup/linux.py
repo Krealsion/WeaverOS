@@ -13,7 +13,7 @@ python = "python3"  # as it is called on a command line
 terminal = "weaveros"
 session_parts = ("living-session", "living-core.so", "libwasmtime.so", "weaveros-ask")
 keeper = "weaveros-keeper"
-folder_parts = (terminal, os.path.join("parts", keeper), *(os.path.join("session", each) for each in session_parts))
+folder_parts = (terminal, os.path.join("parts", keeper), *(os.path.join("session", each) for each in (*session_parts, "libSDL3.so.0")))  # a clone has the system's
 quiet = {}
 
 cmake = (3, 28)  # Ubuntu 24.04's

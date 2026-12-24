@@ -61,12 +61,14 @@ if(PROJECT_IS_TOP_LEVEL) # a piece's own project takes what is above, and builds
   add_custom_target(loom-python ALL COMMENT ""
     COMMAND "${CMAKE_COMMAND}" -E copy_directory_if_different "${loom_source}/python/loom_session" "${CMAKE_BINARY_DIR}/loom_python/loom_session" VERBATIM)
   add_dependencies(living-session loom-python)
-  if(WIN32) # what is handed out has the terminal in it, which is not on Linux yet
+  if(WIN32 OR WEAVEROS_SDL_IS_OWN)
     # The folder that is handed out (docs/handed-out.md): cmake --build build --config Release --target weaveros-ship
+    # On Linux it carries its own SDL, so it is made in a build of -DWEAVEROS_OWN_SDL=ON (release/linux/fresh_linux.py).
     set(WEAVEROS_FIRST_STEPS "" CACHE FILEPATH "The tutorial as a .zip, to be handed out with it; empty: without")
     add_custom_target(weaveros-ship VERBATIM COMMENT ""
       COMMAND "${CMAKE_COMMAND}" "-DFROM=${CMAKE_SOURCE_DIR}" "-DBUILT=${CMAKE_BINARY_DIR}" "-DSESSION=$<TARGET_FILE_DIR:living-session>"
               "-DTO=${CMAKE_BINARY_DIR}/ship/weaveros" "-DLOOM=${loom_source}" "-DZENGINE=${zengine_source}" "-DWASMTIME=${LOOM_WASMTIME_DIR}" "-DVERSION=${PROJECT_VERSION}" "-DFIRST_STEPS=${WEAVEROS_FIRST_STEPS}"
+              "-DSDL=$<$<NOT:$<BOOL:${WIN32}>>:$<TARGET_FILE:SDL3::SDL3>>" "-DSDL_SOURCE=${sdl_source}"
               -P "${CMAKE_SOURCE_DIR}/cmake/ship.cmake")
     add_dependencies(weaveros-ship weaveros weaveros-keeper living-session loom-python)
   endif()

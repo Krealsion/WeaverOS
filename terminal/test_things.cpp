@@ -170,6 +170,13 @@ ZEN_TEST("what is on the disk is told a moment later, and a device, a stream and
   ZEN_CHECK(!looks.at(page).known); // the window does not wait for it
   ZEN_CHECK(known(page).there && known(page).size == 12 && !known(page).folder && known(top.string()).folder && known(top.string()).size == 5);
   ZEN_CHECK(!known((top / "gone.md").string()).there && woke > 0);
+  if (!as_on_linux) { // where the name of a device can be an ordinary file's, it is left alone all the same
+    const fs::path port = "\\\\?\\" + (top / "in" / "com1.txt").string();
+    std::ofstream(port, std::ios::binary) << "x";
+    const bool made = fs::is_regular_file(port), seen = known((top / "in" / "com1.txt").string()).there;
+    fs::remove(port);
+    ZEN_CHECK(made && !seen);
+  }
   if (!as_on_linux) ZEN_CHECK(!known((top / "nul").string()).there && !known((top / "com1.txt").string()).there && !known((top / "aux").string()).there);
   for (const std::string& path : {page, odd, broken, large, (top / "gone.md").string()}) looks.read(path);
   std::vector<Looks::Page> pages;

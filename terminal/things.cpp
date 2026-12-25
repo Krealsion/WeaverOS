@@ -210,7 +210,7 @@ private:
 } // namespace
 
 bool as_it_looks(const std::string& line) {
-  if (line.empty() || line.size() > most_letters || plain_view(line) != line || !odd_in(line).empty()) return false;
+  if (line.empty() || line.size() > most_letters || !odd_in(line).empty()) return false; // it says too what does not show
   if (line.find('\t') != std::string::npos || line.find("    ") != std::string::npos) return false; // the rest would stand far to the right, or nowhere
   for (std::size_t i = 0; i < line.size(); ++i) {
     const auto b = [&](std::size_t n) { return i + n < line.size() ? std::uint8_t(line[i + n]) : std::uint8_t(0); };

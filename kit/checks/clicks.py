@@ -99,6 +99,12 @@ def line(p):
     p.that("a click keeps what stood there", t.until(lambda: p.line == "who ada"), p.line)
     t.key(Z, apart.CTRL)
     p.that("Ctrl+Z has it back, whole", t.until(lambda: p.line == mine), p.line)
+    t.clear()
+    t.type("status")
+    time.sleep(0.4)
+    t.key(apart.ENTER)
+    p.that("and what came back so does not come once more", t.until(lambda: "Here now" in t.said()) and own.stays(lambda: p.line == "", 0.6), p.line)
+    t.type(mine)
     p.click("who ada")
     t.until(lambda: p.line == "who ada")
     p.click("status")
@@ -109,7 +115,7 @@ def line(p):
     t.until(lambda: "AskStatus" in t.row())
     time.sleep(0.5)
     t.key(apart.ENTER)
-    p.that("after Enter it stands there again by itself", t.until(lambda: "Here now" in t.said()) and t.until(lambda: p.line == mine), p.line)
+    p.that("after Enter it stands there again by itself", t.until(lambda: t.said().count("Here now") > 1) and t.until(lambda: p.line == mine), p.line)
     t.key(Z, apart.CTRL)
     t.key(Z, apart.CTRL)
     p.that("and no line is there twice", mine not in t.said() and letters(p, "ada").count("->") == 0, t.said()[-300:])
@@ -118,6 +124,8 @@ def line(p):
     # A drag is for the words, also when it begins on a thing.
     a = p.thing("who ada")
     before = p.line
+    t.pull(a[2] - 20, a[3], a[2] + 20, a[3])  # and ends on it as well
+    p.that("a drag within a thing is no click", own.stays(lambda: p.line == before, 0.5), p.line)
     t.pull(a[2], a[3], a[2] + 260, a[3])
     b = p.thing("who ada")
     t.click(b[2], b[3], 3)
@@ -162,11 +170,11 @@ def menu(p):
     # Its meaning is another by the time that it is run.
     p.click("how-goes-it", 3)
     t.until(lambda: t.shows()["menu"])
-    p.write("aliases.txt", "how-goes-it = keep\n")
+    p.write("aliases.txt", "how-goes-it = who ada\n")  # which could be run as well as the other
     time.sleep(1.2)
     before = len(t.said())
     p.chooses("Run it")
-    p.that("what has come to mean something else meanwhile is not run", t.until(lambda: "Nothing was done: what the line comes to had changed" in t.said()[before:]) and "living.Keep" not in t.said()[before:] and p.line == "how-goes-it", t.said()[before:])
+    p.that("what has come to mean something else meanwhile is not run", t.until(lambda: "Nothing was done: what the line comes to had changed" in t.said()[before:]) and "joshua: how-goes-it" not in t.said()[before:] and p.line == "how-goes-it", t.said()[before:])
     t.clear()
     p.click("status", 3)
     t.until(lambda: t.shows()["menu"])
@@ -326,6 +334,16 @@ def places(p):
     t.until(lambda: "a newer one" in t.said())
     time.sleep(0.6)
     shown = next(x for x in t.shows()["places"] if x["what"] == "letters")["words"]
+    half = "cmd /c echo " + "so-and-so " * 40 + "end"
+    p.s.guest("post", "joshua", "`%s`%s" % (half, " x" * 300), who="ada")
+    p.s.guest("post", "joshua", "the newest", who="ada")
+    # A window that nobody touches looks for letters every three seconds, and shows them in a place some seconds later.
+    in_place = lambda: next(x for x in t.shows()["places"] if x["what"] == "letters")["words"]  # noqa: E731
+    p.that("both letters are in the place", t.until(lambda: "the newest" in in_place() and half[:60] in in_place(), 20), in_place()[:300])
+    t.until(lambda: any(x[1] == half and x[4] == "you" for x in t.shows()["things"]))
+    time.sleep(0.6)
+    named = [(x[1], x[4]) for x in t.shows()["things"]]
+    p.that("nor is one of which only the beginning is seen, though it is one where all of it is", (half, "you") in named and (half, "letters") not in named, named)
     p.that("what is cut off there is no thing", "shutdown now" not in [x[1] for x in t.shows()["things"] if x[4] == "letters"] and "shutdown now" in shown, (shown[-200:], t.shows()["things"]))
 
 

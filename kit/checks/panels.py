@@ -1,6 +1,6 @@
 """panels: the window's places as hands move them: taken back and done again, lines and places dragged, caught by others, and the
 mode in which all of it is shown. For terminal/hands, steps, snap and arrangement. On a desktop that is not shown (apart.py)."""
-CHECK = {"seconds": 60, "needs": ["desk"], "parts": {"undo": {}, "lines": {}, "small": {}, "snap": {}, "titles": {}, "arrange": {}, "joint": {}, "meanwhile": {"needs": ["desk", "windows"]}}}
+CHECK = {"seconds": 60, "needs": ["desk"], "parts": {"undo": {}, "at_once": {"needs": ["desk", "windows"]}, "lines": {}, "small": {}, "snap": {}, "titles": {}, "arrange": {}, "joint": {}, "meanwhile": {"needs": ["desk", "windows"]}}}
 
 import os
 import sys
@@ -220,6 +220,24 @@ def lines(p):
     time.sleep(0.3)
     you = box(t, "you")
     p.that("pushed from both sides, there is room to type all the same", you[2] >= 200 and you[0] >= 0 and you[0] + you[2] <= t.shows()["wide"] and fills(t), t.shows()["places"])
+
+
+def at_once(p):
+    """Down, away and up as fast as a program can say it: that comes to one step of the terminal, as in a slow one with a hand."""
+    write_face(p, FIVE, full=True)
+    t = p.begin()
+    t.key(68)
+    t.until(lambda: t.shows()["full"] and line(t, ONE))
+    moved = 0
+    for i in range(12):
+        x, y = middle(line(t, ONE))
+        to = x + (70 if i % 2 == 0 else -70)
+        time.sleep(0.6)  # sooner it would be a double click
+        for says in ((x, y, 1), (to, y, -1), (to, y, 0)):
+            t.send(3, "%d %d %d" % says)
+        moved += bool(t.until(lambda: abs(middle(line(t, ONE))[0] - to) < 12, 2))  # noqa: B023
+    p.that("a line that is dragged in one go goes along each time", moved == 12, "%d of 12" % moved)
+    p.that("and nothing is held then", not t.shows()["held"], t.shows()["held"])
 
 
 def small(p):
@@ -678,7 +696,7 @@ def meanwhile(p):
     p.that("and afterwards the keys are the program's again, and it heard none of the others", t.until(lambda: "echo so-it-is" in t.shows()["screen"]) and "qqq" not in t.shows()["screen"], t.shows()["screen"][-200:])
 
 
-PARTS = {"undo": (undo, {}), "lines": (lines, {}), "small": (small, {}), "snap": (snap, {}), "titles": (titles, {}), "arrange": (arrange, {}), "joint": (joint, {}), "meanwhile": (meanwhile, {})}
+PARTS = {"undo": (undo, {}), "at_once": (at_once, {}), "lines": (lines, {}), "small": (small, {}), "snap": (snap, {}), "titles": (titles, {}), "arrange": (arrange, {}), "joint": (joint, {}), "meanwhile": (meanwhile, {})}
 
 if __name__ == "__main__":
     sys.exit(own.tried(Part, PARTS))

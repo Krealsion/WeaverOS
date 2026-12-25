@@ -133,6 +133,12 @@ void Beside::begin(double dt) {
   {
     std::lock_guard lock(all().m);
     now.swap(_->came), lost = std::exchange(_->lost, false);
+    // What the mouse does after a button waits for the next step, as in the first window (window.cpp).
+    const auto button = std::ranges::find_if(now, [](const Event& e) { return e.kind == Event::Kind::MouseDown || e.kind == Event::Kind::MouseUp; });
+    if (button != now.end()) {
+      const auto waits = std::stable_partition(button + 1, now.end(), [](const Event& e) { return e.kind != Event::Kind::MouseDown && e.kind != Event::Kind::MouseUp && e.kind != Event::Kind::MouseMove; });
+      _->came.assign(std::make_move_iterator(waits), std::make_move_iterator(now.end())), now.erase(waits, now.end());
+    }
   }
   if (lost) _->painter = std::make_unique<Painter>(_->renderer), _->ink.clear(); // its textures went with the device
   _->stirred = !now.empty();

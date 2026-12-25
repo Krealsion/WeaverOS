@@ -10,9 +10,11 @@
 
 #include <algorithm>
 #include <cmath>
+#include <deque>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
+#include <utility>
 
 namespace terminal {
 
@@ -23,6 +25,23 @@ Panel* the_panel = nullptr;
 
 void hear_closing(Panel* panel) { the_panel = panel; }
 
+// A step knows where the mouse is at its end, and not where it was as a button went down. In a slow one, press, way and release would
+// come together, and a line that is dragged was never taken hold of. So what the mouse does after a button waits for the next step.
+namespace {
+std::deque<SDL_Event> mouse_waits;
+bool button_went = false;
+bool mouse_has_to_wait(const SDL_Event& e) {
+  const bool button = e.type == SDL_EVENT_MOUSE_BUTTON_DOWN || e.type == SDL_EVENT_MOUSE_BUTTON_UP;
+  if (!button && e.type != SDL_EVENT_MOUSE_MOTION) return false;
+  if (button_went && mouse_waits.size() < 200) return mouse_waits.push_back(e), true;
+  return button_went = button_went || button, false;
+}
+} // namespace
+void mouse_goes_on() {
+  button_went = false;
+  for (SDL_Event& e : std::exchange(mouse_waits, {})) SDL_PushEvent(&e); // each comes by the filter again, and may wait once more
+}
+
 namespace {
 bool SDLCALL change_event(void*, SDL_Event* e) {
   if (e->type == SDL_EVENT_KEY_DOWN || e->type == SDL_EVENT_KEY_UP) {
@@ -31,6 +50,7 @@ bool SDLCALL change_event(void*, SDL_Event* e) {
     if (e->key.scancode == SDL_SCANCODE_F12) e->key.scancode = SDL_Scancode(f12_as);
   }
   if (Beside::takes(*e)) return false; // it is of another window of ours, and SDL would give it to the first
+  if (the_panel && mouse_has_to_wait(*e)) return false;
   // A window that rests has to draw itself anew in another size.
   if (the_panel && (e->type == SDL_EVENT_WINDOW_RESIZED || e->type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED || e->type == SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED || e->type == SDL_EVENT_WINDOW_EXPOSED)) the_panel->news();
   if (closing_hides && (e->type == SDL_EVENT_WINDOW_CLOSE_REQUESTED || (e->type == SDL_EVENT_QUIT && !quit_is_the_systems()))) {

@@ -473,6 +473,7 @@ Resolved Terminal::resolved(const std::string& text) {
 }
 
 void Terminal::update(double dt) {
+  mouse_goes_on();
   windows_begin(dt);
   step(dt);
   look_at_windows(std::chrono::steady_clock::now());

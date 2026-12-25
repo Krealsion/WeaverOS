@@ -34,6 +34,8 @@ std::string after_run();
 /// F1, F11 and F12 are Zengine's player's own; from now on they reach the window's state, under other
 /// numbers (keys.hpp). `panel`: closing the window, by Alt+F4 say, only puts it away.
 void take_all_keys(bool panel);
+/// A step of the terminal begins: what the mouse did after a button, and had to wait for that, comes now.
+void mouse_goes_on();
 /// The one that closing puts away: none, or this.
 void hear_closing(class Panel* panel);
 /// What SDL is to be told before it makes any window, and whether its "quit" is the system's word and not a window's.

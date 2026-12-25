@@ -524,7 +524,7 @@ void Terminal::ask_otherwise() {
   AsItWas was;
   was.look = arrangement().buttons ? "with buttons" : "in rows";
   was.window = std::format("{}, {:.0f} by {:.0f}", _full ? "over the whole screen" : "as a strip", width(), height()) + (screens.size() > 1 && on != screens.end() ? std::format(", on screen {}", on - screens.begin() + 1) : "");
-  was.where = at != arrangement().you() ? (at == over_all ? "Help" : widget_named(holds(at).what(at))->name) : _front >= 0 ? "the program " + _tabs[std::size_t(_front)].pane->name() : "your line";
+  was.where = at != arrangement().you() ? (at == over_all ? over_name() : widget_named(holds(at).what(at))->name) : _front >= 0 ? "the program " + _tabs[std::size_t(_front)].pane->name() : "your line";
   if (window) was.window = std::format("in a window of its own, {:.0f} by {:.0f}", _beside[window].box.width, _beside[window].box.height), was.picture = _beside[window].window->picture(), _panel->raise(), _asked_at = at; // the card is in the first
   else if (!Place::unseen) was.picture = _panel->picture();
   card = "What would you have otherwise?";
@@ -627,7 +627,7 @@ void Terminal::look_at_places(double dt) {
     }
   }
   send_answers(false);
-  if (const auto help = _in.find(over_all); help != _in.end() && _help->pointed != help->second.view->pointed()) _help->pointed = help->second.view->pointed(), _pages_old = true;
+  if (const auto help = _in.find(over_all); help != _in.end() && !_shown.open && _help->pointed != help->second.view->pointed()) _help->pointed = help->second.view->pointed(), _pages_old = true;
   if (!_pages_old && _paged < 1) return; // the times beside things go on by themselves
   if (std::ranges::any_of(_in, [](const auto& each) { return each.second.view->pressed(); })) return void(_pages_old = true); // once it is let go
   _pages_old = false, _paged = 0;
@@ -666,12 +666,12 @@ void Terminal::look_at_places(double dt) {
     const std::string way = _keys.of("to-place");
     if (in.view->show(std::move(page), in.view->focused() || place == over_all || (place == over_all ? std::string("help") : holds(place).what(place)) == "decisions" || (place != over_all && holds(place).what(place) == "live") || (buttons && in.view->hovered()) ? in.chosen : "", way.empty() || place == over_all ? "" : way.substr(0, way.size() - 1) + std::to_string(n), buttons) && in.window) _beside[in.window].window->stirs();
     if (place == over_all && in.view->box().width <= 0) _pages_old = true; // it has not been laid out yet, and does not know how wide it is
-    if (place == over_all) _help->down = false;
+    if (place == over_all && !_shown.open) _help->down = false;
   }
 }
 
 Page Terminal::page_of(int place) {
-  if (place == over_all) return help_page();
+  if (place == over_all) return _shown.open ? shown_page() : help_page();
   const Arrangement& a = holds(place);
   InPlace& in = _in[place];
   const std::string& what = a.what(place);
@@ -1181,6 +1181,7 @@ void Terminal::begin_line(const std::string& line) {
 bool Terminal::place_heard(const Arrival& a, const Asked& asked) {
   using Why = Asked::Why;
   const bool good = a.kind == Arrival::Kind::Answer && a.value;
+  if (asked.why == Why::Shown) return shown_heard(a), true;
   if (asked.why == Why::Status) return _status_ask = 0, (good ? void(_status = *a.value) : void()), _pages_old = true;
   if (asked.why == Why::People) {
     _people_ask = 0;

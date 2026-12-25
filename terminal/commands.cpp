@@ -256,6 +256,7 @@ const std::vector<Command>& commands() {
       {"theme open", "open one of yours again, to write in", "", "", {{"name", What::Rest}}},
       {"share-log", "let someone else read your own log", "", "", {{"name"}}},
       {"log stop", "stop following a log", "", "", {}},
+      {"show", "one thing whole, on a page over all else: `show letter 174`, `show last letter`, `show letters from ada`; alone, it says what it can show", "", "", {{"what", What::Rest, "", false}}},
       {"clear", "an empty screen", "", "", {}},
       {"quit", "close this window. WeaverOS runs on unseen, with your applications: `stop` ends all of that. `exit` and `close` are the same word", "", "", {}},
       {"quit now", "the same, and what still runs in its tabs ends", "", "", {}},

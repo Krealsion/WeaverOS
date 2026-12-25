@@ -183,7 +183,7 @@ Terminal::Terminal() {
   // Whose the keys are now, in the terminal's own look: no program can draw up here.
   head.add<Text>([this] {
     if (_edit && !window_with_keys()) return std::string("ARRANGING");
-    if (const int at = at_place(); at != arrangement().you()) return "YOU, in " + std::string(at == over_all ? "Help" : widget_named(holds(at).what(at))->name);
+    if (const int at = at_place(); at != arrangement().you()) return "YOU, in " + (at == over_all ? over_name() : widget_named(holds(at).what(at))->name);
     return _front < 0 ? std::string("YOU") : std::string("PROGRAM");
   }).font("machine:monospace bold").color([this] { return _edit && !window_with_keys() ? amber(theme) : _front < 0 || at_place() != arrangement().you() ? theme.text : theme.accent; }).name("voice");
   head.add<Text>([this] { return _standing_fits ? standing() : std::string{}; }).faint().font(mono).name("standing");
@@ -518,6 +518,8 @@ void Terminal::begin_link() {
   _asked.clear(), _letters_ask = _approvals_ask = _follow_ask = 0;
   _reader = {}, _reader_ask = 0;
   _status_ask = _people_ask = _mail_ask = 0, _status.reset(), _pages_old = true;
+  _shown.wants.reset(), _box = {}; // another session has other letters, and so has another name
+  if (_shown.open) close_shown();
   _live.ask = _live.change = _live_all_ask = 0, _live_all.clear(), _live.seen.clear(), _live.wants.reset(), _live.since = 9;
   _post_ask = 0, _post_wrong.clear(), _post_again = {};
   if (_settings.name.empty() || _welcome) return void(_stood = {false, "", "no name yet", 0});
@@ -666,7 +668,7 @@ void Terminal::step(double dt) {
     if (wanted("edit")) return toggle_edit();
     if (_edit && !window && !wanted("take-back") && !wanted("do-again") && !wanted("buttons") && !wanted("help")) return edit_hears(strokes);
     if (places_hear(wanted, strokes)) return;
-    if (beside) return place == over_all ? help_hears(strokes) : place_hears(place, strokes);
+    if (beside) return place != over_all ? place_hears(place, strokes) : _shown.open ? shown_hears(strokes) : help_hears(strokes);
   }
   if (_front >= 0) { // every other key is the program's
     Tab& tab = _tabs[std::size_t(_front)];
@@ -804,6 +806,7 @@ void Terminal::do_here(const Resolved& r) {
   }
   if (word == "face") return face(r.given.front());
   if (word == "live") return live(r.given.front());
+  if (word == "show") return show(r.given.front());
   if (word.starts_with("alias")) return alias(r);
   if (word == "shell") { // what belongs together goes there together, and each is entered there
     std::vector<std::string> lines;
@@ -830,7 +833,7 @@ void Terminal::do_here(const Resolved& r) {
     std::string out;
     if (const Command* c = r.given.empty() ? nullptr : command_named(r.given.front())) out = usage(*c) + "\n" + c->help + "\n" + _keys.of("help") + " says more, with `" + c->word + "` on the line.";
     else if (r.given.front() == "all") { // every word, wherever one was in help the last time; and from there back to its first page
-      if (!_in.contains(over_all)) toggle_help();
+      if (_shown.open || !_in.contains(over_all)) toggle_help();
       return _help->at = HelpState::At::Board, _help->before.clear(), help_to(HelpState::At::Words, "");
     }
     else {
@@ -1866,7 +1869,7 @@ void Terminal::write_told() {
   if (const auto in = _in.find(over_all); in != _in.end()) {
     const Rectangle& b = in->second.view->box();
     Kept one(Kept::Map{}), spots(Kept::List{});
-    one["what"] = "help", one["words"] = in->second.view->words();
+    one["what"] = what_in(over_all), one["words"] = in->second.view->words();
     for (const auto& [words, box] : in->second.view->spots()) spots.push(Kept::List{Kept(words), Kept(box.x + box.width / 2), Kept(box.y + box.height / 2), Kept(box.x)});
     one["spots"] = std::move(spots), one["x"] = std::int64_t(b.x), one["y"] = std::int64_t(b.y), one["wide"] = std::int64_t(b.width), one["tall"] = std::int64_t(b.height);
     there.push(std::move(one));

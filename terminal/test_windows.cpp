@@ -60,9 +60,10 @@ ZEN_TEST("a screen is known by its monitor: when another is unplugged, or this o
   ZEN_CHECK(screen_of(r, without_first) == 1);
   ZEN_CHECK(screen_of(r, without_it) == -1); // and not another one that now has its number
   r.monitor.clear(); // as a person writes it
-  ZEN_CHECK(screen_of(r, three) == 2 && screen_of(r, without_it) == -1 && screen_of(r, {}) == -1);
+  ZEN_CHECK(screen_of(r, three) == 2 && screen_of(r, without_it) == -1 && screen_of(r, std::vector<ScreenIs>()) == -1);
   r.monitor = "DEL40F4-3";
-  ZEN_CHECK(screen_of(r, {{three[0].all, three[0].room, 1, ""}, {}, {}}) == 2); // a system that has no names for them
+  const std::vector<ScreenIs> without_names(3);
+  ZEN_CHECK(screen_of(r, without_names) == 2); // a system that has no names for them
 }
 
 ZEN_TEST("over a whole screen it keeps the place that it goes back to") {

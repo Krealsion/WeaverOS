@@ -1,7 +1,8 @@
 """windows: a place of the terminal in a window of its own: out and back, on any screen, over all of it, when that screen is gone, as a
 hand moves it, and at rest. The screens are only said to be there: 1920x1080 at 100 %, 2560x1440 at 150 %, and one that stands
 upright. For terminal/own_window, beside and windows. On a desktop that is not shown (apart.py)."""
-CHECK = {"seconds": 60, "needs": ["desk", "windows"], "parts": {"out": {}, "screens": {}, "keys": {}, "hand": {}, "again": {}, "rest": {"alone": True}}}
+W = {"needs": ["desk", "windows"]}
+CHECK = {"seconds": 60, "needs": ["desk"], "parts": {"here": {}, "out": W, "screens": W, "keys": W, "hand": W, "again": W, "rest": {"needs": ["desk", "windows"], "alone": True}}}
 
 import json
 import os
@@ -55,6 +56,28 @@ def take_out(t, what="decisions"):
     t.until(lambda: t.shows()["at"] == what)
     t.key(ENTER, apart.ALT, apart.SHIFT)
     return t.until(lambda: where(t)[what] > 0)
+
+
+def here(p):
+    """On the screen there is, by keys that go where the desktop has the keyboard."""
+    face.outbox(p, [face.asks(7, "Boxed or native?", ["boxed", "native"])])
+    t = p.begin()
+    t.until(lambda: t.shows()["full"] and "Boxed or native?" in face.words(t, "decisions"))
+    t.key(face.digit(1), apart.ALT)
+    t.until(lambda: t.shows()["at"] == "decisions")
+    t.key(apart.ENTER, apart.ALT, apart.SHIFT)
+    p.that("a place has a window of its own, and the keyboard is in it", t.until(lambda: where(t)["decisions"] == 2 and t.shows()["keys_in"] == 2), (where(t), t.shows()["keys_in"]))
+    time.sleep(0.8)
+    t.send(1, "a") if system.WINDOWS else t.letters("a")
+    p.that("what is asked is answered there", t.until(lambda: "you:  boxed" in face.words(t, "decisions")), face.words(t, "decisions"))
+    t.key(apart.ESCAPE)
+    p.that("Escape goes to the line in the first", t.until(lambda: t.shows()["keys_in"] == 0 and t.shows()["at"] == "you"), (t.shows()["keys_in"], t.shows()["at"]))
+    t.type("half a line")
+    p.that("where one types", t.shows()["line"] == "half a line", t.shows()["line"])
+    t.key(face.digit(5), apart.ALT)
+    p.that("Alt and its number goes there again", t.until(lambda: t.shows()["keys_in"] == 2), t.shows()["keys_in"])
+    t.key(apart.ENTER, apart.ALT, apart.SHIFT)
+    p.that("and it comes back", t.until(lambda: where(t)["decisions"] == 0 and not t.shows()["windows"]) and t.shows()["line"] == "half a line", (where(t), t.shows()["line"]))
 
 
 def out(p):
@@ -225,7 +248,7 @@ def rest(p):
     p.that("what comes in while all of them rest is there at once", t.until(lambda: "Are you there?" in face.words(t, "decisions"), 2.5), face.words(t, "decisions"))
 
 
-PARTS = {"out": (out, {}), "screens": (screens_, {}), "keys": (keys, {}), "hand": (hand, {}), "again": (again, {"up": False}), "rest": (rest, {})}
+PARTS = {"here": (here, {}), "out": (out, {}), "screens": (screens_, {}), "keys": (keys, {}), "hand": (hand, {}), "again": (again, {"up": False}), "rest": (rest, {})}
 
 if __name__ == "__main__":
     sys.exit(own.tried(Part, PARTS))

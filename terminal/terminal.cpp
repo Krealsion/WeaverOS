@@ -162,7 +162,7 @@ Terminal::Terminal() {
   _settings = Settings::read(place.own() / "settings.json");
   _panel = std::make_unique<Panel>(place.data, title, !place.told.empty());
   _panel->on_news([w = waker()] { w.wake(); });
-  Beside::on_news([w = waker()] { w.wake(); }), Beside::tried = !place.told.empty();
+  Beside::on_news([w = waker()] { w.wake(); }), Beside::tried = !place.told.empty() && !as_on_linux; // there a check has a desktop on which windows do have the keyboard
   const std::string not_made = make_options();
   std::error_code no_stamp;
   _options_stamp = _options_next = fs::last_write_time(place.options(), no_stamp);

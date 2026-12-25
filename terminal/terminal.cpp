@@ -361,8 +361,7 @@ void Terminal::look_at_options() {
 }
 
 void Terminal::alias(const Resolved& r) {
-  const AliasDone done = done_by(r, around(), Place::here().own() / "aliases.txt", &write_whole);
-  if (done.ok && !only_looks_at_aliases(r)) _stamps.clear(), look_at_files(); // so that it is one for the very next line
+  const AliasDone done = only_looks_at_aliases(r) ? done_by(r, around(), {}, &write_whole) : put_or_drop_alias({r.given[0] == "put" ? AliasWish::What::Put : AliasWish::What::Drop, r.given[1], r.given[2]});
   say(done.ok ? Said::By::Terminal : Said::By::Trouble, "", done.words);
 }
 
@@ -370,7 +369,7 @@ AliasDone Terminal::put_or_drop_alias(AliasWish wish) {
   const AliasPlan plan = planned(std::move(wish), around());
   if (!plan.can()) return {false, plan.wrong + "."};
   const AliasDone done = carry_out(plan, Place::here().own() / "aliases.txt", &write_whole);
-  if (done.ok) _stamps.clear(), look_at_files();
+  if (done.ok) _stamps.clear(), look_at_files(); // so that it is one for the very next line
   return done;
 }
 

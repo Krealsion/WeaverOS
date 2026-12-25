@@ -1,0 +1,22 @@
+{
+ "form": 1,
+ "word": "notes",
+ "for": "What an application has said, and what went wrong with it, with the time. Look here when `status` says that one is in trouble.",
+ "find": ["error", "trouble", "messages", "what went wrong"],
+ "changes": "looks",
+ "parts": {
+  "piece": {"is": "Which one, by its name.", "without": "What all of them said, and WeaverOS itself."},
+  "since": {"is": "Only what came after the note with this number. The last row of each answer has the number for next time.", "without": "All that is still there."}},
+ "room": "garden",
+ "comes": [
+  {
+   "say": "Read what the garden said.",
+   "type": "notes garden",
+   "so": "Nothing went wrong here: these are the usual ones. In these examples you are Robin.",
+   "shows": [
+    "2026-12-25 00:43:38 garden: 'garden' waits for the person's decision about its build 6750e4bd, new: nothing about it is decided yet; boxed: held as request #1, asked of the person in the session's own dialog. It loads by itself when the person allows it; `approvals wait garden` hears the answer",
+    "2026-12-25 00:43:38 garden: loaded for Robin from {home}\\apps\\garden\\1\\garden.wasm: 'garden' 1.0 is installed, and open",
+    "2026-12-25 00:43:38 garden: the person allowed this build (build 6750e4bd): 'garden' 1.0 is installed, and open",
+    "(next: --since 8)"]}],
+ "wrong": [],
+ "see": {"status": "how it is just now", "log": "what happened here with everybody, and earlier"}}

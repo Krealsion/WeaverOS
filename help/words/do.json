@@ -1,0 +1,19 @@
+{
+ "form": 1,
+ "word": "do",
+ "for": "Press, type and click in an application, without your hands. Agents work by this. You can too, and in a practice room it is how you reach a window.",
+ "find": ["press", "click", "type", "button", "key"],
+ "changes": "changes",
+ "parts": {
+  "piece": {"is": "Which one, by its name. It has to be open."},
+  "doing": {"is": "What to do, one after another: `click:Water` for a button by its words, `type:Ada`, `press:Enter`, or a place, `click:120,80`."}},
+ "room": "garden",
+ "comes": [{"say": "Water a plant.", "type": "do garden click:Water", "so": "It has seen it. What came of it, `read garden` shows.", "shows": ["done: garden saw it at step 12"]}],
+ "wrong": [
+  {
+   "say": "There is no such button.",
+   "type": "do garden click:Rain",
+   "so": "The words have to stand on the window. `read garden` has them all.",
+   "shows": ["refused: nothing on garden's screen says 'Rain' to click on: `read garden` has the words that are on it"],
+   "refused": true}],
+ "see": {"read": "the words on its window", "picture": "a picture of it, with places to click"}}

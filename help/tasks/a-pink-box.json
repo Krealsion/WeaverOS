@@ -21,12 +21,12 @@
    "parts": [{"of": "TROUBLE", "in": "shows", "is": "Whatever went wrong last with that one, in its own words."}],
    "so": "It names the file, and the folder in which it was looked for. The rest you know: it is in the attic.",
    "shows": [
-    "WeaverOS runs since 2026-12-25 00:07:19, and asks you before anything new runs.",
+    "WeaverOS runs since 2026-12-25 00:19:09, and asks you before anything new runs.",
     "In it:",
     "  garden           in trouble",
     "    TROUBLE: There is no picture called hedgehog.png. It was looked for in {room}\\work\\garden\\assets, and there is no such folder: `unload garden`, and load it again with `--assets <the folder it is in>`.",
     "Here now: Robin.",
-    "What it keeps is in {home}. It is process 20984."]},
+    "What it keeps is in {home}. It is process 48852."]},
   {
    "say": "Close it, so that you can open it with other files.",
    "type": "close garden",
@@ -48,7 +48,7 @@
     "      (build 6750e4bd, allowed before, and now with the files in {room}\\attic; boxed)",
     "File: {room}\\work\\garden\\garden.wasm",
     "Its files: all in {room}\\attic",
-    "Whose: Robin; asked 2026-12-25 00:07:21",
+    "Whose: Robin; asked 2026-12-25 00:19:11",
     "Boxed: it is handed what is in the folder above, up to 8 MB, and can read no other file of yours, reach no network and start no program. It has its window and what it keeps. On the session's bus it may say what its window needs, and no more.",
     "Deny refuses it, this build and any other, now and after restarts, until you lift it as root: `root`, then `lift garden`."]},
   {
@@ -56,10 +56,10 @@
    "type": "status",
    "so": "No trouble any more. You could also have put the picture back where it was.",
    "shows": [
-    "WeaverOS runs since 2026-12-25 00:07:19, and asks you before anything new runs.",
+    "WeaverOS runs since 2026-12-25 00:19:09, and asks you before anything new runs.",
     "In it:",
     "  garden           open",
     "Here now: Robin.",
-    "What it keeps is in {home}. It is process 20984."]}],
+    "What it keeps is in {home}. It is process 48852."]}],
  "ways": [{"say": "Closing and opening alone changes nothing: it looks in the same place again.", "lines": ["close garden", "load garden work/garden/garden.wasm"], "done": [false]}],
  "know": "What went wrong is usually written down. Read that first."}

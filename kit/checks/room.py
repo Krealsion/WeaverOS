@@ -2,7 +2,7 @@
 the person's is reached from it. A native weave (escape.cpp) tries to get out in each way there is, and what is taken away with a
 room is never what a link in it leads to.
 """
-CHECK = {"seconds": 40, "needs": ["windows"], "parts": {"out": {}, "killed": {}, "lines": {"needs": ["windows", "box"]}, "task": {"needs": ["windows", "box"]}}}
+CHECK = {"seconds": 40, "needs": ["windows"], "parts": {"out": {}, "killed": {}, "lines": {"needs": ["windows", "box"]}, "many": {"needs": ["windows", "box"]}, "task": {"needs": ["windows", "box"]}}}
 
 import ctypes
 import json
@@ -13,6 +13,7 @@ import socket
 import subprocess
 import sys
 import threading
+import time
 
 try:
     import winreg
@@ -54,7 +55,9 @@ class Room:
     def ask(self, row, seconds=30):
         self.p.stdin.write((json.dumps(row) + "\n").encode())
         self.p.stdin.flush()
-        return self.hear(seconds)
+        while "itself" in (came := self.hear(seconds)):
+            pass  # somebody changed a file before that
+        return came
 
     def run(self, line, **more):
         return self.ask({"run": line, **more})
@@ -167,7 +170,16 @@ def out(c):
         c.that("(one is laid from outside)", os.path.exists(os.path.join(inside, "treasure", "coin-0.txt")))
         c.that("nothing is seen through it", "coin" not in str(r.ask({"look": "treasure"})) and "coin" not in str(r.ask({"files": True})), r.seen[-2:])
         c.that("a file that is for reading alone", "did" in tries("write", "stubborn.txt"), r.seen[-1])
-        c.that("begun anew", r.ask({"anew": True}).get("made"), r.seen[-1])
+
+        # Nothing in it can hold up who made it.
+        row = r.run('ask @check.escape check.escape.Try what=sleep at="3" to=""', seconds=1)
+        c.that("a line that takes longer than it may is given up", row.get("ok") is False and "not done after 1 seconds" in said(row), row)
+        r.p.stdin.write(b'{"run": "ask @check.escape check.escape.Try what=sleep at=\\\"600\\\" to=\\"\\"", "seconds": 600}\n')
+        r.p.stdin.flush()
+        time.sleep(1)
+        row = r.ask({"stop": True})
+        c.that("and so is one that is stopped", row.get("ok") is False and "(stopped)" in said(row), row)
+        c.that("its session still sleeps, and it is begun anew all the same", r.ask({"anew": True}).get("made"), r.seen[-1])
         c.that("what the link led to is all there", len(os.listdir(gold)) == 3, os.listdir(gold))
         nothing_left(c, data, folder, "when it is begun anew")
         c.that("and what it started has ended", not runs(process), process)
@@ -230,11 +242,6 @@ def lines(c):
         c.that("an answer that came with the line counts, and the question is told all the same", row.get("answered") == "yes" and row["asks"]["about"] == "third", row)
         row = r.hear()
         c.that("a yes is a yes", row["ok"] and "is loaded" in said(row), row)
-        words = set()
-        for n in range(12):  # answered at once each time, and told in the same words
-            r.run("load again-%d apps/garden/garden.wasm" % n, answer="yes")
-            words.add(said({"came": r.hear()["same"]}).replace("again-%d" % n, "again"))
-        c.that("what comes of a yes is told in the same words each time", len(words) == 1, words)
         for line in ("keys", "run cmd", "open cmd"):
             c.that("`%s` is not for a room, and says so" % line, "not" in r.run(line), r.seen[-1])
         before = r.ask({"files": True})
@@ -263,6 +270,33 @@ def lines(c):
         r.end()
 
 
+def many(c):
+    """Ten rooms at once, on a PC that has no time for them: what comes out is told in the same words each time."""
+    data, words, wrong = own.folder("data"), set(), []
+
+    def one():
+        r = Room(data)
+        try:
+            row = r.ask({"room": {"files": {"g.wasm": "piece:check-piece"}, "before": ["load g g.wasm"]}}, 60)
+            words.add(str(row["before"]).replace("'g'", "'one'"))
+            for n in range(8):
+                r.run("load g%d g.wasm" % n, answer="yes")
+                words.add(said({"came": r.hear()["same"]}).replace("'g%d'" % n, "'one'"))
+        except Exception as e:  # noqa: BLE001 - said below
+            wrong.append("%r after %s" % (e, r.seen[-1:]))
+        finally:
+            r.end()
+
+    all_of_them = [threading.Thread(target=one) for _ in range(10)]
+    for t in all_of_them:
+        t.start()
+    for t in all_of_them:
+        t.join()
+    c.that("ten rooms stand at once", not wrong, wrong)
+    c.that("what comes of a yes is told in the same words each time", len(words) == 2, "\n".join(sorted(words)))
+    c.that("no room is left of them", not os.path.isdir(os.path.join(data, "rooms")) or not os.listdir(os.path.join(data, "rooms")))
+
+
 def task(c):
     data = own.folder("data")
 
@@ -287,7 +321,7 @@ def task(c):
 
 def main():
     c = own.Check()
-    own.part({"out": out, "killed": killed, "lines": lines, "task": task})[1](c)
+    own.part({"out": out, "killed": killed, "lines": lines, "many": many, "task": task})[1](c)
     return c.done()
 
 

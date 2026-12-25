@@ -23,7 +23,7 @@
    "parts": [{"of": "`back garden` brings 1.0 back", "in": "asks", "is": "You read the way back before you go. That makes a yes easy."}],
    "so": "The window stayed, and it is evening in it now.",
    "shows": [
-    "'garden' 1.1 is unpacked, and waits for the person's answer in the session's own dialog: it takes the place of 1.0 once they allow it it is boxed",
+    "'garden' 1.1 is unpacked, and waits for the person's answer in the session's own dialog: it takes the place of 1.0 once they allow it; it is boxed",
     "the person allowed this build (build d7a832b9): 'garden' goes from 1.0 to 1.1, and goes on with what it keeps. `back garden` returns to 1.0"],
    "asks": [
     "Put in 'garden' 1.1?",
@@ -35,7 +35,7 @@
    "type": "do garden click:Water",
    "parts": [{"of": "click:Water", "is": "Presses what has this word on it, as your mouse would."}],
    "so": "At home you press it yourself. Agents do it by this line.",
-   "shows": ["done: garden saw it at step 34"]},
+   "shows": ["done: garden saw it at step 39"]},
   {
    "say": "Now return to the one before.",
    "type": "back garden",
@@ -56,7 +56,7 @@
    "real": "read <name>",
    "parts": [{"of": "by day", "in": "shows", "is": "It is the older one."}, {"of": "has come up", "in": "shows", "is": "The cornflower that you watered in the newer one."}],
    "so": "What you did belongs to you, and not to a version.",
-   "shows": ["Daisy", "Tulip", "Sunflower", "Poppy", "Cornflower", "25 Dec, 0:07", "The garden, by day", "The cornflower has come up. 1 can so far.", "Water"]}],
+   "shows": ["Daisy", "Tulip", "Sunflower", "Poppy", "Cornflower", "25 Dec, 0:19", "The garden, by day", "The cornflower has come up. 1 can so far.", "Water"]}],
  "ways": [
   {
    "say": "Back to how it was when the newer one came. What you watered since then is gone with that.",

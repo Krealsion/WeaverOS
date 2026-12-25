@@ -157,7 +157,7 @@ std::string Fence::start(const Start& what) {
   SECURITY_CAPABILITIES fence{i.sid, nullptr, 0, 0};
   HANDLE those[] = {in, out}; // and nothing else that is open in this program
   SIZE_T room = 0;
-  ::InitializeProcThreadAttributeList(nullptr, 2, 0, &room);
+  ::InitializeProcThreadAttributeList(nullptr, 3, 0, &room);
   std::vector<char> list(room);
   STARTUPINFOEXW how{};
   how.StartupInfo.cb = sizeof how, how.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
@@ -166,9 +166,10 @@ std::string Fence::start(const Start& what) {
   how.lpAttributeList = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(list.data());
   PROCESS_INFORMATION made{};
   std::wstring line = start_of(what.program, what.words);
-  BOOL ok = ::InitializeProcThreadAttributeList(how.lpAttributeList, 2, 0, &room) &&
+  BOOL ok = ::InitializeProcThreadAttributeList(how.lpAttributeList, 3, 0, &room) &&
             ::UpdateProcThreadAttribute(how.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES, &fence, sizeof fence, nullptr, nullptr) &&
-            ::UpdateProcThreadAttribute(how.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, those, sizeof those, nullptr, nullptr);
+            ::UpdateProcThreadAttribute(how.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, those, sizeof those, nullptr, nullptr) &&
+            ::UpdateProcThreadAttribute(how.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_JOB_LIST, &i.job, sizeof i.job, nullptr, nullptr); // from its birth, so that none is left if we end now
   ok = ok && ::CreateProcessW(nullptr, line.data(), nullptr, nullptr, TRUE, CREATE_SUSPENDED | CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT | EXTENDED_STARTUPINFO_PRESENT, all.data(),
                               what.folder.c_str(), &how.StartupInfo, &made);
   DWORD error = ::GetLastError();
@@ -176,7 +177,8 @@ std::string Fence::start(const Start& what) {
   ::CloseHandle(in), ::CloseHandle(out);
   if (!ok) return windows_says("a program of the room's could not be started", error);
   // It has not done anything yet. It does so only when it is held: in the fence by Windows' own word, and in the job.
-  const bool held = in_container(made.hProcess) && ::AssignProcessToJobObject(i.job, made.hProcess);
+  BOOL together = FALSE;
+  const bool held = in_container(made.hProcess) && ::IsProcessInJob(made.hProcess, i.job, &together) && together;
   error = ::GetLastError();
   if (held) ::ResumeThread(made.hThread);
   else ::TerminateProcess(made.hProcess, 1);

@@ -39,7 +39,7 @@ The half of the program that runs the lines and reads the files is inside the fe
 
 - What cannot be done answers `{"not": "why"}`: a word that the terminal's window does itself, a program, a shell's line.
 - `came` is what the terminal would show. The room's folder stands in it as `{room}`, its session's home as `{home}`, and the person is called Robin, whoever they are. `same` is `came` without what is another each time (times, builds, numbers of processes).
-- `files` in an answer is what changed: `["apps/tools/garden.wasm", "new"]`, or `changed`, or `gone`. When somebody changes a file from outside, that comes by itself.
+- `files` in an answer is what changed: `["apps/tools/garden.wasm", "new"]`, or `changed`, or `gone`. When somebody changes a file from outside, that comes by itself, with `"itself": true` in its row.
 
 ## What it is made from
 
@@ -49,7 +49,8 @@ The half of the program that runs the lines and reads the files is inside the fe
  "done": [{"there": "apps/tools/garden.wasm"}, {"gone": "apps/garden"}, {"file": "notes.txt", "has": "three"}, {"says": "apps garden", "has": "apps/tools"}]}
 ```
 
-`like` names a file in `help/rooms`, whose room this one begins from. `piece:` is a file by that name under `help/rooms`; with no ending it is a `.wasm`. `before` are lines that are run first, and what they ask is answered with yes. `"session": false` is a room with files alone.
+`like` names a file in `help/rooms`, whose room this one begins from. `piece:` is a file by that name under `help/rooms`; with no ending it is a `.wasm`. `before` are lines that are run first, and what they ask is answered with yes. `"session": false` is a room with files alone. `"repo": "garden"` lays out `help/rooms/repos/garden.bundle`, and the room's folder is that repository. That is done from outside, as git cannot do it within; every line of git, and every look for the goal, runs within,
+because the settings in a repository can name programs to run. It takes Git in `Program Files`: another place cannot be reached from in there, and the room says so. `git clone`, `git push` to a folder, and the windows `commit` and `push` do not work in there yet.
 
 `done` is the goal, and all of it has to be so. It is judged by what is so, after each line and each change of a file, and never by what was typed. `says` is a line that only looks; one that does more is refused.
 

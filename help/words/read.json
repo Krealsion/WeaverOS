@@ -1,0 +1,22 @@
+{
+ "form": 1,
+ "word": "read",
+ "for": "The words on an application's window, as they stand there. By this an agent sees what you see.",
+ "find": ["window", "text", "what does it say", "look at"],
+ "changes": "looks",
+ "parts": {"piece": {"is": "Which one, by its name. It has to be open."}},
+ "room": "garden",
+ "comes": [
+  {
+   "say": "Read the garden's window.",
+   "type": "read garden",
+   "so": "Each row is something that stands on it, a button's words too: `do garden click:Water` presses that one.",
+   "shows": ["Daisy", "Tulip", "Sunflower", "Poppy", "Cornflower", "The garden, by day", "It has not rained for days.", "Water"]}],
+ "wrong": [
+  {
+   "say": "Nothing by that name is open.",
+   "type": "read gardn",
+   "so": "`status` shows what is open.",
+   "shows": ["refused: there is no piece called 'gardn'; those that run here are garden"],
+   "refused": true}],
+ "see": {"do": "press and type in it", "picture": "see it, and not only its words", "notes": "what it said without showing it"}}

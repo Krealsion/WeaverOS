@@ -156,6 +156,8 @@ private:
     // ---- of Decisions alone ----
     std::vector<std::pair<std::string, int>> held; ///< its rows in their order, each with where it stands: so it stays while a hand is there
     bool had_keys = false, unfolded = false;
+    std::string changing; ///< the question to which another answer is about to be given; the one that went stands until then
+    std::string kept;     ///< and one to which none was given after all: that is said
     std::string stood_for, stood; ///< what a letter would have answered to the chosen one
     std::chrono::steady_clock::time_point asked{}; ///< and since when it is something else
   };
@@ -387,7 +389,7 @@ private:
   struct Given { ///< said just now, and to be taken back for some seconds
     Question q;
     std::string words;
-    bool says = false;
+    bool says = false, instead = false; ///< `instead`: of the answer that went before and was not heard yet
     std::string own, talk; ///< the person's own words, for the line that they come back to
     std::chrono::steady_clock::time_point until{};
   };
@@ -411,8 +413,9 @@ private:
   PageRow talk_row(const Talk& t, int place, bool chosen);
   void open_talk(PageRow& r, const Talk& t, int place);
   OwnLine own_line(const Talk& t, int place);
-  bool only_says(const Question& q, const std::string& words) const;
+  bool only_says(const Question& q, const std::string& words, int place) const;
   void saw_talks();
+  bool changes(const Question& q, int place) const; ///< another answer to it is about to be given there
   void give(const Question& q, const std::string& words, bool says, const std::string& own, const std::string& talk, int place);
   void send_answers(bool at_once);
   void keep_sent(const Given& g);
@@ -645,7 +648,6 @@ private:
   OutboxWatch _watch{[w = waker()] { w.wake(); }};
   std::vector<Given> _given;
   std::vector<Sent> _sent;          ///< the oldest first, each until it is heard
-  std::set<std::string> _changing;  ///< the questions whose answer is about to be another
   std::map<std::string, Own> _own;  ///< by the talk's name
   std::map<std::string, int> _talks_seen; ///< how much of each was there when the person looked last
   bool _talks_known = false;

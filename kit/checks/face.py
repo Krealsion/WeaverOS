@@ -1,6 +1,6 @@
 """face: the terminal's own window as a person arranges it: its keys, the whole screen, the places it is split into, and what
 stands in them. For terminal/actions, arrangement, places and widgets. On a desktop that is not shown (apart.py)."""
-CHECK = {"seconds": 60, "needs": ["desk"], "parts": {"keys": {}, "narrow": {"needs": ["desk", "windows"]}, "full": {"needs": ["desk", "windows"]}, "places": {}, "decisions": {}, "talk": {}, "unsent": {},
+CHECK = {"seconds": 60, "needs": ["desk"], "parts": {"keys": {}, "narrow": {"needs": ["desk", "windows"]}, "full": {"needs": ["desk", "windows"]}, "places": {}, "decisions": {}, "talk": {}, "stands": {}, "unsent": {},
                                                       "rows": {}, "faces": {}, "anew": {}, "otherwise": {"needs": ["desk", "windows"]}, "looks": {}}}
 
 import json
@@ -391,6 +391,60 @@ def talk(p):
     p.that("each word went once", sorted(x.split(": ", 1)[1] for x in letters(p).splitlines() if " on q" in x) == sorted(["q32: a) at the same time", "q39 says: the oldest guard", "q36 says: What is a part?", "q36: a) yes", "q36 instead: b) no", "q36 says: but slower"]), letters(p))
 
 
+def two(p, *more):
+    """Two open questions in Decisions beside the line, the first of them opened and with the keys."""
+    os.makedirs(os.path.join(p.data, "terminal", "faces"), exist_ok=True)
+    p.write("faces/full.txt", "split across 40\n  decisions  first=old\n  you\n")
+    outbox(p, [about(32, "Wall", "both at once?", ["yes", "no"]), about(33, "End", "should it end?", ["yes", "never"])])
+    t = p.begin()
+    t.until(lambda: "> 1 ? Wall  Both at once?" in words(t, "decisions"))
+    t.key(digit(1), apart.ALT)
+    t.until(lambda: t.shows()["at"] == "decisions")
+    time.sleep(0.6)
+    return t, lambda: words(t, "decisions")
+
+
+def stands(p):
+    """An answer that has gone is there until another takes its place, and nothing looks open that is not."""
+    t, here = two(p)
+    t.send(1, "a")
+    t.until(lambda: "[u] Answer otherwise" in here(), 12)
+    p.that("one answered, one open", "(1 open)" in here() and "> 1 \u2713 Wall" in here(), here())
+    t.send(1, "u")
+    p.that("u begins another answer, and says that the first one stands meanwhile", t.until(lambda: "[b] no" in here() and "[u] Leave it as it is" in here()) and "in the place of that one" in here(), here())
+    p.that("the question looks no more open than it is", "> 1 \u2713 Wall" in here() and "(1 open)" in here(), here())
+    time.sleep(0.6)
+    t.key(apart.ESCAPE)
+    p.that("Escape leaves all as it was, and says so", t.until(lambda: "Your answer stands: yes" in here()) and "[b] no" not in here() and "> 1 \u2713 Wall" in here() and "(1 open)" in here() and t.shows()["at"] == "decisions", (here(), t.shows()["at"]))
+    t.send(1, "u")
+    t.until(lambda: "[b] no" in here())
+    time.sleep(0.6)
+    t.key(RIGHT, apart.ALT)
+    p.that("so does going away in any other way", t.until(lambda: t.shows()["at"] == "you" and "\u2713 Wall" in here()) and "? Wall" not in here() and "[b] no" not in here(), here())
+    p.that("nobody heard of any of it", letters(p).count(" on q32") == 1 and "instead" not in letters(p), letters(p))
+    t.end()
+    t.start()
+    p.that("and another terminal says the same", t.until(lambda: "\u2713 Wall  you: yes" in here(), 15) and "(1 open)" in here(), here())
+    t.key(digit(1), apart.ALT)
+    t.until(lambda: t.shows()["at"] == "decisions")
+    time.sleep(0.6)
+    t.send(1, next(x[2] for x in here().split("\n") if "Wall" in x))
+    t.until(lambda: "[u] Answer otherwise" in here())
+    time.sleep(0.6)
+    t.send(1, "u")
+    t.until(lambda: "[b] no" in here())
+    time.sleep(0.6)
+    t.send(1, "b")
+    p.that("the other answer stands alone while it can be taken back", t.until(lambda: "you:  no  | just now" in here()) and "you:  yes" not in here(), here())
+    t.send(1, "u")
+    p.that("taken back, the first one stands", t.until(lambda: "Your answer stands: yes" in here()) and "you:  yes" in here() and "instead" not in letters(p), here())
+    t.send(1, "u")
+    t.until(lambda: "[b] no" in here())
+    time.sleep(0.6)
+    t.send(1, "b")
+    p.that("and one that stays goes in its place", t.until(lambda: "on q32: q32 instead: b) no" in letters(p), 12) and "(1 open)" in here(), (here(), letters(p)))
+
+
 def unsent(p):
     """What is said without a session waits in the file, and goes as a letter once there is one: also from another terminal."""
     outbox(p, [about(32, "Realm", "should both run?", ["both", "one waits"]), about(33, "Realm", "should it end?", ["yes", "no"])])
@@ -722,7 +776,7 @@ def looks(p):
         p.that(theme + ": and where one types is a ground of its own, with a rim", (looks_["accent"] in {at(w // 4, y) for y in range(h // 2, h)}) and looks_["field"] in {at(w // 4, y) for y in range(h // 2, h)}, looks_)
 
 
-PARTS = {"looks": (looks, {}), "keys": (keys, {}), "narrow": (narrow, {}), "full": (full, {}), "places": (places, {}), "decisions": (decisions, {}), "talk": (talk, {}), "unsent": (unsent, {}), "rows": (rows, {}), "faces": (faces, {}), "anew": (anew, {"up": False}), "otherwise": (otherwise, {})}
+PARTS = {"looks": (looks, {}), "keys": (keys, {}), "narrow": (narrow, {}), "full": (full, {}), "places": (places, {}), "decisions": (decisions, {}), "talk": (talk, {}), "stands": (stands, {}), "unsent": (unsent, {}), "rows": (rows, {}), "faces": (faces, {}), "anew": (anew, {"up": False}), "otherwise": (otherwise, {})}
 
 if __name__ == "__main__":
     sys.exit(own.tried(Part, PARTS))

@@ -58,6 +58,8 @@ Tomorrow it is in your Start menu: type `weaver`, and press Enter. All is there 
 
 {linux}
 
+On Linux the two games are not on the first card: `get field` and `get realm` bring them.
+
 ## For whoever builds: what it is made of, and how it was tried
 
 {commits}

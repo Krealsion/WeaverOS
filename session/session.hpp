@@ -554,7 +554,7 @@ public:
   /// name under which the desk hears of that (`Answered`).
   std::string look_first(std::string library, std::string folder, std::function<bool(std::string*)> then);
   /// The same for anything that takes its time: `look` on a thread of its own, and `then` in the session's turn.
-  std::string look_apart(std::function<void()> look, std::function<bool(std::string*)> then);
+  std::string look_apart(std::function<void(std::stop_token)> look, std::function<bool(std::string*)> then);
   /// The folder of an application goes elsewhere (move.cpp). What its answer waits for, or nothing and why.
   std::string ask_move(const msg::Move& m, const std::string& who, bool person, std::string* words);
   /// Whether the sender is a guest from an account of its own, which may see less of this PC than the session does.

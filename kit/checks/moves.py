@@ -4,6 +4,7 @@ For session/move.cpp, and what `status` says of a folder that is gone.
 """
 CHECK = {"seconds": 40, "parts": {"gone": {}, "native": {}, "boxed": {"needs": ["box"]}, "seen": {}, "refused": {}, "dragged": {}, "power": {"seconds": 90}}}
 
+import hashlib
 import json
 import os
 import re
@@ -23,7 +24,8 @@ class Part(Check):
         super().__init__()
         self.s, self.data, self.asking = trial.Trial("moves-" + name), own.folder("moves-files"), asking
         if person:
-            self.s.write("guests.json", {"listen": self.s.port, "guests": [{"name": "joshua", "credential": "secret-of-joshua", "person": True}, {"name": "ada", "credential": "secret-of-ada"}]})
+            self.s.write("guests.json", {"listen": self.s.port, "guests": [{"name": "joshua", "credential": "secret-of-joshua", "person": True}, {"name": "ada", "credential": "secret-of-ada"},
+                                                                              {"name": "grace", "credential_sha256": hashlib.sha256(b"secret-of-grace").hexdigest()}]})  # by a pass, from another account
         self.that("the session starts", self.s.start(asking=asking), self.s.last_words())
 
     def end(self):
@@ -152,6 +154,8 @@ def seen(p):
     p.that("nor when something is different since", "you had not seen this" in said and "run.sh in it names the old folder" in said and os.path.isdir(folder), said)
     said = s.guest("move", "garden", p.at("two"), "now", who="ada")
     p.that("an agent hears what would be done, and that a person says it", "garden goes from" in said and "that is a person's to say" in said and os.path.isdir(folder), said)
+    said = s.guest("move", "garden", p.at("two"), who="grace", more=("--credential", "secret-of-grace"))
+    p.that("a guest from another account does not hear which folders there are", "is not for a guest from another account" in said and folder not in said, said)
     said = s.guest("move", "garden", p.at("two"), "now", who="joshua")
     p.that("and the same line once more does it", "garden is at %s now" % p.at("two") in said and os.path.isdir(p.at("two")), said)
 

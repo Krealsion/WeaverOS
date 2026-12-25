@@ -1801,7 +1801,7 @@ int Session::run() {
   }
 
   for (const auto& l : _looking) // whoever waits for another PC waits no more, and neither does the end of the session
-    while (!l->done) wait_no_more(l->thread), SDL_Delay(10);
+    while (!l->done) l->thread.request_stop(), wait_no_more(l->thread), SDL_Delay(10);
   for (const auto& t : _taking) t->thread.request_stop(); // each is waited for as the session goes
   for (auto& p : _pieces) tell(p->id, zen::msg::Closing{});
   drain();

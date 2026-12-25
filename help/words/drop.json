@@ -1,0 +1,26 @@
+{
+ "form": 1,
+ "word": "drop",
+ "for": "Be rid of an application: its files, the version before it, and that you once said yes to it. What it kept is yours, so you are asked about that.",
+ "find": ["uninstall", "remove", "delete", "get rid"],
+ "changes": "changes",
+ "parts": {
+  "name": {"is": "Which one."},
+  "keep": {"is": "What it kept stays here. When it is put in again, it goes on with that.", "without": "Nothing is done as long as it keeps something. It tells you, and you choose."},
+  "delete_kept": {"is": "What it kept is deleted with it. Nobody brings that back.", "without": "Nothing that it kept is deleted."}},
+ "room": "garden",
+ "comes": [
+  {
+   "say": "Be rid of it, and keep the plants.",
+   "type": "drop garden --keep",
+   "so": "Put the garden in again some day, and the plants are as you left them.",
+   "shows": [
+    "'garden' 1.0 is taken out. Whatever is put in under that name asks the person anew. What it kept, 495 bytes, stays, and goes on in what is put in under that name; `drop garden --delete-kept` deletes it"]}],
+ "wrong": [
+  {
+   "say": "You have not said what is to become of what it kept.",
+   "type": "drop garden",
+   "so": "Nothing is done yet. This is on purpose: choose one of the two lines.",
+   "shows": ["refused: nothing is done yet: 'garden' keeps 495 bytes. `drop garden --keep` leaves that for when it is put in again, and `drop garden --delete-kept` deletes it for good"],
+   "refused": true}],
+ "see": {"close": "only close it, and have it tomorrow", "back": "return to the version before", "take": "put it in again"}}

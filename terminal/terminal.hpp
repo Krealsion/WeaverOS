@@ -3,10 +3,11 @@
 // The terminal: what is typed, the row that says what it comes to, and what came of it. The person
 // speaks in it as You, an ordinary guest of the session.
 
+#include "help_place.hpp"
 #include "actions.hpp"
 #include "again.hpp"
 #include "arrangement.hpp"
-#include "aliases.hpp"
+#include "alias_word.hpp"
 #include "desk_door.hpp"
 #include "editor.hpp"
 #include "errand.hpp"
@@ -110,6 +111,10 @@ private:
   void letters_for_now(int size); ///< by Ctrl and the wheel, plus, minus or 0; 0: as the person's file has them
   void look_at_options();
   void config(const Resolved& r);
+  void alias(const Resolved& r);
+  /// For the line, and for whoever has one to give away: `alias_plan` at each letter of its name, then this once.
+  AliasPlan alias_plan(AliasWish wish) { return planned(std::move(wish), around()); }
+  AliasDone put_or_drop_alias(AliasWish wish);
   void do_it(const Resolved& r);
   void do_here(const Resolved& r);
   // ---- programs, each in a tab ----
@@ -153,6 +158,38 @@ private:
   void ask_otherwise();
   void keep_otherwise(const struct AsItWas& was, const std::string& words);
   void choose_row(int place, const std::string& id);
+  // ---- help, over all of them (help_place.cpp) ----
+  static constexpr int over_all = 1000; ///< its number, which no place of an arrangement has
+  std::string what_in(int place) const { return place == over_all ? "help" : arrangement().what(place); }
+  std::unique_ptr<HelpState> _help;
+  Told _detail; ///< of the part that is pointed at or stood on, while a page is made
+  void toggle_help();
+  void close_help();
+  void help_to(HelpState::At at, const std::string& id);
+  void help_back();
+  void open_quest(const std::string& id);
+  void make_room();
+  void room_does(const std::string& line, int step); ///< `step`: of the quest's; -1: as somebody typed it
+  void room_answer(bool yes);
+  void look_at_room();
+  void quest_is_done();
+  void keep_known();
+  void try_step(std::size_t step);
+  void take_tool();
+  void help_chosen(const std::string& id, bool by_mouse);
+  void help_hears(const std::vector<Stroke>& strokes);
+  std::string mark(char letter) const;
+  Page help_page();
+  Page board();
+  Page quest_page();
+  Page word_page();
+  Page words_page();
+  Page keys_page();
+  Page known_page();
+  std::vector<PageRow> known_rows();
+  void put_line(std::vector<PageRow>& rows, const std::string& name, const std::string& line, const std::vector<Told>& told, const std::string& prompt, PageRow::Tone tone);
+  void steps_of(const Quest& q, std::vector<PageRow>& rows);
+  void room_half(const Quest& q, std::vector<PageRow>& rows);
   void look_at_places(double dt);
   bool place_heard(const Arrival& a, const Asked& asked);
   Page page_of(int place);
@@ -247,6 +284,7 @@ private:
   void ended(const Arrival& a, const Asked& asked);
   Resolved resolved() { return resolved(_text); }
   Resolved resolved(const std::string& text);
+  Around around(const std::string& text = {});
   void look_at_wants();
   void say(Said::By by, std::string who, std::string words);
   void put_right();

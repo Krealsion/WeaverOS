@@ -25,6 +25,10 @@ std::string stranger_listens(std::uint16_t port);
 /// be told.
 std::optional<unsigned long> who_took(std::uint16_t port, std::uint16_t from);
 
+/// Whether this program is in a fence of Windows', an AppContainer, as a practice room is (terminal/room_fence.hpp). In
+/// there Windows does not tell who has a port; and nobody is reached at 127.0.0.1 but who is in the same fence.
+bool in_a_fence();
+
 /// When this process began, as Windows has it: to a part of a second that no later one with its number shares. Empty when
 /// there is none, and on Linux, where nothing is held against it.
 std::string began(unsigned long process);

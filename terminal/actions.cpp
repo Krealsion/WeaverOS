@@ -33,6 +33,7 @@ const std::vector<Action>& actions() {
       {"next-screen", "Next screen", "onto the next of your screens", "Shift+F11"},
       {"buttons", "Buttons", "buttons, or rows with the same marks: there and back", "F2"},
       {"otherwise", "Otherwise?", "asks what you would have otherwise, and keeps it with how it was just then", "F1"},
+      {"help", "Help", "help over the whole window: about what stands on your line, or the board of quests; and back", "F3"},
       {"split-right", "Split", "another place to the right of this one", "Alt+Shift+Plus"},
       {"split-down", "Split below", "another place under this one", "Alt+Shift+Minus"},
       {"to-place", "Go to a place", "to the place with that number: Alt+2, Alt+3 and so on", "Alt+1"},
@@ -120,6 +121,18 @@ void Keys::settle() {
       at = end + 1;
     }
   }
+}
+
+KeyForLine Keys::for_line(const std::string& key) const {
+  const Chord c = chord_of(key);
+  if (c.key == Key::None) return {"", "'" + harmless(key) + "' is no key that is known here", ""};
+  const std::string name = name_of(c);
+  if (!c.ctrl || c.alt) return {"", "a key for a line begins with Ctrl, and may have Shift too: " + name + " is none of these", ""};
+  for (const auto& [mine, does] : {std::pair{Key::A, "chooses all of the line"}, {Key::C, "copies"}, {Key::V, "pastes"}, {Key::X, "cuts"}, {Key::Y, "does again what was taken back"}, {Key::Z, "takes back"}})
+    if (c.key == mine && !c.shift) return {"", name + " " + does + " here, as everywhere", ""};
+  for (std::size_t i = 0; i < _chords.size(); ++i)
+    if (std::ranges::find(_chords[i], c) != _chords[i].end()) return {name, "", "at the line that key is `" + std::string(actions()[i].name) + "` until then"};
+  return {name, "", ""};
 }
 
 Keys Keys::from(const std::string& text) {

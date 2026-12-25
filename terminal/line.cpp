@@ -1,4 +1,4 @@
-#include "line.hpp"
+#include "alias_word.hpp"
 #include "line_words.hpp"
 
 #include <zen/serialize.hpp>
@@ -150,7 +150,7 @@ Filled fill(const Command& c, const std::string& line, const std::vector<Word>& 
   const std::size_t from = std::size_t(1 + std::ranges::count(c.word, ' ')); // `log find` is two words
   for (const Wants& w : c.wants) f.given.emplace_back(&w, std::vector<std::string>{});
   const auto put = [&](const Wants& w, std::string value) {
-    if (w.what == Wants::What::Path && !value.empty() && value.find("://") == std::string::npos) // a link is no file, and whoever is asked says so
+    if ((w.what == Wants::What::Path || (w.what == Wants::What::Place && value != "back")) && !value.empty() && value.find("://") == std::string::npos) // a link is no file, and whoever is asked says so
       value = zen::detail::utf8((a.folder / zen::detail::path_of(value)).lexically_normal());
     if (std::int64_t n = 0; w.what == Wants::What::Number) {
       const auto got = std::from_chars(value.data(), value.data() + value.size(), n);
@@ -166,6 +166,12 @@ Filled fill(const Command& c, const std::string& line, const std::vector<Word>& 
   };
   for (std::size_t i = from; i < words.size() && f.wrong.empty(); ++i) {
     const Word& word = words[i];
+    // `now` at the end of a line is a word of its own, as in `restart now`.
+    const auto last = i + 1 == words.size() && word.text == "now" ? std::ranges::find(c.wants, word.text, &Wants::option) : c.wants.end();
+    if (!word.quoted && last != c.wants.end()) {
+      put(*last, "true");
+      continue;
+    }
     if (!word.quoted && word.text.starts_with("--")) {
       const auto w = std::ranges::find(c.wants, word.text, &Wants::option);
       if (w == c.wants.end()) f.wrong = "'" + c.word + "' has no " + word.text;
@@ -445,6 +451,15 @@ Resolved resolve(const std::string& typed, const Around& a) {
       r.kind = Kind::Program;
       return r;
     }
+    if (first == "alias") { // what is in it is looked at there: a quote may well be open in a sentence
+      AliasPlan plan = alias_of(line.substr(words.front().end), a);
+      if (!plan.can()) return plan.near ? nearly(std::move(r), std::move(plan.wrong), std::move(plan.right)) : wrong(std::move(r), std::move(plan.wrong), std::move(plan.right));
+      static constexpr const char* whats[] = {"list", "show", "put", "drop"};
+      r.kind = Kind::Local, r.command = command_named(plan.wish.what == AliasWish::What::Drop ? "alias drop" : "alias");
+      r.given = {whats[int(plan.wish.what)], plan.wish.name, plan.wish.line, plan.has};
+      r.does = std::move(plan.does), r.note = std::move(plan.then);
+      return r;
+    }
     if (open) return wrong(std::move(r), "a quote is opened and not closed", line + "\"");
     if (first == "desk" && words.size() == 1) {
       if (a.desk_runs) return r.kind = Kind::Program, r.desk = true, r.given = {"desk"}, r;
@@ -461,6 +476,7 @@ Resolved resolve(const std::string& typed, const Around& a) {
     if (first == "root" && !r.through.empty()) return wrong(std::move(r), "root is opened by its own word, and never by an alias", "root");
     return command(std::move(r), c ? *c : *command_named(first), trimmed(line), words_of(trimmed(line)), a);
   }
+  if (through.empty() && small(first) == "unalias" && words.size() > 1) return nearly(std::move(r), "an alias is taken out by `alias drop`", "alias drop " + trimmed(line.substr(words[1].begin)));
   if (!r.through.empty()) return wrong(std::move(r), "'" + r.through.back() + "' comes down to '" + line + "', which is no command", {});
   // A sentence begins with a large letter, and a command never does.
   const bool sentence = words.size() > 1 && !first.empty() && first[0] >= 'A' && first[0] <= 'Z';
@@ -489,6 +505,7 @@ Row row_of(const Resolved& r) {
     if (r.desk) return {(r.beware.empty() ? "opens" : r.beware + ". It opens") + " the desk in a tab: " + shown(r.start), r.note};
     return {(r.own_window ? "opens in a window of its own: " : "runs in a tab: ") + shown(r.start), ""};
   case Kind::Local: {
+    if (!r.does.empty()) return {r.does, r.note};
     std::string does = r.command->word;
     for (const std::string& g : r.given)
       if (!g.empty()) does += " " + g;
@@ -526,6 +543,7 @@ std::vector<std::string> completions(const std::string& typed, const Aliases& al
   std::vector<std::string> may;
   const auto add = [&](const std::vector<std::string>& more) { may.insert(may.end(), more.begin(), more.end()); };
   if (typed.find_first_not_of(" \t") != std::string::npos && trimmed(typed)[0] == '>') return {};
+  if (const std::size_t eq = typed.find(" = "); at > 0 && words[0].text == "alias" && eq != std::string::npos) return completions(typed.substr(eq + 3), aliases, there); // the line it is to stand for
   if (at == 0) {
     for (const Command& c : commands())
       if (c.word.find(' ') == std::string::npos) may.push_back(c.word);
@@ -554,10 +572,13 @@ std::vector<std::string> completions(const std::string& typed, const Aliases& al
         if (!w.option.empty() && w.option != "--tag") may.push_back(w.option);
     } else if (place < by_place.size()) {
       const Wants& w = *by_place[place];
-      if (w.what == Wants::What::Path && there.files) add(there.files(begun));
+      if ((w.what == Wants::What::Path || w.what == Wants::What::Place) && there.files) add(there.files(begun));
       else if (w.field == "name" || w.field == "piece" || w.field == "to") {
         if (c->word == "get" || c->word == "apps") add(there.offers);
         add(there.names);
+      }
+      else if (w.field == "alias" || c->word == "alias") {
+        for (const Aliases::Row& r : aliases.rows()) may.push_back((r.key ? "key " : "") + r.phrase);
       }
       else if (w.field == "role") add(there.roles);
       else if (w.field == "option")

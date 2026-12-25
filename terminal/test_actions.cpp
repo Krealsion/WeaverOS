@@ -67,3 +67,10 @@ ZEN_TEST("the file as it is made changes nothing, and names every action that ha
   ZEN_CHECK_SAME(all.troubles().empty() ? std::string{} : all.troubles().front(), "");
   for (const Action& a : actions()) ZEN_CHECK_SAME(all.of(a.id), Keys().of(a.id));
 }
+
+ZEN_TEST("a person's own line stands on a key with Ctrl, and on none that everybody knows") {
+  const Keys keys;
+  ZEN_CHECK_SAME(keys.for_line("ctrl + shift+l").name, std::string("Ctrl+Shift+L"));
+  ZEN_CHECK_SAME(keys.for_line("Ctrl+0").now, std::string("at the line that key is `Usual size` until then"));
+  for (const char* no : {"F5", "Alt+L", "L", "Ctrl+Z", "Ctrl+C", "Ctrl+", "Strg+L", "Ctrl+Alt+L"}) ZEN_CHECK(!keys.for_line(no).wrong.empty() && keys.for_line(no).name.empty());
+}

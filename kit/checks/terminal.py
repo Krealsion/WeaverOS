@@ -6,8 +6,8 @@ review: 01 prose, 02 lines that are not whole, 03 refused or no answer, 04 a pre
 05 words that look like an approval, 06 something to approve while the panel is away, 12 a hold.
 """
 CHECK = {"seconds": 60, "needs": ["desk"], "parts": {
-    "lines": {}, "changes": {}, "answers": {}, "logs": {}, "holds": {}, "first": {}, "fresh": {},
-    "lines-wayland": {"needs": ["linux", "wayland"]}, "changes-wayland": {"needs": ["linux", "wayland"]}, "answers-wayland": {"needs": ["linux", "wayland"]},
+    "lines": {}, "changes": {}, "aliases": {}, "answers": {}, "logs": {}, "holds": {}, "first": {}, "fresh": {},
+    "lines-wayland": {"needs": ["linux", "wayland"]}, "changes-wayland": {"needs": ["linux", "wayland"]}, "aliases-wayland": {"needs": ["linux", "wayland"]}, "answers-wayland": {"needs": ["linux", "wayland"]},
     "logs-wayland": {"needs": ["linux", "wayland"]}, "holds-wayland": {"needs": ["linux", "wayland"]}, "first-wayland": {"needs": ["linux", "wayland"]},
     "fresh-wayland": {"needs": ["linux", "wayland"]}}}
 
@@ -199,6 +199,42 @@ def changes(p):
     p.that("an alias with a word of its own", t.enter("trace 0", "(next: --since"), t.said()[-300:])
 
 
+def aliases(p):
+    """`alias`: one is put in and used at once, another's row and remark stay, a key gets a line, and it is taken out and put back."""
+    file = os.path.join(p.data, "terminal", "aliases.txt")
+    mine = "# mine\r\n  go   =  keep  \r\n#old = who"
+
+    def there():
+        with open(file, "rb") as f:
+            return f.read().decode("utf-8")
+    with open(file, "wb") as f:
+        f.write(mine.encode())
+    t = p.begin()
+    t.type("alias now-here = status")
+    p.that("before Enter it is said what it will be, and what its line does", t.until(lambda: "puts in your alias: now-here = status" in t.row() and "it comes to: ask @living.desk living.AskStatus" in t.row()), t.row())
+    p.that("and nothing is written yet", there() == mine, there())
+    t.key(apart.ENTER)
+    p.that("Enter puts it in, and all else in the file is as it was", t.until(lambda: "'now-here' stands for `status` now" in t.said()) and there() == mine + "\r\nnow-here = status\r\n", there())
+    p.that("the very next line can be it", t.enter("now-here", "Here now: joshua"), t.said()[-300:])
+    said = t.said()
+    for line, says in (("alias status = who", "stays that"), ("alias round = round", "go round"), ("alias go =", "nothing is taken out by that")):
+        t.type(line)
+        ok = t.until(lambda: says in t.row(), 4)
+        t.key(apart.ENTER)
+        time.sleep(0.25)
+        p.that("'%s' says why not, and Enter does nothing" % line, ok and t.said() == said and there() == mine + "\r\nnow-here = status\r\n", (t.row(), there()))
+        t.clear()
+    p.that("a key gets a line", t.enter("alias key ctrl+l = who", "Ctrl+L puts `who` on your line now"), t.said()[-300:])
+    p.that("and puts it there, not yet entered", (t.key(apart.L, apart.CTRL), t.until(lambda: "living.Who" in t.row()))[1], t.row())
+    t.clear()
+    p.that("`alias` lists them", t.enter("alias", "key Ctrl+L  who"), t.said()[-400:])
+    p.that("one is taken out, and the line that has it back is said", t.enter("alias drop go", "`alias go = keep` puts it back"), t.said()[-300:])
+    p.that("its row went, and no other", there() == "# mine\r\n#old = who\r\nnow-here = status\r\nkey Ctrl+L = who\r\n", there())
+    t.type("go")
+    p.that("it is no word any more", t.until(lambda: "text=go" in t.row() or "nearly" in t.row()), t.row())
+    t.clear()
+
+
 def answers(p):
     """03, an answer that never comes: the session is stopped with an ask open."""
     t = p.begin()
@@ -273,14 +309,8 @@ def logs(p):
     p.s.guest("log", "note", "a thing that came later", who="grace")
     p.that("and what comes in comes up", t.until(lambda: "[grace] a thing that came later" in t.said()), t.said()[-300:])
     p.that("who says what one may say", t.enter("who grace", "whatever is loaded hears"), t.said()[-300:])
-    # one set of words, for a person and an agent
-    sys.path.insert(0, os.path.join(REPO, "kit", "guest"))
-    import guest
-    words = next(x for x in guest.parser()._actions if x.dest == "command").choices
     p.that("`help` has the few words one needs first, and where the others are", t.enter("help", "This is WeaverOS") and "help all" in t.said() and "store-put" not in t.said(), t.said()[-900:])
-    t.enter("help all", "PageUp goes back up this list")
-    helped = {line.split(" ")[0] for line in t.said().splitlines()}
-    p.that("the terminal has every word the guest tool has", set(words) - {"take-pass"} <= helped, set(words) - helped)  # that one is said in the account the pass is for
+    p.that("`help <word>` answers in the line, and says which key says more", t.enter("help status", "says more, with `status` on the line"), t.said()[-300:])
     # a guest let in while the session runs
     rows = json.loads(p.s.read("guests.json"))
     rows["guests"].append({"name": "newcomer", "credential": "secret-of-newcomer"})
@@ -490,7 +520,7 @@ def fresh(p):
         until(lambda: "the keeper ends" in p.s.read("keeper.log"), 10)
 
 
-PARTS = {"lines": (lines, {}), "changes": (changes, {}), "answers": (answers, {"asking": True}),
+PARTS = {"lines": (lines, {}), "changes": (changes, {}), "aliases": (aliases, {}), "answers": (answers, {"asking": True}),
          "logs": (logs, {}), "holds": (holds, {"asking": True}), "first": (first, {}), "fresh": (fresh, {"up": False})}
 PARTS.update({name + "-wayland": part for name, part in PARTS.items()})  # Linux' other display
 

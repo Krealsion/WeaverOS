@@ -163,6 +163,22 @@ std::string Session::look_first(std::string library, std::string folder, std::fu
   return key;
 }
 
+std::string Session::look_apart(std::function<void(std::stop_token)> look, std::function<bool(std::string*)> then) {
+  auto l = std::make_unique<Looking>();
+  const std::string key = l->key = std::format("look-{}", _next_looking++);
+  l->then = std::move(then);
+  l->thread = std::jthread([look = std::move(look), to = l.get()](std::stop_token stop) {
+    try {
+      look(stop);
+    } catch (const std::exception& e) {
+      to->why = std::string("it could not be looked at: ") + e.what();
+    }
+    to->done = true;
+  });
+  _looking.push_back(std::move(l));
+  return key;
+}
+
 void Session::looked_turn() {
   for (std::size_t i = 0; i < _looking.size();) {
     if (!_looking[i]->done) {

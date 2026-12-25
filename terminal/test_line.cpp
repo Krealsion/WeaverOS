@@ -34,7 +34,7 @@ struct Set {
     using namespace living;
     know<msg::AskStatus, msg::Load, msg::Reload, msg::Unload, msg::LoadWeave, msg::UnloadWeave, msg::Do, msg::Drive, msg::TakePicture,
          msg::Read, msg::ReadNotes, msg::Keep, msg::HandOver, msg::Shutdown, mail::Post, mail::Take, store::Put, store::Get, store::Keys,
-         store::Drop, msg::LookApprovals, msg::AskSeed, msg::AwaitApproval, msg::Who, msg::Hold, msg::Lift, msg::Presses, msg::OpenRoot, msg::Take, msg::Get, msg::Launch, msg::Back, msg::Drop, msg::LookApps, log::Look, log::Show, log::Write>();
+         store::Drop, msg::LookApprovals, msg::AskSeed, msg::AwaitApproval, msg::Who, msg::Hold, msg::Lift, msg::Presses, msg::OpenRoot, msg::Move, msg::Take, msg::Get, msg::Launch, msg::Back, msg::Drop, msg::LookApps, log::Look, log::Show, log::Write>();
     around.aliases = &aliases;
     around.standing = {true, "joshua", "", 7};
     around.prose_to = "vision";
@@ -287,6 +287,12 @@ ZEN_TEST("applications have words of their own, and `open` stays the programs'")
   ZEN_CHECK_SAME(s.row("drop garden --delete-kept"), std::string("ask @living.desk living.Drop name=garden delete_kept=true | not given: keep (false)"));
   ZEN_CHECK_SAME(s.row("get garden"), std::string("ask @living.desk living.Get name=garden | fetches it from GitHub, and you are asked before it runs"));
   ZEN_CHECK_SAME(s.row("get"), std::string("ask @living.desk living.Get | asks GitHub whether there is a newer one of what you have, and changes nothing"));
+#if defined(_WIN32)
+  ZEN_CHECK_SAME(s.row("move garden things"), std::string("ask @living.desk living.Move name=garden to=C:\\work\\things | not given: now (false)"));
+  ZEN_CHECK_SAME(s.row("move garden \"D:\\my things\" now"), std::string("ask @living.desk living.Move name=garden to=\"D:\\my things\" now=true"));
+#endif
+  ZEN_CHECK_SAME(s.row("move garden back now"), std::string("ask @living.desk living.Move name=garden to=back now=true"));
+  ZEN_CHECK(s("move garden now").kind == Kind::Wrong);
   ZEN_CHECK_SAME(s.row("back garden"), std::string("ask @living.desk living.Back name=garden | not given: as_it_was (false)"));
   ZEN_CHECK_SAME(s("drop the idea").wrong, std::string("'drop' has no place for 'idea'"));
 }

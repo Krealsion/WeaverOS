@@ -649,6 +649,14 @@ void Desk::on(const msg::Launch& m, loom::Mail& mail) {
   answer(mail, ok, words);
 }
 
+void Desk::on(const msg::Move& m, loom::Mail& mail) {
+  // The answer says which folders there are, and what is written in files.
+  if (_s->by_a_pass(mail.sender()) && !_s->may_end(mail.sender())) return answer(mail, false, "where things are on this PC is not for a guest from another account to ask");
+  std::string words;
+  const std::string key = _s->ask_move(m, _s->who(mail.sender()), _s->may_end(mail.sender()), &words);
+  if (key.empty()) return answer(mail, false, words);
+  _awaiting.emplace_back(key, mail.defer_answer());
+}
 void Desk::on(const msg::Back& m, loom::Mail& mail) {
   // What was done since then is lost by it, and is the person's. Where the guests file names none, whoever is here is.
   if (m.as_it_was && !_s->may_end(mail.sender())) return answer(mail, false, "--as-it-was takes what was done since then away, so a person of this session says it. Ask them, with `post`; without it, `back` is anybody's");

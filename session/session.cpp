@@ -318,7 +318,7 @@ void Desk::on(const msg::Shutdown& m, loom::Mail& mail) {
 Session::Session(Options options)
     : _options(std::move(options)), _wait(_bus), _held(_options.home / "held"),
       _apps(_options.home / "apps", _options.cut_at ? std::function<void()>([this] {
-        if (--_options.cut_at == 0) std::_Exit(9);
+        before_change();
       }) : nullptr),
       _spaces(_options.home / "store"), _post(_options.home / "mail") {
   if (const char* core = std::getenv("LIVING_SESSION_CORE")) _core_build = loom::file_content_id_or_empty(core);
@@ -391,8 +391,10 @@ Session::Session(Options options)
 
   if (!_post.trouble().empty()) note("", _post.trouble(), true);
   open_door();
+  finish_move();
   begin_apps();
   bring_back_pieces();
+  _brought_back = true;
   if (_dropped) _apps.done_beside("dropping.json"); // pieces.json is without it by now
   _dropping.clear();
 }
@@ -1245,7 +1247,7 @@ int Session::keep_all() {
   return n;
 }
 
-void Session::remember_pieces() {
+bool Session::remember_pieces() {
   zen::Kept::List pieces, weaves;
   const auto add = [&](bool weave, const std::string& name, const std::string& path, const std::string& assets,
                        const std::string& role, const std::string& owner, bool watch, const Crashes& crashes, const std::string& since = {}) {
@@ -1272,7 +1274,9 @@ void Session::remember_pieces() {
   zen::Kept all(zen::Kept::Map{});
   all["pieces"] = zen::Kept(std::move(pieces));
   all["weaves"] = zen::Kept(std::move(weaves));
-  if (!write_file(_options.home / "pieces.json", all.to_text())) note("", "pieces.json could not be written", true);
+  const bool ok = write_file(_options.home / "pieces.json", all.to_text());
+  if (!ok) note("", "pieces.json could not be written", true);
+  return ok;
 }
 
 std::string Session::brought_down(bool* weave) {
@@ -1527,6 +1531,17 @@ bool Session::picture(Piece& p, msg::Pictured* out, std::string* trouble) {
   return true;
 }
 
+namespace {
+/// Said of one that runs, while the folder that its library came from is not there: it runs a copy, so nothing else shows it.
+/// Nothing for one on another PC, which may take its time to answer.
+std::string folder_gone(const std::string& name, const fs::path& library) {
+  std::error_code none;
+  const fs::path folder = library.parent_path();
+  if (!on_a_disk_here(utf8(library)) || fs::exists(folder, none) || none) return {};
+  return "its folder is not there any more: " + utf8(folder) + ". It runs on, and does not come back after a restart. `move " + name + " <where it is now>` tells whoever has to know";
+}
+} // namespace
+
 msg::Status Session::status() const {
   msg::Status s;
   s.home = utf8(_options.home);
@@ -1536,10 +1551,10 @@ msg::Status Session::status() const {
   s.pid = own_number();
   s.developer = _options.developer;
   for (const auto& w : _weaves)
-    s.weaves.push_back(std::format("{} at {}, {}'s{}", w->name, w->role, w->owner, w->watch ? ", watched" : ""));
+    s.weaves.push_back(std::format("{} at {}, {}'s{}{}", w->name, w->role, w->owner, w->watch ? ", watched" : "", [&] { const std::string gone = folder_gone(w->name, w->file); return gone.empty() ? "" : "; " + gone; }()));
   for (const auto& p : _pieces) {
     s.pieces.push_back({p->name, p->owner, utf8(p->file), utf8(p->assets_folder), p->step, p->paused,
-                        p->screen->game.picture.rests, p->watch, !p->screen->hidden(), p->trouble});
+                        p->screen->game.picture.rests, p->watch, !p->screen->hidden(), p->trouble.empty() ? folder_gone(p->name, p->file) : p->trouble});
   }
   for (const Absent& a : _absent) {
     if (a.weave) s.weaves.push_back(std::format("{} at {}, {}'s, NOT RUNNING: {}", a.load.name, a.role, a.owner, a.why));
@@ -1786,7 +1801,7 @@ int Session::run() {
   }
 
   for (const auto& l : _looking) // whoever waits for another PC waits no more, and neither does the end of the session
-    while (!l->done) wait_no_more(l->thread), SDL_Delay(10);
+    while (!l->done) l->thread.request_stop(), wait_no_more(l->thread), SDL_Delay(10);
   for (const auto& t : _taking) t->thread.request_stop(); // each is waited for as the session goes
   for (auto& p : _pieces) tell(p->id, zen::msg::Closing{});
   drain();

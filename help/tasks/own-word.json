@@ -1,0 +1,69 @@
+{
+ "form": 1,
+ "title": "A word of your own",
+ "minutes": 3,
+ "after": [],
+ "find": ["alias", "shortcut", "short word", "abbreviation", "macro", "type less", "again and again"],
+ "wish": "You are Robin here. Every evening you look how your garden is, and every evening you type `apps garden` for it. You would like to have one short word for that.",
+ "goal": "A word that you chose stands for `apps garden`.",
+ "room": {"like": "garden"},
+ "done": [{"is": "A word of yours stands for `apps garden`.", "says": "alias", "has": "apps garden"}],
+ "hints": [
+  "It takes a name and a line. Which word would come to you by itself, in the evening?",
+  "`alias` puts a line of yours under a name of yours. The name stands first, then a = with a space on both sides, then the line."],
+ "steps": [
+  {
+   "say": "See first which words of your own you have.",
+   "type": "alias",
+   "so": "None yet. The line in it is an example, and not one of yours.",
+   "shows": ["You have none yet. `alias tidy = move garden back` puts one in: from then on `tidy` stands for that line. `alias drop tidy` takes it out."]},
+  {
+   "say": "Put your line under a name of yours.",
+   "type": "alias evening = apps garden",
+   "real": "alias <a name> = <a line>",
+   "parts": [{"of": "evening", "is": "The name. Take the word that comes to you; it may be two or three words too."}, {"of": "apps garden", "is": "The line, just as you type it on other evenings."}],
+   "so": "Before you press Enter, the row below says what your word will do.",
+   "or": [
+    {
+     "say": "What if the name is a word that WeaverOS has already?",
+     "type": "alias status = apps garden",
+     "so": "WeaverOS's own words stay what they are. So help is right for everybody, and nothing that you know is lost.",
+     "shows": ["'status' is a word of WeaverOS's own, and stays that", "alias my-status = apps garden"],
+     "refused": true},
+    {
+     "say": "What if you leave the = out?",
+     "type": "alias evening apps garden",
+     "so": "It notices, and the second row is the line that you meant. Nothing is put in by half a line.",
+     "shows": ["a = stands between the name and the line", "alias evening = apps garden"],
+     "refused": true}],
+   "shows": ["'evening' stands for `apps garden` now."]},
+  {
+   "say": "Say your word.",
+   "type": "evening",
+   "parts": [{"of": "its library", "in": "shows", "is": "The very answer that the long line has."}],
+   "so": "Your word does what its line does, and asks you whatever that line would ask.",
+   "or": [
+    {
+     "say": "Could one word do it for every application?",
+     "type": "alias look {name} = apps {name}",
+     "parts": [{"of": "{name}", "is": "A place, for a word that you give it each time: `look garden`."}],
+     "so": "What you type at the place in the name comes to the place in the line.",
+     "shows": ["'look {name}' stands for `apps {name}` now."]}],
+   "shows": [
+    "garden 1.0, boxed: A bed with five plants, to water.",
+    "  open since 2026-12-25 00:08, keeps 495 bytes",
+    "  put in by Robin at 2026-12-25 00:08, from garden.zip",
+    "  its source, as its maker says: https://github.com/Krealsion/WeaverOS, help/rooms/garden",
+    "  its library: {home}\\apps\\garden\\1\\garden.wasm"]}],
+ "back": [
+  {
+   "say": "Take it out again.",
+   "type": "alias drop evening",
+   "so": "The line is said once more, so that you could put it back.",
+   "shows": ["'evening' is taken out. `alias evening = apps garden` puts it back."]}],
+ "know": "What you do every day deserves a short word.",
+ "tool": {"name": "evening", "line": "status", "is": "what runs, how it is, and who is here"},
+ "ways": [
+  {"say": "Any name does, also one of two words.", "lines": ["alias my garden = apps garden"], "done": [true]},
+  {"say": "Another line is not what was wished for.", "lines": ["alias evening = status"], "done": [false]},
+  {"say": "One that was taken out again is none.", "lines": ["alias evening = apps garden", "alias drop evening"], "done": [false]}]}

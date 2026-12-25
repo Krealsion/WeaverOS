@@ -113,13 +113,14 @@ private:
 /// part and not six, as there are many rows and each part is laid out again in each step.
 class RowLine : public Words {
 public:
-  RowLine(const PageRow& r, std::function<bool()> live) : Words(r.words, r.name), _r(r), _live(std::move(live)) { tone = r.tone, most = r.rows, heavy = r.tone == PageRow::Tone::Strong; }
+  RowLine(const PageRow& r, std::function<bool()> live) : Words(r.words, r.column ? std::string{} : r.name), _r(r), _live(std::move(live)) { tone = r.tone, most = r.rows, heavy = r.tone == PageRow::Tone::Strong; }
 
 protected:
   double before() { // where its words begin
     const double w = measured().letter;
-    return (_r.mark.empty() ? _r.unmarked ? w * 1.9 : 0 : w * (double(_r.mark.size()) + 0.9)) + (_r.sign.empty() ? 0 : w * 1.9) + (_r.theirs ? w * 1.1 : 0);
+    return (_r.mark.empty() ? _r.unmarked ? w * 1.9 : 0 : w * (double(_r.mark.size()) + 0.9)) + (_r.sign.empty() ? 0 : w * 1.9) + (_r.theirs ? w * 1.1 : 0) + column();
   }
+  double column() { return _r.column ? measured().letter * double(_r.column) : 0; }
   double end() { return _r.right.empty() ? 0 : _end > 0 && _end_for == measured().size ? _end : (_end_for = measured().size, _end = measured().thin->width(_r.right, measured().size) + measured().letter * 1.5); }
   double fit_height(double wide) override { return Words::fit_height(wide - before() - end()); }
   void draw(Graphics& g) override {
@@ -132,6 +133,12 @@ protected:
       if (!_r.sign.empty()) g.draw_text(_r.sign, {x, in.y}, size, colour_of(theme(), _r.sign_tone)), x += w * 1.9;
     }
     if (_r.theirs) g.fill_rectangle({x, in.y, 2, in.height}, tone == PageRow::Tone::Strong ? theme().accent : theme().accent.mixed(theme().ground, 0.55)), x += w * 1.1;
+    if (_r.column) {
+      const auto fixed = g.font(heavy ? bold : mono);
+      g.draw_text(_r.name, {x, in.y}, size, colour_of(theme(), PageRow::Tone::Plain));
+      if (tone == PageRow::Tone::Plain) tone = PageRow::Tone::Faint; // the name is what one looks for
+      x += column();
+    }
     say(g, {x, in.y, in.right() - end() - x, in.height});
     if (_r.right.empty()) return;
     const auto fixed = g.font(mono);
@@ -209,6 +216,88 @@ private:
 };
 } // namespace
 
+/// Something typed, or what came of it, row by row as it is. Its parts are underlined, thinly, or have a rim where there are
+/// buttons; the one whose detail is shown stands out. One of them can have a caret.
+class Sheet : public Component {
+public:
+  Sheet(const PageRow& r, bool buttons, std::function<void(const std::string&)> on_part) : _r(r), _rims(buttons && !r.parts.empty()) {
+    width(fill());
+    if (!r.parts.empty()) on_click([this, on_part = std::move(on_part)] { if (const std::string id = at(ui()->mouse()); !id.empty()) on_part(id); });
+  }
+  std::string words() const override { return _r.prompt + _r.words; }
+  std::string pointed() const { return hovered() ? at(ui()->mouse()) : std::string{}; }
+
+protected:
+  const Measured& measured() const { return _m.look(font(mono), font(bold), theme().text_size), _m; }
+  double lead() const { return _r.prompt.empty() ? _r.other.empty() ? 0 : measured().letter * 1.2 : measured().thin->width(_r.prompt, measured().size); }
+  double tall() const { return std::round(measured().tall * (_rims ? 1.35 : 1.0)); }
+  /// What came is often a list: one of its rows that is too long goes on under its own column.
+  const std::vector<Hung>& rows(double wide) const {
+    const double room = std::max(8.0, (wide - lead() - measured().letter) / _m.letter);
+    if (_rows_for == room && _rows_size == _m.size) return _rows;
+    _rows_for = room, _rows_size = _m.size, _rows.clear();
+    if (_r.prompt.empty()) return _rows = hung(_r.words, std::size_t(room));
+    for (const auto& [from, to] : broken(_r.words, std::size_t(room))) _rows.push_back({from, to, 0});
+    return _rows;
+  }
+  double fit_width(double widest) override { return widest; }
+  double fit_height(double wide) override { return tall() * double(std::max<std::size_t>(rows(wide).size(), std::size_t(_r.least))) + (_r.parts.empty() ? 0 : 3); }
+  bool covers() const override { return !_r.parts.empty(); }
+  bool takes_focus() const override { return false; }
+  Cursor cursor(Vector2) const override { return at(ui()->mouse()).empty() ? Cursor::Arrow : Cursor::Hand; }
+  /// Where a part stands in each row that it is in.
+  template <class F> void each_box(const PagePart& p, F what) const {
+    const auto& all = rows(box().width);
+    for (std::size_t i = 0; i < all.size(); ++i) {
+      const std::size_t from = std::max(p.from, all[i].from), to = std::min(p.to, all[i].to);
+      if (from >= to) continue;
+      const double x = box().x + lead() + _m.letter * double(all[i].in) + _m.thin->width(std::string_view(_r.words).substr(all[i].from, from - all[i].from), _m.size);
+      if (!what(Rectangle{x, box().y + double(i) * tall(), _m.thin->width(std::string_view(_r.words).substr(from, to - from), _m.size), tall()})) return;
+    }
+  }
+  std::string at(Vector2 mouse) const {
+    std::string out;
+    for (const PagePart& p : _r.parts)
+      each_box(p, [&](const Rectangle& b) { return !b.contains(mouse) || (out = p.id, false); });
+    return out;
+  }
+  void draw(Graphics& g) override {
+    const Theme& t = theme();
+    const double size = measured().size, h = tall(), w = _m.letter, down = std::round((h - _m.tall) / 2), left = box().x + lead();
+    const auto fixed = g.font(mono);
+    if (!_r.prompt.empty()) g.draw_text(_r.prompt, {box().x, box().y + down}, size, colour_of(t, _r.sign_tone));
+    for (const PagePart& p : _r.parts) {
+      const bool on = p.id == _r.on;
+      each_box(p, [&](const Rectangle& b) {
+        if (on) g.fill_rectangle({b.x - 2, b.y + 1, b.width + 4, b.height - 1}, t.accent.faded(0.26), 3);
+        if (_rims) g.draw_rectangle({b.x - 3, b.y + 1, b.width + 6, b.height - 2}, on ? t.accent : t.line, on ? 2 : 1, 4);
+        else g.fill_rectangle({b.x, b.bottom() - 1, b.width, on ? 2.0 : 1.0}, on ? t.accent : t.accent.mixed(t.ground, 0.5));
+        return true;
+      });
+    }
+    const Color ink = colour_of(t, _r.tone);
+    std::size_t line = 0;
+    double y = box().y;
+    const auto& all = rows(box().width);
+    for (std::size_t i = 0; i < all.size(); ++i, y += h) {
+      const auto [from, to, in] = all[i];
+      const double x = left + w * double(in);
+      if (i > 0 && all[i - 1].to != from) ++line; // it was not only broken to fit
+      if (std::ranges::find(_r.other, line) != _r.other.end()) g.fill_rectangle({box().x, y + 1, 3, h - 2}, amber(t));
+      g.draw_text(std::string_view(_r.words).substr(from, to - from), {x, y + down}, size, ink);
+      if (_r.caret >= 0 && std::size_t(_r.caret) >= from && (std::size_t(_r.caret) < to || (std::size_t(_r.caret) == to && (i + 1 == all.size() || all[i + 1].from != to))))
+        g.fill_rectangle({x + _m.thin->width(std::string_view(_r.words).substr(from, std::size_t(_r.caret) - from), size), y + down, std::max(2.0, std::round(w * 0.2)), _m.tall}, colour_of(t, _r.sign_tone));
+    }
+  }
+
+private:
+  PageRow _r;
+  bool _rims;
+  mutable Measured _m;
+  mutable std::vector<Hung> _rows;
+  mutable double _rows_for = -1, _rows_size = 0;
+};
+
 void add_deeds(Layout& to, const std::vector<Deed>& deeds, bool buttons, std::function<bool()> live, std::function<void()> before) {
   for (const Deed& d : deeds) to.add<Marked>(d, buttons, true, live, before);
 }
@@ -216,8 +305,11 @@ void add_deeds(Layout& to, const std::vector<Deed>& deeds, bool buttons, std::fu
 PlaceView::PlaceView() {
   size(fill(), fill());
   _head = &add<Layout>().horizontal().width(fill());
-  _body = &add<ScrollView>();
+  _middle = &add<Layout>().horizontal().size(fill(), fill());
+  _body = &_middle->add<ScrollView>();
   _body->size(fill(), fill());
+  _side = &_middle->add<ScrollView>();
+  _side->size(fill(), fill()).shown_when([this] { return !_page.beside.empty(); });
   // What can be done with the place itself is there where the keys or the mouse are, and its room is always kept.
   _foot = &add<Layout>().wrap().width(fill());
   _foot->faded([this] { return focused() || hovered() ? 1.0 : 0.0; });
@@ -236,11 +328,18 @@ std::vector<std::pair<std::string, Rectangle>> PlaceView::spots() const {
 
 std::string PlaceView::words() const {
   std::string out = _page.title + (_page.count.empty() ? "" : " (" + _page.count + ")") + "\n";
-  for (const PageRow& r : _page.rows) {
-    out += (r.id.empty() || r.id != _chosen ? "  " : "> ") + (r.mark.empty() ? "" : r.mark + " ") + (r.sign.empty() ? "" : r.sign + " ") + r.name + (r.name.empty() || r.words.empty() ? "" : "  ") + r.words + (r.right.empty() ? "" : "  | " + r.right) + "\n" + (r.more.empty() ? "" : "    " + r.more + "\n");
+  const auto say = [&](const PageRow& r) {
+    if (r.shape != PageRow::Shape::Usual && r.deeds.empty()) {
+      out += "  " + r.prompt + (r.caret < 0 ? r.words : r.words.substr(0, std::size_t(r.caret)) + "|" + r.words.substr(std::size_t(r.caret))) + (r.right.empty() ? "" : "  | " + r.right) + "\n";
+      return;
+    }
+    out += (r.id.empty() || r.id != _chosen ? "  " : "> ") + (r.mark.empty() ? "" : r.mark + " ") + (r.sign.empty() ? "" : r.sign + " ") + r.name + (r.column ? std::string(std::size_t(std::max(0, r.column - int(r.name.size()) - 2)), ' ') : "") + (r.name.empty() || r.words.empty() ? "" : "  ") + r.words + (r.right.empty() ? "" : "  | " + r.right) + "\n" + (r.more.empty() ? "" : "    " + r.more + "\n");
     for (const Deed& d : r.deeds) out += "    [" + d.mark + "] " + d.name + (d.faint.empty() ? "" : "  " + d.faint) + "\n";
-  }
+  };
+  for (const PageRow& r : _page.rows) say(r);
   if (_page.rows.empty()) out += "  " + _page.calm + "\n";
+  if (!_page.beside.empty()) out += "beside:\n";
+  for (const PageRow& r : _page.beside) say(r);
   for (const Deed& d : _page.deeds) out += "[" + d.mark + "] " + d.name + "  ";
   return out;
 }
@@ -250,7 +349,15 @@ void PlaceView::show(Page page, const std::string& chosen, const std::string& at
   Page was = std::exchange(_page, std::move(page));
   const std::string before = std::exchange(_chosen, chosen);
   // What is done by a click is done as it is now, though nothing looks different.
-  const std::string sign = words() + "\x01" + at + (buttons ? "b" : "k") + std::format("{}", theme().text_size) + std::to_string(int(theme().ground.brightness() * 100)) + (_page.loud ? "!" : "");
+  std::string more;
+  for (const auto* half : {&_page.rows, &_page.beside})
+    for (const PageRow& r : *half)
+      if (r.shape != PageRow::Shape::Usual) {
+        more += "\x02" + r.on + "\x02" + std::to_string(int(r.tone)) + std::to_string(int(r.sign_tone));
+        for (const std::size_t n : r.other) more += "," + std::to_string(n);
+        for (const PagePart& p : r.parts) more += ";" + p.id + std::to_string(p.from);
+      }
+  const std::string sign = words() + more + "\x01" + at + (buttons ? "b" : "k") + std::format("{}", theme().text_size) + std::to_string(int(theme().ground.brightness() * 100)) + (_page.loud ? "!" : "");
   (void)was, (void)before;
   if (sign == _sign && _buttons == buttons) return;
   _sign = sign, _at = at, _buttons = buttons, _reveal = other, _laid = {};
@@ -267,14 +374,82 @@ void PlaceView::show(Page page, const std::string& chosen, const std::string& at
     else n.faint();
   }
 
+  const Vector2 where = _body->scrolled(), beside = _side->scrolled();
+  const bool under = !_page.beside.empty() && letters_wide() < 110;
+  if (under) _middle->vertical();
+  else _middle->horizontal();
+  _middle->spacing(under ? gap * 2 : w * 2.4);
+  if (under) _body->size(fill(), fill(_page.share)), _side->size(fill(), fill(100 - _page.share));
+  else _body->size(fill(_page.beside.empty() ? 1 : _page.share), fill()), _side->size(fill(100 - _page.share), fill());
+  _body->clear(), _side->clear(), _sheets.clear();
+  _chosen_row = _chosen_last = nullptr;
+  _body->max_width(_page.widest && _page.beside.empty() ? w * _page.widest : 1e9);
+  fill_with(*_body, _page.rows), fill_with(*_side, _page.beside);
+  if (_page.down) _body->scroll_to_end();
+  else _body->scroll_to(where);
+  if (_page.to_end) _side->scroll_to_end();
+  else _side->scroll_to(beside);
+
   const std::function<void()> clicked = [this] { focus(), on_clicked_in ? on_clicked_in() : void(); };
   const std::function<bool()> live = [this] { return focused(); };
-  const Vector2 where = _body->scrolled();
-  _body->clear();
-  _body->spacing(buttons ? gap * 1.6 : gap * 0.7);
-  _chosen_row = nullptr;
-  if (_page.rows.empty() && !_page.calm.empty()) _body->add<Words>(_page.calm).tone = PageRow::Tone::Faint;
-  for (const PageRow& r : _page.rows) {
+  _foot->clear();
+  _foot->spacing(buttons ? w : w * 2).line_spacing(gap);
+  add_deeds(*_foot, _page.deeds, buttons, live, clicked);
+}
+
+double PlaceView::letters_wide() { return box().width / font(mono)->advance(U'0', theme().text_size); }
+std::string PlaceView::pointed() const {
+  for (const Sheet* s : _sheets)
+    if (std::string id = s->pointed(); !id.empty()) return id;
+  return {};
+}
+
+/// The rows of a half, each a part of its own, or a few where there is more to it than its words.
+void PlaceView::fill_with(ScrollView& body, const std::vector<PageRow>& rows) {
+  const bool buttons = _buttons;
+  const double w = font(mono)->advance(U'0', theme().text_size), gap = std::round(theme().text_size * 0.3);
+  const std::function<void()> clicked = [this] { focus(), on_clicked_in ? on_clicked_in() : void(); };
+  const std::function<bool()> live = [this] { return focused(); };
+  body.spacing(buttons ? gap * 1.6 : gap * 0.7);
+  if (&body == _body && _page.rows.empty() && !_page.calm.empty()) body.add<Words>(_page.calm).tone = PageRow::Tone::Faint;
+  using Shape = PageRow::Shape;
+  const auto shaped = [&](Layout& to, const PageRow& r) {
+    const double size = theme().text_size;
+    const auto tone = [this, t = r.tone] { return colour_of(theme(), t); };
+    if (r.shape == Shape::Sheet) {
+      auto& sheet = to.add<Sheet>(r, buttons, [this](const std::string& id) { focus(), on_part ? on_part(id) : void(); });
+      if (r.apart) sheet.margin({0, gap * 2, 0, 0});
+      return void(_sheets.push_back(&sheet));
+    }
+    if (r.shape == Shape::Kept) {
+      if (_kept != r.words) _kept = r.words, _kept_for = 0;
+      auto& card = to.add<Layout>().width(fill()).max_width(size * 46).padding({size * 1.6, size * 1.5}).margin({0, gap * 3, 0, gap * 3}).rounded(8).background([this] { return colour_of(theme(), PageRow::Tone::Good).mixed(theme().ground, 0.88); });
+      card.add<Text>(r.words).font("machine:sans bold").text_size(std::round(size * 1.9)).width(fill()).color([this] { return theme().text.mixed(theme().ground, 1 - std::clamp(_kept_for / 0.9, 0.0, 1.0)); });
+      return;
+    }
+    if (r.shape == Shape::Heading) return void(to.add<Text>(r.words).font(bold).color(tone).margin({0, gap * 1.6, 0, gap * 0.4}).width(fill()));
+    Layout* in = &to;
+    if (r.least > 0 || r.apart) { // the room is kept under the words, and not half of it over them
+      in = &to.add<Layout>().width(fill()).min_height(double(r.least) * font("machine:sans")->line_height(std::round(size * 1.06)));
+      if (r.apart) in->margin({0, gap * 2, 0, 0});
+    }
+    auto& words = in->add<Text>(r.words).font(r.shape == Shape::Title ? "machine:sans bold" : "machine:sans").color(tone).width(fill());
+    if (r.shape == Shape::Title) words.text_size(std::round(size * 1.6)).max_width(size * 44).margin({0, gap, 0, gap});
+    else words.text_size(std::round(size * 1.06)).max_width(size * 40);
+  };
+  for (const PageRow& r : rows) {
+    if (body.count() && _chosen_row && rows[std::size_t(&r - rows.data()) - 1].with_it) _chosen_last = &body.child(body.count() - 1);
+    if (r.shape != Shape::Usual) {
+      if (r.deeds.empty()) {
+        shaped(body, r);
+        continue;
+      }
+      auto& few = body.add<Layout>().width(fill()).spacing(gap);
+      if (!r.words.empty() || r.shape == Shape::Sheet) shaped(few, r);
+      auto& deeds = few.add<Layout>().wrap().width(fill()).spacing(buttons ? w : w * 2).line_spacing(gap).padding({0, gap * 0.4, 0, gap * 0.6});
+      add_deeds(deeds, r.deeds, buttons, live, clicked);
+      continue;
+    }
     const bool is = !r.id.empty() && r.id == _chosen;
     const Sides room{w * 0.5, buttons ? gap * 0.8 : gap * 0.2};
     const auto dress = [&](Component& c) {
@@ -283,25 +458,20 @@ void PlaceView::show(Page page, const std::string& chosen, const std::string& at
       if (!r.id.empty()) c.on_click([this, id = r.id] { if (on_choose) on_choose(id); });
     };
     if (r.deeds.empty() && r.more.empty()) {
-      dress(_body->add<RowLine>(r, live));
+      dress(body.add<RowLine>(r, live));
       continue;
     }
-    auto& row = _body->add<Layout>().width(fill()).spacing(gap * 0.6);
+    auto& row = body.add<Layout>().width(fill()).spacing(gap * 0.6);
     dress(row);
     row.add<RowLine>(r, live);
     if (!r.more.empty()) {
       auto& more = row.add<Layout>().width(fill()).padding({w * 2, 0, 0, 0}).add<Words>(r.more);
-      more.tone = r.more.starts_with("NOT SENT") ? PageRow::Tone::Bad : r.sign_tone == PageRow::Tone::Good && !r.deeds.empty() ? PageRow::Tone::Good : PageRow::Tone::Faint;
+      more.tone = r.more.starts_with("NOT SENT") ? PageRow::Tone::Bad : r.more_good ? PageRow::Tone::Good : PageRow::Tone::Faint;
     }
     if (r.deeds.empty()) continue;
     auto& deeds = row.add<Layout>().width(fill()).spacing(buttons ? gap : gap * 0.3).padding({w * 2, gap * 0.4, 0, gap * 0.4});
     for (const Deed& d : r.deeds) deeds.add<Marked>(d, buttons, false, live, clicked);
   }
-  _body->scroll_to(where);
-
-  _foot->clear();
-  _foot->spacing(buttons ? w : w * 2).line_spacing(gap);
-  add_deeds(*_foot, _page.deeds, buttons, live, clicked);
 }
 
 bool PlaceView::on_keys(const Input& input) {
@@ -315,19 +485,29 @@ bool PlaceView::pressed() const { return ui() && ui()->held(); }
 bool PlaceView::lively(const Rectangle& now) {
   const auto at = std::chrono::steady_clock::now();
   const bool here = focused();
-  if (now != _laid || hovered() || here != _was_focused || _body->scrolled() != _scrolled || !_heard.empty()) _until = at + std::chrono::milliseconds(700); // a scroll takes a moment to come to rest
-  _laid = now, _was_focused = here, _scrolled = _body->scrolled();
+  if (now != _laid || hovered() || here != _was_focused || _body->scrolled() != _scrolled || _side->scrolled() != _side_scrolled || !_heard.empty()) _until = at + std::chrono::milliseconds(700); // a scroll takes a moment to come to rest
+  _laid = now, _was_focused = here, _scrolled = _body->scrolled(), _side_scrolled = _side->scrolled();
   return at < _until;
 }
 
-void PlaceView::update(double) {
-  if (std::exchange(_reveal, false) && _chosen_row && _chosen_row->box().height > 0) _body->reveal(_chosen_row->box());
+void PlaceView::update(double dt) {
+  if (!_kept.empty() && _kept_for < 1) _kept_for += dt, _until = std::max(_until, std::chrono::steady_clock::now() + std::chrono::milliseconds(200));
+  if (_reveal && _chosen_row && _chosen_row->box().height > 0 && (!_chosen_last || _chosen_last->box().height > 0)) { // once all of it is laid out
+    _reveal = false;
+    Rectangle all = _chosen_row->box();
+    if (_chosen_last) all.height = std::min(std::max(all.bottom(), _chosen_last->box().bottom()) - all.y, _body->box().height);
+    _body->reveal(all);
+  }
 }
 
 void PlaceView::draw(Graphics& g) {
   // Under the title, brighter where the keys are.
   const double y = _head->box().bottom() + std::round(theme().text_size * 0.12);
   g.fill_rectangle({box().x, y, box().width, focused() ? 2.0 : 1.0}, focused() ? theme().accent : theme().line);
+  if (_page.beside.empty()) return;
+  const Rectangle &a = _body->box(), &b = _side->box(); // between the two halves
+  if (b.x > a.x) g.fill_rectangle({std::round((a.right() + b.x) / 2), a.y, 1, a.height}, theme().line);
+  else g.fill_rectangle({a.x, std::round((a.bottom() + b.y) / 2), a.width, 1}, theme().line);
 }
 
 void Places::place(const Rectangle& b) {

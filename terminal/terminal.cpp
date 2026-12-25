@@ -172,7 +172,7 @@ Terminal::Terminal() {
   auto& head = root.add<Layout>().horizontal().spacing(18).width(fill());
   // Whose the keys are now, in the terminal's own look: no program can draw up here.
   head.add<Text>([this] {
-    if (const int at = at_place(); at != arrangement().you()) return "YOU, in " + std::string(widget_named(arrangement().what(at))->name);
+    if (const int at = at_place(); at != arrangement().you()) return "YOU, in " + std::string(at == over_all ? "Help" : widget_named(arrangement().what(at))->name);
     return _front < 0 ? std::string("YOU") : std::string("PROGRAM");
   }).font("machine:monospace bold").color([this] { return _front < 0 || at_place() != arrangement().you() ? theme.text : theme.accent; }).name("voice");
   head.add<Text>([this] {
@@ -360,6 +360,20 @@ void Terminal::look_at_options() {
   go_by_options();
 }
 
+void Terminal::alias(const Resolved& r) {
+  const AliasDone done = done_by(r, around(), Place::here().own() / "aliases.txt", &write_whole);
+  if (done.ok && !only_looks_at_aliases(r)) _stamps.clear(), look_at_files(); // so that it is one for the very next line
+  say(done.ok ? Said::By::Terminal : Said::By::Trouble, "", done.words);
+}
+
+AliasDone Terminal::put_or_drop_alias(AliasWish wish) {
+  const AliasPlan plan = planned(std::move(wish), around());
+  if (!plan.can()) return {false, plan.wrong + "."};
+  const AliasDone done = carry_out(plan, Place::here().own() / "aliases.txt", &write_whole);
+  if (done.ok) _stamps.clear(), look_at_files();
+  return done;
+}
+
 void Terminal::config(const Resolved& r) {
   const Place& place = Place::here();
   const std::string& word = r.command->word;
@@ -404,7 +418,7 @@ void Terminal::say(Said::By by, std::string who, std::string words) {
 
 // ---- each update ----
 
-Resolved Terminal::resolved(const std::string& text) {
+Around Terminal::around(const std::string& text) {
   Around a;
   a.aliases = &_aliases;
   a.standing = _stood;
@@ -416,6 +430,10 @@ Resolved Terminal::resolved(const std::string& text) {
   a.desk = [this] { return the_desk().found; };
   a.desk_runs = desk_tab() >= 0;
   if (!a.desk_runs && trimmed(text) == "desk") a.desk_beware = the_desk().beware, a.desk_note = the_desk().note;
+  a.key = [this](const std::string& key) {
+    KeyForLine is = _keys.for_line(key);
+    return Around::KeyIs{std::move(is.name), std::move(is.wrong), std::move(is.now)};
+  };
   a.installed = [](const std::string& name) {
     const auto all = installed();
     return std::ranges::any_of(all, [&](const std::string& each) { return small(each) == small(name); });
@@ -429,16 +447,19 @@ Resolved Terminal::resolved(const std::string& text) {
     const auto at = _answers.find(label);
     return at == _answers.end() ? nullptr : &at->second;
   };
-  if (!_stands.id.empty()) { // somebody else's words: what is looked for because of them is looked for on this PC alone
+  if (!_stands.id.empty()) a.find = [](const std::string& command) { return of_another_pc(command).empty() ? program_of(command) : Found{{}, "it is on another PC, and is not looked for there", {}}; };
+  return a;
+}
+
+Resolved Terminal::resolved(const std::string& text) {
+  if (!_stands.id.empty()) // somebody else's words: what is looked for because of them is looked for on this PC alone
     if (const std::string there = of_another_pc(text); !there.empty()) {
       Resolved r;
       r.kind = Resolved::Kind::Wrong, r.typed = text, r.wrong = "it names a place on another PC, " + there + ", and only a look there tells that PC of you";
       r.right = "type it yourself, if you mean it";
       return r;
     }
-    a.find = [](const std::string& command) { return of_another_pc(command).empty() ? program_of(command) : Found{{}, "it is on another PC, and is not looked for there", {}}; };
-  }
-  return resolve(text, a);
+  return resolve(text, around(text));
 }
 
 void Terminal::update(double dt) {
@@ -468,6 +489,7 @@ void Terminal::update(double dt) {
   look_at_programs(dt);
   look_at_wants();
   if (!covered) look_at_door();
+  look_at_room();
   look_at_places(dt);
   draw_head();
   look_at_closing();
@@ -501,8 +523,9 @@ void Terminal::update(double dt) {
     if (wanted("full")) return toggle_full(), write_told();
     if (wanted("otherwise")) return ask_otherwise(), write_told();
     if (wanted("next-screen")) return to_next_screen(), write_told();
+    if (wanted("help")) return toggle_help(), write_told();
     if (places_hear(wanted, strokes)) return write_told();
-    if (beside) return place_hears(place, strokes), write_told();
+    if (beside) return place == over_all ? help_hears(strokes) : place_hears(place, strokes), write_told();
   }
   if (_front >= 0) { // every other key is the program's
     Tab& tab = _tabs[std::size_t(_front)];
@@ -629,6 +652,7 @@ void Terminal::do_here(const Resolved& r) {
     return without_desk(word.c_str(), word == "restart now", [this, open, args] { _desk_again = open, then_kit("restart", args); });
   }
   if (word == "face") return face(r.given.front());
+  if (word.starts_with("alias")) return alias(r);
   if (word == "keys") {
     const fs::path file = place.own() / "keys.txt";
     std::error_code none;
@@ -641,17 +665,9 @@ void Terminal::do_here(const Resolved& r) {
   if (word == "begin") return void((_shelf = true, _new = false));
   if (word == "help") {
     std::string out;
-    if (const Command* c = r.given.empty() ? nullptr : command_named(r.given.front())) out = usage(*c) + "\n" + c->help;
-    else if (r.given.front() == "all") {
-      // Two columns. One that wants much after it has its row for itself, so that the other has room for sentences.
-      constexpr std::size_t widest = 28;
-      const auto row = [&](const std::string& typed, const std::string& does) {
-        out += typed.size() <= widest ? std::format("{:<{}}  {}\n", typed, widest, does) : typed + "\n" + std::string(widest + 2, ' ') + does + "\n";
-      };
-      for (const Command& each : commands()) row(usage(each), each.help);
-      row("send|ask @<role> <Shape> field=value ...", "a message of your own; ask waits for its answer");
-      out += "PageUp goes back up this list.";
-    } else {
+    if (const Command* c = r.given.empty() ? nullptr : command_named(r.given.front())) out = usage(*c) + "\n" + c->help + "\n" + _keys.of("help") + " says more, with `" + c->word + "` on the line.";
+    else if (r.given.front() == "all") return toggle_help();
+    else {
       // What somebody needs on their first evening. The rest is one word away.
       for (const auto& [typed, does] : std::initializer_list<std::pair<const char*, const char*>>{
                {"begin", "what there is to begin with, to choose from"},
@@ -664,7 +680,7 @@ void Terminal::do_here(const Resolved& r) {
                {"run <program>", as_on_linux ? "a text program in a tab, such as `run bash`" : "a text program in a tab, such as `run cmd`"},
                {"quit", "close this window; WeaverOS runs on unseen, with your applications"},
                {"stop", "end all of it; `start` begins it again, with what you had"},
-               {"help all", "every word there is; `help get` says more about one"}})
+               {"help all", "what you can learn by doing it, every word and every key; `help get` says more about one"}})
         out += std::format("{:<16}{}\n", typed, does);
       if (!_settings.prose_to.empty()) out += "A sentence goes to " + _settings.prose_to + ", who answers here.\n";
       out += std::string("Under the line stands what Enter will do. Tab completes a word, and Up brings back what you typed. Escape puts this away: ") + had_back() + " This is WeaverOS " WEAVEROS_VERSION ".";
@@ -1174,7 +1190,7 @@ void Terminal::tell_desk(const std::string& id, const char* is, const std::strin
 }
 
 void Terminal::draw(Graphics& g) {
-  if (_front < 0 || _front >= int(_tabs.size())) return;
+  if (_front < 0 || _front >= int(_tabs.size()) || _in.contains(over_all)) return;
   const Pane& pane = *_tabs[std::size_t(_front)].pane;
   const zen::Rectangle box = area();
   g.draw_rectangle(box.grown(3), theme.accent.faded(0.6), 1);
@@ -1618,7 +1634,7 @@ void Terminal::write_told() {
   Kept marks(Kept::Map{});
   for (const Action& a : actions()) marks[a.id] = _keys.of(a.id);
   all["marks"] = std::move(marks);
-  all["full"] = _full, all["buttons"] = arrangement().buttons, all["at"] = arrangement().what(at_place());
+  all["full"] = _full, all["buttons"] = arrangement().buttons, all["at"] = what_in(at_place());
   Kept there(Kept::List{});
   for (const auto& p : arrangement().boxes({0, 0, 1000, 1000}, 0)) {
     Kept one(Kept::Map{});
@@ -1629,6 +1645,14 @@ void Terminal::write_told() {
       for (const auto& [words, box] : in->second.view->spots()) spots.push(Kept::List{Kept(words), Kept(box.x + box.width / 2), Kept(box.y + box.height / 2)});
     one["spots"] = std::move(spots);
     one["x"] = std::int64_t(p.box.x), one["y"] = std::int64_t(p.box.y), one["wide"] = std::int64_t(p.box.width), one["tall"] = std::int64_t(p.box.height);
+    there.push(std::move(one));
+  }
+  if (const auto in = _in.find(over_all); in != _in.end()) {
+    const Rectangle& b = in->second.view->box();
+    Kept one(Kept::Map{}), spots(Kept::List{});
+    one["what"] = "help", one["words"] = in->second.view->words();
+    for (const auto& [words, box] : in->second.view->spots()) spots.push(Kept::List{Kept(words), Kept(box.x + box.width / 2), Kept(box.y + box.height / 2), Kept(box.x)});
+    one["spots"] = std::move(spots), one["x"] = std::int64_t(b.x), one["y"] = std::int64_t(b.y), one["wide"] = std::int64_t(b.width), one["tall"] = std::int64_t(b.height);
     there.push(std::move(one));
   }
   all["places"] = std::move(there);

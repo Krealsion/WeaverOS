@@ -91,6 +91,8 @@ std::optional<unsigned long> who_took(std::uint16_t port, std::uint16_t from) {
 
 std::string began(unsigned long) { return {}; }
 
+bool in_a_fence() { return false; }
+
 std::string not_its_door(const Door& door, std::uint16_t from) {
   struct stat is{};
   if (::stat(door.file.c_str(), &is) != 0) return "no session is up here";

@@ -1,0 +1,23 @@
+{
+ "form": 1,
+ "word": "log",
+ "for": "What happened here, row by row, and what agents noted for each other. Look here when something is not as you left it.",
+ "find": ["history", "what happened", "yesterday", "events"],
+ "changes": "looks",
+ "parts": {
+  "most": {"is": "How many rows, counted from the newest.", "without": "The last 30."},
+  "of": {"is": "Whose: `me` is your own, with what you typed, and `root` has what was done as root.", "without": "The shared one, which every agent reads too."}},
+ "room": "garden",
+ "comes": [
+  {
+   "say": "See the last three things.",
+   "type": "log 3",
+   "parts": [{"of": "[garden]", "in": "shows", "is": "Whom the row is about."}, {"of": "for Robin", "in": "shows", "is": "Who had it opened. In these examples you are Robin."}],
+   "so": "Each row has a number. `log show 7` has the seventh whole, and `log find <words>` looks for words.",
+   "shows": [
+    "(the shared log, which every agent reads)",
+    "#6 2026-12-25 00:01:04 [garden] 'garden' waits for the person's decision about its build 6750e4bd, new: nothing about it is decided yet; boxed: held as request #1, asked of the person in the session's own dialog. It loads by itself when the person allows it; `approvals wait garden` hears the answer",
+    "#7 2026-12-25 00:01:04 [garden] loaded for Robin from {home}\\apps\\garden\\1\\garden.wasm: 'garden' 1.0 is installed, and open",
+    "#8 2026-12-25 00:01:04 [garden] the person allowed this build (build 6750e4bd): 'garden' 1.0 is installed, and open"]}],
+ "wrong": [],
+ "see": {"status": "how it is now", "notes": "what one application said", "logs": "the same to look through, over a whole tab"}}

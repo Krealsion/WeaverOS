@@ -1,0 +1,66 @@
+{
+ "form": 1,
+ "title": "The old one was better",
+ "minutes": 4,
+ "after": ["something-from-a-friend"],
+ "find": ["undo", "newer is worse", "previous version", "older", "downgrade", "upgrade", "go back"],
+ "wish": "Grace has sent a newer garden: garden-2.zip, in post. Try it, and water something in it. It is always evening there, and you like your garden by day.",
+ "goal": "It is day in the garden again, and what you watered in the evening has come up in it.",
+ "room": "garden",
+ "done": [
+  {"is": "You have tried the newer one.", "says": "log find goes from 1.0 to 1.1", "has": "goes from 1.0 to 1.1"},
+  {"is": "It is day in the garden again.", "says": "read garden", "has": "by day"},
+  {"is": "The plant that you watered is there.", "says": "read garden", "has": "has come up"}],
+ "hints": [
+  "The older one is not gone when a newer one takes its place. WeaverOS keeps it, for just this.",
+  "`do garden click:Water` waters, as no window shows in this room. `back` has the version before run again, with what you did meanwhile."],
+ "steps": [
+  {
+   "say": "Try the newer one first.",
+   "type": "take post/garden-2.zip",
+   "real": "take <file.zip>",
+   "answer": "yes",
+   "parts": [{"of": "`back garden` brings 1.0 back", "in": "asks", "is": "You read the way back before you go. That makes a yes easy."}],
+   "so": "The window stayed, and it is evening in it now.",
+   "shows": [
+    "'garden' 1.1 is unpacked, and waits for the person's answer in the session's own dialog: it takes the place of 1.0 once they allow it it is boxed",
+    "the person allowed this build (build d7a832b9): 'garden' goes from 1.0 to 1.1, and goes on with what it keeps. `back garden` returns to 1.0"],
+   "asks": [
+    "Put in 'garden' 1.1?",
+    "From the file \"garden-2.zip\", version 1.1. Nobody here knows who made it.",
+    "You have 1.0. What it remembers goes on in this one, and `back garden` brings 1.0 back.",
+    "It has a window of its own and remembers what you do in it. It cannot see your files, use the internet or start other programs."]},
+  {
+   "say": "Water something. No window shows in this room, so you press the button by its word.",
+   "type": "do garden click:Water",
+   "parts": [{"of": "click:Water", "is": "Presses what has this word on it, as your mouse would."}],
+   "so": "At home you press it yourself. Agents do it by this line.",
+   "shows": ["done: garden saw it at step 34"]},
+  {
+   "say": "Now return to the one before.",
+   "type": "back garden",
+   "real": "back <name>",
+   "answer": "yes",
+   "so": "You are asked once more, since other code runs from now on.",
+   "shows": [
+    "'garden' 1.0 is unpacked, and waits for the person's answer in the session's own dialog: it takes the place of 1.1 once they allow it.",
+    "the person allowed this build (build 6750e4bd): 'garden' is back at 1.0 from 1.1, and goes on with what it keeps. `back garden` returns to 1.1, and `back garden --as-it-was` gives this one what it kept when 1.1 came"],
+   "asks": [
+    "Go back to 'garden' 1.0?",
+    "From the file \"garden.zip\", version 1.0. Nobody here knows who made it.",
+    "You have 1.1. What it remembers goes on in this one.",
+    "It has a window of its own and remembers what you do in it. It cannot see your files, use the internet or start other programs."]},
+  {
+   "say": "Look what is on its window.",
+   "type": "read garden",
+   "real": "read <name>",
+   "parts": [{"of": "by day", "in": "shows", "is": "It is the older one."}, {"of": "has come up", "in": "shows", "is": "The cornflower that you watered in the newer one."}],
+   "so": "What you did belongs to you, and not to a version.",
+   "shows": ["Daisy", "Tulip", "Sunflower", "Poppy", "Cornflower", "25 Dec, 0:07", "The garden, by day", "The cornflower has come up. 1 can so far.", "Water"]}],
+ "ways": [
+  {
+   "say": "Back to how it was when the newer one came. What you watered since then is gone with that.",
+   "lines": [{"type": "take post/garden-2.zip", "answer": "yes"}, "do garden click:Water", {"type": "back garden --as-it-was", "answer": "yes"}],
+   "done": [true, true, false]}],
+ "know": "Trying is easy when you know the way back.",
+ "then": ["out-and-not-forgotten"]}

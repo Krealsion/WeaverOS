@@ -1,0 +1,27 @@
+{
+ "form": 1,
+ "word": "who",
+ "for": "Who is here: you, your agents and what is open. With a name, what that one is and what it may say to the others.",
+ "find": ["agents", "guests", "people", "rights", "may"],
+ "changes": "looks",
+ "parts": {"name": {"is": "One of them, by its name.", "without": "You see them all."}},
+ "room": "garden",
+ "comes": [
+  {
+   "say": "See who is here.",
+   "type": "who",
+   "parts": [{"of": "person", "in": "shows", "is": "That is you: only a person says what may run. In these examples you are Robin."}],
+   "so": "An agent would stand here as well, by its name.",
+   "shows": ["Robin          person", "garden         piece, boxed, Robin's"]},
+  {
+   "say": "See what one may do.",
+   "type": "who garden",
+   "parts": [{"of": "may say", "in": "shows", "is": "Every message that it may send, and to whom. More than its own window needs is not there."}],
+   "so": "Whatever is not on this list, it cannot say: WeaverOS does not carry it.",
+   "shows": [
+    "garden         piece, boxed, Robin's",
+    "  may say: zengine.Picture v1 -> role zengine.screen; zengine.WindowWish v1 -> role zengine.screen; zengine.Copy v1 -> role zengine.screen; zengine.PlaySound v1 -> role zengine.sound; zengine.StopSound v1 -> role zengine.sound; zengine.Save v1 -> role zengine.shelf; zengine.DropSave v1 -> role zengine.shelf; zengine.Remember v1 -> role zengine.shelf; zengine.Note v1 -> role zengine.conductor; zengine.Quit v1 -> role zengine.conductor (since 2026-12-25 00:43:43: allowed this build by the person in the session's dialog at 2026-12-25 00:43:43, asked by Robin)",
+    "  build: 6750e4bd314f",
+    "  from: {home}\\apps\\garden\\1\\garden.wasm"]}],
+ "wrong": [{"say": "Nobody is called so.", "type": "who gardn", "so": "`who` alone has all the names.", "shows": ["nobody and nothing is called 'gardn' here"]}],
+ "see": {"add": "let an agent in", "hold": "turn one away", "status": "how things are, and not who may do what"}}

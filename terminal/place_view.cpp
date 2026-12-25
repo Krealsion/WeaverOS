@@ -181,9 +181,9 @@ protected:
   /// Where the words stand that can be taken hold of, with some room around them: enough for a hand also where it is one digit.
   Rectangle box_of() {
     const Rectangle in = inside();
-    const double w = measured().letter, most = in.width - before() - end(in.width);
+    const double w = measured().letter, room = in.width - before() - end(in.width);
     if (_wide_for != measured().size) _wide = measured().thin->width(all, measured().size), _wide_for = measured().size;
-    return {in.x + before() - w * 0.5, in.y - 1, std::min(most, std::max(w * 4, _wide)) + w, measured().tall + 2};
+    return {in.x + before() - w * 0.5, in.y - 1, std::min(room, std::max(w * 4, _wide)) + w, measured().tall + 2};
   }
   void on_press(Vector2 at) override { _from = at, _moved = false, _taken = _r.drag && box_of().contains(at); }
   void on_drag(Vector2 at) override {

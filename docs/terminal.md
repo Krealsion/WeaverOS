@@ -69,7 +69,7 @@ A file that you name without its whole path is looked for in WeaverOS's own fold
 
 | Place | What stands in it |
 |---|---|
-| Decisions | what an agent of yours asks. A number opens a question, a letter answers it, and for six seconds `u` takes that back. `i` answers in your own words |
+| Decisions | [the talk](#decisions) with an agent of yours: what it asks you, what it has from you, and what came of it. A number opens one, a letter answers |
 | Letters | what was written to you, the newest whole; `r` answers |
 | Agents | who works for you and at what, and how the others ended |
 | Status | the session, what is open and whether something is in trouble, who is here, and what your agent does now |
@@ -77,6 +77,22 @@ A file that you name without its whole path is looked for in WeaverOS's own fold
 Decisions, Agents and Status take most of that from a folder in which an agent keeps it, as `status.json` and `questions.json`: name it after `outbox =` in your file.
 Without one they show what the session knows. What stands in those files is somebody's words, with a bar beside them, and does nothing by itself.
 What WeaverOS asks you in its own window is counted there and decided only in that window.
+
+### Decisions
+
+First stands what waits for you, by what it is about; then what your agent has from you; then what was done since you looked last. The rest is one row, that a click or its number opens.
+
+| Key, in one that is opened | What it does |
+|---|---|
+| `a`, `b` and on | answers. It stands there at once, and for six seconds `u` takes it back |
+| `u`, later | another answer in the place of that one, for as long as nobody has heard it |
+| `i`, `Enter`, or a click on the line under it | your own words, also to one that is over: then it is open again. `Enter` says them, `Escape` leaves them there |
+| `m` | all of a long talk |
+
+The row under your own words says what `Enter` will do with them. Words that end in `?` ask back, and the question stays open. An answer says "heard" once your agent has it. What that raises is asked in the same place, under what
+was said. While your keys are there no row changes its place: what is new comes in at the end.
+
+You need no session to answer. What you say is kept in `terminal\answers.jsonl`, and goes to your agent as a letter once there is one. [How an agent writes its side](agents.md#what-an-agent-asks-you-in-the-terminal) is a page for it.
 
 **The keys are at one place at a time**, and the title of that one has a bright line. `Alt+1` and on goes to a place by its number, `Alt` with an arrow to the one beside it, a click
 too, and `Escape` back to your line. In a place `o` has its options, `w` puts something else there, and `x` closes it.

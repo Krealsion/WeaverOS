@@ -4,7 +4,7 @@
 // picture from outside of its folder, C puts words on the clipboard, S saves more than fits, N writes a thousand notes,
 // F plays a thousand sounds at once, R says what is in secret.txt and B what is in deeper/secret.txt, P draws what
 // cannot be drawn, and H leaves nobody else any time. Q is a piece that has much to do, and means well, and Y one that has
-// some to do, as a game of any size has: a PC with nothing else to do keeps up with it. For
+// some to do, as a game of any size has: a PC with nothing else to do keeps up with it. U ends it, as its own "Exit" does. For
 // kit/checks/files.py, which runs it native too, K plays a sound of its own, I has it rest, and E breaks it down.
 // It says what the clock on the wall says, and, once it rests, how many updates it takes all the same. After Z it
 // faults in the step in which it is told the next minute.
@@ -49,6 +49,7 @@ public:
   void update(double) override {
     if (rests && time() > 0) ++minutes;
     if (input.pressed(Key::T)) std::abort();
+    if (input.pressed(Key::U)) exit();
     if (input.pressed(Key::Z)) falls_at = wall_clock.utc();
     if (falls_at && wall_clock.utc() != *falls_at) std::abort();
     if (input.pressed(Key::L))

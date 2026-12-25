@@ -198,6 +198,11 @@ def life(p, kind):
         t.clear()
     p.that("`launch` opens it where it was, and nobody is asked", t.enter("launch garden", "'garden' 1.1 is open") and until(lambda: count(s) == "Count: 4", 5) and len(s.asked()) == 4, (count(s), s.asked()))
 
+    s.guest("do", "garden", "press:U")
+    p.that("one that ends itself is closed too, and not left standing there", until(lambda: "closed since" in rows() and not s.runs("garden"), 8), rows())
+    p.that("the log says so", "it closed itself: 'garden' is closed, and what it keeps is put down" in s.read("session.log"), s.read("session.log")[-500:])
+    p.that("and `launch` has it where it was", t.enter("launch garden", "'garden' 1.1 is open") and until(lambda: count(s) == "Count: 4", 5), (count(s), t.said()[-300:]))
+
     # ---- a newer one of what is closed ----
     t.enter("close garden", "is closed")
     p.that("a newer one of what is closed asks too", t.enter(take("1.2"), "it takes the place of 1.1", 20) and waits(5), t.said()[-300:])

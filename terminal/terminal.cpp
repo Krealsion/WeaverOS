@@ -642,32 +642,32 @@ void Terminal::step(double dt) {
   };
   if (_drag) { // it is put down first
     if (_drag->by->escaped()) let_go_of_it(true);
-    return write_told();
+    return;
   }
   if (!covered) {
-    if (wanted("next-tab")) return to_next(false), write_told(); // from You it is the line's to say
-    if (wanted("tab-before")) return to_next(true), write_told();
-    if (wanted("desk")) return to_desk_or_back(), write_told();
+    if (wanted("next-tab")) return to_next(false); // from You it is the line's to say
+    if (wanted("tab-before")) return to_next(true);
+    if (wanted("desk")) return to_desk_or_back();
     const int window = window_with_keys();
-    if (wanted("full")) return window ? full_window(window) : toggle_full(), write_told();
-    if (wanted("otherwise")) return ask_otherwise(), write_told();
-    if (wanted("next-screen")) return window ? window_to_next_screen(window) : to_next_screen(), write_told();
-    if (wanted("help")) return toggle_help(), write_told();
-    if (wanted("edit")) return toggle_edit(), write_told();
-    if (_edit && !window && !wanted("take-back") && !wanted("do-again") && !wanted("buttons") && !wanted("help")) return edit_hears(strokes), write_told();
-    if (places_hear(wanted, strokes)) return write_told();
-    if (beside) return place == over_all ? help_hears(strokes) : place_hears(place, strokes), write_told();
+    if (wanted("full")) return window ? full_window(window) : toggle_full();
+    if (wanted("otherwise")) return ask_otherwise();
+    if (wanted("next-screen")) return window ? window_to_next_screen(window) : to_next_screen();
+    if (wanted("help")) return toggle_help();
+    if (wanted("edit")) return toggle_edit();
+    if (_edit && !window && !wanted("take-back") && !wanted("do-again") && !wanted("buttons") && !wanted("help")) return edit_hears(strokes);
+    if (places_hear(wanted, strokes)) return;
+    if (beside) return place == over_all ? help_hears(strokes) : place_hears(place, strokes);
   }
   if (_front >= 0) { // every other key is the program's
     Tab& tab = _tabs[std::size_t(_front)];
     if (tab.door && (std::ranges::any_of(strokes, [](const Stroke& s) { return !s.again; }) || input.pressed(Mouse::Left))) _desk_heard = std::chrono::steady_clock::now();
-    if (wanted("end-tab")) return close_tab(std::size_t(_front)), write_told();
+    if (wanted("end-tab")) return close_tab(std::size_t(_front));
     if (tab.pane->ended()) {
       if (input.pressed(Key::Enter) || input.pressed(Key::Escape)) close_tab(std::size_t(_front));
     } else if (!covered && tab.lines) shell_hears(tab, strokes);
     else if (!covered) tab.pane->hears(input);
     if (_front >= 0) clip(*tab.pane);
-    return write_told();
+    return;
   }
   // Keys that are not the line's.
   if (wanted("away")) {
@@ -707,7 +707,6 @@ void Terminal::step(double dt) {
   else if (_row.kind == Kind::Wrong && !_row.right.empty()) row.faint = one_line(_row.right);
   if (_changed) row.does = "CHANGED, look again: " + row.does, row.color = theme.accent;
   if (!_row.through.empty() && _row.acts()) row.faint = "by '" + one_line(_row.through.front()) + "'" + (row.faint.empty() ? "" : "; " + row.faint);
-  write_told();
 }
 
 void Terminal::enter() {
@@ -1366,6 +1365,7 @@ void Terminal::tell_desk(const std::string& id, const char* is, const std::strin
 }
 
 void Terminal::draw(Graphics& g) {
+  write_told(); // once all of it is laid out: before that, what there is and where it stands are of two steps
   if (_front < 0 || _front >= int(_tabs.size()) || _in.contains(over_all)) return;
   const Pane& pane = *_tabs[std::size_t(_front)].pane;
   const zen::Rectangle box = area();

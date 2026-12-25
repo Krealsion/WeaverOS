@@ -1,9 +1,11 @@
 """panels: the window's places as hands move them: taken back and done again, lines and places dragged, caught by others, and the
 mode in which all of it is shown. For terminal/hands, recolour, steps, snap and arrangement. On a desktop that is not shown (apart.py)."""
-CHECK = {"seconds": 60, "needs": ["desk"], "parts": {"undo": {}, "at_once": {"needs": ["desk", "windows"]}, "lines": {}, "small": {}, "snap": {}, "titles": {}, "arrange": {}, "joint": {}, "colours": {}, "meanwhile": {"needs": ["desk", "windows"]}}}
+CHECK = {"seconds": 60, "needs": ["desk"], "parts": {"undo": {}, "one_moment": {}, "at_once": {"needs": ["desk", "windows"]}, "lines": {}, "small": {}, "snap": {}, "titles": {}, "arrange": {}, "joint": {}, "colours": {}, "meanwhile": {"needs": ["desk", "windows"]}}}
 
+import json
 import os
 import sys
+import threading
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -222,6 +224,38 @@ def lines(p):
     p.that("pushed from both sides, there is room to type all the same", you[2] >= 200 and you[0] >= 0 and you[0] + you[2] <= t.shows()["wide"] and fills(t), t.shows()["places"])
 
 
+def one_moment(p):
+    """What the window says of itself is of one moment: which places there are, and where they stand. A check that goes by it on a busy
+    PC would press where something stood before, and nothing would come of it."""
+    write_face(p, "split across 50\n  you\n  split down 50\n    letters\n    status\n")
+    t = p.begin()
+    t.until(lambda: what(t) == ["you", "letters", "status"])
+    said, over = [b""], threading.Event()
+
+    def look():  # a step is a few milliseconds: each writing is taken as it is, and read afterwards
+        while not over.is_set():
+            try:
+                with open(t.told, "rb") as f:
+                    now = f.read()
+            except OSError:
+                continue
+            if now != said[-1]:
+                said.append(now)
+    eyes = threading.Thread(target=look)
+    eyes.start()
+    try:
+        for _ in range(12):
+            first = what(t)[1]
+            drag(t, title(t, "letters"), inside(t, "status"))
+            t.until(lambda: what(t)[1] != first)  # noqa: B023
+            time.sleep(0.6)  # sooner it would be a double click
+    finally:
+        over.set(), eyes.join()
+    seen = [[(x["what"], tuple(x["box"])) for x in json.loads(one)["places"]] for one in said if one]
+    odd = [s for s in seen if [w for w, b in s[1:]] != [w for w, b in sorted(s[1:], key=lambda x: x[1][1])]]
+    p.that("at each moment the places are said in the order in which they stand", len(seen) >= 12 and not odd, (len(seen), odd[:2]))
+
+
 def at_once(p):
     """Down, away and up as fast as a program can say it: that comes to one step of the terminal, as in a slow one with a hand."""
     write_face(p, FIVE, full=True)
@@ -325,7 +359,7 @@ def snap(p):
         mouse(t, mid - 5, a[1])
         p.that("  it halves the window", t.until(lambda: at(UPPER)[0] == mid and says() == "half"), (mid, at(UPPER), says()))  # noqa: B023
         mouse(t, mid - 5, a[1], 0)
-        p.that("  let go there, that is what the file says", until(lambda: "split across 50\n    decisions" in file_of(p, full=True), 5) and t.shows()["back"] == "the line between %s moved" % UPPER, (file_of(p, full=True), t.shows()["back"]))
+        p.that("  let go there, that is what the file says", until(lambda: "split across 50\n    decisions" in file_of(p, full=True), 5) and t.until(lambda: t.shows()["back"] == "the line between %s moved" % UPPER), (file_of(p, full=True), t.shows()["back"]))
         a = at(UPPER)
         first = t.shows()["lines"][0]
         third = int(first["x"] + int((first["wide"] - line(t, UPPER)["wide"]) / 3 + 0.5) + line(t, UPPER)["wide"] / 2)
@@ -730,8 +764,10 @@ def colours(p):
     for _ in range(10):
         t.send(1, "dddddd")
         time.sleep(0.1)
-    p.that("words are made darker as far as they can be read, and no further", t.until(lambda: "no further" in t.shows()["notice"]) and all(4.5 <= apart_by(now()["faint"], now()[on]) for on in ("panel", "chosen", "raised")) and
-           min(apart_by(now()["faint"], now()[on]) for on in ("panel", "chosen", "raised", "title")) < 4.9 and now()["faint"] in text(), (now(), t.shows()["notice"]))
+    t.until(lambda: "no further" in t.shows()["notice"])
+    own.stays(lambda: time.sleep(0.3) or now()["faint"] in text(), 1.5)  # until the last of the letters is heard
+    p.that("words are made darker as far as they can be read, and no further", all(4.5 <= apart_by(now()["faint"], now()[on]) for on in ("panel", "chosen", "raised")) and
+           min(apart_by(now()["faint"], now()[on]) for on in ("panel", "chosen", "raised", "title")) < 4.9 and now()["faint"] in text(), now())
     faint = now()["faint"]
     t.key(apart.ESCAPE), t.key(apart.ESCAPE)
     p.that("Escape goes back to the places, and then out", t.until(lambda: not t.shows()["editing"]), t.shows()["editing"])
@@ -747,7 +783,7 @@ def colours(p):
     p.that("the other key does them again", t.until(lambda: t.shows()["theme"] == "dark-mine" and now()["faint"] == faint and now()["panel"] == light), (t.shows()["theme"], now()))
 
 
-PARTS = {"undo": (undo, {}), "at_once": (at_once, {}), "lines": (lines, {}), "small": (small, {}), "snap": (snap, {}), "titles": (titles, {}), "arrange": (arrange, {}), "joint": (joint, {}), "colours": (colours, {}), "meanwhile": (meanwhile, {})}
+PARTS = {"undo": (undo, {}), "one_moment": (one_moment, {}), "at_once": (at_once, {}), "lines": (lines, {}), "small": (small, {}), "snap": (snap, {}), "titles": (titles, {}), "arrange": (arrange, {}), "joint": (joint, {}), "colours": (colours, {}), "meanwhile": (meanwhile, {})}
 
 if __name__ == "__main__":
     sys.exit(own.tried(Part, PARTS))

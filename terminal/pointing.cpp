@@ -58,7 +58,7 @@ void Hands::open(Interface& in, std::vector<MenuRow> rows, Vector2 at) {
   if (!menu) return;
   menu->clear();
   const double size = in.theme().text_size;
-  menu->padding({size * 0.5, size * 0.5}).spacing(2);
+  menu->padding({size * 0.5, size * 0.5}).spacing(2).background([] { return look().title; }).border([] { return look().rim; }, 1); // over a place it is to be another ground
   Component* first = nullptr;
   for (MenuRow& r : rows) {
     if (r.line_before) menu->add<Divider>().margin({0, size * 0.25});
@@ -87,10 +87,11 @@ void Hands::at(const Thing* one, const std::vector<Thing>& all, const std::strin
   pointed->box = box, pointed->seen = now;
 }
 
-void Hands::draw(Graphics& g, const Theme& t, const Rectangle& b, bool on) const {
-  if (on) g.fill_rectangle({b.x - 2, b.y + 1, b.width + 4, b.height - 1}, t.accent.faded(0.26), 3);
-  if (rims) g.draw_rectangle({b.x - 3, b.y + 1, b.width + 6, b.height - 2}, on ? t.accent : t.line, on ? 2 : 1, 4);
-  else g.fill_rectangle({b.x, b.bottom() - 1, b.width, on ? 2.0 : 1.0}, on ? t.accent : t.accent.mixed(t.ground, 0.5));
+void Hands::draw(Graphics& g, const Theme& t, const Rectangle& b, bool on) const { draw_one(g, t, b, on, rims); }
+void Hands::draw_one(Graphics& g, const Theme& t, const Rectangle& b, bool on, bool rims) {
+  if (on) g.fill_rectangle({b.x - 2, b.y + 1, b.width + 4, b.height - 1}, look().picked, 3);
+  if (rims) g.draw_rectangle({b.x - 3, b.y + 1, b.width + 6, b.height - 2}, on ? t.accent : look().rim, on ? 2 : 1, 4);
+  else g.fill_rectangle({b.x, b.bottom() - 1, b.width, on ? 2.0 : 1.0}, on ? t.accent : look().theirs);
 }
 
 ThingCard::ThingCard(Hands* hands, std::function<std::vector<Row>(const Hands::Pointed&)> tell) : _hands(hands), _tell(std::move(tell)) {}
@@ -129,7 +130,7 @@ void ThingCard::draw(Graphics& g) {
   const double y = beside ? std::clamp(at.y - in * 0.8 - h, box().y + 4, std::max(box().y + 4, box().bottom() - tall - 4)) : (rows_follow && at.y - tall - 5 > box().y + 4) || at.bottom() + 5 + tall > box().bottom() - 4 ? std::max(box().y + 4, at.y - tall - 5) : at.bottom() + 5;
   g.fill_rectangle({x + 2, y + 3, wide, tall}, colors::black.faded(0.35), 6);
   g.fill_rectangle({x, y, wide, tall}, t.raised, 6);
-  g.draw_rectangle({x, y, wide, tall}, t.line.mixed(t.accent, 0.35), 1, 6);
+  g.draw_rectangle({x, y, wide, tall}, look().rim, 1, 6);
   double row = y + in * 0.8;
   for (const auto& [words, tone] : rows) {
     const auto fixed = g.font(tone == Row::Tone::Strong ? "machine:monospace bold" : mono);

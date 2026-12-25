@@ -1,6 +1,7 @@
 #include "editor.hpp"
 #include "cells.hpp"
 #include "keys.hpp"
+#include "look.hpp"
 
 #include <zengine/font.hpp>
 #include <zengine/words.hpp>
@@ -312,7 +313,7 @@ void LineEditor::draw(Graphics& g) {
     const Vector2 corner{box().x, box().y + double(y) * h};
     const auto x_of = [&, from = from](std::size_t at) { return corner.x + font(mono)->width(std::string_view(*_text).substr(from, at - from), size); };
     if (a < b && a <= to && b > from)
-      g.fill_rectangle({x_of(std::max(a, from)), corner.y, x_of(std::min(b, to)) - x_of(std::max(a, from)) + (b > to ? w / 2 : 0), h}, theme().accent.faded(0.35));
+      g.fill_rectangle({x_of(std::max(a, from)), corner.y, x_of(std::min(b, to)) - x_of(std::max(a, from)) + (b > to ? w / 2 : 0), h}, look().picked);
     g.draw_text(std::string_view(*_text).substr(from, to - from), corner, size, theme().text);
     const bool last = i + 1 == rows.size();
     if (_caret < from || !(_caret < to || last || _caret < rows[i + 1].first)) continue;
@@ -489,15 +490,16 @@ void Scrollback::draw(Graphics& g) {
     if (a != b && i >= a.row && i <= b.row) {
       const std::size_t first = i == a.row ? a.at : r.from, last = i == b.row ? b.at : r.to;
       const auto x_of = [&](std::size_t at) { return left + w * double(r.in) + font(mono)->width(std::string_view(s.words).substr(r.from, at - r.from), size); };
-      g.fill_rectangle({x_of(first), y, std::max(3.0, x_of(last) - x_of(first)), h}, t.accent.faded(0.35));
+      g.fill_rectangle({x_of(first), y, std::max(3.0, x_of(last) - x_of(first)), h}, look().picked);
     }
     // What another said has a bar beside it, all the way down, that no words can draw.
-    if (s.by == Said::By::Other || s.by == Said::By::Session) g.fill_rectangle({left - w * 0.9, y, 2, h}, s.by == Said::By::Other ? t.accent : t.line);
+    if (s.by == Said::By::Other || s.by == Said::By::Session) g.fill_rectangle({left - w * 0.9, y, 2, h}, s.by == Said::By::Other ? look().theirs : t.line);
     if (r.first && !s.who.empty()) {
       std::string who = s.who;
       if (count(who) > _who - 2) who = who.substr(0, on_from(who, 0, _who - 3, who.size())) + "\xe2\x80\xa6";
       g.draw_text(who, {left - w * (1.5 + double(count(who))), y}, size, s.by == Said::By::Person ? t.accent : t.faint);
     }
+    const auto letters = g.font(s.by == Said::By::Person ? "machine:monospace bold" : mono); // what one typed oneself is looked for the most
     g.draw_text(words, {left + w * double(r.in), y}, size, c);
   }
   if (_up > 0) g.draw_text(std::format("{} more below", _up == 1 ? "1 row" : std::to_string(_up) + " rows"), {left, box().bottom() - h}, size, t.accent);

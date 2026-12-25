@@ -18,15 +18,20 @@ constexpr const char* bold = "machine:monospace bold";
 
 Color colour_of(const Theme& t, PageRow::Tone tone) {
   using Tone = PageRow::Tone;
-  const bool light = t.ground.brightness() > 0.5;
   switch (tone) {
   case Tone::Faint: return t.faint;
-  case Tone::Good: return light ? Color::hex(0x1d7a35) : Color::hex(0x7fd18b);
-  case Tone::Ask: return amber(t);
+  case Tone::Good: return look().good;
+  case Tone::Ask: return look().ask;
   case Tone::Bad: return t.danger;
   case Tone::Mine: return t.accent;
   default: return t.text;
   }
+}
+
+/// The letter of a key, where it can be pressed on a cap of its own, and else faint: it does something only where the keys are.
+void draw_mark(Graphics& g, const Theme& t, const std::string& mark, Vector2 at, double size, double letter, double tall, bool live) {
+  if (live) g.fill_rectangle({at.x - letter * 0.3, at.y + 1, letter * (double(mark.size()) + 0.6), tall - 2}, look().key, std::min(4.0, t.rounded * 0.5));
+  g.draw_text(mark, at, size, live ? look().on_key : t.faint);
 }
 
 /// A font of letters that are all as wide, and words broken into rows for so much room: measured once, and again only when
@@ -168,10 +173,10 @@ protected:
     double x = in.x + (_r.unmarked ? w * 1.9 : 0);
     if (!_r.mark.empty() || !_r.sign.empty()) {
       const auto fixed = g.font(bold);
-      if (!_r.mark.empty()) g.draw_text(_r.mark, {x, in.y}, size, _live() ? theme().accent : theme().faint), x += w * (double(_r.mark.size()) + 0.9);
+      if (!_r.mark.empty()) draw_mark(g, theme(), _r.mark, {x, in.y}, size, w, measured().tall, _live()), x += w * (double(_r.mark.size()) + 0.9);
       if (!_r.sign.empty()) g.draw_text(_r.sign, {x, in.y}, size, colour_of(theme(), _r.sign_tone)), x += w * 1.9;
     }
-    if (_r.theirs) g.fill_rectangle({x, in.y, 2, in.height}, tone == PageRow::Tone::Strong ? theme().accent : theme().accent.mixed(theme().ground, 0.55)), x += w * 1.1;
+    if (_r.theirs) g.fill_rectangle({x, in.y, tone == PageRow::Tone::Strong ? 3.0 : 2.0, in.height}, look().theirs), x += w * 1.1;
     if (_r.column) {
       const auto fixed = g.font(heavy ? bold : mono);
       g.draw_text(_r.name, {x, in.y}, size, colour_of(theme(), PageRow::Tone::Plain));
@@ -226,14 +231,17 @@ protected:
     const bool strong = _button && _d.first;
     const Color ink = t.text;
     if (_button) { // the one that somebody most likely wants has a rim: filled, it would look as if it were pressed already
-      g.fill_rectangle(box(), t.raised.mixed(ink, 0.12 * _warm).darker(held() ? 0.14 : 0), t.rounded * 0.6);
-      g.draw_rectangle(box(), strong ? t.accent : t.line, strong ? 2 : 1, t.rounded * 0.6);
-    } else if (_warm > 0) g.fill_rectangle(box(), t.raised.faded(_warm * 0.7), 3);
+      g.fill_rectangle(box(), held() ? t.raised.mixed(look().field, 0.3) : t.raised.mixed(look().hover, _warm), t.rounded * 0.6);
+      g.draw_rectangle(box(), strong ? t.accent : look().rim, strong ? 2 : 1, t.rounded * 0.6);
+    } else if (_warm > 0) g.fill_rectangle(box(), look().hover.faded(_warm * 0.7), 3);
     const double x = box().x + side(), y = box().y + up();
     {
       const auto fixed = g.font(bold);
-      if (_button) g.fill_rectangle({x - w * 0.3, y + 1, w * (double(_d.mark.size()) + 0.6), h - 2}, t.ground, 3);
-      g.draw_text(_d.mark, {x, y}, size, _live() || strong ? t.accent : t.faint); // it does something only where the keys are
+      if (!_button) draw_mark(g, t, _d.mark, {x, y}, size, w, h, _live());
+      else {
+        g.fill_rectangle({x - w * 0.3, y + 1, w * (double(_d.mark.size()) + 0.6), h - 2}, look().field, 3);
+        g.draw_text(_d.mark, {x, y}, size, _live() || strong ? look().on_key : t.faint);
+      }
     }
     const auto fixed = g.font(mono);
     const std::string all = said();
@@ -309,9 +317,7 @@ protected:
     for (const PagePart& p : _r.parts) {
       const bool on = p.id == _r.on;
       each_box(p, [&](const Rectangle& b) {
-        if (on) g.fill_rectangle({b.x - 2, b.y + 1, b.width + 4, b.height - 1}, t.accent.faded(0.26), 3);
-        if (_rims) g.draw_rectangle({b.x - 3, b.y + 1, b.width + 6, b.height - 2}, on ? t.accent : t.line, on ? 2 : 1, 4);
-        else g.fill_rectangle({b.x, b.bottom() - 1, b.width, on ? 2.0 : 1.0}, on ? t.accent : t.accent.mixed(t.ground, 0.5));
+        Hands::draw_one(g, t, b, on, _rims);
         return true;
       });
     }
@@ -374,9 +380,9 @@ PlaceView::PlaceView() {
   _side = &_middle->add<ScrollView>();
   _side->size(fill(), fill()).shown_when([this] { return !_page.beside.empty(); });
   _above = &_body->add<Layout>().width(fill());
-  _own = &_body->add<Layout>().width(fill()).background([this] { return theme().panel; }).rounded(4).shown_when([this] { return !_page.own.to.empty(); });
-  _own_box = &_own->add<Layout>().horizontal().width(fill()).background([this] { return theme().ground; }).border([this] { return writing() ? theme().accent : theme().line; }, 1).rounded(4).on_click([this] { write(); });
-  _own_box->add<Text>("i").font(bold).color([this] { return focused() ? theme().accent : theme().faint; });
+  _own = &_body->add<Layout>().width(fill()).background([] { return look().chosen; }).shown_when([this] { return !_page.own.to.empty(); });
+  _own_box = &_own->add<Layout>().horizontal().width(fill()).background([] { return look().field; }).border([this] { return writing() ? theme().accent : look().rim; }, 1).rounded(4).on_click([this] { write(); });
+  _own_box->add<Text>("i").font(bold).color([this] { return focused() ? look().on_key : theme().faint; });
   _own_line = &_own_box->add<OwnEditor>();
   _own_line->not_mine = [this](const Stroke& s) { return not_mine && not_mine(s); };
   _own_line->on_enter = [this] {
@@ -448,7 +454,7 @@ void PlaceView::add_row(Layout& to, const PageRow& r, bool buttons, double w, do
   const bool is = !r.id.empty() && r.id == _chosen;
   const auto dress = [&](Component& c) {
     c.padding({w * 0.5, buttons ? gap * 0.8 : gap * 0.2});
-    if (is) _chosen_row = &c, c.background([this] { return theme().panel; }).rounded(4);
+    if (is) _chosen_row = &c, c.background([] { return look().chosen; }).rounded(_page.own.to.empty() ? 4 : 0); // what one writes stands under it, and is of one piece with it
     if (!r.id.empty()) c.on_click([this, id = r.id] { if (on_choose) on_choose(id); });
   };
   // A click on what is named in somebody else's words is for that, and beside it for the row as always.
@@ -502,13 +508,14 @@ void PlaceView::show(Page page, const std::string& chosen, const std::string& at
         for (const PagePart& p : r.parts) more += ";" + p.id + std::to_string(p.from);
       }
   const std::string own = _page.own.words ? std::exchange(*_page.own.words, "") : ""; // what is typed there builds nothing anew
-  const std::string sign = words() + more + "\x01" + at + (buttons ? "b" : "k") + std::format("{}", theme().text_size) + std::to_string(int(theme().ground.brightness() * 100)) + (_page.loud ? "!" : "");
+  const std::string sign = words() + more + "\x01" + at + (buttons ? "b" : "k") + std::format("{}", theme().text_size) + std::to_string(look().n) + (_page.loud ? "!" : "");
   if (_page.own.words) *_page.own.words = own;
   (void)was, (void)before;
   if (sign == _sign && _buttons == buttons) return;
   _sign = sign, _at = at, _buttons = buttons, _reveal = _reveal || other, _laid = {};
   const double w = font(mono)->advance(U'0', theme().text_size), gap = std::round(theme().text_size * 0.3);
   padding({w * 1.2, gap * 1.4}).spacing(gap);
+  _middle->margin({0, gap * 0.8, 0, 0});
 
   _head->clear();
   _head->spacing(w);
@@ -594,7 +601,7 @@ void PlaceView::add_shaped(Layout& to, const PageRow& r, bool buttons, double w,
     }
     if (r.shape == Shape::Kept) {
       if (_kept != r.words) _kept = r.words, _kept_for = 0;
-      auto& card = to.add<Layout>().width(fill()).max_width(size * 46).padding({size * 1.6, size * 1.5}).margin({0, gap * 3, 0, gap * 3}).rounded(8).background([this] { return colour_of(theme(), PageRow::Tone::Good).mixed(theme().ground, 0.88); });
+      auto& card = to.add<Layout>().width(fill()).max_width(size * 46).padding({size * 1.6, size * 1.5}).margin({0, gap * 3, 0, gap * 3}).rounded(8).background([] { return look().kept; });
       card.add<Text>(r.words).font("machine:sans bold").text_size(std::round(size * 1.9)).width(fill()).color([this] { return theme().text.mixed(theme().ground, 1 - std::clamp(_kept_for / 0.9, 0.0, 1.0)); });
       return;
     }
@@ -645,10 +652,22 @@ void PlaceView::update(double dt) {
 }
 
 void PlaceView::draw(Graphics& g) {
-  // Under the title, brighter where the keys are.
-  const double y = _head->box().bottom() + std::round(theme().text_size * 0.12);
-  g.fill_rectangle({box().x, y, box().width, has_keys() ? 2.0 : 1.0}, has_keys() ? theme().accent : theme().line);
-  if (_page.beside.empty() || _folded) return;
+  // Its title has a ground of its own, and that of what is chosen where the keys are, with a line under it.
+  const Theme& t = theme();
+  const double y = _head->box().bottom() + std::round(t.text_size * 0.12), round = std::min(t.rounded, (y - box().y) / 2);
+  const Color title = has_keys() && look().parted ? look().chosen : look().title;
+  g.fill_rectangle({box().x, box().y, box().width, y - box().y}, title, round);
+  if (!_folded) g.fill_rectangle({box().x, y - round, box().width, round}, title); // round above, and straight where the place goes on
+  if (has_keys() || !look().parted) g.fill_rectangle({box().x, y, box().width, has_keys() ? 2.0 : 1.0}, has_keys() ? t.accent : t.line);
+  if (_folded) return;
+  // Beside the chosen row, and all that belongs to it, a bar: so it is found where a theme has it on hardly another ground.
+  if (_chosen_row && _chosen_row->box().height > 0) {
+    const auto only = g.clipped(_body->box().grown(4));
+    Rectangle row = _chosen_row->box();
+    if (_own->shown()) row.height = std::max(row.height, _own->box().bottom() - row.y);
+    g.fill_rectangle({row.x - 3, row.y, 3, row.height}, has_keys() ? t.accent : look().rim, 1.5);
+  }
+  if (_page.beside.empty()) return;
   const Rectangle &a = _body->box(), &b = _side->box(); // between the two halves
   if (b.x > a.x) g.fill_rectangle({std::round((a.right() + b.x) / 2), a.y, 1, a.height}, theme().line);
   else g.fill_rectangle({a.x, std::round((a.bottom() + b.y) / 2), a.width, 1}, theme().line);
@@ -665,7 +684,11 @@ void Places::place(const Rectangle& b) {
 }
 
 void Places::draw(Graphics& g) {
-  for (const Rectangle& line : lines) g.fill_rectangle(line, theme().line);
+  // Each on a ground of its own; a line between them only where that cannot be told from the window's (Grasp draws one under the
+  // mouse in any case, and there the pointer is another).
+  for (const Rectangle& s : surfaces) g.fill_rectangle(s, theme().panel, s.x > 0 ? theme().rounded : 0);
+  if (!look().parted)
+    for (const Rectangle& line : lines) g.fill_rectangle(line, theme().line);
 }
 
 } // namespace terminal

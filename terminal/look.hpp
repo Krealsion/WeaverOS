@@ -1,25 +1,75 @@
 #pragma once
 
-// The colours of the terminal's own windows, by the person's word for them (the option `colors`).
+// How the terminal's own windows look: one colour for each thing that has to be told from the next, made out of a theme
+// (core/theme) and the same in every window of this program.
+//
+//     g.fill_rectangle(row, look().chosen);
+//
+// A theme is words from anybody. Whatever it says, what comes out of here can be read: each ground is one on which words can
+// stand, and each colour of words is brought up until it has 4.5 to 1 (WCAG) on every ground that it is drawn on. Where that
+// changed something, `mended` says so in a sentence. themes.hpp finds the files.
+
+#include <theme.hpp>
 
 #include <zengine/ui/theme.hpp>
 
 #include <string>
+#include <vector>
 
 namespace terminal {
 
-inline zen::Theme look_of(const std::string& colors) {
-  using zen::Color;
-  zen::Theme t = colors == "light" ? zen::Theme::light() : zen::Theme::dark();
-  if (colors == "light") t.danger = Color::hex(0xb3202a), t.faint = Color::hex(0x505869); // small letters are to be read on it too
-  else if (colors == "contrast") {
-    t.ground = t.panel = Color::hex(0x000000), t.raised = Color::hex(0x202020), t.line = t.text = Color::hex(0xffffff);
-    t.faint = Color::hex(0xe0e0e0), t.accent = Color::hex(0xffd400), t.on_accent = Color::hex(0x000000), t.danger = Color::hex(0xff8080);
-  } else t.ground = Color::hex(0x101318);
-  return t;
-}
+struct Look {
+  /// What Zengine's own parts go by: ground, panel (a place, a card), raised (a button, a key's cap, a menu), line, text, faint,
+  /// accent, on_accent, danger, rounded. Its text_size is no theme's: the person sets it, by `letters`.
+  zen::Theme zen;
+  // Grounds. No glyph is ever drawn on another than these, and those above.
+  zen::Color title;  ///< the row with a place's name
+  zen::Color chosen; ///< the row that is chosen
+  zen::Color field;  ///< where somebody types, and a key's mark on a button
+  zen::Color key;    ///< the cap of a key that stands by itself
+  zen::Color hover;  ///< what is raised, with the mouse on it
+  zen::Color picked; ///< words that are marked, or pointed at
+  zen::Color kept;   ///< the card of a sentence to keep, in help
+  // Words and signs.
+  zen::Color ask;    ///< what waits for the person, what they would better look at, and the mode in which places are arranged
+  zen::Color good;   ///< done, and as it should be
+  zen::Color theirs; ///< the bar beside what somebody else wrote
+  zen::Color on_key; ///< the letter on a key's cap
+  zen::Color rim;    ///< around what is raised, and around where one types
+  bool parted = true; ///< a place can be told from the window by its ground: no line is wanted between two
+  int n = 0;          ///< another one with each look
+  std::vector<std::string> mended; ///< what the theme wanted otherwise, each a sentence
+};
 
-/// What is not the person's own, and not wrong either: a line that the desk put there.
-inline zen::Color amber(const zen::Theme& t) { return t.ground.brightness() > 0.5 ? zen::Color::hex(0x8a5200) : zen::Color::hex(0xf2b84b); }
+/// A name that a theme can say, and what it is for: for `theme new`, and for the mistakes in one.
+struct LookName {
+  const char *name, *says;
+  const char* under; ///< the heading that it comes after, or null
+};
+const std::vector<LookName>& look_names();
+
+/// The look that a theme makes. `theme` was read over `dark` (themes.hpp), so it has every name.
+Look look_from(const living::theme::Theme& theme);
+/// The one that counts now: `dark`, until something else is worn.
+const Look& look();
+void wear(Look now);
+
+/// What is not the person's own, and not wrong either.
+inline zen::Color amber(const zen::Theme&) { return look().ask; }
+
+/// Every colour of words, and every ground that they are drawn on, with which of them ever stand there: whoever draws another one
+/// there adds it to grounds_of first.
+struct Ink {
+  const char* name;
+  zen::Color color;
+};
+struct Ground {
+  const char* name;
+  zen::Color color;
+  std::vector<std::size_t> inks; ///< by their places in inks_of
+};
+std::vector<Ink> inks_of(const Look& l);
+std::vector<Ground> grounds_of(const Look& l);
+inline constexpr double to_read = 4.5, to_see = 3.0; ///< of words, and of a sign that has to be seen (WCAG 1.4.3 and 1.4.11)
 
 } // namespace terminal

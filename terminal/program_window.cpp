@@ -3,6 +3,7 @@
 #include "line_words.hpp"
 #include "place.hpp"
 #include "terminal.hpp"
+#include "themes.hpp"
 
 #include <algorithm>
 #include <cstdlib>
@@ -60,8 +61,8 @@ Window ProgramWindow::window() {
 
 ProgramWindow::ProgramWindow() {
   rests = true; // the program's thread wakes it
-  theme = look_of(living::Options::read(Place::here().options(), Place::set).words("colors"));
   const Place& place = Place::here();
+  wear(Themes(place.data / "themes").read(living::Options::read(place.options(), Place::set).words("colors")).look), theme = look().zen;
   if (!place.told.empty()) _tried = std::make_unique<Panel>(place.data / std::format("program {}", static_cast<const void*>(this)), "", true);
   const Found found = program_of(command);
   if (found.line.empty()) _wrong = found.wrong + (found.right.empty() ? "" : ". " + found.right);

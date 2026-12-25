@@ -58,6 +58,7 @@ struct Hands {
 
   /// How a thing looks: a thin line under it, or a rim where there are buttons, and more when the mouse is at it.
   void draw(zen::Graphics& g, const zen::Theme& t, const zen::Rectangle& box, bool on) const;
+  static void draw_one(zen::Graphics& g, const zen::Theme& t, const zen::Rectangle& box, bool on, bool rims);
   bool is_at(const Thing& one, const std::string& from) const { return pointed && pointed->thing == one && pointed->from == from; }
 };
 

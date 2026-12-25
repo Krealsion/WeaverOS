@@ -27,7 +27,7 @@ double Chip::fit_width(double) { return std::ceil(font("machine:monospace")->wid
 double Chip::fit_height(double) { return std::round(font("machine:monospace")->line_height(theme().text_size) * 1.45); }
 void Chip::draw(Graphics& g) {
   const Theme& t = theme();
-  g.fill_rectangle(box(), hovered() ? t.raised.mixed(t.text, 0.12) : t.raised, t.rounded * 0.6), g.draw_rectangle(box(), amber(t).faded(0.7), 1, t.rounded * 0.6);
+  g.fill_rectangle(box(), hovered() ? look().hover : t.raised, t.rounded * 0.6), g.draw_rectangle(box(), amber(t).faded(0.7), 1, t.rounded * 0.6);
   const auto fixed = g.font("machine:monospace");
   g.draw_text(_what, {box().x + t.text_size * 0.7, box().y + std::round(font("machine:monospace")->line_height(t.text_size) * 0.22)}, t.text_size, t.text);
 }
@@ -37,8 +37,8 @@ void Grasp::draw(Graphics& g) {
   if (seen.editing) { // one always sees which of the two it is, by the frame and by a word at the top
     g.draw_rectangle(seen.frame, amber(t), 2, 6);
     for (const Seen::Spot& s : seen.spots) {
-      if (!s.chosen && s.title < s.box.height) g.fill_rectangle({s.box.x, s.box.y + s.title, s.box.width, s.box.height - s.title}, t.ground.faded(0.5));
-      g.draw_rectangle(s.box.grown(s.chosen ? 4 : 3), s.chosen ? amber(t) : t.line, s.chosen ? 2 : 1, 5);
+      if (!s.chosen && s.title < s.box.height) g.fill_rectangle({s.box.x, s.box.y + s.title, s.box.width, s.box.height - s.title}, (look().parted ? t.panel : t.ground).faded(0.35));
+      g.draw_rectangle(s.box.grown(s.chosen ? 4 : 3), s.chosen ? amber(t) : look().rim, s.chosen ? 2 : 1, 5);
       if (s.name.empty()) continue;
       const auto bold = g.font("machine:monospace bold");
       const double w = letter() * double(s.name.size() + 2);
@@ -49,7 +49,7 @@ void Grasp::draw(Graphics& g) {
     for (const Rectangle& k : seen.knobs) g.fill_rectangle(k, t.faint.mixed(t.ground, 0.2), 3);
     if (const Rectangle& l = seen.chosen_line; l.width > 0) g.draw_rectangle(l.grown(1), amber(t), 2, 4);
   }
-  if (seen.from.width > 0) g.fill_rectangle(seen.from, t.ground.faded(0.6), 4), g.draw_rectangle(seen.from, t.line, 1, 4);
+  if (seen.from.width > 0) g.fill_rectangle(seen.from, t.ground.faded(0.6), 4), g.draw_rectangle(seen.from, look().rim, 1, 4);
   for (std::size_t i = 0; i < seen.goes.size(); ++i) {
     g.fill_rectangle(seen.goes[i], t.accent.faded(i ? 0.10 : 0.22), 4);
     g.draw_rectangle(seen.goes[i], t.accent.faded(i ? 0.6 : 1), i ? 1 : 2, 4);

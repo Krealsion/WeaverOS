@@ -1,0 +1,27 @@
+# WeaverOS as it is by itself: dark and calm. What lies nearer to you is lighter: the window, a place on it, its title, the
+# chosen row, a button. Blue is where you are, and nothing else.
+theme Dark, and each thing on a ground of its own
+
+ground: #090b0f
+panel: #161a22
+title: panel mixed text 0.055
+chosen: panel mixed accent 0.15
+field: ground mixed panel 0.15
+raised: #303848
+key: raised lighter 0.06
+
+line: #38404f
+rim: raised mixed text 0.2
+
+text: #e9ecf2
+faint: #a5aec0
+on-key: text
+
+accent: #7ba4ff
+on-accent: readable(accent)
+theirs: #7082a6
+ask: #f2b84b
+good: #7fd18b
+danger: #ff7f83
+
+rounded: 6

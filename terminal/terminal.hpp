@@ -118,6 +118,12 @@ private:
   void letters_for_now(int size); ///< by Ctrl and the wheel, plus, minus or 0; 0: as the person's file has them
   void look_at_options();
   void config(const Resolved& r);
+  // ---- how it looks (themes.hpp) ----
+  std::string theme_now() const { return _tried.empty() ? _options.words("colors") : _tried; } ///< by its name
+  void wear_theme();    ///< as its file has it now; what is wrong in it is said, once
+  void look_at_theme(); ///< whether a file of it was saved
+  void theme_word(const Resolved& r);
+  std::string theme_back() const { return _tried.empty() ? "" : "`theme " + _options.words("colors") + "` goes back."; }
   void alias(const Resolved& r);
   /// For the line, and for whoever has one to give away: `alias_plan` at each letter of its name, then this once.
   AliasPlan alias_plan(AliasWish wish) { return planned(std::move(wish), around()); }
@@ -450,6 +456,12 @@ private:
   const Pane* _before_desk = nullptr;                   ///< where Ctrl+Shift+D goes back to; null: You
   Scrollback* _back = nullptr;
   Hands _hands;
+  std::string _colors_set; ///< what the person's file said of it the last time
+  std::string _tried; ///< the theme that `theme` put on for now; empty: the one of the person's file
+  std::vector<std::filesystem::path> _theme_files;
+  std::string _theme_stamps, _theme_next; ///< of its files, and of their folder
+  std::vector<std::string> _theme_said; ///< what was wrong in it, and in which
+  std::string _theme_said_of;
   std::unique_ptr<Looks> _looks;
   std::uint64_t _looks_were = 0;
   std::optional<Chain> _chain;
@@ -457,6 +469,7 @@ private:
   bool _errand_failed = false;
   Places* _places = nullptr;
   zen::Layout* _you = nullptr;
+  zen::Layout* _where = nullptr; ///< in it: where one types
   zen::Rectangle _you_box; ///< where that stands in the window
   std::array<Arranged, 2> _arranged; ///< the strip's, and the whole screen's
   Grasp* _grasp = nullptr;

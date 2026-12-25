@@ -30,7 +30,7 @@ ProgramFiles(x86) PROCESSOR_ARCHITECTURE PROCESSOR_ARCHITEW6432 WT_SESSION SDL_V
 CLAUDE_CODE_SESSION_ID CLAUDE_CONFIG_DIR""".split())
 #: What would open a door, or decide who may do what: it is asked where it is decided, and never an option (docs/options.md).
 DOORS = "developer listen port guest guests person persons reader readers allow approve approvals deny root presses desk shell program editor credential secret unasked".split()
-KINDS = {"yes-no": set(), "whole": {"least", "most"}, "choice": {"one_of"}, "words": set(), "folder": set(), "keys": set()}
+KINDS = {"yes-no": set(), "whole": {"least", "most"}, "choice": {"one_of"}, "theme": {"one_of"}, "words": set(), "folder": set(), "keys": set()}
 COUNTS = ("at once", "after `restart`", "the next time it opens")
 
 
@@ -174,7 +174,7 @@ def _of(words, **how):
 # ---- the two that read it ----
 
 ROWS = ["letters = 20", "Letters=18  # larger", "LETTERS = +0021", "letters = 200", "letters = -5", "letters = 18.5", "letters = 18px", "letters 20", "letters: 20", "letters", "letters =", "letters = # 18", "= 20", "=",
-        "leters = 20", "lettres = 20", "lettersize = 3", "x = 1", "colors = light", "colours = light", 'colors = "Light"', "colors = 'dark' # so", 'colors = "light', 'colors = "light" and more', "colors = lihgt", "colors = l", "colors = contrsat",
+        "leters = 20", "lettres = 20", "lettersize = 3", "x = 1", "colors = light", "colours = light", 'colors = "Light"', "colors = 'dark' # so", 'colors = "light', 'colors = "light" and more', "colors = lihgt", "colors = l", "colors = contrsat", "colors = mine", "colors = MINE.theme", "colors = mien", "colors = two words", "colors = fr\u00fchling", "colors = Fr\u00fchling", "colors = folder", "colors = notes", "colors = ../themes/mine", "colors = .theme",
         "hotkey = ctrl + alt + t", "hotkey = Alt+Space", "hotkey = Ctrl+Alt+`", "hotkey = Ctrl+", "hotkey = F5", "hotkey = Win+F24", "hotkey = Win+F25", "hotkey = Ctrl+F0", "hotkey = Ctrl+F01", "hotkey = Ctrl+a+b", "hotkey = Shift+Ctrl+9", "hotkey = Ctrl",
         "sound = yes", "sound = On", "sound = 1", "sound = nope", "stays-above = no", "stays above = no", "# letters = 20", "#letters = 16", "##  height = 70", "#height = 400", "# a sentence = with one of these", "[look]", "[sound]",
         "hello there", "k\u00f6nig = 3", "letters = \u00fcber", "sound = \U0001f600", "letters = 20\t", "\tletters = 20", "letters\t=\t20", "letters == 20", "a" * 200, "a" * 200 + " = " + "b" * 200, "opens=bottom#here", "opens = bottom\t#here", "letters = 99999999999999999999",
@@ -194,6 +194,11 @@ def both(c):
             at = rng.randint(0, len(some[i]))
             some[i] = some[i][:at] + rng.choice([b"", b" ", b"#", b"=", b"\"", b"'", b"x", b"\xc3\xa9", b"\xff", b":"]) + some[i][at + rng.randint(0, 2):]
         bodies.append(rng.choice([b"\n", b"\r\n"]).join(some))
+    themes = os.path.join(folder, "themes")
+    os.makedirs(os.path.join(themes, "folder.theme"), exist_ok=True)
+    for name in ("mine.theme", "Two words.theme", "Fr\u00fchling.THEME", "dark.theme", "notes.txt", ".theme"):
+        with open(os.path.join(themes, name), "w", encoding="utf-8") as f:
+            f.write("accent: #123456\n")
     files = []
     for i, body in enumerate(bodies):
         files.append(os.path.join(folder, "%d.txt" % i))

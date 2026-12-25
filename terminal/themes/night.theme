@@ -1,0 +1,26 @@
+# For late hours: almost black, a little violet, and rose where you are.
+theme Night, black and violet
+
+ground: #000000
+panel: #100d18
+title: panel mixed text 0.06
+chosen: panel mixed accent 0.17
+field: #07050c
+raised: #352c4c
+key: raised lighter 0.06
+
+line: #3a3250
+rim: raised mixed text 0.2
+
+text: #ddd6ea
+faint: #a398b8
+on-key: text
+
+accent: #e58ab8
+on-accent: readable(accent)
+theirs: #8f7a9c
+ask: #e3b45f
+good: #86c79a
+danger: #ff8076
+
+rounded: 10

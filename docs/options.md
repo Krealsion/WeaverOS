@@ -17,7 +17,7 @@ after the `=`, and save:
 | You want | You write |
 |---|---|
 | larger or smaller letters | `letters = 20` |
-| dark letters on light, as on paper | `colors = light` |
+| dark letters on light, as on paper, or other colours | `colors = light` and `colors = ember` |
 | another key that brings the terminal up | `hotkey = Alt+Space` |
 | it at the bottom of the screen | `opens = bottom` |
 | it on half of the screen, or on all of it | `height = 50` |
@@ -87,7 +87,7 @@ Each counts at once, as you save, where nothing else stands there.
 | Option | By itself | It may be | What it does |
 |---|---|---|---|
 | `letters` | `16` | 10 to 40 | How large the letters are, in the terminal and in its tabs. |
-| `colors` | `dark` | `dark`, `light`, `contrast` | Light letters on dark, dark letters on light, or white on black as strong as it goes. A program in a tab has its own colours. |
+| `colors` | `dark` | `dark`, `light`, `contrast`, `ember`, `slate`, `night`, `dark-before`, or one of yours | How the terminal looks: one of those that come with it, or one of your own, a file in your folder `themes`. `theme` shows them, and `theme new mine` begins one. A program in a tab has its own colours. |
 
 ### Where the terminal comes up
 
@@ -251,7 +251,7 @@ page or a file that is not as the list has it.
 
 You should now be able to do the following:
 
-- Change the letters, the colours, the key and the place of the terminal, and go back again.
+- Change the letters, the [colours](themes.md), the key and the place of the terminal, and go back again.
 - Say what happens when a row of your file is wrong, and find that row.
 - See what counts now, and where it comes from.
 - Say why some things are no option, and where they are decided.

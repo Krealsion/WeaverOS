@@ -175,6 +175,7 @@ public:
   /// What stands in which box, asked each time the window is laid out.
   std::function<std::vector<std::pair<zen::Component*, zen::Rectangle>>(const zen::Rectangle& room)> boxes;
   std::vector<zen::Rectangle> lines; ///< between them, and the focused one's edge last
+  std::vector<zen::Rectangle> surfaces; ///< the ground that each stands on
   zen::Rectangle edge;
 
 protected:

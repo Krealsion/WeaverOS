@@ -172,17 +172,18 @@ std::vector<std::pair<Component*, Rectangle>> Terminal::lay_places(const Rectang
   const Arrangement::Least least = least_room();
   room = drawn_in(room);
   std::vector<std::pair<Component*, Rectangle>> out;
-  _places->lines.clear(), _lines.clear(), _puts.clear(), _all_places = room;
+  _places->lines.clear(), _places->surfaces.clear(), _lines.clear(), _puts.clear(), _all_places = room;
   if (const auto help = _in.find(over_all); help != _in.end()) {
     // Over all of them: they are there still, and out of sight.
     const Rectangle away{room.x, room.bottom() + 5000, 10, 10};
     for (const auto& p : arrangement().boxes(room, between))
       if (arrangement().what(p.place) == "you") out.emplace_back(_you, away);
       else if (const auto at = _in.find(p.place); at != _in.end()) out.emplace_back(at->second.view, away);
-    out.emplace_back(help->second.view, room);
+    out.emplace_back(help->second.view, room), _places->surfaces.push_back(room);
     return out;
   }
   if (!arrangement().has(_alone)) _alone = 0;
+  _you->padding(arrangement().count() > 1 || _edit ? Sides{std::round(11 * _larger), std::round(8 * _larger)} : Sides{});
   if (!_alone) _lines = arrangement().lines(room, between, least);
   for (const Arrangement::Line& l : _lines)
     _places->lines.push_back(l.down ? Rectangle{l.gap.x, std::round(l.gap.center().y), l.gap.width, 1} : Rectangle{std::round(l.gap.center().x), l.gap.y, 1, l.gap.height});
@@ -192,7 +193,13 @@ std::vector<std::pair<Component*, Rectangle>> Terminal::lay_places(const Rectang
     else if (_alone) p.box = room;
     else if (p.away) p.box = {room.x, room.bottom() + 5000, std::max(200.0, room.width), 200};
     const Rectangle& b = p.box;
-    if (arrangement().what(p.place) == "you") _you_box = b, out.emplace_back(_you, b);
+    const bool you = arrangement().what(p.place) == "you", in_tab = _front >= 0; // a program has a ground of its own, and is drawn under this
+    if ((!_alone ? !p.away : p.place == _alone) && !(you && in_tab)) {
+      // Alone in its window it is the window, under the row at the top, and has no edge that would take room.
+      const bool all = arrangement().count() == 1 && !_edit;
+      _places->surfaces.push_back(all ? Rectangle{0, b.y - 2, width(), height() - b.y + 2} : b);
+    }
+    if (you) _you_box = b, out.emplace_back(_you, b);
     else if (const auto at = _in.find(p.place); at != _in.end()) at->second.view->fold(p.folded && !_alone), at->second.box = b, at->second.away = p.away && !_alone, out.emplace_back(at->second.view, b);
   }
   return out;

@@ -3,6 +3,7 @@
 #include "line_words.hpp"
 #include "outside.hpp"
 #include "shelf.hpp"
+#include "themes.hpp"
 #include "welcome.hpp"
 #include "program_window.hpp"
 
@@ -209,7 +210,9 @@ Terminal::Terminal() {
     for (const std::string& o : _offers) out += (out.empty() ? "" : "   ") + o;
     return out;
   }).faint().font(mono).shown_when([this] { return !_offers.empty(); }).name("offers");
-  auto& line = you.add<Layout>().horizontal().spacing(10).width(fill()).padding({0, 6});
+  // Where one types is sunk in, with a rim that says whether the keys are there: it is found at a glance in any arrangement.
+  auto& line = you.add<Layout>().horizontal().spacing(10).width(fill()).background([] { return look().field; }).border([this] { return _line->focused() ? theme.accent : look().rim; }, 1).rounded(4);
+  (_where = &line)->padding({10 * _larger, 6 * _larger});
   // Who a line is from stands before it for as long as it is there: the desk says who, and that it does is said too.
   line.add<Text>([this] { return _stands.id.empty() ? std::string("you >") : "you, from " + (_stands.from.empty() ? "" : _stands.from + " by ") + "the desk >"; })
       .color([this] { return _stands.id.empty() ? theme.accent : amber(theme); })
@@ -316,8 +319,8 @@ living::Options Terminal::read_options() const {
 void Terminal::go_by_options() {
   _letters = int(_options.whole("letters")), _letters_since.reset();
   letters_larger = _letters / letters;
-  theme = look_of(_options.words("colors"));
-  lay_out(drawn_larger());
+  if (_colors_set != _options.words("colors")) _colors_set = _options.words("colors"), _tried.clear(); // what the file says anew goes before what was tried
+  wear_theme();
   const bool above = Panel::lies_over() && _options.yes("stays_above");
   window_ways.on_top = above;
   if (_options.yes("full_screen") != _full_set || _options.words("screen") != _screen_set) // what the file says anew goes before what a key did
@@ -343,6 +346,7 @@ void Terminal::to_next_screen() {
 void Terminal::lay_out(double larger) {
   _larger = larger, theme.text_size = letters * larger;
   root.padding({14 * larger, 8 * larger}).spacing(6 * larger);
+  if (_where) _where->padding({10 * larger, 6 * larger});
 }
 
 void Terminal::letters_for_now(int size) {
@@ -368,6 +372,100 @@ void Terminal::look_at_options() {
   for (const auto& each : _options.hints()) say(Said::By::Terminal, "config", _options.sentence(each));
   if (other.empty() && _options.troubles().empty() && _options.hints().empty()) say(Said::By::Terminal, "config", "saved, and nothing is other than it was");
   go_by_options();
+}
+
+// ---- how it looks ----
+
+namespace {
+/// When these were written, and how large they are: another one when somebody saved one of them.
+std::string stamps_of(const std::vector<fs::path>& files) {
+  std::string out;
+  for (const fs::path& f : files) {
+    std::error_code none, bad;
+    const auto when = fs::last_write_time(f, none);
+    const auto size = fs::is_directory(f, bad) ? 0 : fs::file_size(f, bad);
+    out += none ? "gone " : std::format("{}/{} ", when.time_since_epoch().count(), bad ? 0 : size);
+  }
+  return out;
+}
+fs::path themes_folder() { return Place::here().data / "themes"; }
+} // namespace
+
+void Terminal::wear_theme() {
+  const Themes themes(themes_folder());
+  if (!_tried.empty() && !themes.has(_tried)) say(Said::By::Terminal, "theme", "`" + _tried + "` is gone, and it is as your file says again."), _tried.clear();
+  Themes::Read read = themes.read(theme_now());
+  _theme_files = {themes.folder()};
+  _theme_files.insert(_theme_files.end(), read.from.begin(), read.from.end());
+  _theme_stamps = _theme_next = stamps_of(_theme_files);
+  std::vector<std::string> said = read.troubles;
+  for (const std::string& each : read.look.mended) said.push_back(theme_now() + ".theme: " + each);
+  wear(std::move(read.look));
+  theme = look().zen;
+  lay_out(drawn_larger());
+  _pages_old = true;
+  if (said == _theme_said) return;
+  for (const std::string& each : said) say(Said::By::Trouble, "theme", each + (each.ends_with('?') ? "" : "."));
+  if (said.empty() && _theme_said_of == theme_now()) say(Said::By::Terminal, "theme", "Nothing is wrong in it any more.");
+  _theme_said = std::move(said), _theme_said_of = theme_now();
+}
+
+void Terminal::look_at_theme() {
+  const std::string now = stamps_of(_theme_files);
+  if (now == _theme_stamps) return;
+  if (now != _theme_next) return void(_theme_next = now); // an editor may still be at it: the next look tells
+  if (const std::string is = read_options().words("colors"); is != _options.words("colors")) return _theme_stamps = now, _options_stamp = _options_next = {}, void(); // the one that the file names came, or went
+  wear_theme();
+}
+
+void Terminal::theme_word(const Resolved& r) {
+  const Themes themes(themes_folder());
+  const std::string& word = r.command->word;
+  const std::string name = r.given.empty() ? "" : trimmed(r.given.front());
+  const std::vector<ThemeThere> all = themes.all();
+  const auto called = [&](const std::string& which) {
+    const auto at = std::ranges::find(all, small(which), [](const ThemeThere& t) { return small(t.name); });
+    return at == all.end() ? std::string{} : at->name;
+  };
+  if (word == "theme" && name.empty()) {
+    std::size_t wide = 0;
+    for (const ThemeThere& t : all) wide = std::max(wide, t.name.size());
+    std::string out = "How the terminal looks. Each of these tries one, and `theme new mine` begins one of your own from what you see now.";
+    for (const ThemeThere& t : all) out += std::format("\n  `theme {}`{}  {}{}{}", t.name, std::string(wide - t.name.size(), ' '), t.title, t.own ? t.title.empty() ? "yours" : ", yours" : "", small(t.name) == small(theme_now()) ? _tried.empty() ? "  (now)" : "  (now, tried)" : "");
+    if (!_tried.empty()) out += "\nTo keep it: `config open`, and write `colors = " + _tried + "`. " + theme_back();
+    say(Said::By::Terminal, "", out + "\nYours are files in " + utf8(themes.folder()) + ". What you save in one is seen at once.");
+    for (const std::string& each : _theme_said) say(Said::By::Trouble, "", each + (each.ends_with('?') ? "" : "."));
+    return;
+  }
+  if (word == "theme") {
+    const std::string is = called(small(name).ends_with(".theme") ? name.substr(0, name.size() - 6) : name);
+    if (is.empty()) {
+      std::string list;
+      for (const ThemeThere& t : all) list += (list.empty() ? "" : ", ") + t.name;
+      return say(Said::By::Trouble, "", "There is no theme `" + harmless(name) + "`. There are " + list + ". `theme new " + (Themes::wrong_name(name).empty() ? name : "mine") + "` would begin one.");
+    }
+    _tried = small(is) == small(_options.words("colors")) ? "" : is;
+    wear_theme();
+    return say(Said::By::Terminal, "", _tried.empty() ? "This is " + is + ", as your file has it." : "This is " + is + ", for as long as this window is there. To keep it: `config open`, and write `colors = " + is + "`. " + theme_back());
+  }
+  const bool fresh = word == "theme new";
+  if (const std::string wrong = Themes::wrong_name(name); fresh && !wrong.empty()) return say(Said::By::Trouble, "", wrong + ".");
+  fs::path file = themes.file_of(name);
+  if (fresh && !file.empty()) return say(Said::By::Trouble, "", "You have one that is called so: `theme open " + name + "` opens it.");
+  if (!fresh && file.empty())
+    return say(Said::By::Trouble, "", !came_with(small(name)).empty() ? "`" + small(name) + "` came with WeaverOS, and no file has it. `theme " + small(name) + "`, and then `theme new mine`, begins one of your own from it." : "You have no theme that is called `" + harmless(name) + "`. `theme` lists them, and `theme new " + (Themes::wrong_name(name).empty() ? name : "mine") + "` begins one.");
+  if (fresh) {
+    std::error_code none;
+    fs::create_directories(themes.folder(), none);
+    file = themes.folder() / path_of(name + ".theme");
+    if (!write_text(file, themes.fresh(name, theme_now()))) return say(Said::By::Trouble, "", utf8(file) + " could not be made.");
+  }
+  if (const std::string is = utf8(file.stem()); small(is) != small(theme_now())) _tried = small(is) == small(_options.words("colors")) ? "" : is;
+  wear_theme();
+  // A check looks at what is said, and has nobody to close an editor.
+  if (const std::string wrong = Place::here().told.empty() && !Place::unseen ? open_text(file) : ""; !wrong.empty()) return say(Said::By::Trouble, "", wrong + ". The file is " + utf8(file));
+  say(Said::By::Terminal, "", (fresh ? "Your theme is made, and open: " : "It is open: ") + utf8(file) + ". What you save is seen here at once, and a mistake is said with its row." + (_tried.empty() ? "" : " To keep it: `config open`, and write `colors = " + _tried + "`. " + theme_back()));
+  window_ways.hide = _full && !Place::unseen && Panel::lies_over() && _options.yes("stays_above"); // it would lie over the editor; a strip leaves room, and shows what is saved
 }
 
 void Terminal::alias(const Resolved& r) {
@@ -490,7 +588,7 @@ void Terminal::update(double dt) {
   if (_next) return look_at_next(), void(_panel->to_hide()); // the other one is coming up over it: it stays until then
   if (!covered && (_panel->to_hide() || std::exchange(_room, false))) window_ways.hide = true;
   _looked += dt, _by_itself += dt;
-  if (_looked > 0.5) _looked = 0, look_at_files(), look_at_options(), look_at_keeper();
+  if (_looked > 0.5) _looked = 0, look_at_files(), look_at_options(), look_at_theme(), look_at_keeper();
   look_at_arrivals();
   look_at_errands();
   ask_by_itself();
@@ -754,6 +852,7 @@ void Terminal::do_here(const Resolved& r) {
     return set_name(name);
   }
   if (word.starts_with("config")) return config(r);
+  if (word.starts_with("theme")) return theme_word(r);
   if (word == "log stop") return _follow.reset(), say(Said::By::Terminal, "", "No log is followed now.");
   // The rest is done in another process of this program's (chore.hpp).
   std::vector<std::string> args{word == "share-log" ? "add" : word};
@@ -1808,6 +1907,11 @@ void Terminal::write_told() {
   all["screen"] = _front < 0 ? "" : _tabs[std::size_t(_front)].pane->screen().words();
   all["tabs"] = root.find("tabs")->words();
   all["letters"] = theme.text_size, all["colors"] = std::format("{:.0f} on {:.0f}", theme.text.brightness() * 100, theme.ground.brightness() * 100);
+  all["theme"] = theme_now();
+  Kept looks(Kept::Map{});
+  for (const Ground& each : grounds_of(terminal::look())) looks[each.name] = living::theme::hex_of(each.color);
+  for (const Ink& each : inks_of(terminal::look())) looks[each.name] = living::theme::hex_of(each.color);
+  all["looks"] = std::move(looks);
   if (_front >= 0) {
     const Pane& pane = *_tabs[std::size_t(_front)].pane;
     all["up"] = std::int64_t(pane.up()), all["cell"] = Kept::List{Kept(pane.letter().y), Kept(pane.letter().x)};

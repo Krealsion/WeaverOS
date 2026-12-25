@@ -1,0 +1,27 @@
+# As it was until 25 December 2026: all of it on one ground, with thin lines between. But for the red, which could not be read
+# on the chosen row, and is a little lighter.
+theme Dark as it was before, on one ground
+
+ground: #101318
+panel: ground
+title: ground
+chosen: #1e222b
+field: ground
+raised: #2c323f
+key: ground
+
+line: #3d4555
+rim: line
+
+text: #eceff5
+faint: #98a1b3
+on-key: accent
+
+accent: #5b8cff
+on-accent: #ffffff
+theirs: accent
+ask: #f2b84b
+good: #7fd18b
+danger: #e8595e
+
+rounded: 5

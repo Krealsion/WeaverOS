@@ -1,0 +1,26 @@
+# Dark letters on light: places like sheets of paper on a desk.
+theme Light, as on paper
+
+ground: #dfe4ec
+panel: #ffffff
+title: #eff2f7
+chosen: #dbe6ff
+field: #f6f8fb
+raised: #e4e9f1
+key: #d3dae6
+
+line: #c3cad6
+rim: #8f9bb0
+
+text: #1b2030
+faint: #485061
+on-key: text
+
+accent: #2156cc
+on-accent: #ffffff
+theirs: #5478cc
+ask: #7f4b00
+good: #17682d
+danger: #ad1d27
+
+rounded: 6

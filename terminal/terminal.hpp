@@ -406,6 +406,7 @@ private:
   std::chrono::steady_clock::time_point _screens_looked{};
   bool _windows_old = true;
   int _window_refused = 0;
+  std::map<int, WindowRow> _window_stood; ///< where each place's window was before it came home
   std::map<int, InPlace> _in; ///< after the windows, as their parts are in these
   bool _pages_old = true;
   void look_at_rest(std::chrono::steady_clock::time_point now);

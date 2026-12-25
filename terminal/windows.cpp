@@ -130,6 +130,32 @@ void moved_to(WindowRow& row, const Rectangle& box, const std::vector<ScreenIs>&
   row.x = part(box.x, s.room.x, s.room.width), row.y = part(box.y, s.room.y, s.room.height);
   row.w = std::max(1.0, part(box.width, 0, s.room.width)), row.h = std::max(1.0, part(box.height, 0, s.room.height));
 }
+Rectangle at_rest(const Rectangle& hand, std::optional<Moves> moves_x, std::optional<Moves> moves_y, const std::vector<ScreenIs>& screens, const std::vector<Rectangle>& others, double reach) {
+  std::vector<Stop> across, down;
+  // An edge counts only where the window comes past it: one far above or beside is no line that anybody sees.
+  const auto near_x = [&](const Rectangle& r) { return hand.y < r.bottom() + reach && r.y < hand.bottom() + reach; };
+  const auto near_y = [&](const Rectangle& r) { return hand.x < r.right() + reach && r.x < hand.right() + reach; };
+  const auto add = [&](const Rectangle& r, const char* what) {
+    if (near_x(r)) across.push_back({r.x, what}), across.push_back({r.right(), what});
+    if (near_y(r)) down.push_back({r.y, what}), down.push_back({r.bottom(), what});
+  };
+  for (const Rectangle& o : others) add(o, "another window");
+  for (const ScreenIs& s : screens) {
+    add(s.room, "the screen"), add(s.all, "the screen");
+    if (near_x(s.room)) across.push_back({s.room.center().x, "half"});
+    if (near_y(s.room)) down.push_back({s.room.center().y, "half"});
+  }
+  Rectangle out = hand;
+  if (moves_x) {
+    const Rests r = come_to_rest(hand.x, hand.width, *moves_x, across, reach);
+    out.x = r.at, out.width = r.size;
+  }
+  if (moves_y) {
+    const Rests r = come_to_rest(hand.y, hand.height, *moves_y, down, reach);
+    out.y = r.at, out.height = r.size;
+  }
+  return out;
+}
 int free_number(const std::vector<WindowRow>& rows) {
   int n = 2;
   while (std::ranges::any_of(rows, [&](const WindowRow& r) { return r.number == n; })) ++n;

@@ -118,6 +118,8 @@ void Terminal::put_windows_right() {
       } else if (open) shut_window(n), other = true;
     }
   }
+  for (const bool full : {false, true}) // nothing stands in it any more
+    std::erase_if(_arranged[full].windows, [&](const WindowRow& r) { return std::ranges::none_of(_arranged[full].is.places(), [&](int place) { return meant_for(place) == (full ? r.number : r.number + of_strip); }); });
   for (auto it = _beside.begin(); it != _beside.end();) // its row is gone from the file
     if (const int n = it->first; (++it, !row_of_window(n))) shut_window(n), other = true;
   if (other) set_up_places();
@@ -133,6 +135,15 @@ bool Terminal::open_window(int n, const WindowRow& row, const Rectangle& box) {
   own.window = std::move(made), own.box = box, own.is_full = row.full;
   own.places = &own.window->ui().root().add<Places>();
   own.places->boxes = [this, n](const Rectangle& room) { return lay_window(n, room); };
+  own.window->rests_at([this, n](const Rectangle& hand, std::optional<Moves> x, std::optional<Moves> y) {
+    std::vector<Rectangle> others;
+    if (_full) others.push_back(_panel->box());
+    for (const auto& [each, one] : _beside)
+      if (each != n) others.push_back(one.window->box());
+    const int on = screen_with(hand, _screens);
+    const double reach = alt_is_held() ? 0 : 8 * (on < 0 ? 1 : _screens[std::size_t(on)].scale);
+    return at_rest(hand, x, y, _screens, others, reach);
+  });
   return true;
 }
 void Terminal::shut_window(int n) {
@@ -150,6 +161,7 @@ void Terminal::dress_window(int n) {
   own.window->theme = theme;
   own.window->theme.text_size = std::round((row && row->letters ? row->letters : _letters) * scale);
   own.window->ui().root().padding({10 * scale, 8 * scale});
+  own.window->dress();
   _pages_old = true;
 }
 std::vector<std::pair<Component*, Rectangle>> Terminal::lay_window(int n, const Rectangle& room) {
@@ -173,8 +185,12 @@ void Terminal::own_window(int place) {
   if (a.what(place) == "you") return say(Said::By::Terminal, "", "This is where you type, and it stays in the first window. Another place can have a window of its own.");
   const bool full = &a == &_arranged[1].is;
   if (const int n = meant_for(place)) {
+    if (const WindowRow* row = row_of_window(n)) _window_stood[place] = *row;
     a.set(place, "window", "");
-    if (std::ranges::none_of(a.places(), [&](int p) { return meant_for(p) == n; })) std::erase_if(_arranged[full].windows, [&](const WindowRow& r) { return r.number == (full ? n : n - of_strip); });
+  } else if (const auto stood = _window_stood.find(place); stood != _window_stood.end()) { // where it was the last time
+    WindowRow row = stood->second;
+    row.number = free_number(_arranged[full].windows);
+    a.set(place, "window", std::to_string(row.number)), _arranged[full].windows.push_back(row);
   } else {
     // It opens on the next screen, where there is one, as large as one reads with ease; else over this one, a little aside.
     WindowRow row{.number = free_number(_arranged[full].windows)};
@@ -191,8 +207,10 @@ void Terminal::own_window(int place) {
 void Terminal::bring_home(int n) {
   const bool full = n < of_strip;
   for (const int place : _arranged[full].is.places())
-    if (meant_for(place) == n) _arranged[full].is.set(place, "window", "");
-  std::erase_if(_arranged[full].windows, [&](const WindowRow& r) { return r.number == (full ? n : n - of_strip); });
+    if (meant_for(place) == n) {
+      if (const WindowRow* row = row_of_window(n)) _window_stood[place] = *row;
+      _arranged[full].is.set(place, "window", "");
+    }
   put_windows_right(), set_up_places(), keep_arrangement(full), go_to(arrangement().you());
 }
 
@@ -213,8 +231,12 @@ void Terminal::window_to_next_screen(int n) {
 }
 
 void Terminal::windows_begin(double dt) {
-  for (auto& [_, own] : _beside) {
+  for (auto& [n, own] : _beside) {
     own.window->begin(dt);
+    // A click on what takes no keys leaves them with nobody: they are the place's that it is in.
+    if (std::ranges::none_of(_in, [n](const auto& each) { return each.second.window == n && each.second.view->has_keys(); }))
+      for (auto& [_, in] : _in)
+        if (in.window == n && (in.view->box().contains(own.window->input().mouse()) || &in == &_in[first_in(n)])) in.view->focus();
     if (own.window->stirred()) _stirred = Clock::now();
     if (own.window->input().mouse_moved() != Vector2{}) _mouse_stirred = Clock::now();
   }

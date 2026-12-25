@@ -74,3 +74,16 @@ ZEN_TEST("over a whole screen it keeps the place that it goes back to") {
   ZEN_CHECK(r.screen == 2 && r.x == was.x && r.w == was.w);
   ZEN_CHECK(free_number({}) == 2 && free_number({WindowRow{.number = 2}, WindowRow{.number = 4}}) == 3);
 }
+
+ZEN_TEST("a window that is moved comes to rest at a screen's edge, at its middle, and at another window") {
+  const std::vector<Rectangle> others{{400, 100, 500, 600}};
+  const auto moved = [&](Rectangle hand, double reach = 8) { return at_rest(hand, Moves::Both, Moves::Both, three, others, reach); };
+  ZEN_CHECK(moved({5, 6, 300, 200}) == (Rectangle{0, 0, 300, 200}));
+  ZEN_CHECK(moved({905, 300, 300, 200}) == (Rectangle{900, 300, 300, 200})); // beside the other
+  ZEN_CHECK(moved({1625, 837, 300, 200}) == (Rectangle{1620, 832, 300, 200})); // its far edges, over the taskbar
+  ZEN_CHECK(moved({5, 6, 300, 200}, 0) == (Rectangle{5, 6, 300, 200})); // Alt
+  ZEN_CHECK(moved({905, 800, 300, 200}).x == 905); // it does not come past the other, so there is no line to see
+  // Pulled at an edge, the other one stays.
+  ZEN_CHECK(at_rest({905, 300, 300, 200}, Moves::Low, std::nullopt, three, others, 8) == (Rectangle{900, 300, 305, 200}));
+  ZEN_CHECK(at_rest({1000, 300, 915, 200}, Moves::High, std::nullopt, three, others, 8) == (Rectangle{1000, 300, 920, 200}));
+}

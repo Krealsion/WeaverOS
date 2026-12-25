@@ -42,6 +42,9 @@ public:
   bool stirred() const;            ///< something was
 
   void title(const std::string& words);
+  void dress(); ///< its frame, as `theme` is
+  /// Where it comes to rest as a hand moves it, by what is to be seen of it.
+  void rests_at(std::function<zen::Rectangle(const zen::Rectangle& hand, std::optional<Moves> x, std::optional<Moves> y)> where);
   void to(const zen::Rectangle& at, bool full);
   void raise();                 ///< to the front, with the keyboard
   zen::Rectangle box() const;   ///< on the desktop, without its frame

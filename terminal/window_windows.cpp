@@ -12,6 +12,7 @@
 #define NOMINMAX
 #include <windows.h>
 #include <shellscalingapi.h>
+#include <dwmapi.h>
 
 #include <lm.h>
 #include <objbase.h>
@@ -24,6 +25,8 @@
 #include <thread>
 #include <deque>
 #include <sstream>
+#include <map>
+#include <optional>
 #include <utility>
 
 #include <SDL3/SDL.h>
@@ -329,6 +332,67 @@ zen::Rectangle Panel::box() const {
   if (_->the_window()) ::GetWindowRect(_->window, &r);
   return {double(r.left), double(r.top), double(r.right - r.left), double(r.bottom - r.top)};
 }
+namespace {
+HWND window_of(void* sdl) { return static_cast<HWND>(SDL_GetPointerProperty(SDL_GetWindowProperties(static_cast<SDL_Window*>(sdl)), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr)); }
+zen::Rectangle as_box(const RECT& r) { return {double(r.left), double(r.top), double(r.right - r.left), double(r.bottom - r.top)}; }
+/// While Windows moves a window by its title, or by an edge, it asks at each step where it is to be.
+struct Moving {
+  WNDPROC before = nullptr;
+  std::function<zen::Rectangle(const zen::Rectangle&, std::optional<Moves>, std::optional<Moves>)> rests;
+  POINT hand{}; ///< where it took hold,
+  RECT was{};   ///< and of what. Each step is worked out from there, so that nothing sticks
+};
+std::map<HWND, Moving>& moving() {
+  static std::map<HWND, Moving> all;
+  return all;
+}
+LRESULT CALLBACK hear_moving(HWND w, UINT m, WPARAM a, LPARAM b) {
+  const auto at = moving().find(w);
+  if (at == moving().end()) return ::DefWindowProcW(w, m, a, b);
+  Moving& now = at->second;
+  const WNDPROC before = now.before;
+  if (m == WM_ENTERSIZEMOVE) ::GetCursorPos(&now.hand), ::GetWindowRect(w, &now.was);
+  if ((m == WM_MOVING || m == WM_SIZING) && now.rests) {
+    RECT& r = *reinterpret_cast<RECT*>(b);
+    POINT here{};
+    ::GetCursorPos(&here);
+    const LONG dx = here.x - now.hand.x, dy = here.y - now.hand.y;
+    const bool left = a == WMSZ_LEFT || a == WMSZ_TOPLEFT || a == WMSZ_BOTTOMLEFT, right = a == WMSZ_RIGHT || a == WMSZ_TOPRIGHT || a == WMSZ_BOTTOMRIGHT;
+    const bool top = a == WMSZ_TOP || a == WMSZ_TOPLEFT || a == WMSZ_TOPRIGHT, bottom = a == WMSZ_BOTTOM || a == WMSZ_BOTTOMLEFT || a == WMSZ_BOTTOMRIGHT;
+    std::optional<Moves> x = Moves::Both, y = Moves::Both;
+    if (m == WM_MOVING) r = {now.was.left + dx, now.was.top + dy, now.was.right + dx, now.was.bottom + dy};
+    else x = left ? std::optional(Moves::Low) : right ? std::optional(Moves::High) : std::nullopt, y = top ? std::optional(Moves::Low) : bottom ? std::optional(Moves::High) : std::nullopt;
+    const zen::Rectangle at_last = now.rests(as_box(r), x, y);
+    r = {LONG(std::lround(at_last.x)), LONG(std::lround(at_last.y)), LONG(std::lround(at_last.right())), LONG(std::lround(at_last.bottom()))};
+    return TRUE;
+  }
+  if (m == WM_NCDESTROY) moving().erase(at), ::SetWindowLongPtrW(w, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(before));
+  return ::CallWindowProcW(before, w, m, a, b);
+}
+} // namespace
+void when_moved(void* sdl, std::function<zen::Rectangle(const zen::Rectangle&, std::optional<Moves>, std::optional<Moves>)> rests) {
+  const HWND w = window_of(sdl);
+  if (!w) return;
+  Moving& now = moving()[w];
+  now.rests = std::move(rests);
+  if (!now.before) now.before = reinterpret_cast<WNDPROC>(::SetWindowLongPtrW(w, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(hear_moving)));
+}
+void dress_frame(void* sdl, const zen::Color& ground, const zen::Color& text) {
+  const HWND w = window_of(sdl);
+  if (!w) return;
+  const auto as = [](const zen::Color& c) { return RGB(BYTE(std::lround(c.red * 255)), BYTE(std::lround(c.green * 255)), BYTE(std::lround(c.blue * 255))); };
+  // By their numbers, as an older Windows has none of these, says so, and has its own frame then.
+  const BOOL dark = ground.brightness() < 0.5;
+  const COLORREF title = as(ground), words = as(text);
+  (void)::DwmSetWindowAttribute(w, 20, &dark, sizeof dark), (void)::DwmSetWindowAttribute(w, 35, &title, sizeof title), (void)::DwmSetWindowAttribute(w, 36, &words, sizeof words);
+}
+zen::Sides unseen_of(void* sdl) {
+  const HWND w = window_of(sdl);
+  RECT all{}, seen{};
+  if (!w || !::GetWindowRect(w, &all) || FAILED(::DwmGetWindowAttribute(w, DWMWA_EXTENDED_FRAME_BOUNDS, &seen, sizeof seen)) || seen.right <= seen.left) return {};
+  return {double(seen.left - all.left), double(seen.top - all.top), double(all.right - seen.right), double(all.bottom - seen.bottom)};
+}
+
 double larger() { return 1; }
 bool quit_is_the_systems() { return false; } // SDL says it of the last window that is closed
 std::string Panel::root_trouble() {

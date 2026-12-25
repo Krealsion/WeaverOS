@@ -208,6 +208,10 @@ bool Keys::pressed(std::string_view id, const std::vector<Stroke>& strokes, bool
   return std::ranges::any_of(strokes, [&](const Stroke& s) { return !s.again && std::ranges::any_of(mine, [&](const Chord& c) { return c.is(s); }); });
 }
 bool Keys::wants(const Stroke& s) const {
+  if (const auto& to = chords("to-place"); !to.empty() && s.key >= Key::Num1 && s.key <= Key::Num9) { // each of the digits, and not the first alone
+    Chord c = to.front();
+    if (c.key = s.key; c.is(s)) return true;
+  }
   for (std::size_t i = 0; i < _chords.size(); ++i)
     if (const Where w = actions()[i].where; (w == Where::Anywhere || w == Where::You) && std::ranges::any_of(_chords[i], [&](const Chord& c) { return c.is(s); })) return true;
   return false;

@@ -1,4 +1,5 @@
 #include "beside.hpp"
+#include "window.hpp"
 
 #include <zengine/assets.hpp>
 #include <zengine/bitmap.hpp>
@@ -175,13 +176,26 @@ void Beside::end(double dt) {
 void Beside::title(const std::string& words) {
   if (_->window && words != SDL_GetWindowTitle(_->window)) SDL_SetWindowTitle(_->window, words.c_str());
 }
+void Beside::dress() {
+  if (_->window) dress_frame(_->window, theme.ground, theme.text);
+}
+void Beside::rests_at(std::function<Rectangle(const Rectangle&, std::optional<Moves>, std::optional<Moves>)> where) {
+  if (!_->window) return;
+  when_moved(_->window, [w = _->window, where = std::move(where)](const Rectangle& hand, std::optional<Moves> x, std::optional<Moves> y) {
+    const Sides rim = unseen_of(w); // what nobody sees of a frame stands at no edge
+    const Rectangle at = where({hand.x + rim.left, hand.y + rim.top, hand.width - rim.across(), hand.height - rim.down()}, x, y);
+    return Rectangle{at.x - rim.left, at.y - rim.top, at.width + rim.across(), at.height + rim.down()};
+  });
+}
 void Beside::to(const Rectangle& at, bool full) {
   if (!_->window) return;
   if (full != _->whole) SDL_SetWindowBordered(_->window, !full), _->whole = full;
-  int top = 0, side = 0, bottom = 0;
-  if (!full) SDL_GetWindowBordersSize(_->window, &top, &side, &bottom, nullptr); // the frame is to be on the screen, too
-  SDL_SetWindowSize(_->window, std::max(1, int(at.width) - 2 * side), std::max(1, int(at.height) - top - bottom));
-  SDL_SetWindowPosition(_->window, int(at.x) + side, int(at.y) + top);
+  // What is to be seen of it stands there, with its frame.
+  int top = 0, left = 0, bottom = 0, right = 0;
+  const Sides rim = full ? Sides{} : unseen_of(_->window);
+  if (!full) SDL_GetWindowBordersSize(_->window, &top, &left, &bottom, &right);
+  SDL_SetWindowSize(_->window, std::max(1, int(at.width + rim.across()) - left - right), std::max(1, int(at.height + rim.down()) - top - bottom));
+  SDL_SetWindowPosition(_->window, int(at.x - rim.left) + left, int(at.y - rim.top) + top);
   SDL_SyncWindow(_->window);
   std::lock_guard lock(all().m);
   _->went = false, _->other_size = true;
@@ -191,11 +205,13 @@ void Beside::raise() {
   if (_->window) SDL_RaiseWindow(_->window);
 }
 Rectangle Beside::box() const {
-  int x = 0, y = 0, w = 0, h = 0, top = 0, side = 0, bottom = 0;
+  int x = 0, y = 0, w = 0, h = 0, top = 0, left = 0, bottom = 0, right = 0;
   if (!_->window) return {};
   SDL_GetWindowPosition(_->window, &x, &y), SDL_GetWindowSize(_->window, &w, &h);
-  if (!_->whole) SDL_GetWindowBordersSize(_->window, &top, &side, &bottom, nullptr);
-  return {double(x - side), double(y - top), double(w + 2 * side), double(h + top + bottom)};
+  if (_->whole) return {double(x), double(y), double(w), double(h)};
+  SDL_GetWindowBordersSize(_->window, &top, &left, &bottom, &right);
+  const Sides rim = unseen_of(_->window);
+  return {x - left + rim.left, y - top + rim.top, w + left + right - rim.across(), h + top + bottom - rim.down()};
 }
 bool Beside::moved() {
   std::lock_guard lock(all().m);
@@ -235,14 +251,35 @@ Beside* Beside::with_keys() {
   std::lock_guard lock(all().m);
   return all().keys;
 }
+/// As the system says it to a window that loses the keyboard: all that is held down in it counts as let go, for the letting go is
+/// heard in the other one.
 void Beside::with_keys(Beside* b) {
-  std::lock_guard lock(all().m);
-  all().keys = b;
+  bool first = false;
+  {
+    std::lock_guard lock(all().m);
+    Beside* const was = std::exchange(all().keys, b);
+    if (was == b) return;
+    if (was) was->_->came.push_back({Event::Kind::Unfocused, 0, {}, {}});
+    first = !was;
+  }
+  if (!first) return;
+  SDL_Window** const every = SDL_GetWindows(nullptr);
+  for (int i = 0; every && every[i]; ++i)
+    if (const SDL_WindowID id = SDL_GetWindowID(every[i]); !is(id)) {
+      SDL_Event e{};
+      e.type = SDL_EVENT_WINDOW_FOCUS_LOST, e.window.windowID = id;
+      SDL_PushEvent(&e);
+    }
+  SDL_free(every);
 }
 void Beside::keys_to(unsigned id) {
-  std::lock_guard lock(all().m);
-  const auto at = std::ranges::find_if(all().windows, [&](const Beside* b) { return id && b->id() == id; });
-  all().keys = at == all().windows.end() ? nullptr : *at;
+  Beside* to = nullptr;
+  {
+    std::lock_guard lock(all().m);
+    const auto at = std::ranges::find_if(all().windows, [&](const Beside* b) { return id && b->id() == id; });
+    if (at != all().windows.end()) to = *at;
+  }
+  with_keys(to);
 }
 unsigned Beside::id_with_keys() {
   const Beside* const b = with_keys();
@@ -263,12 +300,13 @@ bool Beside::takes(const SDL_Event& e) {
     if (all().windows.empty()) return false;
     SDL_Window* const of = SDL_GetWindowFromEvent(&e);
     const auto at = std::ranges::find_if(all().windows, [&](const Beside* b) { return of && b->_->window == of; });
+    const bool gained = e.type == SDL_EVENT_WINDOW_FOCUS_GAINED && !tried, gone = e.type == SDL_EVENT_WINDOW_FOCUS_LOST && !tried; // where nobody sees it only the check says so
     if (at == all().windows.end()) {
-      if (e.type == SDL_EVENT_WINDOW_FOCUS_GAINED) all().keys = nullptr; // it is the first one's now
+      if (gained) all().keys = nullptr; // it is the first one's now
       return false;
     }
-    if (e.type == SDL_EVENT_WINDOW_FOCUS_GAINED) all().keys = *at;
-    else if (e.type == SDL_EVENT_WINDOW_FOCUS_LOST && all().keys == *at) all().keys = nullptr;
+    if (gained) all().keys = *at;
+    else if (gone && all().keys == *at) all().keys = nullptr;
     (*at)->_->hear(e);
     news = all().news;
   }

@@ -251,7 +251,7 @@ bool Terminal::places_hear(const std::function<bool(const char*)>& wanted, const
   if (wanted("split-right")) return split(false), true;
   if (wanted("split-down")) return split(true), true;
   if (wanted("buttons")) return arrangement().buttons = !arrangement().buttons, keep_arrangement(), _pages_old = true;
-  if (a.count() < 2 || here == over_all) return false;
+  if (places_in_order().size() < 2 || here == over_all) return false;
   if (wanted("own-window")) return own_window(here), true;
   if (window && wanted("alone")) return full_window(window), true; // it is alone there: over all of the screen, then
   if (wanted("alone")) return _alone = _alone ? 0 : here, true;
@@ -477,7 +477,7 @@ void Terminal::look_at_places(double dt) {
   send_answers(false);
   if (const auto help = _in.find(over_all); help != _in.end() && _help->pointed != help->second.view->pointed()) _help->pointed = help->second.view->pointed(), _pages_old = true;
   if (!_pages_old && _paged < 1) return; // the times beside things go on by themselves
-  if (_in.begin()->second.view->pressed()) return void(_pages_old = true); // once it is let go
+  if (std::ranges::any_of(_in, [](const auto& each) { return each.second.view->pressed(); })) return void(_pages_old = true); // once it is let go
   _pages_old = false, _paged = 0;
   look_at_sent();
   int n = 0;
@@ -535,7 +535,7 @@ Page Terminal::page_of(int place) {
   if (kind && !kind->options.empty()) page.deeds.push_back({"o", in.settings ? "Back" : "Options", [&in] { in.settings = !in.settings; }});
   page.deeds.push_back({"w", "Something else here", [this, place, &in] { put_there(place, "choose"), in.settings = false, in.chosen.clear(); }});
   page.deeds.push_back({"v", meant_for(place) ? "Back into the first window" : "A window of its own", [this, place] { own_window(place); }});
-  page.deeds.push_back({"x", "Close it", [this, place] { close_place(place); }});
+  page.deeds.push_back({"x", meant_for(place) ? "Take it away" : "Close it", [this, place] { close_place(place); }}); // the X of a window brings it home
   return page;
 }
 /// Something else in this place, which stays in the window that it stands in.

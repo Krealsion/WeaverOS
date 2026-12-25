@@ -85,6 +85,8 @@ zen::Key key_with(char letter, zen::Key usual) {
   return at == SDL_SCANCODE_UNKNOWN ? usual : zen::Key(at); // both are numbered as USB does it
 }
 
+bool alt_is_held() { return (SDL_GetModState() & SDL_KMOD_ALT) != 0; }
+
 std::vector<ScreenIs> screens_said(bool* are) {
   *are = false;
   std::vector<ScreenIs> out;
@@ -97,6 +99,7 @@ std::vector<ScreenIs> screens_said(bool* are) {
     s.scale /= 100, s.room = s.all, s.room.height -= 48 * s.scale;
     out.push_back(std::move(s));
   }
+  std::ranges::sort(out, [](const ScreenIs& a, const ScreenIs& b) { return a.all.x != b.all.x ? a.all.x < b.all.x : a.all.y < b.all.y; });
   return *are = !out.empty(), out;
 }
 

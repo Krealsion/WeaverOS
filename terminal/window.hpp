@@ -9,6 +9,7 @@
 #include "windows.hpp"
 
 #include <zengine/types.hpp>
+#include <zengine/ui/component.hpp>
 
 #include <cstdint>
 #include <filesystem>
@@ -63,6 +64,13 @@ int numbered(const std::string& screen, std::size_t many);
 /// The screens as they are now. A check may say others: three that are not alike, one of them gone.
 std::vector<ScreenIs> screens_now();
 std::vector<ScreenIs> screens_said(bool* are); ///< by a check, when one does
+
+/// A window's frame in these colours, and what is asked as a hand moves it: where it comes to rest. `sdl`: SDL's window.
+void dress_frame(void* sdl, const zen::Color& ground, const zen::Color& text);
+void when_moved(void* sdl, std::function<zen::Rectangle(const zen::Rectangle& hand, std::optional<Moves> x, std::optional<Moves> y)> rests);
+bool alt_is_held(); ///< now, whichever window has the keyboard
+/// As much of its box as nobody sees: Windows' frame has some pixels around it that are only to be taken hold of.
+zen::Sides unseen_of(void* sdl);
 
 class Panel {
 public:

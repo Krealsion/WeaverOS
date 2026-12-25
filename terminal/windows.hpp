@@ -10,8 +10,11 @@
 // Where one is stands in hundredths of its screen, so that it means the same on a screen of another size. A screen is known by
 // what the system calls that monitor, as its number changes when another is unplugged. No window is in here.
 
+#include "snap.hpp"
+
 #include <zengine/types.hpp>
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -46,6 +49,9 @@ zen::Rectangle box_of(const WindowRow& row, const ScreenIs& screen);
 void moved_to(WindowRow& row, const zen::Rectangle& box, const std::vector<ScreenIs>& screens);
 /// The screen that has most of this, or the nearest.
 int screen_with(const zen::Rectangle& box, const std::vector<ScreenIs>& screens);
+/// Where a window that a hand moves or pulls comes to rest: at an edge of a screen, or of another window of ours, within so many
+/// pixels. `moves_x`, `moves_y`: which of its two edges the hand has, each way; none where that way nothing moves.
+zen::Rectangle at_rest(const zen::Rectangle& hand, std::optional<Moves> moves_x, std::optional<Moves> moves_y, const std::vector<ScreenIs>& screens, const std::vector<zen::Rectangle>& others, double reach);
 /// The first number that none of them has.
 int free_number(const std::vector<WindowRow>& rows);
 

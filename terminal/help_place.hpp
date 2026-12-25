@@ -51,8 +51,8 @@ struct HelpState {
   HelpBook book;
   terminal::Known known;
   /// Where the caret is. None: letters are marks.
-  enum class Writes { None, Finder, Room, Name } writes = Writes::Finder;
-  Typing finder, line, name;
+  enum class Writes { None, Finder, Room, Name, Blank } writes = Writes::Finder;
+  Typing finder, line, name, folder;
   std::vector<std::string> typed; ///< in the room
   std::size_t in_typed = 0;
   int hints = 0;
@@ -60,6 +60,8 @@ struct HelpState {
   std::string on, pointed; ///< the part one stands on, and the one the mouse is at
   std::string put;         ///< what came of putting the tool in
   bool put_in = false, tell_first = false;
+  bool down = false;  ///< a hint came, and is to be seen
+  bool shows = false; ///< what the page has of a step stands there though the room said the same
   std::set<std::string> closed; ///< reward put away, to look at the steps
   std::chrono::steady_clock::time_point quiet{}; ///< until then no letter is a mark: it was on its way to the line
   Practice room;

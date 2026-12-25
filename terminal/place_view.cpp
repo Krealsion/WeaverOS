@@ -382,10 +382,11 @@ void PlaceView::show(Page page, const std::string& chosen, const std::string& at
   if (under) _body->size(fill(), fill(_page.share)), _side->size(fill(), fill(100 - _page.share));
   else _body->size(fill(_page.beside.empty() ? 1 : _page.share), fill()), _side->size(fill(100 - _page.share), fill());
   _body->clear(), _side->clear(), _sheets.clear();
-  _chosen_row = nullptr;
+  _chosen_row = _chosen_last = nullptr;
   _body->max_width(_page.widest && _page.beside.empty() ? w * _page.widest : 1e9);
   fill_with(*_body, _page.rows), fill_with(*_side, _page.beside);
-  _body->scroll_to(where);
+  if (_page.down) _body->scroll_to_end();
+  else _body->scroll_to(where);
   if (_page.to_end) _side->scroll_to_end();
   else _side->scroll_to(beside);
 
@@ -427,12 +428,17 @@ void PlaceView::fill_with(ScrollView& body, const std::vector<PageRow>& rows) {
       return;
     }
     if (r.shape == Shape::Heading) return void(to.add<Text>(r.words).font(bold).color(tone).margin({0, gap * 1.6, 0, gap * 0.4}).width(fill()));
-    auto& words = to.add<Text>(r.words).font(r.shape == Shape::Title ? "machine:sans bold" : "machine:sans").color(tone).width(fill());
+    Layout* in = &to;
+    if (r.least > 0 || r.apart) { // the room is kept under the words, and not half of it over them
+      in = &to.add<Layout>().width(fill()).min_height(double(r.least) * font("machine:sans")->line_height(std::round(size * 1.06)));
+      if (r.apart) in->margin({0, gap * 2, 0, 0});
+    }
+    auto& words = in->add<Text>(r.words).font(r.shape == Shape::Title ? "machine:sans bold" : "machine:sans").color(tone).width(fill());
     if (r.shape == Shape::Title) words.text_size(std::round(size * 1.6)).max_width(size * 44).margin({0, gap, 0, gap});
     else words.text_size(std::round(size * 1.06)).max_width(size * 40);
-    if (r.least > 0) words.min_height(double(r.least) * font("machine:sans")->line_height(std::round(size * 1.06)));
   };
   for (const PageRow& r : rows) {
+    if (body.count() && _chosen_row && rows[std::size_t(&r - rows.data()) - 1].with_it) _chosen_last = &body.child(body.count() - 1);
     if (r.shape != Shape::Usual) {
       if (r.deeds.empty()) {
         shaped(body, r);
@@ -486,7 +492,12 @@ bool PlaceView::lively(const Rectangle& now) {
 
 void PlaceView::update(double dt) {
   if (!_kept.empty() && _kept_for < 1) _kept_for += dt, _until = std::max(_until, std::chrono::steady_clock::now() + std::chrono::milliseconds(200));
-  if (std::exchange(_reveal, false) && _chosen_row && _chosen_row->box().height > 0) _body->reveal(_chosen_row->box());
+  if (_reveal && _chosen_row && _chosen_row->box().height > 0 && (!_chosen_last || _chosen_last->box().height > 0)) { // once all of it is laid out
+    _reveal = false;
+    Rectangle all = _chosen_row->box();
+    if (_chosen_last) all.height = std::min(std::max(all.bottom(), _chosen_last->box().bottom()) - all.y, _body->box().height);
+    _body->reveal(all);
+  }
 }
 
 void PlaceView::draw(Graphics& g) {

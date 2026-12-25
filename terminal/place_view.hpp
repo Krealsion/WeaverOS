@@ -59,6 +59,7 @@ struct PageRow {
   std::string prompt = {};          ///< before a sheet's words, in the sign's tone
   std::ptrdiff_t caret = -1;        ///< somebody writes in it, here
   std::vector<std::size_t> other = {}; ///< rows of it that are not as they could be expected
+  bool with_it = false;             ///< it belongs to the row that is chosen: both are to be seen
   bool apart = false;               ///< some room is left over it
   int least = 0;                    ///< room for so many rows is kept, so that what is under it stays where it is
 };
@@ -71,6 +72,7 @@ struct Page {
   std::vector<PageRow> beside = {}; ///< the other half, where a page has two: to the right, or under it where there is no room
   double share = 50;        ///< the first half's, in hundredths
   bool to_end = false;      ///< the other half shows its end
+  bool down = false;        ///< something came at the end of the first half, and is to be seen
   int widest = 0;           ///< no wider than so many letters, though there is more room: a row's end is to be near its beginning
 };
 
@@ -126,6 +128,7 @@ private:
   std::string _kept; ///< the sentence that is there now
   double _kept_for = 0;
   zen::Component* _chosen_row = nullptr;
+  zen::Component* _chosen_last = nullptr; ///< of what belongs to it
   bool _reveal = false;
   std::chrono::steady_clock::time_point _until{};
   zen::Rectangle _laid;

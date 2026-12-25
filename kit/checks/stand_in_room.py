@@ -1,6 +1,7 @@
 """A practice room for a check of the page alone: it speaks as `weaveros --chore room` does, and nothing in it is real. It knows
-one garden, and the few lines that the quest about its folder wants. `WEAVEROS_CHECK_ROOM` names it to the terminal."""
+one garden, and the few lines that the quest about its folder wants. `WEAVEROS_CHECK_ROOM` names it to the terminal; with STAND_IN=none it is a PC on which there can be no room."""
 import json
+import os
 import sys
 
 
@@ -21,7 +22,7 @@ def main():
         if "make" in ask:
             quest = json.load(open(ask["make"], encoding="utf-8"))
             there = quest.get("room", {}).get("files", {})
-            if quest["title"] == "One that cannot be made":
+            if os.environ.get("STAND_IN") == "none":
                 say(**{"not": "There is no fence on this PC, and no room without one."})
                 return
             say(made=True, seconds=0.1, files=[[f, "there"] for f in there])

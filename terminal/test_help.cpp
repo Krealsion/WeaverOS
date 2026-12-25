@@ -113,3 +113,17 @@ ZEN_TEST("what somebody knows is there the next time") {
   const Known back = Known::read(f.at / "quests.json");
   ZEN_CHECK(back.told_of_rooms && back.has("move-an-application") && back.did[0].know == "Who asks by name." && !back.has("other"));
 }
+
+ZEN_TEST("a tool with a blank comes to nothing before a folder that is there stands in it") {
+  const Folder f;
+  const std::string line = "move {what} <folder>", at = zen::detail::utf8(f.at);
+  fs::create_directories(f.at / "my things");
+  ZEN_CHECK(filled_in(line, "").line.empty() && !filled_in(line, "").wrong.empty());
+  ZEN_CHECK(filled_in(line, at + "/nowhere").line.empty() && filled_in(line, at + "/nowhere").wrong == "There is no such folder.");
+  ZEN_CHECK(filled_in(line, at + "/book.json").wrong == "That is no folder.");
+  ZEN_CHECK(!filled_in(line, "things").wrong.empty() && !filled_in(line, "{what}").wrong.empty() && !filled_in(line, "//other/share").wrong.empty());
+  ZEN_CHECK_SAME(filled_in(line, " " + at + " ").line, "move {what} " + at);
+  ZEN_CHECK_SAME(filled_in(line, at + "/my things").line, "move {what} \"" + at + "/my things\"");
+  ZEN_CHECK_SAME(filled_in(line, "\"" + at + "/my things\"").line, "move {what} \"" + at + "/my things\"");
+  ZEN_CHECK_SAME(filled_in("commits --since yesterday", "").line, "commits --since yesterday"); // one that has no blank
+}

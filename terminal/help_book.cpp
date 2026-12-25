@@ -102,7 +102,7 @@ HelpBook HelpBook::read(const fs::path& folder) {
       }
     if (const Kept* m = all.find("minutes")) q.minutes = int(m->as_whole().value_or(0));
     if (const Kept* t = all.find("tool"); t && t->map())
-      if (Quest::Tool tool{text(*t, "name"), text(*t, "line"), text(*t, "is")}; !tool.name.empty() && !tool.line.empty()) q.tool = std::move(tool);
+      if (Quest::Tool tool{text(*t, "name"), text(*t, "line"), text(*t, "is"), text(*t, "blank")}; !tool.name.empty() && !tool.line.empty()) q.tool = std::move(tool);
     if (q.title.empty()) return out.troubles.push_back(q.id + ".json has no title");
     out.quests[q.id] = std::move(q);
   });
@@ -263,6 +263,23 @@ std::vector<Told> parts_of_shown(const std::string& shown, const HelpStep& step,
   return out;
 }
 
+Filled filled_in(const std::string& line, const std::string& folder) {
+  const std::size_t at = line.find(blank);
+  if (at == std::string::npos) return {line, ""};
+  std::string is = trimmed(folder);
+  if (is.size() > 1 && is.front() == '"' && is.back() == '"') is = trimmed(is.substr(1, is.size() - 2));
+  if (is.empty()) return {"", "Which folder? It wants the whole path of one that is there."};
+  if (is.find_first_of("\"{}<>|*?\n") != std::string::npos) return {"", "A folder cannot have such a sign in its path here: \" { } < > | * ?"};
+  if (is.starts_with("\\\\") || is.starts_with("//")) return {"", "This one is on another PC. It wants one of yours."};
+  const fs::path to = zen::detail::path_of(is);
+  if (!to.is_absolute()) return {"", "It wants the whole path, from the disk on."};
+  std::error_code none;
+  if (!fs::is_directory(to, none)) return {"", fs::exists(to, none) ? "That is no folder." : "There is no such folder."};
+  // At a sign that would divide it, it stands in quotes.
+  if (is.find_first_of(" \t;") != std::string::npos) is = "\"" + is + "\"";
+  return {line.substr(0, at) + is + line.substr(at + std::string_view(blank).size()), ""};
+}
+
 std::vector<std::size_t> other_rows(const std::string& page, const std::string& came) {
   const auto rows = [](const std::string& s) {
     std::vector<std::string> out;
@@ -323,7 +340,7 @@ Known Known::read(const fs::path& file) {
   if (const auto all = read_json(file)) {
     if (const Kept* told = all->find("told_of_rooms")) out.told_of_rooms = told->as_bool().value_or(false);
     for (const Kept& d : list(*all, "did"))
-      if (Did one{text(d, "quest"), text(d, "title"), text(d, "know"), text(d, "at")}; !one.quest.empty()) out.did.push_back(std::move(one));
+      if (Did one{text(d, "quest"), text(d, "title"), text(d, "know"), text(d, "at"), text(d, "tool")}; !one.quest.empty()) out.did.push_back(std::move(one));
   }
   return out;
 }
@@ -333,7 +350,7 @@ std::string Known::to_text() const {
   Kept rows(Kept::List{});
   for (const Did& d : did) {
     Kept one(Kept::Map{});
-    one["quest"] = d.quest, one["title"] = d.title, one["know"] = d.know, one["at"] = d.at;
+    one["quest"] = d.quest, one["title"] = d.title, one["know"] = d.know, one["at"] = d.at, one["tool"] = d.tool;
     rows.push(std::move(one));
   }
   all["did"] = std::move(rows);

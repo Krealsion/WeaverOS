@@ -105,5 +105,5 @@
    "shows": ["garden is at {room}\\downloads\\garden now, and its window stayed open. Told, and looked at afterwards: the session, the yes for its files.", "`move garden back` shows the way back."]}],
  "ways": [{"say": "Only looking moves nothing.", "lines": ["move garden apps/tools"], "done": [false, false, false, true]}],
  "know": "Who asks by name need not know that it moved.",
- "tool": {"name": "tidy {what}", "line": "move {what} C:/apps", "is": "shows how a thing would go to where your applications are; write your own folder in it"},
+ "tool": {"name": "tidy {what}", "line": "move {what} <folder>", "is": "Shows how a thing would go to the folder in which you keep your applications.", "blank": "Which folder is that? Write its whole path; it has to be there."},
  "then": ["something-from-a-friend"]}

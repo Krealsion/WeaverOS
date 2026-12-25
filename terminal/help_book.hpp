@@ -28,8 +28,10 @@ struct HelpStep {
 };
 /// Something that one learns by doing it. Whether it is done is told by what is so in the room, and by nothing that was typed.
 struct Quest {
+  /// An alias. `<folder>` in its line is a blank that the person fills in before it comes to anything: nothing that would
+  /// only happen to be right on somebody's PC stands in a book.
   struct Tool {
-    std::string name, line, is; ///< an alias
+    std::string name, line, is, blank; ///< `blank`: what is wanted in it, as a sentence
   };
   std::string id, title, use, wish, goal, know;
   std::vector<std::string> goals; ///< a sentence for each thing that has to be so; none: it is read, and not done
@@ -94,6 +96,13 @@ const Command* command_of(const std::string& line);
 /// What may stand for one part of a word, in a sentence.
 std::string says_of(const Wants& w, const HelpEntry* e);
 
+/// The folder that somebody wrote into a tool's blank, as it goes into the line; or why it cannot, in `wrong`.
+struct Filled {
+  std::string line, wrong;
+};
+constexpr const char* blank = "<folder>";
+Filled filled_in(const std::string& line, const std::string& folder);
+
 /// Which rows of `came` the page does not have: counted from 0.
 std::vector<std::size_t> other_rows(const std::string& page, const std::string& came);
 
@@ -108,7 +117,7 @@ struct Typing {
 /// What somebody has done, and knows by it.
 struct Known {
   struct Did {
-    std::string quest, title, know, at;
+    std::string quest, title, know, at, tool; ///< `tool`: as it was taken, "tidy {what} = ..."
   };
   std::vector<Did> did;
   bool told_of_rooms = false;

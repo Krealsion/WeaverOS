@@ -309,14 +309,8 @@ def logs(p):
     p.s.guest("log", "note", "a thing that came later", who="grace")
     p.that("and what comes in comes up", t.until(lambda: "[grace] a thing that came later" in t.said()), t.said()[-300:])
     p.that("who says what one may say", t.enter("who grace", "whatever is loaded hears"), t.said()[-300:])
-    # one set of words, for a person and an agent
-    sys.path.insert(0, os.path.join(REPO, "kit", "guest"))
-    import guest
-    words = next(x for x in guest.parser()._actions if x.dest == "command").choices
     p.that("`help` has the few words one needs first, and where the others are", t.enter("help", "This is WeaverOS") and "help all" in t.said() and "store-put" not in t.said(), t.said()[-900:])
-    t.enter("help all", "PageUp goes back up this list")
-    helped = {line.split(" ")[0] for line in t.said().splitlines()}
-    p.that("the terminal has every word the guest tool has", set(words) - {"take-pass"} <= helped, set(words) - helped)  # that one is said in the account the pass is for
+    p.that("`help <word>` answers in the line, and says which key says more", t.enter("help status", "says more, with `status` on the line"), t.said()[-300:])
     # a guest let in while the session runs
     rows = json.loads(p.s.read("guests.json"))
     rows["guests"].append({"name": "newcomer", "credential": "secret-of-newcomer"})

@@ -186,6 +186,7 @@ private:
   Page words_page();
   Page keys_page();
   Page known_page();
+  std::vector<PageRow> known_rows();
   void put_line(std::vector<PageRow>& rows, const std::string& name, const std::string& line, const std::vector<Told>& told, const std::string& prompt, PageRow::Tone tone);
   void steps_of(const Quest& q, std::vector<PageRow>& rows);
   void room_half(const Quest& q, std::vector<PageRow>& rows);

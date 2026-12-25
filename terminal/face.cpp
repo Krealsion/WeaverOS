@@ -429,6 +429,7 @@ void Terminal::look_at_places(double dt) {
     const bool buttons = a.buttons;
     const std::string way = _keys.of("to-place");
     in.view->show(std::move(page), in.view->focused() || p.place == over_all || a.what(p.place) == "decisions" || (buttons && in.view->hovered()) ? in.chosen : "", way.empty() || p.place == over_all ? "" : way.substr(0, way.size() - 1) + std::to_string(n), buttons);
+    if (p.place == over_all) _help->down = false;
   }
 }
 

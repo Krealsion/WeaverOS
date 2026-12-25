@@ -20,6 +20,7 @@ WeaverOS works by the same rules as Loom, and [Loom's guide](https://github.com/
 | [`core`](core/README.md) | the small libraries these are made of |
 | [`kit`](kit/README.md) | what a guest reaches the session with, the git windows, the options, the helpers and all checks |
 | `prompts` | the parts an agent's prompt is put together from |
+| [`help`](help/README.md) | what `help` teaches: its quests, an entry for each word, and the garden in its practice rooms |
 | `applications` | the list of places where applications are to be had |
 | `release` | what makes the files that are handed out |
 | `weaveros.json` | which Loom and which Zengine it is built with |
@@ -121,7 +122,7 @@ Write `weaveros.local.json` beside `weaveros.json`. Git leaves it alone, and it 
 ## What a change shows
 
 A test that failed first and passes now, for a fault; what you ran, at which commit and with which compiler, for anything. A message shape that changes gets a new version: a program that hears the
-old one would otherwise hear nothing, and nobody would say so. A page that a change makes false is mended with it: `kit/checks/pages.py` holds the links and the words in the pages, and
+old one would otherwise hear nothing, and nobody would say so. A page that a change makes false is mended with it: `python kit/book.py write` for [what `help` shows](help/README.md), `kit/checks/pages.py` holds the links and the words in the pages, and
 [`kit/options.json`](docs/options.md#add-an-option) those of what can be set. After a push, `.github/workflows/test.yml` runs the same on machines of GitHub's.
 
 ## Make a release

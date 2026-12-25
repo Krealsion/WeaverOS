@@ -116,6 +116,7 @@ public:
   /// The keys are in another window of ours: nothing here looks as if they were here. Whether that is new.
   bool elsewhere(bool now);
   bool lit() const { return has_keys() && !_elsewhere; }
+  void put(std::string words); ///< other words on it, and one goes on at their end
   void sleeps(bool now);
   const zen::Rectangle& caret() const;
   std::function<void(const std::string& id)> on_choose;

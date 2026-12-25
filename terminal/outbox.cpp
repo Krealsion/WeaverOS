@@ -129,7 +129,7 @@ Outbox outbox_of(const std::string& status, const std::string& questions) {
         const Kept* n = a.find("n");
         q.n = n ? n->as_whole().value_or(0) : 0;
         q.ask = text(a, "ask"), q.why = text(a, "why"), q.alert = text(a, "kind") == "alert", q.blocks = text(a, "blocks"), q.would = text(a, "would");
-        q.id = "q" + std::to_string(q.n), q.answer = text(a, "answer", true), q.answered = !text(a, "answered").empty(), q.over = text(a, "done"), q.done = !q.over.empty();
+        q.id = "q" + std::to_string(q.n), q.answer = text(a, "answer", true), q.answered = !text(a, "answered").empty(), q.says_answered = a.find("answered") != nullptr, q.over = text(a, "done"), q.done = !q.over.empty();
         for (const Kept& c : list(a, "choices"))
           if (c.as_text() && !c.as_text()->empty() && q.choices.size() < most_choices) q.choices.push_back(harmless(zen::detail::whole_text(c.as_text()->substr(0, most_words))));
         if (!q.choices.empty() && q.choices.size() < most_choices) q.choices.emplace_back(compare); // `i` is for one's own words
@@ -151,6 +151,7 @@ Turn Question::turn() const {
   if (talk.empty()) return done ? Turn::Nobodys : answered ? Turn::Theirs : Turn::Yours;
   const Remark& last = talk.back();
   if (done) return last.mine && moment_of(last.at) > moment_of(over) ? Turn::Theirs : Turn::Nobodys;
+  if (taken_back()) return last.mine && trimmed(last.words).ends_with('?') ? Turn::Theirs : Turn::Yours;
   if (last.mine) return Turn::Theirs;
   if (!told) return answered ? Turn::Theirs : Turn::Yours;
   if (last.kind == Remark::Kind::Did) return Turn::Nobodys;
@@ -159,6 +160,26 @@ Turn Question::turn() const {
     if (!r->mine && r->kind == Remark::Kind::Asks) return Turn::Yours;
   }
   return Turn::Nobodys;
+}
+
+bool Question::taken_back() const {
+  if (done || answered || !told || !says_answered) return false;
+  bool said = false;
+  for (auto r = talk.rbegin(); r != talk.rend(); ++r) {
+    if (r->mine && r->kind == Remark::Kind::Answers) return said;
+    if (!r->mine && r->kind == Remark::Kind::Asks) return false;
+    said |= r->mine;
+  }
+  return false;
+}
+bool Question::open() const {
+  if (done || (!told && answered)) return false;
+  if (taken_back()) return true;
+  for (auto r = talk.rbegin(); r != talk.rend(); ++r) {
+    if (r->mine ? r->kind == Remark::Kind::Answers : r->kind == Remark::Kind::Did) return false;
+    if (!r->mine && r->kind == Remark::Kind::Asks) return true;
+  }
+  return talk.empty();
 }
 
 std::vector<std::vector<std::size_t>> talks_of(const std::vector<Question>& all) {
@@ -183,11 +204,12 @@ std::string bare_words(const std::string& words) {
   if (words.size() > 1 && words[0] == 'q' && words[1] >= '0' && words[1] <= '9') {
     std::size_t end = 1;
     while (end < words.size() && words[end] >= '0' && words[end] <= '9') ++end;
-    for (const std::string_view how : {": ", " says: ", " instead: "})
+    for (const std::string_view how : {": ", " says: ", " instead: ", " back: "})
       if (words.compare(end, how.size(), how) == 0) at = end + how.size();
   }
   if (words.size() > at + 2 && words[at] >= 'a' && words[at] <= 'i' && words[at + 1] == ')' && words[at + 2] == ' ') at += 3;
-  return trimmed(words.substr(at));
+  const std::string out = trimmed(words.substr(at));
+  return out.empty() && at > 0 ? not_answered : out;
 }
 
 std::vector<bool> heard_of(const Question& q, const std::vector<const Sent*>& sent) {
@@ -212,7 +234,8 @@ std::vector<bool> heard_of(const Question& q, const std::vector<const Sent*>& se
     if (q.done && q.over != sent[i]->over) out[i] = true; // closed since then
     if (sent[i]->had < 0 && q.mine > 0) out[i] = true;    // of a terminal that did not count yet
     if (!q.told && q.answered && q.mine == 0) out[i] = true; // and answered, though it does not say how
-    if (!q.talk.empty() && q.talk.back().mine && plain(q.talk.back().words) == words) out[i] = true; // the same once more is written down once
+    const bool next = std::ranges::all_of(out.begin(), out.begin() + std::ptrdiff_t(i), [](bool is) { return is; }); // nothing said before it is still to be heard
+    if (next && !q.talk.empty() && q.talk.back().mine && plain(q.talk.back().words) == words) out[i] = true; // the same once more is written down once
     for (Mine& m : mine)
       if (m.at >= sent[i]->had && m.words == words) out[i] = m.used = true;
   }

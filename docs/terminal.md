@@ -130,12 +130,15 @@ First stands what waits for you, by what it is about; then what your agent has f
 | Key, in one that is opened | What it does |
 |---|---|
 | `a`, `b` and on | answers. It stands there at once, and for six seconds `u` takes it back |
-| `u`, later | another answer in the place of that one, for as long as nobody has heard it |
+| `u`, later | another answer in the place of that one, for as long as nobody has heard it. Until you give it the first one stands, and `Escape` leaves it so |
+| `n`, later | "not answered after all": the question is open again, and your agent hears of it, also when something was done already. For six seconds `u` lets the answer stand |
 | `i`, `Enter`, or a click on the line under it | your own words, also to one that is over: then it is open again. `Enter` says them, `Escape` leaves them there |
 | `m` | all of a long talk |
 
-The row under your own words says what `Enter` will do with them. Words that end in `?` ask back, and the question stays open. An answer says "heard" once your agent has it. What that raises is asked in the same place, under what
+The row under your own words says what `Enter` will do with them. Words that end in `?` ask back, and the question stays open: it has `¿` before it, and you can answer it meanwhile. An answer says "heard" once your agent has it. What that raises is asked in the same place, under what
 was said. While your keys are there no row changes its place: what is new comes in at the end.
+
+A sentence that you type there by mistake answers nothing. It stands on the line for your own words, and wants `Enter` twice before it is said. One that begins with a small `i` is taken as your own words from its second letter on.
 
 You need no session to answer. What you say is kept in `terminal\answers.jsonl`, and goes to your agent as a letter once there is one. [How an agent writes its side](agents.md#what-an-agent-asks-you-in-the-terminal) is a page for it.
 

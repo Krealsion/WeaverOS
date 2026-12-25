@@ -77,6 +77,42 @@ ZEN_TEST("whose turn it is follows from what was said last") {
   ZEN_CHECK_SAME(turn_after(asks + "," + said("krealsion", "says", "once more", "2026-12-25 00:20"), ", \"done\": \"2026-12-25 00:15\""), "theirs"); // a word opens it again
 }
 
+ZEN_TEST("a question is open until it is answered, also when somebody asks back") {
+  const auto open = [](const std::string& talk, const std::string& more = "") {
+    const Outbox o = of(row(1, "\"ask\": \"So?\"" + more + (talk.empty() ? "" : ", \"talk\": [" + talk + "]")));
+    return o.questions.size() == 1 && o.questions[0].open() ? "open" : "not open";
+  };
+  const std::string asks = said("vision", "asks", "So?"), yes = said("krealsion", "answers", "yes"), did = said("vision", "did", "it is in"), what = said("krealsion", "says", "what?"), so = said("vision", "says", "that");
+  ZEN_CHECK_SAME(open(""), "open");
+  ZEN_CHECK_SAME(open(asks), "open");
+  ZEN_CHECK_SAME(open(asks + "," + what), "open");
+  ZEN_CHECK_SAME(open(asks + "," + what + "," + so), "open");
+  ZEN_CHECK_SAME(open(asks + "," + yes + "," + asks + "," + what), "open"); // asked anew
+  ZEN_CHECK_SAME(open(asks + "," + yes), "not open");
+  ZEN_CHECK_SAME(open(asks + "," + yes + "," + what), "not open");
+  ZEN_CHECK_SAME(open(asks + "," + did + "," + what), "not open");
+  ZEN_CHECK_SAME(open(asks + "," + what, ", \"done\": \"2026-12-25 00:15\""), "not open");
+  ZEN_CHECK_SAME(open("", R"(, "answer": "yes", "answered": "2026-12-25 00:15")"), "not open");
+}
+
+ZEN_TEST("an answer that was taken back leaves the question open, and it is the person's turn") {
+  const std::string asks = said("vision", "asks", "So?"), yes = said("krealsion", "answers", "yes"), did = said("vision", "did", "it is in"), back = said("krealsion", "says", "not answered after all"), what = said("krealsion", "says", "what?");
+  const auto is = [](const std::string& talk, const std::string& more = R"(, "answered": "")") {
+    const Outbox o = of(row(1, "\"ask\": \"So?\"" + more + ", \"talk\": [" + talk + "]"));
+    return o.questions.empty() ? std::string{} : std::string(o.questions[0].taken_back() ? "taken back, " : "") + (o.questions[0].open() ? "open, " : "not open, ") + turn_of(o.questions[0]);
+  };
+  ZEN_CHECK_SAME(is(asks + "," + yes + "," + back), "taken back, open, yours");
+  ZEN_CHECK_SAME(is(asks + "," + yes + "," + did + "," + back), "taken back, open, yours");
+  ZEN_CHECK_SAME(is(asks + "," + yes + "," + back + "," + did), "taken back, open, yours"); // what became of it was seen to
+  ZEN_CHECK_SAME(is(asks + "," + yes + "," + back + "," + what), "taken back, open, theirs"); // and now one asks
+  ZEN_CHECK_SAME(is(asks + "," + yes + "," + back + "," + yes, R"(, "answered": "2026-12-25 00:20")"), "not open, theirs");
+  ZEN_CHECK_SAME(is(asks + "," + yes + "," + back + "," + yes), "not open, theirs"); // also when the field is behind
+  ZEN_CHECK_SAME(is(asks + "," + yes + "," + back, R"(, "answered": "2026-12-25 00:20")"), "not open, theirs"); // a word that decides nothing
+  ZEN_CHECK_SAME(is(asks + "," + yes + "," + back, ""), "not open, theirs"); // nor where the file does not say
+  ZEN_CHECK_SAME(is(asks + "," + yes), "not open, theirs");
+  ZEN_CHECK_SAME(is(asks + "," + yes + "," + back + "," + asks), "open, yours");
+}
+
 ZEN_TEST("who is who goes by the name of who asks, in any letters") {
   const Outbox o = of(row(1, "\"ask\": \"So?\", \"talk\": [" + said("Ada", "asks", "So?") + "," + said("joshua", "says", "hm") + "," + said("ADA", "says", "well") + R"(, {"kind": "answers", "words": "yes"}, {"kind": "did", "words": "done"}])"), "ada");
   ZEN_CHECK_SAME(o.questions.empty() ? "" : talk_of(o.questions[0]), "they asks So?|I says hm|they says well|I answers yes|they did done|");
@@ -124,6 +160,11 @@ ZEN_TEST("what was said here was heard once it stands in the talk, whatever the 
   // Rows from before there was a count: whatever the person was heard to say is all of them, or a question would wait for good.
   ZEN_CHECK_SAME(heard(talk(""), {sent("q1: a) yes", -1), sent("q1: in other words", -1)}), "xx");
   ZEN_CHECK_SAME(heard(row(1, R"("ask": "So?", "answer": "", "answered": "", "done": "")"), {sent("q1: a) yes", -1)}), "-");
+  // Taken back, and the same said once more: the first of these is not taken for the last.
+  ZEN_CHECK_SAME(heard(talk("," + said("krealsion", "answers", "yes")), {sent("q1 back: ", 2), sent("q1: a) yes", 2)}), "--");
+  ZEN_CHECK_SAME(heard(talk("," + said("krealsion", "answers", "yes") + "," + said("krealsion", "says", "not answered after all")), {sent("q1 back: ", 2), sent("q1: a) yes", 2)}), "x-");
+  ZEN_CHECK_SAME(bare_words("q12 back: "), "not answered after all");
+  ZEN_CHECK_SAME(bare_words("q12 back: too soon"), "too soon");
   std::string much;
   for (int i = 0; i < 300; ++i) much += "," + said("krealsion", "says", "word " + std::to_string(i));
   ZEN_CHECK_SAME(heard(talk(much), {sent("q1 says: word 299", 300), sent("q1 says: one more", 301)}), "x-"); // of a talk that is longer than what is shown

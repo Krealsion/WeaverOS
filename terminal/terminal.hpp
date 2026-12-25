@@ -156,6 +156,16 @@ private:
     // ---- of Decisions alone ----
     std::vector<std::pair<std::string, int>> held; ///< its rows in their order, each with where it stands: so it stays while a hand is there
     bool had_keys = false, unfolded = false;
+    std::string changing; ///< the question to which another answer is about to be given; the one that went stands until then
+    std::string kept;     ///< and one to which none was given after all: that is said
+    struct Typed { ///< the letters that came right after each other, last
+      std::string text;
+      bool keys = true; ///< each of them had something to do when it came
+      std::chrono::steady_clock::time_point at{};
+      std::vector<std::function<void()>> back; ///< takes back what each of them did
+      std::string later; ///< one that is for the place itself, and waits whether another follows
+    } typed;
+    std::vector<Stroke> next; ///< came in the same step as one that did something: they are heard once that is to be seen
     std::string stood_for, stood; ///< what a letter would have answered to the chosen one
     std::chrono::steady_clock::time_point asked{}; ///< and since when it is something else
   };
@@ -276,6 +286,7 @@ private:
   void go_to(int place);
   bool places_hear(const std::function<bool(const char*)>& wanted, const std::vector<Stroke>& strokes);
   void place_hears(int place, const std::vector<Stroke>& strokes);
+  bool a_sentence(int place, const Stroke& s, bool key); ///< it goes on, and none of its letters was meant as a key
   void close_place(int place);
   void toggle_full();
   void draw_head(); ///< what can be done with the window, at its top
@@ -387,7 +398,8 @@ private:
   struct Given { ///< said just now, and to be taken back for some seconds
     Question q;
     std::string words;
-    bool says = false;
+    bool back = false; ///< it takes an answer back
+    bool says = false, instead = false; ///< `instead`: of the answer that went before and was not heard yet
     std::string own, talk; ///< the person's own words, for the line that they come back to
     std::chrono::steady_clock::time_point until{};
   };
@@ -396,6 +408,7 @@ private:
     std::vector<const Question*> all;
     const Question* now = nullptr; ///< the one that it is about
     Turn turn = Turn::Nobodys;
+    bool open = false;      ///< something in it is not answered yet, whoever's turn it is
     std::int64_t last = 0;  ///< when something was said
     int size = 0;           ///< how much was
     bool last_mine = false;
@@ -403,17 +416,21 @@ private:
   struct Own { ///< words that are not entered yet
     std::string text;
     std::optional<Question> of; ///< what they are to, from their first letter on
+    bool caught = false;        ///< they were typed where letters are keys: the first Enter does not send them
   };
   std::vector<Talk> talks() const;
   Turn turn_of(const Question& q) const;
+  bool is_open(const Question& q) const;
+  std::string answer_to(const Question& q) const; ///< the person's, as it stands; empty: none does
   std::vector<const Sent*> unheard(const Question& q) const;
   const Question* question(const std::string& id) const;
   PageRow talk_row(const Talk& t, int place, bool chosen);
   void open_talk(PageRow& r, const Talk& t, int place);
   OwnLine own_line(const Talk& t, int place);
-  bool only_says(const Question& q, const std::string& words) const;
+  bool only_says(const Question& q, const std::string& words, int place) const;
   void saw_talks();
-  void give(const Question& q, const std::string& words, bool says, const std::string& own, const std::string& talk, int place);
+  bool changes(const Question& q, int place) const; ///< another answer to it is about to be given there
+  void give(const Question& q, const std::string& words, bool says, const std::string& own, const std::string& talk, int place, bool back = false);
   void send_answers(bool at_once);
   void keep_sent(const Given& g);
   void look_at_sent(); ///< which of them were heard
@@ -645,7 +662,6 @@ private:
   OutboxWatch _watch{[w = waker()] { w.wake(); }};
   std::vector<Given> _given;
   std::vector<Sent> _sent;          ///< the oldest first, each until it is heard
-  std::set<std::string> _changing;  ///< the questions whose answer is about to be another
   std::map<std::string, Own> _own;  ///< by the talk's name
   std::map<std::string, int> _talks_seen; ///< how much of each was there when the person looked last
   bool _talks_known = false;

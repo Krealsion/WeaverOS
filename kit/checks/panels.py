@@ -265,7 +265,7 @@ def small(p):
     t.resize(1920 if system.WINDOWS else 1240, 700)  # that screen there is 1280 wide
     p.that("and with room again they are open", t.until(lambda: t.shows()["tall"] == 700 and not any(x["folded"] for x in t.shows()["places"])), t.shows()["places"])
     a = middle(line(t, "Agents and Status"))
-    drag(t, a, (a[0], a[1] + 400), steps=12)
+    drag(t, a, (a[0], a[1] + 260), steps=12)  # and let go in the window: X11 says nothing of a mouse that was let go outside until it is pressed again
     p.that("a line that is pushed to the end folds the place there", t.until(lambda: [x["what"] for x in t.shows()["places"] if x["folded"]] == ["status"]), t.shows()["places"])
     a = middle(line(t, "Agents and Status"))
     drag(t, a, (a[0], a[1] - 200), steps=12)

@@ -50,13 +50,13 @@ Nothing of this is needed, and all of it is there. Each is one key or one word i
 | `F11` | WeaverOS over the whole screen, with letters, what is open and what waits for you beside your line. `F11` again has the strip back |
 | `theme` | Other colours, seven to choose from. `theme ember` tries one, and says how to keep it. You can make your own |
 | `live` and a name, such as `live field` | What an application keeps, seen and changed while it runs |
-| `needs agents` | What an agent of yours wants to work with you in here, and getting it. The page `agents.md` in the folder `docs` says what it can do then, and what it cannot |
+| `add` and a name, such as `add grace` | An agent of yours may come in and work with you: Claude Code, Codex, or another. The page `agents.md` in WeaverOS's folder `docs` has the line for each, and says what it can do then and what it cannot |
 
 ## What is not there yet
 
 - **A signature.** That is why your browser and Windows warn you.
 - **Anything for a Mac, or for Windows 10.** On Linux it runs, with less around it.
-- **Newer ones by themselves.** WeaverOS asks nobody on the network unless you type `get`. When there is a newer one, you hear of it from whoever gave you this.
+- **Newer ones by themselves.** WeaverOS looks for nothing on the network unless you ask it to. When there is a newer one, you hear of it from whoever gave you this.
 - **Many hands.** It was made and tried on one PC. On another one something may go wrong that nobody has seen: please say so.
 
 ## A newer one, and away with it

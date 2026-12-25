@@ -465,7 +465,7 @@ def fresh(p):
         os.remove(os.path.join(p.data, "config.txt"))
         p.that("under the new name alone", list(guests_of(p)) == ["joshua"], guests_of(p))
         t.type("Hello")
-        p.that("01 with nobody chosen prose goes nowhere, and says so", t.until(lambda: "no agent is here yet to read sentences" in t.row()), t.row())
+        p.that("01 with nobody chosen prose goes nowhere, and says so", t.until(lambda: "WeaverOS does not know this word" in t.row()), t.row())
         t.clear()
         p.that("the terminal stops it too", t.enter("stop", "stop: done", 20), t.said()[-300:])
         # Opened anew: who ended the session has it ended, and who only had the PC off has it again.

@@ -48,6 +48,9 @@ private:
 /// where that cannot be told, as on a disk of another machine.
 bool written_to(const std::filesystem::path& file);
 
+/// Whether two folders that are there lie on one disk, so that what is in the one can go into the other by its name alone.
+bool same_disk(const std::filesystem::path& a, const std::filesystem::path& b);
+
 /// Hears the system ask this process to end, for as long as it is there. Linux asks before it ends a program, as
 /// the machine goes down say, and what is kept is put down first. Windows asks nothing of one like this.
 class ToldToEnd {

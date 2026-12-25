@@ -316,7 +316,7 @@ void Desk::on(const msg::Shutdown& m, loom::Mail& mail) {
 Session::Session(Options options)
     : _options(std::move(options)), _wait(_bus), _held(_options.home / "held"),
       _apps(_options.home / "apps", _options.cut_at ? std::function<void()>([this] {
-        if (--_options.cut_at == 0) std::_Exit(9);
+        before_change();
       }) : nullptr),
       _spaces(_options.home / "store"), _post(_options.home / "mail") {
   if (const char* core = std::getenv("LIVING_SESSION_CORE")) _core_build = loom::file_content_id_or_empty(core);
@@ -389,8 +389,10 @@ Session::Session(Options options)
 
   if (!_post.trouble().empty()) note("", _post.trouble(), true);
   open_door();
+  finish_move();
   begin_apps();
   bring_back_pieces();
+  _brought_back = true;
   if (_dropped) _apps.done_beside("dropping.json"); // pieces.json is without it by now
   _dropping.clear();
 }
@@ -1230,7 +1232,7 @@ int Session::keep_all() {
   return n;
 }
 
-void Session::remember_pieces() {
+bool Session::remember_pieces() {
   zen::Kept::List pieces, weaves;
   const auto add = [&](bool weave, const std::string& name, const std::string& path, const std::string& assets,
                        const std::string& role, const std::string& owner, bool watch, const Crashes& crashes, const std::string& since = {}) {
@@ -1257,7 +1259,9 @@ void Session::remember_pieces() {
   zen::Kept all(zen::Kept::Map{});
   all["pieces"] = zen::Kept(std::move(pieces));
   all["weaves"] = zen::Kept(std::move(weaves));
-  if (!write_file(_options.home / "pieces.json", all.to_text())) note("", "pieces.json could not be written", true);
+  const bool ok = write_file(_options.home / "pieces.json", all.to_text());
+  if (!ok) note("", "pieces.json could not be written", true);
+  return ok;
 }
 
 std::string Session::brought_down(bool* weave) {
@@ -1519,7 +1523,7 @@ std::string folder_gone(const std::string& name, const fs::path& library) {
   std::error_code none;
   const fs::path folder = library.parent_path();
   if (!on_a_disk_here(utf8(library)) || fs::exists(folder, none) || none) return {};
-  return "its folder is not there any more: " + utf8(folder) + ". It runs on, and does not come back after a restart. Where you moved it, `unload " + name + "`, and `load` it from there";
+  return "its folder is not there any more: " + utf8(folder) + ". It runs on, and does not come back after a restart. `move " + name + " <where it is now>` tells whoever has to know";
 }
 } // namespace
 

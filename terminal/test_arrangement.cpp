@@ -119,6 +119,19 @@ ZEN_TEST("a line stands at each pixel that a hand puts it on, and does so again 
   }
 }
 
+ZEN_TEST("a line put on the very pixel of a half or a third is that, and so it is in a window of another size") {
+  for (const double wide : {1282.0, 1883.0, 2549.0}) {
+    Arrangement a = Arrangement::from_text("split across 40\n  you\n  letters\n", "", nullptr);
+    const auto line = a.lines({0, 0, wide, 900}, 11, least)[0];
+    for (const auto& [part, share] : {std::pair{0.5, 50.0}, {1.0 / 3, 33.33}, {2.0 / 3, 66.67}}) {
+      (void)a.line_to(line, std::round((wide - 11) * part));
+      ZEN_CHECK_SAME(a.share(line.id), share);
+      (void)a.line_to(line, std::round((wide - 11) * part) + 1);
+      ZEN_CHECK(a.share(line.id) > share);
+    }
+  }
+}
+
 ZEN_TEST("a line goes no further than its sides can give, and none of that is in the shares") {
   Arrangement a = three();
   const auto line = a.lines(room, 11, least)[0];
@@ -187,6 +200,21 @@ ZEN_TEST("even shares are as many parts as stand on each side") {
   const auto now = a.boxes(room, 0);
   ZEN_CHECK(std::abs(now[0].box.width - 640) < 1 && std::abs(now[3].box.width - 640) < 1);
   ZEN_CHECK_SAME(now[1].box.height, 312.0); // the line that goes across is another matter
+}
+
+ZEN_TEST("a line can stand in line with those that are parted from it the other way, and with no other") {
+  const Arrangement a = Arrangement::from_text("split down 50\n  split across 30\n    letters\n    split across 50\n      you\n      agents\n  split across 60\n    split down 50\n      status\n      choose\n    decisions\n", "", nullptr);
+  const auto lines = a.lines(room, 0, {});
+  const auto of = [&](std::size_t i) {
+    std::string out;
+    for (const int id : a.in_reach_of(lines[i].id)) out += (out.empty() ? "" : "; ") + a.between(id);
+    return a.between(lines[i].id) + ": " + out;
+  };
+  ZEN_CHECK_SAME(of(0), "Letters, You, Agents and Status, Decisions: "); // the one through the window, down
+  ZEN_CHECK_SAME(of(1), "Letters and You: Status, an empty place and Decisions"); // and not the one that is right of it for good
+  ZEN_CHECK_SAME(of(2), "You and Agents: Status, an empty place and Decisions");
+  ZEN_CHECK_SAME(of(3), "Status, an empty place and Decisions: Letters and You; You and Agents");
+  ZEN_CHECK_SAME(of(4), "Status and an empty place: ");
 }
 
 ZEN_TEST("a line is called by what touches it") {

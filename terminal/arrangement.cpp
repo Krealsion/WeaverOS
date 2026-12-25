@@ -151,7 +151,10 @@ bool Arrangement::line_to(const Line& line, double at) {
   if (all <= 0) return false;
   double& share = _nodes[std::size_t(line.id)].share;
   const double was = share;
-  share = share_as_kept((std::clamp(at, line.from, std::max(line.from, line.to)) - start) / all * 100);
+  const double to = std::clamp(at, line.from, std::max(line.from, line.to)) - start;
+  share = share_as_kept(to / all * 100);
+  for (const double meant : {50.0, 100.0 / 3, 200.0 / 3}) // where that is this very pixel, it is so in a window of another size too
+    if (std::round(all * meant / 100) == to) share = share_as_kept(meant);
   return share != was;
 }
 bool Arrangement::even(int line) {
@@ -167,6 +170,21 @@ bool Arrangement::even(int line) {
   const double was = n.share;
   n.share = share_as_kept(100.0 * a / (a + b));
   return n.share != was;
+}
+std::vector<int> Arrangement::in_reach_of(int line) const {
+  std::vector<int> out;
+  if (line < 0 || std::size_t(line) >= _nodes.size() || _nodes[std::size_t(line)].place > 0) return out;
+  const bool down = _nodes[std::size_t(line)].down;
+  for (std::size_t i = 0; i < _nodes.size(); ++i) {
+    if (_nodes[i].place > 0 || _nodes[i].down != down || int(i) == line) continue;
+    // Where the two ways up meet, a line that goes the other way parts them. Else one stands beside the other for good.
+    std::vector<int> up;
+    for (int at = line; at >= 0; at = _nodes[std::size_t(at)].up) up.push_back(at);
+    int at = int(i);
+    while (std::ranges::find(up, at) == up.end()) at = _nodes[std::size_t(at)].up;
+    if (_nodes[std::size_t(at)].down != down) out.push_back(int(i));
+  }
+  return out;
 }
 double Arrangement::share(int line) const { return line >= 0 && std::size_t(line) < _nodes.size() ? _nodes[std::size_t(line)].share : 0; }
 

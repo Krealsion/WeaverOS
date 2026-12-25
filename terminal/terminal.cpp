@@ -502,7 +502,7 @@ void Terminal::update(double dt) {
 
   const bool ctrl = input.ctrl() && !input.alt();
   // Where the keys are: at the line, in a program's tab, or in one of the places beside them.
-  if (!covered && _front < 0 && !_line->focused() && std::ranges::none_of(_in, [](const auto& each) { return each.second.view->has_keys(); })) { // a click on what takes no keys
+  if (!covered && _front < 0 && !_drag && !_line->focused() && std::ranges::none_of(_in, [](const auto& each) { return each.second.view->has_keys(); })) { // a click on what takes no keys
     int there = arrangement().you();
     for (const auto& [place, in] : _in)
       if (in.view->box().contains(input.mouse())) there = place;
@@ -531,7 +531,7 @@ void Terminal::update(double dt) {
     return _keys.pressed(id, strokes, _front >= 0 && !beside) && (_front >= 0 || beside || std::ranges::none_of(_keys.chords(id), [&](const Chord& c) { return _aliases.for_key(name_of(c)); }));
   };
   if (_drag) { // it is put down first
-    if (std::ranges::any_of(strokes, [](const Stroke& s) { return s.key == Key::Escape; })) let_go_of_it(true);
+    if (_drag->by->escaped()) let_go_of_it(true);
     return write_told();
   }
   if (!covered) {
@@ -1692,7 +1692,7 @@ void Terminal::write_told() {
     one["x"] = l.gap.x, one["y"] = l.gap.y, one["wide"] = l.gap.width, one["tall"] = l.gap.height;
     lines.push(std::move(one));
   }
-  all["lines"] = std::move(lines), all["held"] = _drag && _drag->goes;
+  all["lines"] = std::move(lines), all["held"] = _drag && _drag->goes, all["rest_at"] = _hands->seen.says;
   const Cursor pointer = _hands->pointer();
   all["pointer"] = pointer == Cursor::Across ? "across" : pointer == Cursor::Down ? "down" : pointer == Cursor::Hand ? "hand" : pointer == Cursor::Words ? "words" : "arrow";
   all["wide"] = width(), all["tall"] = height();

@@ -1,6 +1,6 @@
 """panels: the window's places as hands move them: taken back and done again, lines and places dragged, caught by others, and the
 mode in which all of it is shown. For terminal/hands, steps, snap and arrangement. On a desktop that is not shown (apart.py)."""
-CHECK = {"seconds": 60, "needs": ["desk"], "parts": {"undo": {}, "lines": {}, "small": {}}}
+CHECK = {"seconds": 60, "needs": ["desk"], "parts": {"undo": {}, "lines": {}, "small": {}, "snap": {}}}
 
 import os
 import sys
@@ -93,14 +93,23 @@ def mouse(t, x, y, down=-1):
     time.sleep(0.02)
 
 
-def drag(t, a, b, steps=8, let_go=True):
-    """Down at the one, in some steps to the other, and up there."""
+def holding(t, code, on):
+    t.send(2, "%d %d 0 %d" % (code, on, 0x100 if on and code == apart.ALT else 0x40 if on else 0))
+    time.sleep(0.05)
+
+
+def drag(t, a, b, steps=8, let_go=True, free=False):
+    """Down at the one, in some steps to the other, and up there. `free`: with Alt, so that it comes to rest nowhere else."""
     mouse(t, *a)
     mouse(t, *a, 1)
+    if free:
+        holding(t, apart.ALT, True)
     for i in range(1, steps + 1):
         mouse(t, a[0] + (b[0] - a[0]) * i / steps, a[1] + (b[1] - a[1]) * i / steps)
     if let_go:
         mouse(t, *b, 0)
+    if free:
+        holding(t, apart.ALT, False)
 
 
 def line(t, between):
@@ -136,7 +145,7 @@ def lines(p):
     a = middle(line(t, "You and Letters"))
     mouse(t, *a)
     p.that("over it the pointer says that it goes left and right", t.until(lambda: t.shows()["pointer"] == "across"), t.shows()["pointer"])
-    drag(t, a, (a[0] - 137, a[1] + 20))
+    drag(t, a, (a[0] - 137, a[1] + 20), free=True)
     p.that("dragged in the strip it goes as far as the hand did, to the pixel", t.until(lambda: middle(line(t, "You and Letters"))[0] == a[0] - 137) and fills(t), (a, line(t, "You and Letters")))
     p.that("the change has a name", t.until(lambda: t.shows()["back"] == "the line between You and Letters moved"), t.shows()["back"])
     share = line(t, "You and Letters")["share"]
@@ -154,7 +163,7 @@ def lines(p):
             for which, by in ((ONE, (83, 9)), (TWO, (-15, 61)), (ONE, (-41, 0)), (TWO, (3, -38))):
                 a = middle(line(t, which))
                 down = line(t, which)["down"]
-                drag(t, a, (a[0] + by[0], a[1] + by[1]))
+                drag(t, a, (a[0] + by[0], a[1] + by[1]), free=True)
                 want = a[down] + by[down]
                 p.that(name + "'%s' goes with the hand" % which, t.until(lambda: middle(line(t, which))[down] == want) and fills(t), (a, by, line(t, which)))  # noqa: B023
                 p.that("  and is so in the file", until(lambda: "split %s %g" % ("down" if down else "across", line(t, which)["share"]) in file_of(p, full=True), 5), file_of(p, full=True))  # noqa: B023
@@ -174,7 +183,7 @@ def lines(p):
     t.until(lambda: abs(line(t, TWO)["wide"] * 3 - t.shows()["wide"]) < 80)  # it is laid out so by now
     a = middle(line(t, TWO))
     was = file_of(p, full=True)
-    drag(t, a, (a[0], a[1] + 90), let_go=False)
+    drag(t, a, (a[0], a[1] + 90), let_go=False, free=True)
     p.that("while it is held the window shows it so, and the file knows nothing of it", t.until(lambda: t.shows()["held"] and middle(line(t, TWO))[1] == a[1] + 90) and file_of(p, full=True) == was, (line(t, TWO), t.shows()["held"]))
     t.key(apart.ESCAPE)
     p.that("Escape leaves it as it was", t.until(lambda: not t.shows()["held"] and middle(line(t, TWO)) == a), line(t, TWO))
@@ -194,7 +203,7 @@ def lines(p):
     step = (middle(line(t, ONE))[0] - a[0]) / 3
     p.that("a key moves it by the same few pixels each time", t.until(lambda: (middle(line(t, ONE))[0] - a[0]) in (24, 27, 30)), (a, line(t, ONE), step))
     a = middle(line(t, ONE))
-    drag(t, a, (a[0] - 50, a[1]))
+    drag(t, a, (a[0] - 50, a[1]), free=True)
     t.until(lambda: middle(line(t, ONE))[0] == a[0] - 50)
     p.that("the keys stay where they were, whatever the mouse took hold of", t.shows()["at"] == "decisions", t.shows()["at"])
     t.key(apart.ESCAPE)
@@ -246,7 +255,77 @@ def small(p):
     p.that("through all of it the line is as it was", t.shows()["line"] == "half a line", t.shows()["line"])
 
 
-PARTS = {"undo": (undo, {}), "lines": (lines, {}), "small": (small, {})}
+GRID = "split down 50\n  split across 40\n    decisions\n    you\n  split across 60\n    letters\n    status\n"
+UPPER, LOWER = "Decisions and You", "Letters and Status"
+
+
+def snap(p):
+    """Where a line comes to rest under the hand, and where it does not."""
+    write_face(p, GRID, full=True)
+    write_face(p, "split across 60\n  you\n  letters\n")
+    t = p.begin()
+    at = lambda which: middle(line(t, which))  # noqa: E731
+    says = lambda: t.shows()["rest_at"]  # noqa: E731
+
+    def half(which):
+        """The middle of a line that halves the window; all of it is the lines' room."""
+        x, first = line(t, which), t.shows()["lines"][0]
+        return int(first["x"] + int((first["wide"] - x["wide"]) / 2 + 0.5) + x["wide"] / 2)
+    t.until(lambda: line(t, "You and Letters"))
+    x = line(t, "You and Letters")
+    left = box(t, "you")[0]
+    wide = box(t, "letters")[0] + box(t, "letters")[2] - left
+    middle_of_all = int(left + int((wide - x["wide"]) / 2 + 0.5) + x["wide"] / 2)
+    a = middle(x)
+    drag(t, a, (middle_of_all + 7, a[1]))
+    p.that("in the strip a line comes to rest in the middle", t.until(lambda: at("You and Letters")[0] == middle_of_all) and until(lambda: "split across 50\n" in file_of(p), 5), (middle_of_all, line(t, "You and Letters"), file_of(p)))
+    t.key(68 if system.WINDOWS else "F11")
+    t.until(lambda: t.shows()["full"] and line(t, UPPER))
+    for size in ((1920, 1080), (2560, 1440)) if system.WINDOWS else ((0, 0),):
+        t.resize(*size) if size[0] else None
+        t.until(lambda: not size[0] or t.shows()["wide"] == size[0])  # noqa: B023
+        time.sleep(0.3)
+        name = "%d by %d: " % size
+        other, a = at(LOWER)[0], at(UPPER)
+        drag(t, a, (other - 9, a[1]), let_go=False)
+        p.that(name + "nine pixels from the other line it goes with the hand", t.until(lambda: at(UPPER)[0] == other - 9) and not says(), (other, at(UPPER), says()))  # noqa: B023
+        mouse(t, other - 8, a[1])
+        p.that("  eight from it, it is in line with it", t.until(lambda: at(UPPER)[0] == other) and says() == "in line with " + LOWER, (other, at(UPPER), says()))  # noqa: B023
+        mouse(t, other + 8, a[1])
+        time.sleep(0.2)
+        p.that("  and so it is from the other side", at(UPPER)[0] == other, (other, at(UPPER)))
+        mouse(t, other + 9, a[1])
+        p.that("  the next pixel is the hand's again: nothing sticks", t.until(lambda: at(UPPER)[0] == other + 9 and not says()), (other, at(UPPER), says()))  # noqa: B023
+        mouse(t, other + 3, a[1])
+        t.until(lambda: at(UPPER)[0] == other)  # noqa: B023
+        for key, called in ((apart.ALT, "Alt"), (apart.CTRL, "Ctrl")):
+            holding(t, key, True)
+            p.that("  %s lets go of it, while the mouse stands still" % called, t.until(lambda: at(UPPER)[0] == other + 3 and not says()), (other, at(UPPER), says()))  # noqa: B023
+            holding(t, key, False)
+            p.that("  and without it it is caught again", t.until(lambda: at(UPPER)[0] == other), (other, at(UPPER)))  # noqa: B023
+        mid = half(UPPER)
+        mouse(t, mid - 5, a[1])
+        p.that("  it halves the window", t.until(lambda: at(UPPER)[0] == mid and says() == "half"), (mid, at(UPPER), says()))  # noqa: B023
+        mouse(t, mid - 5, a[1], 0)
+        p.that("  let go there, that is what the file says", until(lambda: "split across 50\n    decisions" in file_of(p, full=True), 5) and t.shows()["back"] == "the line between %s moved" % UPPER, (file_of(p, full=True), t.shows()["back"]))
+        a = at(UPPER)
+        first = t.shows()["lines"][0]
+        third = int(first["x"] + int((first["wide"] - line(t, UPPER)["wide"]) / 3 + 0.5) + line(t, UPPER)["wide"] / 2)
+        drag(t, a, (third + 6, a[1]), steps=15)
+        p.that("  and a third", t.until(lambda: at(UPPER)[0] == third) and until(lambda: "split across 33.33" in file_of(p, full=True), 5), (third, at(UPPER), file_of(p, full=True)))  # noqa: B023
+        t.key(digit(1), apart.ALT)
+        t.until(lambda: t.shows()["at"] == "decisions")
+        if system.WINDOWS:
+            t.key(RIGHT, apart.ALT, apart.SHIFT)
+            p.that("  a key goes off it by its own step and is not caught", t.until(lambda: at(UPPER)[0] in (third + 8, third + 9, third + 10)), (third, at(UPPER)))  # noqa: B023
+        t.key(apart.ESCAPE)
+        t.until(lambda: t.shows()["at"] == "you")
+        for _ in range(3 if system.WINDOWS else 2):
+            t.key(Z, apart.ALT, apart.SHIFT)
+        t.until(lambda: "split across 40" in file_of(p, full=True))
+
+
+PARTS = {"undo": (undo, {}), "lines": (lines, {}), "small": (small, {}), "snap": (snap, {})}
 
 if __name__ == "__main__":
     sys.exit(own.tried(Part, PARTS))

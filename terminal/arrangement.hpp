@@ -82,6 +82,8 @@ public:
   bool line_to(const Line& line, double at);
   /// As much room for each of those beside one another that way.
   bool even(int line);
+  /// The other lines that can stand in line with this one: they go the same way, and neither is inside a side of the other.
+  std::vector<int> in_reach_of(int line) const;
   /// The line that a key of this place moves: the nearest one that lies that way across, or -1.
   int line_of(int place, Way way) const;
   /// "Decisions and Letters": the places that touch it.

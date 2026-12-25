@@ -117,7 +117,8 @@ was said. While your keys are there no row changes its place: what is new comes 
 You need no session to answer. What you say is kept in `terminal\answers.jsonl`, and goes to your agent as a letter once there is one. [How an agent writes its side](agents.md#what-an-agent-asks-you-in-the-terminal) is a page for it.
 
 **The lines between places are dragged with the mouse.** Over one the pointer changes and the line lights up. `Escape` while you hold it leaves it as it was, and a double click gives what stands beside it
-as much room on each side. In a window that is too small for all of them, places fold to their titles and open again when there is room; your line always keeps some. Nothing of that is written into your file.
+as much room on each side. Within eight pixels it comes to rest where it is in line with another line, or at a half or a third, and a line across the window shows that; `Alt` or `Ctrl` lets go of it, and
+keys are never caught. In a window that is too small for all of them, places fold to their titles and open again when there is room; your line always keeps some. Nothing of that is written into your file.
 
 **The keys are at one place at a time**, and the title of that one has a bright line. `Alt+1` and on goes to a place by its number, `Alt` with an arrow to the one beside it, a click
 too, and `Escape` back to your line. In a place `o` has its options, `w` puts something else there, and `x` closes it.

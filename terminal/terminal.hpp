@@ -20,6 +20,7 @@
 #include "place.hpp"
 #include "hands_view.hpp"
 #include "place_view.hpp"
+#include "snap.hpp"
 #include "steps.hpp"
 #include "window.hpp"
 
@@ -170,6 +171,7 @@ private:
   void take_line(std::size_t which, zen::Vector2 at);
   void even_line(std::size_t which);
   void drag_on(zen::Vector2 at);
+  std::vector<Stop> stops_for(const Arrangement::Line& line) const;
   void let_go_of_it(bool as_it_was); ///< `as_it_was`: nothing comes of it
   std::vector<std::pair<zen::Component*, zen::Rectangle>> lay_hands(const zen::Rectangle& room);
   void came_back(const Arrangement& was); ///< all is shown as the arrangement is, which was that one
@@ -389,6 +391,7 @@ private:
   Hands* _hands = nullptr;
   std::vector<Arrangement::Line> _lines; ///< as they stand in the window now
   std::vector<Hold*> _grips;             ///< one for each
+  zen::Rectangle _all_places;            ///< where all of them stand
   struct Drag {
     Hold* by = nullptr;
     int line = -1;
@@ -396,6 +399,7 @@ private:
     double off = 0;    ///< of the mouse in the line, then
     Arrangement was;
     bool goes = false; ///< it is no click any more
+    std::optional<Stop> met; ///< where it came to rest
   };
   std::optional<Drag> _drag;
   int _keys_at = 0; ///< the place that had them before the mouse went down

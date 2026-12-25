@@ -169,7 +169,7 @@ std::vector<std::pair<Component*, Rectangle>> Terminal::lay_places(const Rectang
   const double between = line_wide();
   const Arrangement::Least least = least_room();
   std::vector<std::pair<Component*, Rectangle>> out;
-  _places->lines.clear(), _lines.clear();
+  _places->lines.clear(), _lines.clear(), _all_places = room;
   if (const auto help = _in.find(over_all); help != _in.end()) {
     // Over all of them: they are there still, and out of sight.
     const Rectangle away{room.x, room.bottom() + 5000, 10, 10};

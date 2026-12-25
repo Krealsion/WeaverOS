@@ -34,6 +34,16 @@ double Worked::ms() const {
 }
 
 // Whoever will not share it with a writer is refused while there is one.
+bool same_disk(const std::filesystem::path& a, const std::filesystem::path& b) {
+  const auto disk = [](const std::filesystem::path& folder) {
+    wchar_t top[1024] = {}, id[64] = {};
+    if (!::GetVolumePathNameW(folder.c_str(), top, DWORD(std::size(top)))) return std::wstring();
+    return ::GetVolumeNameForVolumeMountPointW(top, id, DWORD(std::size(id))) ? std::wstring(id) : std::wstring(top);
+  };
+  const std::wstring one = disk(a);
+  return !one.empty() && one == disk(b);
+}
+
 bool written_to(const std::filesystem::path& file) {
   const HANDLE alone = ::CreateFileW(file.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
   if (alone == INVALID_HANDLE_VALUE) return ::GetLastError() == ERROR_SHARING_VIOLATION;

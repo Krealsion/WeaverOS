@@ -161,6 +161,8 @@ const std::vector<Command>& commands() {
       {"close", "close an application or a piece, what it keeps put down first. `close` alone is `quit`", desk, "living.Unload", {{"name"}}},
       {"back", "an application's version before runs again, with what is kept now; `--as-it-was`: with what was kept then", desk, "living.Back",
        {{"name"}, {"as_it_was", What::Flag, "", false, "--as-it-was"}}},
+      {"move", "take the folder of an application that you work on elsewhere, while it is open: `move garden D:\\things` says what would be done, `move garden D:\\things now` does it, and `move garden back` is the way back", desk, "living.Move",
+       {{"name"}, {"to", What::Place}, {"now", What::Flag, "", false, "now"}}, nullptr, 120},
       {"drop", "take an application out, and what you decided about it; it asks about what it kept", desk, "living.Drop",
        {{"name"}, {"keep", What::Flag, "", false, "--keep"}, {"delete_kept", What::Flag, "", false, "--delete-kept"}}},
       {"reload", "new code under a running piece; what it keeps goes on", desk, "living.Reload",

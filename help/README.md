@@ -19,6 +19,9 @@ person will read it. `kit/checks/book_held.py` runs all of it.
 - **`done` looks at what is so, and never at what was typed.** `there`, `gone`, `file` with `has`, or `says` with `has`: a line that only looks. Each has an `is`, which the page shows and ticks. All of them together have to be false in a room that is new.
 - **Two hints are written.** The first says how to think of it and names no word, the second names the word. The third is the `steps`.
 - **`ways`** are other things that somebody would do, and what `done` has to say after them. One that leads there shows that `done` is not too strict; one that does not is mostly what the quest is about. A line that has a `say` is a step, and shown. `{"drag": "downloads/garden", "to": "apps/tools"}` is what the mouse does.
+- **A quest about Git** has `"repo": "garden"` in its room, and the room's folder is that repository then (`rooms/repos/make.py` makes it; its commits have the same numbers on every PC, so a page may show them). Lines that begin with
+  `git` are run there, with `"at": "shell"`. `done` has three more things to look at: `{"file": "lamp.txt", "as": "tuesday"}`, as in that commit; `{"changed": ["path.txt"]}`, these and no others are in no commit yet; and
+  `{"commits": 1, "has": [...], "not": [...], "why": true}`, so many are new, with these files and without those, each with a title and a reason. `"needs": "git"` says what has to be on the PC, by the word that `needs` has for it.
 - **Who is Robin?** In a practice room everybody is called so. A quest in whose answers the name comes up says it in its wish.
 - **`back`** takes it back, where that can be.
 - **`know`** holds outside of WeaverOS too, if it can. A `tool` is an alias, and there only when one would really use it. It names no place on a PC; for that

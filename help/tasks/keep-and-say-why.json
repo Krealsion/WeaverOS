@@ -1,0 +1,65 @@
+{
+ "form": 1,
+ "title": "Keep this, and say why",
+ "minutes": 5,
+ "after": ["what-did-i-do"],
+ "needs": "git",
+ "find": ["git", "commit", "save", "keep", "message", "add"],
+ "wish": "You are Robin, and this is your garden. The new seeds are good, and you want to be able to come back to today. Beside them lies a note to yourself, and that is nobody else's business.",
+ "goal": "One new commit has the seeds and not the note, and says what is so now and why.",
+ "room": {
+  "repo": "garden",
+  "session": false,
+  "files": {"seeds.txt": "text:Beans, two rows.\nMarigolds at the end of each.\n", "note.txt": "text:Grace has her birthday on the 3rd. The watering can is for her.\n"}},
+ "done": [
+  {"is": "One new commit has the seeds in it and not the note, with a title and a reason.", "commits": 1, "has": ["seeds.txt"], "not": ["note.txt"], "why": true},
+  {"is": "The note still lies there, for you alone.", "changed": ["note.txt"]}],
+ "hints": [
+  "A commit has only what you put into it. So first say which file, and then keep it.",
+  "`git add` puts a file into the next commit, and `git commit` makes it. Each `-m` is a paragraph: the first is the title, the second is the place for why."],
+ "steps": [
+  {"say": "See what lies there and is not kept yet.", "at": "shell", "type": "git status --short", "so": "Two new files. Only one of them is for everybody.", "shows": ["?? note.txt", "?? seeds.txt"]},
+  {
+   "say": "Put the seeds into the next commit.",
+   "at": "shell",
+   "type": "git add seeds.txt",
+   "real": "git add <file>",
+   "parts": [{"of": "seeds.txt", "is": "By its name. A dot here would take the note along too."}],
+   "so": "Nothing is kept yet: this only says what will be.",
+   "shows": []},
+  {
+   "say": "Make the commit: what is so now, and why.",
+   "at": "shell",
+   "type": "git commit -m \"Beans grow by the wall\" -m \"The mice ate the peas two years running.\"",
+   "real": "git commit -m \"<what is so now>\" -m \"<why>\"",
+   "parts": [
+    {"of": "\"Beans grow by the wall\"", "is": "The title. Short, and true from now on."},
+    {"of": "\"The mice ate the peas two years running.\"", "is": "Why. The rows of a file never tell that, and in a year you will ask."}],
+   "so": "The number is this commit's name. By it you can come back to today.",
+   "shows": ["[main 255889b] Beans grow by the wall", " 1 file changed, 2 insertions(+)", " create mode 100644 seeds.txt"]},
+  {
+   "say": "Read it as somebody else will.",
+   "at": "shell",
+   "type": "git show --stat",
+   "parts": [{"of": "seeds.txt", "in": "shows", "is": "All that is in it. The note is not."}],
+   "so": "What, why, who and when, and which files.",
+   "shows": [
+    "commit 255889bb6b3487019358b08fc880f378061d1e43",
+    "Author: Robin <robin@practice.room>",
+    "Date:   Fri May 8 18:00:00 2026 +0200",
+    "",
+    "    Beans grow by the wall",
+    "    ",
+    "    The mice ate the peas two years running.",
+    "",
+    " seeds.txt | 2 ++",
+    " 1 file changed, 2 insertions(+)"]}],
+ "ways": [
+  {"say": "Everything at once takes the note along.", "lines": [{"type": "git add .", "at": "shell"}, {"type": "git commit -m \"Beans\" -m \"Mice\"", "at": "shell"}], "done": [false, false]},
+  {"say": "Without a reason it is only half said.", "lines": [{"type": "git add seeds.txt", "at": "shell"}, {"type": "git commit -m \"Beans grow by the wall\"", "at": "shell"}], "done": [false, true]},
+  {
+   "say": "A commit that is named by its file does as well.",
+   "lines": [{"type": "git add seeds.txt", "at": "shell"}, {"type": "git commit seeds.txt -m \"Beans\" -m \"The mice ate the peas.\"", "at": "shell"}],
+   "done": [true, true]}],
+ "know": "What changed anybody can see. Why it changed, only you can write.",
+ "then": ["what-did-i-do"]}

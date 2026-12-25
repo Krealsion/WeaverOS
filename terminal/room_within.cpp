@@ -5,6 +5,7 @@
 #include "place.hpp"
 #include "room.hpp"
 #include "room_fence.hpp"
+#include "room_git.hpp"
 #include "room_same.hpp"
 
 #include <living.hpp>
@@ -112,6 +113,7 @@ private:
     for (fs::recursive_directory_iterator at(_files, fs::directory_options::skip_permission_denied, bad), end; !bad && at != end && out.size() < most_files; at.increment(bad)) {
       std::error_code none;
       const std::string name = slashes(utf8(at->path().lexically_relative(_files)));
+      if (name == ".git") { at.disable_recursion_pending(); continue; } // git's own, and nothing for a person to look at
       if (at->is_directory(none)) out[name + "/"] = {};
       else out[name] = {at->file_size(none), at->last_write_time(none)};
     }
@@ -267,6 +269,19 @@ private:
     return out;
   }
 
+  /// A shell's line that is one of git: run without a shell, which would not start in here.
+  Came run_git(const std::string& line, double seconds) {
+    Came out;
+    std::string why;
+    const std::vector<std::string> words = practice::words_of_shell(line, &why);
+    if (!why.empty()) return out.rows.push_back(why), out;
+    const practice::Said said = practice::git(_git, words, _files, seconds);
+    out.ok = said.ok;
+    if (!said.words.empty())
+      for (const std::string& row : rows_of(said.words)) out.rows.push_back(named(row));
+    return out;
+  }
+
   /// As one does it in Explorer, and nobody is told: into `to` where that is a folder, and else it is called that.
   Came drag(const std::string& what, const std::string& to) {
     std::error_code bad, none;
@@ -341,7 +356,8 @@ private:
     for (const Kept& one : _done) {
       std::error_code none;
       bool is = false;
-      if (const std::string there = text_at(one, "there"); !there.empty()) is = fs::exists(at(there), none);
+      if (const auto so = _git.empty() ? std::nullopt : practice::is_so(one, _git, _files, _began)) is = *so;
+      else if (const std::string there = text_at(one, "there"); !there.empty()) is = fs::exists(at(there), none);
       else if (const std::string gone = text_at(one, "gone"); !gone.empty()) is = !fs::exists(fs::symlink_status(at(gone), none));
       else if (const std::string file = text_at(one, "file"); !file.empty()) {
         const auto said = living::read_file(at(file));
@@ -375,7 +391,8 @@ private:
     if (row.find("look")) return look(row);
     if (!row.find("run") && !row.find("drag")) return say(Kept::Map{{"not", "a room does not know this row"}});
 
-    if (!text_at(row, "at").empty()) {
+    const bool of_git = !text_at(row, "at").empty() && !_git.empty() && practice::begins_with_git(text_at(row, "run"));
+    if (!text_at(row, "at").empty() && !of_git) {
       Kept out = Kept::Map{{"not", "only WeaverOS's own lines are run in a practice room so far, and none of a shell's"}};
       if (const Kept* which = row.find("n")) out["n"] = *which;
       return say(out);
@@ -389,7 +406,8 @@ private:
         if (each.as_text()) _ready.push_back(*each.as_text());
     const Tree was = tree();
     const auto began = Clock::now();
-    const Came came = row.find("drag") ? drag(text_at(row, "drag"), text_at(row, "to")) : run(text_at(row, "run"), seconds && seconds->as_number() ? std::clamp(*seconds->as_number(), 0.1, 900.0) : 20);
+    const double most = seconds && seconds->as_number() ? std::clamp(*seconds->as_number(), 0.1, 900.0) : 20;
+    const Came came = row.find("drag") ? drag(text_at(row, "drag"), text_at(row, "to")) : of_git ? run_git(text_at(row, "run"), most) : run(text_at(row, "run"), most);
     Kept out = Kept::Map{};
     if (_n) out["n"] = *_n;
     if (!came.not_here.empty()) out["not"] = came.not_here;
@@ -406,6 +424,10 @@ private:
   void begin(const Kept& with) {
     if (const Kept* done = with.find("done"); done && done->list()) _done = *done->list();
     _differs = what_differs(text_at(with, "book"));
+    if (const std::string git = text_at(with, "git"); !git.empty()) {
+      _git = living::path_of(git);
+      _began = practice::git(_git, {"rev-parse", "HEAD"}, _files).words;
+    }
     const auto wrong = [&](const std::string& why) { say(Kept::Map{{"not", why}}); };
     if (const Kept* session = with.find("session"); session && session->as_bool().value_or(false)) {
       _link = std::make_unique<Link>(Link::Setup{_in / "home", practice::person, 500, {}});
@@ -481,6 +503,8 @@ private:
   };
 
   const fs::path _files, _in;
+  fs::path _git;      ///< in a room that is a repository
+  std::string _began; ///< the commit that it began with
   std::mutex _m; ///< the rows'
   std::deque<Kept> _rows;
   std::unique_ptr<Link> _link;

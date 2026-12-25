@@ -5,7 +5,7 @@
  "after": ["what-did-i-do"],
  "needs": "git",
  "find": ["git", "commit", "save", "keep", "message", "add"],
- "wish": "The new seeds are good, and you want to be able to come back to today. Beside them lies a note to yourself, and that is nobody else's business.",
+ "wish": "You are Robin, and this is your garden. The new seeds are good, and you want to be able to come back to today. Beside them lies a note to yourself, and that is nobody else's business.",
  "goal": "One new commit has the seeds and not the note, and says what is so now and why.",
  "room": {
   "repo": "garden",

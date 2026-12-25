@@ -21,6 +21,9 @@ runs in a box: it has its window and what it keeps, and cannot see your files, u
 
 ![The question before something runs for the first time](docs/pictures/asks.png)
 
+**Your agent can be in it with you.** Any program that speaks MCP and starts a server on your PC can connect. WeaverOS is made with Claude Code, and its tools were tried with Codex, Gemini CLI and opencode too:
+[the line for yours](docs/agents.md#register-the-tools).
+
 ## Where to go from here
 
 | You want to | Read |

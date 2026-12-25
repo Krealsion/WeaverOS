@@ -2,9 +2,10 @@
 
 ## Summary
 
-An agent, such as Claude Code, can be in WeaverOS beside you: it opens what it built, presses its buttons, reads what is on its
-window, and writes to you. This page says how you let one in, what it can and cannot do there, and what the question that WeaverOS asks you holds, and
-what it does not. That last part is worth reading before you give an agent more than a look.
+An agent can be in WeaverOS beside you: it opens what it built, presses its buttons, reads what is on its
+window, and writes to you. Which program it runs in is yours to choose: Claude Code, Codex, an editor, or one with a model on your own PC. Any will do that speaks the
+[Model Context Protocol](https://modelcontextprotocol.io), MCP for short, and starts a server on your PC. This page says how you let one in, what it can and
+cannot do there, and what the question that WeaverOS asks you holds, and what it does not. That last part is worth reading before you give an agent more than a look.
 
 ## Let one in
 
@@ -14,22 +15,128 @@ In [the terminal](terminal.md), with a name for it:
 add grace
 ```
 
-It may come in from then on. Anything that can run Python 3.10 speaks to the session by [the guest tool](../kit/guest/README.md),
-`python kit/guest/guest.py --as grace status`. For Claude Code there is more. Register WeaverOS's tools there once, in PowerShell, from the folder that you
-start that agent in, with the path of WeaverOS's own folder or of your clone:
+It may come in from then on. Now give its program WeaverOS's tools, once: [by its own line](#register-the-tools), below. It wants Python 3.10 or newer, which `needs agents` gets
+where it is missing, and Claude Code with it.
 
-```powershell
-claude mcp add --scope local weaveros -- python C:\WeaverOS\kit\mcp\loom_mcp.py --as grace
+Then tell your agent, in its own window:
+
+```text
+Call the tool context of WeaverOS, and tell me what you see.
 ```
 
-It then has three tools: `send`, one line for all that the guest tool does and more; `context`, to find its place again; and `inbox`, for
-letters. [Their page](../kit/mcp/README.md) lists the lines. Ask it to read [AGENTS.md](../AGENTS.md) first.
+When it answers with your WeaverOS and what is open in it, it is in, and it has been told how to go on: what it can look at, how an application is made, and what is not its to do.
+[That page](../kit/mcp/learn.md) is short, for you too.
 
-`prose-to grace` has it hear you: whatever you type that is no command is a letter to it, and what it answers comes up by itself.
-`needs agents` gets Python and Claude Code where they are missing.
+It has three tools: `context`, to find its place; `inbox`, for letters; and `send`, one line for all the rest. [Their page](../kit/mcp/README.md) lists the lines. A program that speaks no MCP
+can use [the guest tool](../kit/guest/README.md), `python kit/guest/guest.py --as grace status`.
+
+`prose-to grace` has it hear you: whatever you type that is no command is a letter to it, and what it answers comes up by itself. That a letter wakes it
+[is so with Claude Code alone](#letters-and-who-is-woken).
 
 **When one does what it should not**, `hold grace` closes its connection and turns it away, and says what it had under way; `hold all` does so
 with every agent. You lift that [as root](terminal.md#root). What it opened goes on: `close <name>` closes it.
+
+## Register the tools
+
+The lines are for PowerShell, and for WeaverOS where the installer puts it. `grace` is your agent's name. In a clone, or on Linux, it is another path:
+
+| WeaverOS came | The path of the server |
+|---|---|
+| by the installer | `%LOCALAPPDATA%\Programs\WeaverOS\kit\mcp\loom_mcp.py` |
+| as a clone, or as a .zip | `kit\mcp\loom_mcp.py` in its folder |
+| on Linux, by the .deb | `/opt/weaveros/kit/mcp/loom_mcp.py`, and `python3` for `python` |
+| on Linux, for you alone | `~/.local/opt/weaveros/kit/mcp/loom_mcp.py`, and `python3` |
+
+What was tried here was tried on Windows in December 2026, with the version that is named. *Tried* means that the program connected, called each of the three tools, and handed on what
+they said. Another program stood in for the model there, as nobody signed in. *Read* means that the maker's page says so, and nobody has tried it with WeaverOS.
+
+### Claude Code
+
+Tried with 2.1.358, and used every day: WeaverOS is made with it. In the folder that you start it in:
+
+```powershell
+claude mcp add --scope local weaveros -- python "$env:LOCALAPPDATA\Programs\WeaverOS\kit\mcp\loom_mcp.py" --as grace
+```
+
+`claude mcp list` says `Connected`, and so does `/mcp` in it. With `--scope user` it has the tools in every folder.
+
+### Codex
+
+Tried with 0.180.0.
+
+```powershell
+codex mcp add weaveros -- python "$env:LOCALAPPDATA\Programs\WeaverOS\kit\mcp\loom_mcp.py" --as grace
+```
+
+`/mcp` in it shows the server. It calls `context` and `inbox` by itself, and asks you before each `send`. `codex exec`, where nobody can be asked, turns `send` down. Where you want neither, write
+`default_tools_approval_mode = "approve"` under `[mcp_servers.weaveros]` in `~/.codex/config.toml`.
+
+### Gemini CLI
+
+Tried with 0.74.1. For accounts without a paid tier, and for those of Google One, Google's Antigravity CLI took its place in June 2026.
+
+```powershell
+gemini mcp add -s user weaveros python "$env:LOCALAPPDATA\Programs\WeaverOS\kit\mcp\loom_mcp.py" --as grace
+```
+
+It starts no server in a folder that it does not trust: `/permissions` in it says which, and changes it. `/mcp` shows the server. It asks before each call, and you can allow a tool or the server for good.
+
+### opencode
+
+Tried with 1.19.6. The marks around the two dashes belong there: PowerShell takes them away otherwise.
+
+```powershell
+opencode mcp add weaveros '--' python "$env:LOCALAPPDATA\Programs\WeaverOS\kit\mcp\loom_mcp.py" --as grace
+```
+
+`opencode mcp list` says `connected`. **It asks you before no call**, unless you set that in its permissions. For a model on your own PC, see [below](#a-model-on-your-own-pc).
+
+### Claude Desktop, Cursor and LM Studio
+
+Read. The three take the same block, each in a file of its own. Write the path out, with your own name for `ada`, and with `/`, as a single `\` is wrong there:
+
+```json
+{
+  "mcpServers": {
+    "weaveros": {
+      "command": "python",
+      "args": ["C:/Users/ada/AppData/Local/Programs/WeaverOS/kit/mcp/loom_mcp.py", "--as", "grace"]
+    }
+  }
+}
+```
+
+| Program | The file | Then |
+|---|---|---|
+| [Claude Desktop](https://modelcontextprotocol.io/docs/develop/connect-local-servers) | `%APPDATA%\Claude\claude_desktop_config.json`, by `Edit Config` in its settings under `Developer`; on Linux `~/.config/Claude/claude_desktop_config.json` | quit it whole and open it again. `Connectors` lists the server, and it asks before a call |
+| [Cursor](https://cursor.com/docs/context/mcp) | `~/.cursor/mcp.json`, or `.cursor/mcp.json` in a project | it asks before a call, by default. `MCP Logs` in its output panel says what goes wrong |
+| [LM Studio](https://lmstudio.ai/docs/app/mcp), from 0.3.17 on | `mcp.json`, by `Install` and `Edit mcp.json` in the tab `Program` | it shows each call first, and you allow it once or always |
+
+A file that has `mcpServers` already gets `weaveros` in it, beside what is there. Claude Desktop and LM Studio have no tools of their own that write files and run commands: an agent there looks, uses and writes letters, and makes no
+application.
+
+### VS Code
+
+Read. For Copilot, [its page](https://code.visualstudio.com/docs/agents/reference/mcp-configuration) names `~/.copilot/mcp-config.json` for you alone, and `.mcp.json` in a folder for whoever works there. It takes the block above, with two more lines beside `command`:
+`"type": "stdio",` and `"tools": ["*"],`. `MCP: List Servers` among its commands shows the server.
+
+### Another program
+
+It wants a command, `python`, and three arguments: the path, `--as` and `grace`. The server speaks MCP by its version of July 2026 and by those before it, over stdio. With
+[the MCP Inspector](https://github.com/modelcontextprotocol/inspector) you see what it says. When a program says no more than that the connection closed, run the line in PowerShell yourself: what is wrong is said there, and a
+server that waits and says nothing is right.
+
+### A model on your own PC
+
+It has to be one that calls tools, and it wants room: the tools take 2,000 letters each time, and what `context` tells a newcomer 3,500 more. opencode itself wants a context of 64,000 tokens,
+says [Ollama's page on it](https://docs.ollama.com/integrations/opencode), where the rest of that stands.
+
+A small model does more often what nobody asked it for. Add `--shared-only` behind `--as grace` for one: then all that it loads is asked about. And leave its program asking you before each `send`.
+
+### Letters, and who is woken
+
+A letter to an agent in Claude Code begins its turn. **No other program lets itself be woken**: there your letter waits until you say something in that program's window, such as `look into your inbox`. An agent that is to wait
+can call `inbox` with `wait_seconds`, 50 at most, again and again. It is that short because many programs give a call up after 60 seconds, as Codex does.
 
 ## What asks you
 
@@ -109,7 +216,7 @@ nobody in, and a second `pass grace` ends the first at once.
 
 You should now be able to do the following:
 
-- Let an agent in, write to it, and hold it.
+- Let an agent in, whichever program it runs in, write to it, and hold it.
 - Say who decides what runs, and what a yes is about.
 - Say what the question does not protect you from, and what to do about each.
 - Have an agent's questions in your terminal, and answer them there.

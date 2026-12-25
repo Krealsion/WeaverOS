@@ -131,6 +131,7 @@ First stands what waits for you, by what it is about; then what your agent has f
 |---|---|
 | `a`, `b` and on | answers. It stands there at once, and for six seconds `u` takes it back |
 | `u`, later | another answer in the place of that one, for as long as nobody has heard it. Until you give it the first one stands, and `Escape` leaves it so |
+| `n`, later | "not answered after all": the question is open again, and your agent hears of it, also when something was done already. For six seconds `u` lets the answer stand |
 | `i`, `Enter`, or a click on the line under it | your own words, also to one that is over: then it is open again. `Enter` says them, `Escape` leaves them there |
 | `m` | all of a long talk |
 

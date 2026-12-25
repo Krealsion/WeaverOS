@@ -1,6 +1,6 @@
 """face: the terminal's own window as a person arranges it: its keys, the whole screen, the places it is split into, and what
 stands in them. For terminal/actions, arrangement, places and widgets. On a desktop that is not shown (apart.py)."""
-CHECK = {"seconds": 60, "needs": ["desk"], "parts": {"keys": {}, "narrow": {"needs": ["desk", "windows"]}, "full": {"needs": ["desk", "windows"]}, "places": {}, "decisions": {}, "talk": {}, "stands": {}, "back": {}, "sentence": {}, "unsent": {},
+CHECK = {"seconds": 60, "needs": ["desk"], "parts": {"keys": {}, "narrow": {"needs": ["desk", "windows"]}, "full": {"needs": ["desk", "windows"]}, "places": {}, "decisions": {}, "talk": {}, "stands": {}, "back": {}, "again": {}, "sentence": {}, "unsent": {},
                                                       "rows": {}, "faces": {}, "anew": {}, "otherwise": {"needs": ["desk", "windows"]}, "looks": {}}}
 
 import json
@@ -477,6 +477,48 @@ def back(p):
     p.that("one can answer without waiting for that", t.until(lambda: "you:  no  | just now" in here()) and t.until(lambda: "on q32: q32: b) no" in letters(p), 12) and "\u2713 Wall" in here() and "(1 open)" in here(), (here(), letters(p)))
 
 
+def again(p):
+    """An answer is taken back for good: it is open again at once, and who asked hears of it, also when something came of it."""
+    t, here = two(p)
+    p.that("where nothing is answered there is nothing to take back", "Not answered" not in here(), here())
+    t.send(1, "a")
+    p.that("nor while it can be taken back without a word", t.until(lambda: "just now" in here()) and "Not answered" not in here(), here())
+    t.until(lambda: "[u] Answer otherwise" in here(), 12)
+    p.that("once it has gone there is a key for it", "[n] Not answered after all" in here(), here())
+    time.sleep(0.8)
+    by_hand(t, "no idea")
+    p.that("which a sentence does not press", t.until(lambda: "[i] no idea" in here()) and "just now" not in here() and "> 1 \u2713 Wall" in here(), here())
+    t.key(apart.A, apart.CTRL), t.key(apart.BACK)
+    t.key(apart.ESCAPE)
+    time.sleep(0.8)
+    t.send(1, "n")
+    p.that("it is open again at once, with its choices, and counted so", t.until(lambda: "you:  not answered after all  | just now" in here()) and "> 1 ? Wall" in here() and "[b] no" in here() and "(1 of 2)" in here(), here())
+    t.send(1, "u")
+    p.that("for six seconds the answer can stand after all", t.until(lambda: "Your answer stands: yes" in here()) and "> 1 \u2713 Wall" in here() and own.stays(lambda: "back" not in letters(p), 6.5, 0.5), (here(), letters(p)))
+    t.send(1, "n")
+    p.that("then it goes as a letter, and it says that nobody has heard of it yet", t.until(lambda: "on q32: q32 back:" in letters(p), 12) and t.until(lambda: "You took your answer back, and vision has not heard that yet" in here()) and "> 1 ? Wall" in here(), (here(), letters(p)))
+    with open(os.path.join(p.data, "terminal", "answers.jsonl"), encoding="utf-8") as f:
+        row = json.loads(f.read().splitlines()[-1])
+    p.that("and stands in the file as what it is", (row["question"], row["kind"], row["back"]) == ("q32", "says", "yes"), row)
+    end, yes, undone = about(33, "End", "should it end?", ["yes", "never"]), said("krealsion", "answers", "yes"), said("krealsion", "says", "not answered after all")
+    outbox(p, [about(32, "Wall", "both at once?", ["yes", "no"], yes, undone), end])
+    p.that("heard, it is open still, and waits for me", t.until(lambda: "You took your answer back. The question is open again" in here()) and "> 1 ? Wall" in here() and "[b] no" in here() and here().count("not answered after all") == 1, here())
+    t.send(1, "a")
+    p.that("the same answer once more is another word, and goes", t.until(lambda: "yes  | just now" in here()) and t.until(lambda: letters(p).count("on q32: q32: a) yes") == 2, 12) and "\u2713 Wall" in here(), (here(), letters(p)))
+    # one that something was done for, and that is over
+    did, sound = said("vision", "did", "built: 3f2a1c"), dict(answered="2026-12-25 00:30", answer="yes")
+    outbox(p, [dict(about(32, "Wall", "both at once?", ["yes", "no"], yes, undone, yes, did, done="2026-12-25 00:40"), **sound), end])
+    t.until(lambda: "built: 3f2a1c" in here())
+    time.sleep(0.6)
+    t.send(1, "n")
+    p.that("one that something came of can be taken back too, and is open again", t.until(lambda: "not answered after all  | just now" in here()) and "> 1 ? Wall" in here() and t.until(lambda: letters(p).count("on q32: q32 back:") == 2, 12), (here(), letters(p)))
+    outbox(p, [about(32, "Wall", "both at once?", ["yes", "no"], yes, undone, yes, did, undone), end])
+    p.that("then what was done stays there, and it says who has to see to that", t.until(lambda: "vision has to say what becomes of what was done" in here()) and here().index("built: 3f2a1c") < here().rindex("not answered after all") and "> 1 ? Wall" in here() and "[b] no" in here(), here())
+    t.end()
+    t.start()
+    p.that("another terminal says the same", t.until(lambda: "? Wall" in here() and "(1 of 2)" in here(), 15) and "\u2713" not in here(), here())
+
+
 def by_hand(t, what, gap=0.07):
     """Letter by letter, as a hand types them."""
     for c in what:
@@ -865,7 +907,7 @@ def looks(p):
         p.that(theme + ": and where one types is a ground of its own, with a rim", (looks_["accent"] in {at(w // 4, y) for y in range(h // 2, h)}) and looks_["field"] in {at(w // 4, y) for y in range(h // 2, h)}, looks_)
 
 
-PARTS = {"looks": (looks, {}), "keys": (keys, {}), "narrow": (narrow, {}), "full": (full, {}), "places": (places, {}), "decisions": (decisions, {}), "talk": (talk, {}), "stands": (stands, {}), "back": (back, {}), "sentence": (sentence, {}), "unsent": (unsent, {}), "rows": (rows, {}), "faces": (faces, {}), "anew": (anew, {"up": False}), "otherwise": (otherwise, {})}
+PARTS = {"looks": (looks, {}), "keys": (keys, {}), "narrow": (narrow, {}), "full": (full, {}), "places": (places, {}), "decisions": (decisions, {}), "talk": (talk, {}), "stands": (stands, {}), "back": (back, {}), "again": (again, {}), "sentence": (sentence, {}), "unsent": (unsent, {}), "rows": (rows, {}), "faces": (faces, {}), "anew": (anew, {"up": False}), "otherwise": (otherwise, {})}
 
 if __name__ == "__main__":
     sys.exit(own.tried(Part, PARTS))

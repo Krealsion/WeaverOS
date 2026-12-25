@@ -80,9 +80,10 @@ with its name in `"who"`, and `questions.json`:
 | `choices`, `would` | what one letter answers, eight at most, and the one that the agent would take |
 | `talk` | all that was said, the oldest first. `kind` is `asks`, `answers`, `says` or `did`. Whose turn it is follows from the last of them |
 | `after` | the number of the question whose answer raised this one: it stands under that |
-| `blocks`, `done` | what waits for the answer; and when the question was closed |
+| `blocks`, `answered`, `done` | what waits for the answer; and when the question was answered, and when it was closed |
 
 What you say comes to the agent as a letter about `q32`: `q32: b) blue` answers, `q32 says: ...` decides nothing, and `q32 instead: a) red` takes the place of an answer that it had not heard.
+`q32 back: ` says that there is to be no answer after all: then the agent puts that into the talk, as `says`, and empties `answered`, by which the question is open again.
 It stands in `terminal\answers.jsonl` as well, a row for each. The agent puts it into the talk, and by that you see that it was heard.
 
 ## An agent with a Windows account of its own

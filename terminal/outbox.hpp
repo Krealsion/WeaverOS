@@ -38,6 +38,9 @@ struct Question {
   Turn turn() const;
   /// It was asked, and nothing came of it yet: no answer, and nothing that was done. Who asks back leaves it so.
   bool open() const;
+  /// The person took their answer back, and gave no other since: `answered` is empty again, and they said something after the answer.
+  bool taken_back() const;
+  bool says_answered = false; ///< the file has that field
 };
 struct Worker {
   std::string name, job, state, since, words;
@@ -70,6 +73,7 @@ struct Sent {
   std::string question, words; ///< the words as they go: `q7: b) Yes`, `q7 says: ...`, `q7 instead: a) No`
   bool says = false;           ///< it decides nothing
   std::string at, asked, since;
+  bool back = false;           ///< it takes the answer back: the question is open again
   bool letter = false;         ///< it went as a letter as well, and does not wait for the session
   std::string to = {};
   /// How the question stood as it was said: how much of the person's was in its talk, and when it had been closed. By these it is
@@ -79,14 +83,15 @@ struct Sent {
 };
 /// Which of these, all to this question and in their order, were heard.
 std::vector<bool> heard_of(const Question& q, const std::vector<const Sent*>& sent);
-/// Without the `q7: ` and the `b) ` before them.
+/// Without the `q7: ` and the `b) ` before them. One that takes an answer back needs no words, and gets some.
 std::string bare_words(const std::string& words);
+inline constexpr const char* not_answered = "not answered after all";
 
 /// What an answer is called in a letter: `q7`, and with its letter `q7: a) Yes`.
 std::string about_of(const Question& q);
 std::string answer_of(const Question& q, std::size_t choice);
-/// Any words to it: `q7: ...`, or with how they are meant, `q7 says: ...` for what decides nothing and `q7 instead: ...` for an
-/// answer in the place of the last.
+/// Any words to it: `q7: ...`, or with how they are meant, `q7 says: ...` for what decides nothing `q7 instead: ...` for an
+/// answer in the place of the last, and `q7 back: ` when there is to be none after all.
 std::string words_to(const Question& q, const std::string& words, const std::string& how = {});
 /// The choice that is always there besides: to compare them first.
 inline constexpr const char* compare = "Compare them first: try or look into each, and show me";

@@ -118,7 +118,7 @@ void Terminal::read_answers() {
     if (const auto all = Kept::from_text(row); all && all->map()) {
       const auto text_of = [&](const char* name) { const Kept* v = all->find(name); return v && v->as_text() ? *v->as_text() : std::string{}; };
       if (text_of("instead") == "yes") std::erase_if(_sent, [&](const Sent& s) { return s.question == text_of("question") && !s.says; });
-      _sent.push_back({text_of("question"), text_of("answer"), text_of("kind") == "says", text_of("at"), text_of("asked"), text_of("since"), text_of("letter") != "no", text_of("to"), text_of("had").empty() ? -1 : std::atoi(text_of("had").c_str()), text_of("over")});
+      _sent.push_back({text_of("question"), text_of("answer"), text_of("kind") == "says", text_of("at"), text_of("asked"), text_of("since"), text_of("back") == "yes", text_of("letter") != "no", text_of("to"), text_of("had").empty() ? -1 : std::atoi(text_of("had").c_str()), text_of("over")});
     }
   if (const auto seen = Kept::from_text(whole_file(Place::here().own() / "talks-seen.json")); seen && seen->map()) {
     _talks_known = true;
@@ -748,11 +748,26 @@ std::vector<const Sent*> Terminal::unheard(const Question& q) const {
 }
 /// By the file, and by what was said here since. An answer that is about to be another is one still: nothing looks open that is not.
 Turn Terminal::turn_of(const Question& q) const {
-  if (std::ranges::any_of(_given, [&](const Given& g) { return g.q.id == q.id; })) return Turn::Theirs;
-  return unheard(q).empty() ? q.turn() : Turn::Theirs;
+  if (const auto g = std::ranges::find(_given, q.id, [](const Given& each) { return each.q.id; }); g != _given.end()) return g->back ? Turn::Yours : Turn::Theirs;
+  const auto sent = unheard(q);
+  return sent.empty() ? q.turn() : sent.back()->back ? Turn::Yours : Turn::Theirs;
 }
 bool Terminal::is_open(const Question& q) const {
-  return q.open() && std::ranges::none_of(_given, [&](const Given& g) { return g.q.id == q.id && !g.says; }) && std::ranges::all_of(unheard(q), &Sent::says);
+  bool open = q.open();
+  for (const Sent* s : unheard(q)) open = s->back || (open && s->says);
+  for (const Given& g : _given)
+    if (g.q.id == q.id) open = g.back || (open && g.says);
+  return open;
+}
+std::string Terminal::answer_to(const Question& q) const {
+  if (is_open(q)) return {};
+  const auto sent = unheard(q);
+  if (const auto is = std::ranges::find_if(sent.rbegin(), sent.rend(), [](const Sent* s) { return !s->says; }); is != sent.rend()) return harmless(bare_words((*is)->words));
+  for (auto r = q.talk.rbegin(); r != q.talk.rend(); ++r) {
+    if (r->mine && r->kind == Remark::Kind::Answers) return harmless(r->words);
+    if (!r->mine && r->kind == Remark::Kind::Asks) break;
+  }
+  return {};
 }
 const Question* Terminal::question(const std::string& id) const {
   const auto at = std::ranges::find(_outbox.questions, id, &Question::id);
@@ -1000,12 +1015,19 @@ void Terminal::open_talk(PageRow& r, const Talk& t, int place) {
 
   // And whose turn it is. What one asked back about can be answered all the same.
   const auto sent = unheard(q);
+  const std::string answer = answer_to(q);
+  const bool back = open && turn_of(q) == Turn::Yours && (given != _given.end() ? given->back : !sent.empty() || (q.taken_back() && q.talk.back().mine));
+  bool was_done = false;
+  for (const Remark& m : q.talk) was_done = m.mine ? was_done && m.kind != Remark::Kind::Answers : was_done || m.kind == Remark::Kind::Did;
+  const std::string undone = was_done ? " " + who + " has to say what becomes of what was done." : "";
   const auto is_answer = [](const Sent* each) { return !each->says; };
   const std::string still = open && !q.choices.empty() ? " You can answer all the same:" : "";
   if (instead) r.talk.push_back({.words = "Another answer, in the place of that one, which stands until you give it:", .tone = Tone::Faint});
-  else if (!sent.empty() && given == _given.end()) {
-    if (const auto answer = std::ranges::find_if(sent.rbegin(), sent.rend(), is_answer); answer != sent.rend() && _in[place].kept == q.id)
-      r.talk.push_back({.words = "Your answer stands: " + harmless(bare_words((*answer)->words)), .tone = Tone::Good});
+  else if (given == _given.end() && _in[place].kept == q.id && !answer.empty()) r.talk.push_back({.words = "Your answer stands: " + answer, .tone = Tone::Good});
+  if (instead) {}
+  else if (back) {
+    if (given == _given.end()) r.talk.push_back({.words = sent.empty() ? "You took your answer back. The question is open again." + undone : sent.back()->letter ? "You took your answer back, and " + who + " has not heard that yet. The question is open again." : "You took your answer back, and " + who + " hears it once the session is there. The question is open again.", .tone = Tone::Faint});
+  } else if (!sent.empty() && given == _given.end()) {
     if (sent.back()->letter) r.talk.push_back({.words = (open ? "You asked back, and " + who + " has not heard it yet." : "It is with " + who + ", who has not heard it yet.") + still, .tone = Tone::Faint});
     else if (_post_wrong.empty()) r.talk.push_back({.words = "It is kept, and goes to " + who + " once the session is there." + still, .tone = Tone::Faint});
     else r.talk.push_back({.words = "NOT SENT as a letter: " + _post_wrong + ". It is kept, and tried again." + still, .tone = Tone::Bad});
@@ -1018,16 +1040,18 @@ void Terminal::open_talk(PageRow& r, const Talk& t, int place) {
   }
   if (given != _given.end()) {
     const auto seconds = std::max<std::int64_t>(1, std::chrono::ceil<std::chrono::seconds>(given->until - Clock::now()).count());
-    r.deeds.push_back({"u", "Take it back", [this, id = q.id, place] {
+    r.deeds.push_back({"u", given->back ? "Let the answer stand" : "Take it back", [this, id = q.id, place] {
                          const auto g = std::ranges::find(_given, id, [](const Given& each) { return each.q.id; });
                          if (g == _given.end()) return;
                          if (Own& own = _own[g->talk]; own.text.empty() && !g->own.empty()) own = {g->own, g->q};
-                         if (g->instead) _in[place].kept = id; // the one before it
+                         if (g->instead || g->back) _in[place].kept = id; // the one before it
                          _given.erase(g), _in[place].stood_for.clear();
-                       }, false, std::format("it goes to {} in {} s", who, seconds)});
+                       }, false, given->back ? std::format("else {} hears in {} s that it is taken back", who, seconds) : std::format("it goes to {} in {} s", who, seconds)});
   } else if (instead) r.deeds.push_back({"u", "Leave it as it is", [this, place] { _in[place].kept = std::exchange(_in[place].changing, ""), _in[place].stood_for.clear(); }});
-  else if (std::ranges::any_of(sent, is_answer) && !q.done)
+  else if (std::ranges::any_of(sent, is_answer) && !open && !q.done)
     r.deeds.push_back({"u", "Answer otherwise", [this, id = q.id, place] { _in[place].changing = id, _in[place].kept.clear(), _in[place].stood_for.clear(); }});
+  if (given == _given.end() && !instead && !answer.empty())
+    r.deeds.push_back({"n", "Not answered after all", [this, q, place, talk = t.id] { give(q, words_to(q, q.n > 0 ? "" : not_answered, "back"), true, "", talk, place, true); }, false, "the question is open again"});
 }
 
 /// Whether these words decide nothing: when nothing is asked, and when they ask something themselves.
@@ -1079,7 +1103,7 @@ OwnLine Terminal::own_line(const Talk& t, int place) {
 }
 
 /// It is on its way with that one key, as nobody looks for a second one; and for some seconds it can be taken back.
-void Terminal::give(const Question& q, const std::string& words, bool says, const std::string& own, const std::string& talk, int place) {
+void Terminal::give(const Question& q, const std::string& words, bool says, const std::string& own, const std::string& talk, int place, bool back) {
   if (const auto before = std::ranges::find(_given, q.id, [](const Given& g) { return g.q.id; }); before != _given.end()) {
     if (own.empty() && !before->says) return;
     const Given g = *before; // one says more at once, or answers what one asked back about: what was said before goes now
@@ -1087,7 +1111,8 @@ void Terminal::give(const Question& q, const std::string& words, bool says, cons
   }
   const bool instead = !says && changes(q, place);
   if (instead) _in[place].changing.clear();
-  _given.push_back({q, words, says, instead, own, talk, Clock::now() + take_back_for});
+  if (back) _in[place].kept.clear();
+  _given.push_back({q, words, back, says, instead, own, talk, Clock::now() + take_back_for});
   _in[place].answered = Clock::now(), _in[place].stood_for.clear(), _pages_old = true; // the same letter, pressed once more, is not for the next one
 }
 
@@ -1101,14 +1126,14 @@ void Terminal::send_answers(bool at_once) {
 
 /// Into the file, which who asks can read without a session, and from where it is taken again when this begins anew.
 void Terminal::keep_sent(const Given& g) {
-  Sent s{g.q.id, g.words, g.says, living::local_time(), g.q.ask, g.q.since, false, _outbox.who, g.q.mine, g.q.over};
+  Sent s{g.q.id, g.words, g.says, living::local_time(), g.q.ask, g.q.since, g.back, false, _outbox.who, g.q.mine, g.q.over};
   if (g.instead) {
     std::erase_if(_sent, [&](const Sent& each) { return each.question == s.question && !each.says; });
     if (g.q.n > 0) s.words = about_of(g.q) + " instead" + s.words.substr(about_of(g.q).size());
   }
   const fs::path file = Place::here().own() / "answers.jsonl";
   std::ofstream out(file, std::ios::binary | std::ios::app);
-  if (!(out << row_of_words({{"at", s.at}, {"question", s.question}, {"kind", s.says ? "says" : "answers"}, {"instead", g.instead ? "yes" : "no"}, {"to", s.to}, {"answer", s.words}, {"asked", s.asked}, {"since", s.since}, {"had", std::to_string(s.had)}, {"over", s.over}, {"letter", "no"}}) << "\n").flush())
+  if (!(out << row_of_words({{"at", s.at}, {"question", s.question}, {"kind", s.says ? "says" : "answers"}, {"instead", g.instead ? "yes" : "no"}, {"back", g.back ? "yes" : "no"}, {"to", s.to}, {"answer", s.words}, {"asked", s.asked}, {"since", s.since}, {"had", std::to_string(s.had)}, {"over", s.over}, {"letter", "no"}}) << "\n").flush())
     say(Said::By::Trouble, "", utf8(file) + " cannot be written, so what you said goes as a letter alone: " + s.words);
   _sent.push_back(std::move(s)), _pages_old = true;
   if (_sent.size() > 300) _sent.erase(_sent.begin());

@@ -398,6 +398,7 @@ private:
   struct Given { ///< said just now, and to be taken back for some seconds
     Question q;
     std::string words;
+    bool back = false; ///< it takes an answer back
     bool says = false, instead = false; ///< `instead`: of the answer that went before and was not heard yet
     std::string own, talk; ///< the person's own words, for the line that they come back to
     std::chrono::steady_clock::time_point until{};
@@ -420,6 +421,7 @@ private:
   std::vector<Talk> talks() const;
   Turn turn_of(const Question& q) const;
   bool is_open(const Question& q) const;
+  std::string answer_to(const Question& q) const; ///< the person's, as it stands; empty: none does
   std::vector<const Sent*> unheard(const Question& q) const;
   const Question* question(const std::string& id) const;
   PageRow talk_row(const Talk& t, int place, bool chosen);
@@ -428,7 +430,7 @@ private:
   bool only_says(const Question& q, const std::string& words, int place) const;
   void saw_talks();
   bool changes(const Question& q, int place) const; ///< another answer to it is about to be given there
-  void give(const Question& q, const std::string& words, bool says, const std::string& own, const std::string& talk, int place);
+  void give(const Question& q, const std::string& words, bool says, const std::string& own, const std::string& talk, int place, bool back = false);
   void send_answers(bool at_once);
   void keep_sent(const Given& g);
   void look_at_sent(); ///< which of them were heard

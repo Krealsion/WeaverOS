@@ -650,6 +650,8 @@ void Desk::on(const msg::Launch& m, loom::Mail& mail) {
 }
 
 void Desk::on(const msg::Move& m, loom::Mail& mail) {
+  // The answer says which folders there are, and what is written in files.
+  if (_s->by_a_pass(mail.sender()) && !_s->may_end(mail.sender())) return answer(mail, false, "where things are on this PC is not for a guest from another account to ask");
   std::string words;
   const std::string key = _s->ask_move(m, _s->who(mail.sender()), _s->may_end(mail.sender()), &words);
   if (key.empty()) return answer(mail, false, words);

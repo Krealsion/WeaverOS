@@ -21,6 +21,27 @@ WeaverOS asks you once. While you are at it, allow its rebuilds for a day. Then 
 `python weaveros.py make mine` again: the open window has it a moment later, and goes on where it was. What `ZEN_KEEP` names goes on through new code and through a
 restart of the PC; [keeping state](https://github.com/Krealsion/Zengine/blob/main/docs/keeping-state.md) says what can be kept. When something goes wrong, `notes mine` says what.
 
+## Put its folder elsewhere
+
+Do not drag it. Type `move`, with its name and a folder, and its window stays open all the while:
+
+```text
+> move mine D:\things
+mine goes from C:\src\mine to D:\things\mine: 214 files, 38 MB. Its window stays open.
+  told       the session: where its library and its files are, and what comes back after a restart
+  by itself  make, which builds it anew the next time
+  not known  scripts and shortcuts of your own elsewhere that name the old folder
+Nothing is done yet: the same line with `now` at its end does it.
+```
+
+That changes nothing. It says who has to know, and what is yours to tell: a file in the folder that names it is there with its row. `move mine D:\things now` does it, once you have seen
+that, and `move mine back` is the way back. A folder that is there is gone into; any other is the new name.
+
+- **It goes whole or not at all.** While a file in it is open in another program the system lets the folder go nowhere, and `move` says so. When the PC goes off in the middle, the next start puts it right.
+- **You did drag it.** `status` says that its folder is gone. `move mine <where it is now>` finds it there, and tells whoever has to know.
+- **What it cannot do yet:** go to another disk, or take WeaverOS's own source along. An application that you put in with `take` or `get` needs none of this, as nobody knows it by its folder.
+- **An agent** may ask what a move would do. Doing it is yours.
+
 ## A project by hand
 
 What `new` makes is what stands here, with more in its window. `counter.cpp`:
@@ -209,6 +230,7 @@ You should now be able to do the following:
 - Change an application while it is open, and set up the project of one by hand.
 - Say what a boxed one cannot do, and when a native one is right.
 - Stand on a library of your own or of somebody else's, and have the source of an application that is there.
+- Put its folder elsewhere while it runs, and say who has to be told.
 - Hand yours to somebody, as a .zip or by a release on GitHub.
 
 Where one of these is not clear, its section above is the place to read again.

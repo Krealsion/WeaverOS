@@ -203,10 +203,6 @@ class Seat:
         """The left button down at one place of the window, and let go at another."""
         self.d.drag(name, x, y, to_x, to_y)
 
-    def pull(self, x, y, to_x, to_y):
-        """The same in the terminal's own, as apart.py has it."""
-        self.d.drag("WeaverOS", x, y, to_x, to_y)
-
     def middle(self, name, x, y):
         self.d.click(name, x, y, button=2)
 

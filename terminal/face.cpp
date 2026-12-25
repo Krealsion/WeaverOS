@@ -627,7 +627,9 @@ Page Terminal::workers(int place) {
     return page;
   }
   std::vector<const Worker*> all;
-  int going = 0, older = 0;
+  int going = 0, older = 0, left = 0, wrong = 0;
+  const auto fell = [](const Worker& w) { return w.state == "stopped" || w.state == "failed"; };
+  const auto waits = [](const Worker& w) { return w.state == "paused" || w.state == "waits"; };
   constexpr const char* rest = "\x01the rest";
   const bool opened = in.open == rest;
   const std::int64_t now = now_is();
@@ -635,21 +637,32 @@ Page Terminal::workers(int place) {
     going += w.goes();
     // Who works stands there, and who ended within the last hour; the others are one row, that opens.
     if (w.goes() || show == "all" || opened || (show == "recent" && now - moment_of(w.since) < 3600)) all.push_back(&w);
-    else older += show != "going";
+    else if (show != "going") ++older, left += waits(w), wrong += fell(w);
   }
-  std::ranges::stable_sort(all, [](const Worker* x, const Worker* y) { return x->goes() != y->goes() ? x->goes() : moment_of(x->since) > moment_of(y->since); });
+  // First who works, then who did not come to an end, then who is done.
+  const auto group = [&](const Worker& w) { return w.goes() ? 0 : fell(w) || waits(w) ? 1 : 2; };
+  std::ranges::stable_sort(all, [&](const Worker* x, const Worker* y) { return group(*x) != group(*y) ? group(*x) < group(*y) : moment_of(x->since) > moment_of(y->since); });
   const bool job = a.option(place, "job") == "yes", here = in.view && (in.view->focused() || a.buttons);
+  // The row that opens and shuts the others stands over them, so that one is there at once from either side.
+  std::string others;
+  for (const auto& [n, says] : {std::pair{older - left - wrong, "more are done"}, {left, "paused"}, {wrong, "did not end well"}})
+    if (n) others += (others.empty() ? "" : ", ") + std::format("{} {}", n, says);
+  bool said = !(older || opened);
+  const auto say_rest = [&] {
+    if (!std::exchange(said, true)) page.rows.push_back({.id = rest, .sign = opened ? "\xe2\x96\xbe" : "\xe2\x96\xb8", .words = opened ? "only those of the last hour" : others, .tone = Tone::Faint, .right = !(in.view && in.view->focused()) ? "" : opened ? "Enter shuts" : "Enter opens", .sign_tone = wrong && !opened ? Tone::Bad : left && !opened ? Tone::Ask : Tone::Faint});
+  };
   for (const Worker* w : all) {
     if (page.rows.size() == std::size_t(a.number(place, "most"))) break;
-    const bool chosen = w->name == in.chosen && here, bad = w->state == "stopped" || w->state == "failed", waits = w->state == "paused" || w->state == "waits";
+    if (opened && group(*w) == 2) say_rest();
+    const bool chosen = w->name == in.chosen && here, bad = fell(*w), waiting = waits(*w);
     PageRow r;
-    r.id = w->name, r.sign = w->goes() ? "\xe2\x97\x8f" : bad ? "\xc3\x97" : waits ? "\xe2\x80\x96" : "\xe2\x9c\x93";
-    r.sign_tone = w->goes() ? Tone::Good : bad ? Tone::Bad : waits ? Tone::Ask : Tone::Faint;
+    r.id = w->name, r.sign = w->goes() ? "\xe2\x97\x8f" : bad ? "\xc3\x97" : waiting ? "\xe2\x80\x96" : "\xe2\x9c\x93";
+    r.sign_tone = w->goes() ? Tone::Good : bad ? Tone::Bad : waiting ? Tone::Ask : Tone::Faint;
     r.name = w->name, r.words = job ? w->job : "", r.tone = w->goes() ? Tone::Strong : Tone::Faint, r.rows = chosen || w->goes() ? 0 : 1, r.right = when(time, moment_of(w->since));
     if (chosen) r.tone = Tone::Strong, r.more = (w->words.empty() ? (job ? "" : w->job) : (w->goes() ? "" : w->state + ": ") + w->words);
     page.rows.push_back(std::move(r));
   }
-  if (older || opened) page.rows.push_back({.id = rest, .sign = "\xe2\x9c\x93", .words = opened ? "only those of the last hour" : std::format("{} more are done", older), .tone = Tone::Faint, .right = opened || !(in.view && in.view->focused()) ? "" : "Enter opens"});
+  say_rest();
   page.count = going ? std::format("{} going", going) : "none is going now";
   page.calm = "Nobody works for you now.";
   return page;

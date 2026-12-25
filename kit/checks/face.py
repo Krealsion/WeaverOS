@@ -245,10 +245,10 @@ def decisions(p):
 def faces(p):
     """The whole screens to choose from, one place alone, and the window at rest."""
     outbox(p, [asks(7, "Old?", ["yes", "no"]), asks(8, "New?", ["yes", "no"]), asks(5, "Held up?", ["yes", "no"], blocks="the whole release")],
-           agents=[{"name": "n%d" % i, "job": "", "state": "going" if i < 2 else "done", "since": "2026-12-24T0%d:00:00-07:00" % i if i < 9 else "", "words": ""} for i in range(9)])
+           agents=[{"name": "n%d" % i, "job": "", "state": "going" if i < 2 else "stopped" if i == 4 else "paused" if i == 3 else "done", "since": "2026-12-24T0%d:00:00-07:00" % i if i < 9 else "", "words": ""} for i in range(9)])
     t = p.begin()
     p.that("what holds something up comes first, and then the newest", t.until(lambda: "> 1 ? Held up?" in words(t, "decisions")) and "It holds up: the whole release" in words(t, "decisions") and words(t, "decisions").index("New?") < words(t, "decisions").index("Old?"), words(t, "decisions"))
-    p.that("those who are done for long are one row", "7 more are done" in words(t, "agents") and "n5" not in words(t, "agents"), words(t, "agents"))
+    p.that("those who are done for long are one row", "5 more are done, 1 paused, 1 did not end well" in words(t, "agents") and "n5" not in words(t, "agents"), words(t, "agents"))
     t.key(digit(4), apart.ALT)
     t.until(lambda: t.shows()["at"] == "agents")
     for _ in range(3):
@@ -256,6 +256,8 @@ def faces(p):
     time.sleep(0.3)
     t.key(apart.ENTER)
     p.that("that opens", t.until(lambda: "n5" in words(t, "agents")), words(t, "agents"))
+    order = [words(t, "agents").find(w) for w in ("n1", "n4", "n3", "only those of the last hour", "n8", "n2")]
+    p.that("and has first who works, then who did not come to an end, and what shuts it over the rest", -1 not in order and order == sorted(order), words(t, "agents"))
     t.key(apart.ESCAPE), t.key(apart.ESCAPE)
     t.until(lambda: t.shows()["at"] == "you")
     t.enter("face", "face quiet")

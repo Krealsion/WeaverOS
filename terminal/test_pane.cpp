@@ -1,11 +1,13 @@
 // A program in its pane: what is typed, pasted and chosen with the mouse, with a real program: the
 // system's own shell, by its own words.
 
+#include "editor.hpp"
 #include "keys.hpp"
 #include "pane.hpp"
 
 #include <zengine/rehearsal.hpp>
 
+#include <algorithm>
 #include <thread>
 
 using namespace terminal;
@@ -84,4 +86,20 @@ ZEN_TEST("a program that ends says how, and one that is not there says so") {
   ZEN_CHECK(none.line.empty() && none.wrong.find("no-such-program-anywhere") != std::string::npos);
   ZEN_CHECK(find_program(no_program, place).line.empty() && find_program("", place).line.empty());
   ZEN_CHECK_SAME(Pane("wsl -e htop -d 5", {}, place, {}).name() + " " + Pane("python C:\\a\\tool.py x", {}, place, {}).name(), std::string("htop tool.py"));
+}
+
+ZEN_TEST("a list that is too wide goes on under its own column, and no word of it is lost") {
+  const std::string all = "status        what runs, how it is, and who is here\n  may say: whatever the desk hears\nshort";
+  const auto rows = hung(all, 30);
+  std::string back;
+  for (const Hung& r : rows) {
+    ZEN_CHECK(r.to - r.from + r.in <= 30);
+    back += all.substr(r.from, r.to - r.from);
+  }
+  ZEN_CHECK_SAME(back, "status        what runs, how it is, and who is here  may say: whatever the desk hearsshort");
+  ZEN_CHECK(rows[0].in == 0 && rows[1].in == 14); // under "what"
+  ZEN_CHECK(std::ranges::any_of(rows, [&](const Hung& r) { return r.in == 4 && all.substr(r.from, r.to - r.from) == "hears"; }));
+  ZEN_CHECK(rows.back().in == 0);
+  // One whose second column begins too far to the right has the room itself.
+  ZEN_CHECK(hung("load <name> <path> [--watch]  open it from a file", 32)[1].in == 0);
 }

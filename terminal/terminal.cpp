@@ -643,11 +643,13 @@ void Terminal::do_here(const Resolved& r) {
     std::string out;
     if (const Command* c = r.given.empty() ? nullptr : command_named(r.given.front())) out = usage(*c) + "\n" + c->help;
     else if (r.given.front() == "all") {
-      std::size_t widest = 0;
-      for (const Command& each : commands()) widest = std::max(widest, usage(each).size());
-      widest = std::min<std::size_t>(widest, 60);
-      for (const Command& each : commands()) out += std::format("{:<{}}  {}\n", usage(each), widest, each.help);
-      out += std::format("{:<{}}  {}\n", "send|ask @<role> <Shape> field=value ...", widest, "a message of your own; ask waits for its answer");
+      // Two columns. One that wants much after it has its row for itself, so that the other has room for sentences.
+      constexpr std::size_t widest = 28;
+      const auto row = [&](const std::string& typed, const std::string& does) {
+        out += typed.size() <= widest ? std::format("{:<{}}  {}\n", typed, widest, does) : typed + "\n" + std::string(widest + 2, ' ') + does + "\n";
+      };
+      for (const Command& each : commands()) row(usage(each), each.help);
+      row("send|ask @<role> <Shape> field=value ...", "a message of your own; ask waits for its answer");
       out += "PageUp goes back up this list.";
     } else {
       // What somebody needs on their first evening. The rest is one word away.

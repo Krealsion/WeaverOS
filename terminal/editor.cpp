@@ -127,6 +127,27 @@ std::vector<std::pair<std::size_t, std::size_t>> broken(const std::string& text,
   }
 }
 
+std::vector<Hung> hung(const std::string& text, std::size_t letters) {
+  std::vector<Hung> out;
+  for (std::size_t from = 0; from <= text.size();) {
+    const std::size_t end = std::min(text.find('\n', from), text.size());
+    const std::string line = text.substr(from, end - from);
+    if (cells(line) <= letters) out.push_back({from, end, 0});
+    else {
+      const std::size_t begins = std::min(line.find_first_not_of(' '), line.size()), gap = line.find("  ", begins);
+      std::size_t in = begins ? begins + 2 : 0;
+      if (gap != std::string::npos)
+        if (const std::size_t on = line.find_first_not_of(' ', gap); on != std::string::npos) in = cells(std::string_view(line).substr(0, on));
+      if (in > letters * 3 / 5) in = begins; // too little would be left for the words
+      const std::size_t first = broken(line, letters).front().second;
+      out.push_back({from, from + first, 0});
+      for (const auto& [a, b] : broken(line.substr(first), letters - in)) out.push_back({from + first + a, from + first + b, in});
+    }
+    from = end + 1;
+  }
+  return out;
+}
+
 // ---- the line ----
 
 void LineEditor::set(std::string words) {
@@ -298,6 +319,7 @@ void LineEditor::draw(Graphics& g) {
 
 void Scrollback::say(Said said) {
   ready_letters(said.words);
+  if (const std::size_t wants = std::clamp<std::size_t>(count(said.who) + 2, 10, 20); wants > _who) _who = wants, _laid = 0;
   if (_all.size() == most) {
     _all.pop_front();
     _laid = 0; // every row is one said earlier now
@@ -305,7 +327,7 @@ void Scrollback::say(Said said) {
   _all.push_back(std::move(said));
   lay_rows();
 }
-void Scrollback::clear() { _all.clear(), _rows.clear(), _laid = _up = 0, _from = _to = {}; }
+void Scrollback::clear() { _all.clear(), _rows.clear(), _laid = _up = 0, _who = 10, _from = _to = {}; }
 void Scrollback::page(int by) {
   const std::size_t much = std::max<std::size_t>(1, in_view() - 1), most_up = _rows.size() > in_view() ? _rows.size() - in_view() : 0;
   _up = by < 0 ? std::min(most_up, _up + much) : _up - std::min(_up, much);
@@ -316,25 +338,28 @@ std::string Scrollback::words() const {
   return out;
 }
 
-constexpr std::size_t who_room = 10; // letters kept for who said it
-
 void Scrollback::lay_rows() {
-  const auto across = std::size_t(std::max(20.0, box().width / letter() - double(who_room) - 1));
+  const auto across = std::size_t(std::max(20.0, box().width / letter() - double(_who) - 1));
   if (across != _across) _across = across, _laid = 0;
   if (_laid == 0) _rows.clear();
   const std::size_t was = _rows.size();
   for (; _laid < _all.size(); ++_laid) {
     bool first = true;
-    for (const auto& [from, to] : broken(_all[_laid].words, _across)) _rows.push_back({_laid, from, to, std::exchange(first, false)});
+    const Said& s = _all[_laid];
+    // Lists are WeaverOS's own; what somebody else wrote is broken as it is.
+    if (s.by == Said::By::Terminal || s.by == Said::By::Session)
+      for (const auto& [from, to, in] : hung(s.words, _across)) _rows.push_back({_laid, from, to, in, std::exchange(first, false)});
+    else
+      for (const auto& [from, to] : broken(s.words, _across)) _rows.push_back({_laid, from, to, 0, std::exchange(first, false)});
   }
   if (_up > 0 && was > 0 && _rows.size() > was) _up += _rows.size() - was; // what is being read stays where it is
 }
 
 Scrollback::Place Scrollback::at(Vector2 where) const {
   if (_rows.empty()) return {};
-  const auto row = std::min(_rows.size() - 1, top() + std::size_t(std::max(0.0, (where.y - box().y) / tall())));
+  const auto row = std::min(_rows.size() - 1, top() + std::size_t(std::max(0.0, (where.y - first_y()) / tall())));
   const Row& r = _rows[row];
-  const double x = where.x - box().x - letter() * double(who_room);
+  const double x = where.x - box().x - letter() * double(_who + r.in);
   return {row, nearest(_all[r.said].words, r.from, r.to, x, *font(mono), theme().text_size)};
 }
 void Scrollback::on_press(Vector2 where) { _from = _to = at(where); }
@@ -366,11 +391,11 @@ void Scrollback::draw(Graphics& g) {
   const auto only = g.clipped(box());
   const auto fixed = g.font(mono);
   const Theme& t = theme();
-  const double w = letter(), h = tall(), size = t.text_size, left = box().x + w * double(who_room);
+  const double w = letter(), h = tall(), size = t.text_size, left = box().x + w * double(_who);
   const auto [a, b] = std::minmax(_from, _to);
   const std::size_t from = top(), rows = std::min(_rows.size() - std::min(_rows.size(), from), in_view());
   // Few enough for the window: they stand on the line, and not up at the top.
-  double y = box().bottom() - double(rows) * h;
+  double y = first_y();
   for (std::size_t i = from; i < from + rows; ++i, y += h) {
     const Row& r = _rows[i];
     const Said& s = _all[r.said];
@@ -378,19 +403,19 @@ void Scrollback::draw(Graphics& g) {
     const Color c = s.by == Said::By::Trouble ? t.danger : s.by == Said::By::Terminal ? t.faint : t.text;
     if (a != b && i >= a.row && i <= b.row) {
       const std::size_t first = i == a.row ? a.at : r.from, last = i == b.row ? b.at : r.to;
-      const auto x_of = [&](std::size_t at) { return left + font(mono)->width(std::string_view(s.words).substr(r.from, at - r.from), size); };
+      const auto x_of = [&](std::size_t at) { return left + w * double(r.in) + font(mono)->width(std::string_view(s.words).substr(r.from, at - r.from), size); };
       g.fill_rectangle({x_of(first), y, std::max(3.0, x_of(last) - x_of(first)), h}, t.accent.faded(0.35));
     }
     // What another said has a bar beside it, all the way down, that no words can draw.
     if (s.by == Said::By::Other || s.by == Said::By::Session) g.fill_rectangle({left - w * 0.9, y, 2, h}, s.by == Said::By::Other ? t.accent : t.line);
     if (r.first && !s.who.empty()) {
       std::string who = s.who;
-      if (count(who) > who_room - 2) who = who.substr(0, on_from(who, 0, who_room - 3, who.size())) + "~";
+      if (count(who) > _who - 2) who = who.substr(0, on_from(who, 0, _who - 3, who.size())) + "\xe2\x80\xa6";
       g.draw_text(who, {left - w * (1.5 + double(count(who))), y}, size, s.by == Said::By::Person ? t.accent : t.faint);
     }
-    g.draw_text(words, {left, y}, size, c);
+    g.draw_text(words, {left + w * double(r.in), y}, size, c);
   }
-  if (_up > 0) g.draw_text("more below", {box().right() - w * 11, box().bottom() - h}, size, t.accent);
+  if (_up > 0) g.draw_text(std::format("{} more below", _up == 1 ? "1 row" : std::to_string(_up) + " rows"), {left, box().bottom() - h}, size, t.accent);
 }
 
 } // namespace terminal

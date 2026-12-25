@@ -93,7 +93,7 @@ private:
   struct Asked {
     std::string label;
     const Command* command = nullptr;
-    enum class Why { Person, Letters, Approvals, Own, Follow, Reader, Fell, Status, People, Mail, Answer, Otherwise } why = Why::Person;
+    enum class Why { Person, Letters, Approvals, Own, Follow, Reader, Fell, Status, People, Mail, Answer, Otherwise, Listens } why = Why::Person;
     std::vector<std::string> wake; ///< whom a letter is for
     bool prose = false;
   };
@@ -496,6 +496,8 @@ private:
   std::deque<std::string> _own_waiting; ///< for that log, until the session is there and has said its shape
   bool _own_refused = false; ///< said once: this person's own log is not kept
   std::uint64_t _letters_ask = 0, _approvals_ask = 0, _follow_ask = 0;
+  std::uint64_t _listens = 0;   ///< the session that was asked to say when a letter comes, by its number
+  bool _letter_came = false;    ///< it said so, and the letter was not asked for yet
   std::map<std::filesystem::path, std::filesystem::file_time_type> _stamps;
   bool _welcome = false; ///< the first questions are still to be asked
   bool _new = false, _shelf = false; ///< they were answered; and what one can have is to be shown next

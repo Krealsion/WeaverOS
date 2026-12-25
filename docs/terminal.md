@@ -7,7 +7,7 @@ something again, have the whole screen with what you want in sight, and make wor
 
 `Ctrl+Alt` and the key left of the 1 bring it up over whatever has the keyboard, on the screen the mouse is on. The same key, or `Escape`, puts it
 away, and it goes on while it is away. `quit` closes it, and your applications stay open: WeaverOS runs on without a window, in two programs, until you type `stop`. Opened after your PC was off, it starts all of it
-again; what you ended by `stop` stays so until `start`. The key, the letters, the colours and the place are [yours to set](options.md).
+again; what you ended by `stop` stays so until `start`. The key, the letters and the place are [yours to set](options.md), and so is [how it looks](themes.md).
 
 On Linux it is the same, but for [what this page says](linux.md#the-terminal).
 
@@ -66,6 +66,7 @@ A command in a letter, an answer, the log or a page is not only letters: it has 
 | `begin`, `apps`, `get`, `take`, `launch`, `close`, `back`, `drop` | [your applications](your-applications.md) |
 | `status`, `who`, `who <name>` | what runs, and how it is; who is here, and what one may say |
 | `config`, `config <option>`, `config open` | [what you can set](options.md) |
+| `theme`, `theme <name>`, `theme new <name>`, `theme open <name>` | [how it looks](themes.md) |
 | `face`, `face <name>`, `keys`, `keys open` | [the whole screen](#the-whole-screen), and every key |
 | `log`, `log find <words>`, `log follow`, `log note <words>`, `logs` | [the logs](#the-logs); with `--of me` before the words your own, with `--of root` what was done as root |
 | `push`, `commit`, `commits`, `pulls` | [your repositories](git.md) |

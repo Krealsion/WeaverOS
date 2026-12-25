@@ -19,7 +19,8 @@ your PC was off, open it again: all is there as it was.
 |---|---|
 | have applications, get newer ones, be rid of them | [Your applications](docs/your-applications.md) |
 | know the window you type in | [The terminal](docs/terminal.md) |
-| have larger letters, other colours, another key, sound | [What you can set](docs/options.md), or type `config open` |
+| have larger letters, another key, sound | [What you can set](docs/options.md), or type `config open` |
+| have it look otherwise | [How it looks](docs/themes.md), or type `theme` |
 | know what a program is that you see running, or what to do when something is wrong | [What runs](docs/keeper.md) |
 | let an agent in, and know what it can do and what it cannot | [Agents, and what asks you](docs/agents.md) |
 | build an application, or have your agent build it | [`AGENTS.md`](AGENTS.md). It takes the installer for builders, which brings the folders `source` and `tools` |

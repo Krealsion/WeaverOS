@@ -114,18 +114,19 @@ void ThingCard::draw(Graphics& g) {
   if (!_for || _rows.empty()) return;
   const Theme& t = theme();
   const double size = t.text_size, w = font(mono)->advance(U'0', size), h = font(mono)->line_height(size), in = std::round(size * 0.55);
-  const auto across = std::size_t(std::clamp((box().width - in * 2 - 8) / w, 20.0, 96.0));
+  const Rectangle& at = _for->box;
+  // Under it, or over it where there is no room: never on it, as that is what is being read. Of rows that belong together the
+  // others are read next, so there it stands beside them, and is as narrow as that wants, or over them.
+  const double right = (box().right() - 4 - at.right() - 24 - in * 2) / w;
+  const bool rows_follow = _for->of > 1, beside = rows_follow && right >= 40;
+  const auto across = std::size_t(std::clamp(beside ? right : (box().width - in * 2 - 8) / w, 20.0, 96.0));
   std::vector<std::pair<std::string, Row::Tone>> rows;
   std::size_t widest = 0;
   for (const Row& r : _rows)
     for (const auto& [from, to] : broken(r.words, across)) rows.emplace_back(r.words.substr(from, to - from), r.tone), widest = std::max(widest, letters_in(rows.back().first));
   const double wide = double(widest) * w + in * 2, tall = double(rows.size()) * h + in * 1.6;
-  // Under it, or over it where there is no room: never on it, as that is what is being read. Of rows that belong together the
-  // others are read next, so there it stands beside them, where there is room for it.
-  const Rectangle& at = _for->box;
-  const bool beside = _for->of > 1 && at.right() + 24 + wide <= box().right() - 4;
   const double x = beside ? at.right() + 24 : std::clamp(at.x - in, box().x + 4, std::max(box().x + 4, box().right() - wide - 4));
-  const double y = beside ? std::clamp(at.y - in * 0.8 - h, box().y + 4, std::max(box().y + 4, box().bottom() - tall - 4)) : at.bottom() + 5 + tall <= box().bottom() - 4 ? at.bottom() + 5 : std::max(box().y + 4, at.y - tall - 5);
+  const double y = beside ? std::clamp(at.y - in * 0.8 - h, box().y + 4, std::max(box().y + 4, box().bottom() - tall - 4)) : (rows_follow && at.y - tall - 5 > box().y + 4) || at.bottom() + 5 + tall > box().bottom() - 4 ? std::max(box().y + 4, at.y - tall - 5) : at.bottom() + 5;
   g.fill_rectangle({x + 2, y + 3, wide, tall}, colors::black.faded(0.35), 6);
   g.fill_rectangle({x, y, wide, tall}, t.raised, 6);
   g.draw_rectangle({x, y, wide, tall}, t.line.mixed(t.accent, 0.35), 1, 6);

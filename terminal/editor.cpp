@@ -397,6 +397,7 @@ void Scrollback::update(double) {
   const Said* said = nullptr;
   Rectangle at;
   const Thing* one = thing_at(ui()->mouse(), &said, &at);
+  if (one) each_thing([&](const Said&, const Thing& t, const Rectangle& b) { return &t != one || (at = around(at, b), true); }); // all the rows that it is in
   hands->at(one, said ? said->things : std::vector<Thing>{}, said ? said->who : "", at);
 }
 

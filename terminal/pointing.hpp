@@ -7,6 +7,7 @@
 
 #include <zengine/ui/components.hpp>
 
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <functional>
@@ -15,6 +16,12 @@
 #include <vector>
 
 namespace terminal {
+
+/// The smallest box that has both in it.
+inline zen::Rectangle around(const zen::Rectangle& a, const zen::Rectangle& b) {
+  const double x = std::min(a.x, b.x), y = std::min(a.y, b.y);
+  return {x, y, std::max(a.right(), b.right()) - x, std::max(a.bottom(), b.bottom()) - y};
+}
 
 /// A row of a thing's menu: one that is read, or a deed. What would be run stands there whole, in letters that are all as wide,
 /// where no two of them look alike.

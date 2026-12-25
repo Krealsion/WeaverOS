@@ -102,6 +102,7 @@ protected:
     if (!hovered() || (ui() && ui()->held())) return;
     Rectangle at;
     const Thing* one = thing_at(ui()->mouse(), &at);
+    if (one) each_thing([&](const Thing& t, const Rectangle& b) { return &t != one || (at = around(at, b), true); });
     hands->at(one, _things, whose, at);
   }
   Cursor cursor(Vector2 where) const override { return thing_at(where) ? Cursor::Hand : Cursor::Arrow; }

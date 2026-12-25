@@ -217,7 +217,7 @@ const std::vector<Command>& commands() {
       // What needs no session, done here or by weaveros.py.
       {"begin", "what there is to begin with: the tutorial, and applications you could have, to choose from", "", "", {}},
       {"start", "start the session, and its keeper", "", "", {}},
-      {"stop", "end the session and its keeper", "", "", {}},
+      {"stop", "end all of WeaverOS: your applications, the session they run in, and its keeper. `start` begins it again, with what you had", "", "", {}},
       {"restart", "begin the session and this terminal anew, with what they keep: the newest of each runs then", "", "", {}},
       {"restart now", "the same, and what still runs in tabs ends, and a session that gives no answer", "", "", {}},
       {"update", "build, and put the new core into the running session", "", "", {{"why", What::Rest}}},
@@ -231,7 +231,7 @@ const std::vector<Command>& commands() {
       {"share-log", "let someone else read your own log", "", "", {{"name"}}},
       {"log stop", "stop following a log", "", "", {}},
       {"clear", "an empty screen", "", "", {}},
-      {"quit", "close the terminal; the session goes on. `exit` and `close` are the same word", "", "", {}},
+      {"quit", "close this window. WeaverOS runs on unseen, with your applications: `stop` ends all of that. `exit` and `close` are the same word", "", "", {}},
       {"quit now", "the same, and what still runs in its tabs ends", "", "", {}},
       {"face", "how the whole screen is split; `face reading` and the like: another way", "", "", {{"name", What::Word, "", false}}},
       {"keys", "every key and what it does; `keys open` opens the file in which you change them", "", "", {{"what", What::Word, "", false}}},

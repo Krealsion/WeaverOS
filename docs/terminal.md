@@ -6,7 +6,7 @@ WeaverOS's window is the one you type in. This page says what a line comes to, w
 something again, have the whole screen with what you want in sight, and make words of your own. Its last sections are about root, and about what the window guards and what it does not.
 
 `Ctrl+Alt` and the key left of the 1 bring it up over whatever has the keyboard, on the screen the mouse is on. The same key, or `Escape`, puts it
-away, and it goes on while it is away. `quit` closes it, and your applications stay open. Opened after your PC was off, it starts all of it
+away, and it goes on while it is away. `quit` closes it, and your applications stay open: WeaverOS runs on without a window, in two programs, until you type `stop`. Opened after your PC was off, it starts all of it
 again; what you ended by `stop` stays so until `start`. The key, the letters, the colours and the place are [yours to set](options.md).
 
 On Linux it is the same, but for [what this page says](linux.md#the-terminal).

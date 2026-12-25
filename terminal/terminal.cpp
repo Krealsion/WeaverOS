@@ -662,7 +662,8 @@ void Terminal::do_here(const Resolved& r) {
                {"config open", "larger letters, other colours, another key, sound"},
                {"needs", "what WeaverOS can use from outside, such as an agent, and getting it"},
                {"run <program>", as_on_linux ? "a text program in a tab, such as `run bash`" : "a text program in a tab, such as `run cmd`"},
-               {"quit", "close this window; your applications stay open"},
+               {"quit", "close this window; WeaverOS runs on unseen, with your applications"},
+               {"stop", "end all of it; `start` begins it again, with what you had"},
                {"help all", "every word there is; `help get` says more about one"}})
         out += std::format("{:<16}{}\n", typed, does);
       if (!_settings.prose_to.empty()) out += "A sentence goes to " + _settings.prose_to + ", who answers here.\n";

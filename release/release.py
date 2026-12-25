@@ -189,15 +189,21 @@ def for_who_builds(source, wasmtime, to):
         f.write("\n")
 
 
-def as_it_ran(found):
-    """What the last `python weaveros.py test` here said, for the notes: of these commits, and of all checks, or it counts for nothing."""
-    logs = os.path.join(REPO, "build", "test", "last.json")
+def as_it_ran(found, where=REPO):
+    """What the last `python weaveros.py test` in that clone said, for the notes: of these commits, and of all checks, or it counts for nothing.
+    In another clone it may be of the commit before this one, when this one changes the list of games and the notes alone."""
+    logs = os.path.join(where, "build", "test", "last.json")
     if not os.path.isfile(logs):
-        raise No("no checks were run here: `python weaveros.py test --build` runs them")
+        raise No("no checks were run in %s: `python weaveros.py test --build` runs them" % where)
     with open(logs, encoding="utf-8") as f:
         last = json.load(f)
+    before = False
     for id, (_, commit, _, _) in found.items():
         said = {name.lower(): of for name, of in last["of"].items()}.get(id.lower())
+        if id == "WeaverOS" and said and not os.path.samefile(where, REPO) and not commit.startswith(said.split()[0]):
+            changed = git(REPO, "diff", "--name-only", commit + "^", commit).split()
+            if all(f == "release/notes.md" or f.startswith("applications/") for f in changed):
+                before, commit = True, git(REPO, "rev-parse", commit + "^").strip()
         if said is not None and (not commit.startswith(said.split()[0]) or " " in said):
             raise No("the checks that ran here last were of %s %s, and this is %s: run them again" % (NAMES[id], said, commit[:12]))
     every = {m[1] for m in (re.match(r"([a-z0-9_]+) {2,}", line) for line in subprocess.run([sys.executable, "-B", os.path.join(REPO, "weaveros.py"), "test", "--list"], capture_output=True, text=True, encoding="utf-8", errors="replace").stdout.splitlines()) if m}
@@ -205,9 +211,12 @@ def as_it_ran(found):
     if not every or every - ran:
         raise No("only some of the checks were run here last: %s were not" % ", ".join(sorted(every - ran)[:8]))
     held = {state: [row["name"] for row in last["checks"] if row["state"] == state] for state in ("held", "unsteady", "red")}
-    return "Of %d checks %d held on the PC that made it%s%s. %d more are about Linux, or for a person to do, and were not run there." % (
-        len(last["checks"]), len(held["held"]), "; held only when run by itself: " + ", ".join(held["unsteady"]) if held["unsteady"] else "",
-        "; DID NOT HOLD: " + ", ".join(held["red"]) if held["red"] else "", len(last["not_run"]))
+    alone, many = len(held["unsteady"]), len(last["checks"])
+    words = "All %d of its own checks passed" % many if not held["red"] else "%d of its own %d checks passed, and these did NOT: %s," % (many - len(held["red"]), many, ", ".join(held["red"]))
+    if before:
+        words += " on the same WeaverOS without the games on its first page"
+    words += " on the PC that made it" + (", %s of them only by itself" % ("one" if alone == 1 else alone) if alone else "") + ". %d more are about Linux, or for a person to do, and were not run there." % len(last["not_run"])
+    return words + (" On this one only a part of them was run." if before else "")
 
 
 def with_windows(clone, dist, name, log):
@@ -231,12 +240,19 @@ def notes(v, found, linux, tried, to):
     with open(os.path.join(REPO, "kit", "options.json"), encoding="utf-8") as f:
         silent = next(o["value"] for o in json.load(f)["options"] if o["name"] == "sound") == "no"
     sound = "It makes no sound until you want it to: type `config open`, change `#sound = no` into `sound = yes`, save that, and type `restart`." if silent else (
-        "You hear it as well. If you do not want that: type `config open`, change `#sound = yes` into `sound = no`, save that, and type `restart`.")
+        "You hear it as well. You would rather not? Press `Sound on` at the top of its window, and it says `Sound off`. For all that runs in WeaverOS, type `config open` into the strip, and Enter: a file opens. "
+        "In it change `#sound = yes` into `sound = no`, save it, and type `restart` into the strip.")
     with open(os.path.join(REPO, "applications", "places.json"), encoding="utf-8") as f:
         listed = json.load(f)["all"]
     there, later = ([r for r in listed if bool(r.get("soon")) == soon] for soon in (False, True))
-    games = ("## What there is to have\n\nBeside the tutorial you see these, each fetched from its own page on GitHub when you choose it:\n\n" + "".join("- **%s.** %s\n" % (r["title"], r["is"]) for r in there) if there else "") + (
-        "\n" if there and later else "") + ("## What comes later\n\n%s. They are not to be had yet; a newer WeaverOS will show them.\n" % " and ".join(r["title"] for r in later) if later else "")
+    each = lambda rows: "\n\n" + "".join("- **%s.** %s\n" % (r["title"], r["is"]) for r in rows)  # noqa: E731
+    many = lambda rows, one, more: "One larger game " + one if len(rows) == 1 else "%s larger games %s" % ({2: "Two", 3: "Three"}.get(len(rows), "Several"), more)  # noqa: E731
+    games = "## What there is to do in it\n\n**Grow a plant** is a small game that shows you how everything works."
+    if there:
+        games += " Beside it you see %s:%s" % (many(there, "that is fetched from its own page on GitHub when you choose it", "that are each fetched from their own page on GitHub when you choose them").replace("One", "one").replace("Two", "two").replace("Three", "three").replace("Several", "several"), each(there))
+    if later:
+        games += ("\n" if there else " ") + "%s, and a newer WeaverOS will show %s:%s" % (many(later, "comes soon", "come soon"), "it" if len(later) == 1 else "them", each(later))
+    games += ("" if there or later else "\n") + "\nAnd whatever you or an agent of yours builds for it: a list, a timer, a score for your card evening."
     for mark, value in (("version", v), ("sound", sound), ("games", games.rstrip()), ("linux", linux.strip() or "There is none for Linux in this one."), ("tried", tried),
                         ("commits", "\n".join("- %s: commit `%s`, of %s" % (NAMES[id], commit, day) for id, (_, commit, day, _) in found.items()))):
         text = text.replace("{%s}" % mark, value)
@@ -310,6 +326,8 @@ def make(a):
         step("trying it: the libraries' own checks")
         said("ctest", "--test-dir", build, "-C", "Release", "--output-on-failure", log=log, env=env)
         tried = "The libraries' own checks passed. The others were not run on this one."
+        if a.ran:
+            tried = as_it_ran(found, os.path.abspath(a.ran))
     elif a.tests == "all":
         step("trying it: all checks, which takes a while")
         said(sys.executable, "-B", os.path.join(clone, "weaveros.py"), "test", "--build", log=log, env=env)
@@ -383,6 +401,7 @@ def main(words):
     p.add_argument("--inno", default="", help="the folder of Inno Setup 7, when it is not where it puts itself")
     p.add_argument("--dist", default=os.path.join(REPO, "dist"), help="where all of it goes (default: %(default)s)")
     p.add_argument("--tests", choices=("all", "ran", "few", "none"), default="all", help="`ran`: those that were run in this clone, when that was all of them and of these commits. `few`: the libraries' own alone. What was not tried is said in the notes")
+    p.add_argument("--ran", default="", help="with `--tests few`: the clone in which all checks ran, on the commit before this one")
     p.add_argument("--anyway", action="store_true", help="also of what is not committed, to try this itself")
     a = p.parse_args(words)
     try:

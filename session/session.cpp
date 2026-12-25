@@ -100,9 +100,11 @@ void Conductor::on(const zen::msg::Note& m, loom::Mail& mail) {
 }
 
 void Conductor::on(const zen::msg::Quit&, loom::Mail& mail) {
-  // A piece cannot end the session that others are working in. It is paused, and says so.
+  // A piece cannot end the session that others are working in. One that is installed is closed, as by `close`, and
+  // `launch` opens it with what it kept. Any other is somebody's work: it is paused, and says so.
   if (Piece* p = _s->piece_of(mail.sender())) {
     p->paused = true;
+    if (p->ended = _s->may_close_itself(p->name); p->ended) return;
     _s->note(p->name, "asked to quit, and is paused instead: the session goes on for the others", false);
   }
 }
@@ -959,6 +961,19 @@ void Session::unmount(Piece& p) {
   fs::remove(p.running, bad);
 }
 
+bool Session::may_close_itself(const std::string& name) const {
+  const apps::App* const a = _apps.named(name);
+  return a && a->now;
+}
+
+void Session::close_ended() {
+  std::vector<std::string> names;
+  for (const auto& p : _pieces)
+    if (p->ended) names.push_back(p->name);
+  std::string words;
+  for (const std::string& name : names) unload(name, &words), note(name, "it closed itself: " + words, false);
+}
+
 bool Session::unload(const std::string& name, std::string* words) {
   Piece* p = piece_named(name);
   if (!p && drop_request(name, Request::Kind::Piece)) {
@@ -1669,6 +1684,7 @@ int Session::run() {
     lock_turn(gone / 1000);
     if (const double t = now_ms(); t - _guests_looked > 1000) _guests_looked = t, read_guests(true);
     approvals_turn();
+    close_ended();
     apps_turn();
     looked_turn();
     root_turn();

@@ -24,15 +24,15 @@ You need Windows 11. You need no administrator, and nothing else.
 **If Windows says "Smart App Control blocked an app that may be unsafe"**, there is no `Run anyway`. Some PCs that came with Windows 11 are set up so. Do not switch it off for our sake: WeaverOS has to be signed before it runs there.
 Please say so to whoever gave you the file.
 
-**If your virus scanner stops one of its programs**, do not allow what you are not sure of. [What runs on your PC](docs/keeper.md) says what each of them is, and what to do.
+**If your virus scanner stops one of its programs**, do not allow what you are not sure of. Write to whoever gave you this, with the scanner's exact words. WeaverOS runs three programs, in the folder that you put it in or in `.weaveros` in your own folder: `weaveros.exe`, the strip you type in; `living-session.exe`, which your applications run in; and `weaveros-keeper.exe`, which starts that again should it ever fall over. Once it is in, its folder `docs` has more about them, in `keeper.md`.
 
 ## Your first five minutes
 
 1. WeaverOS opens as a dark strip across the top of your screen, and asks your name. Enter takes the one that your PC calls you by.
-2. It shows what there is to begin with. Choose **Grow a plant**: eight small things to do, and you know how it all works.
+2. It shows what there is to begin with. Choose **Grow a plant**: six small things to do, and you know how it all works.
 3. WeaverOS asks you before anything new runs. Press `Yes, put it in`.
    {sound}
-4. `Escape` puts the strip away, and `Ctrl+Alt` with the key left of the `1` brings it back. In its line `Ctrl+Z` has back what was there before.
+4. `Escape` puts the strip away, and `Ctrl+Alt` with the key left of the `1` brings it back. Whatever you typed there and lost, `Ctrl+Z` brings back.
 
 Tomorrow it is in your Start menu: type `weaver`, and press Enter. All is there as it was.
 
@@ -58,7 +58,9 @@ Tomorrow it is in your Start menu: type `weaver`, and press Enter. All is there 
 
 {linux}
 
-## What it is made of
+On Linux the two games are not on the first card: `get field` and `get realm` bring them.
+
+## For whoever builds: what it is made of, and how it was tried
 
 {commits}
 

@@ -466,7 +466,7 @@ void PlaceView::fill_with(ScrollView& body, const std::vector<PageRow>& rows) {
     row.add<RowLine>(r, live);
     if (!r.more.empty()) {
       auto& more = row.add<Layout>().width(fill()).padding({w * 2, 0, 0, 0}).add<Words>(r.more);
-      more.tone = r.more.starts_with("NOT SENT") ? PageRow::Tone::Bad : r.sign_tone == PageRow::Tone::Good && !r.deeds.empty() ? PageRow::Tone::Good : PageRow::Tone::Faint;
+      more.tone = r.more.starts_with("NOT SENT") ? PageRow::Tone::Bad : r.more_good ? PageRow::Tone::Good : PageRow::Tone::Faint;
     }
     if (r.deeds.empty()) continue;
     auto& deeds = row.add<Layout>().width(fill()).spacing(buttons ? gap : gap * 0.3).padding({w * 2, gap * 0.4, 0, gap * 0.4});

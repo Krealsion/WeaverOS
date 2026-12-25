@@ -40,7 +40,7 @@ known**: it may have been done. Look, with `status` or `log`, before you do it a
 
 ## The words
 
-`help` has those you need first, `help all` has every one, and `help get` says what one wants. Most are the words of the agents' [guest tool](../kit/guest/README.md), whose page says what each does. These are the person's:
+`help` has those you need first, `help get` says what one wants, and `help all`, or `F3`, opens [help](#help). Most are the words of the agents' [guest tool](../kit/guest/README.md), whose page says what each does. These are the person's:
 
 | You type | It does |
 |---|---|
@@ -61,6 +61,28 @@ known**: it may have been done. Look, with `status` or `log`, before you do it a
 | `clear`, `quit`, `quit now` | the window. `quit` ends nothing that still runs in a tab, and names it; `quit now` ends that too |
 
 A file that you name without its whole path is looked for in WeaverOS's own folder.
+
+## Help
+
+`F3` opens help over the whole window, wherever you are, and goes back to where you were. When something stands on your line, it opens at that word, and at the
+part of it that the caret is on.
+
+Its first page asks what you want to be able to do. Type a few letters of it, or take one of the quests below. **A quest begins with a wish, and you make it true**
+in a [practice room](room.md): a folder, a session and files of its own, which Windows keeps apart from yours. The page says what is wanted, and not what to type.
+Any way that leads there is a right one, as only what is so in the room counts. `Ctrl+H` gives a hint, then the word, then the steps.
+
+- **Each part of a line has something to say.** Point at it with the mouse, or go from one to the next by `Left` and `Right`.
+- `t` tries a step in the room, and `c` puts its line there for you to change first. The page says whether the same came out as it has.
+- `Ctrl+N` begins the room anew. You can do nothing wrong in there.
+- **While a caret stands somewhere, letters are typed.** `Escape` takes it away, and the letter beside a thing does it; `/` has the caret back.
+
+What you know by a quest is kept, in one sentence, under "What you know". Some have a tool besides: a word of your own, which goes into your file only when you say
+so, under the name you give it.
+
+Under the quests stand every word and every key. The entry of a word says what each of its parts is, what comes of it, and what goes wrong most often. The quests and
+entries are files in `help/`, and [its page](../help/README.md) says how one is written.
+
+On Linux there is no practice room yet: a quest can be read there, and not done.
 
 ## The whole screen
 

@@ -520,7 +520,7 @@ Page Terminal::decisions(int place) {
     if (chosen && !q->blocks.empty()) r.more = "It holds up: " + q->blocks + (r.more.empty() ? "" : "\n" + r.more);
     if (pending) {
       const auto seconds = std::max<std::int64_t>(1, std::chrono::ceil<std::chrono::seconds>(given->until - Clock::now()).count());
-      r.sign = "\xe2\x9c\x93", r.sign_tone = Tone::Good, r.more = (given->wrong.empty() ? "You answer: " : "NOT SENT, " + given->wrong + ": ") + given->words;
+      r.sign = "\xe2\x9c\x93", r.sign_tone = Tone::Good, r.more = (given->wrong.empty() ? "You answer: " : "NOT SENT, " + given->wrong + ": ") + given->words; r.more_good = true;
       r.deeds.push_back({"u", "Take it back", [this, id = q->id] { std::erase_if(_given, [&](const Given& g) { return g.q.id == id; }); }, false,
                          given->sent ? "it is on its way" : given->wrong.empty() ? std::format("it goes to {} in {} s", who, seconds) : "or leave it: it is tried again"});
     } else if (gone) r.sign = "\xe2\x9c\x93", r.sign_tone = Tone::Good, r.tone = Tone::Faint, r.more = "You answered: " + sent->second.words + ". " + who + " has not said yet that it was heard.", r.rows = 1;

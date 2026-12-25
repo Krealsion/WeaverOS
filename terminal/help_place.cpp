@@ -124,6 +124,7 @@ void Terminal::open_quest(const std::string& id) {
   HelpState& h = *_help;
   const Quest* q = h.book.quest(id);
   if (!q) return;
+  h.finder.set("");
   help_to(At::Quest, id);
   if (h.room.quest == id && (h.room.talk || !h.room.why_not.empty())) return;
   h.hints = q->goals.empty() ? 3 : 0, h.step = 0, h.put.clear(), h.put_in = false, h.closed.erase(id), h.typed.clear(), h.line.set("");

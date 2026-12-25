@@ -96,7 +96,7 @@ const std::map<std::string, std::function<Row(Saying&)>>& sentences() {
        }},
       {"move", [](Saying& s) {
          const std::string name = s.of("name"), where = s.raw("to") == "back" ? (void)s.of("to"), std::string("back to where it was") : "to " + s.of("to");
-         if (!s.is("now")) return Row{"shows what it would come to to move the folder of " + name + " " + where, "nothing is done until `now` stands at the end"};
+         if (!s.is("now")) return Row{"shows what moving the folder of " + name + " " + where + " would do", "nothing is done until `now` stands at the end"};
          return Row{"moves the folder of " + name + " " + where + ", while it is open", s.raw("to") == "back" ? "" : "`move " + name + " back` is the way back"};
        }},
       {"live", [](Saying& s) {

@@ -636,14 +636,10 @@ begin
   end;
 end;
 
-{ In the session's home, the copies of WeaverOS's own programs: nobody made those. }
-procedure TakeProgramsOutOfHome;
+procedure TakeProgramsOnce(const Home: String);
 var
-  Home: String;
   F: TFindRec;
 begin
-  Home := HomeFolder;
-  if not FileExists(Home + '\guests.json') then Exit;
   DelTree(Home + '\program', True, True, True);
   DelTree(Home + '\program.previous', True, True, True);
   DelTree(Home + '\program.refused', True, True, True);
@@ -657,6 +653,44 @@ begin
     end;
 end;
 
+{ In the session's home, the copies of WeaverOS's own programs: nobody made those. }
+procedure TakeProgramsOutOfHome;
+var
+  Home: String;
+  F: TFindRec;
+  I: Integer;
+  Left: Boolean;
+begin
+  Home := HomeFolder;
+  if not FileExists(Home + '\guests.json') then Exit;
+  { A program that has just ended may hold its file for a moment longer. }
+  for I := 1 to 25 do begin
+    TakeProgramsOnce(Home);
+    Left := DirExists(Home + '\program') or DirExists(Home + '\next') or DirExists(Home + '\program.previous');
+    if FindFirst(Home + '\weaveros-keeper*.exe', F) then begin
+      Left := True;
+      FindClose(F);
+    end;
+    if not Left then Exit;
+    Sleep(200);
+  end;
+end;
+
+{ `stop` is answered a moment before the session and its keeper are gone, and as long as they run nothing of theirs can be taken away. }
+function Ended(const App: String): Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  for I := 1 to 50 do begin
+    if not SessionRuns(App) then begin
+      Result := True;
+      Exit;
+    end;
+    Sleep(200);
+  end;
+end;
+
 procedure CurUninstallStepChanged(Step: TUninstallStep);
 var
   App, Data: String;
@@ -665,7 +699,7 @@ begin
   Data := DataFolder;
   if Step = usUninstall then begin
     IntoPath(App, False);
-    if not SessionRuns(App) then TakeProgramsOutOfHome;
+    if Ended(App) then TakeProgramsOutOfHome;
   end;
   { Only a folder that is WeaverOS's: WEAVEROS_DATA may name any. }
   if (Step = usPostUninstall) and not UninstallSilent and (FileExists(HomeFolder + '\guests.json') or FileExists(Data + '\terminal\settings.json')) then

@@ -1,0 +1,18 @@
+{
+ "form": 1,
+ "word": "log",
+ "for": "What happened here, row by row, and what agents noted for each other. Look here when something is not as you left it.",
+ "find": ["history", "what happened", "yesterday", "events"],
+ "changes": "looks",
+ "parts": {
+  "most": {"is": "How many rows, counted from the newest.", "without": "The last 30."},
+  "of": {"is": "Whose: `me` is your own, with what you typed, and `root` has what was done as root.", "without": "The shared one, which every agent reads too."}},
+ "room": "garden",
+ "comes": [
+  {
+   "say": "See the last three things.",
+   "type": "log 3",
+   "parts": [{"of": "[garden]", "in": "shows", "is": "Whom the row is about."}],
+   "so": "Each row has a number. `log show 7` has the seventh whole, and `log find <words>` looks for words."}],
+ "wrong": [],
+ "see": {"status": "how it is now", "notes": "what one application said", "logs": "the same to look through, over a whole tab"}}

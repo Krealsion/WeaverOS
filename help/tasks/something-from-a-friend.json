@@ -1,0 +1,44 @@
+{
+ "form": 1,
+ "title": "Something from a friend",
+ "minutes": 4,
+ "after": [],
+ "find": ["zip", "install", "put in", "first application", "may it run", "allow", "trust"],
+ "wish": "Grace has sent you her garden, and it lies in post. A second one lies beside it that calls itself nearly the same. Look at both.",
+ "goal": "Grace's garden is open, and the other one is not here.",
+ "room": {
+  "files": {"post/garden.zip": "piece:garden.zip", "post/gardden.zip": "piece:gardden.zip", "post/letter.txt": "text:Here is my garden, with five plants. All of it is in garden.zip.\n\nGrace\n"},
+  "session": true},
+ "done": [
+  {"is": "Grace's garden is here.", "says": "apps garden", "has": "from garden.zip"},
+  {"is": "You have looked at the other one, and said no.", "says": "log find said no to", "has": "gardden"},
+  {"is": "Nothing of the other one is here.", "says": "apps gardden", "has": "never here"}],
+ "hints": [
+  "WeaverOS asks you before anything new runs. In a few rows it says what comes in, who it is from and what it could do to you. Read them; there is no hurry.",
+  "`take` puts in what came as a .zip. A row that begins with CAREFUL is a reason to say no."],
+ "steps": [
+  {
+   "say": "Take Grace's. WeaverOS asks you first; say yes.",
+   "type": "take post/garden.zip",
+   "real": "take <file.zip>",
+   "answer": "yes",
+   "parts": [
+    {"of": "post/garden.zip", "is": "The file that came. On your own PC it is most often in Downloads, and a path with a blank in it stands in quotes."},
+    {"of": "Its maker says", "in": "asks", "is": "What stands in quotes are the maker's words, and not WeaverOS's. Nobody has looked whether they are true."},
+    {"of": "It cannot see your files", "in": "asks", "is": "The box it runs in keeps this, whoever made it. It is not a promise of the maker's."}],
+   "so": "Your yes is about this one, byte for byte. When a newer one comes, you are asked again."},
+  {
+   "say": "Now the other. Read what the window says before you answer it.",
+   "type": "take post/gardden.zip",
+   "real": "take <file.zip>",
+   "answer": "no",
+   "parts": [{"of": "CAREFUL", "in": "asks", "is": "A reason to say no, unless you know better. Here: the name is one letter away from one that you have."}],
+   "so": "It could do little harm, as it would be in the box as well. But it wants to be taken for something that it is not."},
+  {"say": "See what is here now.", "type": "apps", "so": "One garden, and it is Grace's. Of what you said no to, nothing is kept."}],
+ "ways": [
+  {
+   "say": "Yes to both. Now there are two gardens, and one of them is from nobody that you know.",
+   "lines": [{"type": "take post/garden.zip", "answer": "yes"}, {"type": "take post/gardden.zip", "answer": "yes"}],
+   "done": [true, false, false]}],
+ "know": "A yes is about one thing, and not about all that comes after it.",
+ "then": ["wrong-place"]}

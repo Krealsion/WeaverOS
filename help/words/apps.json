@@ -1,0 +1,26 @@
+{
+ "form": 1,
+ "word": "apps",
+ "for": "All that you have, open or not, and what you could have. With a name, everything about one: its version, where it came from, what it keeps.",
+ "find": ["list", "installed", "programs", "what do I have"],
+ "changes": "looks",
+ "parts": {"name": {"is": "One of them, by its name.", "without": "You see them all, each in a row."}},
+ "room": "garden",
+ "comes": [
+  {
+   "say": "See what you have.",
+   "type": "apps",
+   "parts": [
+    {"of": "boxed", "in": "shows", "is": "It runs in a box, with its window and what it keeps, and reaches nothing else of yours. `native` would be a program that can do what you can."},
+    {"of": "keeps", "in": "shows", "is": "What it remembers from one evening to the next, by its size."},
+    {"of": "by", "in": "shows", "is": "Who put it in here. After that stands what its maker says of it."}],
+   "so": "What you could have stands under it, once a list has something for you."},
+  {
+   "say": "Or all about one.",
+   "type": "apps garden",
+   "parts": [
+    {"of": "from garden.zip", "in": "shows", "is": "What it was put in from."},
+    {"of": "its library", "in": "shows", "is": "The file that runs. WeaverOS has a copy of its own, so you may delete the .zip."}],
+   "so": "When there was a version before it, that stands here too, and `back garden` returns to it."}],
+ "wrong": [{"say": "A letter is missing.", "type": "apps gardn", "so": "It is found by its whole name alone. `apps` has them all."}],
+ "see": {"status": "only what is open just now", "get": "have one of those that you could have", "drop": "be rid of one"}}

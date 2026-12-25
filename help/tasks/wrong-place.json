@@ -1,0 +1,56 @@
+{
+ "form": 1,
+ "title": "The garden stands in the wrong place",
+ "minutes": 4,
+ "after": ["something-from-a-friend"],
+ "find": ["move", "relocate", "put elsewhere", "another folder", "tidy up", "downloads"],
+ "wish": "You unpacked a garden into downloads, and it runs from there. That folder is emptied on Sundays, and your plants have only just come up.",
+ "goal": "The garden runs from apps/tools, and nobody who knew it has lost it.",
+ "room": {
+  "files": {"downloads/garden/garden.wasm": "piece:garden-1", "downloads/garden/assets/hedgehog.png": "piece:hedgehog.png", "downloads/invoice.txt": "text:Seeds, five kinds: 12.40\n", "apps/tools/": ""},
+  "session": true,
+  "before": ["load garden downloads/garden/garden.wasm"]},
+ "done": [
+  {"is": "It stands in apps/tools.", "there": "apps/tools/garden/garden.wasm"},
+  {"is": "Nothing of it is left in downloads.", "gone": "downloads/garden"},
+  {"is": "WeaverOS opens it from there, tomorrow too.", "says": "apps garden", "has": "apps/tools/garden/garden.wasm"}],
+ "hints": [
+  "You could drag the folder. Its files would be elsewhere then, and nobody would have been told. Who else knows today where the garden stands?",
+  "`move` takes a thing elsewhere, and tells whoever has to know. As long as you do not write `now` at the end, it only shows what it would do."],
+ "steps": [
+  {
+   "say": "First see where it runs from.",
+   "type": "apps garden",
+   "real": "apps <name>",
+   "parts": [
+    {"of": "garden", "is": "Its name. Whoever needs it asks by this, and not by its folder."},
+    {"of": "its library", "in": "shows", "is": "The file that it was opened from. It lies in downloads, and this is what would be lost on Sunday."}],
+   "so": "You call it by its name. Only this one row knows the folder."},
+  {
+   "say": "Ask what a move would do. Nothing is moved yet.",
+   "type": "move garden apps/tools",
+   "real": "move <name> <folder>",
+   "parts": [
+    {"of": "apps/tools", "is": "Where it is to go. This folder is there already, so the garden goes into it, and stands in apps/tools/garden."},
+    {"of": "told", "in": "shows", "is": "Who has to know it, and hears it from the move itself."},
+    {"of": "not known", "in": "shows", "is": "What nobody can look up for you: something of your own that has the old folder written in it."}],
+   "so": "Read who is told, and what is left for you. Then decide."},
+  {
+   "say": "Now do it.",
+   "type": "move garden apps/tools now",
+   "real": "move <name> <folder> now",
+   "parts": [{"of": "now", "is": "Your yes. The same line without it only looks."}],
+   "so": "All of it is moved, or nothing. It has looked afterwards whether each one knows."},
+  {
+   "say": "Look at that one row again.",
+   "type": "apps garden",
+   "real": "apps <name>",
+   "parts": [{"of": "its library", "in": "shows", "is": "The new place. After a restart the garden is opened from here."}],
+   "so": "The window stayed open all the while, and the plants are as they were."}],
+ "back": [
+  {"say": "Was it a bad idea? See the way back first.", "type": "move garden back", "so": "It knows where the garden came from."},
+  {"say": "And go it.", "type": "move garden back now", "so": "It stands in downloads again, still open."}],
+ "ways": [{"say": "Only looking moves nothing.", "lines": ["move garden apps/tools"], "done": [false, false, false]}],
+ "know": "Who asks by name need not know that it moved.",
+ "tool": {"name": "tidy {what}", "line": "move {what} C:/apps", "is": "shows how a thing would go to where your applications are; write your own folder in it"},
+ "then": ["something-from-a-friend"]}

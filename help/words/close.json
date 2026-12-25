@@ -1,0 +1,16 @@
+{
+ "form": 1,
+ "word": "close",
+ "for": "Close an application. What it keeps is put down first, and it stays closed, after a restart too, until you open it again.",
+ "find": ["end", "exit", "shut", "window"],
+ "changes": "changes",
+ "parts": {"name": {"is": "Which one. `close` with no name after it closes this window, as `quit` does."}},
+ "room": "garden",
+ "comes": [
+  {
+   "say": "Close it.",
+   "type": "close garden",
+   "parts": [{"of": "what it keeps is put down", "in": "shows", "is": "It is written to the disk now. Nothing is lost by closing."}],
+   "so": "The cross of its window does less: it only puts the window away."}],
+ "wrong": [{"say": "It is not here.", "type": "close gardn", "so": "Only what is open can be closed. `status` shows that."}],
+ "see": {"launch": "open it again", "drop": "be rid of it", "quit": "close this window, and leave the applications open"}}

@@ -1,0 +1,13 @@
+{
+ "form": 1,
+ "word": "back",
+ "for": "Return to the version before, for when the newer one is worse. The newer one is not gone: `back` once more brings it again.",
+ "find": ["undo", "older", "previous version", "downgrade", "return"],
+ "changes": "asks",
+ "parts": {
+  "name": {"is": "Which one."},
+  "as_it_was": {"is": "With what was kept at the moment when the newer one came. What you did in it since then is gone.", "without": "What you did since then goes on in the older one."}},
+ "room": {"like": "garden", "before": ["take post/garden-2.zip"]},
+ "comes": [{"say": "Go back to the one before.", "type": "back garden", "answer": "yes", "so": "You are asked, as other code runs from now on. The plants that you watered meanwhile are still watered."}],
+ "wrong": [{"say": "It is on no list.", "type": "back gardn", "so": "Only what you have can go back. `apps <name>` says whether there was one before."}],
+ "see": {"get": "have the newer one", "take": "put in one that you have as a .zip"}}

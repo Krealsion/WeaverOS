@@ -1,0 +1,57 @@
+{
+ "form": 1,
+ "title": "One wrong word",
+ "minutes": 6,
+ "after": [],
+ "find": ["find in files", "search", "replace", "edit", "change a file", "grep", "text"],
+ "wish": "Your notes call the baker Joana. Her name is Joanna. It is wrong in more than one of them, and you do not remember which. Joana is somebody else as well: your cousin.",
+ "goal": "The baker is called Joanna wherever she is meant, and your cousin has kept her name.",
+ "room": {
+  "files": {
+   "notes/bread.txt": "text:Ask Joana for some of her rye starter.\n",
+   "notes/market.txt": "text:Saturday: Joana's stall is the one by the fountain.\n",
+   "notes/summer.txt": "text:Joana, my cousin, comes in July with the children.\n",
+   "notes/shopping.txt": "text:Milk, rye flour, salt.\n"},
+  "session": false},
+ "done": [
+  {"is": "The note about the bread has it right.", "file": "notes/bread.txt", "has": "Joanna"},
+  {"is": "The note about the market has it right.", "file": "notes/market.txt", "has": "Joanna's stall"},
+  {"is": "Your cousin is still Joana.", "file": "notes/summer.txt", "has": "Joana, my cousin"}],
+ "hints": [
+  "Do not change anything yet. First see every place in which the word stands, and decide for each who is meant.",
+  "`Select-String` shows each row that has a word, and the file it is in. `-replace` writes another word in its place."],
+ "steps": [
+  {
+   "say": "See every place where it stands.",
+   "at": "shell",
+   "type": "Select-String Joana notes/*.txt",
+   "real": "Select-String <word> <folder>/*.txt",
+   "parts": [
+    {"of": "Select-String", "is": "Windows' own way to look for words in files."},
+    {"of": "notes/*.txt", "is": "Where to look: `*` stands for any name, so this is every .txt in notes."},
+    {"of": ":1:", "in": "shows", "is": "The row of the file that it was found in."}],
+   "so": "Three places, and in one of them it is your cousin."},
+  {
+   "say": "Put it right in the first of the two that you mean.",
+   "at": "shell",
+   "type": "(Get-Content notes/bread.txt) -replace 'Joana', 'Joanna' | Set-Content notes/bread.txt",
+   "real": "(Get-Content <file>) -replace '<old>', '<new>' | Set-Content <file>",
+   "parts": [
+    {"of": "(Get-Content notes/bread.txt)", "is": "All of the file, read to its end. Without the brackets it would still be open when it is written."},
+    {"of": "-replace 'Joana', 'Joanna'", "is": "The word as it stands there, and what comes in its place. Large and small letters are alike to it."},
+    {"of": "|", "is": "Hands what comes out on the left to what stands on the right."},
+    {"of": "Set-Content notes/bread.txt", "is": "Writes it into the file, in place of all that was in it."}],
+   "so": "It says nothing when all went well. So look afterwards."},
+  {"say": "And in the second.", "at": "shell", "type": "(Get-Content notes/market.txt) -replace 'Joana', 'Joanna' | Set-Content notes/market.txt", "so": "The third you leave as it is."},
+  {
+   "say": "Look at all of them once more.",
+   "at": "shell",
+   "type": "Select-String 'Joana|Joanna' notes/*.txt",
+   "parts": [{"of": "'Joana|Joanna'", "is": "Either of the two: here `|` stands between quotes, and means \"or\"."}],
+   "so": "Two are Joanna now, and one is Joana, as she should be."}],
+ "ways": [
+  {
+   "say": "All of them at once. That is quick, and your cousin has lost her name.",
+   "lines": [{"at": "shell", "type": "Get-ChildItem notes/*.txt | ForEach-Object { (Get-Content $_) -replace 'Joana', 'Joanna' | Set-Content $_ }"}],
+   "done": [true, true, false]}],
+ "know": "Look at every place first. Then change those that you mean."}

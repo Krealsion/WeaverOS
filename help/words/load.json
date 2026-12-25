@@ -1,0 +1,20 @@
+{
+ "form": 1,
+ "word": "load",
+ "for": "Open an application from the file that your build made, while you are still at work on it. When it is finished, `take` puts it in for good.",
+ "find": ["develop", "build", "wasm", "library", "watch"],
+ "changes": "asks",
+ "parts": {
+  "name": {"is": "What it is called here from now on. What it keeps is found again by this name, so leave it as it is once you use it."},
+  "path": {"is": "The file that the build made: a .wasm, or a .dll of Windows'. The last lines of `make` have it whole."},
+  "assets": {"is": "The folder of its pictures and sounds.", "without": "The folder `assets` beside its file, when there is one."},
+  "watch": {"is": "Each newer build is taken as soon as it is made, and the window goes on where it was.", "without": "It stays as it was loaded, until you type `reload`."}},
+ "room": "work",
+ "comes": [
+  {
+   "say": "Open your garden, and have each newer build at once.",
+   "type": "load garden work/garden/garden.wasm --watch",
+   "answer": "yes",
+   "so": "Leave it open while you work. Build again, and look at the window."}],
+ "wrong": [{"say": "There is no such file.", "type": "load garden work/gardn.wasm", "so": "Has it been built? `make` says where the file is."}],
+ "see": {"take": "put in what is finished", "reload": "take the newer build now", "move": "put its folder elsewhere"}}

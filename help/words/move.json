@@ -1,0 +1,13 @@
+{
+ "form": 1,
+ "word": "move",
+ "for": "Put an application that you work on into another folder, while it is open. It tells whoever has to know, and shows you first who that is.",
+ "find": ["relocate", "folder", "another place", "tidy"],
+ "changes": "changes",
+ "parts": {
+  "name": {"is": "Which one, by its name and not by its folder."},
+  "to": {"is": "Where it is to go. A folder that is there is gone into; any other is its new name. `back` is where it came from."}},
+ "room": {"like": "work", "files": {"apps/tools/": ""}, "before": ["load garden work/garden/garden.wasm"]},
+ "comes": [{"say": "See what would happen.", "type": "move garden apps/tools", "so": "Nothing is done yet. The same line with `now` at its end does it."}],
+ "wrong": [{"say": "Nothing is called so.", "type": "move gardn apps/tools", "so": "`apps` has the names. A thing is moved by its name, wherever it stands."}],
+ "see": {"load": "open it from a file", "apps": "see which folder it runs from"}}

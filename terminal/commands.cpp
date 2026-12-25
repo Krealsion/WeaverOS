@@ -1,5 +1,7 @@
 #include "commands.hpp"
 
+#include <zengine/kept.hpp>
+
 #include <algorithm>
 #include <charconv>
 #include <format>
@@ -255,6 +257,25 @@ std::string usage(const Command& c) {
     out += " " + (w.must ? one : "[" + one + "]");
   }
   return out;
+}
+
+std::string as_json() {
+  using zen::Kept;
+  constexpr const char* kinds[] = {"word", "rest", "each", "path", "number", "flag"};
+  Kept::List words;
+  for (const Command& c : commands()) {
+    Kept one(Kept::Map{});
+    Kept::List parts;
+    for (const Wants& w : c.wants) {
+      if (w.option == "--tag") continue; // for programs, as in `usage`
+      Kept part(Kept::Map{});
+      part["name"] = w.field, part["kind"] = kinds[int(w.what)], part["given"] = w.given, part["must"] = w.must, part["option"] = w.option;
+      parts.push_back(std::move(part));
+    }
+    one["word"] = c.word, one["help"] = c.help, one["usage"] = usage(c), one["asks_session"] = !c.shape.empty(), one["parts"] = Kept(std::move(parts));
+    words.push_back(std::move(one));
+  }
+  return Kept(std::move(words)).to_text();
 }
 
 std::string as_typed(const loom::Cell& c) {

@@ -1,0 +1,19 @@
+{
+ "form": 1,
+ "word": "take",
+ "for": "Put in an application that came as a .zip, from a friend or out of your own build. A newer one takes the place of the one you have, and goes on with what that kept.",
+ "find": ["zip", "install", "put in", "unpack", "upgrade"],
+ "changes": "asks",
+ "parts": {"path": {"is": "The .zip. A path with a blank in it stands in quotes; in Windows' Explorer, a right click on the file and `Copy as path` has it ready."}},
+ "room": "garden",
+ "comes": [
+  {
+   "say": "Take a newer one.",
+   "type": "take post/garden-2.zip",
+   "answer": "yes",
+   "parts": [{"of": "What it remembers goes on in this one", "in": "asks", "is": "Your plants are handed to the newer garden. `back garden` returns to the older one."}],
+   "so": "The window stays, and what is in it goes on. You may delete the .zip now."}],
+ "wrong": [
+  {"say": "That is no .zip.", "type": "take post/letter.txt", "so": "Unpack nothing yourself: `take` wants the .zip as it came."},
+  {"say": "The file is not there.", "type": "take post/gardn.zip", "so": "Look at the whole path in the answer: that is where it was looked for."}],
+ "see": {"get": "have one from the list, or from a page on GitHub", "load": "open one from the file of your own build", "drop": "be rid of it again"}}

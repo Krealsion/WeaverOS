@@ -29,7 +29,7 @@
    "so": "You call it by its name. Only this one row knows the folder.",
    "shows": [
     "garden build 6750e4bd, boxed",
-    "  open since 2026-12-25 00:08, keeps 547 bytes",
+    "  open since 2026-12-25 00:19, keeps 547 bytes",
     "  never installed: it is Robin's, from the folder it was built in",
     "  its library: {room}\\downloads\\garden\\garden.wasm"],
    "or": [
@@ -84,7 +84,7 @@
    "so": "The window stayed open all the while, and the plants are as they were.",
    "shows": [
     "garden build 6750e4bd, boxed",
-    "  open since 2026-12-25 00:08, keeps 547 bytes",
+    "  open since 2026-12-25 00:19, keeps 547 bytes",
     "  never installed: it is Robin's, from the folder it was built in",
     "  its library: {room}\\apps\\tools\\garden\\garden.wasm"]}],
  "back": [
@@ -107,19 +107,39 @@
   {
    "say": "Drag the folder, as everybody does. Its window stays open, and nobody has been told.",
    "lines": [
-    {"say": "Drag it over to apps/tools.", "drag": "downloads/garden", "to": "apps/tools"},
+    {"say": "Drag it over to apps/tools.", "drag": "downloads/garden", "to": "apps/tools", "shows": []},
     {
      "say": "Ask how things are.",
      "type": "status",
      "so": "It has noticed, and says what is wrong and what to do. Nothing is lost yet: it runs on until the next restart.",
-     "parts": [{"of": "tells whoever has to know", "in": "shows", "is": "Moving the files was the smaller half. This is the other."}]}],
+     "parts": [{"of": "tells whoever has to know", "in": "shows", "is": "Moving the files was the smaller half. This is the other."}],
+     "shows": [
+      "WeaverOS runs since 2026-12-25 00:20:03, and asks you before anything new runs.",
+      "In it:",
+      "  garden           in trouble",
+      "    TROUBLE: its folder is not there any more: {room}\\downloads\\garden. It runs on, and does not come back after a restart. `move garden <where it is now>` tells whoever has to know",
+      "Here now: Robin.",
+      "What it keeps is in {home}. It is process 36820."]}],
    "done": [true, true, false, true]},
   {
    "say": "It is dragged already? `move` puts that right as well.",
    "lines": [
     {"drag": "downloads/garden", "to": "apps/tools"},
-    {"say": "Say where it is now.", "type": "move garden apps/tools/garden", "so": "It sees that the garden is there already. What is left to do is to tell everybody."},
-    {"say": "And have them told.", "type": "move garden apps/tools/garden now", "so": "Now it is as if you had moved it so from the beginning."}],
+    {
+     "say": "Say where it is now.",
+     "type": "move garden apps/tools/garden",
+     "so": "It sees that the garden is there already. What is left to do is to tell everybody.",
+     "shows": [
+      "garden is at {room}\\apps\\tools\\garden already, and nobody was told. It was at {room}\\downloads\\garden. Its window stays open.",
+      "  told       the session: where its library and its files are, and what comes back after a restart",
+      "  told       the yes that you gave for its files",
+      "  not known  scripts and shortcuts of your own elsewhere that name the old folder",
+      "Nothing is done yet: the same line with `now` at its end does it."]},
+    {
+     "say": "And have them told.",
+     "type": "move garden apps/tools/garden now",
+     "so": "Now it is as if you had moved it so from the beginning.",
+     "shows": ["garden is at {room}\\apps\\tools\\garden now, and its window stayed open. Told, and looked at afterwards: the session, the yes for its files."]}],
    "done": [true, true, true, true]}],
  "know": "What has a name can move and still be found.",
  "tool": {

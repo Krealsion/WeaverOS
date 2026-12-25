@@ -60,6 +60,7 @@ struct HelpState {
   std::string on, pointed; ///< the part one stands on, and the one the mouse is at
   std::string put;         ///< what came of putting the tool in
   bool put_in = false, tell_first = false;
+  bool moved = false; ///< one chose for oneself since something was typed into the finder
   bool down = false;  ///< a hint came, and is to be seen
   bool shows = false; ///< what the page has of a step stands there though the room said the same
   std::set<std::string> closed; ///< reward put away, to look at the steps

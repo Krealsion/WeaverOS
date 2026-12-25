@@ -84,6 +84,7 @@ if(PROJECT_IS_TOP_LEVEL) # a piece's own project takes what is above, and builds
   add_custom_target(loom-python ALL COMMENT ""
     COMMAND "${CMAKE_COMMAND}" -E copy_directory_if_different "${loom_source}/python/loom_session" "${CMAKE_BINARY_DIR}/loom_python/loom_session" VERBATIM)
   add_dependencies(living-session loom-python)
+  add_custom_target(help-zips ALL COMMENT "" COMMAND "${CMAKE_COMMAND}" "-DFROM=${CMAKE_CURRENT_SOURCE_DIR}" -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/book_zips.cmake" VERBATIM)
   if(WIN32 OR WEAVEROS_SDL_IS_OWN)
     # The folder that is handed out (docs/handed-out.md): cmake --build build --config Release --target weaveros-ship
     # On Linux it carries its own SDL, so it is made in a build of -DWEAVEROS_OWN_SDL=ON (release/linux/fresh_linux.py).

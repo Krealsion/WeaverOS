@@ -131,7 +131,7 @@ def main():
         out = ("README.md", "CONTRIBUTING.md", "docs/handed-out.md", "docs/handed-out-linux.md", *gone)
         shipped = {n: t for n, t in all_.items() if n == first or n not in out and n.split("/")[0] in ("AGENTS.md", "docs", "kit", "THIRD_PARTY_NOTICES.md") and not n.startswith(("kit/mutate/", "kit/checks/"))}
         start = lambda n, first=first: "README.md" if n == first else n  # noqa: E731
-        there = lambda to, out=out, first=first: to == "README.md" or to not in out and (is_there(to) if to.split("/")[0] in ("docs", "kit", "prompts", "applications", "AGENTS.md", "LICENSE", "THIRD_PARTY_NOTICES.md", "setup.cmd", *MADE) else False) and not to.startswith(("kit/mutate", "kit/checks"))  # noqa: E731,E501
+        there = lambda to, out=out, first=first: to == "README.md" or to not in out and (is_there(to) if to.split("/")[0] in ("docs", "help", "kit", "prompts", "applications", "AGENTS.md", "LICENSE", "THIRD_PARTY_NOTICES.md", "setup.cmd", *MADE) else False) and not to.startswith(("kit/mutate", "kit/checks"))  # noqa: E731,E501
         not_there = lost(shipped, there, start)
         c.that("and in the folder that is handed out for %s" % system, not not_there, not_there)
     c.that("what a page tells one to type is there", not unknown(all_), unknown(all_))

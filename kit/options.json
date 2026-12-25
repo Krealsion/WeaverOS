@@ -94,6 +94,7 @@
     {"name": "WEAVEROS_CHECK_PATIENCE", "says": "How many times as long as usual a check waits for what is to come."},
     {"name": "WEAVEROS_MAY_END_WITH_ME", "says": "Who starts a session where all that is started is held, as in an agent's shell, knows that it ends with that."},
     {"name": "WEAVEROS_NEEDS_LIST", "says": "Another list than `needs.json` for `needs`."},
+    {"name": "WEAVEROS_CHECK_ROOM", "says": "The check of help: a Python program that speaks as a practice room does, in its place."},
     {"name": "WEAVEROS_CHECK_PORTS", "says": "The ports that the runner gave to a check."},
     {"name": "WEAVEROS_TEST_PORTS", "says": "Among which ports the runner finds some: `21000-21899`."},
     {"name": "WEAVEROS_CHECK_GH", "says": "The check of the git windows: a stand-in for GitHub's own program, `gh`."},

@@ -35,6 +35,7 @@ struct Quest {
     std::string name, line, is, blank; ///< `blank`: what is wanted in it, as a sentence
   };
   std::string id, title, use, wish, goal, know;
+  std::string waits; ///< for what it cannot be done yet: then it is on no board, and in the book all the same
   std::vector<std::string> goals; ///< a sentence for each thing that has to be so; none: it is read, and not done
   std::vector<std::string> find, hints, then, plays;
   std::vector<HelpStep> steps;

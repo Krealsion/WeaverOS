@@ -70,7 +70,12 @@ def board(p):
     p.that("F3 opens help over the whole window, with the quests to choose from", t.until(lambda: "What do you want to be able to do?" in words(t) and "The garden stands in the wrong place" in words(t)) and t.shows()["at"] == "help", words(t))
     p.that("what the first of them wants is said before one begins", "What is wanted:" in words(t), words(t))
     book = json.load(open(os.path.join(REPO, "help", "book.json"), encoding="utf-8"))
-    p.that("each quest of each shelf stands there", all(task(q)["title"] in words(t) for s in book["shelves"] for q in s["quests"]), words(t))
+    all_ = [task(q) for s in book["shelves"] for q in s["quests"]]
+    waits = [q["title"] for q in all_ if q.get("waits")]
+    p.that("each quest of each shelf stands there", all("○ " + q["title"] in words(t) for q in all_ if not q.get("waits")), words(t))
+    p.that("one that cannot be done yet is no quest there", waits and not any("○ " + w in words(t) for w in waits), (waits, words(t)))
+    p.that("and a shelf with nothing to do yet is only named", all(s["title"] in words(t).split("  Later\n")[1].split("To look up")[0] for s in book["shelves"] if s.get("later") and all(task(q).get("waits") for q in s["quests"])), words(t)[-900:])
+    p.that("at its foot it says which WeaverOS this is", "This is WeaverOS 0." in words(t), words(t)[-300:])
     p.that("and no file of the book is broken", "cannot be read" not in words(t) and "has no" not in words(t), words(t)[-400:])
     t.key(F3)
     p.that("F3 goes back to the line", t.until(lambda: t.shows()["at"] == "you" and not page(t)), t.shows()["at"])
@@ -83,12 +88,23 @@ def board(p):
     p.that("what is not there is said, with what to do", t.until(lambda: "Nothing here is called so" in words(t)), words(t))
     t.key(apart.ESCAPE)
     t.until(lambda: "find > |" in words(t))
-    t.key(apart.ESCAPE)
-    t.until(lambda: "find > |" not in words(t))
     typed(t, "2")
-    p.that("with no caret a number chooses", t.until(lambda: "> 2 " in words(t)), words(t))
+    p.that("while nothing is looked for a number chooses", t.until(lambda: "\n> 2 " in words(t)), words(t))
     t.key(apart.ESCAPE)
-    p.that("Escape leaves it from there", t.until(lambda: t.shows()["at"] == "you"), t.shows()["at"])
+    p.that("Escape goes back to the line, as F3 does", t.until(lambda: t.shows()["at"] == "you"), t.shows()["at"])
+    t.type("half a line")
+    t.key(F3)
+    t.until(lambda: page(t))
+    typed(t, "status")
+    p.that("a word that only looks can be done from here: that is its first row, with what it comes to", t.until(lambda: "\n> status" in words(t) and "Enter does it on your line." in words(t) and "living.AskStatus" in words(t)), words(t))
+    t.key(apart.ENTER)
+    p.that("Enter does it on the line, and what stood there comes back", t.until(lambda: "Here now: joshua" in t.said()) and t.shows()["at"] == "you" and t.until(lambda: t.shows()["line"] == "half a line"), (t.shows()["line"], t.said()[-300:]))
+    t.key(F3)
+    t.until(lambda: page(t))
+    typed(t, "close")
+    p.that("one that does more is not what Enter does first: `close` may be a word that one looks for", t.until(lambda: "close|" in words(t) and "Enter does it on your line." in words(t)) and "\n> " in words(t).split("find > ")[1].split("On your line")[0], words(t))
+    t.key(apart.ESCAPE), t.key(apart.ESCAPE)
+    t.until(lambda: t.shows()["at"] == "you")
 
 
 def looked_up(p):
@@ -124,7 +140,7 @@ def looked_up(p):
     typed(t, "status")
     t.until(lambda: "Words" in words(t))
     for _ in range(12):
-        if "\n> status" in words(t):
+        if "\n> status" in words(t).split("Words", 1)[-1]:
             break
         t.key(apart.DOWN)
         time.sleep(0.15)

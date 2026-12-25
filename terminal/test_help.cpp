@@ -25,7 +25,7 @@ struct Folder {
     put("words/load.json", R"({"for": "You build something, and want to see it.", "parts": {"name": "What it is called from now on."}})");
   }
   ~Folder() { std::error_code none; fs::remove_all(at, none); }
-  void put(const char* name, const std::string& text) {
+  void put(const char* name, const std::string& text) const {
     fs::create_directories((at / name).parent_path());
     std::ofstream(at / name, std::ios::binary) << text;
   }
@@ -56,6 +56,10 @@ ZEN_TEST("a few letters of what one wants to do find it") {
   ZEN_CHECK_SAME(first("full scr"), "full");
   ZEN_CHECK_SAME(first("gard zebra"), "nothing"); // each word has to be there
   ZEN_CHECK_SAME(first(" "), "nothing");
+  // One that cannot be done yet is in the book, and nobody is led to it.
+  f.put("tasks/later.json", R"({"form": 1, "title": "Zebra crossing", "waits": "There is no editor yet.", "steps": [{"say": "Look.", "type": "apps garden"}]})");
+  const HelpBook again = HelpBook::read(f.at);
+  ZEN_CHECK(again.quest("later") && find_in(again, "zebra").empty() && again.with("apps").empty());
 }
 
 ZEN_TEST("each part of a line says what it is: by the step, by the word's entry, or by the word") {

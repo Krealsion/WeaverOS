@@ -87,7 +87,7 @@ HelpBook HelpBook::read(const fs::path& folder) {
   each_of("tasks", [&](const Kept& all, const fs::path& file) {
     Quest q;
     q.id = whole_file_name(file), q.file = file;
-    q.title = text(all, "title"), q.use = text(all, "for"), q.wish = text(all, "wish"), q.goal = text(all, "goal"), q.know = text(all, "know");
+    q.title = text(all, "title"), q.use = text(all, "for"), q.wish = text(all, "wish"), q.goal = text(all, "goal"), q.know = text(all, "know"), q.waits = text(all, "waits");
     q.find = texts(all, "find"), q.hints = texts(all, "hints"), q.then = texts(all, "then");
     if (const Kept* room = all.find("room"); room && room->map()) q.plays = texts(*room, "plays");
     for (const Kept& g : list(all, "done"))
@@ -113,13 +113,15 @@ HelpBook HelpBook::read(const fs::path& folder) {
   each_of("words", [&](const Kept& all, const fs::path& file) {
     HelpEntry e;
     e.use = text(all, "for"), e.find = texts(all, "find");
-    if (const Kept* parts = all.find("parts"); parts && parts->map())
-      for (const auto& [name, is] : *parts->map())
+    if (const Kept* parts = all.find("parts"); parts && parts->map()) {
+      for (const auto& [name, is] : *parts->map()) {
         if (is.as_text()) e.parts[name] = clean(*is.as_text());
         else if (is.map()) {
           e.parts[name] = text(is, "is");
           if (const std::string none = text(is, "without"); !none.empty()) e.without[name] = none;
         }
+      }
+    }
     e.changes = text(all, "changes");
     if (const Kept* comes = all.find("comes"); comes && comes->map()) e.comes.push_back(step_of(*comes));
     for (const Kept& s : list(all, "comes"))
@@ -155,7 +157,7 @@ const HelpEntry* HelpBook::entry(const std::string& word) const {
 std::vector<const Quest*> HelpBook::with(const std::string& word) const {
   std::vector<const Quest*> out;
   for (const auto& [_, q] : quests)
-    if (std::ranges::any_of(q.steps, [&](const HelpStep& s) { const Command* c = command_of(s.type); return c && c->word == word; })) out.push_back(&q);
+    if (q.waits.empty() && std::ranges::any_of(q.steps, [&](const HelpStep& s) { const Command* c = command_of(s.type); return c && c->word == word; })) out.push_back(&q);
   return out;
 }
 
@@ -182,6 +184,7 @@ std::vector<FoundInHelp> find_in(const HelpBook& book, const std::string& typed)
     return s;
   };
   for (const auto& [id, q] : book.quests) {
+    if (!q.waits.empty()) continue;
     std::string steps;
     for (const HelpStep& s : q.steps) steps += s.say + " " + s.type + " ";
     if (const int n = count({{q.title, 20}, {joined(q.find), 16}, {q.goal, 10}, {q.wish + " " + q.use, 8}, {steps, 4}})) out.push_back({FoundInHelp::Is::Quest, id, q.title, q.wish.empty() ? q.use : q.wish, n + 2});
@@ -212,6 +215,7 @@ std::string says_of(const Wants& w, const HelpEntry* e) {
   case Wants::What::Rest: return "All that is left of the line, as you type it.";
   case Wants::What::Each: return "One word after the other, each for itself.";
   case Wants::What::Path: return "A file or a folder, from the folder the terminal works in, or its whole path.";
+  case Wants::What::Place: return "A folder, by its path; or the word `back`.";
   case Wants::What::Number: return "A whole number" + (w.given.empty() ? std::string(".") : "; " + w.given + " when you leave it out.");
   case Wants::What::Flag: return "It counts when it is there, and takes nothing after it.";
   }

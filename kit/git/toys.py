@@ -35,7 +35,7 @@ class Toys:
         """Has https://github.com lead into a folder of these toys, and a stand-in play GitHub's own tool."""
         with open(self.path("gitconfig"), "a", encoding="utf-8") as f:
             f.write("[url \"%s/\"]\n\tinsteadOf = https://github.com/\n" % self.path("github").replace("\\", "/"))
-        self.write("gh.json", json.dumps({"signed_in": not signed_in or bool(signed_in[0])}))
+        self.write("gh.json", json.dumps({"signed_in": not signed_in or bool(signed_in[0]), "folder": self.path("github")}))
         self.env.update({"WEAVEROS_CHECK_GH": os.path.join(os.path.dirname(os.path.abspath(__file__)), "stand_in_gh.py"), "WEAVEROS_CHECK_GH_STATE": self.path("gh.json")})
         os.environ.update({k: self.env[k] for k in ("WEAVEROS_CHECK_GH", "WEAVEROS_CHECK_GH_STATE")})
 
@@ -147,4 +147,27 @@ def an_evening(top):
     t.commit("recipes", "Bread", {"bread.md": "Flour, water, salt.\n"})
     t.by_somebody_else("recipes", {"soup.md": "Onions.\n"}, "Soup")
     t.repository("notes", remote=False)
+    return t
+
+
+def a_morning(top):
+    """What somebody has who goes to GitHub with several at once: Loom with a dozen commits, Zengine that names one of them, WeaverOS that names one of
+    Zengine's, and a garden that needs nobody. GitHub is a folder here, and its tool a stand-in."""
+    t = Toys(top)
+    t.github()
+    for name, where in (("loom", "Loom"), ("zengine", "Zengine"), ("weaveros", "WeaverOS"), ("garden", "Garden")):
+        t.repository(name, {"README.md": "# %s\n" % where, ".github/workflows/test.yml": "on: pull_request\n", **({name + ".json": "{}\n"} if name in ("zengine", "weaveros") else {})}, remote=False)
+        t.at_github(name, "Krealsion/" + where)
+    dozen = ("A guest learns at once that its host is gone", "The client keeps an answer that has arrived", "The time that one allows counts for the whole call", "A null in the C interface is an answer and no crash",
+             "A library that is still written is refused in words", "GCC 15 builds it", "Ubuntu 26.04 builds it", "Code that was replaced is let go", "Its threads end before it does", "The bridge says who was turned away")
+    for i, title in enumerate(dozen):
+        t.commit("loom", title + "\n\nWhat was met, and why it is done so.", {"src/part%d.cpp" % i: "// %s\n" % title * (8 + i)})
+    t.git("loom", "switch", "-q", "-c", "day/bridge-ends")
+    t.commit("loom", "The bridge ends with the last who speaks over it", {"src/bridge.cpp": "// ends\n" * 20})
+    t.git("loom", "switch", "-q", "main")
+    loom = t.merge("loom", "day/bridge-ends", "Merge day/bridge-ends: the bridge ends with the last who speaks over it")
+    t.commit("zengine", "stands-on.json: Loom at %s" % loom[:7], {"zengine.json": json.dumps({"loom": {"ref": loom}}, indent=2) + "\n"})
+    zengine = t.commit("zengine", "Tiles say how far they are from a goal", {"src/grid.cpp": "// tiles\n" * 60, "docs/tiles.md": "# Tiles\n"})
+    t.commit("weaveros", "weaveros.json: Zengine at %s" % zengine[:7], {"weaveros.json": json.dumps({"zengine": {"ref": zengine}}, indent=2) + "\n"})
+    t.commit("garden", "The garden waters itself", {"water.py": "GARDEN = 'wet'\n"})
     return t

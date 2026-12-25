@@ -1,7 +1,7 @@
 """test_git: what the git windows find in a repository, what they look for before something is sent, and that they send that and
 nothing else. With toy repositories, whose other side is a folder beside them; no terminal.
 """
-CHECK = {"seconds": 60, "needs": ["git"], "parts": {"review": {}, "commit": {}, "pulls": {}, "chain": {}, "reads": {}, "looks": {}, "sends": {}, "window": {}, "hostile": {}}}
+CHECK = {"seconds": 60, "needs": ["git"], "parts": {"review": {}, "commit": {}, "pulls": {}, "says": {}, "way": {}, "chain": {}, "reads": {}, "looks": {}, "sends": {}, "window": {}, "hostile": {}}}
 
 import os
 import queue
@@ -22,6 +22,7 @@ import pulls  # noqa: E402
 import repos  # noqa: E402
 import repository as repo  # noqa: E402
 import reviewing  # noqa: E402
+import saying  # noqa: E402
 import sending  # noqa: E402
 import toys  # noqa: E402
 import window as window_  # noqa: E402
@@ -601,13 +602,41 @@ def the_pulls(c):
     h = Hands("push", t.path("loom"), size=(130, 60))
     h.press("home")
     text = h.press("o")
-    for words in ("Open a pull request for loom?", "title   On Windows a port in use is refused", "4 commits:", "- A lane", "- Merge night/ports", "  - A port in use is refused", "on-windows-a-port-in-use, which is new there", "main of github.com/Krealsion/Loom",
-                  "gh pr create --repo Krealsion/Loom --base main --head on-windows-a-port-in-use", here[:9]):
+    for words in ("Open a pull request for loom?", "what gets better, and", "what stays as it was", "how it was seen to", "It says nothing yet to who looks at it", "4 commits, ", "main of github.com/Krealsion/Loom", "gh pr create --repo Krealsion/Loom --base main"):
         c.that("before the yes it shows: " + words, words in text, text)
+    c.that("the commits are no text, and stand folded below", "A lane" not in text and here[:9] not in text.replace("git -C", "").split("what will be done")[0], text)
+    text = h.press("f")
+    c.that("and `f` unfolds them", all(w in text for w in ("A lane", "Merge night/ports", "A port in use is refused")), text)
+    h.press("f")
+    c.that("with no title there is no yes", "It has no title yet: `1` writes it" in h.press("y") and there("a-change") == "", h.draw())
+    h.press("escape"), h.press("home", "o")
+    # who writes is led from one question to the next, and each letter is kept
+    text = h.press("1", *"On Windows a port in use is refused", "enter")
+    c.that("after the title it asks what gets better", h.hub.writing is not None and "what gets better, and for whom" in h.hub.writing.label, text)
+    c.that("and the branch is called by the title", "on-windows-a-port-in-use, which is new there" in text and "--head on-windows-a-port-in-use" in text, text)
+    h.press(*"Two programs on one port do not fight.", "enter", "enter", *"- the second says so", "escape")
+    c.that("then what stays", "what stays as it was" in h.hub.writing.label, h.hub.writing.label)
+    h.press("escape")
+    c.that("and nothing more, where nothing was written", h.hub.writing is None and "It does not say what stays as it was" in h.draw(), h.draw())
+    text = h.press("4", *"by a test on both", "escape")
+    said = h.hub.pages[-1].words
+    c.that("all of it is one text, in the order in which it is read", said == "Two programs on one port do not fight.\n\n- the second says so\n\n**How it was seen to hold:** by a test on both\n", said)
+    c.that("it is kept, also when the window is closed", "On Windows a port in use is refused" in Hands("push", t.path("loom"), size=(130, 60)).press("home", "o"), "")
+    h.press("t", "ctrl-u", *"A lane", "enter")
+    text = h.press("y")
+    c.that("a title that is one commit's is asked about before the yes", "The title is that of one commit, and 4 go in" in text and "once more opens it as it is" in " ".join(text.split()) and there("a-lane") == "", text)
+    h.press("t", "ctrl-u", *"On Windows a port in use is refused", "enter")
+    h.press("w", "ctrl-end", "ctrl-home"), h.press("escape")
+    h.hub.pages[-1].words = "4 commits:\n\n- A lane\n- Merge night/ports: on Windows a port in use is refused\n"
+    h.hub.pages[-1].keep()
+    c.that("and so is a text that is a list of the commits", "The text is a list of the commits" in h.press("y") and there("on-windows-a-port-in-use") == "", h.draw())
+    h.hub.pages[-1].words = "Two programs on one port do not fight.\n\n- A lane\n\n**How it was seen to hold:** by a test on both\n"
+    h.hub.pages[-1].keep()
+    h.draw()
     c.that("nothing was sent by looking", there("on-windows-a-port-in-use") == "" and not [x for x in t.gh_state()["calls"] if x["words"][:2] == ["pr", "create"]])
-    h.press("t", "ctrl-u", *"A port in use is refused", "enter")
+    h.press("t", "ctrl-u", *"A port that is taken is refused", "enter")
     text = h.press("w", *"What a maker met.", "enter", "enter", "escape")
-    c.that("title and text are written over", "title   A port in use is refused" in text and "What a maker met." in text and "4 commits:" in text, text)
+    c.that("title and text are written over", "A port that is taken is refused" in text and "What a maker met." in text and "- A lane" in text, text)
     h.press("b", "ctrl-u", *"no name", "enter")
     c.that("a branch has a name that git takes", "no name for a branch" in h.draw())
     text = h.press("ctrl-u", *"day/ports", "enter")
@@ -616,20 +645,37 @@ def the_pulls(c):
     c.that("it goes only into a branch that is there", "There is no branch nowhere there" in " ".join(h.draw().split()))
     h.press("escape", "d")
     c.that("n sends nothing", "Nothing was sent" in h.press("n") and there("day/ports") == "")
-    h.press("home", "o"), h.press("t", "ctrl-u", *"A port in use is refused", "enter"), h.press("w", *"What a maker met: \u65e5\u672c", "enter", "escape")
+    h.press("home", "o"), h.press("t", "ctrl-u", *"A port that is taken is refused", "enter"), h.press("w", *"What a maker met: \u65e5\u672c", "enter", "escape")
     text = h.press("y")
     call = next((x for x in t.gh_state()["calls"] if x["words"][:2] == ["pr", "create"]), {"words": [], "given": ""})
-    c.that("after the yes the branch is there, and main as it was", there("on-windows-a-port-in-use") == here and there("main") == main, text)
-    c.that("and gh was given the title and the text", call["words"][call["words"].index("--title") + 1] == "A port in use is refused" and call["given"].startswith("What a maker met: \u65e5\u672c\n") and "--draft" not in call["words"], call)
+    c.that("after the yes the branch is there, and main as it was", there("a-port-that-is-taken-is") == here and there("main") == main, text)
+    c.that("and gh was given the title and the text", call["words"][call["words"].index("--title") + 1] == "A port that is taken is refused" and call["given"].startswith("What a maker met: \u65e5\u672c\n") and "--draft" not in call["words"], call)
     c.that("its address is there, to open and to copy", "https://github.com/Krealsion/Loom/pull/64" in text and h.press("c") and c.copies[-1] == "https://github.com/Krealsion/Loom/pull/64", (text, c.copies[-1:]))
     h.press("enter")
     c.that("it opens in the browser, when that is asked for", seen == ["https://github.com/Krealsion/Loom/pull/64"], seen)
     # a second time for the same branch
     h.press("escape"), h.press("home", "o")
+    text = h.draw()
+    c.that("where one is open for these very commits, that one is shown, and no other is opened", "#64" in text and "A port that is taken is refused" in text and "is open for just these commits" in text, text)
+    h.press("escape")
+    t.commit("loom", "And one more", {"e.txt": "1\n"}), h.press("r")
+    text = h.press("home", "o")
+    c.that("with a commit more, that goes on top of the one that is open", "Send what is new to #64 of loom?" in text and "And one more" in text and "gh pr create" not in text and "A lane" not in text, text)
+    n = len([x for x in t.gh_state()["calls"] if x["words"][:2] == ["pr", "create"]])
     text = h.press("y")
-    c.that("for a branch that has one already, that one is said", "pull/64" in text and "It is there" in text, text)
+    here = t.git("loom", "rev-parse", "main")
+    c.that("and its branch has it then, by the yes alone", there("a-port-that-is-taken-is") == here and "pull/64" in text and "It is open: A port that is taken is refused" in text and n == len([x for x in t.gh_state()["calls"] if x["words"][:2] == ["pr", "create"]]), text)
+    # another one, as if there were none
+    t.gh_state(pulls=[]), t.git("github/Krealsion/Loom.git", "update-ref", "-d", "refs/heads/a-port-that-is-taken-is")
     # a line that no history here takes
-    h.press("escape"), h.press("home", "o")
+    def says(title, words):
+        page = h.hub.pages[-1]
+        page.write("title", title)
+        page.words = words
+        page.keep()
+        return h.draw()
+    whole = "They do not fight any more.\n\n**What stays as it was:** all else\n\n**How it was seen to hold:** by a test\n"
+    h.press("escape"), h.press("r"), h.press("home", "o"), says("Ports are told from each other", whole)
     text = h.press("w", "end", "enter", "enter", *"Co-Authored-By: Claude <noreply@anthropic.com>", "escape")
     c.that("a line that credits an AI is held, as the merge writes the text into the history", "It credits an AI" in text and "a word is asked for" in text and "It has a co-author line" not in text, text)
     n = len([x for x in t.gh_state()["calls"] if x["words"][:2] == ["pr", "create"]])
@@ -638,9 +684,9 @@ def the_pulls(c):
     h.press("n")
     # gh says no
     t.gh_state(pulls=[], refuses="pull request create failed: GraphQL: something (createPullRequest)\n")
-    h.press("home", "o")
+    h.press("home", "o"), says("Ports are told from each other", whole)
     text = h.press("y")
-    c.that("when gh refuses, that is said, with GitHub's own page for it", "was not opened" in text and "something (createPullRequest)" in " ".join(text.split()) and "compare/main...on-windows-a-port-in-use?expand=1" in "".join(text.split()), text)
+    c.that("when gh refuses, that is said, with GitHub's own page for it", "was not opened" in text and "something (createPullRequest)" in " ".join(text.split()) and "compare/main...ports-are-told-from-each-other?expand=1" in "".join(text.split()), text)
     # nobody is signed in: it works all the same
     t.gh_state(signed_in=False, refuses="")
     t.commit("loom", "One more", {"c.txt": "1\n"}), seen.clear()
@@ -661,10 +707,11 @@ def the_pulls(c):
         os.environ["WEAVEROS_CHECK_GH"] = t.env["WEAVEROS_CHECK_GH"]
     # what moves between the look and the yes
     t.gh_state(signed_in=True, pulls=[])
-    h.press("escape"), h.press("home", "o"), h.press("t", "ctrl-u", *"My own title", "enter")
+    h.press("escape"), h.press("r"), h.press("home", "o"), says("My own title", whole)
     later = t.commit("loom", "In the meantime", {"d.txt": "1\n"})
     text = h.press("y")
-    c.that("what moved is shown again, with the words that were written", "Something moved since you looked" in text and "My own title" in text and later[:9] in text and not t.gh_state()["pulls"], text)
+    c.that("what moved is shown again, with the words that were written", "Something moved since you looked" in text and "My own title" in text and "What stays" not in text and "all else" in text and not t.gh_state()["pulls"], text)
+    c.that("with the commit that came", later[:9] in h.press("f"), h.draw())
     h.press("y")
     c.that("and then it goes", [p["title"] for p in t.gh_state()["pulls"]] == ["My own title"])
     # one commit; and what the project wants them to begin with
@@ -684,16 +731,139 @@ def the_pulls(c):
     c.that("the one for this commit is what it begins with", pulls.begun(r, r.commits) == ("The garden waters itself", "Nobody has to be at home.\n\n- caf\u00e9\n"), pulls.begun(r, r.commits))
     h = Hands("push", t.path("garden"))
     text = h.press("home", "o")
-    c.that("and the window shows it whole, and says that an agent wrote it", "The garden waters itself" in text and "Nobody has to be at home." in text and "an agent of yours wrote them" in " ".join(text.split()), text)
+    c.that("and the window shows it whole, and says that an agent wrote it", "The garden waters itself" in text and "Nobody has to be at home." in text and "An agent of yours wrote this, and laid it ready for just this commit" in " ".join(text.split()), text)
     text = h.press("t", "ctrl-u", *"My own title", "enter")
-    c.that("what was changed is one's own, and no agent's", "My own title" in text and "an agent of yours wrote them" not in " ".join(text.split()), text)
-    os.remove(t.path("data/config.txt"))
+    c.that("what was changed is one's own, and no agent's", "My own title" in text and "An agent of yours wrote this" not in text and "You wrote this" in text, text)
+    c.that("and the agent's can be had again", "The garden waters itself" in h.press("a") and "An agent of yours wrote this" in h.draw(), h.draw())
+    h.press("n")
+    lay("0123456789")
+    text = " ".join(h.press("home", "o").split())
+    c.that("one that lies there for another commit is not taken, and that is said", "laid words ready, and for the commit 012345678: you stand on %s" % r.sha[:9] in text and "Nobody has to be at home" not in text, text)
+    text = " ".join(h.press("a").split())
+    c.that("but by who asks for it", "Nobody has to be at home." in text and "does it say what came since?" in text, text)
+    h.press("n"), os.remove(t.path("data/config.txt")), os.remove(t.path("data/git/pull-requests.json"))
     h = Hands("push", t.path("garden"))
     c.that("a branch of its own keeps its name", "day/water, which is new there" in h.press("home", "o"), h.draw())
     t.repository("elsewhere")
     h = Hands("push", t.path("elsewhere"))
     t.commit("elsewhere", "x"), h.press("r")
     c.that("one that does not go to GitHub is told so", "opened at GitHub from here" in h.press("home", "o"), h.draw()[-300:])
+
+
+def says(c):
+    """The text of a pull request: its parts, whoever wrote it, and what of it is asked about."""
+    by_hand = "Loom keeps its word.\n\n**What gets better**\n\n- more\n\n**What stays as it was:** no message is another.\n\n**How it was seen to hold:** by tests, on both.\n\nThe commits tell the rest. Please merge with a merge commit.\n"
+    c.that("a text that somebody wrote is found in its parts", [saying.part(by_hand, n) for n in ("stays", "held")] == ["no message is another.", "by tests, on both."] and saying.part(by_hand, "better").endswith("- more"), saying.parts(by_hand))
+    c.that("a part that is put back is no change", saying.put(by_hand, "stays", saying.part(by_hand, "stays")) == by_hand, saying.put(by_hand, "stays", saying.part(by_hand, "stays")))
+    c.that("another one changes that part alone", saying.put(by_hand, "stays", "all of it") == by_hand.replace("no message is another.", "all of it"), saying.put(by_hand, "stays", "all of it"))
+    c.that("one that goes takes its heading along, and nothing else", saying.put(by_hand, "stays", "") == by_hand.replace("**What stays as it was:** no message is another.\n\n", ""), saying.put(by_hand, "stays", ""))
+    text = saying.put(saying.put(saying.put("", "held", "seen"), "better", "Good"), "stays", "- a\n- b")
+    c.that("written in any order it reads in the one", text == "Good\n\n**What stays as it was:**\n\n- a\n- b\n\n**How it was seen to hold:** seen\n", text)
+    text = saying.put("Good\n\nPlease merge with a merge commit.\n", "held", "seen")
+    c.that("what is said to who merges stays at the end", text == "Good\n\n**How it was seen to hold:** seen\n\nPlease merge with a merge commit.\n", text)
+    template = "## What changed\n\n## How it was tested\n"
+    c.that("a heading of the project's own is one, too", "## How it was tested\nby eye\n" in saying.put(template, "held", "by eye").replace("\n\n", "\n"), saying.put(template, "held", "by eye"))
+    c.that("words in a sentence are no heading", "held" not in saying.parts("It says how it was seen to hold.\nHow it was seen: well.\n"))
+    titles = ["A port is told", "A lane keeps its order", "Merge x: y"]
+    asks = lambda title, text, begins="": [(name, much) for _, name, much in saying.wants(title, text, titles, begins)]  # noqa: E731
+    c.that("nothing said is asked about", asks("Ports", "") == [("better", True)] and asks("Ports", template, template) == [("better", True)], asks("Ports", ""))
+    c.that("so is a list of the commits, however it is written", all(asks("Ports", text)[:1] == [("better", True)] for text in ("- A port is told\n- A lane keeps its order\n", "3 commits:\n\n- x\n", "* 0123456789 A port is told.\n* 9876543210 a lane keeps its order\n")), "")
+    c.that("and a title that is one of theirs", ("title", True) in asks("A port is told", by_hand), asks("A port is told", by_hand))
+    c.that("one that says all of it is asked nothing", asks("Ports are told", by_hand) == [], asks("Ports are told", by_hand))
+    c.that("and one that names a commit is no list of them", ("better", True) not in asks("Ports", "Everybody hears which port is taken.\n\n- A port is told\n- and the second program says so\n- which took an hour before\n"))
+    kept = saying.Kept()
+    os.makedirs(os.path.dirname(kept.path), exist_ok=True)
+    for bad in ("", "[1]", "{\"a/b\": 3}", "{\"a/b\": {\"title\": 1, \"text\": []}}", "[" * 5000):
+        with open(kept.path, "w", encoding="utf-8") as f:
+            f.write(bad)
+        c.that("a file that is not as it should be is none", kept.of("a/b") is None, bad[:20])
+    kept.keep("a/b", "T", "caf\u00e9", 5)
+    c.that("what is kept is there again", saying.Kept().of("a/b") == ("T", "caf\u00e9", 5), saying.Kept().of("a/b"))
+    kept.keep("a/b", "", "", 0)
+    c.that("and gone when nothing is left of it", saying.Kept().all() == {}, saying.Kept().all())
+
+    def pull(**more):
+        return reviewing.Pull("a/b", {"number": 1, "headRefOid": "a" * 40, "baseRefName": "main", "createdAt": "2026-12-24T08:00:00Z", "mergeable": "MERGEABLE", **more})
+    check = lambda name, end="", state="COMPLETED": {"name": name, "status": state, "conclusion": end}  # noqa: E731
+    for what, more, says_, how in (("nothing", {}, "", None), ("what changed the same places", {"mergeable": "CONFLICTING"}, "changed the same places", reviewing.STOPS), ("a check that is red, by its name", {"statusCheckRollup": [check("linux", "FAILURE"), check("windows", "SUCCESS")]}, "A check is red: linux", reviewing.STOPS),
+                                   ("checks that still run, how many", {"statusCheckRollup": [check("linux", "", "IN_PROGRESS"), check("windows", "SUCCESS")]}, "1 of 2 checks have not ended", reviewing.WAITS), ("changes that somebody asked for", {"reviewDecision": "CHANGES_REQUESTED"}, "asked for changes", reviewing.STOPS),
+                                   ("a yes that is missing", {"reviewDecision": "REVIEW_REQUIRED"}, "without somebody's yes", reviewing.STOPS), ("a draft", {"isDraft": True}, "It is a draft", reviewing.STOPS), ("rules that nobody tells", {"mergeStateStatus": "BLOCKED"}, "The rules of main", reviewing.STOPS),
+                                   ("what GitHub does not know yet", {"mergeable": "UNKNOWN"}, "still works out", reviewing.WAITS)):
+        way = reviewing.in_the_way(pull(**more), time.time())
+        c.that("what is in the way of a merge is said: " + what, way == [] if not says_ else len(way) == 1 and says_ in way[0][0] and way[0][1] == how, way)
+    fresh = pull(createdAt=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
+    c.that("one that was opened this minute waits for its checks", "has not begun" in str(reviewing.in_the_way(fresh, time.time())), reviewing.in_the_way(fresh, time.time()))
+
+
+def the_way(c):
+    """Three that need each other, from the list to the last merge, as somebody goes it who was never there."""
+    t = c.t = toys.a_morning(c.t.path("morning"))
+    os.environ["GIT_CONFIG_GLOBAL"] = t.path("gitconfig")
+    h = Hands("push", t.top, size=(150, 45))
+    main = lambda where: t.git("github/Krealsion/%s.git" % where, "rev-parse", "main")  # noqa: E731
+    looked = []
+
+    def checks(end):
+        """What GitHub's checks say from now on; and the window looks once more, as it does by itself after some seconds."""
+        s = t.gh_state()
+        for p in s["pulls"]:
+            p["statusCheckRollup"] = [{"name": "windows", "status": "COMPLETED", "conclusion": "SUCCESS"}, {"name": "linux", "status": "COMPLETED" if end else "IN_PROGRESS", "conclusion": end}]
+        t.gh_state(pulls=s["pulls"])
+        looked.append(1)
+        h.hub.pages[-1].look_on(time.monotonic() + 1000 * len(looked))
+        h.settle()
+        return h.draw()
+
+    def write(title):
+        return h.press("1", *title, "enter", *"Everybody has it better", "escape", *"All else", "escape", *"by a test", "escape")
+    text = h.draw()
+    c.that("the list says what the two ways are", "`p` then sends it straight to its branch" in text and "`o` opens a pull request instead" in text and "To send 4" in text and "Pull requests" in text, text)
+    for name in ("weaveros", "loom", "zengine"):
+        h.press(h.letter(name))
+    text = h.press("o")
+    names = [w for w in re.findall(r"^ \d  \S+\s+(\w+)", text, re.M)]
+    c.that("several go one after the other, in the order in which they need each other", names == ["loom", "zengine", "weaveros"] and "after loom, as it names a commit of that" in text and "0 of 3 are in" in text, text)
+    c.that("and what comes next is chosen, and said", "Enter  opens the pull request for loom" in text, text[-300:])
+    h.press("enter")
+    before = main("Loom")
+    write("Loom keeps its word")
+    text = h.press("y")
+    c.that("once it is open, it says what comes now", all(w in text for w in ("It is open: Loom keeps its word", "What comes now", "GitHub has not begun to try it yet", "Then `g` merges it, with a merge commit", "zengine is next: `n` opens its pull request")), text)
+    text = checks("")
+    c.that("how far the checks are", "1 of 2 checks have not ended" in text and "about ten" in text, text)
+    text = checks("FAILURE")
+    c.that("one that is red, by its name", "A check is red: linux" in text and "\u25b6" not in text, text)
+    text = checks("SUCCESS")
+    c.that("and that nothing is in the way any more, with the key that merges", "GitHub tried it, and nothing is in the way" in text and " g  merges it" in text, text)
+    text = h.press("g")
+    c.that("the merge is asked about, and it is a merge commit unless one says otherwise", "Merge #64 into main" in text and "(\u25cf) a merge commit" in text and main("Loom") == before, text)
+    text = h.press("y")
+    c.that("then it is in, by a merge commit", "It is in main now, by a merge commit" in text and t.git("github/Krealsion/Loom.git", "rev-list", "--parents", "-1", "main").count(" ") == 2, text)
+    c.that("the next one is the usual step", " n  opens the one for zengine" in h.draw() or "zengine is next: `n`" in text, h.draw())
+    text = h.press("n")
+    c.that("which is not told that the one before were missing: that went there a minute ago", "Open a pull request for zengine?" in text and "nobody else can get" not in text, text)
+    write("Zengine knows the way"), h.press("y")
+    text = h.press("escape")
+    c.that("back on the list of them the first is ticked off", "1 of 3 is in" in text and "\u221a  loom      is in main, by #64" in text and "#65 is open" in text, text)
+    s = t.gh_state()      # somebody merges that one in the browser
+    s["pulls"][1]["state"] = "MERGED"
+    t.gh_state(pulls=s["pulls"])
+    text = checks("SUCCESS")
+    c.that("one that was merged elsewhere is ticked off, too", "2 of 3 are in" in text and "Enter  opens the pull request for weaveros" in text, text)
+    text = h.press("escape")
+    c.that("in the list one that only has something newer there is in nobody's way", "nothing to send" in text and "Nothing of yours waits here" in text and "something is in the way" not in text, text)
+    # the other list, by one key
+    s["pulls"][1]["state"] = "OPEN"
+    t.gh_state(pulls=s["pulls"])
+    h.press("r")
+    text = h.draw()
+    c.that("the list says of a repository which one is open, and what is in its way", "pull request #65 is open: " in text and "Pull requests 1" in text, text)
+    text = h.press("tab")
+    c.that("one key goes over to those that are open", "PULLS" in text and "#65" in text and "GitHub has not begun to try it yet" in text, text)
+    c.that("and back", "PUSH" in h.press("tab"), h.draw())
+    y = next(i for i, row in enumerate(h.draw().split("\n")) if "Pull requests" in row)
+    h.hub.hears(("mouse", "click", h.draw().split("\n")[y].index("Pull requests"), y))
+    c.that("so does the mouse", "PULLS" in h.draw(), h.draw())
 
 
 def the_commit(c):
@@ -951,7 +1121,7 @@ def the_review(c):
     c.that("the review can be drawn at every size", True)
 
 
-PARTS = {"review": (the_review, {}), "commit": (the_commit, {}), "pulls": (the_pulls, {}), "chain": (chain, {}), "reads": (reads, {}), "looks": (the_looks, {}), "sends": (sends, {}), "window": (window, {}), "hostile": (hostile, {})}
+PARTS = {"review": (the_review, {}), "commit": (the_commit, {}), "pulls": (the_pulls, {}), "says": (says, {}), "way": (the_way, {}), "chain": (chain, {}), "reads": (reads, {}), "looks": (the_looks, {}), "sends": (sends, {}), "window": (window, {}), "hostile": (hostile, {})}
 
 if __name__ == "__main__":
     sys.exit(own.tried(Git, PARTS))

@@ -1,17 +1,41 @@
 """stand_in_gh: plays GitHub's own tool for the checks of the git windows, from a file beside it, and writes down what it was asked.
-It speaks to nobody. `WEAVEROS_CHECK_GH` names it; its state is the JSON file that `WEAVEROS_CHECK_GH_STATE` names."""
+It speaks to nobody. Where the file names the `folder` in which the other sides lie, a pull request has the commits that its branch has there,
+and a merge is one. `WEAVEROS_CHECK_GH` names it; its state is the JSON file that `WEAVEROS_CHECK_GH_STATE` names."""
 import json
 import os
 import re
+import subprocess
 import sys
+import time
 
 STATE = os.environ["WEAVEROS_CHECK_GH_STATE"]
 
 
+def alone(do):
+    """Done by one of us at a time: a window asks several at once, and all of them write into the one file."""
+    lock, end = STATE + ".lock", time.monotonic() + 30
+    while True:
+        try:
+            os.mkdir(lock)
+            break
+        except OSError:
+            if time.monotonic() > end:
+                raise
+            time.sleep(0.02)
+    try:
+        return do()
+    finally:
+        os.rmdir(lock)
+
+
 def main(words):
+    given = sys.stdin.buffer.read().decode("utf-8")
+    return alone(lambda: played(words, given))
+
+
+def played(words, given):
     with open(STATE, encoding="utf-8") as f:
         s = json.load(f)
-    given = sys.stdin.buffer.read().decode("utf-8")
     s.setdefault("calls", []).append({"words": words, "given": given})
     out, wrong = answer(s, words, given)
     with open(STATE, "w", encoding="utf-8") as f:
@@ -19,6 +43,11 @@ def main(words):
     sys.stdout.buffer.write(out.encode("utf-8"))      # as it is, with no other ends of rows
     sys.stderr.buffer.write(wrong.encode("utf-8"))
     return 1 if wrong else 0
+
+
+def git(s, where, *words):
+    """What git says in the folder that plays that place."""
+    return subprocess.run(["git", "-C", os.path.join(s["folder"], *where.split("/")) + ".git", *words], capture_output=True, text=True, encoding="utf-8", check=True).stdout.strip()
 
 
 def after(words, name):
@@ -39,6 +68,11 @@ def answer(s, words, given):
             return "", s["refuses"]
         n = 64 + len(s["pulls"])
         p = {"where": where, "number": n, "headRefName": head, "baseRefName": after(words, "--base"), "title": after(words, "--title"), "body": given, "isDraft": "--draft" in words, "url": "https://github.com/%s/pull/%d" % (where, n)}
+        if s.get("folder"):
+            now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+            log = git(s, where, "log", "--format=%H%x1f%s%x1f%an", "refs/heads/%s..refs/heads/%s" % (p["baseRefName"], head)).splitlines()
+            p.update(real=True, headRefOid=git(s, where, "rev-parse", "refs/heads/" + head), createdAt=now, updatedAt=now, author={"login": s.get("me", "Krealsion")}, statusCheckRollup=s.get("checks", []),
+                     commits=[{"oid": c[0], "messageHeadline": c[1], "messageBody": "", "authors": [{"name": c[2]}]} for c in (row.split("\x1f") for row in reversed(log))])
         s["pulls"].append(p)
         return p["url"] + "\n", ""
     if words[:2] == ["api", "user"]:
@@ -61,6 +95,10 @@ def answer(s, words, given):
             if s.get("refuses"):
                 return "", s["refuses"]
             p["state"], p["merged"] = "MERGED", next(w for w in words if w in ("--merge", "--squash", "--rebase"))
+            if p.get("real") and p["merged"] == "--merge":
+                base, tree = "refs/heads/" + p["baseRefName"], git(s, where, "merge-tree", "--write-tree", p["baseRefName"], p["headRefName"]).splitlines()[0]
+                made = git(s, where, "-c", "user.name=GitHub", "-c", "user.email=noreply@github.com", "commit-tree", tree, "-p", base, "-p", p["headRefOid"], "-m", "Merge pull request #%d from %s" % (p["number"], p["headRefName"]))
+                git(s, where, "update-ref", base, made)
             return "", ""
     if words[0] == "api":
         m = re.fullmatch(r"repos/(.+)/pulls/(\d+)/(reviews|comments\?per_page=100)", words[-1] if words[1] != "--method" else words[3])
@@ -78,7 +116,7 @@ def answer(s, words, given):
 def whole(p):
     """One as gh tells of it, with what was not said of it."""
     return {"author": {"login": "somebody"}, "createdAt": "2026-12-24T08:00:00Z", "updatedAt": "2026-12-24T10:00:00Z", "additions": 2, "deletions": 1, "changedFiles": 1, "headRefOid": "a" * 40, "reviewDecision": "",
-            "statusCheckRollup": [], "mergeable": "MERGEABLE", "isDraft": False, "body": "", "baseRefName": "main", **p}
+            "statusCheckRollup": [], "mergeable": "MERGEABLE", "state": "OPEN", "isDraft": False, "body": "", "baseRefName": "main", **p}
 
 
 if __name__ == "__main__":

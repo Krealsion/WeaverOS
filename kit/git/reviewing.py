@@ -9,7 +9,7 @@ import pulls
 from repository import Wrong, system
 from screen.words import moment
 
-LIST = "number,title,author,createdAt,updatedAt,isDraft,additions,deletions,changedFiles,headRefName,baseRefName,headRefOid,reviewDecision,statusCheckRollup,mergeable,url,body"
+LIST = "number,title,author,createdAt,updatedAt,isDraft,additions,deletions,changedFiles,headRefName,baseRefName,headRefOid,reviewDecision,statusCheckRollup,mergeable,mergeStateStatus,state,url,body"
 MOST = 100
 VERDICTS = {"APPROVE": "takes it", "REQUEST_CHANGES": "asks for changes", "COMMENT": "only says something"}
 WAYS = {"--merge": "a merge commit: every commit goes in as it is", "--squash": "squashed: all of it becomes one new commit", "--rebase": "rebased: each commit is made anew on top"}
@@ -46,7 +46,8 @@ class Pull:
         self.draft = said.get("isDraft") is True
         self.more, self.less, self.files = number(said, "additions"), number(said, "deletions"), number(said, "changedFiles")
         self.head, self.base, self.sha = words(said, "headRefName", 300), words(said, "baseRefName", 300), words(said, "headRefOid", 64)
-        self.decision, self.mergeable = words(said, "reviewDecision"), words(said, "mergeable")
+        self.decision, self.mergeable, self.rules = words(said, "reviewDecision"), words(said, "mergeable"), words(said, "mergeStateStatus")
+        self.state = words(said, "state").upper() or "OPEN"      # OPEN, MERGED, CLOSED
         self.checks = [Check(c) for c in said.get("statusCheckRollup") or [] if isinstance(c, dict)][:500] if isinstance(said.get("statusCheckRollup"), list) else []
         if not self.n or not re.fullmatch(r"[0-9a-f]{40,64}", self.sha):
             raise Wrong("what gh said of one of %s has no number or no commit" % where)
@@ -58,16 +59,55 @@ class Pull:
         return sum(c.state == state for c in self.checks)
 
 
+STOPS, WAITS = "somebody has to do something", "it goes on by itself"
+
+
+def in_the_way(p, now=None):
+    """[(a sentence, STOPS or WAITS)] of what holds the merge up, what stops it first; nothing in it: it can be merged."""
+    out, into = [], p.base or "the branch"
+    if p.mergeable == "CONFLICTING":
+        out.append(("It and %s changed the same places. Who wrote it brings %s into it first" % (into, into), STOPS))
+    red, runs = [c.name for c in p.checks if c.state == "red"], [c for c in p.checks if c.state == "runs"]
+    if red:
+        out.append(("%s is red: %s. `o` shows why, in your browser" % ("A check" if len(red) == 1 else "%d checks" % len(red), ", ".join(red[:3]) + (" and more" if len(red) > 3 else "")), STOPS))
+    if p.decision == "CHANGES_REQUESTED":
+        out.append(("Somebody asked for changes, and did not take that back yet", STOPS))
+    elif p.decision == "REVIEW_REQUIRED":
+        out.append(("%s takes nothing without somebody's yes, and nobody gave it yet" % into, STOPS))
+    if p.draft:
+        out.append(("It is a draft: who wrote it says that it is not done. At GitHub it is made ready", STOPS))
+    if runs:
+        out.append(("GitHub still tries it: %s" % ("its check has not ended" if len(p.checks) == 1 else "%d of %d checks have not ended" % (len(runs), len(p.checks))), WAITS))
+    elif not p.checks and now is not None and 0 <= now - p.made < 90:      # they begin some seconds after it is opened
+        out.append(("GitHub has not begun to try it yet. If the project has checks, they begin within a minute or two", WAITS))
+    if p.mergeable == "UNKNOWN" and not out:
+        out.append(("GitHub still works out whether it fits into %s" % into, WAITS))
+    if p.rules == "BLOCKED" and not out:
+        out.append(("The rules of %s hold it back, and GitHub does not say here which. `o` shows it, in your browser" % into, STOPS))
+    return out
+
+
 def open_ones(where):
     """[Pull] of one repository, the one that was touched last first."""
     said = pulls.said_as_json(pulls.gh("pr", "list", "--repo", where, "--state", "open", "--limit", str(MOST), "--json", LIST))
     return sorted((Pull(where, p) for p in said if isinstance(p, dict)), key=lambda p: -p.at) if isinstance(said, list) else []
 
 
+def view(where, n):
+    """One of them as it is now, also when it is merged by now."""
+    said = pulls.said_as_json(pulls.gh("pr", "view", str(n), "--repo", where, "--json", LIST))
+    return Pull(where, said if isinstance(said, dict) else {})
+
+
 def once_more(p):
     """The same one as it is now."""
-    said = pulls.said_as_json(pulls.gh("pr", "view", str(p.n), "--repo", p.where, "--json", LIST))
-    return Pull(p.where, said if isinstance(said, dict) else {})
+    return view(p.where, p.n)
+
+
+def at(address):
+    """The one at this address, or None when it is none of GitHub's."""
+    m = re.match(r"https://github\.com/([\w.-]+/[\w.-]+)/pull/(\d+)", address)
+    return view(m[1], int(m[2])) if m else None
 
 
 def me():

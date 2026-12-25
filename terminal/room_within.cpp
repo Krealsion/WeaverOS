@@ -210,16 +210,18 @@ private:
     std::string label = hidden ? "" : "r" + std::to_string(++_labels);
     std::set<std::uint64_t> open{r.kind == Kind::Ask ? _link->ask(r.to, *r.message, r.seconds) : _link->send(r.to, *r.message)};
     std::vector<std::string> awaited;
+    std::uint64_t heard = 0; ///< asked after `approvals wait`: once it is answered, the session has that one too
     const Command* shown_as = r.command;
     out.ok = true;
     while (!open.empty() || !awaited.empty()) {
       if (!awaited.empty())
-        if (const auto shape = _link->shape("living.AwaitApproval", 1)) {
+        if (const auto shape = _link->shape("living.AwaitApproval", 1), look = _link->shape("living.LookApprovals", 1); shape && look) {
           for (const std::string& name : std::exchange(awaited, {})) {
             loom::Value v(shape);
             v.set("name", loom::Cell::text(name));
             open.insert(_link->ask({"living.desk"}, v, 900));
           }
+          heard = _link->ask({"living.desk"}, loom::Value(look));
           shown_as = command_named("approvals wait");
         }
       for (const Arrival& a : _link->take()) {
@@ -228,6 +230,7 @@ private:
           if (!hidden && a.value && a.value->schema().name() == "living.OnItsWay") add(a.value->get("words")->as_text());
           continue;
         }
+        if (heard && a.ask == heard) heard = 0;
         if (open.erase(a.ask) == 0) continue;
         // As the terminal does (Terminal::ended), and in its words.
         if (a.kind == Is::Answer) {
@@ -238,7 +241,7 @@ private:
             if (const std::size_t from = k + waits.size(), to = words.find(hears, from); to != std::string::npos) {
               awaited.push_back(words.substr(from, to - from));
               const int more = words[to + hears.size()] == ';';
-              words.erase(k - more, to + hears.size() - k + 2 * more);
+              words.erase(k - more, to + hears.size() - k + more);
             }
           if (const loom::Cell* ok = a.value->get("ok"); ok && ok->is(loom::Kind::Bool) && !ok->as_bool()) out.ok = false;
           if (!hidden) _answers.insert_or_assign(label, *a.value);
@@ -254,7 +257,8 @@ private:
         }
       }
       if (open.empty() && awaited.empty()) break;
-      hear_question();
+      // An answer that came before anybody waits for it would be told in other words than one that is waited for.
+      if (awaited.empty() && !heard) hear_question();
       if (_asking) {
         const auto from = Clock::now();
         if (!answered()) std::this_thread::sleep_for(std::chrono::milliseconds(10));
@@ -279,6 +283,20 @@ private:
     if (!said.words.empty())
       for (const std::string& row : rows_of(said.words)) out.rows.push_back(named(row));
     return out;
+  }
+
+  /// As one does it in Explorer, and nobody is told: into `to` where that is a folder, and else it is called that.
+  Came drag(const std::string& what, const std::string& to) {
+    std::error_code bad, none;
+    const fs::path from = at(what).lexically_normal();
+    fs::path goal = at(to).lexically_normal();
+    if (!goal.has_filename()) goal = goal.parent_path();
+    const fs::path name = from.has_filename() ? from.filename() : from.parent_path().filename();
+    if (fs::is_directory(goal, none)) goal /= name;
+    if (what.empty() || to.empty() || !fs::exists(from, none)) return {false, {"there is no '" + what + "' in the room to drag, or nowhere to drag it to"}, {}};
+    if (fs::exists(goal, none)) return {false, {"there is a '" + slashes(utf8(goal.lexically_relative(_files))) + "' already"}, {}};
+    fs::rename(from.has_filename() ? from : from.parent_path(), goal, bad);
+    return bad ? Came{false, {"it stays where it is: " + bad.message()}, {}} : Came{true, {}, {}};
   }
 
   // ---- "may it run?" ----
@@ -368,8 +386,8 @@ private:
       return say(Kept::Map{{"not", row.find("stop") ? "nothing runs" : "nothing is asked"}});
     }
     if (row.find("files")) return say(Kept::Map{{"files", all_of(tree())}});
-    if (row.find("look")) return look(text_at(row, "look"));
-    if (!row.find("run")) return say(Kept::Map{{"not", "a room does not know this row"}});
+    if (row.find("look")) return look(row);
+    if (!row.find("run") && !row.find("drag")) return say(Kept::Map{{"not", "a room does not know this row"}});
 
     const bool of_git = !text_at(row, "at").empty() && !_git.empty() && practice::begins_with_git(text_at(row, "run"));
     if (!text_at(row, "at").empty() && !of_git) {
@@ -387,7 +405,7 @@ private:
     const Tree was = tree();
     const auto began = Clock::now();
     const double most = seconds && seconds->as_number() ? std::clamp(*seconds->as_number(), 0.1, 900.0) : 20;
-    const Came came = of_git ? run_git(text_at(row, "run"), most) : run(text_at(row, "run"), most);
+    const Came came = row.find("drag") ? drag(text_at(row, "drag"), text_at(row, "to")) : of_git ? run_git(text_at(row, "run"), most) : run(text_at(row, "run"), most);
     Kept out = Kept::Map{};
     if (_n) out["n"] = *_n;
     if (!came.not_here.empty()) out["not"] = came.not_here;
@@ -439,8 +457,11 @@ private:
     say(made), _made = true;
   }
 
-  void look(const std::string& named_path) {
+  void look(const Kept& row) {
     std::error_code none;
+    const std::string named_path = text_at(row, "look");
+    Kept out = Kept::Map{{"look", named_path}};
+    if (const Kept* n = row.find("n")) out["n"] = *n;
     const fs::path what = at(named_path);
     Texts rows;
     if (fs::is_directory(what, none)) {
@@ -449,9 +470,9 @@ private:
     } else if (const auto said = living::read_file(what)) {
       if (said->find('\0') != std::string::npos) rows.push_back(std::format("(not a text, {} bytes)", said->size()));
       else rows = rows_of(*said);
-    } else return say(Kept::Map{{"look", named_path}, {"not", "there is no '" + named_path + "' in the room"}});
+    } else return out["not"] = "there is no '" + named_path + "' in the room", say(out);
     if (rows.size() > most_shown) rows.resize(most_shown);
-    say(Kept::Map{{"look", named_path}, {"came", list_of(rows)}});
+    out["came"] = list_of(rows), say(out);
   }
 
   /// Nothing is to be done: whether the session asks something by itself, and whether somebody changed a file.

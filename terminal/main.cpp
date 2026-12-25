@@ -3,6 +3,7 @@
 
 #include "chore.hpp"
 #include "program_window.hpp"
+#include "room.hpp"
 #include "terminal.hpp"
 #include "window.hpp"
 
@@ -11,6 +12,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <string>
+#include <thread>
 
 loom::WeaveId zen_mount_game(loom::Switchboard& bus);
 
@@ -54,6 +56,7 @@ int main(int argc, char** argv) {
   if (alone && terminal::Place::out_of_sight && !terminal::the_other(terminal::Place::here().data).empty()) return 0;
   if (alone && !terminal::Place::again && terminal::show_the_other(terminal::Place::here().data, as_hotkey)) return 0;
   if (alone) terminal::delete_those_before();
+  if (alone) std::thread([] { (void)terminal::sweep_rooms(terminal::Place::here().data); }).detach(); // of a maker that is gone
   terminal::take_all_keys(true);
   return zen::player_main(argc, argv, {"weaveros", &zen_mount_game, ""});
 }

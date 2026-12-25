@@ -48,7 +48,7 @@ Nothing of this is needed, and all of it is there. Each is one key or one word i
 |---|---|
 | `F3` | Help that you learn from by doing: small quests in a practice room, which is kept apart from your own things. You can break nothing in there |
 | `F11` | WeaverOS over the whole screen, with letters, what is open and what waits for you beside your line. `F11` again has the strip back |
-| `theme` | Other colours, seven to choose from. `theme ember` takes one, and you can make your own |
+| `theme` | Other colours, seven to choose from. `theme ember` tries one, and says how to keep it. You can make your own |
 | `live` and a name, such as `live field` | What an application keeps, seen and changed while it runs |
 | `needs agents` | What an agent of yours wants to work with you in here, and getting it. The page `agents.md` in the folder `docs` says what it can do then, and what it cannot |
 

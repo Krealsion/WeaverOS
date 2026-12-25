@@ -10,8 +10,8 @@ administrator, and nothing else on your PC.
 have it from somebody you know.
 
 It asks your name, and shows what there is to begin with. Take **Grow a plant**, and say yes when WeaverOS asks: nothing new runs here before
-you do. `Escape` puts the window away, `Ctrl+Alt` and the key left of the `1` bring it back, and `help` in it has the words you need first. After
-your PC was off, open it again: all is there as it was.
+you do. `Escape` puts the window away, `Ctrl+Alt` and the key left of the `1` bring it back, and `help` in it has the words you need first.
+`F3` has small quests, by which you learn it as you do it. After your PC was off, open it again: all is there as it was.
 
 ## Where to go from here
 

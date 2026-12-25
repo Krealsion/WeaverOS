@@ -5,9 +5,9 @@
    "id": "way",
    "title": "Find your way",
    "says": "What this window understands, and how you see it before it is done.",
-   "quests": [],
-   "later": ["Before you press Enter", "A word of your own"],
-   "words": ["help", "status", "config", "keys", "face", "clear", "quit", "send", "ask"]},
+   "quests": ["own-word"],
+   "later": ["Before you press Enter"],
+   "words": ["help", "status", "alias", "config", "keys", "face", "clear", "quit", "send", "ask"]},
   {
    "id": "have",
    "title": "Have things, and keep them",

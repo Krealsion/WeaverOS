@@ -1736,7 +1736,7 @@ void Terminal::write_told() {
     const auto in = _in.find(place);
     const auto of = std::ranges::find(in_first, place, &Arrangement::Put::place);
     const Rectangle box = of == in_first.end() ? Rectangle{0, 0, 1000, 1000} : of->box;
-    one["what"] = holds(place).what(place), one["words"] = in == _in.end() ? "" : in->second.view->words(), one["window"] = std::int64_t(window_of(place));
+    one["what"] = holds(place).what(place), one["words"] = in == _in.end() ? "" : in->second.view->words(), one["window"] = std::int64_t(window_of(place)), one["lit"] = in == _in.end() ? _line->focused() && !_line->elsewhere : in->second.view->lit();
     Kept spots(Kept::List{});
     if (in != _in.end())
       for (const auto& [words, at] : in->second.view->spots()) spots.push(Kept::List{Kept(words), Kept(at.x + at.width / 2), Kept(at.y + at.height / 2)});

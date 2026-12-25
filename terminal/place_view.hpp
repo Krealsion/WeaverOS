@@ -106,6 +106,9 @@ public:
   bool has_keys() const { return focused() || writing(); }
   bool writing() const;
   void write(std::vector<Stroke> next = {}); ///< takes the keys to that line, when there is one, and what came with them
+  /// The keys are in another window of ours: nothing here looks as if they were here. Whether that is new.
+  bool elsewhere(bool now);
+  bool lit() const { return has_keys() && !_elsewhere; }
   void sleeps(bool now);
   const zen::Rectangle& caret() const;
   std::function<void(const std::string& id)> on_choose;
@@ -141,6 +144,7 @@ protected:
   void update(double dt) override;
 
 private:
+  bool _elsewhere = false;
   void add_row(zen::Layout& to, const PageRow& r, bool buttons, double w, double gap);
   Page _page;
   std::string _chosen, _at, _sign;

@@ -152,6 +152,13 @@ def keys(p):
     take_out(t, "agents")
     p.that("two windows, each with its own", t.until(lambda: where(t)["agents"] == 3 and where(t)["decisions"] == 2), where(t))
     ids = {0: 0, 2: window(t)["id"], 3: window(t, 3)["id"]}
+    lit = {}
+    for n, w in ids.items():
+        t.send(4, str(w))
+        t.until(lambda: t.shows()["keys_in"] == n)  # noqa: B023
+        time.sleep(0.2)
+        lit[n] = [x["what"] for x in t.shows()["places"] if x["lit"]]
+    p.that("in all three windows one place alone looks as if the keys were there, and there they are", lit == {0: ["you"], 2: ["decisions"], 3: ["agents"]}, lit)
     t.send(4, str(ids[0]))
     t.send(1, "first")
     p.that("what is typed in the first stands on the line", t.until(lambda: t.shows()["line"] == "first"), t.shows()["line"])

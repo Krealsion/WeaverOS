@@ -486,7 +486,12 @@ void Terminal::look_at_rest(Clock::time_point now) {
                     std::ranges::any_of(_tabs, [](const Tab& t) { return !t.shown || t.lines.has_value(); });
   const bool still = !busy && now - _stirred > std::chrono::seconds(3);
   rests = _line->asleep = still;
-  for (const auto& [_, in] : _in) in.view->sleeps(still);
+  const int keys = window_with_keys();
+  _line->elsewhere = keys != 0;
+  for (const auto& [_, in] : _in) {
+    in.view->sleeps(still);
+    if (in.view->elsewhere(in.window != keys) && in.window) _beside[in.window].window->stirs();
+  }
   if (!_beat) {
     _beat = std::make_unique<Beat>();
     _beat->thread = std::jthread([beat = _beat.get(), wake = waker()](std::stop_token over) {

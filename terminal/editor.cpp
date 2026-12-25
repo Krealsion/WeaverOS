@@ -131,8 +131,15 @@ std::vector<std::pair<std::size_t, std::size_t>> broken(const std::string& text,
 
 void LineEditor::set(std::string words) {
   ready_letters(words);
+  if (std::exchange(_handed, false)) _undo.forget();
+  else if (!_text->empty() && *_text != words) _undo.before(state(), Undo::By::Whole);
   *_text = std::move(words);
   _caret = _anchor = _text->size(), _blink = 0;
+  _undo.after(_caret);
+}
+void LineEditor::hand(std::string words) {
+  set(std::move(words));
+  _undo.forget(), _handed = true;
 }
 double LineEditor::fit_height(double width) {
   return tall() * double(std::min<std::size_t>(broken(*_text, across(width)).size(), 8));
@@ -151,9 +158,13 @@ void LineEditor::type(std::string_view words) {
   for (const char c : words) // a new line is one, however it is written
     if (c != '\r') in += c;
   ready_letters(in);
+  // One letter, whatever its bytes; more came at once, as pasted words do.
+  const bool one = std::ranges::count_if(in, [](char c) { return (std::uint8_t(c) & 0xc0) != 0x80; }) == 1;
+  if (!in.empty() || _caret != _anchor) _undo.before(state(), one ? Undo::By::Typing : Undo::By::Whole, in);
   erase_chosen();
   _text->insert(_caret, in);
   _caret = _anchor = _caret + in.size();
+  _undo.after(_caret);
   changed();
 }
 void LineEditor::move(std::size_t to, bool choosing) {
@@ -194,6 +205,12 @@ bool LineEditor::does(const Stroke& s) {
   const auto [from, to] = std::minmax(_caret, _anchor);
   if (!s.typed.empty()) return type(s.typed), !ctrl;
   if (!s.pasted.empty()) return type(s.pasted), !ctrl;
+  if (ctrl && (s.key == back_key || s.key == forth_key)) {
+    Undo::State now = state();
+    if (!_undo.go(shift || s.key == forth_key, now)) return false;
+    *_text = std::move(now.text), _caret = now.caret, _anchor = now.anchor;
+    return changed(), false;
+  }
   switch (s.key) {
   case Key::Enter: case Key::PadEnter:
     if (s.again) return !ctrl; // a key held down enters nothing
@@ -226,9 +243,10 @@ bool LineEditor::does(const Stroke& s) {
   }
   case Key::Backspace: case Key::Delete: {
     const bool back = s.key == Key::Backspace;
+    const Undo::State was = state();
     if (_caret == _anchor)
       _anchor = back ? (ctrl ? word(*_text, _caret, false) : before(*_text, _caret)) : (ctrl ? word(*_text, _caret, true) : after(*_text, _caret));
-    if (_caret != _anchor) erase_chosen(), changed();
+    if (_caret != _anchor) _undo.before(was, was.caret == was.anchor && !ctrl ? Undo::By::Erasing : Undo::By::Whole), erase_chosen(), _undo.after(_caret), changed();
     break;
   }
   case Key::A:
@@ -238,7 +256,7 @@ bool LineEditor::does(const Stroke& s) {
     if (!ctrl || s.again) break;
     if (from == to) return false; // what is chosen above, then
     ui()->copy(_text->substr(from, to - from));
-    if (s.key == Key::X) erase_chosen(), changed();
+    if (s.key == Key::X) _undo.before(state(), Undo::By::Whole), erase_chosen(), _undo.after(_caret), changed();
     break;
   default: break;
   }

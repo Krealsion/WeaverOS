@@ -21,6 +21,7 @@ target_link_libraries(terminal-cells PUBLIC zengine PRIVATE zengine-warnings)
 zen_detail_same_runtime(terminal-cells)
 zen_add_test(test-cells test_cells.cpp)
 target_link_libraries(test-cells PRIVATE terminal-cells)
+zen_add_test(test-undo test_undo.cpp)
 zen_add_test(test-keys test_keys.cpp)
 target_link_libraries(test-keys PRIVATE terminal-cells)
 

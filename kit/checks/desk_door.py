@@ -204,6 +204,8 @@ def picks(p):
     p.that("no Enter counts that was pressed as it came", own.stays(lambda: t.shows()["line"] in ("", "status") and "WeaverOS runs since" not in t.said()[len(before):], 0.8) and t.shows()["line"] == "status", (t.shows()["line"], t.said()[len(before):]))
     t.key(apart.ESCAPE)
     p.that("Escape puts it away, and not the terminal", t.until(lambda: t.shows()["line"] == "") and t.shown(), t.shows())
+    t.key(29, apart.CTRL)
+    p.that("and Ctrl+Z does not have it back, as it would stand there as the person's own", own.stays(lambda: t.shows()["line"] == "", 0.5), t.shows())
     p.that("and the desk hears that", until(lambda: p.of("early") == ["there", "thrown"], 5), p.of("early"))
 
     # what stood there before

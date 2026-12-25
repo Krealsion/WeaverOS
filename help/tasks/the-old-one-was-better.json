@@ -11,7 +11,9 @@
   {"is": "You have tried the newer one.", "says": "log find goes from 1.0 to 1.1", "has": "goes from 1.0 to 1.1"},
   {"is": "It is day in the garden again.", "says": "read garden", "has": "by day"},
   {"is": "The plant that you watered is there.", "says": "read garden", "has": "has come up"}],
- "hints": ["The older one is not gone when a newer one takes its place. WeaverOS keeps it, for just this.", "`back` has the version before run again, with what you did meanwhile."],
+ "hints": [
+  "The older one is not gone when a newer one takes its place. WeaverOS keeps it, for just this.",
+  "`do garden click:Water` waters, as no window shows in this room. `back` has the version before run again, with what you did meanwhile."],
  "steps": [
   {
    "say": "Try the newer one first.",

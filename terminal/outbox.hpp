@@ -11,14 +11,30 @@
 
 namespace terminal {
 
+/// One thing that was said about a question, by the person or by who asks.
+struct Remark {
+  enum class Kind { Asks, Answers, Says, Did, Shows } kind = Kind::Says; ///< one that nobody knows here is taken as `Says`
+  bool mine = false; ///< the person's
+  std::string words, at;
+  std::string with;  ///< what there is to look at
+};
+enum class Turn { Yours, Theirs, Nobodys };
 struct Question {
   std::string id;
   std::int64_t n = 0; ///< its number, or 0
   std::string ask, why, since, blocks; ///< `blocks`: what waits for the answer
+  std::string about; ///< its subject, in a word or two, or nothing
+  std::string bare;  ///< what is asked, without the subject before it
   std::vector<std::string> choices;
   std::string would; ///< the one that the asker would take
   bool alert = false, answered = false, done = false;
-  std::string answer;
+  std::string answer, over; ///< `over`: when it was done
+  std::int64_t after = 0;   ///< the number of the one whose answer raised it, or 0
+  std::vector<Remark> talk; ///< the oldest first; made of the rest where the file has none
+  bool told = false;        ///< the file has one
+  /// Whose turn it is, by what was said last. What was asked and never answered stays the person's, also once something was
+  /// explained about it.
+  Turn turn() const;
 };
 struct Worker {
   std::string name, job, state, since, words;
@@ -41,6 +57,22 @@ std::int64_t moment_of(const std::string& words);
 /// "now", "12 min", "3 h", "2 d"; or "17:33", and "23 Dec" for another day.
 std::string ago(std::int64_t moment, std::int64_t now);
 std::string clock(std::int64_t moment, std::int64_t now);
+
+/// Those that belong together, each by its place in the list: one, and what its answer raised, and what that raised. In the order in
+/// which they were asked; a question that names one which is not there stands by itself.
+std::vector<std::vector<std::size_t>> talks_of(const std::vector<Question>& all);
+
+/// What the person said here, kept until who asked has heard it: then it stands in the talk.
+struct Sent {
+  std::string question, words; ///< the words as they go: `q7: b) Yes`, `q7 says: ...`, `q7 instead: a) No`
+  bool says = false;           ///< it decides nothing
+  std::string at, asked, since;
+  bool letter = false;         ///< it went as a letter as well, and does not wait for the session
+};
+/// Which of these, all to this question and in their order, were heard.
+std::vector<bool> heard_of(const Question& q, const std::vector<const Sent*>& sent);
+/// Without the `q7: ` and the `b) ` before them.
+std::string bare_words(const std::string& words);
 
 /// What an answer is called in a letter: `q7`, and with its letter `q7: a) Yes`.
 std::string about_of(const Question& q);

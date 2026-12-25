@@ -15,7 +15,7 @@ import sys
 import trial
 from trial import PIECE, REPO, WEAVE, Check, own, until
 
-BOXED = os.path.join(REPO, "build", "pieces", "check-piece.wasm")
+BOXED, READS = (os.path.join(REPO, "build", "pieces", n + ".wasm") for n in ("check-piece", "boxed-piece"))
 
 
 class Part(Check):
@@ -113,10 +113,11 @@ def whole(p, kind, library):
     plan = s.guest("move", "garden", p.at("tools"))
     p.that("%s: the plan says from where to where, and that nothing is done" % kind, "garden goes from %s to %s: " % (old, new) in plan and NOW in plan and os.path.isdir(old), plan)
     p.that("whom it tells, and what is the person's own to tell", "told       the session" in plan and "told       push" in plan and "start.cmd in it names the old folder, in row 2" in plan and "not known" in plan, plan)
+    p.that("what a native one opened by itself is said to be not known", ("what it opened by itself" in plan) == (kind == "native"), plan)
     p.that("and of Claude Code nothing, where there is nothing of it", "Claude" not in plan, plan)
     p.that("the yes for its files is told where there is one", ("the yes that you gave" in plan) == p.asking, plan)
     said = s.guest("move", "garden", p.at("tools"), "now")
-    p.that("%s: `now` does it" % kind, "garden is at %s now, and its window stayed open" % new in said and os.path.isdir(new) and not os.path.exists(old), said)
+    p.that("%s: `now` does it, and nobody is left untold" % kind, "garden is at %s now, and its window stayed open" % new in said and "the session, " in said and "push." in said and "NOT TOLD" not in said and os.path.isdir(new) and not os.path.exists(old), said)
     p.that("it ran on in the same session, and was not begun anew", "Count: 2" in s.guest("read", "garden") and s.proc.pid == pid and s.guest("notes", "garden").count("loaded for") == 1, s.guest("notes", "garden"))
     p.that("no file names the old folder but the person's own", files_that_name(old, s.home, data, new) == ["start.cmd"], files_that_name(old, s.home, data, new))
     with open(os.path.join(data, "git", "repositories.json")) as f:
@@ -139,6 +140,25 @@ def native(p):
 
 def boxed(p):
     whole(p, "boxed", BOXED)
+    # Its files are watched where they are now: this one reads one of them aloud.
+    s, folder = p.s, p.made("reader", READS)
+    secret = lambda at, words: open(os.path.join(at, "assets", "secret.txt"), "w").write(words)  # noqa: E731
+    reads = lambda words: until(lambda: (s.guest("do", "reader", "press:R"), words in s.guest("read", "reader"))[1], 6)  # noqa: E731
+    secret(folder, "said there")
+    s.guest("load", "reader", p.library(folder), "--watch", "--assets", os.path.join(folder, "assets"))
+    until(lambda: s.asked()[-1:] == ["reader"])
+    s.answer("reader", "allow")
+    p.that("one that reads a file aloud has it", until(lambda: s.runs("reader")) and reads("said there"), s.guest("read", "reader"))
+    s.guest("move", "reader", p.at("tools"))
+    if trial.system.WINDOWS:
+        with open(os.path.join(folder, "CMakeLists.txt")):
+            said = s.guest("move", "reader", p.at("tools"), "now")
+        secret(folder, "said again")
+        p.that("where it could not go it is watched as before", "open in another program" in said and reads("said again"), (said, s.guest("read", "reader")))
+        s.guest("move", "reader", p.at("tools"))
+    s.guest("move", "reader", p.at("tools"), "now")
+    secret(p.at("tools", "reader"), "said here")
+    p.that("and hears it when that is another in the new folder", reads("said here"), s.guest("read", "reader") + s.guest("notes", "reader"))
 
 
 def seen(p):
@@ -233,7 +253,7 @@ def refused(p):
 def dragged(p):
     """One that somebody moved by hand: only whoever has to know is told."""
     s, folder = p.s, p.made()
-    s.guest("load", "garden", p.library(folder), "--watch"), s.guest("do", "garden", "press:Space")
+    s.guest("load", "garden", p.library(folder)), s.guest("do", "garden", "press:Space")
     os.makedirs(p.at("things")), os.rename(folder, p.at("things", "garden"))
     p.that("`status` names the word for it", "`move garden <where it is now>`" in s.guest("status"), s.guest("status"))
     said = s.guest("move", "garden", p.at("nowhere"))

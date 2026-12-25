@@ -246,6 +246,7 @@ struct Session::Moving {
   bool built = false;
   std::vector<std::string> theirs;
   bool person = false; ///< whoever asks may read what stands in the person's own files
+  bool native = false; ///< it may have files open that nobody here knows of
 
   void look(std::stop_token stop);
   std::string first() const {
@@ -256,7 +257,7 @@ struct Session::Moving {
     std::vector<std::string> out = rows;
     if (built) out.push_back("  by itself  make, which builds it anew the next time");
     out.insert(out.end(), theirs.begin(), theirs.end());
-    out.push_back("  not known  scripts and shortcuts of your own elsewhere that name the old folder");
+    out.push_back(std::string("  not known  scripts and shortcuts of your own elsewhere that name the old folder") + (native ? "; and what it opened by itself, as it is native" : ""));
     return out;
   }
   /// By which a plan is known as the one that was shown. Not how many files it has: those come and go while one works.
@@ -448,6 +449,7 @@ std::unique_ptr<Session::Moving> Session::plan_move(const std::string& asked, co
     if (in_it(path_of(each.load.path)) || in_it(path_of(each.load.assets))) also(each.load.name);
   for (const Request& r : _requests)
     if (in_it(path_of(r.file)) || in_it(path_of(r.folder))) return no("the person is being asked about '" + r.name + "', and what they read says where it is: move it once they have answered");
+  m->native = p && !p->boxed;
   m->stays = p ? "Its window stays open." : w ? "It runs on." : "It does not run now, and is opened again once this is done.";
 
   for (const Holder& h : holders())

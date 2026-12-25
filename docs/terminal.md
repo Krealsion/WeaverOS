@@ -191,6 +191,8 @@ key there brings it back to where it was, and so does closing that window. With 
 | `Escape` | goes to your line, which stays in the first window |
 | `Alt+1` and on | goes to a place by its number, in whichever window it stands |
 
+In a window of its own `x` takes the place away with its window. `Alt+Shift+Z` brings it back, in its window, where that stood; it takes back as well that a place went out or came home.
+
 A window that you move by hand comes to rest at the edges and the middle of a screen and at your other windows; hold `Alt` and it goes where you like. It is kept with the places,
 through `restart` too, in hundredths of its screen, so that it is right on a screen of another size:
 

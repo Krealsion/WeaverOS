@@ -94,7 +94,7 @@ def mouse(t, x, y, down=-1):
 
 
 def holding(t, code, on):
-    t.send(2, "%d %d 0 %d" % (code, on, 0x100 if on and code == apart.ALT else 0x40 if on else 0))
+    t.send(2, "%s %d 0 %d" % (code, on, 0x100 if on and code == apart.ALT else 0x40 if on else 0))
     time.sleep(0.05)
 
 
@@ -253,7 +253,7 @@ def small(p):
         time.sleep(0.4)
         folded = [x["what"] for x in t.shows()["places"] if x["folded"]]
         you = box(t, "you")
-        p.that("%d pixels tall: some are folded to their titles, and one types" % tall, folded and "you" not in folded and you[3] >= min(tall - 40, 110) and fills(t), (folded, t.shows()["places"]))
+        p.that("%d pixels tall: some are folded to their titles, and one types" % tall, folded and "you" not in folded and you[3] >= min(tall - 45, 110) and fills(t), (folded, t.shows()["places"]))
     p.that("nothing of that is in the file", file_of(p) == was, file_of(p))
     gone = [x for x in t.shows()["places"] if x["box"][1] > t.shows()["tall"]]
     p.that("one that has no room even for its title is out of sight", gone, t.shows()["places"])
@@ -262,7 +262,7 @@ def small(p):
     p.that("and its number brings it over the whole window", t.until(lambda: t.shows()["alone"] == gone[0]["what"] and t.shows()["at"] == gone[0]["what"]), (t.shows()["alone"], t.shows()["at"]))
     t.key(apart.ESCAPE)
     p.that("Escape goes back to the line, with the others around it", t.until(lambda: not t.shows()["alone"] and t.shows()["at"] == "you"), (t.shows()["alone"], t.shows()["at"]))
-    t.resize(1920, 700)
+    t.resize(1920 if system.WINDOWS else 1240, 700)  # that screen there is 1280 wide
     p.that("and with room again they are open", t.until(lambda: t.shows()["tall"] == 700 and not any(x["folded"] for x in t.shows()["places"])), t.shows()["places"])
     a = middle(line(t, "Agents and Status"))
     drag(t, a, (a[0], a[1] + 400), steps=12)

@@ -19,7 +19,8 @@ ENTER, ESCAPE, BACK, TAB, A, E, L, UP, CTRL, SHIFT = "Return", "Escape", "BackSp
 W, C, V, F10, HOME, END = "w", "c", "v", "F10", "Home", "End"
 D, W_KEY, DOWN, ALT = "d", W, "Down", "alt"
 # A check may name a letter by the number that it has on Windows (apart.py), as both keyboards have the same places.
-BY_NUMBER = {4 + i: c for i, c in enumerate("abcdefghijklmnopqrstuvwxyz")}
+BY_NUMBER = {**{4 + i: c for i, c in enumerate("abcdefghijklmnopqrstuvwxyz")}, **{30 + i: c for i, c in enumerate("1234567890")}, **{58 + i: "F%d" % (i + 1) for i in range(12)},
+             40: ENTER, 41: ESCAPE, 42: BACK, 43: TAB, 45: "minus", 46: "equal", 74: HOME, 77: END, 79: "Right", 80: "Left", 81: DOWN, 82: UP, 224: CTRL, 225: SHIFT, 226: ALT}
 CODES = {**{letter: first + i for first, row in ((16, "qwertyuiop"), (30, "asdfghjkl"), (44, "zxcvbnm")) for i, letter in enumerate(row)},
          "BackSpace": 14, "F10": 68, "Home": 102, "End": 107, "Left": 105, "Right": 106, "F1": 59, "F2": 60, "F3": 61, "F4": 62, "F9": 67, "F11": 87, "minus": 12, "equal": 13, **{str(n): 1 + n for n in range(1, 10)}, "ctrl": 29, "shift": 42, "alt": 56, **unseen.KEYS}
 unseen.KEYS.update(CODES)
@@ -129,8 +130,36 @@ class Seat:
                 hands.press(CODES[each], 0)
         time.sleep(0.05)
 
-    def click(self, x, y):
-        self.d.click("WeaverOS", x, y)
+    def point(self, x, y):
+        if self.desktop.kind == "x11":
+            self.d.ask("xdotool", "mousemove", "--window", str(self.d.window("^%s$" % self.title)), str(int(x)), str(int(y)))
+        else:
+            left, top, _, _ = self.d.place(self.title)
+            self.d.hands.move(left + x, top + y, [n / self.d.scale for n in self.d.size])
+
+    def button(self, which, down):
+        """1 the left one, 3 the right, where the mouse is."""
+        if self.desktop.kind == "x11":
+            self.d.by_hand(("mouse", which, down))
+        else:
+            self.d.hands.button({1: 0x110, 3: 0x111}[which], down)
+
+    def click(self, x, y, button=1):
+        self.point(x, y)
+        time.sleep(0.05)
+        for down in (True, False):
+            self.button(button, down)
+            time.sleep(0.04)
+
+    def pull(self, x, y, to_x, to_y):
+        """The left button down there, the mouse to there, and up."""
+        self.point(x, y)
+        self.button(1, True)
+        for i in range(1, 6):
+            time.sleep(0.04)
+            self.point(x + (to_x - x) * i / 5, y + (to_y - y) * i / 5)
+        time.sleep(0.04)
+        self.button(1, False)
 
     def letters(self, words):
         """Letters as somebody types them."""
@@ -189,7 +218,18 @@ class Seat:
             self.d.tell('[title="%s"]' % self.title, "kill")
 
     def send(self, what, words):
-        self.type(words, wait=False)
+        """As the other system's: 1 words, 2 a key with "code down", 3 the mouse with "x y down button"."""
+        parts = words.split() if what in (2, 3) else []
+        if what == 3:
+            self.point(float(parts[0]), float(parts[1]))
+            if len(parts) > 2 and parts[2] != "-1":
+                self.button(int(parts[3]) if len(parts) > 3 else 1, parts[2] == "1")
+        elif what == 2 and self.desktop.kind == "x11":
+            self.d.ask("xdotool", "keydown" if parts[1] == "1" else "keyup", BY_NUMBER[int(parts[0])] if parts[0].isdigit() else parts[0])
+        elif what == 2:
+            self.d.hands.press(CODES[BY_NUMBER[int(parts[0])] if parts[0].isdigit() else parts[0]], int(parts[1]))
+        else:
+            self.type(words, wait=False)
 
     def type(self, words, wait=True):
         """Words with lines in them are pasted, as nobody types those into one line."""

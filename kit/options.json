@@ -29,9 +29,9 @@
      "says": "With more than one screen: the one that the mouse is on, always the main one, or one by its number. They are counted from the left, and those above one another from the top.",
      "first": 7, "wish": "it on the main screen, wherever the mouse is", "such_as": ["screen = main"]},
     {"name": "full_screen", "group": "place", "kind": "yes-no", "value": "no", "counts": "at once",
-     "says": "Whether the terminal comes up over a whole screen, with other things beside your line, and not as a strip. The key F11 goes there and back meanwhile."},
+     "says": "Whether the terminal comes up over a whole screen, with other things beside your line and below all other windows, and not as a strip. The key F11 goes there and back meanwhile."},
     {"name": "stays_above", "group": "place", "kind": "yes-no", "value": "yes", "counts": "at once",
-     "says": "Whether the terminal stays in front of the other windows until you put it away. With no, a window that you click lies over it.",
+     "says": "Whether the strip stays in front of the other windows until you put it away. With no, a window that you click lies over it. Over the whole screen it lies below all others, whatever stands here.",
      "first": 8, "wish": "it to go behind a window that you click", "such_as": ["stays_above = no"]},
 
     {"name": "outbox", "group": "session", "kind": "folder", "value": "", "counts": "at once",

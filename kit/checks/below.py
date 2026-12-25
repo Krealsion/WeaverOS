@@ -22,6 +22,7 @@ TICKS = os.path.join(where.checks(), system.library("check-ticks"))
 QUIET = {"WEAVEROS_SET_SOUND": "no", "SDL_AUDIO_DRIVER": "dummy"}
 u, k = apart.u, C.WinDLL("kernel32")
 ACTIVATE, MOUSEACTIVATE, CLICKED_BY_NOBODY = 0x06, 0x21, 1
+u.CreateWindowExW.restype = W.HWND
 STAYS = 0x13  # neither moved, nor made another size, nor given the keys
 
 
@@ -32,6 +33,7 @@ class Desk(Part):
         super().__init__(name, up=False, **how)
         self.session = self.pid = None
         self.asking = asking
+        self.nobody = self.there(lambda: u.CreateWindowExW(0x80, "STATIC", "", 0x90000000, -30000, -30000, 10, 10, None, None, None, None))
         self.up()
 
     def up(self):
@@ -87,21 +89,29 @@ class Desk(Part):
         return next((w[2] for w in self.lie() if w[0] == what), None)
 
     def rises(self, what):
-        """Windows makes it the active one, as at a click, by which it comes over all others. Asked for by a program that has the
-        front no more than this one, SetWindowPos says yes and does nothing."""
+        """Windows makes it the active one, as at a click, by which it comes over all others: so it does where its program may
+        have the front, as the session's here. For any other it is asked to lie over all, and then no longer, which nobody is denied."""
         h = self.handle(what)
+
+        def pair():
+            for over in (-1, -2):
+                u.SetWindowPos(W.HWND(h), W.HWND(over), 0, 0, 0, 0, STAYS)
 
         def do():
             its, mine = u.GetWindowThreadProcessId(W.HWND(h), None), k.GetCurrentThreadId()
             if its == mine:  # it is the active one of this thread's already
-                return [u.SetWindowPos(W.HWND(h), W.HWND(over), 0, 0, 0, 0, STAYS) for over in (-1, -2)]
+                return pair()
             if not u.AttachThreadInput(mine, its, True):
                 raise OSError("the window's thread could not be joined")
+            u.SetActiveWindow(W.HWND(self.nobody))  # it was the active one of its own thread, and nothing would be done
             u.SetActiveWindow(W.HWND(h))
             now = u.GetActiveWindow()
             u.AttachThreadInput(mine, its, False)
-            return now == h
-        return self.there(do)
+            if now != h:
+                raise OSError("it was not made the active one")
+            if what == "desk":
+                pair()
+        self.there(do)
 
     def has_keys(self, what):
         self.t.send(5, str(self.handle(what) or 0))
@@ -122,8 +132,8 @@ class Desk(Part):
 
     def another(self, x, y, w, h, title=OTHERS):
         """A window of another program's: this one."""
-        u.CreateWindowExW.restype = W.HWND
-        return self.there(lambda: u.CreateWindowExW(0, "STATIC", title, 0x10CF0000, x, y, w, h, None, None, None, None))
+        self.there(lambda: u.CreateWindowExW(0, "STATIC", title, 0x10CF0000, x, y, w, h, None, None, None, None))
+        self.rises(title)
 
     def windows(self):
         """What the session says of its windows."""

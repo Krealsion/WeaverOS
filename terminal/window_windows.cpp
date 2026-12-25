@@ -220,7 +220,7 @@ struct Panel::Impl {
       layers->desk(window), layers->fetch(), lay(SWP_NOZORDER | SWP_SHOWWINDOW);
       return;
     }
-    layers->desk(nullptr);
+    if (layers->is_desk()) layers->desk(nullptr), ::SetWindowPos(window, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); // or Windows takes it for one that lies over all already, if somebody asked that of the desk
     const RECT& r = screen.rcWork; // the taskbar stays in sight
     const zen::Rectangle at = place_on({double(r.left), double(r.top), double(r.right - r.left), double(r.bottom - r.top)}, how);
     ::SetWindowPos(window, how.above ? HWND_TOPMOST : HWND_NOTOPMOST, int(at.x), int(at.y), int(at.width), int(at.height), SWP_SHOWWINDOW);

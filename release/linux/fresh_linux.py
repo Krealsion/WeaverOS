@@ -192,12 +192,15 @@ def build(a):
         if r.returncode or (r.stdout and not a.changed):
             print("%s at %s %s" % (name, folder, "is no clone" if r.returncode else "has changes that are not committed: nothing is built of it"), file=sys.stderr)
             return 1
+    # Their commits as they are now: the system takes minutes to be made, and somebody may commit meanwhile.
+    commits = {name: subprocess.run(["git", "-C", folder, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip() for name, folder in sources.items()}
+    print("of " + ", ".join("%s %s" % (name, commit[:12]) for name, commit in commits.items()), flush=True)
     s = tools(a.work, a.new)
     began = time.monotonic()
     # A clone of each, on the system's own disk: it has what is committed and nothing else, and is quick to read.
     lines = ["set -e", "git config --global safe.directory '*'", "rm -rf ~/release; mkdir ~/release; cd ~/release"]
     for name, folder in sources.items():
-        lines.append("git clone -q '%s' %s" % (there(folder), name))
+        lines.append("git clone -q '%s' %s && git -C %s checkout -q %s" % (there(folder), name, name, commits[name]))
         if a.changed:
             lines.append("git -C '%s' diff --binary HEAD | git -C %s apply --allow-empty" % (there(folder), name))
     lines += ["""echo '{"loom": {"from": "path", "path": "../loom"}, "zengine": {"from": "path", "path": "../zengine"}}' > weaveros/weaveros.local.json""", "cd weaveros",

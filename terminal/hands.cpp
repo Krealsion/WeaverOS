@@ -27,6 +27,8 @@ void Terminal::changed(bool full, const std::string& name, const Arrangement& wa
   const Arrangement before = std::exchange(it.is, std::move(mine));
   it.steps.did(name, before, it.is, run);
   put_windows_right(), set_up_places(), keep_arrangement(full);
+  // Somebody may have done it by a slip of the hand, and does not know of this key. Where all is arranged its row says so already.
+  if (const std::string key = _keys.of("take-back"); !_edit && !key.empty() && !(before == it.is)) notice(name + "   \xc2\xb7   " + key + ": back");
 }
 
 bool Terminal::in_hand() const {

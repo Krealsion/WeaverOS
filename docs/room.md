@@ -34,6 +34,7 @@ The half of the program that runs the lines and reads the files is inside the fe
 | `{"answer": "no"}` | what the line that asked comes to |
 | `{"stop": true}` | the line that runs is given up |
 | `{"files": true}`, `{"look": "notes.txt"}` | what is there; a file's rows, or what a folder has |
+| `{"means": "drop garden"}` | `{"means", "does", "faint", "acts"}`: what stands under a line at one's own prompt before `Enter`, of this room. Nothing is done |
 | `{"same_of": ["..."]}` | `{"same": [...]}` |
 | `{"anew": true}`, `{"leave": true}` | the same room from its beginning; `{"left": true}` |
 

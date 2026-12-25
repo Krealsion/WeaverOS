@@ -177,6 +177,7 @@ AliasPlan plan_to_put(AliasPlan p, const Around& a, const Aliases& all) {
     if (is.wrong.ends_with("which is no command") || (row->key && is.kind == Resolved::Kind::Near)) {
       const Resolved alone = resolve(line, any_day);
       if (alone.kind == Resolved::Kind::Near) return nearly(std::move(p), alone.wrong, "alias " + name + " = " + alone.right);
+      if (alone.guessed) return nearly(std::move(p), "'" + line + "' is a line for a shell", "alias " + name + " = shell " + line);
       if (words_of(line).size() > 1) return nearly(std::move(p), "'" + line + "' is no command. A sentence, to whom you talk to here, begins with >", "alias " + name + " = > " + line);
     }
     return no(std::move(p), is.wrong, is.right);

@@ -21,6 +21,20 @@ runs in a box: it has its window and what it keeps, and cannot see your files, u
 
 ![The question before something runs for the first time](docs/pictures/asks.png)
 
+## Learn it by doing
+
+`F3` asks what you want to be able to do. A quest begins with a wish, such as a garden that stands in the wrong folder, and you make it true in a practice
+room, which is kept apart from your own things. You can break nothing in there. What you know by it is kept, in one sentence.
+
+![The first page of help, with its quests](docs/pictures/quests.png)
+
+`F11` puts WeaverOS over the whole screen: your line in the middle, and around it what waits for you, who wrote, who works for you, and what is open.
+
+![WeaverOS over the whole screen](docs/pictures/whole.png)
+
+**Your agent can be in it with you.** Any program that speaks MCP and starts a server on your PC can connect. WeaverOS is made with Claude Code, and its tools were tried with Codex, Gemini CLI and opencode too:
+[the line for yours](docs/agents.md#register-the-tools).
+
 ## Where to go from here
 
 | You want to | Read |

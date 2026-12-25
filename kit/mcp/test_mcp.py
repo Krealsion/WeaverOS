@@ -5,8 +5,10 @@ CHECK = {"seconds": 40}
 
 import json
 import os
+import queue
 import subprocess
 import sys
+import threading
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -28,6 +30,14 @@ def kept_apart(home):
     return system.is_apart(keeper) and system.is_apart(loom) or not system.is_apart(os.getpid())
 
 
+def linked(home, data, shared):
+    """The names that a server links, started for the session at `home` by what looks like Claude Code, where `shared` is this account's own."""
+    env = dict(os.environ, WEAVEROS_DATA=data, WEAVEROS_HOME=shared, CLAUDE_CODE_MESSAGING_SOCKET="nowhere", CLAUDE_CODE_MESSAGING_TOKEN="none")
+    subprocess.run([sys.executable, os.path.join(HERE, "loom_mcp.py"), "--as", "grace", "--shared", home, "--shared-only"], input=b"", env=env, capture_output=True, timeout=60)
+    names = os.path.join(data, "wake", "names")
+    return os.listdir(names) if os.path.isdir(names) else []
+
+
 class Mcp(object):
     def __init__(self, who, shared, own, port, *more):
         named = ["--as", who] if who else []
@@ -35,21 +45,37 @@ class Mcp(object):
             [sys.executable, os.path.join(HERE, "loom_mcp.py")] + named + ["--shared", shared,
              "--own", own, "--port", str(port), *more],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-        self.n = 0
+        self.n, self.lines = 0, queue.Queue()
+        threading.Thread(target=lambda: [self.lines.put(line) for line in self.p.stdout], daemon=True).start()
+
+    def raw(self, line):
+        """These bytes, as any client might send them."""
+        self.p.stdin.write(line)
+        self.p.stdin.flush()
+
+    def heard(self, seconds=60):
+        """The next thing it says, or nothing within that time."""
+        try:
+            return json.loads(self.lines.get(timeout=seconds).decode("utf-8"))
+        except queue.Empty:
+            return None
+
+    def begin(self, method, params=None, rid=None):
+        """Asked, and not waited for: the number it goes by."""
+        self.n += 1
+        rid = self.n if rid is None else rid
+        self.raw((json.dumps({"jsonrpc": "2.0", "id": rid, "method": method, "params": {} if params is None else params}) + "\n").encode("utf-8"))
+        return rid
 
     def ask(self, method, params=None):
-        self.n += 1
-        m = {"jsonrpc": "2.0", "id": self.n, "method": method, "params": params or {}}
-        self.p.stdin.write((json.dumps(m) + "\n").encode("utf-8"))
-        self.p.stdin.flush()
-        a = json.loads(self.p.stdout.readline().decode("utf-8"))
-        assert a["id"] == self.n, a
+        rid = self.begin(method, params)
+        a = self.heard()
+        assert a and a["id"] == rid, a
         return a
 
     def tell(self, method, params=None):
         m = {"jsonrpc": "2.0", "method": method, "params": params or {}}
-        self.p.stdin.write((json.dumps(m) + "\n").encode("utf-8"))
-        self.p.stdin.flush()
+        self.raw((json.dumps(m) + "\n").encode("utf-8"))
 
     def tool(self, name, **args):
         r = self.ask("tools/call", {"name": name, "arguments": args})["result"]
@@ -58,6 +84,87 @@ class Mcp(object):
     def close(self):
         self.p.stdin.close()
         self.p.wait(60)
+
+
+def waits(check, ada, grace):
+    """While one call waits for a letter, the server hears the others; and a letter is read once it was handed over, and not before."""
+    ada.tool("inbox"), grace.tool("inbox")
+    call = lambda who, **args: who.begin("tools/call", {"name": "inbox", "arguments": args})  # noqa: E731
+    began, waiting = time.monotonic(), call(grace, wait_seconds=30)
+    ping, status = grace.begin("ping"), grace.begin("tools/call", {"name": "send", "arguments": {"line": "status"}})
+    got = [grace.heard(10), grace.heard(10)]
+    check("while the inbox waits, a ping and another call are answered", [a and a["id"] for a in got] == [ping, status] and its.soon(began, 10), str(got))
+    grace.tell("notifications/cancelled", {"requestId": waiting, "reason": "it took too long"})
+    text, bad = ada.tool("send", line="tell grace after you gave up")
+    late = grace.heard(2)
+    check("a wait that was given up is answered no more", not bad and late is None, str(late))
+    text, _ = grace.tool("inbox")
+    check("and the letter that came after it is there for the next look", "after you gave up" in text, text)
+    waiting = call(grace, wait_seconds=30)
+    ada.tool("send", line="tell grace while you wait")
+    a = grace.heard(10)
+    check("a wait ends with the letter that it waits for", a and a["id"] == waiting and "while you wait" in a["result"]["content"][0]["text"], str(a))
+    call(grace, wait_seconds=600), grace.p.stdin.close()
+    a, began = grace.heard(10), time.monotonic()
+    text = a["result"]["content"][0]["text"] if a else ""
+    check("once nobody asks any more, nothing is waited for; and a wait that is longer than clients allow a call says how long it may be",
+          "no letters" in text and "at most 50 seconds at a time" in text, text)
+    grace.p.wait(60)
+    check("and the server ends", its.soon(began, 5))
+
+
+META = "io.modelcontextprotocol/"
+NOW = {META + "protocolVersion": "2026-07-28", META + "clientCapabilities": {}}
+
+
+def versions(check, grace):
+    """Clients begin with `initialize`, or since July 2026 with nothing: each request says then by which version it is meant."""
+    agreed = lambda v: grace.ask("initialize", {"protocolVersion": v, "capabilities": {}})["result"]["protocolVersion"]  # noqa: E731
+    known = ("2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25")
+    check("each version that begins with `initialize` is agreed to", [agreed(v) for v in known] == list(known))
+    got = [agreed(v) for v in ("1999-01-01", "2026-07-28", "2099-01-01", None, 7)]
+    check("asked for one that it does not begin so, it says the newest that it does", got == ["2025-11-25"] * 5, str(got))
+    a = grace.ask("server/discover", {"_meta": NOW})
+    r = a.get("result", {})
+    check("it says what it speaks to whoever asks before anything", r.get("supportedVersions", [None])[0] == "2026-07-28" and "2025-11-25" in r["supportedVersions"] and "tools" in r["capabilities"]
+          and "WeaverOS" in r["instructions"] and r["resultType"] == "complete" and r["_meta"][META + "serverInfo"]["name"] == "weaveros" and r["ttlMs"] >= 0 and r["cacheScope"] == "private", str(a))
+    r = grace.ask("tools/list", {"_meta": NOW}).get("result", {})
+    check("what is asked by the version of July is answered as that wants it", r.get("resultType") == "complete" and "ttlMs" in r and "cacheScope" in r and META + "serverInfo" in r["_meta"], str(r)[:200])
+    r = grace.ask("tools/call", {"_meta": NOW, "name": "send", "arguments": {"line": "status"}}).get("result", {})
+    check("a tool too, with nothing before it", r.get("resultType") == "complete" and "session " in r["content"][0]["text"], str(r)[:200])
+    check("and what is asked as before gets nothing that it does not know", set(grace.ask("tools/list")["result"]) == {"tools"})
+    e = grace.ask("tools/list", {"_meta": {**NOW, META + "protocolVersion": "1900-01-01"}}).get("error", {})
+    check("a version that it does not speak is refused, with those that it does", e.get("code") == -32022 and e["data"]["requested"] == "1900-01-01" and "2026-07-28" in e["data"]["supported"], str(e))
+    e = [grace.ask(m, p).get("error", {}).get("code") for m, p in (("tools/list", {"_meta": {META + "protocolVersion": "2026-07-28"}}), ("server/discover", {}), ("ping", {"_meta": NOW}))]
+    check("one that does not say all it has to is malformed, and `ping` is gone from that version", e == [-32602, -32602, -32601], str(e))
+    rid = grace.begin("subscriptions/listen", {"_meta": NOW, "notifications": {"toolsListChanged": True}}, rid="news")
+    a = grace.heard(10) or {}
+    check("who wants to hear of changes is told that there are none here", a.get("method") == "notifications/subscriptions/acknowledged" and a["params"] == {"_meta": {META + "subscriptionId": rid}, "notifications": {}}, str(a))
+    check("and is owed no answer yet", grace.ask("ping")["result"] == {})
+    grace.tell("notifications/cancelled", {"requestId": rid})
+
+
+def odd(check, grace):
+    """What a client may send in error: it is told what is wrong, and the server goes on."""
+    say = lambda **m: (json.dumps({"jsonrpc": "2.0", **m}) + "\n").encode("utf-8")  # noqa: E731
+    tool = lambda **p: say(id="odd", method="tools/call", params=p)  # noqa: E731
+    for what, sent, code in (("a number", b"42\n", -32600), ("no JSON", b"{oops\n", -32700), ("bytes that are no letters", b'{"id": 1, "method": "\xff"}\n', -32700), ("a batch of nothing", b"[]\n", -32600),
+                             ("no method", say(id="odd"), -32600), ("a method that is a number", say(id="odd", method=5), -32600), ("a number that is a list", say(id=[1], method="ping"), -32600),
+                             ("params that are a list", say(id="odd", method="tools/call", params=[1]), -32602), ("a tool that there is not", tool(name="nosuch"), -32602),
+                             ("arguments that are words", tool(name="send", arguments="status"), -32602), ("what is not offered", say(id="odd", method="resources/list"), -32601)):
+        grace.raw(sent)
+        a = grace.heard(10) or {}
+        check("%s is refused, by its code" % what, a.get("error", {}).get("code") == code and a.get("id") == ("odd" if b'"odd"' in sent else None), str(a))
+    for what, args, said in (("a line that is a list", {"line": ["status"]}, "`line` is words"), ("no line", {}, "say something"), ("a letter's words that are a number", {"line": "tell ada five:", "text": 5}, "kept"),
+                             ("half a letter", {"line": "tell ada \ud83d"}, "kept"), ("a name that is a list", {"line": "status", "as": []}, "`as` is words")):
+        grace.raw(tool(name="send", arguments=args))
+        a = grace.heard(20) or {"result": {"content": [{"text": "(nothing)"}]}}
+        text = a["result"]["content"][0]["text"]
+        check("%s is answered in words" % what, said in text and "Traceback" not in text, text)
+    grace.raw(b"\xef\xbb\xbf" + say(id="odd", method="ping").strip() + b"\r\n")
+    check("a mark before the first letter and Windows' line ends do no harm", (grace.heard(10) or {}).get("result") == {})
+    grace.raw(b"[" + say(id=1, method="ping").strip() + b"," + say(id=2, method="ping").strip() + b"]\n")
+    check("and several at once are each answered", [(grace.heard(10) or {}).get("id") for _ in range(2)] == [1, 2])
 
 
 def main():
@@ -83,6 +190,10 @@ def main():
               str(names))
         grace.ask("initialize", {"protocolVersion": "2025-06-18"})
 
+        data = its.folder("data")
+        check("a server for a session that is tried out links nobody, so that no real letter wakes the one who tries it",
+              linked(shared, data, os.path.join(data, "session")) == [], os.listdir(data))
+        check("and one for this account's own session does", linked(shared, data, shared) == ["grace.json"], os.listdir(data))
         ada.tool("inbox")
         grace.tool("inbox")  # what was there before: read, so only this run's letters follow
         text, bad = ada.tool("send", line="How is the session?")
@@ -194,6 +305,11 @@ def main():
             check("and keeps its house in the shared one", not bad and "where: in the shared session" in text2, text + text2)
         finally:
             only.close()
+        versions(check, grace)
+        odd(check, grace)
+        waits(check, ada, grace)
+        grace = Mcp("grace", shared, os.path.join(homes, "grace"), others)
+        os.makedirs(os.path.join(homes, "anon"))  # it was here before
         anon = Mcp(None, shared, os.path.join(homes, "anon"), others)
         try:
             anon.ask("initialize", {"protocolVersion": "2025-06-18"})

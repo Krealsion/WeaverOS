@@ -7,9 +7,10 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 import urllib.parse
 
-from repository import Wrong, folded, shown_address, system
+from repository import Repository, Wrong, shown_address, system
 
 LONGEST = 6000      # of an address that a browser is given
 
@@ -85,6 +86,22 @@ def main_there(r):
     return m[1] if m else "main"
 
 
+def of_main(r, base=""):
+    """(the repository looked at anew, the branch there that it would go into, the commits that are not in that yet)."""
+    new = Repository(r.folder).look()
+    new.aim(r.remote)
+    new.count()
+    new.ask(time.time())
+    if new.not_asked:
+        raise Wrong("%s could not be asked what it has: %s" % (shown_address(r.address), new.not_asked.splitlines()[-1]))
+    into = base or main_there(new)
+    if into not in new.heads:
+        raise Wrong("there is no branch %s at %s yet. The first commits go there by `push` itself" % (into, shown_address(r.address)))
+    if not new.known(new.heads[into]):
+        new.git("fetch", "--no-tags", "--no-recurse-submodules", "--", new.place, "refs/heads/" + into, seconds=300)
+    return new, into, new.between([new.heads[into]], new.sha)
+
+
 def slug(title):
     """A name for a branch, of a title."""
     words = re.findall(r"[a-z0-9]+", title.lower())
@@ -103,21 +120,47 @@ def template(r):
     return ""
 
 
+def outbox():
+    """The folder in which an agent of the person's lays things for them: config.txt names it. "" where none is named."""
+    data = os.environ.get("WEAVEROS_DATA") or os.path.join(os.path.expanduser("~"), ".weaveros")
+    try:
+        with open(os.path.join(data, "config.txt"), encoding="utf-8-sig", errors="replace") as f:
+            named = re.findall(r"(?m)^[ \t]*outbox[ \t]*=[ \t]*(.*?)[ \t]*$", f.read())
+    except OSError:
+        return ""
+    return named[-1].strip('"') if named else ""
+
+
+def lies(r):
+    """(a title, a text, the commit that they were written for) of what lies ready for this repository, or None: an agent wrote it into
+    the outbox, at `pull-requests/<the repository's name at GitHub>.md`. "# The title" is its first row, "for <the commit>" the next one
+    that is not empty; what follows is the text."""
+    if not outbox() or not place(r):
+        return None
+    try:
+        with open(os.path.join(outbox(), "pull-requests", place(r).split("/")[-1] + ".md"), encoding="utf-8-sig", errors="replace") as f:
+            words = f.read(65536).replace("\r", "")
+    except (OSError, ValueError):
+        return None
+    m = re.match(r"\s*#[ \t]+(\S.*)\n\s*for[ \t]+([0-9a-f]{7,40})[ \t]*\n(.*)", words, re.S)
+    return (" ".join(m[1].split()), m[3].strip("\n") + "\n", m[2]) if m else None
+
+
+def laid(r):
+    """The title and the text of it, when they were written for just the commit that goes: one from another time is never taken by itself."""
+    there = lies(r)
+    return there[:2] if there and r.sha.startswith(there[2]) else None
+
+
 def begun(r, commits):
-    """(a title, a text) to begin with, from the commits. They are there to be written over."""
+    """(a title, a text) to begin with: what lies ready for it; the words of the one commit, when there is but one; and else nothing, but for
+    what the project wants every text to begin with. A list of the commits is no beginning: they stand under it by themselves."""
     if not commits:
         return "", ""
-    line, start = folded(commits), template(r)
-    if len(commits) == 1:
-        return commits[0].title, (start + "\n" if start else "") + commits[0].words
-    top = line[0]
-    m = re.match(r"Merge [^:]+: (.+)", top.title)
-    title = m[1][:1].upper() + m[1][1:] if m else top.title
-    rows = []
-    for c in reversed(line):
-        rows.append("- " + c.title)
-        rows += ["  - " + u.title for u in reversed(c.under)]
-    return title, (start + "\n" if start else "") + "%d commits:\n\n%s\n" % (len(commits), "\n".join(rows))
+    if there := laid(r):
+        return there
+    start = template(r)
+    return (commits[0].title, (start + "\n" if start else "") + commits[0].words) if len(commits) == 1 else ("", start)
 
 
 def line_of(where, base, branch, title, draft):

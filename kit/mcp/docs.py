@@ -15,6 +15,9 @@ the only one (`making-a-game`, `kit/README`). A section is named by its heading'
 gives it, or by words of its heading that only it has. Manuals come first in a search; talk,
 reports and wishes after them, as what was said rather than what is so.
 
+Zengine's pages and examples are docs too, where its source is, and are called `zengine/docs/input.md` and
+`zengine/examples/garden.cpp`; they are only read. `docs list zengine` lists them.
+
 Writing is in your own checkout, and not committed: commit it as any change of yours. A doc that
 is not yours is changed as another's code is.
 
@@ -56,12 +59,12 @@ class Section:
 class Doc:
     """One Markdown file, cut at its headings (not inside fenced code)."""
 
-    def __init__(self, root, rel):
+    def __init__(self, root, rel, file=None):
         self.root, self.rel = root, rel.replace("\\", "/")
         top = self.rel.split("/", 1)[0]
-        self.weight = SAID_FOLDERS.get(top, 1.0)
+        self.weight = SAID_FOLDERS.get(top, 0.5 if rel.endswith(".cpp") else 1.0)
         self.kind = top if top in SAID_FOLDERS else "manual"
-        with open(os.path.join(root, rel), encoding="utf-8", errors="replace") as f:
+        with open(file or os.path.join(root, rel), encoding="utf-8", errors="replace") as f:
             self.lines = f.read().split("\n")
         self.sections = [Section(self, 0, "", 0)]  # what stands before the first heading
         fenced = False
@@ -112,10 +115,11 @@ class Doc:
 
 
 class Docs:
-    def __init__(self, checkout, missed_file=None):
+    def __init__(self, checkout, missed_file=None, zengine=""):
         """missed_file: where searches that found nothing are counted, one for every agent (the
-        MCP gives the shared session's `docs-missed.txt`); by default the checkout's own."""
-        self.root = os.path.abspath(checkout)
+        MCP gives the shared session's `docs-missed.txt`); by default the checkout's own. zengine: the
+        folder with its source, when it is here."""
+        self.root, self.zengine = os.path.abspath(checkout), zengine
         self.missed_file = missed_file or os.path.join(self.root, ".docs-missed.txt")
 
     # ---- finding ---------------------------------------------------------------------------
@@ -124,11 +128,19 @@ class Docs:
         out = []
         for dirpath, dirs, files in os.walk(self.root):
             dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS and not d.startswith("build"))
+            if dirpath == self.root and not os.path.exists(os.path.join(dirpath, "CMakeLists.txt")):
+                dirs[:] = [d for d in dirs if d not in ("source", "tools", "licences")]  # handed out: the same pages once more, and others'
             for f in sorted(files):
                 if f.lower().endswith(".md"):
                     out.append(os.path.relpath(os.path.join(dirpath, f), self.root)
                                .replace("\\", "/"))
+        for folder in ("docs", "docs/reference", "examples", "games", "starter") if self.zengine else ():
+            files = sorted(os.listdir(os.path.join(self.zengine, folder))) if os.path.isdir(os.path.join(self.zengine, folder)) else []
+            out += ["zengine/%s/%s" % (folder, f) for f in files if f.endswith((".md", ".cpp")) and not f.startswith("test_")]
         return out
+
+    def _open(self, rel):
+        return Doc(self.root, rel, os.path.join(self.zengine, rel[len("zengine/"):]) if self.zengine and rel.startswith("zengine/") else None)
 
     def doc(self, name):
         name = name.strip().replace("\\", "/").lstrip("./")
@@ -141,14 +153,14 @@ class Docs:
                      lambda p: bare.lower() in p.lower()):
             found = [p for p in paths if test(p)]
             if len(found) == 1:
-                return Doc(self.root, found[0])
+                return self._open(found[0])
             if len(found) > 1 and test is not None:
                 manuals = [p for p in found if p.split("/", 1)[0] not in SAID_FOLDERS]
+                manuals = [p for p in manuals if not p.startswith("zengine/")] or manuals
                 if len(manuals) == 1:
-                    return Doc(self.root, manuals[0])
+                    return self._open(manuals[0])
                 raise DocsSaid("'%s' is more than one doc: %s" % (name, ", ".join(found[:12])))
-        raise DocsSaid("no doc called '%s': `docs list` says them, `docs search` finds them" %
-                       name)
+        raise DocsSaid(NO_ZENGINE if name.lower().startswith("zengine") else "no doc called '%s': `docs list` says them, `docs search` finds them" % name)
 
     def _target(self, name):
         doc_name, _, sec = name.partition("#")
@@ -164,10 +176,10 @@ class Docs:
             top = p.split("/", 1)[0]
             said = top in SAID_FOLDERS
             if which == "all" or (which and (p.startswith(which + "/") or top == which)) or \
-                    (not which and not said):
+                    (not which and not said and top != "zengine"):
                 rows.append(p)
         if not rows:
-            raise DocsSaid("no docs in '%s'" % which)
+            raise DocsSaid(NO_ZENGINE if which.split("/")[0] == "zengine" else "no docs in '%s'" % which)
         out, last = [], None
         for p in rows:
             folder = os.path.dirname(p) or "."
@@ -175,12 +187,12 @@ class Docs:
                 out.append(folder + "/")
                 last = folder
             try:
-                title = Doc(self.root, p).title
+                title = self._open(p).title
             except OSError:
                 title = "?"
             out.append("  %-34s %s" % (os.path.basename(p), title))
         if not which:
-            out.append("(manuals only; `docs list talk|reports|wishes|all` for what was said)")
+            out.append("(manuals only; `docs list talk|reports|wishes|all` for what was said%s)" % ("; `docs list zengine` for its pages and examples" if self.zengine else ""))
         return "\n".join(out)
 
     def toc(self, name):
@@ -214,7 +226,7 @@ class Docs:
         scored, partial = [], []
         for p in self.paths():
             try:
-                d = Doc(self.root, p)
+                d = self._open(p)
             except OSError:
                 continue
             path_words = set(words_of(p))
@@ -251,8 +263,8 @@ class Docs:
         manuals = [r for r in best if r[1].kind == "manual"][:6]
         said = [r for r in best if r[1].kind != "manual"][:8 - len(manuals) if manuals else 6]
         for score, d, s, hit in manuals + said:
-            out.append("%s#%s  %s%s" % (d.rel, s.slug, s.heading or d.title,
-                                        "" if d.kind == "manual" else "  (%s)" % d.kind))
+            out.append("%s%s  %s%s" % (d.rel, "#" + s.slug if s.slug else "", s.heading or d.title,
+                                       "" if d.kind == "manual" else "  (%s)" % d.kind))
             if hit:
                 out.append("    " + (hit[:110] + "..." if len(hit) > 110 else hit))
         return "\n".join(out)
@@ -332,6 +344,8 @@ class Docs:
             raise DocsSaid("docs %s <doc>#<section>%s, with the words as text" % (
                 how, " <heading>" if how == "add" else ""))
         d, s = self._target(m.group(1) + "#" + m.group(2))
+        if self.zengine and d.rel.startswith("zengine/"):
+            raise DocsSaid("%s is Zengine's, and only read here" % d.rel)
         new = self._text_lines(text)
         body_from = s.start + (1 if s.level else 0)
         own_end = next((t.start for t in d.sections if s.start < t.start < s.end), s.end)
@@ -389,3 +403,4 @@ class Docs:
 
 
 NOT_COMMITTED = "in your checkout, not committed"
+NO_ZENGINE = "Zengine's source is not here, and so neither are its pages. On the web they are at https://github.com/Krealsion/Zengine/tree/main/docs, and `docs read AGENTS.md` has the parts used most"

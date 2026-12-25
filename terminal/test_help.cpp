@@ -34,6 +34,22 @@ Stroke key(zen::Key k, bool ctrl = false) { Stroke s; s.key = k, s.ctrl = ctrl; 
 Stroke words(std::string typed) { Stroke s; s.typed = std::move(typed); return s; }
 } // namespace
 
+ZEN_TEST("what somebody calls otherwise is found among the keys that help shows, and so is what a word is called") {
+  const HelpBook none;
+  // As the page has them: at most five of each kind.
+  const auto shows = [&](const char* typed, FoundInHelp::Is is, const char* id) {
+    int many = 0;
+    for (const FoundInHelp& f : find_in(none, typed))
+      if (f.is == is && many++ < 5 && f.id == id) return true;
+    return false;
+  };
+  using Is = FoundInHelp::Is;
+  for (const auto& [typed, id] : {std::pair{"undo", "undo"}, {"undo", "take-back"}, {"redo", "do-again"}, {"revert", "take-back"}, {"widget", "edit"}, {"widget", "split-right"}, {"widget", "own-window"}, {"widgets", "take-back"}, {"window", "own-window"},
+                                  {"windows", "own-window"}, {"theme", "edit"}, {"resize", "edit"}, {"monitor", "next-screen"}, {"layout", "edit"}})
+    ZEN_CHECK_SAME(std::string(typed) + ": " + id + (shows(typed, Is::Key, id) ? "" : " is not shown"), std::string(typed) + ": " + id);
+  ZEN_CHECK(shows("theme", Is::Word, "theme") && shows("theme", Is::Word, "theme new") && shows("undo", Is::Key, "undo"));
+}
+
 ZEN_TEST("a quest is read whole, and a file that is broken is named and does no harm") {
   const Folder f;
   const HelpBook book = HelpBook::read(f.at);

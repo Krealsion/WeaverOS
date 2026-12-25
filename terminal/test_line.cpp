@@ -57,6 +57,11 @@ struct Set {
     const Row r = row_of((*this)(line));
     return r.does + (r.faint.empty() ? "" : " | " + r.faint);
   }
+  /// The message that it is, as `send` and `ask` would write it.
+  std::string spoken(const std::string& line) {
+    const Row r = as_spoken((*this)(line));
+    return r.does + (r.faint.empty() ? "" : " | " + r.faint);
+  }
   /// The words of the letter this line sends, or why it sends none.
   std::string letter(const std::string& line) {
     const Resolved r = (*this)(line);
@@ -85,27 +90,80 @@ ZEN_TEST("every command that asks the session fits the shape the session has") {
   }
 }
 
-ZEN_TEST("a command shows the message it is, with what was not given said apart") {
+ZEN_TEST("the row says what comes of a word that asks the session, and how it is taken back, or that it only looks") {
   Set s;
-  ZEN_CHECK_SAME(s.row("status"), "ask @living.desk living.AskStatus");
+  s.around.installed = [](const std::string& name) { return name == "garden"; };
+  const std::string made = std::string(folder) + char(std::filesystem::path::preferred_separator) + "a.dll";
+  const std::pair<std::string, std::string> all[] = {
+      {"status", "shows what is open, whether something is in trouble, and who is here | changes nothing"},
+      {"drop garden", "takes garden out; if it kept something, nothing is done yet and you choose | `--keep` leaves that here, `--delete-kept` deletes it for good"},
+      {"drop garden --delete-kept", "takes garden out, and deletes what it kept | nobody brings that back"},
+      {"drop garden --keep", "takes garden out; what it kept stays here, and it goes on with that when it is put in again"},
+      {"close garden", "closes garden; what it keeps is saved first | `launch garden` opens it again, with all of that"},
+      {"close pong", "closes pong; what it keeps is saved first | `load` opens it again, with all of that"}, // nobody put it in
+      {"launch garden", "opens garden, or shows its window again | `close garden` closes it"},
+      {"load pong a.dll --watch", "opens pong from " + made + ", and takes each newer build of it by itself | a build that is new asks you before it runs; `close pong` closes it"},
+      {"get garden", "fetches garden from GitHub, and puts it in | you are asked before it runs"},
+      {"get", "asks GitHub whether there is a newer one of what you have | changes nothing"},
+      {"back garden", "goes back to the version of garden before this one, with what it keeps now | you are asked before it runs; `back garden` once more returns to this one"},
+      {"back garden --as-it-was", "goes back to the version of garden before this one, and to what it kept then: what was done in it since is gone | nobody brings that back"},
+      {"move garden back", "shows what moving the folder of garden back to where it was would do | nothing is done until `now` stands at the end"},
+      {"move garden back now", "moves the folder of garden back to where it was, while it is open"},
+      {"live garden watered 7", "makes watered of garden 7, while it runs | `live garden back` takes it back"},
+      {"live garden back", "takes back the last live change in garden | `live garden` shows what it keeps then"},
+      {"live garden keep 3", "lets the change with the number 3 in garden stand"},
+      {"post ada,grace --about lamps the \"green\" one is up", "goes to ada,grace as a letter, about lamps: the \"green\" one is up | nobody can call it back"},
+      {"log find --of me it broke", "shows what joshua's own log says with this in it: it broke | changes nothing"},
+      {"hold ada it loops", "turns ada away: it loops | until `lift ada`"},
+      {"do field press:Space \"type:some words\"", "does in field, as hands would: press:Space, \"type:some words\""},
+      {"mail --tag 5 --about lamps", "shows the letters that you may read, about lamps, tag=5 | changes nothing"}, // what has no place in the sentence is said all the same
+      {"How is \"it\" going?", "goes to vision as a letter: How is \"it\" going? | nobody can call it back"}};
+  for (const auto& [line, says] : all) ZEN_CHECK_SAME(line + ": " + s.row(line), line + ": " + says);
+}
+
+ZEN_TEST("every word that asks the session has a sentence, with each value in it that goes along") {
+  Set s;
+  for (const Command& c : commands()) {
+    if (c.shape.empty() || (c.word == "root" && !root_is_there)) continue;
+    std::string line = c.word;
+    std::vector<std::string> values;
+    int n = 700;
+    const auto put = [&](const Wants& w) {
+      if (w.what == Wants::What::Flag) return void(line += " " + w.option);
+      values.push_back(w.what == Wants::What::Number ? std::to_string(++n) : "value-" + w.field);
+      line += (w.option.empty() ? " " : " " + w.option + " ") + values.back();
+    };
+    for (const Wants& w : c.wants)
+      if (!w.option.empty() && w.what != Wants::What::Flag) put(w); // before what is the rest of the line
+    for (const Wants& w : c.wants)
+      if (w.option.empty()) put(w);
+    const std::string row = s.row(line);
+    ZEN_CHECK_SAME(c.word + (row.contains('@') || row.contains("living.") || row.starts_with(c.word + " |") ? ": the machine's words: " + row : ""), c.word);
+    for (const std::string& value : values) ZEN_CHECK_SAME(line + ": " + (row.contains(value) ? "all of it" : "without " + value + ": " + row), line + ": all of it");
+  }
+}
+
+ZEN_TEST("a command is the message it is, with what was not given said apart") {
+  Set s;
+  ZEN_CHECK_SAME(s.spoken("status"), "ask @living.desk living.AskStatus");
 #if defined(_WIN32)
-  ZEN_CHECK_SAME(s.row("load counter build\\counter.dll"),
+  ZEN_CHECK_SAME(s.spoken("load counter build\\counter.dll"),
                  "ask @living.desk living.Load name=counter path=C:\\work\\build\\counter.dll | not given: assets, watch (false)");
-  ZEN_CHECK_SAME(s.row("load counter C:/x/c.dll --watch"),
+  ZEN_CHECK_SAME(s.spoken("load counter C:/x/c.dll --watch"),
                  "ask @living.desk living.Load name=counter path=C:\\x\\c.dll watch=true | not given: assets");
 #else
-  ZEN_CHECK_SAME(s.row("load counter build/counter.so"), "ask @living.desk living.Load name=counter path=/work/build/counter.so | not given: assets, watch (false)");
-  ZEN_CHECK_SAME(s.row("load counter /x/c.so --watch"), "ask @living.desk living.Load name=counter path=/x/c.so watch=true | not given: assets");
+  ZEN_CHECK_SAME(s.spoken("load counter build/counter.so"), "ask @living.desk living.Load name=counter path=/work/build/counter.so | not given: assets, watch (false)");
+  ZEN_CHECK_SAME(s.spoken("load counter /x/c.so --watch"), "ask @living.desk living.Load name=counter path=/x/c.so watch=true | not given: assets");
 #endif
-  ZEN_CHECK_SAME(s.row("do field press:Space \"type:some words\""), "ask @living.desk living.Do piece=field doing=[press:Space \"type:some words\"]");
-  ZEN_CHECK_SAME(s.row("post ada,grace the \"green\" one  is up"),
+  ZEN_CHECK_SAME(s.spoken("do field press:Space \"type:some words\""), "ask @living.desk living.Do piece=field doing=[press:Space \"type:some words\"]");
+  ZEN_CHECK_SAME(s.spoken("post ada,grace the \"green\" one  is up"),
                  "ask @living.mail living.mail.Post to=ada,grace text=\"the \"green\" one  is up\" | not given: about, tag (0)");
-  ZEN_CHECK_SAME(s.row("notes --since 12"), "ask @living.desk living.ReadNotes since=12 | not given: piece");
-  ZEN_CHECK_SAME(s.row("log"), "ask @living.log living.log.Look words=\"\" since=-1 | not given: of, most (30), tag (0)");
-  ZEN_CHECK_SAME(s.row("log find it broke --of me"), "ask @living.log living.log.Look words=\"it broke --of me\" since=-1 most=100 | not given: of, tag (0)");
-  ZEN_CHECK_SAME(s.row("log find --of me it broke"), "ask @living.log living.log.Look of=joshua words=\"it broke\" since=-1 most=100 | not given: tag (0)");
-  ZEN_CHECK_SAME(s.row("log show 12"), "ask @living.log living.log.Show n=12 | not given: of, tag (0)");
-  ZEN_CHECK_SAME(s.row("hold grace it loops"), "ask @living.desk living.Hold name=grace why=\"it loops\"");
+  ZEN_CHECK_SAME(s.spoken("notes --since 12"), "ask @living.desk living.ReadNotes since=12 | not given: piece");
+  ZEN_CHECK_SAME(s.spoken("log"), "ask @living.log living.log.Look words=\"\" since=-1 | not given: of, most (30), tag (0)");
+  ZEN_CHECK_SAME(s.spoken("log find it broke --of me"), "ask @living.log living.log.Look words=\"it broke --of me\" since=-1 most=100 | not given: of, tag (0)");
+  ZEN_CHECK_SAME(s.spoken("log find --of me it broke"), "ask @living.log living.log.Look of=joshua words=\"it broke\" since=-1 most=100 | not given: tag (0)");
+  ZEN_CHECK_SAME(s.spoken("log show 12"), "ask @living.log living.log.Show n=12 | not given: of, tag (0)");
+  ZEN_CHECK_SAME(s.spoken("hold grace it loops"), "ask @living.desk living.Hold name=grace why=\"it loops\"");
   ZEN_CHECK_SAME(s.row("add grace"), "add grace | let someone into the session, by a name");
   ZEN_CHECK_SAME(s.row("run htop -d 5"), "runs in a tab: htop -d 5");
   ZEN_CHECK_SAME(s.row("open htop"), "opens in a window of its own: htop");
@@ -124,7 +182,7 @@ ZEN_TEST("prose is one letter, every character as it was typed") {
                             "Read this for me, please", "Do you think so?", "why?", "no", "C:\\new\\table is where it is", "one \" quote",
                             "Shutdown is what I fear", "it says allow, y, yes and Enter", "push the branch when it is done", "commit it as one", "pulls the rope", "commits from outside wait"})
     ZEN_CHECK_SAME(s.letter(words), std::string("vision: ") + words);
-  ZEN_CHECK_SAME(s.row("How is \"it\" going?"), "send @living.mail living.mail.Post to=vision text=How is \"it\" going? | not given: about, tag (0)");
+  ZEN_CHECK_SAME(s.spoken("How is \"it\" going?"), "send @living.mail living.mail.Post to=vision text=How is \"it\" going? | not given: about, tag (0)");
   ZEN_CHECK_SAME(s.letter("> status"), "vision: status");
   ZEN_CHECK_SAME(s.letter(">status"), "vision: status");
   ZEN_CHECK_SAME(s.letter(as_prose("do it now")), "vision: do it now");
@@ -141,6 +199,39 @@ ZEN_TEST("a line that is nearly a command is asked about, and goes nowhere") {
     ZEN_CHECK_SAME(r.right, right);
     ZEN_CHECK(r.kind == Kind::Near && s.sends_nothing(typed));
   }
+}
+
+ZEN_TEST("a word of every day is no slip of a command, and what begins with it is a letter") {
+  Set s;
+  for (const char* words : {"make the letters larger", "give me the last three", "there is a hole in it", "these are fine", "list what you did today", "more of that, please", "need a break", "like this one", "love it", "most of it works",
+                            "mend the lamp first", "left of the line, please", "real progress, thanks", "ready when you are", "told you so", "clean this up", "pull the line down", "make"})
+    ZEN_CHECK_SAME(s.letter(words), std::string("vision: ") + words);
+}
+
+ZEN_TEST("a window that is older than WeaverOS is by now sends no word that it does not know: the newer one may") {
+  Set s;
+  ZEN_CHECK_SAME(s.letter("frobnicate"), std::string("vision: frobnicate"));
+  s.around.older = true;
+  ZEN_CHECK_SAME(s.row("frobnicate"), "'frobnicate' is no word in this window, which is older than WeaverOS is by now; the newer one may know it | restart");
+  ZEN_CHECK(s("frobnicate").kind == Kind::Near && s.sends_nothing("frobnicate"));
+  for (const char* words : {"yes", "no", "thanks", "ok", "why", "why?", "frobnicate the lamp", "Frobnicate", "make"}) ZEN_CHECK_SAME(s.letter(words), std::string("vision: ") + words);
+  ZEN_CHECK_SAME(s.letter("> frobnicate"), std::string("vision: frobnicate"));
+}
+
+ZEN_TEST("a line for a shell is no letter, and one with > before it is") {
+  Set s;
+  const std::string there = as_on_linux ? "your shell" : "PowerShell";
+  ZEN_CHECK_SAME(s.row(" git status "), "that is for a shell, as `shell git status`: types it in " + there + ", in a tab, and does not enter it | with > before it, it is a letter");
+  ZEN_CHECK(s("git status").kind == Kind::Local && s("git status").command->word == "shell" && s("git status").given.front() == "git status" && !same(s("git status"), s("git stash")));
+  ZEN_CHECK_SAME(s.letter("> git status"), std::string("vision: git status"));
+  ZEN_CHECK_SAME(s.letter("ls\ndir"), std::string("vision: ls\ndir"));
+  ZEN_CHECK_SAME(s.letter("terraform plan"), std::string("vision: terraform plan"));
+  s.around.program = [](const std::string& name) { return name == "terraform"; };
+  ZEN_CHECK(s("terraform plan").guessed && !s("terraform is slow").guessed);
+  s.around.standing = {false, "joshua", "no session is up here", 7};
+  ZEN_CHECK(s("git status").acts()); // it needs none
+  s.aliases.add("st = git status\n", "aliases.txt", false);
+  ZEN_CHECK(s("st").kind == Kind::Wrong);
 }
 
 ZEN_TEST("a command that is not whole sends nothing, and never becomes prose") {
@@ -164,7 +255,7 @@ ZEN_TEST("send and ask are Loom's own grammar, and say what is still wanted") {
   kept.set("name", loom::Cell::text("counter"));
   s.answers.emplace("r3", kept);
   ZEN_CHECK_SAME(s.row("send @living.desk living.Keep"), "send @living.desk living.Keep");
-  ZEN_CHECK_SAME(s.row("ask @living.desk living.Unload name=$r3.name"), "ask @living.desk living.Unload name=counter");
+  ZEN_CHECK_SAME(s.spoken("ask @living.desk living.Unload name=$r3.name"), "ask @living.desk living.Unload name=counter");
   ZEN_CHECK_SAME(s.row("ask #12 living.Unload v1 counter"), "ask #12 living.Unload name=counter");
   ZEN_CHECK_SAME(s.row("send * living.Keep"), "send * living.Keep");
   ZEN_CHECK(s("send @living.desk living.Keep").kind == Kind::Send && s("ask @living.desk living.Keep").kind == Kind::Ask);
@@ -192,11 +283,11 @@ ZEN_TEST("an alias comes down to what it is in the end, with or without words of
                 "note {words...} = > Note: {words...}\n"
                 "key Ctrl+L = clear\n",
                 "aliases.txt", false);
-  ZEN_CHECK_SAME(s.row("ls"), "ask @living.desk living.AskStatus");
-  ZEN_CHECK_SAME(s.row("How is the session?"), "ask @living.desk living.AskStatus");
-  ZEN_CHECK_SAME(s.row("trace 42"), "ask @living.desk living.ReadNotes since=42 | not given: piece");
-  ZEN_CHECK_SAME(s.row("tell ada is it \"up\"?"), "ask @living.mail living.mail.Post to=ada text=\"is it \"up\"?\" | not given: about, tag (0)");
-  ZEN_CHECK_SAME(s.row("write some words"), "ask @living.desk living.Do piece=field doing=[\"type:some words\"]");
+  ZEN_CHECK_SAME(s.spoken("ls"), "ask @living.desk living.AskStatus");
+  ZEN_CHECK_SAME(s.spoken("How is the session?"), "ask @living.desk living.AskStatus");
+  ZEN_CHECK_SAME(s.spoken("trace 42"), "ask @living.desk living.ReadNotes since=42 | not given: piece");
+  ZEN_CHECK_SAME(s.spoken("tell ada is it \"up\"?"), "ask @living.mail living.mail.Post to=ada text=\"is it \"up\"?\" | not given: about, tag (0)");
+  ZEN_CHECK_SAME(s.spoken("write some words"), "ask @living.desk living.Do piece=field doing=[\"type:some words\"]");
   ZEN_CHECK_SAME(s.row("kt"), "runs in a tab: launch tail");
   ZEN_CHECK_SAME(s.row("kt 2 --raw"), "runs in a tab: launch tail 2 --raw");
   ZEN_CHECK_SAME(s.letter("morning"), "vision: Good morning, \"Vision\"");
@@ -215,7 +306,7 @@ ZEN_TEST("aliases that go round, end in nothing or are claimed twice do nothing"
   ZEN_CHECK_SAME(s("deep").wrong, "'deep' comes down to 'nothing at all', which is no command");
   ZEN_CHECK_SAME(s("twice 1").wrong, "'twice {x}' is an alias of mine.txt and of tool.txt: one of them has to go");
   for (const char* typed : {"a one", "me", "deep", "twice 1"}) ZEN_CHECK(s.sends_nothing(typed));
-  ZEN_CHECK_SAME(s.row("status"), "ask @living.desk living.AskStatus"); // a tool cannot take a command's word
+  ZEN_CHECK_SAME(s.spoken("status"), "ask @living.desk living.AskStatus"); // a tool cannot take a command's word
   ZEN_CHECK_SAME(s.aliases.complaints().size(), std::size_t(2));
 }
 
@@ -243,7 +334,7 @@ ZEN_TEST("what Enter would do is the same only while everything it leans on is")
 ZEN_TEST("with no session, or nobody to write to, a line says so and goes nowhere") {
   Set s;
   s.around.prose_to.clear();
-  ZEN_CHECK_SAME(s.row("what can I do here?"), "WeaverOS knows single words, not sentences yet. To see them, type: | help");
+  ZEN_CHECK_SAME(s.row("what can I do here?"), "a sentence goes to an agent of yours, and none is chosen yet. Once one is let in, by `add <name>`, this chooses it: | prose-to <name>");
   ZEN_CHECK_SAME(s.row("bigger"), "WeaverOS does not know this word. To see those it knows, type: | help");
   s.around.prose_to = "vision", s.around.prose_wrong = "no vision is let in here", s.around.prose_right = "add vision";
   ZEN_CHECK_SAME(s.row("Hello there"), "no vision is let in here | add vision");
@@ -271,7 +362,7 @@ ZEN_TEST("what goes by several names elsewhere is one command here") {
   }
   ZEN_CHECK_SAME(row_of(s("exit now")).does + ", " + row_of(s("cls")).does + ", " + row_of(s("?")).does, std::string("quit now, clear, help"));
   ZEN_CHECK_SAME(s.letter("close the door, please"), std::string("vision: close the door, please"));
-  ZEN_CHECK_SAME(s.row("close garden"), std::string("ask @living.desk living.Unload name=garden")); // an application's name, and that is another word
+  ZEN_CHECK_SAME(s.spoken("close garden"), std::string("ask @living.desk living.Unload name=garden")); // an application's name, and that is another word
   s.aliases.add("close = status\n", "aliases.txt", false);
   ZEN_CHECK_SAME(s(std::string("close")).command->word, std::string("status")); // one's own alias goes before
 }
@@ -284,17 +375,17 @@ ZEN_TEST("applications have words of their own, and `open` stays the programs'")
   ZEN_CHECK_SAME(s.row("open htop"), std::string("opens in a window of its own: /bin/htop")); // no application takes a program's place
   ZEN_CHECK_SAME(s.row("open field"), std::string("there is no program field"));
   const std::string zip = "\"" + std::string(folder) + char(std::filesystem::path::preferred_separator) + "my files.zip\"";
-  ZEN_CHECK_SAME(s.row("take " + zip), "ask @living.desk living.Take path=" + zip);
-  ZEN_CHECK_SAME(s.row("drop garden --delete-kept"), std::string("ask @living.desk living.Drop name=garden delete_kept=true | not given: keep (false)"));
-  ZEN_CHECK_SAME(s.row("get garden"), std::string("ask @living.desk living.Get name=garden | fetches it from GitHub, and you are asked before it runs"));
-  ZEN_CHECK_SAME(s.row("get"), std::string("ask @living.desk living.Get | asks GitHub whether there is a newer one of what you have, and changes nothing"));
+  ZEN_CHECK_SAME(s.spoken("take " + zip), "ask @living.desk living.Take path=" + zip);
+  ZEN_CHECK_SAME(s.spoken("drop garden --delete-kept"), std::string("ask @living.desk living.Drop name=garden delete_kept=true | not given: keep (false)"));
+  ZEN_CHECK_SAME(s.spoken("get garden"), std::string("ask @living.desk living.Get name=garden"));
+  ZEN_CHECK_SAME(s.spoken("get"), std::string("ask @living.desk living.Get | not given: name"));
 #if defined(_WIN32)
-  ZEN_CHECK_SAME(s.row("move garden things"), std::string("ask @living.desk living.Move name=garden to=C:\\work\\things | not given: now (false)"));
-  ZEN_CHECK_SAME(s.row("move garden \"D:\\my things\" now"), std::string("ask @living.desk living.Move name=garden to=\"D:\\my things\" now=true"));
+  ZEN_CHECK_SAME(s.spoken("move garden things"), std::string("ask @living.desk living.Move name=garden to=C:\\work\\things | not given: now (false)"));
+  ZEN_CHECK_SAME(s.spoken("move garden \"D:\\my things\" now"), std::string("ask @living.desk living.Move name=garden to=\"D:\\my things\" now=true"));
 #endif
-  ZEN_CHECK_SAME(s.row("move garden back now"), std::string("ask @living.desk living.Move name=garden to=back now=true"));
+  ZEN_CHECK_SAME(s.spoken("move garden back now"), std::string("ask @living.desk living.Move name=garden to=back now=true"));
   ZEN_CHECK(s("move garden now").kind == Kind::Wrong);
-  ZEN_CHECK_SAME(s.row("back garden"), std::string("ask @living.desk living.Back name=garden | not given: as_it_was (false)"));
+  ZEN_CHECK_SAME(s.spoken("back garden"), std::string("ask @living.desk living.Back name=garden | not given: as_it_was (false)"));
   ZEN_CHECK_SAME(s("drop the idea").wrong, std::string("'drop' has no place for 'idea'"));
 }
 
@@ -314,8 +405,8 @@ ZEN_TEST("who knows other words for applications is told the ones here, and writ
   for (const char* line : {"remove the second row", "delete field", "install it when you are done", "show me the garden", "I put it into garden.zip", "install windows", "add field"}) ZEN_CHECK_SAME(std::string(line) + ": " + meant(line), std::string(line) + ": sent");
   for (const char* line : {"uninstall garden", "stop garden", "take C:\\my files\\garden.zip"}) ZEN_CHECK(s(line).kind == Resolved::Kind::Near); // so Tab puts it in, and it may still go as a letter
   const std::string bare = std::string(folder) + char(std::filesystem::path::preferred_separator) + "garden.zip"; // with no space in it, and no quotes
-  ZEN_CHECK_SAME(s.row("take " + bare), "ask @living.desk living.Take path=" + bare);
-  ZEN_CHECK_SAME(s.row("take https://example.org/garden.zip"), std::string("ask @living.desk living.Take path=https://example.org/garden.zip"));
+  ZEN_CHECK_SAME(s.spoken("take " + bare), "ask @living.desk living.Take path=" + bare);
+  ZEN_CHECK_SAME(s.spoken("take https://example.org/garden.zip"), std::string("ask @living.desk living.Take path=https://example.org/garden.zip"));
 }
 
 ZEN_TEST("a line for a shell goes there as it is, quotes and all, and is not looked into") {
@@ -345,12 +436,12 @@ ZEN_TEST("live looks, changes, takes back and keeps") {
   ZEN_CHECK(s("live garden").kind == Kind::Local && s("live garden").given == std::vector<std::string>{"garden"});
   ZEN_CHECK_SAME(s.row("live garden"), std::string("shows what garden keeps, as it is now, in a place beside your line"));
   ZEN_CHECK(s("live").message && s("live").message->schema().name() == "living.LookLive");
-  ZEN_CHECK_SAME(s.row("live garden watered 7"), std::string("ask @living.desk living.ChangeLive name=garden path=watered to=\"7\" | not given: sure (false)"));
+  ZEN_CHECK_SAME(s.spoken("live garden watered 7"), std::string("ask @living.desk living.ChangeLive name=garden path=watered to=\"7\" | not given: sure (false)"));
   ZEN_CHECK_SAME(s("live garden note two words, and more").message->get("to")->as_text(), std::string("two words, and more"));
   ZEN_CHECK_SAME(s("live garden \"under 0/note\" back").message->get("path")->as_text(), std::string("under 0/note"));
-  ZEN_CHECK_SAME(s.row("live garden back"), std::string("ask @living.desk living.EndLive name=garden | not given: n (0), keep (false), sure (false), all (false)"));
-  ZEN_CHECK_SAME(s.row("live garden back 3 --sure"), std::string("ask @living.desk living.EndLive name=garden n=3 sure=true | not given: keep (false), all (false)"));
-  ZEN_CHECK_SAME(s.row("live garden keep --all"), std::string("ask @living.desk living.EndLive name=garden keep=true all=true | not given: n (0), sure (false)"));
+  ZEN_CHECK_SAME(s.spoken("live garden back"), std::string("ask @living.desk living.EndLive name=garden | not given: n (0), keep (false), sure (false), all (false)"));
+  ZEN_CHECK_SAME(s.spoken("live garden back 3 --sure"), std::string("ask @living.desk living.EndLive name=garden n=3 sure=true | not given: keep (false), all (false)"));
+  ZEN_CHECK_SAME(s.spoken("live garden keep --all"), std::string("ask @living.desk living.EndLive name=garden keep=true all=true | not given: n (0), sure (false)"));
   ZEN_CHECK(s("live garden watered").kind == Kind::Wrong && s("live garden back three").kind == Kind::Wrong && s.sends_nothing("live garden back 1 2"));
 }
 

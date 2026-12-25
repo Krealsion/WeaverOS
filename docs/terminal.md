@@ -17,15 +17,18 @@ Under the line stands what Enter will do, from the first letter on, and Enter do
 
 | You type | Under it | Enter |
 |---|---|---|
-| `status` | the message it is, and who it goes to | sends it |
+| `drop garden` | what comes of it, and whether it can be taken back: "takes garden out; if it kept something, nothing is done yet and you choose" | does that |
+| `status` | "shows what is open, whether something is in trouble, and who is here", and that it changes nothing | shows it |
 | an alias | what it comes down to in the end | does that |
-| `Can you check "blue" and $r3.field?` | `send @living.mail living.mail.Post to=vision text=` and your words | one letter, every character as you typed it |
+| `Can you check "blue" and $r3.field?` | "goes to vision as a letter:" and your words | one letter, every character as you typed it |
 | `staus` | that it is nearly `status` | nothing; `Tab` puts it right, `Ctrl+Enter` makes it plain words |
+| `git status` | "that is for a shell, as `shell git status`" | types it in PowerShell, in a tab, and does not enter it; `Ctrl+Enter` makes it plain words |
 | `launch` | what is missing | nothing |
-| `do you agree?` | `ask @living.desk living.Do piece=you`: `do` is a command | asks for an application called `you`, and hears there is none |
+| `do you agree?` | "does in you, as hands would: agree?": `do` is a command | asks for an application called `you`, and hears there is none |
 
 **Plain words** are a letter to the agent you chose, and nothing else goes with them. `prose-to <name>` chooses one. A line is plain words when its
-first word is no command and not nearly one. So is a sentence that begins with a large letter, and any line that begins with `>`: `> do you agree?`. The answer says who the
+first word is no command and not nearly one. So is a sentence that begins with a large letter, and any line that begins with `>`: `> do you agree?`.
+A line that begins as only a shell's does, or with the name of a program that is on your PC, is for a shell, unless it reads as a sentence: `find . -name x` is, and "find the letter from ada" is not. In doubt it is plain words. The answer says who the
 letter wakes, who reads it when they next look, and who is not here. **What an agent writes back comes up by itself**, under its name. It has to have been
 [let in](agents.md#let-one-in), and to run.
 
@@ -33,7 +36,8 @@ letter wakes, who reads it when they next look, and who is not here. **What an a
 answer you named is a new one, the row says `CHANGED`, and the next Enter only says that you saw it.
 
 `Tab` completes a word, a name or a file. `Up` brings back a line, `Shift+Enter` begins another, `Ctrl+Z` has back what was there before, also a line that you entered or typed over, and `Ctrl+Y` takes that back; and what you paste only fills the line. `PageUp` and the wheel go back, `Ctrl` with the wheel
-makes the letters larger or smaller for now, and what you choose with the mouse is copied by `Ctrl+C`. `Ctrl+E` shows a long row whole.
+makes the letters larger or smaller for now, and what you choose with the mouse is copied by `Ctrl+C`. `Ctrl+E` shows a long row whole,
+and behind it the message that goes out, as `ask` and `send` would write it: `ask @living.desk living.Drop name=garden`.
 
 Every answer has a number: `r3` is the third, and `$r3.name` is its field `name` in a later line. A question that is refused says why. One whose answer never came is **not
 known**: it may have been done. Look, with `status` or `log`, before you do it again.
@@ -57,15 +61,33 @@ A command in a letter, an answer, the log or a page is not only letters: it has 
 
 `shell <line>` is a word of its own: it types the line in PowerShell, or in your shell on Linux, in a tab, and leaves the last `Enter` to you. `shell` alone opens one.
 
+## One thing whole
+
+`show letter 174` has that letter on a page over the window, from its first row to its last: who wrote it, to whom, when and about what, with the one before and the one after it in the same talk. What is named in it
+[can be clicked](#what-is-named-can-be-clicked), as anywhere.
+
+| Key | What it does |
+|---|---|
+| `Up`, `Down`, `Page Up`, `Page Down`, `Home`, `End` | through a long one |
+| `b` and `n`, or `Left` and `Right` | the letter before it in this talk, and the next one |
+| `r` | your answer: `post`, with whom and about what, stands on your line |
+| `l` | all of this talk, as a list |
+| `c` | copies it |
+| `Backspace`, `Escape` | back to what you had before; and away, to where you were |
+
+`show last letter` is the last that came to you, and `show last letter from ada` hers. `show letters` lists them, the newest first, `show letters from ada` what went between you, and `show letters about realm` that talk.
+`show` alone says what it can show. A sentence stays one: "show me what you did" goes to your agent.
+
 ## The words
 
-`help` has those you need first, `help get` says what one wants, and `help all`, or `F3`, opens [help](#help). Most are the words of the agents' [guest tool](../kit/guest/README.md), whose page says what each does. These are the person's:
+`help` has those you need first, `help get` says what one wants, `help all` has every one of them, and `F3` opens [help](#help). Most are the words of the agents' [guest tool](../kit/guest/README.md), whose page says what each does. These are the person's:
 
 | You type | It does |
 |---|---|
 | `begin`, `apps`, `get`, `take`, `launch`, `close`, `back`, `drop` | [your applications](your-applications.md) |
 | `status`, `who`, `who <name>` | what runs, and how it is; who is here, and what one may say |
 | `live <name>`, `live <name> <field> <value>`, `live <name> back` | [what an application keeps](#live), seen and changed while it runs |
+| `show letter 174`, `show last letter`, `show letters from ada` | [one thing whole](#one-thing-whole), on a page over the window |
 | `config`, `config <option>`, `config open` | [what you can set](options.md) |
 | `theme`, `theme <name>`, `theme new <name>`, `theme open <name>` | [how it looks](themes.md) |
 | `face`, `face <name>`, `keys`, `keys open` | [the whole screen](#the-whole-screen), and every key |
@@ -92,6 +114,7 @@ part of it that the caret is on.
 Its first page asks what you want to be able to do. Type a few letters of it, or take one of the quests below. **A quest begins with a wish, and you make it true**
 in a [practice room](room.md): a folder, a session and files of its own, which Windows keeps apart from yours. The page says what is wanted, and not what to type.
 Any way that leads there is a right one, as only what is so in the room counts. `Ctrl+H` gives a hint, then the word, then the steps.
+Under the room's line stands what `Enter` will do, as under your own.
 
 - **Each part of a line has something to say.** Point at it with the mouse, or go from one to the next by `Left` and `Right`.
 - `t` tries a step in the room, and `c` puts its line there for you to change first. The page says whether the same came out as it has.
@@ -209,7 +232,7 @@ too, and `Escape` back to your line. In a place `o` has its options, `w` puts so
 |---|---|
 | `Alt+Shift+Plus`, `Alt+Shift+Minus` | another place to the right of this one, or under it |
 | `Alt+Shift` with an arrow | moves the line between two places by a few pixels, and goes on while it is held |
-| `Alt+Shift+Z`, `Alt+Shift+Y` | takes back the last change of all this, and does it again. The top of the window says which that was. `Ctrl+Z` stays your line's |
+| `Alt+Shift+Z`, `Alt+Shift+Y` | takes back the last change of all this, and does it again. The top of the window says which that was; and after each change it says for a moment what was done, and this key. `Ctrl+Z` stays your line's |
 | `Alt+Enter` | this place over all of the window, and back |
 | `F2` | buttons, or rows with the same marks on them: the same places, and nothing is lost |
 | `F1` | asks what you would have otherwise. It is kept in `terminal\otherwise` with a picture of this window alone, and your agent gets it as a letter |
@@ -295,7 +318,7 @@ it does, and it runs as you. That is said once, and again when anything about th
 
 ```text
 you, from vision by the desk > take C:\Users\ada\field.zip
-ask @living.desk living.Take path=C:\Users\ada\field.zip
+puts in the application that is in C:\Users\ada\field.zip   you are asked before it runs; `drop` takes it out again
 ```
 
 Nothing is done until you press Enter, and no Enter counts in the first 0.4 seconds. `Escape` puts the line away. What you were
@@ -328,6 +351,7 @@ and the terminal has all that was on it, the line you were typing too. The newes
   nothing. `restart now` ends that session too, and begins it with what was kept, up to 15 seconds old.
 - When the newer terminal does not open, the one you have goes on, and says why.
 - After `update`, a newer terminal opens in the same way by itself, unless something runs in a tab.
+- A window that is open while a newer one is built says so once. A word that it does not know is not sent as a letter from then on, as the newer one may know it: `Tab` puts `restart` there.
 
 ## Root
 

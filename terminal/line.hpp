@@ -43,6 +43,8 @@ struct Resolved {
   double seconds = 30;
   std::vector<std::string> left;    ///< fields nobody gave, at their default
   bool prose = false;
+  bool guessed = false;             ///< `shell`, and nobody wrote that: the line looks as if it were for one
+  bool installed = false;           ///< what it names is an application that is installed
   bool own_window = false;          ///< a program: `open` and not `run`
   Start start;                      ///< a program: what is started for it, whole
   bool desk = false;                ///< a program: the desk, which has a door to the prompt (desk_door.hpp)
@@ -66,11 +68,13 @@ struct Around {
   std::string prose_wrong, prose_right; ///< why nobody would read them there, and what would mend it
   std::filesystem::path folder;                                      ///< paths are from here
   std::function<Found(const std::string& command)> find;             ///< the program a command names
+  std::function<bool(const std::string& name)> program = {};         ///< whether one is on the PATH; none: nobody knows
   std::function<bool(const std::string& name)> installed;            ///< whether an application is called so
   std::function<bool(const std::string& name)> offered;              ///< whether the list of what can be had has it
   std::function<Found()> desk;                                       ///< what `desk` starts
   std::string desk_beware;                                           ///< who else can write where it is, in words, or nothing
   std::string desk_note;                                             ///< the same, once the person has seen it
+  bool older = false;                                                ///< this window is older than its own program: a newer one was built since
   bool desk_runs = false;                                            ///< in a tab: `desk` goes there
   /// A key as somebody writes it, by the name that it has here; or why no line can have it, or what it does now.
   struct KeyIs { std::string name, wrong, now; };
@@ -88,6 +92,11 @@ struct Row {
   std::string does, faint;
 };
 Row row_of(const Resolved& r);
+/// For one that asks the session, by a word of the terminal's: what comes of it, in words for a person, and more faintly how it is
+/// taken back, or that it only looks (plainly.cpp). Each value that goes along is in it.
+Row plainly(const Resolved& r);
+/// The same as the message that it is: "ask @living.desk living.Drop name=garden". `send` and `ask` have no other.
+Row as_spoken(const Resolved& r);
 
 /// The line that says the same words as prose, whatever they begin with.
 std::string as_prose(const std::string& typed);

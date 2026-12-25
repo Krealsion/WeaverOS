@@ -154,6 +154,7 @@ class Seat:
     def pull(self, x, y, to_x, to_y):
         """The left button down there, the mouse to there, and up."""
         self.point(x, y)
+        time.sleep(0.05)  # no hand presses before it is there
         self.button(1, True)
         for i in range(1, 6):
             time.sleep(0.04)

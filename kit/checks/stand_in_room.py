@@ -27,6 +27,8 @@ def main():
                 continue  # and it goes on, as the real one does, until its input is closed
             say(made=True, seconds=0.1, files=[[f, "there"] for f in there])
             goal()
+        elif "means" in ask:  # what the row under its line says
+            say(means=ask["means"], does="does what `%s` does, in {room}" % ask["means"], faint="and nothing before Enter", acts=True)
         elif "answer" in ask:
             say(n=last, ok=ask["answer"] == "yes", came="garden is there, and open" if ask["answer"] == "yes" else "You said no to garden. Nothing of it was kept.", seconds=0.1, files=[])
         elif "run" in ask:

@@ -528,7 +528,7 @@ void PlaceView::add_row(Layout& to, const PageRow& r, bool buttons, double w, do
       return void(line.on_click([this, me = &line, id = r.id] { if (!me->was_dragged() && on_choose) on_choose(id); }));
     }
     if (!r.theirs || !hands) return;
-    line.hands = hands, line.whose = r.name;
+    line.hands = hands, line.whose = r.whose.empty() ? r.name : r.whose;
     line.on_click([this, me = &line, id = r.id] {
       if (const Thing* one = me->thing_at(ui()->mouse())) return hands->click(*one, me->things(), me->whose);
       if (!id.empty() && on_choose) on_choose(id);
@@ -578,8 +578,10 @@ bool PlaceView::show(Page page, const std::string& chosen, const std::string& at
         for (const std::size_t n : r.other) more += "," + std::to_string(n);
         for (const PagePart& p : r.parts) more += ";" + p.id + std::to_string(p.from);
       }
+  // Its two halves stand one above the other where there is little room; how much there is, is not known before it was laid out once.
+  const bool under = !_page.beside.empty() && box().width > 0 && letters_wide() < 110;
   const std::string own = _page.own.words ? std::exchange(*_page.own.words, "") : ""; // what is typed there builds nothing anew
-  const std::string sign = words() + more + "\x01" + at + (buttons ? "b" : "k") + std::format("{}", theme().text_size) + std::to_string(look().n) + (_page.loud ? "!" : "");
+  const std::string sign = words() + more + "\x01" + at + (buttons ? "b" : "k") + std::format("{}", theme().text_size) + std::to_string(look().n) + (_page.loud ? "!" : "") + (under ? "u" : "");
   if (_page.own.words) *_page.own.words = own;
   std::size_t nth = 0;
   for (PageRow& r : _page.rows)
@@ -607,7 +609,6 @@ bool PlaceView::show(Page page, const std::string& chosen, const std::string& at
   }
 
   const Vector2 where = _body->scrolled(), beside = _side->scrolled();
-  const bool under = !_page.beside.empty() && letters_wide() < 110;
   if (under) _middle->vertical();
   else _middle->horizontal();
   _middle->spacing(under ? gap * 2 : w * 2.4);

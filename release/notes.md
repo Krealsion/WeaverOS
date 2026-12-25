@@ -3,7 +3,8 @@
 A place on your PC for small applications of your own. Each has a window, goes on tomorrow where it was today, and can be
 changed while it is open: have one that somebody made, or say what you want and watch an agent such as Claude Code build it.
 
-It is young. Expect rough edges, and tell the one who gave it to you about them.
+This is the first one that anybody can have. It is young: expect rough edges, and tell the one who gave it to you about them.
+What it cannot do yet stands further down, under "What is not there yet".
 
 ## Put it onto your PC
 
@@ -29,6 +30,7 @@ Please say so to whoever gave you the file.
 ## Your first five minutes
 
 1. WeaverOS opens as a dark strip across the top of your screen, and asks your name. Enter takes the one that your PC calls you by.
+   In this strip you type what you want; under your line stands, before you press Enter, what Enter will do.
 2. It shows what there is to begin with. Choose **Grow a plant**: six small things to do, and you know how it all works.
 3. WeaverOS asks you before anything new runs. Press `Yes, put it in`.
    {sound}
@@ -37,6 +39,25 @@ Please say so to whoever gave you the file.
 Tomorrow it is in your Start menu: type `weaver`, and press Enter. All is there as it was.
 
 {games}
+
+## When you have another evening
+
+Nothing of this is needed, and all of it is there. Each is one key or one word in the strip.
+
+| You press or type | What you get |
+|---|---|
+| `F3` | Help that you learn from by doing: small quests in a practice room, which is kept apart from your own things. You can break nothing in there |
+| `F11` | WeaverOS over the whole screen, with letters, what is open and what waits for you beside your line. `F11` again has the strip back |
+| `theme` | Other colours, seven to choose from. `theme ember` tries one, and says how to keep it. You can make your own |
+| `live` and a name, such as `live field` | What an application keeps, seen and changed while it runs |
+| `add` and a name, such as `add grace` | An agent of yours may come in and work with you: Claude Code, Codex, or another. The page `agents.md` in WeaverOS's folder `docs` has the line for each, and says what it can do then and what it cannot |
+
+## What is not there yet
+
+- **A signature.** That is why your browser and Windows warn you.
+- **Anything for a Mac, or for Windows 10.** On Linux it runs, with less around it.
+- **Newer ones by themselves.** WeaverOS looks for nothing on the network unless you ask it to. When there is a newer one, you hear of it from whoever gave you this.
+- **Many hands.** It was made and tried on one PC. On another one something may go wrong that nobody has seen: please say so.
 
 ## A newer one, and away with it
 
@@ -57,8 +78,6 @@ Tomorrow it is in your Start menu: type `weaver`, and press Enter. All is there 
 ## On Linux
 
 {linux}
-
-On Linux the two games are not on the first card: `get field` and `get realm` bring them.
 
 ## For whoever builds: what it is made of, and how it was tried
 

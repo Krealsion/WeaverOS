@@ -67,6 +67,11 @@ def change_rows(change, width, most=30000):
     return out
 
 
+def pressed(hint):
+    """The key that a click on its name is."""
+    return hint[2] if len(hint) > 2 else {"Enter": "enter", "Esc": "escape", "Tab": "tab"}.get(hint[0], hint[0])
+
+
 def named(opens):
     """What a row is about, by a name that stays when it is looked at anew: a folder, a commit, a number; not by the place of the row."""
     return tuple(x.key() if hasattr(x, "key") else getattr(x, "folder", None) or getattr(x, "sha", None) or (x if isinstance(x, (str, int)) else id(x)) for x in opens)
@@ -92,6 +97,10 @@ class Page:
 
     def keys(self):
         return []
+
+    def usual(self):
+        """(a key, what it does) of the step that somebody most likely takes next, or None where nothing is more likely than the rest."""
+        return None
 
     def press(self, key):
         return False
@@ -440,12 +449,19 @@ class Window:
         room, x = area.width - (cells(busy) + 2 if busy else 0), 1
         if busy:
             area.put(area.width - cells(busy) - 1, 0, busy, "going")
+        usual = None if self.writing else self.pages[-1].usual()
+        if usual:      # it stands out, and first
+            n = area.spans(x, 0, [(" %s " % usual[0], "picked")], "picked") + area.spans(x + cells(usual[0]) + 2, 0, [(" %s " % usual[1], "strong")], "sure")
+            area.click(0, ("key", pressed(usual)), x, n)
+            x += n + 2
         for hint in self.hints():
+            if usual and hint[0] == usual[0]:
+                continue
             n = cells(hint[0]) + 1 + cells(hint[1])
             if x + n > room:
                 break
             area.spans(x, 0, [(hint[0], "key"), (" " + hint[1], "dim")])
-            area.click(0, ("key", hint[2] if len(hint) > 2 else {"Enter": "enter", "Esc": "escape", "Tab": "tab"}.get(hint[0], hint[0])), x, n)
+            area.click(0, ("key", pressed(hint)), x, n)
             x += n + 3
 
     def hints(self):

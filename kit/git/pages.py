@@ -4,6 +4,7 @@ import time
 
 import pulls
 import repository as repo
+import reviewing
 import sending
 from screen.canvas import harmless
 from screen.line import Line
@@ -47,8 +48,15 @@ class List(Page):
         return [(w.name.upper() + "  ", "head"), ("nothing is sent before your yes" if self.sends else "what is changed, and in no commit yet" if self.takes else "what is here since %s" % (w.since or "it was last sent"), "dim")], [
             (("%d picked" % n if n else "") if self.sends else "", "ask"), ("   " if n else "", ""), (clock(now, now), "dim")]
 
+    def tabs(self):
+        return self.window.two_lists() if self.sends else []
+
+    def turn(self, tab):
+        if tab == 1:
+            self.window.other_list()
+
     def lines(self, width, now):
-        w, out = self.window, own("", width)
+        w, out = self.window, own("", width) if not self.sends else []
         if w.looking and not w.shown:
             return out + own("Looking for repositories\u2026", width, "dim")
         if not w.shown:
@@ -60,13 +68,16 @@ class List(Page):
             out += [([(" ", ""), ("%s in %s" % (many(sum(len(r.commits) for r in new), "commit"), many(len(new), "repository", "repositories")), "strong"), ("   ", "")] + counted(files) + [("   since " + (clock(w.since_when, now) if w.since else "each was last sent"), "ask" if w.since else "dim")], None, None)] + own("", width)
         def part_of(r):      # how it stands now, which may be another than before its place was asked
             why = sending.cannot(r)
-            return (0 if not why else 1 if r.commits or r.behind or r.wrong or r.holds else 2) if self.sends else 0 if (r.loose if self.takes else r.commits) else 1 if r.wrong else 2
-        last = 0
+            return (0 if not why else 1 if r.commits or r.wrong or r.holds else 2) if self.sends else 0 if (r.loose if self.takes else r.commits) else 1 if r.wrong else 2
+        if self.sends and any(part_of(r) == 0 for r in w.shown):
+            some = [r for r in w.shown if part_of(r) == 0 and pulls.place(r)]
+            out += own("A letter picks a repository. `p` then sends it straight to its branch, after your yes%s." % ("; `o` opens a pull request instead: GitHub tries it first, and you merge it" if some else ""), width, "dim") + own("", width)
+        last, begun = 0, len(out)
         for r in sorted(w.shown, key=part_of):      # each stands under the heading that is so, and its letter goes along
             why, part = sending.cannot(r), part_of(r)
             if part != last:
                 last = part
-                out += ([] if len(out) == 1 else own("", width)) + [([(" \u2500\u2500 %s " % ("something is in the way" if part == 1 else "nothing to send" if self.sends else "everything is committed" if self.takes else "nothing new"), "dim")], None, None)]
+                out += ([] if len(out) == begun else own("", width)) + [([(" \u2500\u2500 %s " % ("something is in the way" if part == 1 else "nothing to send" if self.sends else "everything is committed" if self.takes else "nothing new"), "dim")], None, None)]
             say, ink = self.state(r, why) if self.sends else self.open_files(r) if self.takes else self.changed(r, now)
             sign = ("[x] " if r in w.picked else "[ ] " if not why else "    ") if self.sends else ""
             name, branch = cut(plain(r.name), names), cut(plain(r.branch or ""), branches)
@@ -93,7 +104,7 @@ class List(Page):
         if r.commits and r.behind:
             return "%s, and something newer there" % many(len(r.commits), "commit"), "bad"
         if r.behind:
-            return "something newer is there", "ask"
+            return ("%s there, and not here yet" % many(r.behind, "commit") if r.behind > 0 else "something newer is there"), "ask"
         if r.commits:
             return many(len(r.commits), "commit") + (" to send" if not why else "") + (", a new branch" if r.fresh and not why else ""), "ask" if not why else ""
         return ("all of it is there", "good") if r.remote and r.sha and r.branch else ("", "")
@@ -105,7 +116,7 @@ class List(Page):
         def add(words, ink="dim"):
             out.extend(([(indent + l, ink)], None, None) for l in wrapped(plain(words), max(min(width, 130) - len(indent) - 1, 10)))
         if why and (self.sends or r.wrong) and (r.commits or r.behind or r.wrong or r.holds or not r.remote or not r.branch):
-            add(why[0].upper() + why[1:] + "." * (why[-1] not in ".`"), "bad" if r.wrong else "")
+            add("Nothing of yours waits here. This line brings what is there, such as a merge, onto your branch:" if r.behind and not r.commits and not r.holds and not r.wrong else why[0].upper() + why[1:] + "." * (why[-1] not in ".`"), "bad" if r.wrong else "")
             if sending.mend(r):
                 add(sending.mend(r), "key")
         if r.loose:
@@ -113,6 +124,9 @@ class List(Page):
         if r.not_asked and r.remote and not w.since and not r.missing:
             where = repo.shown_address(r.address)
             add("%s wants you to sign in before it says what it has: `l` does that" % where if r.sign_in else "%s could not be asked. %s What is said here is as it was seen last" % (where, sending.in_words(r.not_asked)), "ask")
+        for p in w.pulls_of(r)[:3] if self.sends else ():
+            way = reviewing.in_the_way(p, now)
+            out.append(([(indent, ""), ("pull request #%d is open: " % p.n, "place"), (cut(way[0][0], max(width - 60, 30)) if way else "nothing is in its way, and it can be merged", "" if way else "good")], ("pull", p), None))
         looks = w.looks.get(r)
         if looks and self.sends:
             grave = sum(l.grave for l in looks)
@@ -142,6 +156,9 @@ class List(Page):
             w.push(w.commit_page(opens[1]) if self.takes else Inside(w, opens[1]))
         elif opens[0] == "commit in":
             w.push(OneCommit(w, opens[1], opens[2]))
+        elif opens[0] == "pull":
+            import reviewpages      # here, as that is made of this
+            w.push(reviewpages.One(w, opens[1]))
 
     def press(self, key):
         w = self.window
@@ -166,8 +183,10 @@ class List(Page):
             w.aim(chosen[1])
         elif key == "b" and self.sends and chosen and chosen[0] == "repository" and chosen[1].remote:
             w.name_branch(chosen[1])
-        elif key == "o" and self.sends and chosen and chosen[0] == "repository" and chosen[1].remote:
-            w.open_pull(chosen[1])
+        elif key == "o" and self.sends and len(w.picked) > 1:
+            w.one_after_the_other([r for r in w.shown if r in w.picked])
+        elif key == "o" and self.sends and (w.picked or chosen and chosen[0] == "repository" and chosen[1].remote):
+            w.open_pull(w.picked[0] if w.picked else chosen[1])
         elif key == "l" and chosen and chosen[0] == "repository" and chosen[1].remote:
             w.sign_in(chosen[1])
         elif key == "m" and chosen and chosen[0] == "repository" and sending.homeless(chosen[1]):
@@ -187,10 +206,10 @@ class List(Page):
         r = chosen[1] if chosen else None
         out = [("a letter", "picks" if self.sends else "goes into it", "enter")] if w.shown else []
         if self.sends and w.picked:
-            out.append(("p", "shows all that will be done"))
+            out += [("p", "sends %s, after your yes" % ("it" if len(w.picked) == 1 else "them"))] + [("o", "opens a pull request" if len(w.picked) == 1 else "pull requests, one after the other")] * any(pulls.place(x) for x in w.picked)
         out += [("Enter", "goes into it")] * (self.sends and bool(r))
         if r is not None and chosen[0] == "repository":
-            out += [("m", "how one is made")] * sending.homeless(r) + [("l", "signs in")] * r.sign_in + [("t", "another place to go to")] * (len(r.remotes) > 1) + [("o", "opens a pull request")] * (self.sends and bool(r.commits) and bool(pulls.place(r))) + [("b", "the branch there")] * (self.sends and bool(r.remote))
+            out += [("m", "how one is made")] * sending.homeless(r) + [("l", "signs in")] * r.sign_in + [("t", "another place to go to")] * (len(r.remotes) > 1) + [("o", "opens a pull request")] * (self.sends and not w.picked and bool(r.commits) and bool(pulls.place(r))) + [("b", "the branch there")] * (self.sends and bool(r.remote))
         return out + [("*", "picks all")] * (self.sends and bool(w.shown)) + [("s", "since when")] * (w.name == "commits") + [("r", "looks again"), ("+", "a folder")]
 
 
@@ -581,7 +600,9 @@ HELP = """Your repositories, what each of them has that was not sent yet, and th
   Up, Down      goes through what is there; Space, further down
   Tab           what else there is of a repository: its files, what is not committed, what to look at first
   p             shows all that will be done, as the lines of git. Nothing is sent before your yes to that
-  o             opens a pull request: the commits go to a branch of their own, and somebody looks before they are in
+  o             opens a pull request: the commits go to a branch of their own, GitHub tries them, and you merge it. With several
+                picked: one after the other, in the order in which they need each other
+  Tab           in the list: the pull requests that are open, and back
   b             another name for the branch there: `main`, for one that is sent for the first time
   t             another place to go to, when a repository has more than one
   s             in `commits`: since when. A time (`9 hours ago`, `yesterday`), a commit, or nothing: since it was last sent

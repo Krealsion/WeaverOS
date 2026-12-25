@@ -55,6 +55,8 @@ def undo(p):
     time.sleep(0.5)
     t.send(1, "x")
     p.that("and so is that a place was closed", t.until(lambda: what(t) == ["you"] and t.shows()["back"] == "Letters closed"), (what(t), t.shows()["back"]))
+    p.that("for a moment the window says what was done, and by which key it is taken back", t.shows()["notice"] == "Letters closed   \u00b7   Alt+Shift+Z: back", t.shows()["notice"])
+    p.that("and only for a moment", t.until(lambda: not t.shows()["notice"], 10), t.shows()["notice"])
     back()
     p.that("one key brings it back as it was, where it was", t.until(lambda: what(t) == ["you", "letters"]) and wide() == moved and "show=50" in file_of(p), (what(t), wide(), moved, file_of(p)))
     p.that("the window says what came back, and by which key it goes again", "taken back: Letters closed" in t.shows()["notice"] and "Alt+Shift+Y" in t.shows()["notice"], t.shows()["notice"])

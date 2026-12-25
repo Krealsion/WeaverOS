@@ -74,10 +74,32 @@ in a sentence, or a name that should not be told, it does not.
 
 ## A pull request
 
-`o` on a repository that goes to GitHub opens one: your commits go to a branch of their own there, and into `main` once somebody has
-looked. The window begins with a title and a text made of your commits, and `t` and `w` write them over. `b` names the branch, `e` the one
-that it should go into, and `d` makes it a draft. Both lines that will run stand there, and `y` runs them. Then you have its address, to
-open or to copy.
+`p` sends your commits straight to their branch. `o` opens a pull request instead: they go to a branch of their own at GitHub, GitHub tries
+them there, and they are in `main` once you merge it.
+
+**It speaks to people.** Its page asks for four things, in the order in which somebody reads them who did not follow the work: `1` a title,
+`2` what gets better, and for whom, `3` what stays as it was, `4` how it was seen to hold. Begin with `1`, and one leads to the next. The
+commits stand below, folded; `f` opens them. They tell their own story, so a list of them is no text: a text that says nothing, or only
+that, and a title that is one commit's, are asked about before your `y`. `w` opens the whole text as it goes out. What you write is kept
+until it is open, also when you close the window.
+
+**An agent can lay it ready.** In the folder that `outbox` in `config.txt` names, `pull-requests/garden.md` is for the repository
+`garden` at GitHub: `# The title` in its first row, `for <the commit>` in the next, and then the text. The page begins with that when
+you stand on just that commit, says that an agent of yours wrote it, and you read and change it before your `y`. One for another commit
+is never taken by itself: the page says that it lies there, and for which, and `a` takes it.
+
+`b` names the branch, `e` the one that it should go into, and `d` makes it a draft. Both lines that will run stand there.
+
+**What comes next** stands on the page that follows, as a list that ticks itself off: GitHub tries it, which takes about ten minutes for a
+project that is built on Windows and on Linux; then `g` merges it, with a merge commit. When something is in the way, it says what: a check
+that is red, by its name, or that still runs. You can close the window meanwhile. `Tab` in the list of `push`, or `pulls`, shows all that
+are open.
+
+**When you committed something more**, `o` again sends that on top of the one that is open.
+
+**Several that need each other** go one after the other: press their letters, and then `o`. The list has them in their order, says of each
+where it stands, and `Enter` does what comes next: opens it, or goes to it to merge it. After a merge, one line of Git brings it to your PC;
+it stands there for you to copy.
 
 The title and the text are looked at as commits are, since the merge writes both into the history: a line that credits an AI, or names a
 co-author, is held.
@@ -97,7 +119,7 @@ In the change, `Enter` at a row says something there. It stays with you, also wh
 answer to the whole. `1` takes it, `2` asks for changes, `3` only says something, and all that you said at its rows goes along in one go.
 GitHub lets nobody take a pull request of their own.
 
-`g` merges it. Before that you see what the checks say, whether somebody asked for changes, and how it goes in: as a merge commit, which
+Under each stands what is in the way of its merge, or that nothing is. `g` merges it. Before that you see what the checks say, whether somebody asked for changes, and how it goes in: as a merge commit, which
 keeps each commit as it is, as one new commit, or each made anew. Where another repository of yours names one of its commits, only the first
 keeps that one, and it is said.
 

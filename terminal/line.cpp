@@ -1,6 +1,8 @@
 #include "alias_word.hpp"
+#include "for_a_shell.hpp"
 #include "keys.hpp"
 #include "line_words.hpp"
+#include "shows.hpp"
 
 #include <zen/serialize.hpp>
 #include <zen/terminal/composer.hpp>
@@ -122,9 +124,10 @@ std::shared_ptr<const loom::Schema> shape_for(Resolved& r, const Around& a, cons
 Resolved prose(Resolved r, const std::string& words, const Around& a) {
   r.prose = true;
   if (trimmed(words).empty()) return wrong(std::move(r), "there are no words after the >");
-  // Who writes a sentence here without an agent has tried a word, and wants to know which there are.
-  if (a.prose_to.empty()) return wrong(std::move(r), trimmed(words).find(' ') == std::string::npos ? "WeaverOS does not know this word. To see those it knows, type:" : "WeaverOS knows single words, not sentences yet. To see them, type:", "help");
   if (!a.prose_wrong.empty()) return wrong(std::move(r), a.prose_wrong, a.prose_right);
+  // One word by itself was meant as a word of ours, and who wrote it wants to know which there are.
+  if (a.prose_to.empty() && trimmed(words).find(' ') == std::string::npos) return wrong(std::move(r), "WeaverOS does not know this word. To see those it knows, type:", "help");
+  if (a.prose_to.empty()) return wrong(std::move(r), "a sentence goes to an agent of yours, and none is chosen yet. Once one is let in, by `add <name>`, this chooses it:", "prose-to <name>");
   if (words.size() > most_text) return wrong(std::move(r), std::format("{} letters are too many for one letter; {} go", words.size(), most_text));
   if (zen::detail::whole_text(words) != words) return wrong(std::move(r), "some of it is no text, and would not arrive as it is");
   const auto shape = shape_for(r, a, "living.mail.Post", 1);
@@ -204,6 +207,7 @@ Resolved command(Resolved r, const Command& c, const std::string& line, const st
   Filled f = fill(c, line, words, a);
   if (!f.wrong.empty()) return wrong(std::move(r), f.wrong, usage(c));
   r.command = &c, r.seconds = c.seconds;
+  r.installed = a.installed && words.size() > 1 && a.installed(words[1].text);
   if (c.shape.empty()) {
     r.kind = Kind::Local;
     for (auto& [w, given] : f.given) r.given.push_back(given.empty() ? w->given : given.front());
@@ -436,7 +440,9 @@ Resolved resolve(const std::string& typed, const Around& a) {
   bool open = false;
   const std::vector<Word> words = words_of(line, &open);
   const std::string first = words.front().quoted ? "" : words.front().text;
+  const std::string behind = first == "show" ? line.substr(words.front().end) : "";
   const bool said = (first == "close" && words.size() > 2) // "close the door, please", and "push the branch when it is done"
+                    || (first == "show" && to_show(behind).what == ToShow::What::Nothing) // "show me what you did"
                     || (first != "logs" && first != "needs" && opens_in_a_tab(first) && words.size() > 1 && !words[1].text.starts_with("-"));
   if (std::string why, right = through.empty() ? meant_of_application(line, words, a, &why) : ""; !right.empty())
     return right.ends_with("<path>") ? wrong(std::move(r), std::move(why), std::move(right)) : nearly(std::move(r), std::move(why), std::move(right));
@@ -469,6 +475,12 @@ Resolved resolve(const std::string& typed, const Around& a) {
       return r;
     }
     if (open) return wrong(std::move(r), "a quote is opened and not closed", line + "\"");
+    if (first == "show") {
+      const ToShow it = to_show(behind);
+      if (!it.wrong.empty()) return it.near ? nearly(std::move(r), it.wrong, it.right) : wrong(std::move(r), it.wrong, it.right);
+      if (it.what != ToShow::What::All && !a.standing.connected) return wrong(std::move(r), a.standing.words.empty() ? "no session is up here, and it has the letters" : a.standing.words);
+      return r.kind = Kind::Local, r.command = command_named("show"), r.given = {trimmed(behind)}, r.does = said_of(it), r;
+    }
     if (first == "desk" && words.size() == 1) {
       if (a.desk_runs) return r.kind = Kind::Program, r.desk = true, r.given = {"desk"}, r;
       const Found found = a.desk ? a.desk() : Found{{}, "there is no desk here", {}};
@@ -498,13 +510,23 @@ Resolved resolve(const std::string& typed, const Around& a) {
   }
   if (through.empty() && small(first) == "unalias" && words.size() > 1) return nearly(std::move(r), "an alias is taken out by `alias drop`", "alias drop " + trimmed(line.substr(words[1].begin)));
   if (!r.through.empty()) return wrong(std::move(r), "'" + r.through.back() + "' comes down to '" + line + "', which is no command", {});
+  // Neither is it a letter. Nothing runs by this either: it stands in a shell then, and the last Enter is there.
+  if (!said && is_for_a_shell(line, a.program)) {
+    r.kind = Kind::Local, r.command = command_named("shell"), r.given = {trimmed(line)}, r.guessed = true;
+    r.does = "that is for a shell, as `shell " + trimmed(line) + "`: types it in " + (as_on_linux ? "your shell" : "PowerShell") + ", in a tab, and does not enter it";
+    r.note = "with > before it, it is a letter";
+    return r;
+  }
   // A sentence begins with a large letter, and a command never does.
   const bool sentence = words.size() > 1 && !first.empty() && first[0] >= 'A' && first[0] <= 'Z';
-  if (!first.empty() && !sentence && !said) {
+  if (!first.empty() && !sentence && !said && !is_of_every_day(first)) {
     if (const std::string word = meant(first, words.size() == 1, words.size() > 1 && words[1].text.starts_with('@'), aliases); !word.empty()) {
       return nearly(std::move(r), "'" + first + "' is no command, and nearly one", word + line.substr(words.front().end));
     }
   }
+  // A word that came with a newer one is none in this window, and would go out as a letter: so did `restart` once.
+  if (a.older && words.size() == 1 && first.size() > 2 && std::ranges::all_of(first, [](char c) { return (c >= 'a' && c <= 'z') || c == '-'; }) && !is_said_alone(first))
+    return nearly(std::move(r), "'" + first + "' is no word in this window, which is older than WeaverOS is by now; the newer one may know it", "restart");
   return prose(std::move(r), typed, a);
 }
 
@@ -541,8 +563,12 @@ Row row_of(const Resolved& r) {
       if (!g.empty()) does += " " + g;
     return {does, r.command->help};
   }
-  default: break;
+  default: return r.command ? plainly(r) : as_spoken(r);
   }
+}
+
+Row as_spoken(const Resolved& r) {
+  if (!r.message) return row_of(r);
   const loom::Value& v = *r.message;
   Row out{(r.kind == Kind::Ask && !r.prose ? "ask " : "send ") + said_to(r.to) + " " + v.schema().name(), ""};
   if (v.schema().version() != 1) out.does += std::format(" v{}", v.schema().version());
@@ -556,8 +582,6 @@ Row row_of(const Resolved& r) {
     else if (const loom::Cell* c = v.at(i)) out.does += " " + name + "=" + as_typed(*c);
   }
   out.does += last;
-  if (r.command && r.command->word == "get") out.faint = r.message->get("name")->as_text().empty() ? "asks GitHub whether there is a newer one of what you have, and changes nothing" : "fetches it from GitHub, and you are asked before it runs";
-  if (r.command && r.command->word == "root") out.faint = "Windows asks you first; then root's own red window comes up over this one";
   return out;
 }
 

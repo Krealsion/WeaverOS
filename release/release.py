@@ -104,6 +104,18 @@ def look(tutorial):
     return found, wrong
 
 
+def of_another(linux, found):
+    """What in the files for Linux is of another commit than what is made here: one set is of one commit. In words, or nothing."""
+    name = next((f for f in sorted(os.listdir(linux)) if f.endswith("-linux-x64.tar.gz")), "")
+    if not name:
+        return "there is no .tar.gz for Linux in %s, so nobody can say of which commit its files are" % linux
+    with tarfile.open(os.path.join(linux, name)) as t:
+        inside = next((m for m in t if m.name.count("/") == 1 and m.name.endswith("/SOURCE.txt")), None)
+        says = t.extractfile(inside).read().decode("utf-8") if inside else ""
+    others = [NAMES[id] for id, (_, commit, _, _) in found.items() if id != TUTORIAL and commit not in says]
+    return "%s in %s is of another commit of %s than this: `python release/linux/fresh_linux.py build --new --to %s` makes it anew" % (name, linux, " and ".join(others), linux) if others else ""
+
+
 def compiler_of_installers(named):
     """Inno Setup's ISCC.exe, 7 or newer, where it was said to be or where it puts itself."""
     usual = [os.path.join(os.environ.get(p, ""), more) for p, more in (("LOCALAPPDATA", r"Programs\Inno Setup 7"), ("ProgramFiles", "Inno Setup 7"), ("ProgramFiles(x86)", "Inno Setup 7"))]
@@ -234,15 +246,16 @@ def with_windows(clone, dist, name, log):
     return "It was started ten times with an application's window open, on a PC with a graphics card of %s, and held; other makers' cards were not tried." % (whose[0] if whose else "a maker that is not known here")
 
 
-def notes(v, found, linux, tried, to):
-    with open(os.path.join(HERE, "notes.md"), encoding="utf-8") as f:
+def notes(v, found, linux, tried, to, of=REPO):
+    """`of`: the source that they are about, as its commit has it. What lies in this clone may be another by now."""
+    with open(os.path.join(of, "release", "notes.md"), encoding="utf-8") as f:
         text = f.read()
-    with open(os.path.join(REPO, "kit", "options.json"), encoding="utf-8") as f:
+    with open(os.path.join(of, "kit", "options.json"), encoding="utf-8") as f:
         silent = next(o["value"] for o in json.load(f)["options"] if o["name"] == "sound") == "no"
     sound = "It makes no sound until you want it to: type `config open`, change `#sound = no` into `sound = yes`, save that, and type `restart`." if silent else (
         "You hear it as well. You would rather not? Press `Sound on` at the top of its window, and it says `Sound off`. For all that runs in WeaverOS, type `config open` into the strip, and Enter: a file opens. "
         "In it change `#sound = yes` into `sound = no`, save it, and type `restart` into the strip.")
-    with open(os.path.join(REPO, "applications", "places.json"), encoding="utf-8") as f:
+    with open(os.path.join(of, "applications", "places.json"), encoding="utf-8") as f:
         listed = json.load(f)["all"]
     there, later = ([r for r in listed if bool(r.get("soon")) == soon] for soon in (False, True))
     each = lambda rows: "\n\n" + "".join("- **%s.** %s\n" % (r["title"], r["is"]) for r in rows)  # noqa: E731
@@ -279,6 +292,8 @@ def make(a):
         wrong.append("the tutorial comes along, and nobody said where it is: `--tutorial <a clone of first-steps>`")
     if a.linux and not (os.path.isdir(a.linux) and any(f.startswith("weaveros") for f in os.listdir(a.linux))):
         wrong.append("--linux names %s, and there is no file for Linux in it: the set would look whole and not be" % a.linux)
+    elif a.linux and (other := of_another(a.linux, found)):
+        wrong.append(other)
     if wrong and a.anyway:
         print("\nMade all the same, as --anyway says. THIS IS NOT TO BE HANDED OUT:\n  " + "\n  ".join(wrong) + "\n")
     elif wrong:
@@ -380,7 +395,7 @@ def make(a):
             if f != "install.sh" and v not in f:
                 raise No("%s in %s is not of version %s" % (f, a.linux, v))
             shutil.copyfile(os.path.join(a.linux, f), os.path.join(dist, f))
-    notes(v, found, linux, tried, os.path.join(dist, "RELEASE-NOTES.md"))
+    notes(v, found, linux, tried, os.path.join(dist, "RELEASE-NOTES.md"), clone)
     made = sorted(f for f in os.listdir(dist) if ours(f) and f != "SHA256SUMS")
     with open(os.path.join(dist, "SHA256SUMS"), "w", encoding="utf-8", newline="\n") as f:
         f.writelines("%s  %s\n" % (sha(os.path.join(dist, x)), x) for x in made)

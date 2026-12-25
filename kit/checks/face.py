@@ -1,6 +1,6 @@
 """face: the terminal's own window as a person arranges it: its keys, the whole screen, the places it is split into, and what
 stands in them. For terminal/actions, arrangement, places and widgets. On a desktop that is not shown (apart.py)."""
-CHECK = {"seconds": 60, "needs": ["desk"], "parts": {"keys": {}, "full": {"needs": ["desk", "windows"]}, "places": {}, "decisions": {}, "talk": {}, "unsent": {},
+CHECK = {"seconds": 60, "needs": ["desk"], "parts": {"keys": {}, "narrow": {"needs": ["desk", "windows"]}, "full": {"needs": ["desk", "windows"]}, "places": {}, "decisions": {}, "talk": {}, "unsent": {},
                                                       "rows": {}, "faces": {}, "anew": {}, "otherwise": {"needs": ["desk", "windows"]}}}
 
 import json
@@ -42,6 +42,26 @@ def screens():
     all_, each = [], ctypes.WINFUNCTYPE(w.BOOL, w.HMONITOR, w.HDC, ctypes.POINTER(w.RECT), w.LPARAM)
     ctypes.windll.user32.EnumDisplayMonitors(None, None, each(lambda m, d, r, p: all_.append((r[0].left, r[0].top, r[0].right, r[0].bottom)) or True), 0)
     return sorted(all_)
+
+
+def narrow(p):
+    """The row at the top is one row, however little room there is: else all below it moves as a place gets the keys, and a click is lost."""
+    outbox(p, [asks(7, "Boxed or native?", ["boxed", "native"]), asks(8, "Larger letters?", ["yes", "no"])])
+    t = p.begin()
+    t.until(lambda: t.shows()["full"] and "Boxed or native?" in words(t, "decisions"))
+    tops = {}
+    for buttons in (False, True):
+        for wide in (1920, 1280, 1100, 900, 700):
+            t.resize(wide, 900)
+            t.until(lambda: t.shows()["wide"] == wide)  # noqa: B023
+            for place in ("you", "decisions"):
+                t.key(digit(1), apart.ALT) if place == "decisions" else t.key(apart.ESCAPE)
+                t.until(lambda: t.shows()["at"] == place)  # noqa: B023
+                time.sleep(0.15)
+                tops[buttons, wide, place] = max(x["box"][1] for x in t.shows()["places"][:1])
+        p.that("the places begin at the same height in a window of any width, whoever has the keys, with %s" % ("buttons" if buttons else "rows"), len({at for (b, *_), at in tops.items() if b == buttons}) == 1, tops)
+        t.key(F2)
+        t.until(lambda: t.shows()["buttons"] != buttons)  # noqa: B023
 
 
 def full(p):
@@ -566,7 +586,7 @@ def otherwise(p):
     p.that("Escape keeps nothing, and the terminal stays", t.until(lambda: not t.shows()["card"]) and t.shown() and len(os.listdir(folder)) == n, os.listdir(folder))
 
 
-PARTS = {"keys": (keys, {}), "full": (full, {}), "places": (places, {}), "decisions": (decisions, {}), "talk": (talk, {}), "unsent": (unsent, {}), "rows": (rows, {}), "faces": (faces, {}), "anew": (anew, {"up": False}), "otherwise": (otherwise, {})}
+PARTS = {"keys": (keys, {}), "narrow": (narrow, {}), "full": (full, {}), "places": (places, {}), "decisions": (decisions, {}), "talk": (talk, {}), "unsent": (unsent, {}), "rows": (rows, {}), "faces": (faces, {}), "anew": (anew, {"up": False}), "otherwise": (otherwise, {})}
 
 if __name__ == "__main__":
     sys.exit(own.tried(Part, PARTS))

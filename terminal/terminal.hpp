@@ -605,6 +605,9 @@ private:
   zen::Layout* _head = nullptr;
   zen::Layout* _bar = nullptr; ///< in it, at its end
   std::string _bar_is;
+  static constexpr double head_between = 18; ///< from one part of that row to the next
+  bool _standing_fits = true; ///< beside all else that the row at the top has
+  std::string standing() const { return _stood.connected ? _stood.name + "  \xc2\xb7  connected" : _settings.name + "  \xc2\xb7  " + _stood.words; }
   std::filesystem::file_time_type _own_stamp{};
   bool _newer_said = false;
   void look_at_keeper();

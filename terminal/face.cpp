@@ -383,28 +383,50 @@ void Terminal::toggle_full() {
 }
 
 /// In the strip nothing stands there, unless it has buttons: it is what it was.
+/// One row, whatever stands in it: were it two when a place has the keys and its name stands there, all below would move under the
+/// mouse, and a click would end on something else than it began on.
 void Terminal::draw_head() {
   const bool in_tab = _front >= 0 && at_place() == arrangement().you(), buttons = arrangement().buttons;
-  const std::string is = !_full && !buttons ? "" : std::string(buttons ? "b" : "r") + (in_tab ? "t" : "") + (_full ? "f" : "") + (_edit ? "e" : "") + _keys.of("edit") + _keys.of("otherwise") + _keys.of("help") + _keys.of("buttons") + _keys.of("full") + std::format("{}", _larger);
+  std::vector<std::pair<std::string, Deed>> deeds;
+  const auto add = [&](const char* id, std::string name, std::function<void()> act) {
+    if (const std::string key = _keys.of(id, in_tab); !key.empty() || buttons) deeds.push_back({id, {key, std::move(name), std::move(act)}});
+  };
+  if (_full || buttons) {
+    add("otherwise", action_named("otherwise")->name, [this] { ask_otherwise(); });
+    add("buttons", buttons ? "Rows" : "Buttons", [this] { arrangement().buttons = !arrangement().buttons, keep_arrangement(), _pages_old = true; });
+    add("help", action_named("help")->name, [this] { toggle_help(); });
+    add("edit", _edit ? "Done" : action_named("edit")->name, [this] { toggle_edit(); });
+    if (buttons && !_edit) add("split-right", action_named("split-right")->name, [this] {
+        const Arrangement was = arrangement();
+        const int beside = at_place();
+        if (const int made = arrangement().split(beside, false, "choose"); made >= 0) changed("a place beside " + called(was, beside), was), go_to(made);
+      });
+    add("full", _full ? "Strip" : "Full screen", [this] { toggle_full(); });
+  }
+  // How many letters have room, of which all are as wide; and first who has the keys, in the longest words there are for it.
+  const auto letters = [](const std::string& s) { return double(std::ranges::count_if(s, [](char c) { return (std::uint8_t(c) & 0xC0) != 0x80; })); };
+  double room = (width() - 28 - head_between * double(_head->count() - 1)) / _grasp->letter(), who = 0;
+  for (const WidgetKind& k : widget_kinds()) who = std::max(who, letters("YOU, in " + std::string(k.name)));
+  room -= who;
+  for (const char* other : {"waiting", "tabs", "notice"})
+    if (const std::string is = root.find(other)->words(); !is.empty()) room -= letters(is) + 2;
+  const auto wide = [&] {
+    double all = 0;
+    for (const auto& [_, d] : deeds) all += letters(d.mark) + 2 + letters(d.name) + (buttons ? 5 : 2);
+    return all;
+  };
+  _standing_fits = wide() + letters(standing()) + 2 <= room;
+  for (const char* least : {"split-right", "otherwise", "edit", "help"})
+    if (wide() > room) std::erase_if(deeds, [&](const auto& each) { return each.first == least; });
+  std::string is = std::string(buttons ? "b" : "r") + std::format("{}", _larger);
+  for (const auto& [id, d] : deeds) is += "\x01" + id + d.mark + d.name;
   if (is == _bar_is) return;
   _bar_is = is, _bar->clear();
-  if (is.empty()) return;
+  if (deeds.empty()) return;
   _bar->spacing((buttons ? 8 : 18) * _larger);
-  std::vector<Deed> deeds;
-  const auto add = [&](const char* id, std::string name, std::function<void()> act) {
-    if (const std::string key = _keys.of(id, in_tab); !key.empty() || buttons) deeds.push_back({key, std::move(name), std::move(act)});
-  };
-  add("otherwise", action_named("otherwise")->name, [this] { ask_otherwise(); });
-  add("buttons", buttons ? "Rows" : "Buttons", [this] { arrangement().buttons = !arrangement().buttons, keep_arrangement(), _pages_old = true; });
-  add("help", action_named("help")->name, [this] { toggle_help(); });
-  add("edit", _edit ? "Done" : action_named("edit")->name, [this] { toggle_edit(); });
-  if (buttons && !_edit) add("split-right", action_named("split-right")->name, [this] {
-      const Arrangement was = arrangement();
-      const int beside = at_place();
-      if (const int made = arrangement().split(beside, false, "choose"); made >= 0) changed("a place beside " + called(was, beside), was), go_to(made);
-    });
-  add("full", _full ? "Strip" : "Full screen", [this] { toggle_full(); });
-  add_deeds(*_bar, deeds, buttons, [] { return true; }, [this] { go_to(at_place()); });
+  std::vector<Deed> all;
+  for (auto& [_, d] : deeds) all.push_back(std::move(d));
+  add_deeds(*_bar, all, buttons, [] { return true; }, [this] { go_to(at_place()); });
 }
 
 // ---- what somebody would have otherwise ----

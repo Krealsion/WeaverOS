@@ -170,16 +170,14 @@ Terminal::Terminal() {
   _options = read_options();
 
   go_by_options();
-  auto& head = root.add<Layout>().horizontal().spacing(18).width(fill());
+  auto& head = root.add<Layout>().horizontal().spacing(head_between).width(fill());
   // Whose the keys are now, in the terminal's own look: no program can draw up here.
   head.add<Text>([this] {
     if (_edit && !window_with_keys()) return std::string("ARRANGING");
     if (const int at = at_place(); at != arrangement().you()) return "YOU, in " + std::string(at == over_all ? "Help" : widget_named(holds(at).what(at))->name);
     return _front < 0 ? std::string("YOU") : std::string("PROGRAM");
   }).font("machine:monospace bold").color([this] { return _edit && !window_with_keys() ? amber(theme) : _front < 0 || at_place() != arrangement().you() ? theme.text : theme.accent; }).name("voice");
-  head.add<Text>([this] {
-    return _stood.connected ? _stood.name + "  \xc2\xb7  connected" : _settings.name + "  \xc2\xb7  " + _stood.words;
-  }).faint().font(mono).name("standing");
+  head.add<Text>([this] { return _standing_fits ? standing() : std::string{}; }).faint().font(mono).name("standing");
   head.add<Text>([this] {
     return _waiting == 0 ? std::string{} : std::format("{} {} for your answer, in the session's own dialog", _waiting, _waiting == 1 ? "waits" : "wait");
   }).color([this] { return theme.accent; }).font(mono).name("waiting");
@@ -1817,7 +1815,7 @@ void Terminal::write_told() {
   all["menu"] = std::move(menu);
   all["comes"] = _chain ? Kept::List{Kept(_chain->now), Kept(std::int64_t(_chain->rest.size())), Kept(_chain->by_itself)} : Kept::List{};
   all["notice"] = _notice, all["back"] = _arranged[_full].steps.next_back(), all["forth"] = _arranged[_full].steps.next_forth();
-  all["standing"] = root.find("standing")->words();
+  all["standing"] = standing();
   all["waiting"] = std::int64_t(_waiting);
   all["enter"] = _panel->enter_counts();
   all["said"] = _back->words();

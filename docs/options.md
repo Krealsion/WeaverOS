@@ -86,7 +86,7 @@ Each counts at once, as you save, where nothing else stands there.
 
 | Option | By itself | It may be | What it does |
 |---|---|---|---|
-| `letters` | `16` | 10 to 40 | How large the letters are, in the terminal and in its tabs. |
+| `letters` | `16` | 10 to 40 | How large the letters are, in the terminal and in its tabs, on a screen at 100 %. At 150 % they are half as large again, so that they look the same. |
 | `colors` | `dark` | `dark`, `light`, `contrast` | Light letters on dark, dark letters on light, or white on black as strong as it goes. A program in a tab has its own colours. |
 
 ### Where the terminal comes up

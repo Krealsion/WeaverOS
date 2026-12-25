@@ -111,7 +111,7 @@ int main() {
     CHECK(said(10));
     CHECK(!said(1) && !said(11));
     bool loop_said = false;
-    for (const auto& x : p) loop_said |= x.words.find("come from each other") != std::string::npos;
+    for (const auto& x : p) loop_said |= x.words.find("come from each other: a -> b -> a") != std::string::npos;
     CHECK(loop_said);
   }
 
@@ -267,7 +267,7 @@ int main() {
     CHECK(t.names().empty() && p.size() == 1);
     p.clear();
     t = Theme::parse("long: " + std::string(600, 'a') + "\nnest: " + std::string("readable(readable(readable(readable(#fff))))") + "\n", &p);
-    CHECK(p.size() == 1 && p[0].line == 1 && t.colour("nest") == zen::colors::white); // black on white, and white on that
+    CHECK(p.size() == 1 && p[0].line == 1 && p[0].words.find("longer than 500") != std::string::npos && t.colour("nest") == zen::colors::white); // black on white, and white on that
     p.clear();
     t = Theme::parse("a: nan\nb: inf\nc: 1e300\nd: rgb(nan 1 1)\ne: oklch(0.5 1e300 0)\nf: #fff faded inf\ng: oklch(0.5 99999 0)\nh: kelvin(-5)\n", &p);
     CHECK(p.size() == 6 && t.has("g") && t.has("h"));

@@ -398,6 +398,7 @@ private:
     std::vector<const Question*> all;
     const Question* now = nullptr; ///< the one that it is about
     Turn turn = Turn::Nobodys;
+    bool open = false;      ///< something in it is not answered yet, whoever's turn it is
     std::int64_t last = 0;  ///< when something was said
     int size = 0;           ///< how much was
     bool last_mine = false;
@@ -408,6 +409,7 @@ private:
   };
   std::vector<Talk> talks() const;
   Turn turn_of(const Question& q) const;
+  bool is_open(const Question& q) const;
   std::vector<const Sent*> unheard(const Question& q) const;
   const Question* question(const std::string& id) const;
   PageRow talk_row(const Talk& t, int place, bool chosen);

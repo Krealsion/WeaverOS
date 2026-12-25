@@ -1,6 +1,6 @@
 """face: the terminal's own window as a person arranges it: its keys, the whole screen, the places it is split into, and what
 stands in them. For terminal/actions, arrangement, places and widgets. On a desktop that is not shown (apart.py)."""
-CHECK = {"seconds": 60, "needs": ["desk"], "parts": {"keys": {}, "narrow": {"needs": ["desk", "windows"]}, "full": {"needs": ["desk", "windows"]}, "places": {}, "decisions": {}, "talk": {}, "stands": {}, "unsent": {},
+CHECK = {"seconds": 60, "needs": ["desk"], "parts": {"keys": {}, "narrow": {"needs": ["desk", "windows"]}, "full": {"needs": ["desk", "windows"]}, "places": {}, "decisions": {}, "talk": {}, "stands": {}, "back": {}, "unsent": {},
                                                       "rows": {}, "faces": {}, "anew": {}, "otherwise": {"needs": ["desk", "windows"]}, "looks": {}}}
 
 import json
@@ -445,6 +445,33 @@ def stands(p):
     p.that("and one that stays goes in its place", t.until(lambda: "on q32: q32 instead: b) no" in letters(p), 12) and "(1 open)" in here(), (here(), letters(p)))
 
 
+def back(p):
+    """What asks back leaves the question open, and it looks so."""
+    t, here = two(p)
+    t.send(1, "i")
+    t.send(1, "What is both?")
+    t.until(lambda: "asks back" in hints(t))
+    t.key(apart.ENTER)
+    p.that("asking back is no answer: it has another sign, and is counted as open", t.until(lambda: "> 1 \u00bf Wall" in here()) and "of 2" in here().split("\n")[0], here())
+    p.that("it says whose turn it is, and the choices are there", t.until(lambda: "on q32: q32 says: What is both?" in letters(p), 12) and t.until(lambda: "You asked back" in here() and "[a] yes" in here()) and "\u2713" not in here(), here())
+    outbox(p, [about(32, "Wall", "both at once?", ["yes", "no"], said("krealsion", "says", "What is both?")), about(33, "End", "should it end?", ["yes", "never"])])
+    p.that("heard, it is still so", t.until(lambda: "it is vision's turn" in here()) and "> 1 \u00bf Wall" in here() and "[a] yes" in here() and "of 2" in here().split("\n")[0], here())
+    t.key(apart.ESCAPE)
+    p.that("in the list it stands with what is open, after what waits for one", t.until(lambda: "> 1 ? End" in here() and "2 \u00bf Wall  you: What is both?  | asked back" in here()), here())
+    outbox(p, [about(32, "Wall", "both at once?", ["yes", "no"], said("krealsion", "says", "What is both?"), said("vision", "says", "The gate and the wall.")), about(33, "End", "should it end?", ["yes", "never"])])
+    p.that("when the answer to it comes, the row says that there is one", t.until(lambda: "? Wall  Both at once?  | vision answered" in here()), here())
+    outbox(p, [about(32, "Wall", "both at once?", ["yes", "no"], said("krealsion", "says", "What is both?")), about(33, "End", "should it end?", ["yes", "never"])])
+    t.until(lambda: "\u00bf Wall" in here())
+    t.key(digit(1), apart.ALT)
+    t.until(lambda: t.shows()["at"] == "decisions")
+    time.sleep(0.6)
+    t.send(1, next(x[2] for x in here().split("\n") if "Wall" in x))
+    t.until(lambda: "[b] no" in here())
+    time.sleep(0.6)
+    t.send(1, "b")
+    p.that("one can answer without waiting for that", t.until(lambda: "you:  no  | just now" in here()) and t.until(lambda: "on q32: q32: b) no" in letters(p), 12) and "\u2713 Wall" in here() and "(1 open)" in here(), (here(), letters(p)))
+
+
 def unsent(p):
     """What is said without a session waits in the file, and goes as a letter once there is one: also from another terminal."""
     outbox(p, [about(32, "Realm", "should both run?", ["both", "one waits"]), about(33, "Realm", "should it end?", ["yes", "no"])])
@@ -776,7 +803,7 @@ def looks(p):
         p.that(theme + ": and where one types is a ground of its own, with a rim", (looks_["accent"] in {at(w // 4, y) for y in range(h // 2, h)}) and looks_["field"] in {at(w // 4, y) for y in range(h // 2, h)}, looks_)
 
 
-PARTS = {"looks": (looks, {}), "keys": (keys, {}), "narrow": (narrow, {}), "full": (full, {}), "places": (places, {}), "decisions": (decisions, {}), "talk": (talk, {}), "stands": (stands, {}), "unsent": (unsent, {}), "rows": (rows, {}), "faces": (faces, {}), "anew": (anew, {"up": False}), "otherwise": (otherwise, {})}
+PARTS = {"looks": (looks, {}), "keys": (keys, {}), "narrow": (narrow, {}), "full": (full, {}), "places": (places, {}), "decisions": (decisions, {}), "talk": (talk, {}), "stands": (stands, {}), "back": (back, {}), "unsent": (unsent, {}), "rows": (rows, {}), "faces": (faces, {}), "anew": (anew, {"up": False}), "otherwise": (otherwise, {})}
 
 if __name__ == "__main__":
     sys.exit(own.tried(Part, PARTS))

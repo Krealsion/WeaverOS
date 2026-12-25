@@ -36,6 +36,8 @@ struct Question {
   /// Whose turn it is, by what was said last. What was asked and never answered stays the person's, also once something was
   /// explained about it.
   Turn turn() const;
+  /// It was asked, and nothing came of it yet: no answer, and nothing that was done. Who asks back leaves it so.
+  bool open() const;
 };
 struct Worker {
   std::string name, job, state, since, words;

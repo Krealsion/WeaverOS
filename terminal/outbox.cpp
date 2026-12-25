@@ -161,6 +161,15 @@ Turn Question::turn() const {
   return Turn::Nobodys;
 }
 
+bool Question::open() const {
+  if (done || (!told && answered)) return false;
+  for (auto r = talk.rbegin(); r != talk.rend(); ++r) {
+    if (r->mine ? r->kind == Remark::Kind::Answers : r->kind == Remark::Kind::Did) return false;
+    if (!r->mine && r->kind == Remark::Kind::Asks) return true;
+  }
+  return talk.empty();
+}
+
 std::vector<std::vector<std::size_t>> talks_of(const std::vector<Question>& all) {
   std::vector<std::vector<std::size_t>> out;
   std::vector<std::size_t> by_time(all.size());

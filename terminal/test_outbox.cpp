@@ -77,6 +77,24 @@ ZEN_TEST("whose turn it is follows from what was said last") {
   ZEN_CHECK_SAME(turn_after(asks + "," + said("krealsion", "says", "once more", "2026-12-25 00:20"), ", \"done\": \"2026-12-25 00:15\""), "theirs"); // a word opens it again
 }
 
+ZEN_TEST("a question is open until it is answered, also when somebody asks back") {
+  const auto open = [](const std::string& talk, const std::string& more = "") {
+    const Outbox o = of(row(1, "\"ask\": \"So?\"" + more + (talk.empty() ? "" : ", \"talk\": [" + talk + "]")));
+    return o.questions.size() == 1 && o.questions[0].open() ? "open" : "not open";
+  };
+  const std::string asks = said("vision", "asks", "So?"), yes = said("krealsion", "answers", "yes"), did = said("vision", "did", "it is in"), what = said("krealsion", "says", "what?"), so = said("vision", "says", "that");
+  ZEN_CHECK_SAME(open(""), "open");
+  ZEN_CHECK_SAME(open(asks), "open");
+  ZEN_CHECK_SAME(open(asks + "," + what), "open");
+  ZEN_CHECK_SAME(open(asks + "," + what + "," + so), "open");
+  ZEN_CHECK_SAME(open(asks + "," + yes + "," + asks + "," + what), "open"); // asked anew
+  ZEN_CHECK_SAME(open(asks + "," + yes), "not open");
+  ZEN_CHECK_SAME(open(asks + "," + yes + "," + what), "not open");
+  ZEN_CHECK_SAME(open(asks + "," + did + "," + what), "not open");
+  ZEN_CHECK_SAME(open(asks + "," + what, ", \"done\": \"2026-12-25 00:15\""), "not open");
+  ZEN_CHECK_SAME(open("", R"(, "answer": "yes", "answered": "2026-12-25 00:15")"), "not open");
+}
+
 ZEN_TEST("who is who goes by the name of who asks, in any letters") {
   const Outbox o = of(row(1, "\"ask\": \"So?\", \"talk\": [" + said("Ada", "asks", "So?") + "," + said("joshua", "says", "hm") + "," + said("ADA", "says", "well") + R"(, {"kind": "answers", "words": "yes"}, {"kind": "did", "words": "done"}])"), "ada");
   ZEN_CHECK_SAME(o.questions.empty() ? "" : talk_of(o.questions[0]), "they asks So?|I says hm|they says well|I answers yes|they did done|");

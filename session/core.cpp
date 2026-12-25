@@ -25,7 +25,7 @@ constexpr const char* help = R"(living-session: one Loom session, kept up, holdi
   --home <folder>     where the session keeps everything: its guests file, the pieces it holds
                       and what each kept, its log, its pictures (default: the current folder)
   --headless          windows nobody sees, for a test
-  --sound             play the pieces' sounds (off by default: a session runs all day)
+  --sound             play the pieces' sounds, also where no config.txt beside the home says so (`sound` in it)
   --developer         DEVELOPER MODE, for a home whose pieces are your own work in progress: what
                       a guest loads runs without asking you, and each is noted as it comes in.
                       Without it a piece, weave or core runs only when you have allowed its build,

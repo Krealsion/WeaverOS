@@ -24,7 +24,7 @@ after the `=`, and save:
 | it narrower, or beside your other windows | `width = 50` and `opens = right` |
 | it on the main screen, wherever the mouse is | `screen = main` |
 | it to go behind a window that you click | `stays_above = no` |
-| to hear the games and the other applications | `sound = yes` |
+| to hear nothing of the games and the other applications | `sound = no` |
 | nothing to run until you type `start` | `start_session = no` |
 
 <!-- to here -->
@@ -104,7 +104,7 @@ Each counts at once, as you save, where nothing else stands there.
 
 | Option | By itself | It may be | What it does |
 |---|---|---|---|
-| `sound` | `no` | `yes`, `no` | Whether you hear the sounds of what runs in WeaverOS, such as a game's. Counts after `restart`. |
+| `sound` | `yes` | `yes`, `no` | Whether you hear the sounds of what runs in WeaverOS, such as a game's. Counts after `restart`. |
 | `start_session` | `yes` | `yes`, `no` | Whether the terminal starts the session when it opens and none runs, as after your PC was off. With no, you type start when you want it. Counts the next time it opens. |
 
 ### What you type

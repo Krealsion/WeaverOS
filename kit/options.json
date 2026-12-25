@@ -32,9 +32,9 @@
      "says": "Whether the terminal stays in front of the other windows until you put it away. With no, a window that you click lies over it.",
      "first": 8, "wish": "it to go behind a window that you click", "such_as": ["stays_above = no"]},
 
-    {"name": "sound", "group": "session", "kind": "yes-no", "value": "no", "counts": "after `restart`",
+    {"name": "sound", "group": "session", "kind": "yes-no", "value": "yes", "counts": "after `restart`",
      "says": "Whether you hear the sounds of what runs in WeaverOS, such as a game's.",
-     "first": 9, "wish": "to hear the games and the other applications", "such_as": ["sound = yes"]},
+     "first": 9, "wish": "to hear nothing of the games and the other applications", "such_as": ["sound = no"]},
     {"name": "start_session", "group": "session", "kind": "yes-no", "value": "yes", "counts": "the next time it opens",
      "says": "Whether the terminal starts the session when it opens and none runs, as after your PC was off. With no, you type start when you want it.",
      "first": 10, "wish": "nothing to run until you type `start`", "such_as": ["start_session = no"]},

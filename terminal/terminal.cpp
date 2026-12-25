@@ -495,6 +495,8 @@ void Terminal::step(double dt) {
   const bool covered = !card.empty();
   if (_next) return look_at_next(), void(_panel->to_hide()); // the other one is coming up over it: it stays until then
   if (!covered && (_panel->to_hide() || std::exchange(_room, false))) window_ways.hide = true;
+  if (_asked_at && !covered)
+    if (const int at = std::exchange(_asked_at, 0); window_of(at)) go_to(at); // F1 was pressed in a window of its own, and one goes on there
   _looked += dt, _by_itself += dt;
   if (_looked > 0.5) _looked = 0, look_at_files(), look_at_options(), look_at_keeper();
   look_at_arrivals();

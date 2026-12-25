@@ -441,7 +441,7 @@ void Terminal::ask_otherwise() {
   was.look = arrangement().buttons ? "with buttons" : "in rows";
   was.window = std::format("{}, {:.0f} by {:.0f}", _full ? "over the whole screen" : "as a strip", width(), height()) + (screens.size() > 1 && on != screens.end() ? std::format(", on screen {}", on - screens.begin() + 1) : "");
   was.where = at != arrangement().you() ? (at == over_all ? "Help" : widget_named(holds(at).what(at))->name) : _front >= 0 ? "the program " + _tabs[std::size_t(_front)].pane->name() : "your line";
-  if (window) was.window = std::format("in a window of its own, {:.0f} by {:.0f}", _beside[window].box.width, _beside[window].box.height), was.picture = _beside[window].window->picture(), _panel->raise(); // the card is in the first
+  if (window) was.window = std::format("in a window of its own, {:.0f} by {:.0f}", _beside[window].box.width, _beside[window].box.height), was.picture = _beside[window].window->picture(), _panel->raise(), _asked_at = at; // the card is in the first
   else if (!Place::unseen) was.picture = _panel->picture();
   card = "What would you have otherwise?";
   Otherwise& asks = push<Otherwise>();

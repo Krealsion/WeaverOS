@@ -508,6 +508,7 @@ private:
   std::vector<ScreenIs> _screens;
   std::chrono::steady_clock::time_point _screens_looked{};
   bool _windows_old = true;
+  int _asked_at = 0; ///< the place in a window of its own where F1 was pressed
   int _window_refused = 0;
   std::map<int, WindowRow> _window_stood; ///< where each place's window was before it came home
   Grasp* _grasp = nullptr;

@@ -158,6 +158,59 @@ std::string Themes::fresh(const std::string& title, const std::string& like) con
   }
 }
 
+namespace {
+/// Where a row says something for a name: its value, from its first letter to the remark behind it.
+struct Row {
+  std::size_t at = std::string::npos, end = 0; ///< of the row
+  std::size_t value = 0, value_end = 0, remark = std::string::npos;
+};
+Row last_row(const std::string& text, const std::string& name) {
+  Row out;
+  for (std::size_t at = 0; at < text.size();) {
+    const std::size_t end = std::min(text.find('\n', at), text.size()), colon = text.find(':', at);
+    if (colon < end && text[text.find_first_not_of(" \t", at)] != '#' && Theme::key(text.substr(at, colon - at)) == Theme::key(name)) {
+      Row r{at, end, std::min(text.find_first_not_of(" \t", colon + 1), end), end, std::string::npos};
+      for (std::size_t i = r.value; i < end; ++i)
+        if (text[i] == '#' && (i + 1 == end || text[i + 1] == ' ' || text[i + 1] == '\t')) {
+          r.remark = r.value_end = i;
+          break;
+        }
+      while (r.value_end > r.value && (text[r.value_end - 1] == ' ' || text[r.value_end - 1] == '\t')) --r.value_end;
+      out = r;
+    }
+    at = end + 1;
+  }
+  return out;
+}
+std::string plain_rows(std::string text) { return std::erase(text, '\r'), text; }
+} // namespace
+
+std::string Themes::text(const std::string& theme) const {
+  const fs::path file = file_of(theme);
+  return file.empty() ? std::string{} : plain_rows(text_of(file).value_or(""));
+}
+std::string Themes::said(const std::string& theme, const std::string& name) const {
+  const std::string all = text(theme);
+  const Row r = last_row(all, name);
+  return r.at == std::string::npos ? std::string{} : all.substr(r.value, r.value_end - r.value);
+}
+std::string Themes::with(std::string text, const std::string& name, const std::string& value) {
+  text = plain_rows(std::move(text));
+  const Row r = last_row(text, name);
+  if (r.at == std::string::npos) return value.empty() ? text : text + (text.empty() || text.ends_with('\n') ? "" : "\n") + name + ": " + value + "\n";
+  if (value.empty()) return text.erase(r.at, std::min(r.end + 1, text.size()) - r.at);
+  std::string row = text.substr(r.at, r.value - r.at) + value;
+  if (r.remark != std::string::npos) { // the remarks stay one under the other
+    const std::size_t column = r.remark - r.at;
+    row += std::string(row.size() < column ? column - row.size() : 1, ' ') + text.substr(r.remark, r.end - r.remark);
+  }
+  return text.replace(r.at, r.end - r.at, row);
+}
+std::string Themes::free_name(const std::string& like) const {
+  for (int n = 1;; ++n)
+    if (const std::string name = like + (n > 1 ? "-" + std::to_string(n) : ""); !has(name)) return name;
+}
+
 std::string Themes::wrong_name(const std::string& name) {
   static const std::set<std::string> taken{"new", "open", "con", "prn", "aux", "nul"};
   const std::string s = small(name);

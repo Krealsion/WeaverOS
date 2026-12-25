@@ -35,6 +35,29 @@ ZEN_TEST("a step has a name, and goes back and forth") {
   ZEN_CHECK(s.forth(a, &name) && a == two && s.forth(a, &name) && a.count() == 1 && !s.forth(a, &name));
 }
 
+ZEN_TEST("a colour is a step among those of the places, and goes back by itself") {
+  Arrangement a;
+  Steps s;
+  std::string name;
+  std::optional<Colouring> colour;
+  const Arrangement one = a;
+  (void)a.split(a.you(), false, "letters");
+  s.did("Letters came in", one, a);
+  const Arrangement two = a;
+  const auto at = Steps::Clock::now();
+  const Colouring ours{"dark", "chosen", ""}, mine{"dark-mine", "chosen", "#112233"}, more{"dark-mine", "chosen", "#223344"};
+  s.did("chosen lighter", a, ours, mine, "l", at), s.did("chosen lighter", a, mine, more, "l", at + 100ms); // held: one step of all of it
+  s.did("nothing", a, more, more);
+  const int right = a.split(a.you(), true, "status");
+  s.did("Status came in", two, a);
+  const Arrangement three = a;
+  (void)right;
+  ZEN_CHECK(s.back(a, &name, &colour) && !colour && a == two);
+  ZEN_CHECK(s.back(a, &name, &colour) && colour && *colour == ours && a == two && name == "chosen lighter");
+  ZEN_CHECK(s.back(a, &name, &colour) && !colour && a == one);
+  ZEN_CHECK(s.forth(a, &name, &colour) && !colour && s.forth(a, &name, &colour) && colour && *colour == more && a == two && s.forth(a, &name, &colour) && !colour && a == three);
+}
+
 ZEN_TEST("what is done after something was taken back goes on from there") {
   Arrangement a;
   Steps s;

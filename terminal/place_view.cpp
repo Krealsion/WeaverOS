@@ -409,6 +409,21 @@ std::vector<std::pair<std::string, Rectangle>> PlaceView::spots() const {
   return out;
 }
 
+std::vector<std::string> PlaceView::colours_at(Vector2 at) const {
+  if (at.y < _head->box().bottom() + std::round(theme().text_size * 0.12)) return {"title", "text", "faint", "ask"};
+  if (_own->shown() && _own_box->box().contains(at)) return {"field", "rim", "faint", "text"};
+  bool button = false;
+  const auto walk = [&](auto& self, const Layout& l) -> void {
+    for (std::size_t i = 0; i < l.count(); ++i)
+      if (const auto* inner = dynamic_cast<const Layout*>(&l.child(i))) self(self, *inner);
+      else if (_buttons && dynamic_cast<const Marked*>(&l.child(i)) && l.child(i).box().contains(at)) button = true;
+  };
+  walk(walk, *this);
+  if (button) return {"raised", "rim", "field", "text", "on-key", "faint"};
+  const bool chosen = _chosen_row && (_chosen_row->box().contains(at) || (_own->shown() && _own->box().contains(at)));
+  return {chosen ? "chosen" : "panel", "text", "faint", "theirs", "accent", "ask", "good", "key", "on-key"};
+}
+
 std::vector<std::pair<Thing, Vector2>> PlaceView::things() const {
   std::vector<std::pair<Thing, Vector2>> out;
   const auto walk = [&](auto& self, const Layout& l) -> void {

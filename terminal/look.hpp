@@ -13,7 +13,9 @@
 
 #include <zengine/ui/theme.hpp>
 
+#include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace terminal {
@@ -47,6 +49,13 @@ struct LookName {
   const char* under; ///< the heading that it comes after, or null
 };
 const std::vector<LookName>& look_names();
+
+/// A colour by the theme's name for it, as it is worn; and one turned a little, as a hand does it: in lightness from 0 to 1, in how
+/// much colour there is from 0 (grey) to 0.37, and in hue by degrees, each in OKLCH.
+std::optional<zen::Color> worn(const Look& l, std::string_view name);
+living::colour::Three turned(living::colour::Three oklch, double lightness, double chroma, double hue);
+living::colour::Three as_oklch(zen::Color c);
+zen::Color of_oklch(const living::colour::Three& c);
 
 /// The look that a theme makes. `theme` was read over `dark` (themes.hpp), so it has every name.
 Look look_from(const living::theme::Theme& theme);

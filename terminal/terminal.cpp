@@ -388,10 +388,10 @@ std::string stamps_of(const std::vector<fs::path>& files) {
   }
   return out;
 }
-fs::path themes_folder() { return Place::here().data / "themes"; }
 } // namespace
+fs::path themes_folder() { return Place::here().data / "themes"; }
 
-void Terminal::wear_theme() {
+void Terminal::wear_theme(bool by_hand) {
   const Themes themes(themes_folder());
   if (!_tried.empty() && !themes.has(_tried)) say(Said::By::Terminal, "theme", "`" + _tried + "` is gone, and it is as your file says again."), _tried.clear();
   Themes::Read read = themes.read(theme_now());
@@ -405,6 +405,7 @@ void Terminal::wear_theme() {
   lay_out(drawn_larger());
   _pages_old = true;
   if (said == _theme_said) return;
+  if (by_hand) return _theme_said = std::move(said), _theme_said_of = theme_now(), void(); // `theme` says it, for who asks
   for (const std::string& each : said) say(Said::By::Trouble, "theme", each + (each.ends_with('?') ? "" : "."));
   if (said.empty() && _theme_said_of == theme_now()) say(Said::By::Terminal, "theme", "Nothing is wrong in it any more.");
   _theme_said = std::move(said), _theme_said_of = theme_now();

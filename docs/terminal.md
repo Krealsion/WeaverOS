@@ -153,6 +153,7 @@ before you let go. A double click on a title has that place over the whole windo
 - a click, an arrow, a number or `Tab` chooses a place or a line, and the row below says what can be done with that one: its options, something else there, taking it out;
 - `Shift` with an arrow moves the place, and an arrow the line, with `Shift` by one pixel;
 - `j` makes a line one with the nearest that it can be in line with, and takes them apart;
+- a right click, or `c`, changes [a colour](themes.md#change-a-colour-where-you-see-it) of what stands there;
 - `z` takes back and `y` does again, `0` has all as it was when you came in, and `F4` or `Escape` leaves.
 
 The place where you type stays, whatever you do: it is not taken, closed or covered, and the others are put around it.

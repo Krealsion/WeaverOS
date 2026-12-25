@@ -67,7 +67,7 @@ if(WIN32)
   target_link_libraries(test-link PRIVATE terminal-line living-door ws2_32)
 endif()
 
-add_executable(weaveros main.cpp terminal.cpp clicks.cpp pointing.cpp face.cpp hands.cpp hands_view.cpp help_place.cpp otherwise.cpp place_view.cpp welcome.cpp shelf.cpp pane.cpp program_window.cpp editor.cpp window.cpp window_${half}.cpp errand_${half}.cpp chore.cpp again.cpp again_${half}.cpp room.cpp room_within.cpp room_git.cpp room_fence_${half}.cpp)
+add_executable(weaveros main.cpp terminal.cpp clicks.cpp pointing.cpp face.cpp hands.cpp hands_view.cpp help_place.cpp otherwise.cpp place_view.cpp recolour.cpp welcome.cpp shelf.cpp pane.cpp program_window.cpp editor.cpp window.cpp window_${half}.cpp errand_${half}.cpp chore.cpp again.cpp again_${half}.cpp room.cpp room_within.cpp room_git.cpp room_fence_${half}.cpp)
 target_link_libraries(weaveros PRIVATE terminal-line terminal-cells weaveros-home living-places zengine-player zengine-warnings)
 if(WIN32)
   target_link_libraries(weaveros PRIVATE user32 shell32 ole32 netapi32 advapi32 userenv)

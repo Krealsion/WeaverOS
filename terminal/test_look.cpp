@@ -196,6 +196,32 @@ ZEN_TEST("the older kit's themes are read as they are") {
   ZEN_CHECK(f.themes().read("paper").look.zen.panel == Color::hex(0xfaf6ee));
 }
 
+ZEN_TEST("one row of a theme is changed, and what stands beside it stays") {
+  const std::string text = "# mine\ntheme Mine\nChosen : panel mixed accent 0.2   # the row\n#chosen: #000000\naccent: #ff0000\nfont: \"a # b\" # no\nchosen: #111111\t# later\nlast: #222222";
+  ZEN_CHECK_SAME(Themes::with(text, "chosen", "#abcdef"), "# mine\ntheme Mine\nChosen : panel mixed accent 0.2   # the row\n#chosen: #000000\naccent: #ff0000\nfont: \"a # b\" # no\nchosen: #abcdef # later\nlast: #222222");
+  ZEN_CHECK_SAME(Themes::with("a: #1\nchosen:    #111111    # b\r\n", "chosen", "panel"), "a: #1\nchosen:    panel      # b\n");
+  ZEN_CHECK_SAME(Themes::with("accent: #fff\n", "accent", "#abcdef") + Themes::with("accent: #fff", "text", "#abcdef") + Themes::with("", "text", "#abcdef"), "accent: #abcdef\naccent: #fff\ntext: #abcdef\ntext: #abcdef\n");
+  ZEN_CHECK_SAME(Themes::with("a: #1\nchosen: #2\nb: #3\n", "chosen", ""), "a: #1\nb: #3\n");
+  ZEN_CHECK_SAME(Themes::with("a: #1", "a", "") + Themes::with("a: #1\n", "b", ""), "a: #1\n");
+  const Folder f("rows");
+  f.put("mine.theme", text), f.put("dark-mine.theme", "");
+  ZEN_CHECK_SAME(f.themes().said("mine", "chosen") + "|" + f.themes().said("mine", "ground") + "|" + f.themes().said("dark", "ground"), "#111111||");
+  ZEN_CHECK_SAME(f.themes().free_name("ember-mine") + " " + f.themes().free_name("dark-mine") + " " + f.themes().free_name("mine"), "ember-mine dark-mine-2 mine-2");
+}
+
+ZEN_TEST("a colour is turned by a hand, and comes back to where it was") {
+  auto c = as_oklch(Color::hex(0x22304d));
+  ZEN_CHECK(of_oklch(c) == Color::hex(0x22304d));
+  for (int i = 0; i < 45; ++i) c = turned(c, 0, 0, 8);
+  ZEN_CHECK(of_oklch(c) == Color::hex(0x22304d)); // once round
+  for (int i = 0; i < 200; ++i) c = turned(c, 0.012, 0.008, 0);
+  ZEN_CHECK(of_oklch(c) == zen::colors::white);
+  for (int i = 0; i < 200; ++i) c = turned(c, -0.012, -0.008, 0);
+  ZEN_CHECK(of_oklch(c) == zen::colors::black);
+  const Look l = look_from(living::theme::Theme::parse(came_with("ember")));
+  for (const LookName& n : look_names()) ZEN_CHECK_SAME(worn(l, n.name).has_value() ? "" : n.name, std::string(n.name) == "rounded" ? "rounded" : "");
+}
+
 ZEN_TEST("a new one has every name with what it is for, and looks like the one it was begun from") {
   const Folder f("fresh");
   f.put("odd.theme", "theme Odd\nfrom ember.theme\nink: #ffeedd\ntext: ink darker 0.1\nrounded: 3\n");

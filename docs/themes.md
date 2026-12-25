@@ -22,6 +22,15 @@ To keep one, write `colors = ember` into [your file](options.md): `config open` 
 | `ember`, `slate`, `night` | dark as well: warm and brown; grey and softer, for a room with light in it; almost black, for late hours |
 | `dark-before` | dark as it was until 25 December 2026, on one ground with thin lines between |
 
+## Change a colour where you see it
+
+`F4`, and a right click on what is to be another colour. It asks which of those that stand there: the place, its words, the bar beside them. Then `l` and `d` make it lighter and darker, `m` and `g` stronger and
+greyer, `h` goes round the hues, each for as long as you hold it, and a click takes one of the colours in the row. `c` lists all of them, without the mouse. All of the window shows it at once.
+
+- **One that came with WeaverOS stays as it is.** The first change begins a theme of your own from it, `dark-mine`, and says how you keep it. Each change is written into its file, in the row where that colour stands, and whatever else you wrote there stays.
+- **`z` takes it back**, and so does `Alt+Shift+Z` later on, among [what you did to the places](terminal.md#the-whole-screen).
+- **It goes no further than words can be read.**
+
 ## Make one of your own
 
 `theme new mine` writes `themes\mine.theme` in your WeaverOS folder, opens it and puts it on. `theme open mine` opens it again. These few rows are a whole theme:
@@ -62,6 +71,7 @@ A theme may come from anybody, so it can do nothing but colour.
 You should now be able to do the following:
 
 - Try a look, keep it, and go back to the one before.
+- Change a colour where you see it, and take that back.
 - Make one of your own, and see each change as you save it.
 - Say what happens to a word that could not be read, and to a row with a mistake in it.
 - Take a theme from somebody else, and know what it can do.

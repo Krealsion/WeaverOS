@@ -4,6 +4,8 @@
 #include "line_words.hpp"
 #include "terminal.hpp"
 
+#include <zengine/ui/interface.hpp>
+
 #include <small.hpp>
 
 #include <algorithm>
@@ -40,16 +42,18 @@ void Terminal::take_back() {
   Arranged& it = _arranged[_full];
   const Arrangement was = it.is;
   std::string name;
-  if (!it.steps.back(it.is, &name)) return notice("nothing is left to take back");
-  came_back(was), notice("taken back: " + name + (_keys.of("do-again").empty() ? "" : "   \xc2\xb7   " + _keys.of("do-again") + ": again"));
+  std::optional<Colouring> colour;
+  if (!it.steps.back(it.is, &name, &colour)) return notice("nothing is left to take back");
+  colour ? void(put_colour(*colour)) : came_back(was), notice("taken back: " + name + (_keys.of("do-again").empty() ? "" : "   \xc2\xb7   " + _keys.of("do-again") + ": again"));
 }
 void Terminal::do_again() {
   read_arrangements(false);
   Arranged& it = _arranged[_full];
   const Arrangement was = it.is;
   std::string name;
-  if (!it.steps.forth(it.is, &name)) return notice("nothing was taken back");
-  came_back(was), notice("done again: " + name);
+  std::optional<Colouring> colour;
+  if (!it.steps.forth(it.is, &name, &colour)) return notice("nothing was taken back");
+  colour ? void(put_colour(*colour)) : came_back(was), notice("done again: " + name);
 }
 
 // ---- the lines between places ----
@@ -68,6 +72,7 @@ std::vector<std::pair<Component*, Rectangle>> Terminal::lay_hands(const Rectangl
     grip.moved = [this](Vector2 at) { drag_on(at); };
     grip.let_go = [this](Vector2 at) { drag_on(at), let_go_of_it(false); };
     grip.on_double_click([this, which] { even_line(which); });
+    grip.on_context([this](Vector2 at) { ask_colour(at, 0); });
     _grips.push_back(&grip);
   }
   while (_titles.size() < _puts.size()) {
@@ -79,6 +84,7 @@ std::vector<std::pair<Component*, Rectangle>> Terminal::lay_hands(const Rectangl
     title.on_double_click([this, which] { // as a window's title does it
       if (!_edit && which < _puts.size()) _alone = _alone ? 0 : _puts[which].place;
     });
+    title.on_context([this, which](Vector2 at) { which < _puts.size() ? ask_colour(at, _puts[which].place) : void(); });
     _titles.push_back(&title);
   }
   std::vector<std::pair<Component*, Rectangle>> out;
@@ -95,7 +101,7 @@ std::vector<std::pair<Component*, Rectangle>> Terminal::lay_hands(const Rectangl
     } else b.height = std::min(b.height, title);
     out.emplace_back(_titles[i], b);
   }
-  seen.editing = _edit.has_value(), seen.frame = _all_places.grown(8);
+  seen.editing = _edit.has_value(), seen.plain = _edit && (_edit->asks == Editing::Asks::Colour || _edit->asks == Editing::Asks::Colours), seen.frame = _all_places.grown(8);
   for (std::size_t i = 0; i < _grips.size(); ++i) {
     if (i >= _lines.size()) {
       out.emplace_back(_grips[i], Rectangle{-100, -100, 0, 0});
@@ -408,6 +414,7 @@ std::vector<Arrangement::Line>::const_iterator Terminal::nearest_to(int line) co
 std::vector<Deed> Terminal::deeds_of_chosen() {
   using Asks = Editing::Asks;
   std::vector<Deed> out;
+  if (_edit->asks == Asks::Colours || _edit->asks == Asks::Colour) return deeds_of_colours();
   if (_edit->line >= 0) {
     out.push_back({"e", "Even", [this] {
                      const Arrangement was = arrangement();
@@ -468,7 +475,7 @@ std::vector<Deed> Terminal::deeds_of_edit() {
                                              arrangement() = was, changed("all as it was when you came in", now), came_back(now);
                                              if (!arrangement().has(_edit->chosen)) choose_thing(arrangement().you());
                                            }, false, "when you came in"});
-  if (_edit->asks == Editing::Asks::Nothing) out.push_back({"Escape", "Done", [this] { leave_edit(); }, true});
+  if (_edit->asks == Editing::Asks::Nothing) out.push_back({"c", "Colours", [this] { _edit->asks = Editing::Asks::Colours; }}), out.push_back({"Escape", "Done", [this] { leave_edit(); }, true});
   return out;
 }
 
@@ -493,11 +500,13 @@ void Terminal::edit_hears(const std::vector<Stroke>& strokes) {
       else if (const int to = s.shift || s.again ? -1 : arrangement().beside(_edit->chosen, *way); to >= 0) choose_thing(to);
       continue;
     }
-    if (s.again || s.alt) continue;
+    if (s.alt || (s.again && _edit->asks != Asks::Colour)) continue; // a colour goes on for as long as its key is held
+    if (s.again && s.typed.empty()) continue;
     if (s.key == Key::Tab) next_thing(s.shift);
     else if (s.key == Key::Escape) _edit->asks != Asks::Nothing ? void(_edit->asks = Asks::Nothing) : leave_edit();
-    else if (s.typed.size() == 1) {
-      const std::string mark = small(s.typed);
+    else if (s.typed.size() == 1 || _edit->asks == Asks::Colour) for (const char letter : small(s.typed)) { // of a key that is held, several may come in one step
+      if (!_edit) return;
+      const std::string mark(1, letter);
       if (mark[0] >= '1' && mark[0] <= '9') {
         const auto all = arrangement().boxes({0, 0, 1000, 1000}, 0);
         if (const std::size_t n = std::size_t(mark[0] - '1'); n < all.size()) choose_thing(all[n].place);
@@ -518,10 +527,10 @@ void Terminal::draw_edit_bar() {
   if (_edit->line < 0 && !a.has(_edit->chosen)) _edit->chosen = a.you(), _edit->asks = Asks::Nothing;
   const std::string name = _edit->line >= 0 ? "The line between " + a.between(_edit->line) : called(a, _edit->chosen);
   std::string about = _edit->asks == Asks::Right ? "What is to stand to the right of " + name + "?" : _edit->asks == Asks::Below ? "What is to stand below " + name + "?" :
-                      _edit->asks == Asks::Instead ? "What is to stand in the place of " + name + "?" : _edit->asks == Asks::Options ? name + ", its options:" : name;
+                      _edit->asks == Asks::Instead ? "What is to stand in the place of " + name + "?" : _edit->asks == Asks::Options ? name + ", its options:" : _edit->asks == Asks::Colours ? "Which colour?" : _edit->asks == Asks::Colour ? about_colour() : name;
   if (!about.empty()) about[0] = char(std::toupper(std::uint8_t(about[0])));
   const auto mine = deeds_of_chosen(), all = deeds_of_edit();
-  std::string is = about + (a.buttons ? "b" : "k") + std::format("{}", _larger);
+  std::string is = about + (a.buttons ? "b" : "k") + std::format("{} {}", _larger, look().n);
   for (const auto* each : {&mine, &all})
     for (const Deed& d : *each) is += "\x01" + d.mark + d.name + d.faint;
   if (is == _edit_is) return;
@@ -544,10 +553,13 @@ void Terminal::draw_edit_bar() {
         chip.let_go = [this](Vector2 at) { drag_on(at), let_go_of_it(false); };
       }
   }
+  if (_edit->asks == Asks::Colour) add_swatches(two);
   add_deeds(two, all, a.buttons, live, first);
+  if (_edit->asks == Asks::Colour)
+    _edit_bar->add<Text>("A click takes a colour. The letters turn it, and go on while they are held. " + kept_in()).font(mono).faint().width(fill());
   if (_edit->asks == Asks::Nothing)
     _edit_bar->add<Text>(_edit->line >= 0 ? "The arrows move it, with Shift by one pixel. Tab goes on to the next." :
-                                            "Drag a place onto another: near an edge it comes beside it, in the middle they change. Arrows choose, with Shift they move it. Tab goes round, also to the lines.")
+                                            "Drag a place onto another: near an edge it comes beside it, in the middle they change. Arrows choose, with Shift they move it. Tab goes round, also to the lines. A right click changes a colour.")
         .font(mono).faint().width(fill());
 }
 
@@ -557,7 +569,7 @@ void Terminal::look_at_hands(double dt) {
   if (_edit ? _in_by < 1 : _in_by > 0) _in_by = std::clamp(_in_by + (_edit ? dt : -dt) / 0.12, 0.0, 1.0), _stirred = Clock::now();
   if (_drag && !_drag->by->held()) let_go_of_it(true); // the press ended somewhere that nobody heard, as when the window went away
   if (_drag) return;
-  if (_edit && !_grasp->focused()) _grasp->focus(); // a click on what takes no keys
+  if (_edit && !_grasp->focused() && !_grasp->in()->open_menu_now()) _grasp->focus(); // a click on what takes no keys
   draw_edit_bar();
   _keys_at = at_place();
   const auto has = _in.find(_keys_at);

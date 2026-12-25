@@ -1,6 +1,6 @@
 """panels: the window's places as hands move them: taken back and done again, lines and places dragged, caught by others, and the
-mode in which all of it is shown. For terminal/hands, steps, snap and arrangement. On a desktop that is not shown (apart.py)."""
-CHECK = {"seconds": 60, "needs": ["desk"], "parts": {"undo": {}, "lines": {}, "small": {}, "snap": {}, "titles": {}, "arrange": {}, "joint": {}, "meanwhile": {"needs": ["desk", "windows"]}}}
+mode in which all of it is shown. For terminal/hands, recolour, steps, snap and arrangement. On a desktop that is not shown (apart.py)."""
+CHECK = {"seconds": 60, "needs": ["desk"], "parts": {"undo": {}, "lines": {}, "small": {}, "snap": {}, "titles": {}, "arrange": {}, "joint": {}, "colours": {}, "meanwhile": {"needs": ["desk", "windows"]}}}
 
 import os
 import sys
@@ -8,7 +8,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from face import LEFT, MINUS, PLUS, RIGHT, digit, what, words  # noqa: E402
+from face import LEFT, MINUS, PLUS, RIGHT, apart_by, digit, what, words  # noqa: E402
 from terminal import Part, apart  # noqa: E402
 from trial import own, system, until  # noqa: E402,F401
 
@@ -678,7 +678,58 @@ def meanwhile(p):
     p.that("and afterwards the keys are the program's again, and it heard none of the others", t.until(lambda: "echo so-it-is" in t.shows()["screen"]) and "qqq" not in t.shows()["screen"], t.shows()["screen"][-200:])
 
 
-PARTS = {"undo": (undo, {}), "lines": (lines, {}), "small": (small, {}), "snap": (snap, {}), "titles": (titles, {}), "arrange": (arrange, {}), "joint": (joint, {}), "meanwhile": (meanwhile, {})}
+def colours(p):
+    """The colours of what stands there, changed where it stands."""
+    write_face(p, "split across 50\n  you\n  letters\n")
+    t = p.begin()
+    now, themes = (lambda: t.shows()["looks"]), os.path.join(p.data, "themes")
+    dark, back, again = now(), (lambda: t.key(Z, apart.ALT, apart.SHIFT)), (lambda: t.key(Y, apart.ALT, apart.SHIFT))
+    t.until(lambda: what(t) == ["you", "letters"])
+    t.type("half a line")
+    if system.WINDOWS:
+        t.click(*inside(t, "letters", 0.5, 0.5), 3)
+        p.that("a right click asks for no colour while one works", own.stays(lambda: not t.shows()["menu"], 0.4) and not t.shows()["editing"], t.shows()["menu"])
+    t.key(F4)
+    t.until(lambda: t.shows()["editing"])
+    time.sleep(0.4)
+    if system.WINDOWS:
+        t.click(*inside(t, "letters", 0.5, 0.5), 3)
+        p.that("in the edit mode it asks which of those that are seen there, the ground first", t.until(lambda: "Another colour for" in str(t.shows()["menu"])) and str(t.shows()["menu"]).index("A place") < str(t.shows()["menu"]).index("Words"), t.shows()["menu"])
+        t.key(apart.ENTER)
+    else:
+        t.send(1, "c"), t.until(lambda: bar(t, "panel")), t.send(1, "s")
+    p.that("the row below says which one it is, and what can be made of it", t.until(lambda: bar(t, "Lighter") and bar(t, "Hue")), t.shows()["edit_bar"])
+    t.send(1, "lll")
+    p.that("a letter makes it lighter, at once and in the whole window", t.until(lambda: apart_by(now()["panel"], "#000000") > apart_by(dark["panel"], "#000000") + 0.1) and now()["ground"] == dark["ground"], (dark["panel"], now()["panel"]))
+    file = os.path.join(themes, "dark-mine.theme")
+    text = lambda: open(file, encoding="utf-8").read() if os.path.exists(file) else ""  # noqa: E731
+    light = now()["panel"]
+    p.that("a theme of one's own is begun with it, and has it in the row where it stands", t.shows()["theme"] == "dark-mine" and "\npanel: %s " % light in text() and "# a place\n" in text() and text().count("panel:") == 1, text()[:900])
+    p.that("and how it is kept is said", "`colors = dark-mine`" in t.said(), t.said()[-300:])
+    p.that("the line is as it was, and none of the letters is in it", t.shows()["line"] == "half a line", t.shows()["line"])
+    p.that("all of that was one step, by its name", t.shows()["back"] == "`panel` lighter", t.shows()["back"])
+    t.key(apart.ESCAPE), t.until(lambda: bar(t, "Colours")), t.send(1, "c"), t.until(lambda: bar(t, "faint")), t.send(1, "w"), t.until(lambda: bar(t, "Darker"))
+    for _ in range(10):
+        t.send(1, "dddddd")
+        time.sleep(0.1)
+    p.that("words are made darker as far as they can be read, and no further", t.until(lambda: "no further" in t.shows()["notice"]) and all(4.5 <= apart_by(now()["faint"], now()[on]) for on in ("panel", "chosen", "raised")) and
+           min(apart_by(now()["faint"], now()[on]) for on in ("panel", "chosen", "raised", "title")) < 4.9 and now()["faint"] in text(), (now(), t.shows()["notice"]))
+    faint = now()["faint"]
+    t.key(apart.ESCAPE), t.key(apart.ESCAPE)
+    p.that("Escape goes back to the places, and then out", t.until(lambda: not t.shows()["editing"]), t.shows()["editing"])
+    with open(file, "a", encoding="utf-8") as f:  # as an editor does it meanwhile
+        f.write("good: #aaffaa\n")
+    t.until(lambda: now()["good"] == "#aaffaa")
+    back()
+    p.that("the key that takes back what was done to the places takes this back, and nothing that somebody else wrote there", t.until(lambda: now()["faint"] == dark["faint"]) and now()["good"] == "#aaffaa" and now()["panel"] == light and "\ngood: #aaffaa" in text(), (now(), text()[-200:]))
+    p.that("and says what it was", "taken back: `faint` darker" in t.shows()["notice"], t.shows()["notice"])
+    back()
+    p.that("before the first of them it is the one that came with WeaverOS", t.until(lambda: t.shows()["theme"] == "dark" and now() == dark), t.shows()["theme"])
+    again(), again()
+    p.that("the other key does them again", t.until(lambda: t.shows()["theme"] == "dark-mine" and now()["faint"] == faint and now()["panel"] == light), (t.shows()["theme"], now()))
+
+
+PARTS = {"undo": (undo, {}), "lines": (lines, {}), "small": (small, {}), "snap": (snap, {}), "titles": (titles, {}), "arrange": (arrange, {}), "joint": (joint, {}), "colours": (colours, {}), "meanwhile": (meanwhile, {})}
 
 if __name__ == "__main__":
     sys.exit(own.tried(Part, PARTS))

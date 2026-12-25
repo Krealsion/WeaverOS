@@ -13,7 +13,7 @@ using living::theme::hex_of;
 
 namespace {
 
-Look* worn = nullptr;
+Look* now_worn = nullptr;
 
 /// What is behind a colour that something is seen through.
 Color over(Color top, Color behind) { return Color{behind.red, behind.green, behind.blue}.mixed({top.red, top.green, top.blue}, top.alpha / 255.0); }
@@ -46,11 +46,11 @@ const std::vector<LookName>& look_names() {
       {"faint", "words that are only said beside others", nullptr},
       {"on-key", "the letter on the cap of a key", nullptr},
       {"accent", "where you are: what is chosen, what has the keys, and your own name", "Colours that say something."},
-      {"on-accent", "words on it", nullptr},
+      {"on-accent", "words on a button in that colour", nullptr},
       {"theirs", "the bar beside what somebody else wrote", nullptr},
       {"ask", "what waits for you, what you would better look at twice, and the frame while you arrange", nullptr},
-      {"good", "done, and as it should be", nullptr},
-      {"danger", "wrong, or lost if you go on", nullptr},
+      {"good", "what is done, and as it should be", nullptr},
+      {"danger", "what is wrong, or lost if you go on", nullptr},
       {"rounded", "how round the corners are, from 0 to 16", "And one number."},
   };
   return all;
@@ -135,13 +135,31 @@ Look look_from(const living::theme::Theme& t) {
   return l;
 }
 
+std::optional<Color> worn(const Look& l, std::string_view name) {
+  for (const auto& [is, color] : std::initializer_list<std::pair<std::string_view, Color>>{{"ground", l.zen.ground}, {"panel", l.zen.panel}, {"title", l.title}, {"chosen", l.chosen}, {"field", l.field}, {"raised", l.zen.raised}, {"key", l.key},
+           {"line", l.zen.line}, {"rim", l.rim}, {"text", l.zen.text}, {"faint", l.zen.faint}, {"on-key", l.on_key}, {"accent", l.zen.accent}, {"on-accent", l.zen.on_accent}, {"theirs", l.theirs}, {"ask", l.ask}, {"good", l.good}, {"danger", l.zen.danger}})
+    if (is == name) return color;
+  return std::nullopt;
+}
+living::colour::Three as_oklch(Color c) {
+  const living::theme::Colour x = living::theme::exact(c);
+  return living::colour::convert({x.r, x.g, x.b}, living::colour::Space::srgb_linear, living::colour::Space::oklch);
+}
+Color of_oklch(const living::colour::Three& c) {
+  const auto x = living::colour::convert(c, living::colour::Space::oklch, living::colour::Space::srgb_linear);
+  return living::theme::shown({x[0], x[1], x[2], 1});
+}
+living::colour::Three turned(living::colour::Three c, double lightness, double chroma, double hue) {
+  return {std::clamp(c[0] + lightness, 0.0, 1.0), std::clamp(c[1] + chroma, 0.0, 0.37), std::fmod(c[2] + hue + 360, 360.0)};
+}
+
 const Look& look() {
-  if (!worn) worn = new Look(look_from(living::theme::Theme::parse(came_with("dark")))); // it stays for as long as the program does
-  return *worn;
+  if (!now_worn) now_worn = new Look(look_from(living::theme::Theme::parse(came_with("dark")))); // it stays for as long as the program does
+  return *now_worn;
 }
 void wear(Look now) {
   now.n = look().n + 1;
-  *worn = std::move(now);
+  *now_worn = std::move(now);
 }
 
 } // namespace terminal

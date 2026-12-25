@@ -49,11 +49,24 @@ public:
   /// The text for a new one: every name with what it is for, and what it is in `like`.
   std::string fresh(const std::string& title, const std::string& like) const;
 
+  /// What one says for a name in its own file, as it is written there; empty: nothing.
+  std::string said(const std::string& theme, const std::string& name) const;
+  /// The text of one, as its file has it, with this said for a name: in the row where it stands, or in one more. Whatever stands
+  /// beside it stays. An empty value takes the row out.
+  static std::string with(std::string text, const std::string& name, const std::string& value);
+  /// The text of the person's own by that name.
+  std::string text(const std::string& theme) const;
+  /// A name that none has yet: "dark-mine", or "dark-mine-2".
+  std::string free_name(const std::string& like) const;
+
   /// Whether a theme may be called so: it is a file's name on every system, and no word that `theme` has for itself.
   static std::string wrong_name(const std::string& name);
 
 private:
   std::filesystem::path _folder;
 };
+
+/// Where the person's are (terminal.cpp).
+std::filesystem::path themes_folder();
 
 } // namespace terminal

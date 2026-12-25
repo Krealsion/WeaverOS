@@ -32,12 +32,17 @@ void Chip::draw(Graphics& g) {
   g.draw_text(_what, {box().x + t.text_size * 0.7, box().y + std::round(font("machine:monospace")->line_height(t.text_size) * 0.22)}, t.text_size, t.text);
 }
 
+void Swatch::draw(Graphics& g) {
+  g.fill_rectangle(box(), _color, 4);
+  g.draw_rectangle(box(), _now || hovered() ? theme().text : look().rim, _now ? 2 : 1, 4);
+}
+
 void Grasp::draw(Graphics& g) {
   const Theme& t = theme();
   if (seen.editing) { // one always sees which of the two it is, by the frame and by a word at the top
     g.draw_rectangle(seen.frame, amber(t), 2, 6);
     for (const Seen::Spot& s : seen.spots) {
-      if (!s.chosen && s.title < s.box.height) g.fill_rectangle({s.box.x, s.box.y + s.title, s.box.width, s.box.height - s.title}, (look().parted ? t.panel : t.ground).faded(0.35));
+      if (!s.chosen && !seen.plain && s.title < s.box.height) g.fill_rectangle({s.box.x, s.box.y + s.title, s.box.width, s.box.height - s.title}, (look().parted ? t.panel : t.ground).faded(0.35));
       g.draw_rectangle(s.box.grown(s.chosen ? 4 : 3), s.chosen ? amber(t) : look().rim, s.chosen ? 2 : 1, 5);
       if (s.name.empty()) continue;
       const auto bold = g.font("machine:monospace bold");

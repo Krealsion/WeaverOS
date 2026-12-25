@@ -127,6 +127,8 @@ public:
   /// So many letters stand beside each other in it.
   double letters_wide();
   std::function<void(const std::string& id)> on_part;
+  /// What of a theme is seen at this spot, by its names: the ground first (themes.hpp).
+  std::vector<std::string> colours_at(zen::Vector2 at) const;
   /// Its rows and what can be done, with where each stands, for a check.
   std::vector<std::pair<std::string, zen::Rectangle>> spots() const;
 

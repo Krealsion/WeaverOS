@@ -120,7 +120,7 @@ private:
   void config(const Resolved& r);
   // ---- how it looks (themes.hpp) ----
   std::string theme_now() const { return _tried.empty() ? _options.words("colors") : _tried; } ///< by its name
-  void wear_theme();    ///< as its file has it now; what is wrong in it is said, once
+  void wear_theme(bool by_hand = false); ///< as its file has it now; what is wrong in it is said, once, but not to a hand that turns a colour
   void look_at_theme(); ///< whether a file of it was saved
   void theme_word(const Resolved& r);
   std::string theme_back() const { return _tried.empty() ? "" : "`theme " + _options.words("colors") + "` goes back."; }
@@ -184,14 +184,26 @@ private:
   void see_drag();
   // ---- the mode in which all of it is arranged ----
   struct Editing {
-    enum class Asks { Nothing, Right, Below, Instead, Options };
+    enum class Asks { Nothing, Right, Below, Instead, Options, Colours, Colour };
     Arrangement was;  ///< as one came in
     int chosen = 0;   ///< a place, or
     int line = -1;    ///< a line, when it is one
     int keys_at = 0;  ///< where they go back to
     Asks asks = Asks::Nothing;
+    std::string colour; ///< the one that is being changed, by its name in the theme
+    zen::Color colour_seen; ///< as it was put there last, and the same without what a screen's 255 steps take from it
+    living::colour::Three colour_is{};
   };
   void toggle_edit();
+  // The colours of what stands there (recolour.cpp).
+  void ask_colour(zen::Vector2 at, int place); ///< a right click there: which of those that are seen there
+  void take_colour(const std::string& name);
+  void turn_colour(double lightness, double chroma, double hue, const std::string& run);
+  void give_colour(const std::string& value, const std::string& did, const std::string& run = {}); ///< to the one being changed; empty: as in `dark`
+  bool put_colour(const Colouring& c); ///< into its theme's file, which is worn then
+  std::vector<Deed> deeds_of_colours();
+  std::string about_colour() const, kept_in() const;
+  void add_swatches(zen::Layout& to);
   void leave_edit();
   void edit_hears(const std::vector<Stroke>& strokes);
   void choose_thing(int place, int line = -1);

@@ -821,7 +821,10 @@ void Terminal::do_here(const Resolved& r) {
   if (word == "help") {
     std::string out;
     if (const Command* c = r.given.empty() ? nullptr : command_named(r.given.front())) out = usage(*c) + "\n" + c->help + "\n" + _keys.of("help") + " says more, with `" + c->word + "` on the line.";
-    else if (r.given.front() == "all") return toggle_help();
+    else if (r.given.front() == "all") { // every word, wherever one was in help the last time; and from there back to its first page
+      if (!_in.contains(over_all)) toggle_help();
+      return _help->at = HelpState::At::Board, _help->before.clear(), help_to(HelpState::At::Words, "");
+    }
     else {
       // What somebody needs on their first evening. The rest is one word away.
       for (const auto& [typed, does] : std::initializer_list<std::pair<const char*, const char*>>{
@@ -835,8 +838,9 @@ void Terminal::do_here(const Resolved& r) {
                {"run <program>", as_on_linux ? "a text program in a tab, such as `run bash`" : "a text program in a tab, such as `run cmd`"},
                {"quit", "close this window; WeaverOS runs on unseen, with your applications"},
                {"stop", "end all of it; `start` begins it again, with what you had"},
-               {"help all", "what you can learn by doing it, every word and every key; `help get` says more about one"}})
+               {"help all", "every word, and what it does; `help get` says more about one"}})
         out += std::format("{:<16}{}\n", typed, does);
+      out += std::format("{:<16}{}\n", _keys.of("help"), "help: what you can learn by doing it, and all there is to look up");
       if (!_settings.prose_to.empty()) out += "A sentence goes to " + _settings.prose_to + ", who answers here.\n";
       out += std::string("Under the line stands what Enter will do. Tab completes a word, and Up brings back what you typed. Escape puts this away: ") + had_back() + " This is WeaverOS " WEAVEROS_VERSION ".";
     }
@@ -873,7 +877,7 @@ void Terminal::do_here(const Resolved& r) {
     if (!r.given[1].empty()) args.push_back(r.given[1]);
   } else if (word == "stop") args.insert(args.end(), {"--as", _settings.name});
   else if (word == "add") {
-    args.push_back(r.given.front());
+    args.push_back(_let_in = r.given.front());
     if (r.given.front() == _settings.name) args.push_back("--person");
   }
   then_kit(word, args);
@@ -1446,6 +1450,8 @@ void Terminal::look_at_errands() {
       if (*code != 0) say(Said::By::Trouble, e->what(), std::format("it ended with {}", *code)), _errand_failed = true, desk_again();
       else if (e->what() != "wake" && !by_itself(e->what())) say(Said::By::Terminal, e->what(), "done");
       if (*code == 0 && e->what() == "restart") _again = true;
+      // Else nobody says that a sentence goes nowhere until then.
+      if (*code == 0 && e->what() == "add" && _settings.prose_to.empty() && !_let_in.empty() && _let_in != _settings.name) say(Said::By::Terminal, "", "`prose-to " + _let_in + "` has your sentences go to " + _let_in + ".");
       if (*code == 0 && e->what() == "update" && newer_is_built()) {
         _newer_said = true;
         if (const std::string names = still_running(); names.empty()) _again = true;

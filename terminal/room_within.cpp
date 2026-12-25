@@ -155,7 +155,7 @@ private:
     Around a;
     a.aliases = &_aliases;
     a.standing = _link ? _link->standing() : Standing{false, "", "this room has no session", 0};
-    a.prose_wrong = "nobody is here to read plain words", a.prose_right = "`help`";
+    a.prose_wrong = "that is no word of WeaverOS's, and nobody is here to read a sentence", a.prose_right = "`hint` has a hint";
     a.folder = _files;
     a.find = [](const std::string& command) { return Found{start_of(living::path_of(command), {}), {}, {}}; }; // whatever it is, it is not run
     a.desk = [] { return Found{{}, "there is no desk in a practice room", {}}; };

@@ -63,7 +63,7 @@ A command in a letter, an answer, the log or a page is not only letters: it has 
 
 ## The words
 
-`help` has those you need first, `help get` says what one wants, and `help all`, or `F3`, opens [help](#help). Most are the words of the agents' [guest tool](../kit/guest/README.md), whose page says what each does. These are the person's:
+`help` has those you need first, `help get` says what one wants, `help all` has every one of them, and `F3` opens [help](#help). Most are the words of the agents' [guest tool](../kit/guest/README.md), whose page says what each does. These are the person's:
 
 | You type | It does |
 |---|---|

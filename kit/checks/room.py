@@ -250,6 +250,7 @@ def lines(c):
         row = r.ask({"means": "load fourth apps/garden/garden.wasm"})
         c.that("a path in it by the room's name", row.get("does") == "opens fourth from {room}\\apps\\garden\\garden.wasm", row)
         c.that("what is nearly a word and what the window does say so", "nearly one" in r.ask({"means": "clsoe garden"})["does"] and "done by the window itself" in r.ask({"means": "keys"})["does"], r.seen[-2:])
+        c.that("a sentence has nobody to read it there, and is not said to be too much for WeaverOS", "nobody is here to read a sentence" in r.ask({"means": "undo the lamp"})["does"] and "`hint`" in r.seen[-1]["faint"], r.seen[-1])
         c.that("and nothing is done by that", r.ask({"files": True}) == before and "fourth" not in said(r.run("status")), r.seen[-1])
         looked = [r.run("status").get("same") for _ in range(3)]
         c.that("to look changes nothing", looked[0] == looked[2] and r.ask({"files": True}) == before, looked)

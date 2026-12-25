@@ -605,6 +605,7 @@ void Terminal::look_at_places(double dt) {
     const bool buttons = a.buttons;
     const std::string way = _keys.of("to-place");
     if (in.view->show(std::move(page), in.view->focused() || place == over_all || (place == over_all ? std::string("help") : holds(place).what(place)) == "decisions" || (place != over_all && holds(place).what(place) == "live") || (buttons && in.view->hovered()) ? in.chosen : "", way.empty() || place == over_all ? "" : way.substr(0, way.size() - 1) + std::to_string(n), buttons) && in.window) _beside[in.window].window->stirs();
+    if (place == over_all && in.view->box().width <= 0) _pages_old = true; // it has not been laid out yet, and does not know how wide it is
     if (place == over_all) _help->down = false;
   }
 }

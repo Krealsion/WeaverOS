@@ -1,7 +1,7 @@
 """help: the place where one learns by doing: the board, a quest beside its room, the reward, and the entries of words and keys. For
 terminal/help_place, help_book and place_view. In most parts the room only speaks as one (stand_in_room.py); `room` has the real one,
 with the real `move` in it. On a desktop that is not shown (apart.py)."""
-CHECK = {"seconds": 60, "needs": ["desk"], "parts": {"board": {}, "words": {}, "quest": {}, "asks": {}, "mouse": {"needs": ["desk", "windows"]}, "room": {"needs": ["desk", "windows"]}, "none": {}, "beside": {"needs": ["desk", "windows"]}, "each": {"needs": ["desk", "windows"], "seconds": 300}}}
+CHECK = {"seconds": 60, "needs": ["desk"], "parts": {"board": {}, "left": {}, "words": {}, "quest": {}, "asks": {}, "mouse": {"needs": ["desk", "windows"]}, "room": {"needs": ["desk", "windows"]}, "none": {}, "beside": {"needs": ["desk", "windows"]}, "each": {"needs": ["desk", "windows"], "seconds": 300}}}
 
 import json
 import os
@@ -86,7 +86,9 @@ def board(p):
     t.key(F3)
     p.that("F3 goes back to the line", t.until(lambda: t.shows()["at"] == "you" and not page(t)), t.shows()["at"])
     t.enter("help all")
-    p.that("`help all` opens it as well", t.until(lambda: page(t)), t.shows()["at"])
+    p.that("`help all` has every word", t.until(lambda: "Every word" in words(t) and "log follow" in words(t) and "What do you want to be able to do?" not in words(t)), words(t)[:400])
+    t.key(apart.BACK)
+    p.that("and from there one goes back to the first page", t.until(lambda: "What do you want to be able to do?" in words(t)), words(t)[:400])
     typed(t, "relocate")
     p.that("a word that somebody else would use finds it", t.until(lambda: "find > relocate|" in words(t) and "The garden stands in the wrong place" in words(t)) and "Something from a friend" not in words(t), words(t))
     t.key(apart.ESCAPE)
@@ -247,6 +249,37 @@ def quest(p):
     t.until(lambda: page(t))
     typed(t, "b")
     p.that("on the board it is done", t.until(lambda: "✓ The garden stands in the wrong place" in words(t) and "What you know" in words(t)), words(t))
+
+
+def left(p):
+    """Help is there again as one left it, but not for who asks for something else; and it stands alike, however it was opened."""
+    t = with_stand_in(p)
+    begin_quest(p, t)
+    t.key(F3)
+    t.until(lambda: not page(t))
+    t.enter("help all")
+    p.that("`help all` has every word, also when a quest was left open", t.until(lambda: "Every word" in words(t) and "emptied on Sundays" not in words(t)), words(t)[:400])
+    t.key(apart.BACK)
+    t.until(lambda: "What do you want to be able to do?" in words(t))
+    typed(t, "wrong place")
+    t.until(lambda: "find > wrong place|" in words(t))
+    t.key(apart.ENTER)
+    p.that("and its room goes on", t.until(lambda: "emptied on Sundays" in words(t) and "room > |" in words(t)), words(t))
+    t.key(F3)
+    t.until(lambda: not page(t))
+    t.key(68 if system.WINDOWS else "F11")
+    t.until(lambda: any(x["name"] == "Help" for x in t.shows()["bar"]))
+    time.sleep(0.3)
+    at = next(x for x in t.shows()["bar"] if x["name"] == "Help")
+    t.click(at["x"] + at["wide"] / 2, at["y"] + at["tall"] / 2)
+    p.that("opened by the mouse it is where one left it", t.until(lambda: "emptied on Sundays" in words(t)), words(t)[:400])
+    time.sleep(0.3)
+    room = spot(t, "The practice room")
+    p.that("with its two halves beside one another, as by the key", room and room[1] > t.shows()["wide"] * 0.6, (room, t.shows()["wide"]))
+    if system.WINDOWS:
+        t.resize(900, 1000)
+        t.until(lambda: t.shows()["wide"] == 900)
+        p.that("where the window gets narrow they come to stand one above the other, without a letter typed", t.until(lambda: (spot(t, "The practice room") or [0, 900])[1] < 500, 3), spot(t, "The practice room"))
 
 
 def asks(p):
@@ -448,7 +481,7 @@ def room(p):
     p.that("when the terminal ends, the room is gone with all that was in it", until(lambda: not t.running(), 10) and until(lambda: not os.path.isdir(rooms) or not os.listdir(rooms), 15), os.listdir(rooms) if os.path.isdir(rooms) else "")
 
 
-PARTS = {"board": (board, {}), "words": (looked_up, {}), "quest": (quest, {}), "asks": (asks, {}), "mouse": (mouse, {}), "room": (room, {}), "none": (none, {}), "beside": (beside, {}), "each": (each, {})}
+PARTS = {"board": (board, {}), "left": (left, {}), "words": (looked_up, {}), "quest": (quest, {}), "asks": (asks, {}), "mouse": (mouse, {}), "room": (room, {}), "none": (none, {}), "beside": (beside, {}), "each": (each, {})}
 
 if __name__ == "__main__":
     sys.exit(own.tried(Part, PARTS))

@@ -584,6 +584,7 @@ private:
   std::uint64_t _looks_were = 0;
   std::optional<Chain> _chain;
   bool _typed_since = false;   ///< on the line, since something was entered
+  std::string _let_in; ///< by `add`, the last
   bool _errand_failed = false;
   Places* _places = nullptr;
   zen::Layout* _you = nullptr;

@@ -3,6 +3,7 @@
 // The terminal: what is typed, the row that says what it comes to, and what came of it. The person
 // speaks in it as You, an ordinary guest of the session.
 
+#include "actions.hpp"
 #include "again.hpp"
 #include "aliases.hpp"
 #include "desk_door.hpp"
@@ -196,6 +197,8 @@ private:
   int _letters = 16; ///< as they are now
   std::optional<std::chrono::steady_clock::time_point> _letters_since; ///< they are other than the file has them, and it is not said yet
   Aliases _aliases;
+  Keys _keys;
+  std::filesystem::file_time_type _keys_stamp{};
   std::unique_ptr<Panel> _panel;
   std::unique_ptr<Link> _link;
   std::string _text, _drafted;

@@ -1,0 +1,61 @@
+// The list of actions, and the keys that a person gives them.
+#include "actions.hpp"
+
+#include <zengine/rehearsal.hpp>
+
+#include <set>
+
+using namespace terminal;
+using zen::Key;
+
+namespace {
+Stroke stroke(Key k, bool ctrl = false, bool shift = false, bool alt = false, bool again = false) { return {.key = k, .again = again, .shift = shift, .ctrl = ctrl, .alt = alt, .typed = {}, .pasted = {}}; }
+} // namespace
+
+ZEN_TEST("each action has a name of its own, a sentence, and keys that are some") {
+  std::set<std::string> ids;
+  for (const Action& a : actions()) {
+    ZEN_CHECK(ids.insert(a.id).second);
+    ZEN_CHECK(*a.name && *a.says);
+    ZEN_CHECK_SAME(std::string(a.id) + " " + (Keys().chords(a.id).empty() ? "has none" : "has one"), std::string(a.id) + " has one");
+  }
+}
+
+ZEN_TEST("no two do something else by one key in one place") {
+  const Keys keys;
+  for (const Action& a : actions())
+    for (const Action& b : actions())
+      if (&a < &b && (a.where == b.where || a.where == Action::Where::Anywhere || b.where == Action::Where::Anywhere || (a.where == Action::Where::You && b.where == Action::Where::Line)))
+        for (const Chord& c : keys.chords(a.id))
+          for (const Chord& d : keys.chords(b.id)) ZEN_CHECK_SAME(c == d ? std::string(a.id) + " and " + b.id : "", "");
+}
+
+ZEN_TEST("a key counts with just what is held, and once") {
+  const Keys keys;
+  ZEN_CHECK(keys.pressed("desk", {stroke(Key::D, true, true)}));
+  ZEN_CHECK(!keys.pressed("desk", {stroke(Key::D, true)}));
+  ZEN_CHECK(!keys.pressed("desk", {stroke(Key::D, true, true, true)}));
+  ZEN_CHECK(!keys.pressed("desk", {stroke(Key::D, true, true, false, true)}));
+  ZEN_CHECK_SAME(keys.of("desk"), "Ctrl+Shift+D");
+}
+
+ZEN_TEST("the person's file gives an action another key, two or none, and what is wrong in it is said by its row") {
+  const Keys keys = Keys::from("# mine\r\ndesk = Ctrl+Shift+Q, F9\r\nwhole-row = none\n\nfly = F5\ncopy = Ctrl+Moon\nlarger\nenter = F3\nsmaller = Ctrl+Tab\n");
+  ZEN_CHECK(keys.pressed("desk", {stroke(Key::Q, true, true)}) && keys.pressed("desk", {stroke(Key(int(Key::F1) + 8))}) && !keys.pressed("desk", {stroke(Key::D, true, true)}));
+  ZEN_CHECK_SAME(keys.of("desk"), "Ctrl+Shift+Q");
+  ZEN_CHECK(keys.of("whole-row").empty() && !keys.pressed("whole-row", {stroke(Key::E, true)}));
+  ZEN_CHECK(keys.pressed("copy", {stroke(Key::C, true)}) && keys.pressed("smaller", {stroke(Key::Minus, true)}));
+  ZEN_CHECK_SAME(std::int64_t(keys.troubles().size()), 5);
+  for (const auto& [i, says] : {std::pair{0, "row 5"}, {1, "is no key"}, {2, "row 7"}, {3, "stays"}, {4, "`next-tab` already"}}) ZEN_CHECK(keys.troubles()[std::size_t(i)].find(says) != std::string::npos);
+}
+
+ZEN_TEST("the file as it is made changes nothing, and names every action that has a key to give") {
+  const Keys made = Keys::from(Keys::made());
+  ZEN_CHECK(made.troubles().empty());
+  std::string bare = Keys::made();
+  for (std::size_t at = 0; (at = bare.find("\n#", at)) != std::string::npos; ++at)
+    if (bare[at + 2] != ' ') bare.erase(at + 1, 1);
+  const Keys all = Keys::from(bare);
+  ZEN_CHECK_SAME(all.troubles().empty() ? std::string{} : all.troubles().front(), "");
+  for (const Action& a : actions()) ZEN_CHECK_SAME(all.of(a.id), Keys().of(a.id));
+}

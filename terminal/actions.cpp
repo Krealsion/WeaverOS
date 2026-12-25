@@ -1,0 +1,206 @@
+#include "actions.hpp"
+#include "line_words.hpp"
+
+#include <algorithm>
+#include <format>
+#include <fstream>
+#include <iterator>
+
+namespace terminal {
+
+using zen::Key;
+
+namespace {
+using Where = Action::Where;
+
+std::size_t at_of(std::string_view id) {
+  const auto& all = actions();
+  return std::size_t(std::ranges::find_if(all, [&](const Action& a) { return id == a.id; }) - all.begin());
+}
+/// Those of its signs that stand on another key on another keyboard, by a word.
+constexpr std::pair<const char*, Key> named[] = {{"plus", Key::Equals}, {"minus", Key::Minus}, {"pageup", Key::PageUp}, {"pagedown", Key::PageDown}, {"up", Key::Up}, {"down", Key::Down}, {"left", Key::Left},
+                                                 {"right", Key::Right}, {"enter", Key::Enter}, {"escape", Key::Escape}, {"tab", Key::Tab}, {"space", Key::Space}, {"home", Key::Home}, {"end", Key::End},
+                                                 {"backspace", Key::Backspace}, {"delete", Key::Delete}, {"insert", Key::Insert}};
+constexpr const char* groups[] = {"Everywhere, also in a program's tab", "At your line", "In a program's tab", "In a place beside it", "The line's own"};
+} // namespace
+
+const std::vector<Action>& actions() {
+  static const std::vector<Action> all{
+      {"next-tab", "Next tab", "the next tab; you are one of them", "Ctrl+Tab"},
+      {"tab-before", "Tab before", "the tab before", "Ctrl+Shift+Tab"},
+      {"desk", "Desk", "to your desk, and back", "Ctrl+Shift+D"},
+      {"end-tab", "End it", "ends the program, and all it started", "Ctrl+Shift+W", Where::Tab},
+      {"whole-row", "Whole row", "shows the row under the line whole, however long it is", "Ctrl+E", Where::You},
+      {"plain-words", "As a letter", "makes the line plain words, that go to your agent", "Ctrl+Enter", Where::You},
+      {"larger", "Larger", "larger letters, for now", "Ctrl+Plus", Where::You},
+      {"smaller", "Smaller", "smaller letters, for now", "Ctrl+Minus", Where::You},
+      {"usual-size", "Usual size", "the letters as your file has them", "Ctrl+0", Where::You},
+      {"look-back", "Look back", "back through what was said", "PageUp", Where::You},
+      {"look-on", "Look on", "and on again", "PageDown", Where::You},
+      {"copy", "Copy", "copies what you chose with the mouse", "Ctrl+C", Where::You},
+      {"away", "Put away", "puts back what stood on the line, or puts the terminal away", "Escape", Where::You},
+      {"enter", "Enter", "does what the row under the line says", "Enter", Where::Line},
+      {"new-row", "Another row", "begins another row in the line", "Shift+Enter", Where::Line},
+      {"complete", "Complete", "completes the word, or puts a slip right", "Tab", Where::Line},
+      {"line-before", "Line before", "a line that you entered before; Down goes on again", "Up", Where::Line},
+      {"undo", "Undo", "takes back what was typed over, replaced or entered; Ctrl+Y does it again", "Ctrl+Z", Where::Line},
+  };
+  return all;
+}
+const Action* action_named(std::string_view id) {
+  const std::size_t at = at_of(id);
+  return at < actions().size() ? &actions()[at] : nullptr;
+}
+
+Chord chord_of(std::string_view words) {
+  Chord out;
+  const std::string all = small(trimmed(std::string(words)));
+  for (std::size_t at = 0; at <= all.size();) {
+    const std::size_t end = std::min(all.find('+', at), all.size());
+    const std::string part = trimmed(all.substr(at, end - at));
+    const bool last = end == all.size();
+    at = end + 1;
+    if (!last) {
+      if (part == "ctrl") out.ctrl = true;
+      else if (part == "shift") out.shift = true;
+      else if (part == "alt") out.alt = true;
+      else return {};
+      continue;
+    }
+    if (part.size() == 1 && part[0] >= 'a' && part[0] <= 'z') out.key = Key(int(Key::A) + part[0] - 'a');
+    else if (part == "0") out.key = Key::Num0;
+    else if (part.size() == 1 && part[0] >= '1' && part[0] <= '9') out.key = Key(int(Key::Num1) + part[0] - '1');
+    else if (part.size() > 1 && part[0] == 'f' && std::ranges::all_of(part.substr(1), [](char c) { return c >= '0' && c <= '9'; })) {
+      const int n = std::atoi(part.c_str() + 1);
+      if (n < 1 || n > 12) return {};
+      out.key = n == 1 ? Key(f1_as) : n == 11 ? Key(f11_as) : n == 12 ? Key(f12_as) : Key(int(Key::F1) + n - 1);
+    } else {
+      const auto is = std::ranges::find_if(named, [&](const auto& each) { return part == each.first; });
+      if (is == std::end(named)) return {};
+      out.key = is->second;
+    }
+  }
+  return out;
+}
+
+bool Chord::is(const Stroke& s) const {
+  if (key == Key::None || s.ctrl != ctrl || s.shift != shift || s.alt != alt) return false;
+  const bool plus = key == Key::Equals, minus = key == Key::Minus;
+  if (s.key == ((plus || minus) && key_of_sign ? key_of_sign(plus ? '+' : '-', key) : key)) return true;
+  return s.key == (plus ? Key::PadPlus : minus ? Key::PadMinus : key == Key::Num0 ? Key::Pad0 : key == Key::Enter ? Key::PadEnter : Key::None) && s.key != Key::None;
+}
+
+std::string name_of(const Chord& c) { return std::string(c.ctrl ? "Ctrl+" : "") + (c.alt ? "Alt+" : "") + (c.shift ? "Shift+" : "") + zen::name_of(c.key); }
+
+void Keys::settle() {
+  _chords.clear(), _words.clear();
+  for (const Action& a : actions()) {
+    _words.emplace_back(a.keys);
+    _chords.emplace_back();
+    for (std::size_t at = 0; at <= _words.back().size();) {
+      const std::size_t end = std::min(_words.back().find(',', at), _words.back().size());
+      if (const Chord c = chord_of(_words.back().substr(at, end - at)); c.key != Key::None) _chords.back().push_back(c);
+      at = end + 1;
+    }
+  }
+}
+
+Keys Keys::from(const std::string& text) {
+  Keys out;
+  std::size_t row = 0;
+  for (std::size_t at = 0; at < text.size();) {
+    const std::size_t end = std::min(text.find('\n', at), text.size());
+    std::string words = trimmed(text.substr(at, end - at));
+    at = end + 1, ++row;
+    if (words.starts_with("\xef\xbb\xbf")) words.erase(0, 3);
+    if (words.empty() || words[0] == '#') continue;
+    const auto wrong = [&](const std::string& why) { out._troubles.push_back(std::format("keys.txt, row {}: `{}`: {}", row, harmless(words), why)); };
+    const std::size_t eq = words.find('=');
+    if (eq == std::string::npos) {
+      wrong("it is not `action = key`");
+      continue;
+    }
+    const std::string id = small(trimmed(words.substr(0, eq))), keys = trimmed(words.substr(eq + 1));
+    const std::size_t which = at_of(id);
+    if (which == actions().size()) {
+      wrong("there is no action called that. `keys` lists them");
+      continue;
+    }
+    if (actions()[which].where == Where::Line) {
+      wrong("that key is the line's own, and stays");
+      continue;
+    }
+    std::vector<Chord> chords;
+    bool good = true;
+    for (std::size_t from = 0; good && !keys.empty() && small(keys) != "none" && from <= keys.size();) {
+      const std::size_t comma = std::min(keys.find(',', from), keys.size());
+      const Chord c = chord_of(keys.substr(from, comma - from));
+      good = c.key != Key::None, chords.push_back(c), from = comma + 1;
+    }
+    if (!good) {
+      wrong("that is no key: Ctrl, Alt or Shift with a letter, a digit, F1 to F12, Plus, Minus, an arrow, PageUp and the like, or `none`. " + out._words[which] + " counts meanwhile");
+      continue;
+    }
+    // One key does one thing where both could be meant.
+    std::string other;
+    for (std::size_t i = 0; i < actions().size() && other.empty(); ++i)
+      for (const Chord& c : chords)
+        if (i != which && (actions()[i].where == actions()[which].where || actions()[i].where == Where::Anywhere || actions()[which].where == Where::Anywhere || actions()[i].where == Where::Line) &&
+            std::ranges::find(out._chords[i], c) != out._chords[i].end())
+          other = actions()[i].id;
+    if (!other.empty()) {
+      wrong("that key is `" + other + "` already. Give that another first, in a row above this one");
+      continue;
+    }
+    out._chords[which] = std::move(chords), out._words[which] = small(keys) == "none" ? "" : keys;
+  }
+  return out;
+}
+
+Keys Keys::read(const std::filesystem::path& file) {
+  std::ifstream in(file, std::ios::binary);
+  return in ? from(std::string(std::istreambuf_iterator<char>(in), {})) : Keys();
+}
+
+const std::vector<Chord>& Keys::chords(std::string_view id) const {
+  static const std::vector<Chord> none;
+  const std::size_t at = at_of(id);
+  return at < _chords.size() ? _chords[at] : none;
+}
+bool Keys::pressed(std::string_view id, const std::vector<Stroke>& strokes) const {
+  const auto& mine = chords(id);
+  return std::ranges::any_of(strokes, [&](const Stroke& s) { return !s.again && std::ranges::any_of(mine, [&](const Chord& c) { return c.is(s); }); });
+}
+bool Keys::wants(const Stroke& s) const {
+  for (std::size_t i = 0; i < _chords.size(); ++i)
+    if (const Where w = actions()[i].where; (w == Where::Anywhere || w == Where::You) && std::ranges::any_of(_chords[i], [&](const Chord& c) { return c.is(s); })) return true;
+  return false;
+}
+std::string Keys::of(std::string_view id) const {
+  const std::size_t at = at_of(id);
+  return at < _words.size() ? trimmed(_words[at].substr(0, _words[at].find(','))) : std::string{};
+}
+
+std::string Keys::shown() const {
+  std::string out;
+  std::size_t widest = 0;
+  for (const std::string& w : _words) widest = std::max(widest, w.size());
+  for (int g = 0; g < int(std::size(groups)); ++g) {
+    std::string rows;
+    for (std::size_t i = 0; i < actions().size(); ++i)
+      if (int(actions()[i].where) == g) rows += std::format("  {:<{}}  {:<14} {}\n", _words[i].empty() ? "(no key)" : _words[i], std::max<std::size_t>(widest, 8), actions()[i].id, actions()[i].says);
+    if (!rows.empty()) out += std::string(out.empty() ? "" : "\n") + groups[g] + "\n" + rows;
+  }
+  return out + "\nThe word in the middle is what keys.txt calls it: `keys open`, and there `desk = Ctrl+Shift+Q`.";
+}
+
+std::string Keys::made() {
+  std::string out = "# Your keys. A row with a # in front of it does nothing, and shows what counts. Take the # away and write another key.\n"
+                    "# Ctrl, Alt or Shift, and a letter, a digit, F1 to F12, Plus, Minus, Left, Right, Up, Down, PageUp, PageDown, Space.\n"
+                    "# Two keys with a comma between them both do it; `none` takes the key away. It counts as soon as you save.\n";
+  for (const Action& a : actions())
+    if (a.where != Where::Line) out += std::format("\n# {}\n#{} = {}\n", a.says, a.id, a.keys);
+  return out;
+}
+
+} // namespace terminal

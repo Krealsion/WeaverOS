@@ -82,6 +82,7 @@ std::string many_lines(const std::string& s) {
 /// The row under the line. It is the terminal's own: nobody's words are drawn as it.
 class PreviewRow : public Component {
 public:
+  std::string whole_key; ///< that shows it whole
   std::string does, faint;
   Color color = colors::white;
   bool whole = false;
@@ -110,7 +111,7 @@ protected:
     const std::string first = does.substr(0, broken(does, cut ? std::max<std::size_t>(8, across - std::min<std::size_t>(across, 25)) : across - 1).front().second); // with room for what is said behind it
     g.draw_text(first, box().position(), size, color);
     const double end = box().x + font(mono)->width(first, size);
-    if (cut) g.draw_text("\xe2\x80\xa6 Ctrl+E shows it whole", {end, box().y}, size, theme().accent);
+    if (cut) g.draw_text("\xe2\x80\xa6 " + whole_key + " shows it whole", {end, box().y}, size, theme().accent);
     else g.draw_text(faint, {end + w * 2, box().y}, size, theme().faint);
   }
 };
@@ -181,7 +182,7 @@ Terminal::Terminal() {
     std::string out;
     for (std::size_t i = 0; i < _tabs.size(); ++i)
       if (_tabs[i].shown) out += (out.empty() ? "" : "   ") + std::string(int(i) == _front ? "[" : " ") + _tabs[i].pane->name() + (_tabs[i].pane->ended() ? " (ended)" : "") + (int(i) == _front ? "]" : " ");
-    if (!out.empty() && _front < 0) out += "  \xc2\xb7  Ctrl+Tab";
+    if (!out.empty() && _front < 0) out += "  \xc2\xb7  " + _keys.of("next-tab");
     return out;
   }).font(mono).name("tabs");
   auto& you = root.add<Layout>().width(fill()).height(fill()).spacing(6).shown_when([this] { return _front < 0; });
@@ -201,6 +202,7 @@ Terminal::Terminal() {
   _line = &line.add<LineEditor>(&_text);
   auto& row = you.add<PreviewRow>();
   row.name("row");
+  row.whole_key = _keys.of("whole-row");
   _line->on_enter = [this] { enter(); };
   _line->on_change = [this] {
     _offers.clear(), _drafted.clear();
@@ -213,7 +215,13 @@ Terminal::Terminal() {
     if (!_stands.id.empty() && !of_another_pc(_text).empty()) return; // nor is one looked at to complete it
     _row.kind == Resolved::Kind::Near ? put_right() : complete();
   };
-  _line->on_ctrl_tab = [this](bool back) { to_next(back); };
+  key_of_sign = key_with;
+  _line->not_mine = [this](const Stroke& s) { return _keys.wants(s); };
+  _line->on_ctrl_tab = [this](bool shift) {
+    const std::vector<Stroke> it{{.key = Key::Tab, .again = false, .shift = shift, .ctrl = true, .alt = false, .typed = {}, .pasted = {}}};
+    if (_keys.pressed("next-tab", it)) to_next(false);
+    else if (_keys.pressed("tab-before", it)) to_next(true);
+  };
   _line->on_older = [this](int by) { older(by); };
   _line->focus();
 
@@ -442,16 +450,19 @@ void Terminal::update(double dt) {
     _letters_since.reset();
     if (_letters != _options.whole("letters")) say(Said::By::Terminal, "", std::format("The letters are {} large for now. `letters = {}` in your file keeps them so: `config open`.", _letters, _letters));
   }
-  if (!covered)
-    if (const auto tab = std::ranges::find_if(strokes, [](const Stroke& s) { return s.key == Key::Tab && s.ctrl && !s.alt && !s.again; }); tab != strokes.end())
-      return to_next(tab->shift), write_told(); // from You it is the line's to say
-  if (!covered && (_front >= 0 || !_aliases.for_key("Ctrl+Shift+D")) &&
-      std::ranges::any_of(strokes, [](const Stroke& s) { return s.key == Key::D && s.ctrl && s.shift && !s.alt && !s.again; }))
-    return to_desk_or_back(), write_told();
+  // By the list of actions. At the line a row of the person's aliases goes before one that is made for everybody.
+  const auto wanted = [&](const char* id) {
+    return _keys.pressed(id, strokes) && (_front >= 0 || std::ranges::none_of(_keys.chords(id), [&](const Chord& c) { return _aliases.for_key(name_of(c)); }));
+  };
+  if (!covered) {
+    if (wanted("next-tab")) return to_next(false), write_told(); // from You it is the line's to say
+    if (wanted("tab-before")) return to_next(true), write_told();
+    if (wanted("desk")) return to_desk_or_back(), write_told();
+  }
   if (_front >= 0) { // every other key is the program's
     Tab& tab = _tabs[std::size_t(_front)];
     if (tab.door && (std::ranges::any_of(strokes, [](const Stroke& s) { return !s.again; }) || input.pressed(Mouse::Left))) _desk_heard = std::chrono::steady_clock::now();
-    if (std::ranges::any_of(strokes, [](const Stroke& s) { return s.key == Key::W && s.ctrl && s.shift && !s.alt && !s.again; })) return close_tab(std::size_t(_front)), write_told();
+    if (wanted("end-tab")) return close_tab(std::size_t(_front)), write_told();
     if (tab.pane->ended()) {
       if (input.pressed(Key::Enter) || input.pressed(Key::Escape)) close_tab(std::size_t(_front));
     } else if (!covered && tab.lines) shell_hears(tab, strokes);
@@ -460,22 +471,21 @@ void Terminal::update(double dt) {
     return write_told();
   }
   // Keys that are not the line's.
-  if (input.pressed(Key::Escape)) {
+  if (wanted("away")) {
     if (!_offers.empty()) _offers.clear();
     else if (!_stands.id.empty() || !_under.empty()) let_go("thrown"), put_back();
     else window_ways.hide = true;
   }
-  if (input.pressed(Key::PageUp)) _back->page(-1);
-  if (input.pressed(Key::PageDown)) _back->page(1);
-  if (ctrl && (input.pressed(Key::Enter) || input.pressed(Key::PadEnter)) && !_text.empty() && !_row.prose)
+  if (wanted("look-back")) _back->page(-1);
+  if (wanted("look-on")) _back->page(1);
+  if ((wanted("plain-words") || (ctrl && input.pressed(Key::PadEnter))) && !_text.empty() && !_row.prose)
     _line->set(as_prose(_text)); // and the row says so, before any Enter
-  if (ctrl && input.pressed(Key::E)) _whole = !_whole;
+  if (wanted("whole-row")) _whole = !_whole;
   _line->back_key = key_with('z', Key::Z), _line->forth_key = key_with('y', Key::Y);
-  if (ctrl && input.pressed(Key::C) && !_back->chosen().empty()) _back->copy_chosen();
-  const auto sizes = [&](Key a, Key b, const char* name) { return ctrl && (input.pressed(a) || input.pressed(b)) && !_aliases.for_key(name); };
-  if (sizes(key_with('+', Key::Equals), Key::PadPlus, "Ctrl+Plus")) letters_for_now(_letters + 1);
-  if (sizes(key_with('-', Key::Minus), Key::PadMinus, "Ctrl+Minus")) letters_for_now(_letters - 1);
-  if (sizes(Key::Num0, Key::Pad0, "Ctrl+0")) letters_for_now(0);
+  if (wanted("copy") && !_back->chosen().empty()) _back->copy_chosen();
+  if (wanted("larger")) letters_for_now(_letters + 1);
+  if (wanted("smaller")) letters_for_now(_letters - 1);
+  if (wanted("usual-size")) letters_for_now(0);
   Key which = Key::None;
   if (ctrl && input.any_pressed(&which) && which != Key::None) {
     const std::string name = std::string("Ctrl+") + (input.shift() ? "Shift+" : "") + name_of(which);
@@ -490,7 +500,7 @@ void Terminal::update(double dt) {
   PreviewRow& row = static_cast<PreviewRow&>(*root.find("row"));
   const Row said = row_of(_row);
   using Kind = Resolved::Kind;
-  row.whole = _whole;
+  row.whole = _whole, row.whole_key = _keys.of("whole-row");
   row.does = one_line(said.does), row.faint = one_line(said.faint);
   row.color = _row.kind == Kind::Wrong ? theme.danger : _row.kind == Kind::Near || !_row.beware.empty() ? theme.accent : theme.text;
   if (_row.kind == Kind::Near) row.does += ". Tab: " + one_line(_row.right), row.faint = "Ctrl+Enter: send it as plain words";
@@ -573,6 +583,15 @@ void Terminal::do_here(const Resolved& r) {
     const bool open = desk_tab() >= 0;
     return without_desk(word.c_str(), word == "restart now", [this, open, args] { _desk_again = open, then_kit("restart", args); });
   }
+  if (word == "keys") {
+    const fs::path file = place.own() / "keys.txt";
+    std::error_code none;
+    if (small(r.given.front()) != "open") return say(Said::By::Terminal, "", _keys.shown());
+    if (!fs::exists(file, none) && !write_text(file, Keys::made())) return say(Said::By::Trouble, "", utf8(file) + " could not be made.");
+    if (const std::string wrong = place.told.empty() && !Place::unseen ? open_text(file) : ""; !wrong.empty()) return say(Said::By::Trouble, "", wrong + ". The file is " + utf8(file));
+    window_ways.hide = !Place::unseen && place.told.empty() && Panel::lies_over() && _options.yes("stays_above"); // it would lie over the editor
+    return say(Said::By::Terminal, "", "Your keys are open: " + utf8(file) + ". What you change counts as soon as you save.");
+  }
   if (word == "begin") return void((_shelf = true, _new = false));
   if (word == "help") {
     std::string out;
@@ -615,7 +634,7 @@ void Terminal::do_here(const Resolved& r) {
     if (!at.is_absolute() || !fs::is_regular_file(at, none)) return say(Said::By::Trouble, "", "'" + r.given.front() + "' is no file: it wants the whole path of the desk's desk.py");
     _settings.desk = utf8(at), _desk = {};
     const std::string wrong = _settings.write(place.own() / "settings.json");
-    return wrong.empty() ? say(Said::By::Terminal, "", "`desk` opens " + _settings.desk + " now, and Ctrl+Shift+D goes there and back.") : say(Said::By::Trouble, "", wrong);
+    return wrong.empty() ? say(Said::By::Terminal, "", "`desk` opens " + _settings.desk + " now, and " + _keys.of("desk") + " goes there and back.") : say(Said::By::Trouble, "", wrong);
   }
   if (word == "call-me") {
     const std::string& name = r.given.front();
@@ -1116,7 +1135,7 @@ void Terminal::draw(Graphics& g) {
     return g.draw_text(words, {box.x, box.bottom() + 6 * _larger}, 14 * _larger, look ? theme.danger : amber(theme));
   }
   g.draw_text(code ? std::format("{} has ended with {}. Enter closes the tab.", pane.name(), std::int64_t(*code))
-                   : std::format("{}   \xc2\xb7   {}   \xc2\xb7   Ctrl+Shift+W ends it{}", one_line(pane.command()), _tabs[std::size_t(_front)].door ? "Ctrl+Shift+D: back" : "Ctrl+Tab: the next, and You", pane.up() ? "   \xc2\xb7   looking back" : ""),
+                   : std::format("{}   \xc2\xb7   {}   \xc2\xb7   {} ends it{}", one_line(pane.command()), _tabs[std::size_t(_front)].door ? _keys.of("desk") + ": back" : _keys.of("next-tab") + ": the next, and You", _keys.of("end-tab"), pane.up() ? "   \xc2\xb7   looking back" : ""),
               {box.x, box.bottom() + 6 * _larger}, 14 * _larger, code ? theme.accent : theme.faint);
 }
 
@@ -1131,6 +1150,11 @@ void Terminal::look_at_files() {
   const fs::path own = Place::here().own();
   std::map<fs::path, fs::file_time_type> stamps;
   std::error_code none;
+  if (const auto t = fs::last_write_time(own / "keys.txt", none); (none ? fs::file_time_type{} : t) != _keys_stamp) {
+    _keys_stamp = none ? fs::file_time_type{} : t;
+    _keys = Keys::read(own / "keys.txt");
+    for (const std::string& each : _keys.troubles()) say(Said::By::Trouble, "keys", each);
+  }
   const auto stamp = [&](const fs::path& f) {
     const auto t = fs::last_write_time(f, none);
     if (!none) stamps[f] = t;
@@ -1531,7 +1555,10 @@ void Terminal::write_told() {
   if (file.empty()) return;
   Kept all(Kept::Map{});
   all["process"] = std::int64_t(own_process());
-  all["row"] = root.find("row")->words();
+  all["row"] = root.find("row")->words(), all["whole"] = _whole;
+  Kept marks(Kept::Map{});
+  for (const Action& a : actions()) marks[a.id] = _keys.of(a.id);
+  all["marks"] = std::move(marks);
   all["line"] = _text;
   all["standing"] = root.find("standing")->words();
   all["waiting"] = std::int64_t(_waiting);

@@ -16,12 +16,14 @@ endif()
 zen_detail_same_runtime(terminal-line)
 
 # The screen a program sees, with no program and no window in it.
-add_library(terminal-cells STATIC cells.cpp keys.cpp)
-target_link_libraries(terminal-cells PUBLIC zengine PRIVATE zengine-warnings)
+add_library(terminal-cells STATIC actions.cpp cells.cpp keys.cpp)
+target_link_libraries(terminal-cells PUBLIC zengine terminal-line PRIVATE zengine-warnings)
 zen_detail_same_runtime(terminal-cells)
 zen_add_test(test-cells test_cells.cpp)
 target_link_libraries(test-cells PRIVATE terminal-cells)
 zen_add_test(test-undo test_undo.cpp)
+zen_add_test(test-actions test_actions.cpp)
+target_link_libraries(test-actions PRIVATE terminal-cells)
 zen_add_test(test-keys test_keys.cpp)
 target_link_libraries(test-keys PRIVATE terminal-cells)
 

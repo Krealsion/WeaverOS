@@ -205,6 +205,8 @@ bool LineEditor::does(const Stroke& s) {
   const auto [from, to] = std::minmax(_caret, _anchor);
   if (!s.typed.empty()) return type(s.typed), !ctrl;
   if (!s.pasted.empty()) return type(s.pasted), !ctrl;
+  // What is chosen in the line is copied from it, whatever else that key does; and Tab by itself would go from part to part.
+  if (s.key != Key::Tab && !(s.key == Key::C && from != to) && not_mine && not_mine(s)) return false;
   if (ctrl && (s.key == back_key || s.key == forth_key)) {
     Undo::State now = state();
     if (!_undo.go(shift || s.key == forth_key, now)) return false;

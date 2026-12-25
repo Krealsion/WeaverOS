@@ -19,3 +19,13 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   set_target_properties(check-falls-late PROPERTIES PREFIX "")
   target_link_libraries(check-falls-late PRIVATE ${CMAKE_DL_LIBS})
 endif()
+
+if(WIN32) # what tries to get out of a practice room
+  add_library(check-escape SHARED escape.cpp)
+  target_include_directories(check-escape PRIVATE "${ZENGINE_DIR}/include")
+  target_link_libraries(check-escape PRIVATE loom::core loom::switchboard zengine-warnings ws2_32 advapi32)
+  target_compile_definitions(check-escape PRIVATE _WINSOCK_DEPRECATED_NO_WARNINGS WIN32_LEAN_AND_MEAN NOMINMAX)
+  set_target_properties(check-escape PROPERTIES PREFIX "")
+  loom_weave_build_contract(check-escape)
+  zen_detail_same_runtime(check-escape)
+endif()

@@ -12,6 +12,7 @@
 #include "desk_door.hpp"
 #include "editor.hpp"
 #include "errand.hpp"
+#include "for_a_shell.hpp"
 #include "line.hpp"
 #include "live_value.hpp"
 #include "looks.hpp"
@@ -566,6 +567,7 @@ private:
   std::optional<std::chrono::steady_clock::time_point> _letters_since; ///< they are other than the file has them, and it is not said yet
   Aliases _aliases;
   Keys _keys;
+  OnPath _on_path;
   std::vector<Stroke> _left; ///< keys of the window that came in one step with another, for the next
   std::filesystem::file_time_type _keys_stamp{};
   std::unique_ptr<Panel> _panel;
@@ -599,6 +601,7 @@ private:
   std::uint64_t _looks_were = 0;
   std::optional<Chain> _chain;
   bool _typed_since = false;   ///< on the line, since something was entered
+  std::string _let_in; ///< by `add`, the last
   bool _errand_failed = false;
   Places* _places = nullptr;
   zen::Layout* _you = nullptr;

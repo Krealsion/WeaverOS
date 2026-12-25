@@ -84,6 +84,7 @@ ZEN_TEST("what would not do is said in words, before anything is written") {
            {"alias kt lamp = status", "'kt {rest...}' stands before it in aliases.txt and takes it, so this one would never be heard | another name, or its row above that one, by your editor"},
            {"alias lights = status", "'lights' is an alias of hermes.txt's already, and with two of them neither would do anything | another name"},
            {"alias ho = staus", "'staus' is no command, and nearly one > alias ho = status"},
+           {"alias gs = git status", "'git status' is a line for a shell > alias gs = shell git status"},
            {"alias hi = good morning", "'good morning' is no command. A sentence, to whom you talk to here, begins with > > alias hi = > good morning"},
            {"alias l = load garden", "'load' wants a path | load <name> <path> [--assets <assets>] [--watch]"},
            {"alias q = post ada \"hello", "a quote is opened and not closed | post ada \"hello\""},

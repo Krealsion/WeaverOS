@@ -137,7 +137,6 @@ std::vector<ThingCard::Row> Terminal::about(const Hands::Pointed& p) {
   add((r.acts() ? "" : "just now: ") + harmless(row.does), r.acts() ? Tone::Plain : Tone::Look);
   if (!r.through.empty() && r.acts()) add("by '" + harmless(r.through.front()) + "', a word of yours", Tone::Faint);
   add(harmless(row.faint), Tone::Faint);
-  if (r.kind == Resolved::Kind::Ask && r.command && row.faint != r.command->help) add(r.command->help, Tone::Faint);
   add(p.of > p.nth ? "Click: onto your line, and the next after it   Right click: run it, and more" : "Click: onto your line   Right click: run it, and more", Tone::Faint);
   return out;
 }

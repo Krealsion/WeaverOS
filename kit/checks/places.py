@@ -311,7 +311,7 @@ def typed(there):
         t.type("install " + NAME)
         p.that("another word for it is put right by Tab", t.until(lambda: "an application is fetched by `get`. Tab: get " + NAME in t.row()), t.row())
         t.key(terminal.apart.TAB)
-        p.that("and what Enter does stands under it", t.until(lambda: "fetches it from GitHub, and you are asked before it runs" in t.row()), t.row())
+        p.that("and what Enter does stands under it", t.until(lambda: "fetches " in t.row() and "from GitHub, and puts it in" in t.row() and "you are asked before it runs" in t.row()), t.row())
         t.key(terminal.apart.ENTER)
         p.that("then it says that a window asks", t.until(lambda: "A window asks you now whether it may run: say yes, and it opens." in t.said()), t.said()[-400:])
         p.that("in words that a person needs, and no more", "approvals wait" not in t.said(), t.said()[-400:])

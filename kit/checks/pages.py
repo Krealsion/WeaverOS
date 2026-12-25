@@ -91,6 +91,9 @@ def words():
     table = code[code.index('{"status"'):]
     typed = {w.split()[0] for w in re.findall(r'^\s*\{"([a-z][a-z \-]*)",', table, re.M)}
     helps = read("weaveros.py")
+    shells = read("terminal/for_a_shell.cpp")
+    own = shells[shells.index("const Names shells_own{"):]
+    typed |= set(re.findall(r'"([^"]+)"', own[:own.index("};")]))  # `git status` is a line there as well, for a shell
     return typed | {"send", "ask", "exit", "cls"}, set(re.findall(r"python weaveros\.py ([a-z]+)", helps)) | {"stop", "status"}
 
 

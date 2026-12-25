@@ -91,7 +91,7 @@ def main():
             if to_you():
                 break
         term.type("push the branch when it is done")
-        p.that("a sentence that begins with that word is a sentence", term.until(lambda: "living.mail.Post" in term.row()), term.row())
+        p.that("a sentence that begins with that word is a sentence", term.until(lambda: "as a letter: " in term.row()), term.row())
         term.clear()
     finally:
         refuser.shutdown()

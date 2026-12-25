@@ -68,6 +68,7 @@ std::vector<std::string> rows_of(const std::string& all) {
 PageRow title(std::string words) { return {.words = std::move(words), .shape = Shape::Title}; }
 PageRow heading(std::string words, Tone tone = Tone::Faint) { return {.words = std::move(words), .tone = tone, .shape = Shape::Heading}; }
 PageRow sentence(std::string words, Tone tone = Tone::Plain, int least = 0) { return {.words = std::move(words), .tone = tone, .shape = Shape::Sentence, .least = least}; }
+bool wants_a_hint(const std::string& line) { return line == "hint" || line == "help" || line == "?"; }
 std::string about_minutes(int n) { return n ? std::format("{} min", n) : ""; }
 } // namespace
 
@@ -253,6 +254,7 @@ void Terminal::look_at_room() {
       for (std::size_t& n : d.other) n += before;
       d.came += (d.came.empty() ? "" : "\n") + as_seen(words), d.ok = !ok || ok->as_bool().value_or(true), d.ended = true;
     }
+    if (r.means.of == text(*all, "means") && !r.means.of.empty()) r.means.does = as_seen(harmless(text(*all, "does"))), r.means.faint = as_seen(harmless(text(*all, "faint"))), r.means.known = true;
     if (const Kept* goal = all->find("goal"); goal && goal->map()) {
       r.goal.clear();
       if (const Kept* of = goal->find("of"); of && of->list())
@@ -272,6 +274,17 @@ void Terminal::look_at_room() {
     r.waits.pop_front(), room_does(line, step);
   }
   if (r.runs()) _pages_old = _pages_old || Clock::now() - r.did.back().since > std::chrono::seconds(1);
+  if (const std::string now = trimmed(h.line.text); now != r.means.of && r.talk && r.made && !r.runs() && !r.asks) {
+    r.means = {now, {}, {}, false}, _pages_old = true;
+    const std::vector<Word> typed = words_of(now);
+    if (typed.empty()) return;
+    if (wants_a_hint(now)) return void((r.means.does = "has a hint for you", r.means.known = true));
+    if (typed.size() == 3 && typed[0].text == "drag") return void((r.means.does = "moves it as one does in Explorer, and nobody is told", r.means.known = true));
+    Kept ask(Kept::Map{});
+    ask["means"] = now;
+    if (typed[0].text == "git") ask["at"] = "shell";
+    r.talk->tell(practice::one_row(ask));
+  }
 }
 /// The moment that one remembers. What was on its way to the line does nothing here.
 void Terminal::quest_is_done() {
@@ -576,6 +589,8 @@ void Terminal::room_half(const Quest& q, std::vector<PageRow>& rows) {
     rows.push_back({.deeds = {{"y", r.asks->yes, [this] { room_answer(true); }, false, r.asks->yes_is}, {"n", r.asks->no, [this] { room_answer(false); }, false, r.asks->no_is}}, .shape = Shape::Sentence});
   } else if (r.talk) {
     rows.push_back({.words = h.line.text, .tone = Tone::Strong, .sign_tone = Tone::Ask, .shape = Shape::Sheet, .prompt = "room > ", .caret = h.writes == Writes::Room ? std::ptrdiff_t(h.line.caret) : -1, .apart = true});
+    // What it comes to, before Enter, as under one's own line. Its room is always kept: nothing moves with a letter.
+    rows.push_back(sentence(r.means.does.empty() ? " " : r.means.does)), rows.push_back(sentence(r.means.faint.empty() ? " " : r.means.faint, Tone::Faint, 2));
     for (const auto& [line, _] : r.waits) rows.push_back(sentence("then: " + line, Tone::Faint));
   }
 }
@@ -811,7 +826,7 @@ void Terminal::help_hears(const std::vector<Stroke>& strokes) {
         else if (h.writes == Writes::Finder) {
           if (!in.chosen.empty()) help_chosen(in.chosen, false);
         } else if (const std::string line = trimmed(t.text); !line.empty()) {
-          if (line == "hint" || line == "help" || line == "?") among(mark('h'));
+          if (wants_a_hint(line)) among(mark('h'));
           else room_does(line, -1);
           h.typed.push_back(line), h.in_typed = h.typed.size(), t.set("");
         }

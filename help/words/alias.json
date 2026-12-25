@@ -29,7 +29,7 @@
    "say": "Look at one.",
    "type": "alias evening",
    "so": "It says what the line comes to just now.",
-   "shows": ["evening = apps garden", "  it comes to: ask @living.desk living.LookApps name=garden", "  `alias drop evening` takes it out."]},
+   "shows": ["evening = apps garden", "  it comes to: shows all about garden", "  `alias drop evening` takes it out."]},
   {"say": "Take one out.", "type": "alias drop evening", "so": "Its line is said, so that you can put it back.", "shows": ["'evening' is taken out. `alias evening = apps garden` puts it back."]}],
  "wrong": [
   {

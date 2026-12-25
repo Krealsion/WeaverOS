@@ -296,6 +296,9 @@ def newer(p):
     alone = lambda: [f for f in os.listdir(folder) if f.endswith(".exe")] == ["weaveros.exe"]  # noqa: E731
     p.that("and there is one program to open", alone(), os.listdir(folder))
     p.that("a newer terminal is told of, and this one goes on", t.until(lambda: "A newer terminal is built" in t.said()) and t.enter("status", "Here now"), t.said()[-200:])
+    t.type("frobnicate")
+    p.that("a word that this one does not know is not sent then, as the newer one may know it", t.until(lambda: "older than WeaverOS is by now" in t.row() and "Tab: restart" in t.row()), t.row())
+    t.clear()
     shutil.copyfile(TRY, os.path.join(folder, "weaveros-root.exe"))  # as an older build left one there
     t.type("quit"), t.until(lambda: t.row()), t.key(ENTER)
     p.that("`quit` ends it", t.until(lambda: not t.running()))

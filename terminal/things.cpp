@@ -1,5 +1,6 @@
 #include "things.hpp"
 #include "desk_door.hpp"
+#include "for_a_shell.hpp"
 #include "keys.hpp"
 #include "line_words.hpp"
 
@@ -30,24 +31,15 @@ std::string program_in(const std::string& line) {
     if (first.ends_with(end)) return first.substr(0, first.size() - 4);
   return first;
 }
-/// "Get-ChildItem": what PowerShell's own begin with, and then a thing. "Well-Known" is none.
-bool cmdlet(const std::string& word) {
-  static const std::set<std::string> verbs{"add", "clear", "compare", "compress", "convert", "convertfrom", "convertto", "copy", "disable", "enable", "enter", "expand", "export", "find", "foreach", "format", "get", "import", "install", "invoke",
-                                           "join", "measure", "move", "new", "out", "read", "register", "remove", "rename", "resolve", "restart", "select", "set", "show", "sort", "split", "start", "stop", "test", "unblock", "uninstall",
-                                           "unregister", "update", "wait", "where", "write"};
-  const std::size_t dash = word.find('-');
-  return dash != std::string::npos && dash + 1 < word.size() && verbs.contains(small(word.substr(0, dash))) && word[0] >= 'A' && word[0] <= 'Z' && word[dash + 1] >= 'A' && word[dash + 1] <= 'Z' &&
-         std::ranges::all_of(word.substr(dash + 1), [](char c) { return letter(c) || digit(c); });
-}
 bool for_a_shell(const std::string& line) {
-  static const std::set<std::string> known{"git", "gh", "python", "python3", "py", "pip", "cmake", "ctest", "ninja", "node", "npm", "npx", "dotnet", "cargo", "wsl", "winget", "powershell", "pwsh", "cmd", "cd", "mkdir", "copy", "code", "gvim", "vim", "explorer", "ssh", "scp", "curl", "tar"};
   const std::vector<Word> words = words_of(line);
   if (words.empty()) return false;
   const std::string& first = words.front().text;
-  if (cmdlet(first)) return true;
+  if (is_a_cmdlet(first)) return true;
   if (words.size() < 2) return false; // a program's name, or a file's
   if (const std::string low = small(first); low.ends_with(".ps1") || low.ends_with(".cmd") || low.ends_with(".bat") || low.ends_with(".exe")) return true;
-  return known.contains(program_in(line));
+  const std::string program = program_in(line);
+  return is_a_shells(program) || program == "copy" || program == "code"; // in backticks somebody has said already that it is a line
 }
 
 /// A blank that somebody is to fill in, or something left out: no line can be done with it.
@@ -256,7 +248,7 @@ std::vector<const char*> deeds_of(const Thing& one, bool more) {
 bool sound(const std::string& line, const Around& around) {
   const Around then = any_day(around);
   const Resolved r = resolve(line, then);
-  if (r.prose || !(r.acts() || r.kind == Resolved::Kind::Waiting)) return false;
+  if (r.prose || r.guessed || !(r.acts() || r.kind == Resolved::Kind::Waiting)) return false;
   return !r.command || r.command->word != "root";
 }
 

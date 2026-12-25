@@ -95,8 +95,12 @@ protected:
   double fit_width(double widest) override { return widest; }
   double fit_height(double width) override {
     const double h = font(mono)->line_height(theme().text_size);
-    return whole ? h * double(std::min<std::size_t>(12, broken(words(), std::size_t(std::max(8.0, width / letter()))).size())) : h;
+    const double lines = whole ? double(std::min<std::size_t>(12, broken(words(), std::size_t(std::max(8.0, width / letter()))).size())) : 1;
+    return h * std::max(lines, narrow(width) ? 2.0 : 1.0);
   }
+  /// There is no room for both halves in one line, and what is taken back by what stands in the second: then each has one, whatever is
+  /// typed, so that nothing moves with a letter.
+  bool narrow(double width) const { return width < letter() * 130; }
   void draw(Graphics& g) override {
     const auto only = g.clipped(box());
     const auto fixed = g.font(mono);
@@ -113,7 +117,11 @@ protected:
     g.draw_text(first, box().position(), size, color);
     const double end = box().x + font(mono)->width(first, size);
     if (cut) g.draw_text("\xe2\x80\xa6 " + whole_key + " shows it whole", {end, box().y}, size, theme().accent);
-    else g.draw_text(faint, {end + w * 2, box().y}, size, theme().faint);
+    if (narrow(box().width)) {
+      const bool more = broken(faint, across - 1).size() > 1;
+      const std::string rest = faint.substr(0, more ? broken(faint, across - 2).front().second : faint.size());
+      g.draw_text(rest + (more ? "\xe2\x80\xa6" : ""), {box().x, box().y + h}, size, theme().faint);
+    } else if (!cut) g.draw_text(faint, {end + w * 2, box().y}, size, theme().faint);
   }
 };
 
@@ -531,8 +539,9 @@ Around Terminal::around(const std::string& text) {
   else if (_reader.known && !_reader.let_in) a.prose_wrong = "no " + a.prose_to + " is let in here, so nobody would read it", a.prose_right = "add " + a.prose_to;
   a.folder = Place::here().source;
   a.find = program_of;
+  a.program = [this](const std::string& name) { return _on_path.has(name); };
   a.desk = [this] { return the_desk().found; };
-  a.desk_runs = desk_tab() >= 0;
+  a.desk_runs = desk_tab() >= 0, a.older = _newer_said;
   if (!a.desk_runs && trimmed(text) == "desk") a.desk_beware = the_desk().beware, a.desk_note = the_desk().note;
   a.key = [this](const std::string& key) {
     KeyForLine is = _keys.for_line(key);
@@ -703,8 +712,10 @@ void Terminal::step(double dt) {
   using Kind = Resolved::Kind;
   row.whole = _whole, row.whole_key = _keys.of("whole-row");
   row.does = one_line(said.does), row.faint = one_line(said.faint);
+  if (_whole && _row.message && _row.command) row.faint += (row.faint.empty() ? "" : "   ") + one_line(as_spoken(_row).does); // what goes out by it, for who wants to know
   row.color = _row.kind == Kind::Wrong ? theme.danger : _row.kind == Kind::Near || !_row.beware.empty() ? theme.accent : theme.text;
   if (_row.kind == Kind::Near) row.does += ". Tab: " + one_line(_row.right), row.faint = "Ctrl+Enter: send it as plain words";
+  else if (_row.guessed) row.faint = _keys.of("plain-words") + ": send it as plain words";
   else if (_row.kind == Kind::Wrong && !_row.right.empty()) row.faint = one_line(_row.right);
   if (_changed) row.does = "CHANGED, look again: " + row.does, row.color = theme.accent;
   if (!_row.through.empty() && _row.acts()) row.faint = "by '" + one_line(_row.through.front()) + "'" + (row.faint.empty() ? "" : "; " + row.faint);
@@ -761,7 +772,7 @@ void Terminal::do_it(const Resolved& r) {
   const std::string label = "r" + std::to_string(++_next_label);
   // The row under the line has just said what it comes to. It is said again where that is another word than the one that was typed.
   if (!r.command || !r.through.empty()) say(Said::By::Terminal, label, row_of(r).does);
-  keep_own("> " + r.typed + "\n" + label + ": " + row_of(r).does);
+  keep_own("> " + r.typed + "\n" + label + ": " + as_spoken(r).does);
   const std::uint64_t ask = r.kind == Kind::Ask ? _link->ask(r.to, *r.message, r.seconds) : _link->send(r.to, *r.message);
   Asked& it = _asked[ask] = {label, r.command, Asked::Why::Person, {}, r.prose};
   // Whom a letter is for is woken for it, as the agents' own `tell` does.
@@ -818,7 +829,10 @@ void Terminal::do_here(const Resolved& r) {
   if (word == "help") {
     std::string out;
     if (const Command* c = r.given.empty() ? nullptr : command_named(r.given.front())) out = usage(*c) + "\n" + c->help + "\n" + _keys.of("help") + " says more, with `" + c->word + "` on the line.";
-    else if (r.given.front() == "all") return toggle_help();
+    else if (r.given.front() == "all") { // every word, wherever one was in help the last time; and from there back to its first page
+      if (!_in.contains(over_all)) toggle_help();
+      return _help->at = HelpState::At::Board, _help->before.clear(), help_to(HelpState::At::Words, "");
+    }
     else {
       // What somebody needs on their first evening. The rest is one word away.
       for (const auto& [typed, does] : std::initializer_list<std::pair<const char*, const char*>>{
@@ -832,8 +846,9 @@ void Terminal::do_here(const Resolved& r) {
                {"run <program>", as_on_linux ? "a text program in a tab, such as `run bash`" : "a text program in a tab, such as `run cmd`"},
                {"quit", "close this window; WeaverOS runs on unseen, with your applications"},
                {"stop", "end all of it; `start` begins it again, with what you had"},
-               {"help all", "what you can learn by doing it, every word and every key; `help get` says more about one"}})
+               {"help all", "every word, and what it does; `help get` says more about one"}})
         out += std::format("{:<16}{}\n", typed, does);
+      out += std::format("{:<16}{}\n", _keys.of("help"), "help: what you can learn by doing it, and all there is to look up");
       if (!_settings.prose_to.empty()) out += "A sentence goes to " + _settings.prose_to + ", who answers here.\n";
       out += std::string("Under the line stands what Enter will do. Tab completes a word, and Up brings back what you typed. Escape puts this away: ") + had_back() + " This is WeaverOS " WEAVEROS_VERSION ".";
     }
@@ -870,7 +885,7 @@ void Terminal::do_here(const Resolved& r) {
     if (!r.given[1].empty()) args.push_back(r.given[1]);
   } else if (word == "stop") args.insert(args.end(), {"--as", _settings.name});
   else if (word == "add") {
-    args.push_back(r.given.front());
+    args.push_back(_let_in = r.given.front());
     if (r.given.front() == _settings.name) args.push_back("--person");
   }
   then_kit(word, args);
@@ -1443,6 +1458,8 @@ void Terminal::look_at_errands() {
       if (*code != 0) say(Said::By::Trouble, e->what(), std::format("it ended with {}", *code)), _errand_failed = true, desk_again();
       else if (e->what() != "wake" && !by_itself(e->what())) say(Said::By::Terminal, e->what(), "done");
       if (*code == 0 && e->what() == "restart") _again = true;
+      // Else nobody says that a sentence goes nowhere until then.
+      if (*code == 0 && e->what() == "add" && _settings.prose_to.empty() && !_let_in.empty() && _let_in != _settings.name) say(Said::By::Terminal, "", "`prose-to " + _let_in + "` has your sentences go to " + _let_in + ".");
       if (*code == 0 && e->what() == "update" && newer_is_built()) {
         _newer_said = true;
         if (const std::string names = still_running(); names.empty()) _again = true;
@@ -1823,6 +1840,8 @@ void Terminal::write_told() {
   Kept all(Kept::Map{});
   all["process"] = std::int64_t(own_process());
   all["row"] = root.find("row")->words(), all["whole"] = _whole;
+  const Rectangle& under = root.find("row")->box();
+  all["row_box"] = Kept::List{Kept(under.x), Kept(under.y), Kept(under.width), Kept(under.height)};
   Kept marks(Kept::Map{});
   for (const Action& a : actions()) marks[a.id] = _keys.of(a.id);
   all["marks"] = std::move(marks);

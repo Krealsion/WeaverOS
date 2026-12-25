@@ -194,7 +194,7 @@ std::vector<FoundInHelp> find_in(const HelpBook& book, const std::string& typed)
     if (const int n = count({{c.word, 20}, {e ? joined(e->find) : "", 14}, {c.help, 8}, {e ? e->use : "", 5}})) out.push_back({FoundInHelp::Is::Word, c.word, c.word, c.help, n});
   }
   for (const Action& a : actions())
-    if (const int n = count({{a.name, 16}, {a.says, 7}})) out.push_back({FoundInHelp::Is::Key, a.id, a.name, a.says, n});
+    if (const int n = count({{a.name, 16}, {a.other, 12}, {a.says, 7}})) out.push_back({FoundInHelp::Is::Key, a.id, a.name, a.says, n});
   std::ranges::stable_sort(out, std::greater{}, &FoundInHelp::counts);
   return out;
 }

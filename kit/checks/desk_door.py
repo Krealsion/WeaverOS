@@ -183,7 +183,7 @@ def picks(p):
     before = t.said()
     id = p.pick("status")
     p.that("a line that is picked stands on the prompt, and You is in front", t.until(lambda: not p.front() and t.shows()["line"] == "status"), t.shows())
-    p.that("with whose it is, and what Enter would do", t.shows()["whose"] == "you, from vision by the desk >" and t.until(lambda: t.row().startswith("ask @living.desk living.AskStatus")), (t.shows()["whose"], t.row()))
+    p.that("with whose it is, and what Enter would do", t.shows()["whose"] == "you, from vision by the desk >" and t.until(lambda: t.row().startswith("shows what is open")), (t.shows()["whose"], t.row()))
     p.that("nothing is done of it", own.stays(lambda: t.said() == before, 0.6) and p.of(id) == ["there"], (t.said()[len(before):], p.of(id)))
     t.key(apart.ENTER)
     p.that("Enter does it", t.until(lambda: "Here now: joshua" in t.said()[len(before):]), t.said()[len(before):])

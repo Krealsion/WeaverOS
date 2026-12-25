@@ -104,6 +104,18 @@ def look(tutorial):
     return found, wrong
 
 
+def of_another(linux, found):
+    """What in the files for Linux is of another commit than what is made here: one set is of one commit. In words, or nothing."""
+    name = next((f for f in sorted(os.listdir(linux)) if f.endswith("-linux-x64.tar.gz")), "")
+    if not name:
+        return "there is no .tar.gz for Linux in %s, so nobody can say of which commit its files are" % linux
+    with tarfile.open(os.path.join(linux, name)) as t:
+        inside = next((m for m in t if m.name.count("/") == 1 and m.name.endswith("/SOURCE.txt")), None)
+        says = t.extractfile(inside).read().decode("utf-8") if inside else ""
+    others = [NAMES[id] for id, (_, commit, _, _) in found.items() if id != TUTORIAL and commit not in says]
+    return "%s in %s is of another commit of %s than this: `python release/linux/fresh_linux.py build --new --to %s` makes it anew" % (name, linux, " and ".join(others), linux) if others else ""
+
+
 def compiler_of_installers(named):
     """Inno Setup's ISCC.exe, 7 or newer, where it was said to be or where it puts itself."""
     usual = [os.path.join(os.environ.get(p, ""), more) for p, more in (("LOCALAPPDATA", r"Programs\Inno Setup 7"), ("ProgramFiles", "Inno Setup 7"), ("ProgramFiles(x86)", "Inno Setup 7"))]
@@ -279,6 +291,8 @@ def make(a):
         wrong.append("the tutorial comes along, and nobody said where it is: `--tutorial <a clone of first-steps>`")
     if a.linux and not (os.path.isdir(a.linux) and any(f.startswith("weaveros") for f in os.listdir(a.linux))):
         wrong.append("--linux names %s, and there is no file for Linux in it: the set would look whole and not be" % a.linux)
+    elif a.linux and (other := of_another(a.linux, found)):
+        wrong.append(other)
     if wrong and a.anyway:
         print("\nMade all the same, as --anyway says. THIS IS NOT TO BE HANDED OUT:\n  " + "\n  ".join(wrong) + "\n")
     elif wrong:

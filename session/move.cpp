@@ -116,19 +116,119 @@ int repositories(const fs::path& home, const fs::path& from, const fs::path& to 
   return n == 0 || to.empty() || write_file(file, all->to_text() + "\n") ? n : -1;
 }
 
-/// What Claude Code remembers of a folder goes by where the folder is. It is looked whether there is such a thing, and no more.
-bool claude_remembers(const fs::path& folder) {
-#if defined(_WIN32)
-  const char* own = std::getenv("USERPROFILE");
+// ---- what Claude Code keeps by a folder's place ----
+//
+// Those files are not ours: they are read, for the person, and what to type is said, whole. Nothing here writes into them.
+
+/// As it is typed after a program's name, in PowerShell or in a shell of Linux's.
+std::string typed(const std::string& word) {
+  const bool plain = !word.empty() && std::ranges::all_of(word, [](char c) { return std::isalnum(static_cast<unsigned char>(c)) || std::string_view("_-+=:,./\\@%").contains(c); });
+#if !defined(_WIN32)
+  if (plain && !word.contains('\\')) return word;
 #else
-  const char* own = std::getenv("HOME");
+  if (plain) return word;
 #endif
-  if (!own || !*own) return false;
-  std::string name = utf8(folder);
-  for (char& c : name)
-    if (!std::isalnum(static_cast<unsigned char>(c))) c = '-';
+  std::string out = "'";
+  for (const char c : word) {
+#if defined(_WIN32)
+    out += c == '\'' ? "''" : std::string(1, c);
+#else
+    out += c == '\'' ? "'\\''" : std::string(1, c);
+#endif
+  }
+  return out + "'";
+}
+
+struct Claude {
+  fs::path folder, file; ///< `.claude` and `.claude.json`
+  static Claude here() {
+#if defined(_WIN32)
+    const char* own = std::getenv("USERPROFILE");
+#else
+    const char* own = std::getenv("HOME");
+#endif
+    if (const char* said = std::getenv("CLAUDE_CONFIG_DIR"); said && *said) return {path_of(said), path_of(said) / ".claude.json"};
+    return own && *own ? Claude{path_of(own) / ".claude", path_of(own) / ".claude.json"} : Claude{};
+  }
+  /// Where it puts what it remembers of a folder.
+  fs::path of(const fs::path& place) const {
+    std::string name = utf8(place);
+    for (char& c : name)
+      if (!std::isalnum(static_cast<unsigned char>(c))) c = '-';
+    return folder / "projects" / name;
+  }
+};
+
+/// The line that adds a server of Claude's again, with the old folder's new place in it; nothing for one that is written in a
+/// way that is not known here. What stands in its surroundings may be a secret, and is named without its value.
+std::string added_again(const std::string& name, const zen::Kept& server, const std::string& scope, const fs::path& from, const fs::path& to, bool* names_it) {
+  const auto word = [&](const zen::Kept* k) { return k && k->as_text() ? *k->as_text() : std::string{}; };
+  const std::vector<std::string> old = as_texts(from);
+  const auto now = [&](const std::string& each) {
+    if (row_with(each, old) == 0) return each;
+    *names_it = true;
+    if (const auto there = went(path_of(each), from, to)) return utf8(*there);
+    return each;
+  };
+  std::string line = "claude mcp add --scope " + scope;
+  for (const char* key : {"env", "headers"})
+    if (const zen::Kept* all = server.find(key); all && all->map())
+      for (const auto& [each, value] : *all->map()) {
+        if (value.as_text()) (void)now(*value.as_text());
+        line += (key == std::string("env") ? " -e " : " --header ") + typed(each + (key == std::string("env") ? "=..." : ": ..."));
+      }
+  if (const std::string url = word(server.find("url")); !url.empty()) return line + " --transport " + typed(word(server.find("type"))) + " " + typed(name) + " " + typed(url);
+  const std::string command = word(server.find("command"));
+  if (command.empty()) return {};
+  line += " " + typed(name) + " -- " + typed(now(command));
+  if (const zen::Kept* args = server.find("args"); args && args->list())
+    for (const zen::Kept& each : *args->list()) line += " " + typed(now(word(&each)));
+  return line;
+}
+
+/// Each thing that Claude Code keeps by that folder's place, as a row that says what to type.
+std::vector<std::string> claudes(const fs::path& from, const fs::path& to) {
+  const Claude its = Claude::here();
+  std::vector<std::string> out;
+  if (its.folder.empty()) return out;
   std::error_code none;
-  return fs::is_directory(path_of(own) / ".claude" / "projects" / name, none);
+#if defined(_WIN32)
+  constexpr const char *shell = "In PowerShell", *moves = "Move-Item -LiteralPath ";
+#else
+  constexpr const char *shell = "In a shell", *moves = "mv ";
+#endif
+  const auto remembered = [&](const fs::path& was, const fs::path& is) {
+    if (!fs::is_directory(its.of(was), none)) return;
+    out.push_back(std::format("  yours      what Claude Code remembers of {}. {}, before you start it in the new one: {}{} {}", was == from ? "this folder" : utf8(was), shell, moves, typed(utf8(its.of(was))), typed(utf8(its.of(is)))));
+  };
+  const auto text = read_file(its.file);
+  const auto all = text ? zen::Kept::from_text(*text) : std::nullopt;
+  if (text && !all && row_with(*text, as_texts(from))) out.push_back("  yours      " + utf8(its.file) + " names the old folder, and could not be read here");
+  bool said = false;
+  const auto servers = [&](const zen::Kept* of, const std::string& scope, const fs::path& place, bool moved) {
+    if (!of || !of->map()) return;
+    for (const auto& [name, server] : *of->map()) {
+      bool names_it = false;
+      const std::string line = added_again(name, server, scope, from, to, &names_it);
+      if (line.empty() || (!moved && !names_it)) continue;
+      const std::string with = line.contains("=...") || line.contains(": ...") ? ", with what is left out here, which may be secret and stands in " + utf8(its.file) : "";
+      out.push_back(std::format("  yours      Claude Code's server '{}'{}. In {}{}: {}{}", name, moved ? "" : ", which runs from the old folder", scope == "user" ? "any folder" : utf8(place), with, moved ? "" : "claude mcp remove --scope " + scope + " " + typed(name) + "; ", line));
+    }
+  };
+  if (all)
+    if (const zen::Kept* folders = all->find("projects"); folders && folders->map())
+      for (const auto& [folder, entry] : *folders->map()) {
+        const fs::path was = path_of(folder).lexically_normal();
+        const auto is = went(was, from, to);
+        if (is) said = said || went(from, was, was).has_value(), remembered(went(from, was, was) ? from : was, *is);
+        servers(entry.find("mcpServers"), "local", is ? *is : was, is.has_value());
+      }
+  if (!said) remembered(from, to);
+  if (all) servers(all->find("mcpServers"), "user", {}, false);
+  for (const char* each : {"settings.json", "settings.local.json", "CLAUDE.md"})
+    if (const auto own = read_file(its.folder / each))
+      if (const int row = row_with(*own, as_texts(from))) out.push_back(std::format("  yours      {}, row {}: {} is {} now", utf8(its.folder / each), row, utf8(from), utf8(to)));
+  return out;
 }
 
 } // namespace
@@ -145,6 +245,7 @@ struct Session::Moving {
   std::uintmax_t files = 0, bytes = 0;
   bool built = false;
   std::vector<std::string> theirs;
+  bool person = false; ///< whoever asks may read what stands in the person's own files
 
   void look(std::stop_token stop);
   std::string first() const {
@@ -186,8 +287,9 @@ void Session::Moving::look(std::stop_token stop) {
   // Another working folder of git's knows this one by its place, and the other way round.
   if (fs::is_regular_file(at / ".git", bad) || (fs::is_directory(at / ".git" / "worktrees", bad) && !fs::is_empty(at / ".git" / "worktrees", bad)))
     theirs.push_back("  yours      git, which has another working folder of it: `git worktree repair <that folder>` in this one, once");
-  if (claude_remembers(from))
-    theirs.push_back("  yours      Claude Code, which remembers this folder by its place, and begins in the new one as in a strange one");
+  // What a server of Claude's is started with is the person's to read, and no agent's.
+  if (std::vector<std::string> rows = claudes(from, to); person) theirs.insert(theirs.end(), rows.begin(), rows.end());
+  else if (!rows.empty()) theirs.push_back("  yours      Claude Code, which keeps something by this folder's place: a person who asks is shown what to type");
 }
 
 // ---- the holders ----
@@ -356,6 +458,7 @@ std::unique_ptr<Session::Moving> Session::plan_move(const std::string& asked, co
 std::string Session::ask_move(const msg::Move& asked, const std::string& who, bool person, std::string* words) {
   std::shared_ptr<Moving> m = plan_move(asked.name, asked.to, words);
   if (!m) return {};
+  m->person = person;
   return look_apart([m](std::stop_token stop) { m->look(stop); }, [this, m, asked, who, person](std::string* said) {
     std::string rows = m->first() + "\n";
     for (const std::string& row : m->all()) rows += row + "\n";
@@ -446,6 +549,9 @@ bool Session::do_move(const Moving& m, const std::string& who, std::string* word
   *words = std::format("{} is at {} now{}. Told, and looked at afterwards: {}.{}", m.name, utf8(m.to), ran ? ", and its window stayed open" : "", told, untold.empty() ? "" : " NOT TOLD: " + untold + ".");
   if (!opened.empty()) *words += "\n" + opened;
   if (!m.there) *words += "\n`move " + m.name + " back` shows the way back.";
+  // The plan has gone up the window by now, and this is what is left to do.
+  if (!m.theirs.empty()) *words += "\nYours to do now:";
+  for (const std::string& row : m.theirs) *words += "\n" + row;
   return true;
 }
 

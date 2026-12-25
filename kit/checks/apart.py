@@ -56,7 +56,7 @@ a.ConvertStringSecurityDescriptorToSecurityDescriptorW.argtypes = [W.LPCWSTR, W.
 a.ConvertStringSidToSidW.argtypes = [W.LPCWSTR, C.POINTER(C.c_void_p)]
 # SDL's numbers for keys, which are the keyboard's own.
 ENTER, ESCAPE, BACK, TAB, A, E, L, UP, CTRL, SHIFT = 40, 41, 42, 43, 4, 8, 15, 82, 224, 225
-D, W_KEY, DOWN = 7, 26, 81
+D, W_KEY, DOWN, ALT = 7, 26, 81, 226
 
 
 class _Data(C.Structure):
@@ -241,7 +241,7 @@ class Seat:
 
     def key(self, code, *with_, again=0, up=True):
         """A key down and up, with others held; `again`: it repeats so often, as one that is held does."""
-        mods = (0x40 if CTRL in with_ else 0) | (1 if SHIFT in with_ else 0)
+        mods = (0x40 if CTRL in with_ else 0) | (1 if SHIFT in with_ else 0) | (0x100 if ALT in with_ else 0)
         for m in with_:
             self.send(2, "%d 1 0 %d" % (m, mods))
         time.sleep(0.05 if with_ else 0)  # no hand is quicker than a frame
@@ -250,6 +250,12 @@ class Seat:
         time.sleep(0.05 if with_ else 0)
         for c in ([code] if up else []) + list(reversed(with_)):
             self.send(2, "%d 0 0 0" % c)
+
+    def click(self, x, y):
+        """The left button down and up there, in the window's own pixels."""
+        for down in (-1, 1, 0):
+            self.send(3, "%d %d %d" % (x, y, down))
+            time.sleep(0.05)
 
     def type(self, words):
         self.send(1, words)

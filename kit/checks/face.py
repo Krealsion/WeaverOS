@@ -1,6 +1,7 @@
 """face: the terminal's own window as a person arranges it: its keys, the whole screen, the places it is split into, and what
 stands in them. For terminal/actions, arrangement, places and widgets. On a desktop that is not shown (apart.py)."""
-CHECK = {"seconds": 60, "needs": ["desk"], "parts": {"keys": {}, "full": {}}}
+CHECK = {"seconds": 60, "needs": ["desk"], "parts": {"keys": {}, "full": {"needs": ["desk", "windows"]}, "places": {"needs": ["desk", "windows"]}, "decisions": {"needs": ["desk", "windows"]},
+                                                      "rows": {"needs": ["desk", "windows"]}, "otherwise": {"needs": ["desk", "windows"]}}}
 
 import json
 import os
@@ -69,7 +70,215 @@ def full(p):
     p.that("one that is not there is the main one", t.until(lambda: not t.shows()["full"] and where()[:2] == (0, 0)), where()) if len(all_) < 4 else None
 
 
-PARTS = {"keys": (keys, {}), "full": (full, {})}
+F1, F2, N1, R, U, W, X, PLUS, MINUS = 58, 59, 30, 21, 24, 26, 27, 46, 45
+LEFT, RIGHT = 80, 79
+
+
+def what(t):
+    return [x["what"] for x in t.shows()["places"]]
+
+
+def words(t, kind):
+    """All that stands in the first place of that kind."""
+    return next((x["words"] for x in t.shows()["places"] if x["what"] == kind), "")
+
+
+def outbox(p, questions=(), agents=(), **more):
+    """What an agent keeps of itself, named in the person's file."""
+    box = os.path.join(p.data, "outbox")
+    os.makedirs(box, exist_ok=True)
+    for name, is_ in (("status.json", dict({"form": 1, "who": "vision", "agents": list(agents), "asks": []}, **more)), ("questions.json", {"next": 99, "all": list(questions)})):
+        with open(os.path.join(box, name + ".new"), "w", encoding="utf-8") as f:
+            json.dump(is_, f)
+        os.replace(os.path.join(box, name + ".new"), os.path.join(box, name))
+    with open(os.path.join(p.data, "config.txt"), "w", encoding="utf-8") as f:
+        f.write("full_screen = yes\nscreen = main\noutbox = %s\n" % box)
+    return box
+
+
+def asks(n, ask, choices=(), **more):
+    return dict({"n": n, "ask": ask, "why": "because of %d" % n, "kind": "choice" if choices else "open", "choices": list(choices), "would": choices[0] if choices else "", "asked": ["2026-12-24 0%d:00" % (n % 10)], "answer": "", "answered": "", "done": ""}, **more)
+
+
+def places(p):
+    t = p.begin()
+    p.that("the strip has one place, and nothing new stands in it", what(t) == ["you"] and not t.shows()["full"], t.shows()["places"])
+    t.type("half a line")
+    t.key(PLUS, apart.ALT, apart.SHIFT)
+    p.that("Alt+Shift+Plus splits it, and asks what is to stand there", t.until(lambda: what(t) == ["you", "choose"] and t.shows()["at"] == "choose") and "[a] Decisions" in words(t, "choose"), t.shows()["places"])
+    t.send(1, "d")
+    p.that("a letter puts it there", t.until(lambda: what(t) == ["you", "letters"]), what(t))
+    p.that("and the line has none of that", t.shows()["line"] == "half a line", t.shows()["line"])
+    wide = t.shows()["places"][0]["wide"]
+    for _ in range(3):
+        t.key(RIGHT, apart.ALT, apart.SHIFT)
+    p.that("Alt+Shift+Right moves the line between them", t.until(lambda: t.shows()["places"][0]["wide"] >= wide + 80), t.shows()["places"][0])
+    t.key(LEFT, apart.ALT)
+    p.that("Alt+Left goes back to the line, where one types on", t.until(lambda: t.shows()["at"] == "you") and (t.send(1, " more"), t.until(lambda: t.shows()["line"] == "half a line more"))[1], t.shows()["line"])
+    t.key(N1 + 1, apart.ALT)
+    p.that("Alt+2 goes to the second", t.until(lambda: t.shows()["at"] == "letters"), t.shows()["at"])
+    t.key(MINUS, apart.ALT, apart.SHIFT)
+    t.until(lambda: "choose" in what(t))
+    t.send(1, "f")
+    file = os.path.join(p.data, "terminal", "faces", "strip.txt")
+    p.that("it is written into a file as it is", t.until(lambda: what(t) == ["you", "letters", "status"]) and until(lambda: "split down 50\n    letters\n    status" in open(file, encoding="utf-8").read(), 5), open(file, encoding="utf-8").read())
+    t.send(1, "o")
+    p.that("each has its options, each with a letter", t.until(lambda: "[a] open: yes" in words(t, "status")), words(t, "status"))
+    t.send(1, "a")
+    p.that("which takes the next of what it can be, and it is in the file", t.until(lambda: "[a] open: no" in words(t, "status")) and "status  open=no" in open(file, encoding="utf-8").read(), open(file, encoding="utf-8").read())
+    t.key(apart.ESCAPE)
+    time.sleep(0.5)
+    t.send(1, "x")
+    p.that("x closes it, and its room is the other's", t.until(lambda: what(t) == ["you", "letters"] and t.shows()["at"] == "you"), what(t))
+    t.key(apart.W_KEY, apart.ALT, apart.SHIFT)
+    p.that("the place with the line cannot be closed", t.until(lambda: "it stays" in t.said()) and what(t) == ["you", "letters"], what(t))
+    # by hand, with mistakes
+    time.sleep(1.1)
+    with open(file, "w", encoding="utf-8") as f:
+        f.write("buttons = yes\nsplit across 30\n  weather\n  split down 70\n    you\n    agents  show=never\n")
+    p.that("what is written there counts as it is saved, and what is wrong is said by its row", t.until(lambda: what(t) == ["choose", "you", "agents"] and t.shows()["buttons"]) and "faces/strip.txt, row 3: there is nothing called `weather`" in t.said() and "row 6" in t.said(), (what(t), t.said()[-400:]))
+    p.that("through all of it the line is as it was", t.shows()["line"] == "half a line more", t.shows()["line"])
+    # a program in the place of the line
+    t.clear()
+    t.enter("run cmd /k prompt $G")
+    p.that("a program has the line's place, and the others stay", t.until(lambda: t.shows()["front"] and ">" in t.shows()["screen"], 10) and what(t) == ["choose", "you", "agents"], t.shows()["front"])
+    t.send(1, "echo ab")
+    t.until(lambda: "echo ab" in t.shows()["screen"])
+    t.key(N1 + 2, apart.ALT)
+    t.until(lambda: t.shows()["at"] == "agents")
+    t.send(1, "zz")
+    p.that("beside it the program hears nothing", t.shows()["at"] == "agents" and own.stays(lambda: "zz" not in t.shows()["screen"], 0.4), t.shows()["screen"][-100:])
+    t.key(apart.ESCAPE)
+    t.until(lambda: t.shows()["at"] == "you")
+    t.send(1, "cd")
+    p.that("and back there it does", t.until(lambda: "echo abcd" in t.shows()["screen"]), t.shows()["screen"][-100:])
+    was = t.shows()["buttons"]
+    t.key(F2)
+    p.that("in its tab F2 is the program's, and with Ctrl+Shift the terminal's", own.stays(lambda: t.shows()["buttons"] == was, 0.4) and (t.key(F2, apart.CTRL, apart.SHIFT), t.until(lambda: t.shows()["buttons"] != was))[1], t.shows()["buttons"])
+
+
+def decisions(p):
+    box = outbox(p, [asks(7, "Boxed or native?", ["boxed", "native"]), asks(8, "And what else?"), asks(9, "Look at this", kind="alert"), asks(10, "Tea or coffee?", ["tea", "coffee"]), asks(3, "Long ago?", ["yes"], answered="x", answer="yes")])
+    t = p.begin()
+    p.that("over the whole screen there are five places from the beginning", t.until(lambda: t.shows()["full"] and what(t) == ["decisions", "letters", "you", "agents", "status"]), t.shows()["places"])
+    p.that("what is open stands there, an alert first, and what was answered does not", t.until(lambda: "Decisions (4 open)" in words(t, "decisions")) and "1 ! Look at this" in words(t, "decisions") and "Long ago" not in words(t, "decisions"), words(t, "decisions"))
+    t.type("half a line")
+    t.key(N1, apart.ALT)
+    t.until(lambda: t.shows()["at"] == "decisions")
+    time.sleep(0.5)
+    t.send(1, "2")
+    p.that("its number opens one, with its choices and which one the asker would take", t.until(lambda: "> 2 ? Boxed or native?" in words(t, "decisions")) and "[a] boxed  (vision would)" in words(t, "decisions") and "[c] Compare them first" in words(t, "decisions"), words(t, "decisions"))
+    time.sleep(0.5)
+    t.send(1, "b")
+    p.that("one letter answers", t.until(lambda: "You answer: q7: b) native" in words(t, "decisions")), words(t, "decisions"))
+    p.that("and nothing is sent for some seconds", "native" not in letters(p) and "[u] Take it back" in words(t, "decisions"), letters(p))
+    t.send(1, "u")
+    p.that("in which u takes it back: then it waits again, and nobody hears of it", t.until(lambda: "[b] native" in words(t, "decisions")) and own.stays(lambda: "native" not in letters(p), 6.5, 0.5), words(t, "decisions"))
+    t.send(1, "b")
+    p.that("one that stays goes as a letter, with its number", t.until(lambda: "You answered: q7: b) native" in words(t, "decisions"), 12) and "joshua -> vision on q7: q7: b) native" in letters(p), (words(t, "decisions"), letters(p)))
+    p.that("one letter came of it", letters(p).count("->") == 1, letters(p))
+    t.send(1, "4")
+    t.until(lambda: "> 4 ? Tea" in words(t, "decisions"))
+    time.sleep(0.5)
+    t.send(1, "a"), t.send(1, "a"), t.send(1, "a")
+    p.that("the same letter pressed three times answers one", t.until(lambda: "You answer: q10: a) tea" in words(t, "decisions")) and words(t, "decisions").count("You answer:") == 1, words(t, "decisions"))
+    t.send(1, "3")
+    t.until(lambda: "> 3 ? And what else?" in words(t, "decisions"))
+    time.sleep(0.5)
+    t.send(1, "i")
+    p.that("one without choices begins a letter about it, at the line", t.until(lambda: t.shows()["at"] == "you" and t.shows()["line"] == "post vision --about q8 q8: "), t.shows()["line"])
+    t.key(apart.ESCAPE)
+    p.that("and what stood there is there again", t.until(lambda: t.shows()["line"] == "half a line"), t.shows()["line"])
+    outbox(p, [asks(7, "Boxed or native?", ["boxed", "native"], answered="now", answer="native"), asks(11, "Something \u202enew\x1b[2J?", ["yes", "no"])], now={"words": "at work", "since": ""})
+    p.that("the file is read again as it changes, and nothing in it steers", t.until(lambda: "Something <202E>new" in words(t, "decisions") and "Boxed" not in words(t, "decisions") and "\x1b" not in words(t, "decisions")), words(t, "decisions"))
+    t.key(N1, apart.ALT)
+    t.until(lambda: t.shows()["at"] == "decisions")
+    outbox(p, [asks(12, "Another?", ["yes", "no"], kind="alert"), asks(11, "Something?", ["yes", "no"])])
+    t.until(lambda: "Another?" in words(t, "decisions"))
+    t.send(1, "a")
+    p.that("a letter that was on its way as the rows changed answers nothing", own.stays(lambda: "You answer" not in words(t, "decisions"), 0.3), words(t, "decisions"))
+    for junk in ("", "[]", "{\"all\": 7}", "{\"all\": [1, {}, {\"n\": \"x\"}, null]}", "{" * 90000):
+        with open(os.path.join(box, "questions.json"), "w") as f:
+            f.write(junk)
+        time.sleep(1.2)
+    p.that("whatever is in the file, the terminal goes on", t.running() and t.shows()["line"] == "half a line", t.how_it_is())
+    # quitting with an answer on its way
+    outbox(p, [asks(13, "Last?", ["yes", "no"])])
+    t.until(lambda: "Last?" in words(t, "decisions"))
+    time.sleep(0.6)
+    t.send(1, "a")
+    t.until(lambda: "You answer: q13" in words(t, "decisions"))
+    t.key(apart.ESCAPE)
+    t.until(lambda: t.shows()["at"] == "you")
+    t.clear()
+    t.type("quit")
+    t.until(lambda: t.row().startswith("quit"))
+    t.key(apart.ENTER)
+    p.that("`quit` takes an answer along that could still be taken back", until(lambda: not t.running(), 10) and "q13: a) yes" in letters(p), letters(p)[-200:])
+
+
+def rows(p):
+    """Agents, letters and status, from the agent's file and from the session alone; and the mouse."""
+    t = p.begin()
+    t.key(F11)
+    p.that("without any file each says calmly what it shows", t.until(lambda: "Nothing waits here" in words(t, "decisions") and "No letters yet" in words(t, "letters")), t.shows()["places"])
+    p.that("agents are those that the session lets in", t.until(lambda: "ada" in words(t, "agents") and "vision" in words(t, "agents")) and "joshua" not in words(t, "agents"), words(t, "agents"))
+    p.that("status says what is open", t.until(lambda: "the session is up" in words(t, "status") and "no application is open" in words(t, "status")), words(t, "status"))
+    p.s.guest("post", "joshua", "A first letter,\nof three\nrows.", "--about", "garden", who="ada")
+    p.that("a letter comes up by itself, with who wrote it", t.until(lambda: "ada, garden:  A first letter," in words(t, "letters") and "(1 new)" in words(t, "letters"), 12), words(t, "letters"))
+    t.key(N1 + 1, apart.ALT)
+    p.that("where the keys are it is no news any more, and can be answered", t.until(lambda: "[r] Answer" in words(t, "letters") and "new" not in words(t, "letters").split("\n")[0]), words(t, "letters"))
+    time.sleep(0.5)
+    t.send(1, "r")
+    p.that("r begins the letter back", t.until(lambda: t.shows()["line"] == "post ada --about garden " and t.shows()["at"] == "you"), t.shows()["line"])
+    t.key(apart.ESCAPE)
+    outbox(p, agents=[{"name": "digger", "job": "a hole", "state": "going", "since": "2026-12-24T10:00:00-07:00", "words": ""}, {"name": "filler", "job": "the same hole", "state": "done", "since": "2020-01-01T10:00:00-07:00", "words": "it is full"}], now={"words": "looking at a hole", "since": ""})
+    p.that("with an agent's file its own stand there, those at work first, and not those of long ago", t.until(lambda: "digger  a hole" in words(t, "agents") and "filler" not in words(t, "agents") and "Agents (1 going)" in words(t, "agents")), words(t, "agents"))
+    p.that("and what it does now stands under status", t.until(lambda: "looking at a hole" in words(t, "status")), words(t, "status"))
+    # the mouse
+    t.key(F2)
+    p.that("F2 has buttons, and all the same rows", t.until(lambda: t.shows()["buttons"]) and "digger" in words(t, "agents"), t.shows()["buttons"])
+    spot = next(x for x in t.shows()["places"] if x["what"] == "letters")
+    w = t.window()[3]
+    t.type("kept")
+    t.click(200, w[3] * (spot["y"] / 1000) + 60)
+    p.that("a click on a row takes the keys there", t.until(lambda: t.shows()["at"] == "letters"), t.shows()["at"])
+    t.click(1000, w[3] - 60)
+    p.that("and one at the line back", t.until(lambda: t.shows()["at"] == "you") and t.shows()["line"] == "kept", (t.shows()["at"], t.shows()["line"]))
+    bar = t.shows()["bar"]
+    b = next(x for x in bar if x["name"] == "Rows")
+    t.click(b["x"] + b["wide"] / 2, b["y"] + b["tall"] / 2)
+    p.that("a click on a button does what its key does", t.until(lambda: not t.shows()["buttons"]) and t.shows()["line"] == "kept" and t.shows()["at"] == "you", (t.shows()["buttons"], t.shows()["at"]))
+    p.s.stop()
+    p.that("when the session goes, that is said, with what starts it", t.until(lambda: "no session" in words(t, "status") or "door" in words(t, "status"), 15), words(t, "status"))
+
+
+def otherwise(p):
+    t = p.begin()
+    t.type("half a line")
+    t.key(F1)
+    p.that("F1 asks what one would have otherwise", t.until(lambda: "What would you have otherwise?" in t.shows()["card"] and "in rows, as a strip" in t.shows()["card"]), t.shows()["card"])
+    t.send(1, "larger \"numbers\"")
+    t.until(lambda: "larger" in t.shows()["card"])
+    t.key(apart.ENTER)
+    folder = os.path.join(p.data, "terminal", "otherwise")
+    p.that("it is kept with how it was", t.until(lambda: "Kept in" in t.said()) and json.loads(open(os.path.join(folder, "otherwise.jsonl"), encoding="utf-8").read().splitlines()[-1])["words"] == "larger \"numbers\"", t.said()[-300:])
+    row = json.loads(open(os.path.join(folder, "otherwise.jsonl"), encoding="utf-8").read().splitlines()[-1])
+    with open(row["picture"], "rb") as f:
+        head = f.read(24)
+    w = t.window()[3]
+    p.that("and a picture of this window, as large as it is", head[:8] == b"\x89PNG\r\n\x1a\n" and int.from_bytes(head[16:20], "big") == w[2] - w[0] and int.from_bytes(head[20:24], "big") == w[3] - w[1], (row, head))
+    p.that("the agent hears of it as a letter", until(lambda: "larger \"numbers\"" in letters(p), 8), letters(p))
+    p.that("and the line is as it was", t.shows()["line"] == "half a line" and t.shows()["card"] == "", t.shows())
+    n = len(os.listdir(folder))
+    t.key(F1)
+    t.until(lambda: t.shows()["card"])
+    t.send(1, "no")
+    t.key(apart.ESCAPE)
+    p.that("Escape keeps nothing, and the terminal stays", t.until(lambda: not t.shows()["card"]) and t.shown() and len(os.listdir(folder)) == n, os.listdir(folder))
+
+
+PARTS = {"keys": (keys, {}), "full": (full, {}), "places": (places, {}), "decisions": (decisions, {}), "rows": (rows, {}), "otherwise": (otherwise, {})}
 
 if __name__ == "__main__":
     sys.exit(own.tried(Part, PARTS))

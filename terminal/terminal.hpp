@@ -5,6 +5,7 @@
 
 #include "actions.hpp"
 #include "again.hpp"
+#include "arrangement.hpp"
 #include "aliases.hpp"
 #include "desk_door.hpp"
 #include "editor.hpp"
@@ -12,13 +13,16 @@
 #include "line.hpp"
 #include "link.hpp"
 #include "look.hpp"
+#include "outbox.hpp"
 #include "pane.hpp"
 #include "place.hpp"
+#include "place_view.hpp"
 #include "window.hpp"
 
 #include <options.hpp>
 #include <zengine.hpp>
 
+#include <array>
 #include <chrono>
 #include <places.hpp>
 
@@ -80,7 +84,7 @@ private:
   struct Asked {
     std::string label;
     const Command* command = nullptr;
-    enum class Why { Person, Letters, Approvals, Own, Follow, Reader, Fell } why = Why::Person;
+    enum class Why { Person, Letters, Approvals, Own, Follow, Reader, Fell, Status, People, Mail, Answer, Otherwise } why = Why::Person;
     std::vector<std::string> wake; ///< whom a letter is for
     bool prose = false;
   };
@@ -113,6 +117,58 @@ private:
   std::string still_running() const; ///< their names, or nothing
   zen::Rectangle area() const; ///< where a program in front is drawn
   void look_at_files();
+  // ---- the window's places, and what stands in them (face.cpp) ----
+  struct InPlace {
+    PlaceView* view = nullptr;
+    bool full = false;      ///< of the whole screen's arrangement
+    std::string chosen, open;
+    bool settings = false;  ///< its options stand there instead
+    std::vector<std::string> ids; ///< of its rows, as they were last
+    std::chrono::steady_clock::time_point changed{}; ///< and since when
+    std::chrono::steady_clock::time_point answered{}; ///< something in it, last
+  };
+  struct Arranged {
+    Arrangement is;
+    std::filesystem::file_time_type stamp{};
+  };
+  Arrangement& arrangement() { return _arranged[_full].is; }
+  const Arrangement& arrangement() const { return _arranged[_full].is; }
+  std::filesystem::path arrangement_file(bool full) const;
+  void read_arrangements(bool first = false);
+  void keep_arrangement(); ///< as it is now, in its file
+  void set_up_places();
+  std::vector<std::pair<zen::Component*, zen::Rectangle>> lay_places(const zen::Rectangle& room);
+  int at_place() const; ///< the one that has the keys
+  void go_to(int place);
+  bool places_hear(const std::function<bool(const char*)>& wanted, const std::vector<Stroke>& strokes);
+  void place_hears(int place, const std::vector<Stroke>& strokes);
+  void close_place(int place);
+  void toggle_full();
+  void draw_head(); ///< what can be done with the window, at its top
+  void ask_otherwise();
+  void keep_otherwise(const struct AsItWas& was, const std::string& words);
+  void choose_row(int place, const std::string& id);
+  void look_at_places(double dt);
+  bool place_heard(const Arrival& a, const Asked& asked);
+  Page page_of(int place);
+  Page choose(int place);
+  Page settings_of(int place);
+  Page decisions(int place);
+  Page workers(int place);
+  Page mail(int place);
+  Page how_it_is(int place);
+  static std::string one_line_of(const std::string& s);
+  struct Given { ///< an answer that is on its way
+    Question q;
+    std::string words;
+    std::chrono::steady_clock::time_point until{};
+    bool sent = false;
+    std::string wrong; ///< why it did not go
+  };
+  void give(const Question& q, const std::string& words, int place);
+  void send_answers(bool at_once);
+  void begin_line(const std::string& line);
+  void wake(const std::vector<std::string>& names);
   // ---- the desk, and what it hands to the prompt (desk_door.hpp) ----
   struct Desk { ///< what `desk` starts, and who else can write there; looked at once in a second
     Found found;
@@ -225,6 +281,36 @@ private:
   bool _desk_again = false;
   const Pane* _before_desk = nullptr;                   ///< where Ctrl+Shift+D goes back to; null: You
   Scrollback* _back = nullptr;
+  Places* _places = nullptr;
+  zen::Layout* _you = nullptr;
+  zen::Rectangle _you_box; ///< where that stands in the window
+  std::array<Arranged, 2> _arranged; ///< the strip's, and the whole screen's
+  std::map<int, InPlace> _in;
+  bool _pages_old = true;
+  double _sources = 9, _paged = 9;
+  Outbox _outbox;
+  std::string _outbox_at;
+  std::array<std::filesystem::file_time_type, 2> _outbox_stamps{};
+  std::vector<Given> _given;
+  struct Sent {
+    std::string words, asked, since;
+  };
+  std::map<std::string, Sent> _answered; ///< by the question's name, until it is asked anew
+  std::optional<loom::Value> _status;
+  struct Somebody {
+    std::string name, kind, held;
+    bool here = false;
+  };
+  std::vector<Somebody> _people;
+  struct Letter {
+    std::int64_t n = 0;
+    std::string from, to, about, text;
+    std::int64_t at = 0;
+  };
+  std::deque<Letter> _mail;
+  std::int64_t _mail_next = 0, _mail_seen = -1;
+  std::uint64_t _status_ask = 0, _people_ask = 0, _mail_ask = 0;
+  int _status_since = 9, _people_since = 9, _mail_since = 9;
   Resolved _row;          ///< what the row shows, and what Enter does
   bool _changed = false;  ///< it is not what it was, though the line is: Enter is only "I saw"
   int _updates = 0; ///< the first few alone
@@ -249,6 +335,8 @@ private:
   std::vector<Tab> _tabs;
   int _front = -1;
   zen::Layout* _head = nullptr;
+  zen::Layout* _bar = nullptr; ///< in it, at its end
+  std::string _bar_is;
   std::filesystem::file_time_type _own_stamp{};
   bool _newer_said = false;
   void look_at_keeper();

@@ -79,6 +79,9 @@ public:
   void where(std::int64_t* x, std::int64_t* y); ///< the middle of its window
   /// All of them, whole, as `in_order` has it.
   std::vector<zen::Rectangle> screens() const;
+  /// The terminal's own window as it is now, drawn by itself, as a PNG's bytes: nothing that lies over it or beside it is
+  /// on it. Empty where that cannot be had.
+  std::string picture() const;
   void put_away();
   /// The hotkey was pressed while it was in front: it is to be put away, which is Zengine's to do.
   bool to_hide();

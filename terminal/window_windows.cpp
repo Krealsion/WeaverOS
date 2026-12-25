@@ -4,6 +4,7 @@
 
 #include <small.hpp>
 #include <zengine/assets.hpp>
+#include <zengine/bitmap.hpp>
 #include <zengine/kept.hpp>
 
 #define WIN32_LEAN_AND_MEAN
@@ -99,7 +100,7 @@ struct Panel::Impl {
     return ::DefWindowProcW(w, m, a, b);
   }
 
-  /// What a check types: words, or "<scancode> <down> <again> <modifiers>".
+  /// What a check types: words, or "<scancode> <down> <again> <modifiers>"; or does with the mouse: "<x> <y> <down>".
   void take(const COPYDATASTRUCT& d) {
     const std::string said(static_cast<const char*>(d.lpData), d.cbData);
     SDL_Event e{};
@@ -107,6 +108,13 @@ struct Panel::Impl {
       typed.push_back(said);
       if (typed.size() > 1000) typed.pop_front();
       e.type = SDL_EVENT_TEXT_INPUT, e.text.text = typed.back().c_str();
+    } else if (d.dwData == 3) {
+      float x = 0, y = 0;
+      int down = -1;
+      std::istringstream(said) >> x >> y >> down;
+      SDL_Window* const w = SDL_GetWindows(nullptr) ? SDL_GetWindows(nullptr)[0] : nullptr;
+      e.type = SDL_EVENT_MOUSE_MOTION, e.motion.windowID = SDL_GetWindowID(w), e.motion.x = x, e.motion.y = y;
+      if (down >= 0) SDL_PushEvent(&e), e = {}, e.type = down ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP, e.button.windowID = SDL_GetWindowID(w), e.button.button = SDL_BUTTON_LEFT, e.button.down = down != 0, e.button.x = x, e.button.y = y;
     } else {
       int code = 0, down = 0, again = 0, with = 0;
       std::istringstream(said) >> code >> down >> again >> with;
@@ -238,6 +246,23 @@ void Panel::where(std::int64_t* x, std::int64_t* y) {
   *x = (r.left + r.right) / 2, *y = (r.top + r.bottom) / 2;
 }
 std::vector<zen::Rectangle> Panel::screens() const { return Impl::screens(); }
+std::string Panel::picture() const {
+  const HWND w = _->the_window();
+  RECT r{};
+  if (!w || !::GetWindowRect(w, &r) || r.right <= r.left || r.bottom <= r.top) return {};
+  zen::Bitmap out(r.right - r.left, r.bottom - r.top);
+  const HDC screen = ::GetDC(nullptr), mine = ::CreateCompatibleDC(screen);
+  const HBITMAP held = ::CreateCompatibleBitmap(screen, out.width, out.height);
+  const HGDIOBJ before = ::SelectObject(mine, held);
+  constexpr UINT all_of_it = 2; // PW_RENDERFULLCONTENT: also what the graphics card draws
+  BITMAPINFO how{};
+  how.bmiHeader = {sizeof(BITMAPINFOHEADER), out.width, -out.height, 1, 32, BI_RGB, 0, 0, 0, 0, 0};
+  const bool ok = ::PrintWindow(w, mine, all_of_it) && ::GetDIBits(mine, held, 0, UINT(out.height), out.pixels.data(), &how, DIB_RGB_COLORS) == out.height;
+  ::SelectObject(mine, before), ::DeleteObject(held), ::DeleteDC(mine), ::ReleaseDC(nullptr, screen);
+  if (!ok) return {};
+  for (std::size_t i = 0; i + 3 < out.pixels.size(); i += 4) std::swap(out.pixels[i], out.pixels[i + 2]), out.pixels[i + 3] = 255;
+  return zen::write_png(out);
+}
 bool Panel::to_hide() { return std::exchange(_->away, false); }
 bool Panel::to_quit() { return std::exchange(_->quit, false); }
 void Panel::come_up() {

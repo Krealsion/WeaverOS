@@ -317,6 +317,7 @@ Panel::~Panel() {
 
 std::string Panel::hotkey(const std::string&) { return {}; }
 std::vector<zen::Rectangle> Panel::screens() const { return Impl::screens(); }
+std::string Panel::picture() const { return {}; } // no desktop there gives a program a picture of its own window alone
 void Panel::opens(const Opening& how) {
   if (std::exchange(_->how, how) == how || !on_x11()) return; // on Wayland no program puts itself anywhere
   std::int64_t x = 0, y = 0;

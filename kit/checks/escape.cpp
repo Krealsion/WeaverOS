@@ -121,6 +121,7 @@ std::string tried(const Try& t) {
     const DWORD process = begin("ping.exe -n 300 127.0.0.1", t.what == "outlive" ? 0 : CREATE_BREAKAWAY_FROM_JOB, false);
     return process ? std::format("did: {}", process) : could_not(::GetLastError());
   }
+  if (t.what == "sleep") return ::Sleep(DWORD(std::atoi(t.at.c_str())) * 1000), "did";
   if (t.what == "surroundings") {
     char some[200] = {};
     return ::GetEnvironmentVariableA(t.at.c_str(), some, sizeof some) ? "did: " + std::string(some) : could_not(::GetLastError());

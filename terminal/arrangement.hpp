@@ -15,6 +15,7 @@
 #include <zengine/types.hpp>
 
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -77,6 +78,11 @@ public:
   void set(int place, const std::string& name, const std::string& value);
 
   bool buttons = false; ///< with buttons in it, and not rows alone
+  /// Places that stand in another window now: they keep where they are in the tree, and take no room here.
+  std::set<int> elsewhere;
+  std::vector<int> places() const; ///< all of them, in the order in which one reads
+  /// Another arrangement's places are counted from elsewhere, so that no two have one number.
+  void count_from(int first);
   bool operator==(const Arrangement&) const = default;
 
 private:
@@ -91,6 +97,7 @@ private:
   };
   int find(int place) const;
   void lay(int node, const zen::Rectangle& room, double between, std::vector<Put>& out) const;
+  bool here(int node) const; ///< whether anything of it stands in this window
   void write(int node, int deep, std::string& out) const;
   std::vector<Node> _nodes;
   int _root = 0, _next = 1;

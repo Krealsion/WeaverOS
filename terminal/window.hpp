@@ -6,6 +6,8 @@
 // Linux no program takes a key for itself: the desktop's own settings call `weaveros --show`, and that is heard on a
 // socket (window_linux.cpp).
 
+#include "windows.hpp"
+
 #include <zengine/types.hpp>
 
 #include <cstdint>
@@ -58,6 +60,10 @@ void in_order(std::vector<zen::Rectangle>& screens);
 /// "2" of so many is 1; -1 for a word that names none by its number, or one that is not there.
 int numbered(const std::string& screen, std::size_t many);
 
+/// The screens as they are now. A check may say others: three that are not alike, one of them gone.
+std::vector<ScreenIs> screens_now();
+std::vector<ScreenIs> screens_said(bool* are); ///< by a check, when one does
+
 class Panel {
 public:
   /// `title`: of the window Zengine makes, on this same thread. `tried`: a check drives it. On Windows that is on a
@@ -83,6 +89,8 @@ public:
   /// on it. Empty where that cannot be had.
   std::string picture() const;
   void put_away();
+  void raise(); ///< to the front, with the keyboard, where it stands
+  zen::Rectangle box() const; ///< its window's
   /// Called when something of the system's is there to be looked at (to_hide, to_quit): the window may rest.
   void on_news(std::function<void()> what);
   void news(); ///< there is some

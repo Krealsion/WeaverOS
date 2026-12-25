@@ -1,3 +1,4 @@
+#include "beside.hpp"
 #include "window.hpp"
 #include "keys.hpp"
 #include "place.hpp"
@@ -10,6 +11,7 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#include <shellscalingapi.h>
 
 #include <lm.h>
 #include <objbase.h>
@@ -87,6 +89,7 @@ struct Panel::Impl {
   bool tried = false;
   std::function<void()> news;
   std::deque<std::string> typed; ///< by a check; SDL holds on to the letters until they are read
+  SDL_WindowID to = 0; ///< the window that a check's mouse is in; its keys go where the program thinks they are
   bool away = false, quit = false, unseen = false, enter_was_down = false;
   ULONGLONG came_up = 0;
   int times = 0;
@@ -109,19 +112,26 @@ struct Panel::Impl {
     if (d.dwData == 1) {
       typed.push_back(said);
       if (typed.size() > 1000) typed.pop_front();
-      e.type = SDL_EVENT_TEXT_INPUT, e.text.text = typed.back().c_str();
+      e.type = SDL_EVENT_TEXT_INPUT, e.text.windowID = Beside::id_with_keys(), e.text.text = typed.back().c_str();
+    } else if (d.dwData == 4) { // from now on the keys and the mouse are for this one; 0: the first
+      to = SDL_WindowID(std::strtoul(said.c_str(), nullptr, 10));
+      return Beside::keys_to(to);
     } else if (d.dwData == 3) {
       float x = 0, y = 0;
       int down = -1;
       std::istringstream(said) >> x >> y >> down;
-      SDL_Window* const w = SDL_GetWindows(nullptr) ? SDL_GetWindows(nullptr)[0] : nullptr;
-      e.type = SDL_EVENT_MOUSE_MOTION, e.motion.windowID = SDL_GetWindowID(w), e.motion.x = x, e.motion.y = y;
-      if (down >= 0) SDL_PushEvent(&e), e = {}, e.type = down ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP, e.button.windowID = SDL_GetWindowID(w), e.button.button = SDL_BUTTON_LEFT, e.button.down = down != 0, e.button.x = x, e.button.y = y;
+      SDL_Window** const every = SDL_GetWindows(nullptr);
+      SDL_WindowID w = to;
+      for (int i = 0; !w && every && every[i]; ++i)
+        if (!Beside::is(SDL_GetWindowID(every[i]))) w = SDL_GetWindowID(every[i]);
+      SDL_free(every);
+      e.type = SDL_EVENT_MOUSE_MOTION, e.motion.windowID = w, e.motion.x = x, e.motion.y = y;
+      if (down >= 0) SDL_PushEvent(&e), e = {}, e.type = down ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP, e.button.windowID = w, e.button.button = SDL_BUTTON_LEFT, e.button.down = down != 0, e.button.x = x, e.button.y = y;
     } else {
       int code = 0, down = 0, again = 0, with = 0;
       std::istringstream(said) >> code >> down >> again >> with;
       e.type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
-      e.key.scancode = SDL_Scancode(code), e.key.down = down != 0, e.key.repeat = again != 0, e.key.mod = SDL_Keymod(with);
+      e.key.windowID = Beside::id_with_keys(), e.key.scancode = SDL_Scancode(code), e.key.down = down != 0, e.key.repeat = again != 0, e.key.mod = SDL_Keymod(with);
     }
     SDL_PushEvent(&e);
   }
@@ -283,6 +293,42 @@ void Panel::look() {
 int Panel::times_up() const { return _->times; }
 bool Panel::lies_over() { return true; }
 void before_windows(bool) {}
+std::vector<ScreenIs> screens_now() {
+  bool said = false;
+  if (auto all = screens_said(&said); said) return all;
+  std::vector<ScreenIs> out;
+  ::EnumDisplayMonitors(nullptr, nullptr, [](HMONITOR m, HDC, LPRECT, LPARAM to) -> BOOL {
+    MONITORINFOEXW info{};
+    info.cbSize = sizeof info;
+    if (!::GetMonitorInfoW(m, &info)) return TRUE;
+    const auto box = [](const RECT& r) { return zen::Rectangle{double(r.left), double(r.top), double(r.right - r.left), double(r.bottom - r.top)}; };
+    ScreenIs s{box(info.rcMonitor), box(info.rcWork), 1, {}};
+    UINT x = 96, y = 96;
+    if (SUCCEEDED(::GetDpiForMonitor(m, MDT_EFFECTIVE_DPI, &x, &y))) s.scale = double(x) / 96;
+    // "\\?\DISPLAY#DEL40F4#5&2c2a9f&0&UID4353#{...}": its make, and which one at which socket.
+    DISPLAY_DEVICEW which{};
+    which.cb = sizeof which;
+    if (::EnumDisplayDevicesW(info.szDevice, 0, &which, EDD_GET_DEVICE_INTERFACE_NAME)) {
+      std::string id;
+      for (const wchar_t* c = which.DeviceID; *c; ++c) id += *c < 128 ? char(*c) : '-';
+      const std::size_t make = id.find('#'), one = id.find('#', make + 1), end = id.find('#', one + 1);
+      if (end != std::string::npos) s.monitor = id.substr(make + 1, one - make - 1) + "-" + id.substr(id.rfind('&', end) + 1, end - id.rfind('&', end) - 1);
+    }
+    reinterpret_cast<std::vector<ScreenIs>*>(to)->push_back(std::move(s));
+    return TRUE;
+  }, reinterpret_cast<LPARAM>(&out));
+  std::ranges::sort(out, [](const ScreenIs& a, const ScreenIs& b) { return a.all.x != b.all.x ? a.all.x < b.all.x : a.all.y < b.all.y; });
+  return out;
+}
+void Panel::raise() {
+  if (_->tried) Beside::keys_to(0);
+  if (_->the_window()) ::SetForegroundWindow(_->window);
+}
+zen::Rectangle Panel::box() const {
+  RECT r{};
+  if (_->the_window()) ::GetWindowRect(_->window, &r);
+  return {double(r.left), double(r.top), double(r.right - r.left), double(r.bottom - r.top)};
+}
 double larger() { return 1; }
 bool quit_is_the_systems() { return false; } // SDL says it of the last window that is closed
 std::string Panel::root_trouble() {

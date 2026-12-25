@@ -1,6 +1,7 @@
 // What the terminal's windows do in the same way on each system. The rest is in window_windows.cpp and window_linux.cpp.
 
 #include "window.hpp"
+#include "beside.hpp"
 #include "keys.hpp"
 #include "pane.hpp"
 #include "place.hpp"
@@ -11,6 +12,7 @@
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <sstream>
 
 namespace terminal {
 
@@ -28,6 +30,7 @@ bool SDLCALL change_event(void*, SDL_Event* e) {
     if (e->key.scancode == SDL_SCANCODE_F11) e->key.scancode = SDL_Scancode(f11_as);
     if (e->key.scancode == SDL_SCANCODE_F12) e->key.scancode = SDL_Scancode(f12_as);
   }
+  if (Beside::takes(*e)) return false; // it is of another window of ours, and SDL would give it to the first
   // A window that rests has to draw itself anew in another size.
   if (the_panel && (e->type == SDL_EVENT_WINDOW_RESIZED || e->type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED || e->type == SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED || e->type == SDL_EVENT_WINDOW_EXPOSED)) the_panel->news();
   if (closing_hides && (e->type == SDL_EVENT_WINDOW_CLOSE_REQUESTED || (e->type == SDL_EVENT_QUIT && !quit_is_the_systems()))) {
@@ -80,6 +83,21 @@ int numbered(const std::string& screen, std::size_t many) { return screen.size()
 zen::Key key_with(char letter, zen::Key usual) {
   const SDL_Scancode at = SDL_GetScancodeFromKey(SDL_Keycode(letter), nullptr);
   return at == SDL_SCANCODE_UNKNOWN ? usual : zen::Key(at); // both are numbered as USB does it
+}
+
+std::vector<ScreenIs> screens_said(bool* are) {
+  *are = false;
+  std::vector<ScreenIs> out;
+  if (Place::here().told.empty()) return out;
+  std::ifstream in(Place::here().told.parent_path() / "screens.txt"); // "0 0 1920 1080 100 DEL40F4-1", each a row
+  for (std::string row; std::getline(in, row);) {
+    std::stringstream parts(row);
+    ScreenIs s;
+    if (!(parts >> s.all.x >> s.all.y >> s.all.width >> s.all.height >> s.scale >> s.monitor)) continue;
+    s.scale /= 100, s.room = s.all, s.room.height -= 48 * s.scale;
+    out.push_back(std::move(s));
+  }
+  return *are = !out.empty(), out;
 }
 
 void copy_words(const std::string& words) { SDL_SetClipboardText(words.c_str()); }

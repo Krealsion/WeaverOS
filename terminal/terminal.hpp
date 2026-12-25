@@ -3,6 +3,7 @@
 // The terminal: what is typed, the row that says what it comes to, and what came of it. The person
 // speaks in it as You, an ordinary guest of the session.
 
+#include "beside.hpp"
 #include "help_place.hpp"
 #include "actions.hpp"
 #include "again.hpp"
@@ -131,7 +132,7 @@ private:
   // ---- the window's places, and what stands in them (face.cpp) ----
   struct InPlace {
     PlaceView* view = nullptr;
-    bool full = false;      ///< of the whole screen's arrangement
+    int window = 0;         ///< that it is drawn in; 0: the first
     std::string chosen, open;
     bool settings = false;  ///< its options stand there instead
     std::vector<std::string> ids; ///< of its rows, as they were last
@@ -145,6 +146,7 @@ private:
   };
   struct Arranged {
     Arrangement is;
+    std::vector<WindowRow> windows; ///< that places of it have for themselves
     std::filesystem::file_time_type stamp{};
   };
   Arrangement& arrangement() { return _arranged[_full].is; }
@@ -153,6 +155,41 @@ private:
   void read_arrangements(bool first = false);
   void read_answers();
   void keep_arrangement(); ///< as it is now, in its file
+  void keep_arrangement(bool full);
+  void keep_of(int place); ///< the one that has this place
+  // ---- places in windows of their own (own_window.cpp) ----
+  static constexpr int of_full = 1000; ///< the whole screen's places are counted from there, so that no two have one number
+  struct OwnWindow {
+    std::unique_ptr<Beside> window;
+    Places* places = nullptr;
+    zen::Rectangle box; ///< where it was put, or came to rest
+    bool is_full = false;
+  };
+  Arrangement& holds(int place);
+  const Arrangement& holds(int place) const;
+  int meant_for(int place) const;
+  int window_of(int place) const;
+  int window_with_keys() const;
+  int window_beside(int n, Way way) const; ///< the next one that way on the desktop, or -1
+  int first_in(int n) const;
+  WindowRow* row_of_window(int n);
+  std::string names_in(int n) const;
+  std::vector<int> places_in_order() const;
+  Arrangement seen_in(int n) const;
+  void look_at_windows(std::chrono::steady_clock::time_point now);
+  void put_windows_right();
+  bool open_window(int n, const WindowRow& row, const zen::Rectangle& box);
+  void shut_window(int n);
+  void dress_window(int n);
+  std::vector<std::pair<zen::Component*, zen::Rectangle>> lay_window(int n, const zen::Rectangle& room);
+  void own_window(int place); ///< out into one, or back to where it was
+  void bring_home(int n);
+  void full_window(int n);
+  void window_to_next_screen(int n);
+  void windows_begin(double dt);
+  void windows_end(double dt);
+  void put_there(int place, const std::string& what);
+  void step(double dt);
   void set_up_places();
   std::vector<std::pair<zen::Component*, zen::Rectangle>> lay_places(const zen::Rectangle& room);
   int at_place() const; ///< the one that has the keys
@@ -166,8 +203,8 @@ private:
   void keep_otherwise(const struct AsItWas& was, const std::string& words);
   void choose_row(int place, const std::string& id);
   // ---- help, over all of them (help_place.cpp) ----
-  static constexpr int over_all = 1000; ///< its number, which no place of an arrangement has
-  std::string what_in(int place) const { return place == over_all ? "help" : arrangement().what(place); }
+  static constexpr int over_all = 1000000; ///< its number, which no place of an arrangement has
+  std::string what_in(int place) const { return place == over_all ? "help" : holds(place).what(place); }
   std::unique_ptr<HelpState> _help;
   Told _detail; ///< of the part that is pointed at or stood on, while a page is made
   void toggle_help();
@@ -364,7 +401,12 @@ private:
   zen::Layout* _you = nullptr;
   zen::Rectangle _you_box; ///< where that stands in the window
   std::array<Arranged, 2> _arranged; ///< the strip's, and the whole screen's
-  std::map<int, InPlace> _in;
+  std::map<int, OwnWindow> _beside; ///< the strip's from 102 on
+  std::vector<ScreenIs> _screens;
+  std::chrono::steady_clock::time_point _screens_looked{};
+  bool _windows_old = true;
+  int _window_refused = 0;
+  std::map<int, InPlace> _in; ///< after the windows, as their parts are in these
   bool _pages_old = true;
   void look_at_rest(std::chrono::steady_clock::time_point now);
   std::chrono::steady_clock::time_point _stepped{}, _stirred{}, _mouse_stirred{}; ///< the last: only the mouse

@@ -10,6 +10,7 @@
 #include "keys.hpp"
 
 #include <zengine/ui/components.hpp>
+#include <zengine/ui/interface.hpp>
 #include <zengine/ui/layout.hpp>
 
 #include <chrono>
@@ -168,6 +169,7 @@ public:
   std::function<std::vector<std::pair<zen::Component*, zen::Rectangle>>(const zen::Rectangle& room)> boxes;
   std::vector<zen::Rectangle> lines; ///< between them, and the focused one's edge last
   zen::Rectangle edge;
+  zen::Assets* assets() const { return ui() ? ui()->assets() : nullptr; } ///< for another window of the same program
 
 protected:
   void place(const zen::Rectangle& box) override;

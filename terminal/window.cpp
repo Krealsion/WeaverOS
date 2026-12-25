@@ -32,7 +32,7 @@ std::deque<SDL_Event> mouse_waits;
 bool button_went = false;
 bool mouse_has_to_wait(const SDL_Event& e) {
   const bool button = e.type == SDL_EVENT_MOUSE_BUTTON_DOWN || e.type == SDL_EVENT_MOUSE_BUTTON_UP;
-  if (!button && e.type != SDL_EVENT_MOUSE_MOTION) return false;
+  if (!button && e.type != SDL_EVENT_MOUSE_MOTION && e.type != SDL_EVENT_MOUSE_WHEEL && e.type != SDL_EVENT_WINDOW_MOUSE_ENTER && e.type != SDL_EVENT_WINDOW_MOUSE_LEAVE) return false;
   if (button_went && mouse_waits.size() < 200) return mouse_waits.push_back(e), true;
   return button_went = button_went || button, false;
 }
@@ -50,7 +50,7 @@ bool SDLCALL change_event(void*, SDL_Event* e) {
     if (e->key.scancode == SDL_SCANCODE_F12) e->key.scancode = SDL_Scancode(f12_as);
   }
   if (Beside::takes(*e)) return false; // it is of another window of ours, and SDL would give it to the first
-  if (the_panel && mouse_has_to_wait(*e)) return false;
+  if (the_panel && mouse_has_to_wait(*e)) return the_panel->news(), false; // at rest no step would come for it
   // A window that rests has to draw itself anew in another size.
   if (the_panel && (e->type == SDL_EVENT_WINDOW_RESIZED || e->type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED || e->type == SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED || e->type == SDL_EVENT_WINDOW_EXPOSED)) the_panel->news();
   if (closing_hides && (e->type == SDL_EVENT_WINDOW_CLOSE_REQUESTED || (e->type == SDL_EVENT_QUIT && !quit_is_the_systems()))) {

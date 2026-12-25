@@ -136,7 +136,9 @@ void Beside::begin(double dt) {
     // What the mouse does after a button waits for the next step, as in the first window (window.cpp).
     const auto button = std::ranges::find_if(now, [](const Event& e) { return e.kind == Event::Kind::MouseDown || e.kind == Event::Kind::MouseUp; });
     if (button != now.end()) {
-      const auto waits = std::stable_partition(button + 1, now.end(), [](const Event& e) { return e.kind != Event::Kind::MouseDown && e.kind != Event::Kind::MouseUp && e.kind != Event::Kind::MouseMove; });
+      const auto waits = std::stable_partition(button + 1, now.end(), [](const Event& e) {
+        return e.kind != Event::Kind::MouseDown && e.kind != Event::Kind::MouseUp && e.kind != Event::Kind::MouseMove && e.kind != Event::Kind::MouseAway && e.kind != Event::Kind::Wheel;
+      });
       _->came.assign(std::make_move_iterator(waits), std::make_move_iterator(now.end())), now.erase(waits, now.end());
     }
   }

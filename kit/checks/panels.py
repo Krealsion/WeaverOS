@@ -456,8 +456,9 @@ def titles(p):
     drag(t, title(t, "letters"), title(t, "letters"), steps=1)
     p.that("a click on a title goes there", t.until(lambda: t.shows()["at"] == "letters"), t.shows()["at"])
     time.sleep(0.6)
+    spot = title(t, "status")  # asked for once: that takes a while itself, and on a busy PC too long for a double click
     for _ in range(2):
-        mouse(t, *title(t, "status"), 1), mouse(t, *title(t, "status"), 0)
+        mouse(t, *spot, 1), mouse(t, *spot, 0)
     p.that("a double click has it over the whole window", t.until(lambda: t.shows()["alone"] == "status"), t.shows()["alone"])
     time.sleep(0.6)
     for _ in range(2):

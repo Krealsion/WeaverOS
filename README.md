@@ -32,6 +32,9 @@ room, which is kept apart from your own things. You can break nothing in there. 
 
 ![WeaverOS over the whole screen](docs/pictures/whole.png)
 
+**Your agent can be in it with you.** Any program that speaks MCP and starts a server on your PC can connect. WeaverOS is made with Claude Code, and its tools were tried with Codex, Gemini CLI and opencode too:
+[the line for yours](docs/agents.md#register-the-tools).
+
 ## Where to go from here
 
 | You want to | Read |

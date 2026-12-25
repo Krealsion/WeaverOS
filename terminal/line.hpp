@@ -48,6 +48,7 @@ struct Resolved {
   bool desk = false;                ///< a program: the desk, which has a door to the prompt (desk_door.hpp)
   std::string beware;               ///< what is to be known before Enter
   std::string note;                 ///< what was known already, said faintly
+  std::string does;                 ///< for Local: what Enter does, where the word alone does not say it
   std::string wrong, right;
 
   /// Whether Enter does something.
@@ -71,6 +72,9 @@ struct Around {
   std::string desk_beware;                                           ///< who else can write where it is, in words, or nothing
   std::string desk_note;                                             ///< the same, once the person has seen it
   bool desk_runs = false;                                            ///< in a tab: `desk` goes there
+  /// A key as somebody writes it, by the name that it has here; or why no line can have it, or what it does now.
+  struct KeyIs { std::string name, wrong, now; };
+  std::function<KeyIs(const std::string& key)> key = {};
 };
 
 Resolved resolve(const std::string& typed, const Around& around);

@@ -6,8 +6,8 @@ review: 01 prose, 02 lines that are not whole, 03 refused or no answer, 04 a pre
 05 words that look like an approval, 06 something to approve while the panel is away, 12 a hold.
 """
 CHECK = {"seconds": 60, "needs": ["desk"], "parts": {
-    "lines": {}, "changes": {}, "answers": {}, "logs": {}, "holds": {}, "first": {}, "fresh": {},
-    "lines-wayland": {"needs": ["linux", "wayland"]}, "changes-wayland": {"needs": ["linux", "wayland"]}, "answers-wayland": {"needs": ["linux", "wayland"]},
+    "lines": {}, "changes": {}, "aliases": {}, "answers": {}, "logs": {}, "holds": {}, "first": {}, "fresh": {},
+    "lines-wayland": {"needs": ["linux", "wayland"]}, "changes-wayland": {"needs": ["linux", "wayland"]}, "aliases-wayland": {"needs": ["linux", "wayland"]}, "answers-wayland": {"needs": ["linux", "wayland"]},
     "logs-wayland": {"needs": ["linux", "wayland"]}, "holds-wayland": {"needs": ["linux", "wayland"]}, "first-wayland": {"needs": ["linux", "wayland"]},
     "fresh-wayland": {"needs": ["linux", "wayland"]}}}
 
@@ -197,6 +197,42 @@ def changes(p):
     p.that("a key of an alias's puts its line there, not yet entered", (t.key(apart.L, apart.CTRL), t.until(lambda: "living.Who" in t.row()))[1], t.row())
     t.clear()
     p.that("an alias with a word of its own", t.enter("trace 0", "(next: --since"), t.said()[-300:])
+
+
+def aliases(p):
+    """`alias`: one is put in and used at once, another's row and remark stay, a key gets a line, and it is taken out and put back."""
+    file = os.path.join(p.data, "terminal", "aliases.txt")
+    mine = "# mine\r\n  go   =  keep  \r\n#old = who"
+
+    def there():
+        with open(file, "rb") as f:
+            return f.read().decode("utf-8")
+    with open(file, "wb") as f:
+        f.write(mine.encode())
+    t = p.begin()
+    t.type("alias now-here = status")
+    p.that("before Enter it is said what it will be, and what its line does", t.until(lambda: "puts in your alias: now-here = status" in t.row() and "it comes to: ask @living.desk living.AskStatus" in t.row()), t.row())
+    p.that("and nothing is written yet", there() == mine, there())
+    t.key(apart.ENTER)
+    p.that("Enter puts it in, and all else in the file is as it was", t.until(lambda: "'now-here' stands for `status` now" in t.said()) and there() == mine + "\r\nnow-here = status\r\n", there())
+    p.that("the very next line can be it", t.enter("now-here", "Here now: joshua"), t.said()[-300:])
+    said = t.said()
+    for line, says in (("alias status = who", "stays that"), ("alias round = round", "go round"), ("alias go =", "nothing is taken out by that")):
+        t.type(line)
+        ok = t.until(lambda: says in t.row(), 4)
+        t.key(apart.ENTER)
+        time.sleep(0.25)
+        p.that("'%s' says why not, and Enter does nothing" % line, ok and t.said() == said and there() == mine + "\r\nnow-here = status\r\n", (t.row(), there()))
+        t.clear()
+    p.that("a key gets a line", t.enter("alias key ctrl+l = who", "Ctrl+L puts `who` on your line now"), t.said()[-300:])
+    p.that("and puts it there, not yet entered", (t.key(apart.L, apart.CTRL), t.until(lambda: "living.Who" in t.row()))[1], t.row())
+    t.clear()
+    p.that("`alias` lists them", t.enter("alias", "key Ctrl+L  who"), t.said()[-400:])
+    p.that("one is taken out, and the line that has it back is said", t.enter("alias drop go", "`alias go = keep` puts it back"), t.said()[-300:])
+    p.that("its row went, and no other", there() == "# mine\r\n#old = who\r\nnow-here = status\r\nkey Ctrl+L = who\r\n", there())
+    t.type("go")
+    p.that("it is no word any more", t.until(lambda: "text=go" in t.row() or "nearly" in t.row()), t.row())
+    t.clear()
 
 
 def answers(p):
@@ -490,7 +526,7 @@ def fresh(p):
         until(lambda: "the keeper ends" in p.s.read("keeper.log"), 10)
 
 
-PARTS = {"lines": (lines, {}), "changes": (changes, {}), "answers": (answers, {"asking": True}),
+PARTS = {"lines": (lines, {}), "changes": (changes, {}), "aliases": (aliases, {}), "answers": (answers, {"asking": True}),
          "logs": (logs, {}), "holds": (holds, {"asking": True}), "first": (first, {}), "fresh": (fresh, {"up": False})}
 PARTS.update({name + "-wayland": part for name, part in PARTS.items()})  # Linux' other display
 

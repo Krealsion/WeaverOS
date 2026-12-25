@@ -1,0 +1,765 @@
+// Help as a place of the terminal's window (help_place.hpp): what its pages say, and what a key does in them.
+
+#include "help_place.hpp"
+#include "actions.hpp"
+#include "line_words.hpp"
+#include "terminal.hpp"
+
+#include <small.hpp>
+
+#include <zengine/assets.hpp>
+
+#include <algorithm>
+#include <cstdlib>
+#include <format>
+
+namespace terminal {
+
+using namespace zen;
+using zen::detail::utf8;
+using Clock = std::chrono::steady_clock;
+using Tone = PageRow::Tone;
+using Shape = PageRow::Shape;
+using At = HelpState::At;
+using Writes = HelpState::Writes;
+
+namespace {
+/// What differs from one run to the next and says nothing: numbers, builds, times.
+std::string alike(const std::string& s) {
+  std::string out;
+  const auto is = [](char c) { return (c >= '0' && c <= '9') || c == ':' || c == '.'; };
+  const auto hex = [](char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'); };
+  for (std::size_t i = 0; i < s.size();) {
+    std::size_t h = i, n = i;
+    while (h < s.size() && hex(s[h])) ++h;
+    if (h - i >= 7) { out += '#', i = h; continue; }
+    if (s[i] >= '0' && s[i] <= '9') {
+      while (n < s.size() && is(s[n])) ++n;
+      while (n > i + 1 && (s[n - 1] == '.' || s[n - 1] == ':')) --n;
+      out += '#', i = n;
+      continue;
+    }
+    out += s[i] == '\\' ? '/' : s[i];
+    ++i;
+  }
+  return out;
+}
+std::string check_room() {
+  char* value = nullptr;
+#if defined(_WIN32)
+  std::size_t size = 0;
+  std::string out = _dupenv_s(&value, &size, "WEAVEROS_CHECK_ROOM") == 0 && value ? value : "";
+  std::free(value);
+  return out;
+#else
+  return (value = std::getenv("WEAVEROS_CHECK_ROOM")) ? value : "";
+#endif
+}
+/// The room's own folder, as one sees it.
+std::string shown(std::string s) {
+  for (std::size_t at; (at = s.find("{room}")) != std::string::npos;) s.replace(at, 6, "(room)");
+  return s;
+}
+std::string joined(const std::vector<std::string>& rows) {
+  std::string out;
+  for (const std::string& r : rows) out += (out.empty() ? "" : "\n") + r;
+  return out;
+}
+/// One row of JSON.
+std::string one_row(const Kept& all) {
+  std::string out;
+  bool start = false;
+  for (const char c : all.to_text())
+    if (c == '\n') start = true;
+    else if (!start || c != ' ') start = false, out += c;
+  return out;
+}
+std::string text(const Kept& in, const char* name) {
+  const Kept* v = in.find(name);
+  return v && v->as_text() ? harmless(*v->as_text(), true) : std::string{};
+}
+PageRow title(std::string words) { return {.words = std::move(words), .shape = Shape::Title}; }
+PageRow heading(std::string words, Tone tone = Tone::Faint) { return {.words = std::move(words), .tone = tone, .shape = Shape::Heading}; }
+PageRow sentence(std::string words, Tone tone = Tone::Plain, int least = 0) { return {.words = std::move(words), .tone = tone, .shape = Shape::Sentence, .least = least}; }
+std::string about_minutes(int n) { return n ? std::format("{} min", n) : ""; }
+} // namespace
+
+// ---- there and back ----
+
+/// Over the whole window, about the word that the caret is on; and the same key goes back to where one was.
+void Terminal::toggle_help() {
+  if (_in.contains(over_all)) return close_help();
+  const int from = at_place();
+  if (!_help) _help = std::make_unique<HelpState>();
+  HelpState& h = *_help;
+  const Place& place = Place::here();
+  h.book = HelpBook::read(place.source / "help"), h.known = Known::read(place.own() / "quests.json"), h.from = from;
+  InPlace& in = _in[over_all];
+  in.full = _full;
+  in.view = &_places->add<PlaceView>();
+  in.view->on_choose = [this](const std::string& id) { help_chosen(id, true); };
+  in.view->on_clicked_in = [this] { _pages_old = true; };
+  in.view->on_part = [this](const std::string& id) { _help->on = _help->on == id ? "" : id, _help->writes = Writes::None, _pages_old = true; };
+  in.view->not_mine = [this](const Stroke& s) { return _keys.wants(s); };
+  go_to(over_all);
+  if (from != arrangement().you() || _front >= 0 || trimmed(_text).empty()) return;
+  // Something stands on the line: that is what one wants to know about, and most of all the part the caret is at.
+  if (const Command* c = command_of(_text)) {
+    h.before.clear(), help_to(At::Word, c->word);
+    for (const Told& t : parts_of(_text, nullptr, h.book))
+      if (_line->caret() >= t.from && _line->caret() <= t.to)
+        for (const Wants& w : c->wants)
+          if (says_of(w, h.book.entry(c->word)) == t.is) h.on = "part/" + w.field;
+  }
+}
+void Terminal::close_help() {
+  const auto at = _in.find(over_all);
+  if (at == _in.end()) return;
+  at->second.view->remove(), _in.erase(at);
+  const int to = _help->from;
+  go_to(arrangement().has(to) ? to : arrangement().you());
+}
+void Terminal::help_to(At at, const std::string& id) {
+  HelpState& h = *_help;
+  if (h.at != at || h.id != id) h.before.emplace_back(h.at, h.id);
+  if (h.before.size() > 50) h.before.erase(h.before.begin());
+  h.at = at, h.id = id, h.on.clear(), h.pointed.clear();
+  h.writes = at == At::Board ? Writes::Finder : at == At::Quest ? Writes::Room : Writes::None;
+  if (const auto in = _in.find(over_all); in != _in.end()) in->second.chosen.clear(), in->second.view->body().scroll_to({});
+  _pages_old = true;
+}
+void Terminal::help_back() {
+  HelpState& h = *_help;
+  if (h.before.empty()) return h.at == At::Board ? close_help() : help_to(At::Board, "");
+  const auto [at, id] = h.before.back();
+  help_to(at, id), h.before.pop_back(), h.before.pop_back();
+  if (at == At::Board) h.writes = Writes::None;
+}
+
+// ---- the room ----
+
+void Terminal::open_quest(const std::string& id) {
+  HelpState& h = *_help;
+  const Quest* q = h.book.quest(id);
+  if (!q) return;
+  help_to(At::Quest, id);
+  if (h.room.quest == id && (h.room.talk || !h.room.why_not.empty())) return;
+  h.hints = q->goals.empty() ? 3 : 0, h.step = 0, h.put.clear(), h.put_in = false, h.closed.erase(id), h.typed.clear(), h.line.set("");
+  h.name.set(q->tool ? q->tool->name : "");
+  h.room = {}, h.room.quest = id;
+  if (!h.known.told_of_rooms) return h.tell_first = true, h.writes = Writes::None, void();
+  make_room();
+}
+void Terminal::make_room() {
+  HelpState& h = *_help;
+  const Quest* q = h.book.quest(h.room.quest);
+  if (!q) return;
+  h.room = {}, h.room.quest = q->id, h.step = 0;
+  const Place& place = Place::here();
+  // A check may have another program in the room's place, that speaks as it does.
+  const std::string other = place.told.empty() ? "" : check_room();
+  h.room.talk = std::make_unique<Errand>("room", !other.empty() ? start_of(python(), {"-B", other}) : start_of(place.file, {"--chore", "room"}), place.source, true);
+  h.room.talk->on_news([w = waker()] { w.wake(); });
+  Kept make(Kept::Map{});
+  make["make"] = utf8(q->file);
+  h.room.talk->tell(one_row(make));
+  h.writes = Writes::Room, _pages_old = true;
+}
+void Terminal::room_does(const std::string& line, int step) {
+  HelpState& h = *_help;
+  Practice& r = h.room;
+  if (!r.talk || trimmed(line).empty()) return;
+  if (!r.made || r.runs()) return r.waits.emplace_back(line, step), void(_pages_old = true);
+  if (const Quest* q = h.book.quest(r.quest); q && step < 0)
+    for (std::size_t i = 0; i < q->steps.size(); ++i)
+      if (trimmed(q->steps[i].type) == trimmed(line)) { // one line may stand in two steps: it is the first that was not done
+        step = int(i);
+        if (std::ranges::none_of(r.did, [&](const Practice::Did& d) { return d.step == int(i); })) break;
+      }
+  for (auto& [_, is] : r.files)
+    if (is != "gone") is = "there";
+  std::erase_if(r.files, [](const auto& f) { return f.second == "gone"; });
+  r.did.push_back({line, "", true, false, ++r.n, step, {}, Clock::now()});
+  if (r.did.size() > 60) r.did.pop_front();
+  Kept run(Kept::Map{});
+  run["run"] = line, run["n"] = std::int64_t(r.n);
+  r.talk->tell(one_row(run)), _pages_old = true;
+}
+void Terminal::room_answer(bool yes) {
+  Practice& r = _help->room;
+  if (!r.asks || !r.talk) return;
+  Kept row(Kept::Map{});
+  row["answer"] = yes ? "yes" : "no";
+  r.did.empty() ? void() : void(r.did.back().came += (r.did.back().came.empty() ? "" : "\n") + ("You answered: " + (yes ? r.asks->yes : r.asks->no)));
+  r.asks.reset(), r.talk->tell(one_row(row)), _help->writes = Writes::Room, _pages_old = true;
+}
+/// What it said, row by row.
+void Terminal::look_at_room() {
+  if (!_help || !_help->room.talk) return;
+  HelpState& h = *_help;
+  Practice& r = h.room;
+  const Quest* q = h.book.quest(r.quest);
+  for (const std::string& row : r.talk->said()) {
+    _pages_old = true;
+    const auto all = Kept::from_text(row);
+    if (!all || !all->map()) {
+      if (!r.made) r.why_not = harmless(row);
+      continue;
+    }
+    if (const std::string no = text(*all, "not"); !no.empty()) {
+      if (!r.made) r.why_not = no;
+      else if (r.runs()) r.did.back().came = no, r.did.back().ok = false, r.did.back().ended = true;
+    }
+    if (const Kept* made = all->find("made"); made && made->as_bool().value_or(false)) r.made = true;
+    if (const Kept* files = all->find("files"); files && files->list())
+      for (const Kept& f : *files->list())
+        if (f.list() && f.list()->size() == 2 && (*f.list())[0].as_text() && (*f.list())[1].as_text()) {
+          const std::string name = harmless(*(*f.list())[0].as_text()), is = harmless(*(*f.list())[1].as_text());
+          const auto at = std::ranges::find(r.files, name, [](const auto& each) { return each.first; });
+          if (at != r.files.end()) at->second = is;
+          else r.files.emplace_back(name, is);
+        }
+    if (const Kept* asks = all->find("asks"); asks && asks->map()) {
+      r.asks = Practice::Asks{text(*asks, "about"), text(*asks, "says"), "Yes", "No"};
+      if (const Kept* buttons = asks->find("buttons"); buttons && buttons->list()) {
+        const auto name = [&](std::size_t i, const std::string& usual) {
+          const auto& all_of = *buttons->list();
+          return i < all_of.size() && all_of[i].list() && all_of[i].list()->size() > 1 && (*all_of[i].list())[1].as_text() ? harmless(*(*all_of[i].list())[1].as_text()) : usual;
+        };
+        r.asks->yes = name(0, "Yes"), r.asks->no = name(buttons->list()->size() - 1, "No");
+      }
+      h.writes = Writes::None, h.quiet = Clock::now() + std::chrono::milliseconds(500);
+    }
+    if (const Kept* came = all->find("came"); came && came->as_text() && r.runs()) {
+      Practice::Did& d = r.did.back();
+      const Kept* ok = all->find("ok");
+      std::string words = trimmed(harmless(*came->as_text(), true));
+      if (d.step >= 0 && q && !q->steps[std::size_t(d.step)].shows.empty()) d.other = other_rows(alike(joined(q->steps[std::size_t(d.step)].shows)), alike(words));
+      const std::size_t before = d.came.empty() ? 0 : std::size_t(std::ranges::count(d.came, '\n')) + 1;
+      for (std::size_t& n : d.other) n += before;
+      d.came += (d.came.empty() ? "" : "\n") + shown(words), d.ok = !ok || ok->as_bool().value_or(true), d.ended = true;
+    }
+    if (const Kept* goal = all->find("goal"); goal && goal->map()) {
+      r.goal.clear();
+      if (const Kept* of = goal->find("of"); of && of->list())
+        for (const Kept& each : *of->list()) r.goal.push_back(each.as_bool().value_or(false));
+      const Kept* done = goal->find("done");
+      if (done && done->as_bool().value_or(false) && !std::exchange(r.done, true)) quest_is_done();
+    }
+  }
+  if (r.talk->ended()) {
+    if (r.why_not.empty()) r.why_not = r.made ? "The room has ended." : "The room could not be made.";
+    if (r.runs()) r.did.back().ended = true, r.did.back().ok = false;
+    r.talk.reset(), r.waits.clear(), r.asks.reset(), _pages_old = true;
+  }
+  if (r.talk && r.made && !r.runs() && !r.waits.empty()) {
+    const auto [line, step] = r.waits.front();
+    r.waits.pop_front(), room_does(line, step);
+  }
+  if (r.runs()) _pages_old = _pages_old || Clock::now() - r.did.back().since > std::chrono::seconds(1);
+}
+/// The moment that one remembers. What was on its way to the line does nothing here.
+void Terminal::quest_is_done() {
+  HelpState& h = *_help;
+  const Quest* q = h.book.quest(h.room.quest);
+  if (!q) return;
+  h.closed.erase(q->id), h.on.clear(), h.writes = Writes::None, h.quiet = Clock::now() + std::chrono::milliseconds(1500);
+  if (const auto in = _in.find(over_all); in != _in.end()) in->second.view->body().scroll_to({});
+  std::erase_if(h.known.did, [&](const Known::Did& d) { return d.quest == q->id; });
+  h.known.did.push_back({q->id, q->title, q->know, living::local_time()});
+  keep_known();
+}
+void Terminal::keep_known() {
+  const auto file = Place::here().own() / "quests.json";
+  if (!write_whole(file, _help->known.to_text())) say(Said::By::Trouble, "", utf8(file) + " could not be written: what you know is not kept.");
+}
+
+// ---- its pages ----
+
+Page Terminal::help_page() {
+  HelpState& h = *_help;
+  h.parts.clear();
+  Page page;
+  switch (h.at) {
+  case At::Quest: page = quest_page(); break;
+  case At::Word: page = word_page(); break;
+  case At::Words: page = words_page(); break;
+  case At::Keys: page = keys_page(); break;
+  case At::Known: page = known_page(); break;
+  default: page = board();
+  }
+  page.widest = 118;
+  if (h.at != At::Board) page.deeds.push_back({mark('b'), "Back", [this] { help_back(); }});
+  page.deeds.push_back({_keys.of("help"), "To your line", [this] { close_help(); }});
+  return page;
+}
+/// A letter by itself is a mark only where nobody writes.
+std::string Terminal::mark(char letter) const { return _help->writes == Writes::None ? std::string(1, letter) : std::string("Ctrl+") + char(letter - 'a' + 'A'); }
+
+Page Terminal::board() {
+  HelpState& h = *_help;
+  Page page;
+  page.title = "Help";
+  page.rows.push_back(title("What do you want to be able to do?"));
+  page.rows.push_back({.words = h.finder.text, .tone = Tone::Strong, .sign_tone = Tone::Good, .shape = Shape::Sheet, .prompt = "find > ", .caret = h.writes == Writes::Finder ? std::ptrdiff_t(h.finder.caret) : -1});
+  if (h.finder.text.empty()) page.rows.push_back(sentence("Type a few letters of it, or take one below: Up, Down and Enter.", Tone::Faint));
+  const std::string& chosen = _in[over_all].chosen;
+  int n = 0;
+  const auto put = [&](const Quest& q) {
+    const bool done = h.known.has(q.id), on = "quest:" + q.id == chosen, goes = h.room.quest == q.id && h.room.talk;
+    PageRow r{.id = "quest:" + q.id, .mark = ++n < 10 ? std::to_string(n) : "", .sign = done ? "\xe2\x9c\x93" : goes ? "\xe2\x97\x90" : "\xe2\x97\x8b", .words = q.title, .tone = on ? Tone::Strong : Tone::Plain,
+              .right = about_minutes(q.minutes), .sign_tone = done ? Tone::Good : goes ? Tone::Ask : Tone::Faint, .unmarked = n > 9};
+    if (on) {
+      r.more = (q.wish.empty() ? q.use : q.wish) + (q.goal.empty() ? "" : "\nWhat is wanted: " + q.goal);
+      if (done) r.more += "\nYou know: " + q.know;
+      r.deeds.push_back({"Enter", goes ? "Go on" : done ? "Once more" : q.goals.empty() ? "Read it" : "Begin", [this, id = q.id] { open_quest(id); }, true});
+    }
+    page.rows.push_back(std::move(r));
+  };
+  if (!trimmed(h.finder.text).empty()) {
+    const auto all = find_in(h.book, h.finder.text);
+    for (const auto& [is, over] : {std::pair{FoundInHelp::Is::Quest, "To do"}, {FoundInHelp::Is::Word, "Words"}, {FoundInHelp::Is::Key, "Keys"}}) {
+      int many = 0;
+      for (const FoundInHelp& f : all) {
+        if (f.is != is || many == 5) continue;
+        if (many++ == 0) page.rows.push_back(heading(over));
+        if (is == FoundInHelp::Is::Quest) put(*h.book.quest(f.id));
+        else if (is == FoundInHelp::Is::Word) page.rows.push_back({.id = "word:" + f.id, .words = f.says, .tone = "word:" + f.id == chosen ? Tone::Strong : Tone::Plain, .rows = 1, .name = f.title});
+        else page.rows.push_back({.id = "key:" + f.id, .words = f.says, .right = _keys.of(f.id), .rows = 1, .name = f.title});
+      }
+    }
+    if (all.empty()) page.rows.push_back(sentence("Nothing here is called so. Other words for it may find it; and " + _keys.of("otherwise") + " tells us what you were looking for.", Tone::Faint));
+    return page;
+  }
+  for (const HelpDoor& d : h.book.doors) {
+    bool first = true;
+    for (const std::string& id : d.quests)
+      if (const Quest* q = h.book.quest(id)) {
+        if (std::exchange(first, false)) page.rows.push_back(heading(d.title));
+        put(*q);
+      }
+    if (!first && !d.later.empty()) page.rows.push_back({.sign = " ", .words = "later: " + small(d.later.front().substr(0, 1)) + d.later.front().substr(std::min<std::size_t>(1, d.later.front().size())) + (d.later.size() > 1 ? std::format(", and {} more", d.later.size() - 1) : ""), .tone = Tone::Faint, .rows = 1, .unmarked = true});
+  }
+  if (h.book.quests.empty()) page.rows.push_back(sentence("No quests came with this WeaverOS. Its words and keys are here all the same.", Tone::Faint));
+  page.rows.push_back(heading("To look up"));
+  const auto more = [&](const char* id, const char* name, std::string says) { page.rows.push_back({.id = id, .words = std::move(says), .name = std::format("{:<18}", name)}); };
+  if (!h.known.did.empty()) more("known", "What you know", std::format("{} {} worth keeping", h.known.did.size(), h.known.did.size() == 1 ? "sentence" : "sentences"));
+  more("words", "Every word", "what each does, how it is written, and an example");
+  more("keys", "Every key", "and which you can change");
+  more("options", "What you can set", "puts `config` onto your line");
+  for (const std::string& wrong : h.book.troubles) page.rows.push_back({.sign = "!", .words = wrong, .tone = Tone::Faint, .sign_tone = Tone::Ask});
+  return page;
+}
+
+/// A line of the book's with its parts, and room under it for what one of them is.
+void Terminal::put_line(std::vector<PageRow>& rows, const std::string& name, const std::string& line, const std::vector<Told>& told, const std::string& prompt, Tone tone) {
+  HelpState& h = *_help;
+  PageRow r{.words = line, .tone = tone, .sign_tone = Tone::Ask, .shape = Shape::Sheet, .on = h.pointed.empty() ? h.on : h.pointed, .prompt = prompt};
+  for (std::size_t i = 0; i < told.size(); ++i) {
+    r.parts.push_back({told[i].from, told[i].to, name + "/" + std::to_string(i)}), h.parts.push_back(r.parts.back().id);
+    if (r.on == r.parts.back().id) _detail = told[i];
+  }
+  rows.push_back(std::move(r));
+}
+
+Page Terminal::quest_page() {
+  HelpState& h = *_help;
+  Practice& r = h.room;
+  Page page;
+  const Quest* q = h.book.quest(h.id);
+  if (!q) return page.title = "Help", page.calm = "This one is not in the book any more.", page;
+  page.title = "Help", page.count = q->title, page.share = h.hints > 2 ? 50 : 42, page.to_end = true;
+  auto& rows = page.rows;
+  _detail = {};
+  if (h.tell_first) {
+    rows.push_back(title(q->title)), rows.push_back(sentence(q->wish));
+    rows.push_back(heading("First, once: what a practice room is", Tone::Ask));
+    rows.push_back(sentence("You do this in a room of its own: a folder that is made for it, with real programs and a session that knows nothing of yours. Windows itself keeps it apart: from your files, your session and the network."));
+    rows.push_back(sentence("It is made now, in a second or so, and a name for it is entered with Windows while it stands. When you leave it, all of that is gone. So you can do nothing wrong in there."));
+    rows.push_back({.deeds = {{"Enter", "Make the room, and begin", [this] { _help->tell_first = false, _help->known.told_of_rooms = true, keep_known(), make_room(); }, true}}, .shape = Shape::Sentence});
+    return page;
+  }
+  const bool reward = r.done && !h.closed.contains(q->id);
+  if (reward) {
+    rows.push_back(heading("\xe2\x9c\xa6  Done", Tone::Good));
+    rows.push_back(sentence(q->goal.empty() ? q->title : q->goal, Tone::Faint));
+    rows.push_back({.words = q->know, .shape = Shape::Kept});
+    rows.push_back(sentence("It stands in \"What you know\" from now on.", Tone::Faint));
+    if (q->tool) {
+      rows.push_back(heading("A tool for you, if you want it"));
+      rows.push_back({.words = h.name.text, .tone = Tone::Strong, .sign_tone = Tone::Good, .shape = Shape::Sheet, .prompt = "alias ", .caret = h.writes == Writes::Name ? std::ptrdiff_t(h.name.caret) : -1});
+      rows.push_back({.words = q->tool->line, .tone = Tone::Plain, .sign_tone = Tone::Faint, .shape = Shape::Sheet, .prompt = "    = "});
+      rows.push_back(sentence(q->tool->is, Tone::Faint));
+      if (!h.put.empty()) rows.push_back(sentence(h.put, h.put_in ? Tone::Good : Tone::Bad));
+      if (!h.put_in) {
+        PageRow deeds{.shape = Shape::Sentence};
+        deeds.deeds.push_back({h.writes == Writes::Name ? "Enter" : mark('a'), "Put it among my words", [this] { take_tool(); }, true});
+        if (h.writes != Writes::Name) deeds.deeds.push_back({mark('e'), "Another name", [this] { _help->writes = Writes::Name; }});
+        rows.push_back(std::move(deeds));
+      }
+    }
+    bool first = true;
+    for (const std::string& id : q->then)
+      if (const Quest* next = h.book.quest(id)) {
+        if (std::exchange(first, false)) rows.push_back(heading("What you could do next"));
+        rows.push_back({.id = "quest:" + id, .sign = h.known.has(id) ? "\xe2\x9c\x93" : "\xe2\x97\x8b", .words = next->title, .right = about_minutes(next->minutes), .sign_tone = Tone::Good});
+      }
+    page.deeds.push_back({mark('s'), "How it is usually done", [this, id = q->id] { _help->closed.insert(id), _help->hints = 3; }});
+  } else {
+    rows.push_back(title(q->title));
+    if (!q->wish.empty()) rows.push_back(sentence(q->wish));
+    else if (!q->use.empty()) rows.push_back(sentence(q->use));
+    if (!q->goal.empty()) rows.push_back(heading("What is wanted")), rows.push_back(sentence(q->goal));
+    for (std::size_t i = 0; i < q->goals.size(); ++i) {
+      const bool so = i < r.goal.size() && r.goal[i];
+      rows.push_back({.sign = so ? "\xe2\x97\x8f" : "\xe2\x97\x8b", .words = q->goals[i], .tone = so ? Tone::Plain : Tone::Faint, .sign_tone = so ? Tone::Good : Tone::Faint});
+    }
+    for (int i = 0; i < std::min(h.hints, int(q->hints.size())); ++i) rows.push_back(heading(i ? "And which word" : "A hint")), rows.push_back(sentence(q->hints[std::size_t(i)]));
+    if (h.hints > 2) steps_of(*q, rows);
+    else if (!q->goals.empty()) {
+      const char* next = h.hints < int(q->hints.size()) ? (h.hints ? "Which word" : "A hint") : "How it is usually done";
+      rows.push_back({.deeds = {{mark('h'), next, [this, n = int(q->hints.size())] { _help->hints = _help->hints < n ? _help->hints + 1 : 3, _help->step = 0; }}}, .shape = Shape::Sentence});
+    }
+    if (r.done) page.deeds.push_back({mark('s'), "What you know by it", [this, id = q->id] { _help->closed.erase(id); }});
+  }
+  room_half(*q, page.beside);
+  if (h.writes == Writes::None && r.talk && !r.asks) page.deeds.push_back({"/", "Into the room", [this] { _help->writes = Writes::Room; }});
+  page.deeds.push_back({mark('n'), "The room anew", [this] { make_room(); }});
+  return page;
+}
+
+void Terminal::steps_of(const Quest& q, std::vector<PageRow>& rows) {
+  HelpState& h = *_help;
+  const Practice& r = h.room;
+  rows.push_back(heading(q.goals.empty() ? "Step by step" : "How it is usually done"));
+  h.step = std::min(h.step, q.steps.empty() ? 0 : q.steps.size() - 1);
+  for (std::size_t i = 0; i < q.steps.size(); ++i) {
+    const HelpStep& s = q.steps[i];
+    const auto did = std::ranges::find_if(r.did.rbegin(), r.did.rend(), [&](const Practice::Did& d) { return d.step == int(i) && d.ended; });
+    const bool on = i == h.step, ran = did != r.did.rend();
+    rows.push_back({.id = "step:" + std::to_string(i), .mark = std::to_string(i + 1), .sign = ran ? "\xe2\x9c\x93" : "", .words = s.say, .tone = on ? Tone::Strong : Tone::Faint, .rows = on ? 0 : 1, .sign_tone = Tone::Good});
+    if (!on) continue;
+    if (!s.type.empty()) put_line(rows, "line", s.type, parts_of(s.type, &s, h.book), "  " + std::string(s.at == "shell" ? "shell > " : "> "), Tone::Strong);
+    if (!s.press.empty())
+      if (const Action* a = action_named(s.press)) rows.push_back(sentence("Press " + _keys.of(s.press) + ": " + a->says + ". This window hears it, and not the room."));
+    if (!s.look.empty()) rows.push_back(sentence("Look at " + s.look + ", in the room's files on the right."));
+    if (!s.asks.empty()) rows.push_back(sentence("WeaverOS asks you:", Tone::Ask)), put_line(rows, "asks", shown(joined(s.asks)), parts_of_shown(shown(joined(s.asks)), s, "asks"), "", Tone::Faint);
+    const std::string came = joined(s.shows);
+    if (!came.empty()) put_line(rows, "came", shown(came), parts_of_shown(shown(came), s), "", Tone::Faint);
+    rows.push_back(_detail.is.empty() ? sentence("Left and Right, or the mouse, say what each part is.", Tone::Faint, 3) : sentence(_detail.of + ":  " + _detail.is, Tone::Plain, 3));
+    if (ran && !came.empty()) rows.push_back(did->other.empty() ? sentence("What came out in the room is as it stands here.", Tone::Good) : sentence(std::format("{} of what came out {} marked on the right.", did->other.size() == 1 ? "One row" : std::to_string(did->other.size()) + " rows", did->other.size() == 1 ? "is another: it is" : "are others: they are"), Tone::Ask));
+    if (ran && !s.so.empty()) rows.push_back(sentence(s.so));
+    if (!s.type.empty() && r.talk) {
+      PageRow deeds{.shape = Shape::Sentence};
+      deeds.deeds.push_back({mark('t'), "Try it in the room", [this, i] { try_step(i); }, true});
+      deeds.deeds.push_back({mark('c'), "Change it first", [this, line = s.type] { _help->line.set(line), _help->writes = Writes::Room; }});
+      if (!s.real.empty()) deeds.deeds.push_back({mark('y'), "To your own line", [this, line = s.real] { close_help(), begin_line(line); }});
+      rows.push_back(std::move(deeds));
+    }
+  }
+  if (q.ways.empty()) return;
+  rows.push_back(heading("Other ways, and what comes of them"));
+  for (const Quest::Way& w : q.ways) {
+    rows.push_back(sentence(w.say, Tone::Faint));
+    for (const std::string& line : w.lines) rows.push_back({.words = line, .tone = Tone::Faint, .sign_tone = Tone::Faint, .shape = Shape::Sheet, .prompt = "  > "});
+  }
+}
+/// With those before it that were not done yet, as each begins where the one before ended.
+void Terminal::try_step(std::size_t step) {
+  HelpState& h = *_help;
+  const Quest* q = h.book.quest(h.room.quest);
+  if (!q || step >= q->steps.size()) return;
+  for (std::size_t i = 0; i < step; ++i)
+    if (!q->steps[i].type.empty() && std::ranges::none_of(h.room.did, [&](const Practice::Did& d) { return d.step == int(i); })) room_does(q->steps[i].type, int(i));
+  room_does(q->steps[step].type, int(step));
+}
+
+void Terminal::room_half(const Quest& q, std::vector<PageRow>& rows) {
+  HelpState& h = *_help;
+  const Practice& r = h.room;
+  rows.push_back(heading("The practice room", Tone::Ask));
+  if (!r.talk) {
+    rows.push_back(sentence(r.why_not.empty() ? "There is no room here now." : r.why_not, r.made ? Tone::Faint : Tone::Bad));
+    if (!r.made) rows.push_back(sentence("The page can be read without it.", Tone::Faint));
+  }
+  for (const std::string& each : q.plays) rows.push_back(sentence("Only played in here: " + each + ".", Tone::Faint));
+  for (const auto& [name, is] : r.files) rows.push_back({.sign = is == "new" ? "+" : is == "gone" ? "\xe2\x88\x92" : is == "changed" ? "~" : "\xc2\xb7", .words = name, .tone = is == "new" || is == "changed" ? Tone::Plain : Tone::Faint, .right = is == "there" ? "" : is, .sign_tone = is == "new" || is == "changed" ? Tone::Good : is == "gone" ? Tone::Bad : Tone::Faint});
+  if (r.talk && !r.made) rows.push_back(sentence("It is being made ...", Tone::Faint));
+  for (const Practice::Did& d : r.did) {
+    rows.push_back({.words = d.typed, .tone = Tone::Strong, .sign_tone = Tone::Faint, .shape = Shape::Sheet, .prompt = "> ", .apart = true});
+    if (!d.came.empty()) rows.push_back({.words = d.came, .tone = d.ok ? Tone::Plain : Tone::Bad, .shape = Shape::Sheet, .other = d.other});
+    else if (d.ended) rows.push_back(sentence("(It said nothing.)", Tone::Faint));
+    if (!d.ended && !r.asks) rows.push_back(sentence(std::format("It runs, {} s ...", std::chrono::duration_cast<std::chrono::seconds>(Clock::now() - d.since).count()), Tone::Faint));
+  }
+  if (r.asks) {
+    rows.push_back(heading("The practice room asks. This decides nothing outside it.", Tone::Ask));
+    if (!r.asks->says.empty()) rows.push_back({.words = r.asks->says, .shape = Shape::Sheet});
+    rows.push_back({.deeds = {{"y", r.asks->yes, [this] { room_answer(true); }}, {"n", r.asks->no, [this] { room_answer(false); }}}, .shape = Shape::Sentence});
+  } else if (r.talk) {
+    rows.push_back({.words = h.line.text, .tone = Tone::Strong, .sign_tone = Tone::Ask, .shape = Shape::Sheet, .prompt = "room > ", .caret = h.writes == Writes::Room ? std::ptrdiff_t(h.line.caret) : -1, .apart = true});
+    for (const auto& [line, _] : r.waits) rows.push_back(sentence("then: " + line, Tone::Faint));
+  }
+}
+
+void Terminal::take_tool() {
+  HelpState& h = *_help;
+  const Quest* q = h.book.quest(h.room.quest);
+  if (!q || !q->tool || h.put_in) return;
+  std::string said;
+  h.put_in = keep_alias(trimmed(h.name.text), q->tool->line, &said), h.put = said;
+  if (h.put_in) h.writes = Writes::None;
+  _pages_old = true;
+}
+
+/// Until the word `alias` is there (terminal/aliases, by `tools`): a row at the end of the person's file, if none is called so.
+bool Terminal::keep_alias(const std::string& name, const std::string& line, std::string* said) {
+  if (name.empty() || name.find_first_of("=\n") != std::string::npos || is_reserved(name)) return *said = name.empty() ? "It needs a name." : "`" + name + "` is a word already, or cannot be one.", false;
+  if (std::ranges::any_of(_aliases.rows(), [&](const Aliases::Row& r) { return small(r.phrase) == small(name); })) return *said = "One of yours is called `" + name + "` already.", false;
+  const auto file = Place::here().own() / "aliases.txt";
+  std::string all = living::read_file(file).value_or("");
+  if (!all.empty() && all.back() != '\n') all += '\n';
+  std::erase(all, '\r');
+  if (!write_text(file, all + name + " = " + line + "\n")) return *said = utf8(file) + " could not be written.", false;
+  return *said = "`" + name + "` is a word of yours from now on. It stands in " + utf8(file) + ".", true;
+}
+
+Page Terminal::word_page() {
+  HelpState& h = *_help;
+  Page page;
+  page.title = "Help", page.count = "a word";
+  const Command* c = command_named(h.id);
+  if (!c) return page.calm = "There is no word called that.", page;
+  const HelpEntry* e = h.book.entry(h.id);
+  auto& rows = page.rows;
+  _detail = {};
+  rows.push_back(title(c->word));
+  rows.push_back(sentence(c->help + "."));
+  if (e && !e->use.empty()) rows.push_back(sentence(e->use));
+  if (e && !e->changes.empty()) rows.push_back(sentence(e->changes == "looks" ? "It only looks, and changes nothing." : e->changes == "asks" ? "WeaverOS asks you before it does it." : "It changes something.", Tone::Faint));
+  rows.push_back(heading("How it is written"));
+  const std::string all = usage(*c);
+  std::vector<Told> told;
+  std::vector<std::string> names;
+  for (const Wants& w : c->wants) {
+    const std::string piece = !w.option.empty() ? w.option : "<" + w.field + ">";
+    if (const std::size_t at = all.find(piece); at != std::string::npos && w.option != "--tag") told.push_back({at, at + piece.size(), piece, says_of(w, e)}), names.push_back(w.field);
+  }
+  PageRow line{.words = all, .tone = Tone::Strong, .sign_tone = Tone::Good, .shape = Shape::Sheet, .on = h.pointed.empty() ? h.on : h.pointed, .prompt = "  "};
+  for (std::size_t i = 0; i < told.size(); ++i) line.parts.push_back({told[i].from, told[i].to, "part/" + names[i]}), h.parts.push_back(line.parts.back().id);
+  rows.push_back(line);
+  if (told.empty()) rows.push_back(sentence("It wants nothing after it.", Tone::Faint));
+  std::size_t widest = 0;
+  for (const Told& t : told) widest = std::max(widest, t.of.size());
+  for (std::size_t i = 0; i < told.size(); ++i) {
+    const auto w = std::ranges::find(c->wants, names[i], &Wants::field);
+    rows.push_back({.sign = line.on == "part/" + names[i] ? "\xe2\x96\xb8" : " ", .words = told[i].is + (e && e->without.contains(names[i]) ? " Without it: " + e->without.at(names[i]) : ""), .tone = line.on == "part/" + names[i] ? Tone::Strong : Tone::Plain, .right = w->must ? "" : "can be left out", .sign_tone = Tone::Good,
+                    .name = std::format("{:<{}}", told[i].of, widest)});
+  }
+  const auto step = [&](const HelpStep& s, const std::string& name) {
+    if (!s.say.empty()) rows.push_back(sentence(s.say));
+    if (!s.type.empty()) put_line(rows, name, s.type, parts_of(s.type, &s, h.book), "  > ", Tone::Strong);
+    if (!s.shows.empty()) put_line(rows, name + "-came", shown(joined(s.shows)), parts_of_shown(shown(joined(s.shows)), s), "", Tone::Faint);
+    if (_detail.is.size() && (h.pointed.empty() ? h.on : h.pointed).starts_with(name)) rows.push_back(sentence(_detail.of + ":  " + _detail.is));
+    if (!s.so.empty()) rows.push_back(sentence(s.so));
+  };
+  if (e && !e->comes.empty()) {
+    rows.push_back(heading("What comes of it"));
+    for (std::size_t i = 0; i < e->comes.size(); ++i) step(e->comes[i], "comes" + std::to_string(i));
+  }
+  if (e && !e->wrong.empty()) {
+    rows.push_back(heading("When it goes wrong"));
+    for (std::size_t i = 0; i < e->wrong.size(); ++i) step(e->wrong[i], "wrong" + std::to_string(i));
+  }
+  if (const auto with = h.book.with(c->word); !with.empty()) {
+    rows.push_back(heading("Learn it by doing"));
+    for (const Quest* q : with) rows.push_back({.id = "quest:" + q->id, .sign = h.known.has(q->id) ? "\xe2\x9c\x93" : "\xe2\x97\x8b", .words = q->title, .right = about_minutes(q->minutes), .sign_tone = Tone::Good});
+  }
+  if (e && !e->beside.empty()) {
+    rows.push_back(heading("Beside it"));
+    for (const auto& [word, says] : e->beside) rows.push_back({.id = "word:" + word, .words = says, .name = word});
+  }
+  page.deeds.push_back({"y", "To your own line", [this, word = c->word] { close_help(), begin_line(word + " "); }});
+  return page;
+}
+
+Page Terminal::words_page() {
+  HelpState& h = *_help;
+  Page page;
+  page.title = "Help", page.count = "every word";
+  page.rows.push_back(title("Every word"));
+  std::set<std::string> had;
+  const auto put = [&](const Command& c) {
+    if (had.insert(c.word).second) page.rows.push_back({.id = "word:" + c.word, .words = c.help, .rows = 1, .name = std::format("{:<16}", c.word)});
+  };
+  for (const HelpDoor& d : h.book.doors) {
+    bool first = true;
+    for (const std::string& w : d.words)
+      if (const Command* c = command_named(w)) {
+        if (std::exchange(first, false)) page.rows.push_back(heading(d.title));
+        put(*c);
+      }
+  }
+  bool first = true;
+  for (const Command& c : commands()) {
+    if (had.contains(c.word)) continue;
+    if (std::exchange(first, false) && !had.empty()) page.rows.push_back(heading("The others"));
+    put(c);
+  }
+  return page;
+}
+Page Terminal::keys_page() {
+  Page page;
+  page.title = "Help", page.count = "every key";
+  page.rows.push_back(title("Every key"));
+  page.rows.push_back(sentence("`keys open` opens the file in which you give any of them another one.", Tone::Faint));
+  constexpr const char* where[] = {"Everywhere, also in a program's tab", "At your line", "In a program's tab", "In a place beside it", "The line's own"};
+  int last = -1;
+  for (const Action& a : actions()) {
+    if (int(a.where) != last) page.rows.push_back(heading(where[last = int(a.where)]));
+    page.rows.push_back({.id = std::string("key:") + a.id, .words = a.says, .right = _keys.of(a.id), .name = a.name});
+  }
+  return page;
+}
+Page Terminal::known_page() {
+  HelpState& h = *_help;
+  Page page;
+  page.title = "Help", page.count = "what you know";
+  page.rows.push_back(title("What you know"));
+  for (auto d = h.known.did.rbegin(); d != h.known.did.rend(); ++d) {
+    page.rows.push_back(sentence(d->know));
+    page.rows.push_back({.id = "quest:" + d->quest, .sign = "\xe2\x9c\x93", .words = d->title, .tone = Tone::Faint, .right = d->at.substr(0, 10), .sign_tone = Tone::Good});
+  }
+  return page;
+}
+
+// ---- its keys ----
+
+/// `by_mouse`: one click chooses what can be read more of, and what is only a way elsewhere is gone at once.
+void Terminal::help_chosen(const std::string& id, bool by_mouse) {
+  HelpState& h = *_help;
+  InPlace& in = _in[over_all];
+  const std::string rest = id.substr(std::min(id.size(), id.find(':') + 1));
+  _pages_old = true;
+  if (id.starts_with("quest:")) {
+    if (h.at == At::Board && by_mouse && in.chosen != id) return void((in.chosen = id, h.writes = h.finder.text.empty() ? Writes::None : h.writes));
+    return open_quest(rest);
+  }
+  if (id.starts_with("step:")) return void((h.step = std::size_t(std::atoi(rest.c_str())), h.on.clear(), h.writes = Writes::None, in.chosen = id));
+  if (id.starts_with("word:")) return help_to(At::Word, rest);
+  if (id == "words") return help_to(At::Words, "");
+  if (id == "keys" || id.starts_with("key:")) return h.at == At::Keys ? void(in.chosen = id) : help_to(At::Keys, "");
+  if (id == "known") return help_to(At::Known, "");
+  if (id == "options") return close_help(), begin_line("config");
+}
+
+void Terminal::help_hears(const std::vector<Stroke>& strokes) {
+  HelpState& h = *_help;
+  for (const Stroke& s : strokes) {
+    const auto here = _in.find(over_all);
+    if (here == _in.end()) return;
+    InPlace& in = here->second;
+    const Page page = in.view->page();
+    _pages_old = true;
+    const bool enter = s.key == Key::Enter || s.key == Key::PadEnter;
+    const auto among = [&](const std::string& mark) {
+      for (const auto* half : {&page.rows, &page.beside})
+        for (const PageRow& r : *half)
+          for (const Deed& d : r.deeds)
+            if (d.mark == mark && d.act) return d.act(), true;
+      for (const Deed& d : page.deeds)
+        if (d.mark == mark && d.act) return d.act(), true;
+      return false;
+    };
+    const auto step_through = [&](int by) {
+      std::vector<std::string> ids;
+      for (const PageRow& r : page.rows)
+        if (!r.id.empty()) ids.push_back(r.id);
+      if (ids.empty()) return;
+      const auto at = std::ranges::find(ids, in.chosen);
+      in.chosen = ids[std::size_t(std::clamp<std::ptrdiff_t>((at == ids.end() ? (by > 0 ? -1 : 0) : at - ids.begin()) + by, 0, std::ptrdiff_t(ids.size()) - 1))];
+      if (in.chosen.starts_with("step:")) h.step = std::size_t(std::atoi(in.chosen.c_str() + 5)), h.on.clear();
+    };
+    if (s.key == Key::PageUp || s.key == Key::PageDown) {
+      in.view->body().scroll_to(in.view->body().scrolled() + Vector2{0, (s.key == Key::PageUp ? -0.85 : 0.85) * in.view->body().box().height});
+      continue;
+    }
+    if (s.ctrl && !s.alt && s.key >= Key::A && s.key <= Key::Z) {
+      if (!s.again) (void)among(std::string("Ctrl+") + char('A' + int(s.key) - int(Key::A)));
+      continue;
+    }
+    if (h.writes != Writes::None) {
+      Typing& t = h.writes == Writes::Finder ? h.finder : h.writes == Writes::Name ? h.name : h.line;
+      if (s.key == Key::Escape && !s.again) {
+        if (h.writes == Writes::Finder && !t.text.empty()) t.set("");
+        else h.writes = Writes::None;
+        continue;
+      }
+      if (h.writes == Writes::Finder && (s.key == Key::Up || s.key == Key::Down)) {
+        step_through(s.key == Key::Up ? -1 : 1);
+        continue;
+      }
+      if (h.writes == Writes::Room && (s.key == Key::Up || s.key == Key::Down)) {
+        if (h.typed.empty()) continue;
+        h.in_typed = s.key == Key::Up ? (h.in_typed ? h.in_typed - 1 : 0) : std::min(h.typed.size(), h.in_typed + 1);
+        t.set(h.in_typed < h.typed.size() ? h.typed[h.in_typed] : "");
+        continue;
+      }
+      if (enter) {
+        if (s.again) continue;
+        if (h.writes == Writes::Name) take_tool();
+        else if (h.writes == Writes::Finder) {
+          if (!in.chosen.empty()) help_chosen(in.chosen, false);
+        } else if (const std::string line = trimmed(t.text); !line.empty()) {
+          if (line == "hint" || line == "help" || line == "?") among(mark('h'));
+          else room_does(line, -1);
+          h.typed.push_back(line), h.in_typed = h.typed.size(), t.set("");
+        }
+        continue;
+      }
+      if (t.takes(s) && h.writes == Writes::Finder) in.chosen.clear();
+      continue;
+    }
+    if (s.key == Key::Escape && !s.again) {
+      if (!h.on.empty()) h.on.clear();
+      else if (h.at == At::Board) return close_help();
+      else help_back();
+      continue;
+    }
+    if (Clock::now() < h.quiet) continue; // what was on its way to the line
+    if (s.key == Key::Up || s.key == Key::Down) {
+      step_through(s.key == Key::Up ? -1 : 1);
+      continue;
+    }
+    if ((s.key == Key::Left || s.key == Key::Right) && !h.parts.empty()) {
+      const auto at = std::ranges::find(h.parts, h.on);
+      const std::ptrdiff_t now = at == h.parts.end() ? (s.key == Key::Right ? -1 : std::ptrdiff_t(h.parts.size())) : at - h.parts.begin();
+      h.on = h.parts[std::size_t(std::clamp<std::ptrdiff_t>(now + (s.key == Key::Right ? 1 : -1), 0, std::ptrdiff_t(h.parts.size()) - 1))];
+      continue;
+    }
+    if (s.again) continue;
+    if (s.key == Key::Backspace) {
+      help_back();
+      continue;
+    }
+    if (enter) {
+      if (!among("Enter") && !in.chosen.empty()) help_chosen(in.chosen, false);
+      continue;
+    }
+    const std::string typed = small(s.typed);
+    if (typed.empty()) continue;
+    if (typed == "/") {
+      h.writes = h.at == At::Quest && h.room.talk && !h.room.asks ? Writes::Room : h.writes;
+      if (h.at != At::Quest) help_to(At::Board, "");
+      continue;
+    }
+    if (among(typed)) continue;
+    for (const PageRow& r : page.rows)
+      if (!r.mark.empty() && r.mark == typed) {
+        in.chosen = r.id;
+        if (r.id.starts_with("step:")) help_chosen(r.id, false);
+        break;
+      }
+  }
+}
+
+} // namespace terminal

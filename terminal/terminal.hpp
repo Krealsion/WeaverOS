@@ -3,6 +3,7 @@
 // The terminal: what is typed, the row that says what it comes to, and what came of it. The person
 // speaks in it as You, an ordinary guest of the session.
 
+#include "help_place.hpp"
 #include "actions.hpp"
 #include "again.hpp"
 #include "arrangement.hpp"
@@ -153,6 +154,39 @@ private:
   void ask_otherwise();
   void keep_otherwise(const struct AsItWas& was, const std::string& words);
   void choose_row(int place, const std::string& id);
+  // ---- help, over all of them (help_place.cpp) ----
+  static constexpr int over_all = 1000; ///< its number, which no place of an arrangement has
+  std::string what_in(int place) const { return place == over_all ? "help" : arrangement().what(place); }
+  std::unique_ptr<HelpState> _help;
+  Told _detail; ///< of the part that is pointed at or stood on, while a page is made
+  void toggle_help();
+  void close_help();
+  void help_to(HelpState::At at, const std::string& id);
+  void help_back();
+  void open_quest(const std::string& id);
+  void make_room();
+  void room_does(const std::string& line, int step); ///< `step`: of the quest's; -1: as somebody typed it
+  void room_answer(bool yes);
+  void look_at_room();
+  void quest_is_done();
+  void keep_known();
+  void try_step(std::size_t step);
+  void take_tool();
+  /// An alias among the person's own. Whether it is there now, and what is to be said of it.
+  bool keep_alias(const std::string& name, const std::string& line, std::string* said);
+  void help_chosen(const std::string& id, bool by_mouse);
+  void help_hears(const std::vector<Stroke>& strokes);
+  std::string mark(char letter) const;
+  Page help_page();
+  Page board();
+  Page quest_page();
+  Page word_page();
+  Page words_page();
+  Page keys_page();
+  Page known_page();
+  void put_line(std::vector<PageRow>& rows, const std::string& name, const std::string& line, const std::vector<Told>& told, const std::string& prompt, PageRow::Tone tone);
+  void steps_of(const Quest& q, std::vector<PageRow>& rows);
+  void room_half(const Quest& q, std::vector<PageRow>& rows);
   void look_at_places(double dt);
   bool place_heard(const Arrival& a, const Asked& asked);
   Page page_of(int place);

@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <map>
 #include <ranges>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -74,9 +75,11 @@ struct Layers::Impl {
   HWINEVENTHOOK hook = nullptr;
   int lifts = 0;               ///< it is this that moves the desk now, and nobody else may
   std::vector<HWND> with_it;   ///< put away together with the desk, the one on top first
+  std::set<HWND> shown;        ///< and there again: that they are is said a little later, and is no news
   HWND given = nullptr;        ///< for a check: who has the keys
   HWND before_click = nullptr; ///< who had them until the click that is worked at
   bool clicked = false;
+  ULONGLONG click_began = 0;
   ULONGLONG awaited = 0;
   zen::Color ground, text;
   bool coloured = false;
@@ -121,7 +124,7 @@ struct Layers::Impl {
     same.clear(), before_click = nullptr;
     std::vector<HWND> all = ours(), below, late;
     for (const HWND w : std::exchange(with_it, {}))
-      if (::IsWindow(w) && !::IsWindowVisible(w)) all.push_back(w);
+      if (::IsWindow(w) && !::IsWindowVisible(w)) all.push_back(w), shown.insert(w);
     ++lifts;
     // From the top down, each below the one before it and the desk last: it covers none of them on its way.
     HWND after = HWND_TOP;
@@ -140,7 +143,7 @@ struct Layers::Impl {
 
   /// A window of the session's is there now. Windows puts that of a program that is not in front below the one that is.
   void came(HWND w) {
-    if (!desk || lifts || !::IsWindowVisible(desk) || !::IsWindowVisible(w) || !by_itself(w)) return;
+    if (shown.erase(w) || !desk || lifts || !::IsWindowVisible(desk) || !::IsWindowVisible(w) || !by_itself(w)) return;
     if (awaits() && front() == desk) awaited = 0, give(w);
     if (!lies_over(w, desk)) {
       ++lifts;
@@ -180,7 +183,7 @@ struct Layers::Impl {
     if (!self || !self->before) return ::DefWindowProcW(w, m, a, b);
     const WNDPROC before = self->before;
     if (self->desk == w) switch (m) {
-      case WM_MOUSEACTIVATE: self->before_click = self->front() == w ? nullptr : self->front(), self->clicked = true; break;
+      case WM_MOUSEACTIVATE: self->before_click = self->front() == w ? nullptr : self->front(), self->clicked = true, self->click_began = ::GetTickCount64(); break;
       case WM_LBUTTONDOWN: case WM_RBUTTONDOWN: case WM_MBUTTONDOWN:
         self->awaited = 0;
         if (!std::exchange(self->clicked, false)) self->before_click = nullptr;
@@ -190,7 +193,7 @@ struct Layers::Impl {
         if (!self->lifts) reinterpret_cast<WINDOWPOS*>(b)->flags |= SWP_NOZORDER;
         break;
       case WM_ACTIVATE: // by Alt+Tab or the taskbar: whoever picks it there wants to see it
-        if (LOWORD(a) == WA_ACTIVE && !Quiet::now && !self->lifts && ::IsWindowVisible(w) && self->another_over_it()) self->fetch();
+        if (LOWORD(a) == WA_ACTIVE && ::GetTickCount64() - self->click_began > 500 && !Quiet::now && !self->lifts && ::IsWindowVisible(w) && self->another_over_it()) self->fetch();
         break;
       default: break;
     }

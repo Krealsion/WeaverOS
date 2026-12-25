@@ -136,13 +136,34 @@ was said. While your keys are there no row changes its place: what is new comes 
 
 You need no session to answer. What you say is kept in `terminal\answers.jsonl`, and goes to your agent as a letter once there is one. [How an agent writes its side](agents.md#what-an-agent-asks-you-in-the-terminal) is a page for it.
 
+**The lines between places are dragged with the mouse.** Over one the pointer changes and the line lights up. `Escape` while you hold it leaves it as it was, and a double click gives what stands beside it
+as much room on each side. Within eight pixels it comes to rest where it is in line with another line, or at a half or a third, and a line across the window shows that; `Alt` or `Ctrl` lets go of it, and
+keys are never caught. In a window that is too small for all of them, places fold to their titles and open again when there is room; your line always keeps some. Nothing of that is written into your file.
+
+**A line that you let go on another one is one with it.** From then on they move together, in a window of any size, and rings show where they meet while the mouse is on one of them. Dragged with `Alt` a line goes
+by itself again. In the file both have `joint=1` behind their share, and two others would have `joint=2`.
+
+**A place is moved by its title.** Drag it onto another one: near an edge it comes beside that, near the edge of the window beside all of them, and in the middle the two change places. What comes of it is shown
+before you let go. A double click on a title has that place over the whole window, and back.
+
+**`F4` takes hold of all of it.** The window draws in a little, its frame changes its colour, and the top says `ARRANGING`. Then
+
+- a place is dragged from anywhere in it, and what can stand in one is dragged in from the row below, or put in by `r` and `b`;
+- a click, an arrow, a number or `Tab` chooses a place or a line, and the row below says what can be done with that one: its options, something else there, taking it out;
+- `Shift` with an arrow moves the place, and an arrow the line, with `Shift` by one pixel;
+- `j` makes a line one with the nearest that it can be in line with, and takes them apart;
+- `z` takes back and `y` does again, `0` has all as it was when you came in, and `F4` or `Escape` leaves.
+
+The place where you type stays, whatever you do: it is not taken, closed or covered, and the others are put around it.
+
 **The keys are at one place at a time**, and the title of that one has a bright line. `Alt+1` and on goes to a place by its number, `Alt` with an arrow to the one beside it, a click
 too, and `Escape` back to your line. In a place `o` has its options, `w` puts something else there, and `x` closes it.
 
 | Key | What it does |
 |---|---|
 | `Alt+Shift+Plus`, `Alt+Shift+Minus` | another place to the right of this one, or under it |
-| `Alt+Shift` with an arrow | moves the line between two places |
+| `Alt+Shift` with an arrow | moves the line between two places by a few pixels, and goes on while it is held |
+| `Alt+Shift+Z`, `Alt+Shift+Y` | takes back the last change of all this, and does it again. The top of the window says which that was. `Ctrl+Z` stays your line's |
 | `Alt+Enter` | this place over all of the window, and back |
 | `F2` | buttons, or rows with the same marks on them: the same places, and nothing is lost |
 | `F1` | asks what you would have otherwise. It is kept in `terminal\otherwise` with a picture of this window alone, and your agent gets it as a letter |

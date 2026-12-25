@@ -172,9 +172,10 @@ Terminal::Terminal() {
   auto& head = root.add<Layout>().horizontal().spacing(18).width(fill());
   // Whose the keys are now, in the terminal's own look: no program can draw up here.
   head.add<Text>([this] {
+    if (_edit) return std::string("ARRANGING");
     if (const int at = at_place(); at != arrangement().you()) return "YOU, in " + std::string(at == over_all ? "Help" : widget_named(arrangement().what(at))->name);
     return _front < 0 ? std::string("YOU") : std::string("PROGRAM");
-  }).font("machine:monospace bold").color([this] { return _front < 0 || at_place() != arrangement().you() ? theme.text : theme.accent; }).name("voice");
+  }).font("machine:monospace bold").color([this] { return _edit ? amber(theme) : _front < 0 || at_place() != arrangement().you() ? theme.text : theme.accent; }).name("voice");
   head.add<Text>([this] {
     return _stood.connected ? _stood.name + "  \xc2\xb7  connected" : _settings.name + "  \xc2\xb7  " + _stood.words;
   }).faint().font(mono).name("standing");
@@ -189,10 +190,15 @@ Terminal::Terminal() {
     if (!out.empty() && _front < 0) out += "  \xc2\xb7  " + _keys.of("next-tab");
     return out;
   }).font(mono).name("tabs");
+  head.add<Text>([this] { return _notice; }).color([this] { return amber(theme); }).font(mono).name("notice");
   head.add<Space>().width(fill());
   _bar = &head.add<Layout>().horizontal().spacing(14);
-  _places = &root.add<Places>();
+  auto& over_another = root.add<Layout>().stacked().size(fill(), fill());
+  _places = &over_another.add<Places>();
   _places->boxes = [this](const Rectangle& room) { return lay_places(room); };
+  _grasp = &over_another.add<Grasp>();
+  _grasp->boxes = [this](const Rectangle& room) { return lay_hands(room); };
+  _edit_bar = &root.add<Layout>().width(fill()).shown_when([this] { return _edit.has_value(); });
   auto& you = _places->add<Layout>().width(fill()).height(fill()).spacing(6).shown_when([this] { return _front < 0; });
   _you = &you;
   _back = &you.add<Scrollback>();
@@ -496,13 +502,14 @@ void Terminal::update(double dt) {
   look_at_room();
   look_at_places(dt);
   look_at_things();
+  look_at_hands(dt);
   draw_head();
   look_at_closing();
   if (const std::string wrong = _panel->root_trouble(); !wrong.empty()) say(Said::By::Trouble, "", wrong);
 
   const bool ctrl = input.ctrl() && !input.alt();
   // Where the keys are: at the line, in a program's tab, or in one of the places beside them.
-  if (!covered && _front < 0 && !_line->focused() && std::ranges::none_of(_in, [](const auto& each) { return each.second.view->has_keys(); })) { // a click on what takes no keys
+  if (!covered && _front < 0 && !_drag && !_edit && !_line->focused() && std::ranges::none_of(_in, [](const auto& each) { return each.second.view->has_keys(); })) { // a click on what takes no keys
     int there = arrangement().you();
     for (const auto& [place, in] : _in)
       if (in.view->box().contains(input.mouse())) there = place;
@@ -510,7 +517,7 @@ void Terminal::update(double dt) {
   }
   const int place = at_place();
   const bool beside = place != arrangement().you();
-  std::vector<Stroke> strokes = beside ? _in[place].view->heard() : _line->focused() ? _line->heard() : strokes_of(input);
+  std::vector<Stroke> strokes = _edit ? _grasp->heard() : beside ? _in[place].view->heard() : _line->focused() ? _line->heard() : strokes_of(input);
   // Where a step took long, more than one key of the window's lies in the next: each does its work, one in a step and in their
   // order. Letters are none of these: whoever has the keys took them already.
   strokes.insert(strokes.begin(), _left.begin(), _left.end()), _left.clear();
@@ -530,6 +537,10 @@ void Terminal::update(double dt) {
   const auto wanted = [&](const char* id) {
     return _keys.pressed(id, strokes, _front >= 0 && !beside) && (_front >= 0 || beside || std::ranges::none_of(_keys.chords(id), [&](const Chord& c) { return _aliases.for_key(name_of(c)); }));
   };
+  if (_drag) { // it is put down first
+    if (_drag->by->escaped()) let_go_of_it(true);
+    return write_told();
+  }
   if (!covered) {
     if (wanted("next-tab")) return to_next(false), write_told(); // from You it is the line's to say
     if (wanted("tab-before")) return to_next(true), write_told();
@@ -538,6 +549,8 @@ void Terminal::update(double dt) {
     if (wanted("otherwise")) return ask_otherwise(), write_told();
     if (wanted("next-screen")) return to_next_screen(), write_told();
     if (wanted("help")) return toggle_help(), write_told();
+    if (wanted("edit")) return toggle_edit(), write_told();
+    if (_edit && !wanted("take-back") && !wanted("do-again") && !wanted("buttons") && !wanted("help")) return edit_hears(strokes), write_told();
     if (places_hear(wanted, strokes)) return write_told();
     if (beside) return place == over_all ? help_hears(strokes) : place_hears(place, strokes), write_told();
   }
@@ -1717,6 +1730,8 @@ void Terminal::write_told() {
       for (const auto& [words, box] : in->second.view->spots()) spots.push(Kept::List{Kept(words), Kept(box.x + box.width / 2), Kept(box.y + box.height / 2)});
     one["spots"] = std::move(spots);
     one["x"] = std::int64_t(p.box.x), one["y"] = std::int64_t(p.box.y), one["wide"] = std::int64_t(p.box.width), one["tall"] = std::int64_t(p.box.height);
+    const Rectangle& is = in == _in.end() ? _you_box : in->second.box; // in the window's own pixels
+    one["box"] = Kept::List{Kept(is.x), Kept(is.y), Kept(is.width), Kept(is.height)}, one["folded"] = in != _in.end() && in->second.view->folded();
     there.push(std::move(one));
   }
   if (const auto in = _in.find(over_all); in != _in.end()) {
@@ -1737,6 +1752,32 @@ void Terminal::write_told() {
     bar.push(std::move(one));
   }
   all["bar"] = std::move(bar);
+  Kept lines(Kept::List{});
+  for (const Arrangement::Line& l : _lines) {
+    Kept one(Kept::Map{});
+    one["between"] = arrangement().between(l.id), one["down"] = l.down, one["share"] = arrangement().share(l.id), one["joined"] = int(arrangement().joined(l.id).size());
+    one["x"] = l.gap.x, one["y"] = l.gap.y, one["wide"] = l.gap.width, one["tall"] = l.gap.height;
+    lines.push(std::move(one));
+  }
+  all["lines"] = std::move(lines), all["held"] = _drag && _drag->goes, all["rest_at"] = _grasp->seen.says;
+  Kept goes(Kept::List{});
+  for (const Rectangle& r : _grasp->seen.goes) goes.push(Kept::List{Kept(r.x), Kept(r.y), Kept(r.width), Kept(r.height)});
+  Kept joints(Kept::List{});
+  for (const auto& j : _grasp->seen.joints) joints.push(Kept::List{Kept(j.a.x), Kept(j.a.y), Kept(j.b.x), Kept(j.b.y)});
+  all["joints"] = std::move(joints), all["goes"] = std::move(goes), all["editing"] = _edit.has_value(), all["voice"] = root.find("voice")->words();
+  Kept bar_of_edit(Kept::List{});
+  if (_edit) {
+    all["chosen"] = _edit->line >= 0 ? "the line between " + arrangement().between(_edit->line) : arrangement().what(_edit->chosen);
+    const auto walk = [&](auto& self, const Layout& l) -> void {
+      for (std::size_t i = 0; i < l.count(); ++i)
+        if (const auto* inner = dynamic_cast<const Layout*>(&l.child(i))) self(self, *inner);
+        else if (const std::string says = l.child(i).words(); !says.empty() && l.child(i).box().width > 0) bar_of_edit.push(Kept::List{Kept(says), Kept(l.child(i).box().center().x), Kept(l.child(i).box().center().y)});
+    };
+    walk(walk, *_edit_bar);
+  }
+  all["edit_bar"] = std::move(bar_of_edit);
+  const Cursor pointer = _grasp->pointer();
+  all["pointer"] = pointer == Cursor::Across ? "across" : pointer == Cursor::Down ? "down" : pointer == Cursor::Hand ? "hand" : pointer == Cursor::Words ? "words" : "arrow";
   all["wide"] = width(), all["tall"] = height();
   all["rests"] = rests, all["alone"] = _alone ? arrangement().what(_alone) : "";
   all["line"] = _text;
@@ -1754,6 +1795,7 @@ void Terminal::write_told() {
       if (const std::string words = open->child(i).words(); !words.empty()) menu.push(Kept::List{Kept(words), Kept(open->child(i).box().x + open->child(i).box().width / 2), Kept(open->child(i).box().y + open->child(i).box().height / 2), Kept(open->child(i).enabled())});
   all["menu"] = std::move(menu);
   all["comes"] = _chain ? Kept::List{Kept(_chain->now), Kept(std::int64_t(_chain->rest.size())), Kept(_chain->by_itself)} : Kept::List{};
+  all["notice"] = _notice, all["back"] = _arranged[_full].steps.next_back(), all["forth"] = _arranged[_full].steps.next_forth();
   all["standing"] = root.find("standing")->words();
   all["waiting"] = std::int64_t(_waiting);
   all["enter"] = _panel->enter_counts();

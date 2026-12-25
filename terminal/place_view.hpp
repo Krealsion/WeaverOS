@@ -115,6 +115,9 @@ public:
   std::function<bool(const Stroke&)> not_mine;
   std::string words() const override; ///< all of it, for a check
   zen::ScrollView& body() { return *_body; }
+  /// Its title alone, where there is no room for more.
+  void fold(bool now) { _folded = now; }
+  bool folded() const { return _folded; }
   /// Whether its parts may stand elsewhere than they did a step ago. What nobody touches is laid out once, and not in each step.
   bool lively(const zen::Rectangle& box);
   /// The mouse has hold of something in the window. What was pressed has to be there still when it is let go.
@@ -157,7 +160,7 @@ private:
   zen::Layout* _below = nullptr;
   zen::Component* _chosen_row = nullptr;
   zen::Component* _chosen_last = nullptr; ///< of what belongs to it
-  bool _reveal = false;
+  bool _reveal = false, _folded = false;
   std::chrono::steady_clock::time_point _until{};
   zen::Rectangle _laid;
   zen::Vector2 _scrolled;

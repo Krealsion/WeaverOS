@@ -245,6 +245,12 @@ def lines(c):
         for line in ("keys", "run cmd", "open cmd"):
             c.that("`%s` is not for a room, and says so" % line, "not" in r.run(line), r.seen[-1])
         before = r.ask({"files": True})
+        row = r.ask({"means": "drop garden"})
+        c.that("what a line would come to is told in the words of the row under one's own line", row.get("does") == "takes garden out; if it kept something, nothing is done yet and you choose" and "`--keep`" in row.get("faint", "") and row.get("acts") is True, row)
+        row = r.ask({"means": "load fourth apps/garden/garden.wasm"})
+        c.that("a path in it by the room's name", row.get("does") == "opens fourth from {room}\\apps\\garden\\garden.wasm", row)
+        c.that("what is nearly a word and what the window does say so", "nearly one" in r.ask({"means": "clsoe garden"})["does"] and "done by the window itself" in r.ask({"means": "keys"})["does"], r.seen[-2:])
+        c.that("and nothing is done by that", r.ask({"files": True}) == before and "fourth" not in said(r.run("status")), r.seen[-1])
         looked = [r.run("status").get("same") for _ in range(3)]
         c.that("to look changes nothing", looked[0] == looked[2] and r.ask({"files": True}) == before, looked)
         # Whoever does it, and however: it is judged by what is so.

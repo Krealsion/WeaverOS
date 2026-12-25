@@ -43,6 +43,7 @@ struct Resolved {
   double seconds = 30;
   std::vector<std::string> left;    ///< fields nobody gave, at their default
   bool prose = false;
+  bool installed = false;           ///< what it names is an application that is installed
   bool own_window = false;          ///< a program: `open` and not `run`
   Start start;                      ///< a program: what is started for it, whole
   bool desk = false;                ///< a program: the desk, which has a door to the prompt (desk_door.hpp)
@@ -88,6 +89,11 @@ struct Row {
   std::string does, faint;
 };
 Row row_of(const Resolved& r);
+/// For one that asks the session, by a word of the terminal's: what comes of it, in words for a person, and more faintly how it is
+/// taken back, or that it only looks (plainly.cpp). Each value that goes along is in it.
+Row plainly(const Resolved& r);
+/// The same as the message that it is: "ask @living.desk living.Drop name=garden". `send` and `ask` have no other.
+Row as_spoken(const Resolved& r);
 
 /// The line that says the same words as prose, whatever they begin with.
 std::string as_prose(const std::string& typed);

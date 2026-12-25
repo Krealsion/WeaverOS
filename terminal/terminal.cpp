@@ -703,6 +703,7 @@ void Terminal::step(double dt) {
   using Kind = Resolved::Kind;
   row.whole = _whole, row.whole_key = _keys.of("whole-row");
   row.does = one_line(said.does), row.faint = one_line(said.faint);
+  if (_whole && _row.message && _row.command) row.faint += (row.faint.empty() ? "" : "   ") + one_line(as_spoken(_row).does); // what goes out by it, for who wants to know
   row.color = _row.kind == Kind::Wrong ? theme.danger : _row.kind == Kind::Near || !_row.beware.empty() ? theme.accent : theme.text;
   if (_row.kind == Kind::Near) row.does += ". Tab: " + one_line(_row.right), row.faint = "Ctrl+Enter: send it as plain words";
   else if (_row.kind == Kind::Wrong && !_row.right.empty()) row.faint = one_line(_row.right);
@@ -761,7 +762,7 @@ void Terminal::do_it(const Resolved& r) {
   const std::string label = "r" + std::to_string(++_next_label);
   // The row under the line has just said what it comes to. It is said again where that is another word than the one that was typed.
   if (!r.command || !r.through.empty()) say(Said::By::Terminal, label, row_of(r).does);
-  keep_own("> " + r.typed + "\n" + label + ": " + row_of(r).does);
+  keep_own("> " + r.typed + "\n" + label + ": " + as_spoken(r).does);
   const std::uint64_t ask = r.kind == Kind::Ask ? _link->ask(r.to, *r.message, r.seconds) : _link->send(r.to, *r.message);
   Asked& it = _asked[ask] = {label, r.command, Asked::Why::Person, {}, r.prose};
   // Whom a letter is for is woken for it, as the agents' own `tell` does.

@@ -52,7 +52,7 @@ const std::vector<Action>& actions() {
       {"take-back", "Take back", "takes back the last change of how the window is split", "Alt+Shift+Z"},
       {"do-again", "Do again", "and does again what was taken back", "Alt+Shift+Y"},
       {"end-tab", "End it", "ends the program, and all it started", "Ctrl+Shift+W", Where::Tab},
-      {"whole-row", "Whole row", "shows the row under the line whole, however long it is", "Ctrl+E", Where::You},
+      {"whole-row", "Whole row", "shows the row under the line whole, and the message that goes out by it", "Ctrl+E", Where::You},
       {"plain-words", "As a letter", "makes the line plain words, that go to your agent", "Ctrl+Enter", Where::You},
       {"larger", "Larger", "larger letters, for now", "Ctrl+Plus", Where::You},
       {"smaller", "Smaller", "smaller letters, for now", "Ctrl+Minus", Where::You},

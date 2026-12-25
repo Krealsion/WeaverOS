@@ -204,6 +204,7 @@ Resolved command(Resolved r, const Command& c, const std::string& line, const st
   Filled f = fill(c, line, words, a);
   if (!f.wrong.empty()) return wrong(std::move(r), f.wrong, usage(c));
   r.command = &c, r.seconds = c.seconds;
+  r.installed = a.installed && words.size() > 1 && a.installed(words[1].text);
   if (c.shape.empty()) {
     r.kind = Kind::Local;
     for (auto& [w, given] : f.given) r.given.push_back(given.empty() ? w->given : given.front());
@@ -541,8 +542,12 @@ Row row_of(const Resolved& r) {
       if (!g.empty()) does += " " + g;
     return {does, r.command->help};
   }
-  default: break;
+  default: return r.command ? plainly(r) : as_spoken(r);
   }
+}
+
+Row as_spoken(const Resolved& r) {
+  if (!r.message) return row_of(r);
   const loom::Value& v = *r.message;
   Row out{(r.kind == Kind::Ask && !r.prose ? "ask " : "send ") + said_to(r.to) + " " + v.schema().name(), ""};
   if (v.schema().version() != 1) out.does += std::format(" v{}", v.schema().version());
@@ -556,8 +561,6 @@ Row row_of(const Resolved& r) {
     else if (const loom::Cell* c = v.at(i)) out.does += " " + name + "=" + as_typed(*c);
   }
   out.does += last;
-  if (r.command && r.command->word == "get") out.faint = r.message->get("name")->as_text().empty() ? "asks GitHub whether there is a newer one of what you have, and changes nothing" : "fetches it from GitHub, and you are asked before it runs";
-  if (r.command && r.command->word == "root") out.faint = "Windows asks you first; then root's own red window comes up over this one";
   return out;
 }
 

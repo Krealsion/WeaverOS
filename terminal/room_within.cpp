@@ -175,6 +175,26 @@ private:
     return a;
   }
 
+  /// Why a line that would do something at the person's own prompt does nothing in here.
+  static std::string not_here(const Resolved& r) {
+    if (r.kind == Resolved::Kind::Program) return "a program is not run in a practice room yet";
+    if (r.kind == Resolved::Kind::Local && !r.command->word.starts_with("alias")) return "`" + r.command->word + "` is done by the window itself, and a practice room has none";
+    return {};
+  }
+  /// What the row under the line says at the person's own prompt, of this session and these words. Nothing is done.
+  Kept means(const std::string& line, bool of_git) {
+    const auto out = [&](const std::string& does, const std::string& faint, bool acts) {
+      return Kept::Map{{"means", line}, {"does", named(does)}, {"faint", named(faint)}, {"acts", acts}};
+    };
+    if (of_git) return out("a line for a shell: Git does it, in the room's folder", "", true);
+    Resolved r;
+    const auto end = Clock::now() + std::chrono::seconds(3);
+    for (r = resolve(line, around()); r.kind == Resolved::Kind::Waiting && Clock::now() < end; r = resolve(line, around())) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    if (const std::string no = not_here(r); !no.empty()) return out(no, "", false);
+    const Row row = terminal::row_of(r);
+    return out(row.does, row.faint, r.acts());
+  }
+
   /// Runs it as Enter does. `hidden`: for a goal, so only what looks, and nothing is remembered of it.
   Came run(const std::string& line, double seconds, bool hidden = false) {
     Came out;
@@ -192,15 +212,14 @@ private:
         if (!words.empty()) out.rows.push_back(named(words));
       return out;
     }
-    if (r.kind == Kind::Program) return out.not_here = "a program is not run in a practice room yet", out;
-    if (r.kind == Kind::Local && r.command->word.starts_with("alias")) { // their file is one of the room's: nobody's own aliases are here
+    if (out.not_here = not_here(r); !out.not_here.empty()) return out;
+    if (r.kind == Kind::Local) { // their file is one of the room's: nobody's own aliases are here
       const fs::path file = _in / "data" / "terminal" / "aliases.txt";
       const AliasDone done = done_by(r, around(), file, &write_whole);
       _aliases = Aliases::read(file, {});
       for (const std::string& row : rows_of(done.words)) out.rows.push_back(named(row));
       return out.ok = done.ok, out;
     }
-    if (r.kind == Kind::Local) return out.not_here = "`" + r.command->word + "` is done by the window itself, and a practice room has none", out;
 
     const auto add = [&](const std::string& words) {
       for (const std::string& row : rows_of(words)) out.rows.push_back(named(row));
@@ -397,6 +416,7 @@ private:
     }
     if (row.find("files")) return say(Kept::Map{{"files", all_of(tree())}});
     if (row.find("look")) return look(row);
+    if (row.find("means")) return say(means(text_at(row, "means"), !text_at(row, "at").empty() && !_git.empty() && practice::begins_with_git(text_at(row, "means"))));
     if (!row.find("run") && !row.find("drag")) return say(Kept::Map{{"not", "a room does not know this row"}});
 
     const bool of_git = !text_at(row, "at").empty() && !_git.empty() && practice::begins_with_git(text_at(row, "run"));

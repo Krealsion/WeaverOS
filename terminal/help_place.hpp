@@ -40,6 +40,11 @@ struct Practice {
   std::vector<bool> goal;
   bool done = false;
   std::optional<Asks> asks;
+  /// The line that stands at its prompt, and what the room says that it comes to: the row that is under one's own line too.
+  struct Means {
+    std::string of, does, faint;
+    bool known = false;
+  } means;
   std::deque<std::pair<std::string, int>> waits; ///< typed while something else was going on
   int n = 0;
   bool runs() const { return !did.empty() && !did.back().ended; }

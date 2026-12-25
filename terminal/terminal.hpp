@@ -20,8 +20,11 @@
 #include "outbox_watch.hpp"
 #include "pane.hpp"
 #include "place.hpp"
+#include "hands_view.hpp"
 #include "place_view.hpp"
 #include "pointing.hpp"
+#include "snap.hpp"
+#include "steps.hpp"
 #include "window.hpp"
 
 #include <options.hpp>
@@ -135,6 +138,8 @@ private:
   struct InPlace {
     PlaceView* view = nullptr;
     int window = 0;         ///< that it is drawn in; 0: the first
+    zen::Rectangle box;     ///< where it stands in it
+    bool away = false;      ///< the window is too small for it
     std::string chosen, open;
     bool settings = false;  ///< its options stand there instead
     std::vector<std::string> ids; ///< of its rows, as they were last
@@ -149,6 +154,7 @@ private:
   struct Arranged {
     Arrangement is;
     std::vector<WindowRow> windows; ///< that places of it have for themselves
+    Steps steps; ///< that led to it
     std::filesystem::file_time_type stamp{};
   };
   Arrangement& arrangement() { return _arranged[_full].is; }
@@ -158,7 +164,6 @@ private:
   void read_answers();
   void keep_arrangement(); ///< as it is now, in its file
   void keep_arrangement(bool full);
-  void keep_of(int place); ///< the one that has this place
   // ---- places in windows of their own (own_window.cpp) ----
   static constexpr int of_full = 1000; ///< the whole screen's places are counted from there, so that no two have one number
   struct OwnWindow {
@@ -181,6 +186,9 @@ private:
   Arrangement seen_in(int n) const;
   void look_at_windows(std::chrono::steady_clock::time_point now);
   void put_windows_right();
+  void remember_windows();          ///< where each place's window stands now
+  double lines_wide(int n) const;
+  void rows_as_remembered(bool full); ///< for the places as they are now
   bool open_window(int n, const WindowRow& row, const zen::Rectangle& box);
   void shut_window(int n);
   void dress_window(int n);
@@ -191,8 +199,57 @@ private:
   void window_to_next_screen(int n);
   void windows_begin(double dt);
   void windows_end(double dt);
-  void put_there(int place, const std::string& what);
+  void put_there(int place, const std::string& what, const std::string& name); ///< `name`: of that step
   void step(double dt);
+  // ---- what hands do to them (hands.cpp) ----
+  /// Something in the arrangement is other than it `was`: it is shown so, kept in its file, and can be taken back by that name.
+  void changed(const std::string& name, const Arrangement& was, const std::string& run = {}) { changed(_full, name, was, run); }
+  void changed(bool full, const std::string& name, const Arrangement& was, const std::string& run = {}); ///< the whole screen's, or the strip's
+  bool full_has(int place) const { return !_arranged[0].is.has(place); }
+  bool in_hand() const; ///< which of the two the keys are at, as a window of its own may be of the other
+  void take_back();
+  void do_again();
+  double line_wide() const;               ///< from place to place, with the line in the middle of it
+  Arrangement::Least least_room() const; ///< for the letters as they are now
+  void move_line(int line, Way way, double by); ///< by a key, exactly so many pixels
+  void keys_back();
+  void take_place(std::size_t which, zen::Vector2 at);
+  void take_new(Hold* by, const std::string& what, zen::Vector2 at);
+  double share_beside_all(Side side) const;
+  Arrangement as_dropped(int* place) const; ///< with what is held let go where it is, and its number there
+  std::string said_of_drop() const;         ///< "Letters: left of Status"
+  void see_drag();
+  // ---- the mode in which all of it is arranged ----
+  struct Editing {
+    enum class Asks { Nothing, Right, Below, Instead, Options };
+    Arrangement was;  ///< as one came in
+    int chosen = 0;   ///< a place, or
+    int line = -1;    ///< a line, when it is one
+    int keys_at = 0;  ///< where they go back to
+    Asks asks = Asks::Nothing;
+  };
+  void toggle_edit();
+  void leave_edit();
+  void edit_hears(const std::vector<Stroke>& strokes);
+  void choose_thing(int place, int line = -1);
+  void next_thing(bool back);
+  void put_in(const std::string& what, int onto, Side side);
+  void move_chosen(Way way);
+  std::vector<Deed> deeds_of_chosen();
+  std::vector<Deed> deeds_of_edit();
+  void draw_edit_bar();
+  zen::Rectangle drawn_in(const zen::Rectangle& room) const; ///< the window draws in a little meanwhile
+  void take_line(std::size_t which, zen::Vector2 at);
+  void even_line(std::size_t which);
+  void drag_on(zen::Vector2 at);
+  std::vector<Stop> stops_for(const Arrangement& a, const std::vector<Arrangement::Line>& lines, const Arrangement::Line& line) const;
+  void see_joints();
+  std::vector<Arrangement::Line>::const_iterator nearest_to(int line) const;
+  void let_go_of_it(bool as_it_was); ///< `as_it_was`: nothing comes of it
+  std::vector<std::pair<zen::Component*, zen::Rectangle>> lay_hands(const zen::Rectangle& room);
+  void came_back(bool full, const Arrangement& was); ///< all is shown as the arrangement is, which was that one
+  void look_at_hands(double dt);
+  void notice(std::string words); ///< at the top of the window, for some seconds
   void set_up_places();
   std::vector<std::pair<zen::Component*, zen::Rectangle>> lay_places(const zen::Rectangle& room);
   int at_place() const; ///< the one that has the keys
@@ -452,6 +509,34 @@ private:
   bool _windows_old = true;
   int _window_refused = 0;
   std::map<int, WindowRow> _window_stood; ///< where each place's window was before it came home
+  Grasp* _grasp = nullptr;
+  std::vector<Arrangement::Line> _lines; ///< as they stand in the window now
+  std::vector<Hold*> _grips;             ///< one for each
+  zen::Rectangle _all_places;            ///< where all of them stand
+  struct Drag {
+    Hold* by = nullptr;
+    int line = -1;
+    zen::Vector2 from; ///< where the button went down: each movement is worked out from there
+    double off = 0;    ///< of the mouse in the line, then
+    Arrangement was;
+    bool goes = false; ///< it is no click any more
+    std::optional<Stop> met; ///< where it came to rest
+    bool parted = false;     ///< it was one with another, and goes by itself now
+    int place = 0;           ///< no line, but a place, by its title
+    std::string what;        ///< or something new, that is put in
+    std::optional<Arrangement::Drop> drop; ///< where it would come to when it is let go now
+  };
+  std::optional<Drag> _drag;
+  int _keys_at = 0; ///< the place that had them before the mouse went down
+  bool _wrote = false; ///< and it was one's own line in it
+  std::vector<Arrangement::Put> _puts; ///< as they stand in the window now
+  std::vector<Hold*> _titles;          ///< what each of them is taken by
+  std::optional<Editing> _edit;
+  double _in_by = 0;                   ///< how far the window is drawn in, from 0 to 1
+  zen::Layout* _edit_bar = nullptr;
+  std::string _edit_is;                ///< the bar, as it was made last
+  std::string _notice;
+  std::chrono::steady_clock::time_point _noticed{};
   std::map<int, InPlace> _in; ///< after the windows, as their parts are in these
   bool _pages_old = true;
   void look_at_rest(std::chrono::steady_clock::time_point now);

@@ -92,7 +92,7 @@ void Terminal::look_at_windows(Clock::time_point now) {
     }
     if (own.window->moved()) { // by a hand, or by Win with an arrow
       moved_to(*row, own.window->box(), _screens);
-      own.box = own.window->box(), keep_arrangement(n < of_strip);
+      own.box = own.window->box(), remember_windows(), keep_arrangement(n < of_strip);
       dress_window(n);
     }
     own.window->title(names_in(n) + "  \xc2\xb7  WeaverOS");
@@ -105,7 +105,10 @@ void Terminal::put_windows_right() {
     Arranged& in = _arranged[full];
     for (const int place : in.is.places()) { // a number without a row, as a person may write it
       const int n = meant_for(place), of = full ? n : n - of_strip;
-      if (n && std::ranges::none_of(in.windows, [&](const WindowRow& r) { return r.number == of; })) in.windows.push_back({.number = of});
+      if (n && std::ranges::none_of(in.windows, [&](const WindowRow& r) { return r.number == of; })) {
+        const auto stood = _window_stood.find(place);
+        in.windows.push_back(stood == _window_stood.end() ? WindowRow{} : stood->second), in.windows.back().number = of;
+      }
     }
     for (const WindowRow& r : in.windows) {
       const int n = full ? r.number : r.number + of_strip, screen = screen_of(r, _screens);
@@ -123,6 +126,20 @@ void Terminal::put_windows_right() {
   for (auto it = _beside.begin(); it != _beside.end();) // its row is gone from the file
     if (const int n = it->first; (++it, !row_of_window(n))) shut_window(n), other = true;
   if (other) set_up_places();
+  remember_windows();
+}
+/// So that a place that is taken out again, or comes back by the key that takes back, has its window where that was.
+void Terminal::remember_windows() {
+  for (const Arranged& in : _arranged)
+    for (const int place : in.is.places())
+      if (const WindowRow* row = row_of_window(meant_for(place))) _window_stood[place] = *row;
+}
+void Terminal::rows_as_remembered(bool full) {
+  std::vector<WindowRow>& rows = _arranged[full].windows;
+  rows.clear();
+  for (const int place : _arranged[full].is.places())
+    if (const int n = meant_for(place), of = full ? n : n - of_strip; n && std::ranges::find(rows, of, &WindowRow::number) == rows.end())
+      if (const auto stood = _window_stood.find(place); stood != _window_stood.end()) rows.push_back(stood->second), rows.back().number = of;
 }
 
 bool Terminal::open_window(int n, const WindowRow& row, const Rectangle& box) {
@@ -166,13 +183,15 @@ void Terminal::dress_window(int n) {
   own.window->dress(), own.window->stirs();
   _pages_old = true;
 }
+double Terminal::lines_wide(int n) const { return std::round(_beside.at(n).window->theme.text_size * 0.7); }
 std::vector<std::pair<Component*, Rectangle>> Terminal::lay_window(int n, const Rectangle& room) {
   std::vector<std::pair<Component*, Rectangle>> out;
   const Arrangement in = seen_in(n);
   OwnWindow& own = _beside[n];
   own.places->lines.clear();
-  const double between = std::round(own.window->theme.text_size * 0.7);
+  const double between = lines_wide(n);
   for (const auto& p : in.boxes(room, between)) {
+    if (const auto at = _in.find(p.place); at != _in.end()) at->second.view->fold(false), at->second.box = p.box, at->second.away = false;
     if (p.box.right() < room.right() - 2) own.places->lines.push_back({std::round(p.box.right() + between / 2), p.box.y, 1, p.box.height});
     if (p.box.bottom() < room.bottom() - 2) own.places->lines.push_back({p.box.x, std::round(p.box.bottom() + between / 2), p.box.width, 1});
     if (const auto at = _in.find(p.place); at != _in.end()) out.emplace_back(at->second.view, p.box);
@@ -185,10 +204,11 @@ void Terminal::own_window(int place) {
   Arrangement& a = holds(place);
   if (place == over_all) return;
   if (a.what(place) == "you") return say(Said::By::Terminal, "", "This is where you type, and it stays in the first window. Another place can have a window of its own.");
-  const bool full = &a == &_arranged[1].is;
-  if (const int n = meant_for(place)) {
-    if (const WindowRow* row = row_of_window(n)) _window_stood[place] = *row;
-    a.set(place, "window", "");
+  const bool full = full_has(place);
+  const Arrangement was = a;
+  std::string name = called(a, place) + " in a window of its own";
+  if (meant_for(place)) {
+    a.set(place, "window", ""), name = called(a, place) + " back in the first window";
   } else if (const auto stood = _window_stood.find(place); stood != _window_stood.end()) { // where it was the last time
     WindowRow row = stood->second;
     row.number = free_number(_arranged[full].windows);
@@ -204,16 +224,15 @@ void Terminal::own_window(int place) {
     _arranged[full].windows.push_back(row);
   }
   _alone = 0;
-  put_windows_right(), set_up_places(), keep_arrangement(full), go_to(place);
+  changed(full, name, was), go_to(place);
 }
 void Terminal::bring_home(int n) {
   const bool full = n < of_strip;
-  for (const int place : _arranged[full].is.places())
-    if (meant_for(place) == n) {
-      if (const WindowRow* row = row_of_window(n)) _window_stood[place] = *row;
-      _arranged[full].is.set(place, "window", "");
-    }
-  put_windows_right(), set_up_places(), keep_arrangement(full), go_to(arrangement().you());
+  const Arrangement was = _arranged[full].is;
+  const std::string name = names_in(n) + " back in the first window";
+  for (const int place : was.places())
+    if (meant_for(place) == n) _arranged[full].is.set(place, "window", "");
+  changed(full, name, was), go_to(arrangement().you());
 }
 
 void Terminal::full_window(int n) {

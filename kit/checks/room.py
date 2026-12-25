@@ -230,6 +230,11 @@ def lines(c):
         c.that("an answer that came with the line counts, and the question is told all the same", row.get("answered") == "yes" and row["asks"]["about"] == "third", row)
         row = r.hear()
         c.that("a yes is a yes", row["ok"] and "is loaded" in said(row), row)
+        words = set()
+        for n in range(12):  # answered at once each time, and told in the same words
+            r.run("load again-%d apps/garden/garden.wasm" % n, answer="yes")
+            words.add(said({"came": r.hear()["same"]}).replace("again-%d" % n, "again"))
+        c.that("what comes of a yes is told in the same words each time", len(words) == 1, words)
         for line in ("keys", "run cmd", "open cmd"):
             c.that("`%s` is not for a room, and says so" % line, "not" in r.run(line), r.seen[-1])
         before = r.ask({"files": True})

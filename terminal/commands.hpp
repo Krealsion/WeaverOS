@@ -18,6 +18,7 @@ struct Wants {
     Rest,     ///< all that is left of the line, as it is typed
     Each,     ///< every word that is left, each for itself
     Path,     ///< a file, made whole from the terminal's own folder
+    Place,    ///< the same, or the word `back`
     Number,
     Flag      ///< true when it is there
   };

@@ -234,6 +234,10 @@ def parser():
     ba = sub.add_parser("back", help="an application's version before runs again, with what is kept now")
     ba.add_argument("name")
     ba.add_argument("--as-it-was", action="store_true", help="a person's word: with what was kept when the newer one took its place")
+    mo = sub.add_parser("move", help="what would be done to take the folder of an application that is worked on elsewhere; `now` at the end does it, and is a person's word")
+    mo.add_argument("name")
+    mo.add_argument("to", help="a folder that is there is gone into, any other is the new name; or `back`")
+    mo.add_argument("now", nargs="?", choices=["now"])
     dp = sub.add_parser("drop", help="a person's word: take an application out, and what was decided about it")
     dp.add_argument("name")
     dp.add_argument("--keep", action="store_true", help="what it kept stays, for when it is put in again")
@@ -344,6 +348,9 @@ def run(c, args):
         print(said(ask(c, "living.Launch", {"name": args.name}, t)))
     elif args.command == "back":
         print(said(ask(c, "living.Back", {"name": args.name, "as_it_was": args.as_it_was}, t)))
+    elif args.command == "move":
+        to = args.to if args.to == "back" else os.path.abspath(args.to)
+        print(said(ask(c, "living.Move", {"name": args.name, "to": to, "now": args.now is not None}, max(t, 120.0))))
     elif args.command == "drop":
         print(said(ask(c, "living.Drop", {"name": args.name, "keep": args.keep, "delete_kept": args.delete_kept}, t)))
     elif args.command == "load-weave":

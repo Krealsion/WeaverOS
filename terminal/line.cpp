@@ -150,7 +150,7 @@ Filled fill(const Command& c, const std::string& line, const std::vector<Word>& 
   const std::size_t from = std::size_t(1 + std::ranges::count(c.word, ' ')); // `log find` is two words
   for (const Wants& w : c.wants) f.given.emplace_back(&w, std::vector<std::string>{});
   const auto put = [&](const Wants& w, std::string value) {
-    if (w.what == Wants::What::Path && !value.empty() && value.find("://") == std::string::npos) // a link is no file, and whoever is asked says so
+    if ((w.what == Wants::What::Path || (w.what == Wants::What::Place && value != "back")) && !value.empty() && value.find("://") == std::string::npos) // a link is no file, and whoever is asked says so
       value = zen::detail::utf8((a.folder / zen::detail::path_of(value)).lexically_normal());
     if (std::int64_t n = 0; w.what == Wants::What::Number) {
       const auto got = std::from_chars(value.data(), value.data() + value.size(), n);
@@ -166,6 +166,12 @@ Filled fill(const Command& c, const std::string& line, const std::vector<Word>& 
   };
   for (std::size_t i = from; i < words.size() && f.wrong.empty(); ++i) {
     const Word& word = words[i];
+    // `now` at the end of a line is a word of its own, as in `restart now`.
+    const auto last = i + 1 == words.size() && word.text == "now" ? std::ranges::find(c.wants, word.text, &Wants::option) : c.wants.end();
+    if (!word.quoted && last != c.wants.end()) {
+      put(*last, "true");
+      continue;
+    }
     if (!word.quoted && word.text.starts_with("--")) {
       const auto w = std::ranges::find(c.wants, word.text, &Wants::option);
       if (w == c.wants.end()) f.wrong = "'" + c.word + "' has no " + word.text;
@@ -554,7 +560,7 @@ std::vector<std::string> completions(const std::string& typed, const Aliases& al
         if (!w.option.empty() && w.option != "--tag") may.push_back(w.option);
     } else if (place < by_place.size()) {
       const Wants& w = *by_place[place];
-      if (w.what == Wants::What::Path && there.files) add(there.files(begun));
+      if ((w.what == Wants::What::Path || w.what == Wants::What::Place) && there.files) add(there.files(begun));
       else if (w.field == "name" || w.field == "piece" || w.field == "to") {
         if (c->word == "get" || c->word == "apps") add(there.offers);
         add(there.names);

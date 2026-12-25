@@ -263,6 +263,15 @@ struct Launch {
   ZENGINE_SHAPE(Launch, "living.Launch", 1, ZEN_FIELDS(name));
 };
 
+/// Take the folder of an application that is worked on elsewhere while it runs, and tell whoever has to know where it is.
+/// `to`: a whole path, a folder that is there being gone into, or "back". Without `now`, or when what would be done was not
+/// shown to the same guest just before, nothing is done, and the answer says what would be. `now` is a person's to say.
+struct Move {
+  std::string name, to;
+  bool now = false;
+  ZENGINE_SHAPE(Move, "living.Move", 1, ZEN_FIELDS(name, to, now));
+};
+
 /// The version before runs again, with what is kept now. `as_it_was`, which is a person's to say: with what was kept
 /// when the newer one took its place.
 struct Back {

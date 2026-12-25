@@ -45,6 +45,11 @@ def slug(heading):
     return re.sub(r"\s+", "-", s).strip("-")
 
 
+def asked_for(text):
+    """The words of a search: `buttons` finds `button` as well, as a word is found by how it begins."""
+    return [w[:-1] if len(w) > 4 and w.endswith("s") and not w.endswith("ss") else w for w in words_of(text)]
+
+
 def words_of(text):
     return [w for w in re.findall(r"[a-z0-9_]+", text.lower()) if len(w) > 1 and w not in STOP]
 
@@ -220,7 +225,7 @@ class Docs:
         return "\n".join(out).rstrip()
 
     def search(self, query, keep_missed=True):
-        terms = words_of(query)
+        terms = asked_for(query)
         if not terms:
             raise DocsSaid("docs search <words>")
         scored, partial = [], []
@@ -393,6 +398,8 @@ class Docs:
             return self.search(more)
         if verb == "missed":
             return self.missed()
+        if verb.lower().endswith((".md", ".cpp")):  # `docs AGENTS.md`
+            return self.read(rest)
         if verb == "new":
             return self.new(more, text)
         if verb in ("edit", "append", "add"):

@@ -52,7 +52,7 @@ TOOLS = [
             "Say one line to WeaverOS, and get its answer. WeaverOS runs a person's small applications on this PC, each in a window that you can read and use.\n"
             "New here? Send `learn`: what this is, how to look around, how to make an application.\n"
             "Every day: `status` (what is open), `apps` (what is installed), `read <name>` (the words in its window), "
-            "`do <name> \"click:Add\" type:milk press:Enter` (use it), `picture <name>`, `notes <name>` (what went wrong), "
+            "`do <name> \"click:Add\"` (use it; `type:milk` and `press:Enter` go there too), `picture <name>`, `notes <name>` (what went wrong), "
             "`tell <who> <words>` (a letter), `docs search <words>` and `docs read <page>` (the manuals). `help` lists all lines."),
         "inputSchema": {
             "type": "object",

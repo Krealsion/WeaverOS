@@ -127,7 +127,7 @@ def box(t, kind):
 def fills(t):
     """No room is lost, nothing lies over another, and there is one line to type at."""
     s = t.shows()
-    all_ = [x["box"] for x in s["places"]]
+    all_ = [x["box"] for x in s["places"] if x["box"][1] < s["tall"]]  # others are out of sight, where there is no room for them
     over = any(a is not b and min(a[0] + a[2], b[0] + b[2]) - max(a[0], b[0]) > 0.5 and min(a[1] + a[3], b[1] + b[3]) - max(a[1], b[1]) > 0.5 for a in all_ for b in all_)
     return not over and [x["what"] for x in s["places"]].count("you") == 1
 

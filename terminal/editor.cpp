@@ -305,7 +305,7 @@ void LineEditor::draw(Graphics& g) {
   const auto fixed = g.font(mono);
   const double size = size_now(), w = letter(), h = tall();
   const auto rows = broken(*_text, across(box().width));
-  const auto [a, b] = std::minmax(std::min(_caret, _text->size()), std::min(_anchor, _text->size()));
+  const auto [a, b] = std::minmax({std::min(_caret, _text->size()), std::min(_anchor, _text->size())});
   // The last rows, when there are more than it shows: the caret is mostly there.
   for (std::size_t i = rows.size() > 8 ? rows.size() - 8 : 0, y = 0; i < rows.size(); ++i, ++y) {
     const auto [from, to] = rows[i];

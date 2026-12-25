@@ -53,6 +53,7 @@ A command in a letter, an answer, the log or a page is not only letters: it has 
 - **What you were writing is kept.** `Ctrl+Z` or `Escape` has it back, and after `Enter` it stands there again by itself. `Escape` also lets go of the rows that were to come.
 - **The words are somebody else's.** A line in which something does not show, letters that look like others, one that goes on far to the right, half of one, and one that names another PC are no things, and stay letters. So does `root`, and all that a program in a tab shows.
 - To choose words with the mouse, drag, also when you begin on one of these.
+- On [help](#help)'s pages a click explains the part that it is at. The right button has the whole example, for your own line.
 
 `shell <line>` is a word of its own: it types the line in PowerShell, or in your shell on Linux, in a tab, and leaves the last `Enter` to you. `shell` alone opens one.
 

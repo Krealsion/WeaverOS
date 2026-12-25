@@ -5,6 +5,7 @@ CHECK = {"seconds": 60, "needs": ["desk"], "parts": {"board": {}, "words": {}, "
 
 import json
 import os
+import re
 import sys
 import time
 
@@ -380,7 +381,7 @@ def each(p):
             time.sleep(0.2)
         t.key(apart.ESCAPE)
         t.until(lambda: "How it is usually done" in words(t))
-        went = []
+        went, unread = [], []
         for i, step in enumerate(q["steps"]):
             if "✦  Done" in words(t):
                 break
@@ -393,8 +394,13 @@ def each(p):
             for answer in [answers] if isinstance(answers, str) else answers:
                 t.until(lambda: "The practice room asks." in words(t), 20)
                 time.sleep(0.6)
+                # Under the room's own heading: the page beside it has the same words. What is another each time is left out.
+                there = " ".join(words(t).split("The practice room asks.")[-1].split())
+                unread += [row for row in step.get("asks", []) if "{" not in row and not re.search(r"\d{4}-\d\d-\d\d", row) and " ".join(row.split()) not in there] + ["a sign for a new row"] * ("\u23ce" in there)
                 typed(t, answer[0])
             went.append(t.until(lambda: "\n> %d ✓" % (i + 1) in words(t) or "✦  Done" in words(t), 25))  # noqa: B023
+        if any(step.get("asks") for step in q["steps"]):
+            p.that("%s: what is asked stands there whole, before one says yes or no" % name, not unread, unread)
         p.that("%s: its steps lead to what is wanted, and one knows: %s" % (name, q["know"]), made and all(went) and t.until(lambda: "✦  Done" in words(t) and q["know"] in words(t), 10), (made, went, words(t)))  # noqa: B023
         time.sleep(1.6)
         typed(t, "b")

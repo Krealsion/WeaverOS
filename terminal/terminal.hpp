@@ -504,6 +504,7 @@ private:
   zen::Rectangle _you_box; ///< where that stands in the window
   std::array<Arranged, 2> _arranged; ///< the strip's, and the whole screen's
   std::map<int, OwnWindow> _beside; ///< the strip's from 102 on
+  std::vector<std::map<int, OwnWindow>::node_type> _shut; ///< until this step is over
   std::vector<ScreenIs> _screens;
   std::chrono::steady_clock::time_point _screens_looked{};
   bool _windows_old = true;

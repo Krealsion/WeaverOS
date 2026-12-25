@@ -57,6 +57,18 @@ def take_out(t, what="decisions"):
     return t.until(lambda: where(t)[what] > 0)
 
 
+def press(t, says, what="decisions", n=2):
+    """With the mouse, in its own window, on what says this."""
+    t.send(4, str(window(t, n)["id"]))
+    def spot():
+        return next((s for x in t.shows()["places"] if x["what"] == what for s in x["spots"] if says in s[0] and s[1] > 0), None)
+    t.until(spot)
+    at = spot() or (says, 5, 5)
+    t.click(at[1], at[2])
+    t.until(lambda: not window(t, n), 3)
+    t.send(4, "0")
+
+
 def here(p):
     """On the screen there is, by keys that go where the desktop has the keyboard."""
     face.outbox(p, [face.asks(7, "Boxed or native?", ["boxed", "native"])])
@@ -216,6 +228,17 @@ def back(p):
     t.key(Z, apart.ALT, apart.SHIFT)  # with the keys in the window that goes
     p.that("in a window of its own the key does it as well, and the keys go home with the place", t.until(lambda: where(t)["agents"] == 0 and t.shows()["at"] == "agents" and t.shows()["keys_in"] == 0), (where(t), t.shows()["at"], t.shows()["keys_in"]))
     p.that("the other window stays", where(t)["decisions"] == 2 and rows_of(p) == stood, (where(t), rows_of(p)))
+    # With the mouse, in the window that goes by it: it is shut while it is still at that press.
+    press(t, "Take it away")
+    p.that("a press on `Take it away` does as x does", t.until(lambda: "decisions" not in where(t) and not t.shows()["windows"]), where(t))
+    t.key(Z, apart.ALT, apart.SHIFT)
+    p.that("and is taken back", t.until(lambda: where(t).get("decisions") == 2 and rows_of(p) == stood), (where(t), rows_of(p)))
+    time.sleep(0.4)
+    press(t, "Back into the first window")
+    p.that("a press on `Back into the first window` brings it back", t.until(lambda: where(t)["decisions"] == 0 and not t.shows()["windows"]), where(t))
+    t.key(apart.ESCAPE)
+    t.type("goes on")
+    p.that("and the terminal goes on", t.until(lambda: t.shows()["line"] == "goes on"), t.shows()["line"])
 
 
 def hand(p):

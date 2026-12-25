@@ -345,7 +345,7 @@ std::vector<ScreenIs> screens_now() {
 }
 void Panel::raise() {
   if (Beside::tried) Beside::keys_to(0);
-  if (SDL_Window* const w = _->the_window()) SDL_RaiseWindow(w);
+  if (SDL_Window* const w = _->the_window(); w && !(SDL_GetWindowFlags(w) & SDL_WINDOW_HIDDEN)) SDL_RaiseWindow(w);
 }
 zen::Rectangle Panel::box() const {
   int x = 0, y = 0, w = 0, h = 0;

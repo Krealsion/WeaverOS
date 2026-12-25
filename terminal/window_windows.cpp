@@ -330,7 +330,7 @@ std::vector<ScreenIs> screens_now() {
 }
 void Panel::raise() {
   if (_->tried) Beside::keys_to(0);
-  if (_->the_window()) ::SetForegroundWindow(_->window);
+  if (_->the_window() && ::IsWindowVisible(_->window)) ::SetForegroundWindow(_->window); // put away, it does not take the keys unseen
 }
 zen::Rectangle Panel::box() const {
   RECT r{};

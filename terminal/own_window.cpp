@@ -169,7 +169,9 @@ void Terminal::shut_window(int n) {
   for (auto it = _in.begin(); it != _in.end();) // what is written in one of them stays: it is kept by what it is about
     if (it->second.window == n) it->second.view->remove(), it = _in.erase(it);
     else ++it;
-  _beside.erase(n);
+  if (window_with_keys() == n) _panel->raise(); // they are the first one's then, and no other program's
+  // The press on "Back into the first window" is in that very window, which is still at it: it goes at the end of this step.
+  if (auto it = _beside.extract(n)) _shut.push_back(std::move(it));
 }
 /// The colours of the first, and letters as large to the eye as there, whatever the scale of its screen.
 void Terminal::dress_window(int n) {
@@ -252,9 +254,15 @@ void Terminal::window_to_next_screen(int n) {
 }
 
 void Terminal::windows_begin(double dt) {
-  for (auto& [n, own] : _beside) {
+  std::vector<int> all;
+  for (const auto& [n, _] : _beside) all.push_back(n);
+  for (const int n : all) { // of which a press can shut one, or open another
+    const auto at = _beside.find(n);
+    if (at == _beside.end()) continue;
+    OwnWindow& own = at->second;
     own.hands.news = _hands.news, own.hands.rims = _hands.rims;
     own.window->begin(dt);
+    if (!_beside.contains(n)) continue;
     // A click on what takes no keys leaves them with nobody: they are the place's that it is in.
     if (std::ranges::none_of(_in, [n](const auto& each) { return each.second.window == n && each.second.view->has_keys(); }))
       for (auto& [_, in] : _in)
@@ -265,6 +273,7 @@ void Terminal::windows_begin(double dt) {
   }
 }
 void Terminal::windows_end(double dt) {
+  _shut.clear();
   for (auto& [_, own] : _beside) own.window->end(dt);
 }
 

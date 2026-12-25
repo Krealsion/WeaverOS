@@ -88,7 +88,7 @@ void Arrangement::put(int place, const std::string& what) {
   if (at < 0 || !widget_named(what) || _nodes[std::size_t(at)].what == what) return;
   if (what == "you") { // it comes here from where it was, and what was here goes there
     const int was = find(you());
-    if (was >= 0) std::swap(_nodes[std::size_t(was)].what, _nodes[std::size_t(at)].what), std::swap(_nodes[std::size_t(was)].set, _nodes[std::size_t(at)].set);
+    if (was >= 0) std::swap(_nodes[std::size_t(was)].what, _nodes[std::size_t(at)].what), std::swap(_nodes[std::size_t(was)].set, _nodes[std::size_t(at)].set), _nodes[std::size_t(at)].minimised = false;
     return;
   }
   if (_nodes[std::size_t(at)].what == "you") return;
@@ -130,6 +130,16 @@ bool Arrangement::close(int place) {
   return true;
 }
 
+bool Arrangement::minimised(int place) const {
+  const int at = find(place);
+  return at >= 0 && _nodes[std::size_t(at)].minimised;
+}
+bool Arrangement::minimise(int place, bool down) {
+  const int at = find(place);
+  if (at < 0 || _nodes[std::size_t(at)].what == "you" || _nodes[std::size_t(at)].minimised == down) return false;
+  return _nodes[std::size_t(at)].minimised = down, true;
+}
+
 void Arrangement::set_beside(int node, Node leaf, Side side, double share) {
   const Node was = _nodes[std::size_t(node)];
   const int other = int(_nodes.size()), mine = other + 1;
@@ -144,7 +154,7 @@ void Arrangement::set_beside(int node, Node leaf, Side side, double share) {
 
 bool Arrangement::here(int node) const {
   const Node& n = _nodes[std::size_t(node)];
-  return n.place > 0 ? !elsewhere.contains(n.place) : here(n.a) || here(n.b);
+  return n.place > 0 ? !n.minimised && !elsewhere.contains(n.place) : here(n.a) || here(n.b);
 }
 int Arrangement::alone_in(int node) const {
   for (const Node* n = &_nodes[std::size_t(node)]; n->place == 0 && here(n->a) != here(n->b); n = &_nodes[std::size_t(node)]) node = here(n->a) ? n->a : n->b;
@@ -183,7 +193,7 @@ bool Arrangement::move(int place, int onto, Side side, double share) {
   if (side == Side::Middle) {
     if (to < 0 || _nodes[std::size_t(to)].what == "you") return false;
     Node &a = _nodes[std::size_t(at)], &b = _nodes[std::size_t(to)];
-    return std::swap(a.what, b.what), std::swap(a.set, b.set), std::swap(a.place, b.place), true;
+    return std::swap(a.what, b.what), std::swap(a.set, b.set), std::swap(a.place, b.place), std::swap(a.minimised, b.minimised), true;
   }
   if (stands(place, onto, side)) return false;
   Node leaf = _nodes[std::size_t(at)];
@@ -515,6 +525,7 @@ void Arrangement::write(int node, int deep, std::string& out) const {
   if (n.place > 0) {
     out += n.what;
     for (const auto& [name, value] : n.set) out += "  " + name + "=" + value;
+    if (n.minimised) out += "  minimised=yes";
     out += "\n";
     return;
   }
@@ -622,7 +633,10 @@ Arrangement Arrangement::from_text(const std::string& text, const std::string& n
       const auto is = std::ranges::find_if(kind->options, [&](const WidgetOption& o) { return option == o.name; });
       const auto digits = [](const std::string& s) { return !s.empty() && s.size() < 5 && std::ranges::all_of(s, [](char c) { return c >= '0' && c <= '9'; }); };
       if (option == "window" && digits(value) && word != "you") out._nodes[std::size_t(me)].set[option] = value; // windows.hpp
-      else if (is == kind->options.end()) wrong(r.number, "`" + word + "` has no option `" + harmless(option) + "`");
+      else if (option == "minimised" && word != "you") {
+        if (value == "yes" || value == "no") out._nodes[std::size_t(me)].minimised = value == "yes";
+        else wrong(r.number, "`minimised` is yes or no");
+      } else if (is == kind->options.end()) wrong(r.number, "`" + word + "` has no option `" + harmless(option) + "`");
       else if (std::ranges::find(is->one_of, value) == is->one_of.end() && !(digits(is->value) && digits(value))) {
         std::string may;
         for (const std::string& each : is->one_of) may += (may.empty() ? "" : ", ") + each;

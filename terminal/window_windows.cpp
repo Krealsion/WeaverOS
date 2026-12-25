@@ -319,7 +319,10 @@ void Panel::look() {
 }
 int Panel::times_up() const { return _->times; }
 bool Panel::lies_over() { return true; }
-void before_windows(bool) {}
+void before_windows(bool) {
+  // SDL keeps a click to itself that brings the keys into a window. From a game back to the desk each would have to be made twice.
+  SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
+}
 std::vector<ScreenIs> screens_now() {
   bool said = false;
   if (auto all = screens_said(&said); said) return all;

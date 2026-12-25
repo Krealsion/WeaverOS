@@ -79,7 +79,7 @@ struct Layers::Impl {
   HWND given = nullptr;        ///< for a check: who has the keys
   HWND before_click = nullptr; ///< who had them until the click that is worked at
   bool clicked = false;
-  ULONGLONG click_began = 0;
+  ULONGLONG click_began = 0, click_over = 0;
   ULONGLONG awaited = 0;
   zen::Color ground, text;
   bool coloured = false;
@@ -183,11 +183,12 @@ struct Layers::Impl {
     if (!self || !self->before) return ::DefWindowProcW(w, m, a, b);
     const WNDPROC before = self->before;
     if (self->desk == w) switch (m) {
-      case WM_MOUSEACTIVATE: self->before_click = self->front() == w ? nullptr : self->front(), self->clicked = true, self->click_began = ::GetTickCount64(); break;
+      case WM_MOUSEACTIVATE: self->before_click = self->front() == w ? nullptr : self->front(), self->clicked = true, self->click_began = ::GetTickCount64(), self->click_over = 0; break;
       case WM_LBUTTONDOWN: case WM_RBUTTONDOWN: case WM_MBUTTONDOWN:
         self->awaited = 0;
         if (!std::exchange(self->clicked, false)) self->before_click = nullptr;
         break;
+      case WM_LBUTTONUP: case WM_RBUTTONUP: case WM_MBUTTONUP: self->click_over = ::GetTickCount64(); break;
       case WM_KEYDOWN: case WM_SYSKEYDOWN: self->before_click = nullptr, self->awaited = 0; break;
       case WM_WINDOWPOSCHANGING: // Windows brings to the front what is clicked; the desk stays where it lies
         if (!self->lifts) reinterpret_cast<WINDOWPOS*>(b)->flags |= SWP_NOZORDER;
@@ -252,7 +253,8 @@ bool Layers::is_down(Window w) const {
 }
 Layers::Window Layers::with_keys() {
   const HWND w = _->front();
-  return reinterpret_cast<Window>(w == _->desk && _->before_click && ::IsWindowVisible(_->before_click) ? _->before_click : w);
+  const bool clicking = !_->click_over || ::GetTickCount64() - _->click_over < 400; // whoever is told of it does so a step later
+  return reinterpret_cast<Window>(w == _->desk && clicking && _->before_click && ::IsWindowVisible(_->before_click) ? _->before_click : w);
 }
 void Layers::forward(Window w) {
   const HWND it = reinterpret_cast<HWND>(w);

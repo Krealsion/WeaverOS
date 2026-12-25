@@ -9,6 +9,7 @@
 #include "arrangement.hpp"
 #include "keys.hpp"
 #include "pointing.hpp"
+#include "title.hpp"
 
 #include <zengine/ui/components.hpp>
 #include <zengine/ui/interface.hpp>
@@ -129,6 +130,10 @@ public:
   std::function<bool(const Stroke&)> not_mine;
   std::string words() const override; ///< all of it, for a check
   zen::ScrollView& body() { return *_body; }
+  /// What stands at the right end of its title. `grasped`: all of it is taken hold of now, and they are not to be seen.
+  TitleSigns& signs() { return *_signs; }
+  const TitleSigns& signs() const { return *_signs; }
+  bool grasped = false;
   /// Its title alone, where there is no room for more.
   void fold(bool now) { _folded = now; }
   bool folded() const { return _folded; }
@@ -161,6 +166,9 @@ private:
   std::string _chosen, _at, _sign;
   bool _buttons = false;
   zen::Layout* _head = nullptr;
+  TitleSigns* _signs = nullptr;
+  double _title_words = 0; ///< how much room they take
+  double title_bottom() const;
   zen::Layout* _foot = nullptr;
   void add_shaped(zen::Layout& to, const PageRow& r, bool buttons, double w, double gap);
   zen::Layout* _middle = nullptr;

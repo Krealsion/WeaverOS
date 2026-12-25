@@ -420,6 +420,8 @@ void add_deeds(Layout& to, const std::vector<Deed>& deeds, bool buttons, std::fu
 PlaceView::PlaceView() {
   size(fill(), fill());
   _head = &add<Layout>().horizontal().width(fill());
+  _signs = &add<TitleSigns>();
+  _signs->pin(Spot::TopRight);
   _middle = &add<Layout>().horizontal().size(fill(), fill()).shown_when([this] { return !_folded; });
   _body = &_middle->add<ScrollView>();
   _body->size(fill(), fill());
@@ -459,7 +461,7 @@ std::vector<std::pair<std::string, Rectangle>> PlaceView::spots() const {
 }
 
 std::vector<std::string> PlaceView::colours_at(Vector2 at) const {
-  if (at.y < _head->box().bottom() + std::round(theme().text_size * 0.12)) return {"title", "text", "faint", "ask"};
+  if (at.y < title_bottom()) return {"title", "text", "faint", "ask"};
   if (_own->shown() && _own_box->box().contains(at)) return {"field", "rim", "faint", "text"};
   bool button = false;
   const auto walk = [&](auto& self, const Layout& l) -> void {
@@ -608,6 +610,9 @@ bool PlaceView::show(Page page, const std::string& chosen, const std::string& at
     else n.faint();
   }
 
+  const auto letters = [](const std::string& s) { return double(std::ranges::count_if(s, [](char c) { return (std::uint8_t(c) & 0xC0) != 0x80; })); };
+  _title_words = w * (letters(at) + letters(_page.title) + letters(_page.count) + 5);
+
   const Vector2 where = _body->scrolled(), beside = _side->scrolled();
   if (under) _middle->vertical();
   else _middle->horizontal();
@@ -721,7 +726,11 @@ bool PlaceView::lively(const Rectangle& now) {
   return at < _until;
 }
 
+double PlaceView::title_bottom() const { return _head->box().bottom() + std::round(theme().text_size * 0.12); }
+
 void PlaceView::update(double dt) {
+  // In its first row, though a name that is too long for a narrow place goes on in another.
+  _signs->stand({box().x, box().y, box().width, std::max(1.0, std::min(title_bottom() - box().y, title_tall(theme().text_size, font(mono)->line_height(theme().text_size))))}, _title_words, _buttons, grasped);
   if (!_kept.empty() && _kept_for < 1) _kept_for += dt, _until = std::max(_until, std::chrono::steady_clock::now() + std::chrono::milliseconds(200));
   if (!_reveal || !_chosen_row || _chosen_row->box().height <= 0 || (_chosen_last && _chosen_last->box().height <= 0)) return; // once all of it is laid out
   _reveal = false;
@@ -737,11 +746,7 @@ void PlaceView::update(double dt) {
 void PlaceView::draw(Graphics& g) {
   // Its title has a ground of its own, and that of what is chosen where the keys are, with a line under it.
   const Theme& t = theme();
-  const double y = _head->box().bottom() + std::round(t.text_size * 0.12), round = std::min(t.rounded, (y - box().y) / 2);
-  const Color title = lit() && look().parted ? look().chosen : look().title;
-  g.fill_rectangle({box().x, box().y, box().width, y - box().y}, title, round);
-  if (!_folded) g.fill_rectangle({box().x, y - round, box().width, round}, title); // round above, and straight where the place goes on
-  if (_page.live || lit() || !look().parted) g.fill_rectangle({box().x, y, box().width, _page.live || lit() ? 2.0 : 1.0}, _page.live ? look().ask : lit() ? t.accent : t.line);
+  draw_title(g, t, box(), title_bottom() - box().y, lit(), _page.live, _folded);
   if (_folded) return;
   // Beside the chosen row, and all that belongs to it, a bar: so it is found where a theme has it on hardly another ground.
   if (_chosen_row && _chosen_row->box().height > 0) {

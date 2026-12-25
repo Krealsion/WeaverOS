@@ -7,7 +7,7 @@
 //     split across 26.4      left of the line are 26.4 of a hundred
 //       split down 60
 //         decisions
-//         letters  show=20
+//         letters  show=20  minimised=yes      out of sight, and its room is the other's meanwhile
 //       you
 //
 // Two lines with `joint=1` behind their share are one. `you` is where one types; there is always one, and one alone.
@@ -110,6 +110,10 @@ public:
   /// A place split in two: what it holds stays left or on top, and `what` comes in the other. Its number, or -1.
   int split(int place, bool down, const std::string& what);
   bool close(int place); ///< never the one with `you`
+  /// Out of sight, and in the tree where it was: what is beside it has its room meanwhile, and it comes back to just there,
+  /// whatever was moved since. Never the one with `you`. Whether anything is other than it was.
+  bool minimise(int place, bool down);
+  bool minimised(int place) const;
   /// Taken out of where it is and put beside another one, or, `onto` 0, beside all of them; in the middle the two change places.
   /// `share`: what it has there of the room of both. What is beside it has the room it leaves. The place where one types is
   /// never taken, nor given for another: the others are put around it. False: nothing is other than it was.
@@ -151,6 +155,7 @@ private:
     int a = -1, b = -1, up = -1;
     std::string what;
     std::map<std::string, std::string> set;
+    bool minimised = false;
     bool operator==(const Node&) const = default;
   };
   int find(int place) const;

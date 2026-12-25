@@ -214,6 +214,8 @@ private:
   int first_in(int n) const;
   WindowRow* row_of_window(int n);
   std::string names_in(int n) const;
+  bool out_of_sight(int place) const; ///< it is minimised
+  std::map<int, std::pair<std::string, std::string>> _closed_with; ///< what was chosen and opened in places that are gone, by their numbers
   std::vector<int> places_in_order() const;
   Arrangement seen_in(int n) const;
   void look_at_windows(std::chrono::steady_clock::time_point now);
@@ -302,6 +304,18 @@ private:
   void place_hears(int place, const std::vector<Stroke>& strokes);
   bool a_sentence(int place, const Stroke& s, bool key); ///< it goes on, and none of its letters was meant as a key
   void close_place(int place);
+  // ---- as a window has it (bar.cpp) ----
+  std::vector<TitleDeed> title_deeds(int place);
+  void settings(int place);
+  void minimise(int place, bool down);
+  void minimise_window(int n);
+  void maximise(int place);
+  std::vector<OpenThing> open_things();
+  std::string mark_of_number(std::size_t n) const; ///< "Alt+3"
+  std::string mark_of(const OpenThing& t, std::size_t others) const;
+  void draw_titles();
+  void draw_bar();
+  bool number_in_bar(std::size_t n);
   void toggle_full();
   void draw_head(); ///< what can be done with the window, at its top
   void ask_otherwise();
@@ -635,6 +649,12 @@ private:
   bool _errand_failed = false;
   Places* _places = nullptr;
   zen::Layout* _you = nullptr;
+  YouTitle* _you_title = nullptr;
+  zen::Rectangle _you_all; ///< and all of its place, with the title
+  zen::Layout* _desk_bar = nullptr;
+  std::string _desk_bar_is;
+  InFront _in_front;
+  int _you_signs_of = 0; ///< the place whose signs those are
   zen::Layout* _where = nullptr; ///< in it: where one types
   zen::Rectangle _you_box; ///< where that stands in the window
   std::array<Arranged, 2> _arranged; ///< the strip's, and the whole screen's

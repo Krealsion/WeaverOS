@@ -41,7 +41,7 @@ void Terminal::came_back(bool full, const Arrangement& was) {
     if (was.what(place) != a.what(place)) in.settings = false, in.chosen.clear(), in.open.clear();
   const int at = at_place(), stood = window_with_keys(); // where that is meant to stand is otherwise already
   rows_as_remembered(full), put_windows_right(), set_up_places(), keep_arrangement(full);
-  if (!holds(at).has(at)) go_to(arrangement().you());
+  if (!holds(at).has(at) || out_of_sight(at)) go_to(arrangement().you());
   else if (window_of(at) != stood) go_to(at); // the keys go with it
 }
 
@@ -71,7 +71,7 @@ void Terminal::do_again() {
 double Terminal::line_wide() const { return std::round(11 * _larger); }
 Arrangement::Least Terminal::least_room() const {
   const double w = _grasp->letter(), h = _grasp->row(), title = std::ceil(h * 1.9);
-  return {{w * 12, title}, title + h * 2, {w * 30, h * 7}};
+  return {{w * 12, title}, title + h * 2, {w * 30, h * 7 + title_tall(theme.text_size, h)}};
 }
 
 std::vector<std::pair<Component*, Rectangle>> Terminal::lay_hands(const Rectangle&) {
@@ -92,7 +92,7 @@ std::vector<std::pair<Component*, Rectangle>> Terminal::lay_hands(const Rectangl
     title.moved = [this](Vector2 at) { drag_on(at); };
     title.let_go = [this](Vector2 at) { drag_on(at), let_go_of_it(false); };
     title.on_double_click([this, which] { // as a window's title does it
-      if (!_edit && which < _puts.size()) _alone = _alone ? 0 : _puts[which].place;
+      if (!_edit && which < _puts.size()) maximise(_puts[which].place);
     });
     title.on_context([this, which](Vector2 at) { which < _puts.size() ? ask_colour(at, _puts[which].place) : void(); });
     _titles.push_back(&title);
@@ -103,12 +103,17 @@ std::vector<std::pair<Component*, Rectangle>> Terminal::lay_hands(const Rectangl
   const double title = least_room().title.y;
   for (std::size_t i = 0; i < _titles.size(); ++i) {
     // While they are arranged each is taken hold of anywhere; else by its title, and the line where one types has none.
-    const bool there = i < _puts.size() && (_edit || (arrangement().what(_puts[i].place) != "you"));
+    const bool there = i < _puts.size() && (_edit || arrangement().count() > 1);
     Rectangle b = there ? _puts[i].box : Rectangle{-100, -100, 0, 0};
     if (there && _edit) {
       const bool you = arrangement().what(_puts[i].place) == "you";
       seen.spots.push_back({b, you ? "You, and this stays" : "", you ? b.height : title, _edit->line < 0 && _edit->chosen == _puts[i].place});
-    } else b.height = std::min(b.height, title);
+    } else if (there) {
+      b.height = std::min(b.height, title_tall(theme.text_size, _grasp->row()));
+      // What stands at its right end is pressed, and the rest is what one drags.
+      const auto in = _in.find(_puts[i].place);
+      b.width -= (in == _in.end() ? _you_title->signs() : in->second.view->signs()).seen().width;
+    }
     out.emplace_back(_titles[i], b);
   }
   seen.editing = _edit.has_value(), seen.plain = _edit && (_edit->asks == Editing::Asks::Colour || _edit->asks == Editing::Asks::Colours), seen.frame = _all_places.grown(8);

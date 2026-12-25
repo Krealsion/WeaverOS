@@ -122,6 +122,7 @@ def line(p):
     t.clear()
 
     # A drag is for the words, also when it begins on a thing.
+    p.reads("And `who ada` once more.")  # where it can be seen in a low window too
     a = p.thing("who ada")
     before = p.line
     t.pull(a[2] - 20, a[3], a[2] + 20, a[3])  # and ends on it as well
@@ -300,7 +301,7 @@ def files(p):
     for name, says in (("long.txt", "Its folder is open, with it chosen: "), ("run.exe", "Its folder is open, with it chosen: "), ("field.zip", "Its folder is open, with it chosen: ")):
         p.click(name)
         p.that("of %s only the folder is opened, and nothing is run" % name, t.until(lambda: says + at(name) in t.said()), t.said()[-200:])  # noqa: B023
-    p.reads("Its folder is `%s`." % top)  # said once more, as the first may be out of sight by now
+    p.reads("Its folder is `%s`, with `%s` and `%s` in it." % (top, at("field.zip"), at("notes.md")), wants=3)  # said once more, as the first may be out of sight by now
     t.until(lambda: any(x[1] == top for x in t.shows()["things"]))
     folder = [x for x in t.shows()["things"] if x[1] == top][-1]
     t.click(folder[2], folder[3])

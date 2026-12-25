@@ -111,11 +111,8 @@ class Server(object):
         self.only = who  # registered for one agent, it speaks as no other
         self.agent = make(who) if who else None
         self.out = out
-        if self.agent:  # nobody else speaks from here, so it is known at once whom a letter wakes
-            self.link(self.agent.who)
-            # Letters of a session that is tried out are tries, and wake nobody.
-            if os.path.normcase(os.path.abspath(self.agent.shared)) == os.path.normcase(os.path.abspath(agent.SHARED_HOME)):
-                threading.Thread(target=self.listen, args=(self.agent,), daemon=True).start()
+        if self.agent and self.link(self.agent):  # nobody else speaks from here, so it is known at once whom a letter wakes
+            threading.Thread(target=self.listen, args=(self.agent,), daemon=True).start()
 
     def write(self, message):
         self.out.write((json.dumps(message, ensure_ascii=False) + "\n").encode("utf-8"))
@@ -130,9 +127,13 @@ class Server(object):
         self.write(m)
 
     @staticmethod
-    def link(who):
-        """<who> speaks from this server's Claude Code session, so the Loom can wake it there
-        (kit/wake/wake.py); and whether this server sees the session's inbox itself."""
+    def link(a):
+        """This agent speaks from this server's Claude Code session, so the Loom can wake it there (kit/wake/wake.py); and
+        whether this server sees the session's inbox itself. Letters of a session that is tried out are tries and wake nobody,
+        so from one of those nobody is linked, and that is said."""
+        if os.path.normcase(os.path.abspath(a.shared)) != os.path.normcase(os.path.abspath(agent.SHARED_HOME)):
+            return False
+        who = a.who
         try:
             sys.path.insert(0, os.path.join(os.path.dirname(HERE), "wake"))
             import wake
@@ -142,6 +143,7 @@ class Server(object):
                 "token": bool(os.environ.get("CLAUDE_CODE_MESSAGING_TOKEN")), "at": wake.now()})
         except Exception:
             pass  # a wake missed is no reason to refuse the call
+        return True
 
     @staticmethod
     def listen(a):
@@ -183,7 +185,7 @@ class Server(object):
             raise agent.Said("this server is %s's (--as %s), and speaks as nobody else" % (self.only, self.only))
         if who and (self.agent is None or self.agent.who.lower() != who.lower()):
             self.agent = self.make(who)
-            self.link(self.agent.who)
+            self.link(self.agent)
         if self.agent is None:
             raise agent.Said("say who you are, with as: as=ada, ... (give it on every "
                              "call: this server was started again, or never told)")

@@ -28,6 +28,14 @@ def kept_apart(home):
     return system.is_apart(keeper) and system.is_apart(loom) or not system.is_apart(os.getpid())
 
 
+def linked(home, data, shared):
+    """The names that a server links, started for the session at `home` by what looks like Claude Code, where `shared` is this account's own."""
+    env = dict(os.environ, WEAVEROS_DATA=data, WEAVEROS_HOME=shared, CLAUDE_CODE_MESSAGING_SOCKET="nowhere", CLAUDE_CODE_MESSAGING_TOKEN="none")
+    subprocess.run([sys.executable, os.path.join(HERE, "loom_mcp.py"), "--as", "grace", "--shared", home, "--shared-only"], input=b"", env=env, capture_output=True, timeout=60)
+    names = os.path.join(data, "wake", "names")
+    return os.listdir(names) if os.path.isdir(names) else []
+
+
 class Mcp(object):
     def __init__(self, who, shared, own, port, *more):
         named = ["--as", who] if who else []
@@ -83,6 +91,10 @@ def main():
               str(names))
         grace.ask("initialize", {"protocolVersion": "2025-06-18"})
 
+        data = its.folder("data")
+        check("a server for a session that is tried out links nobody, so that no real letter wakes the one who tries it",
+              linked(shared, data, os.path.join(data, "session")) == [], os.listdir(data))
+        check("and one for this account's own session does", linked(shared, data, shared) == ["grace.json"], os.listdir(data))
         ada.tool("inbox")
         grace.tool("inbox")  # what was there before: read, so only this run's letters follow
         text, bad = ada.tool("send", line="How is the session?")

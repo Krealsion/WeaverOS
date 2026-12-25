@@ -316,7 +316,7 @@ def terminal(c):
     try:
         t.start()
         p.that("the terminal comes up with no session there", t.until(lambda: "session" in t.shows().get("standing", "")), t.shows())
-        p.that("the person's file is made, with every option in it", os.path.isfile(file) and all("%s = " % n in text(file) for n in options.OPTIONS) and ("\r\n" in text(file)) == WINDOWS, text(file)[:400])
+        p.that("the person's file is made, with every option in it", os.path.isfile(file) and all("%s =" % n in text(file) for n in options.OPTIONS) and ("\r\n" in text(file)) == WINDOWS, text(file)[:400])
         p.that("the hotkey that was in settings.json is set in it, and nothing else is", {n: v[0] for n, v in options.Options(file, environment={}).values.items() if v[1] == options.FILE} == {"hotkey": options.keys_in(key)}, text(file)[:3000])
         now = json.loads(text(notes))
         p.that("it stands there no more, and all else of that file does", now == {"name": "joshua", "prose_to": "vision", "of the person's own": [1, 2]}, now)

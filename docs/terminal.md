@@ -3,7 +3,7 @@
 ## Summary
 
 WeaverOS's window is the one you type in. This page says what a line comes to, which words there are, and how to run programs in it, find
-something again, and make words of your own. Its last sections are about root, and about what the window guards and what it does not.
+something again, have the whole screen with what you want in sight, and make words of your own. Its last sections are about root, and about what the window guards and what it does not.
 
 `Ctrl+Alt` and the key left of the 1 bring it up over whatever has the keyboard, on the screen the mouse is on. The same key, or `Escape`, puts it
 away, and it goes on while it is away. `quit` closes it, and your applications stay open. Opened after your PC was off, it starts all of it
@@ -47,6 +47,7 @@ known**: it may have been done. Look, with `status` or `log`, before you do it a
 | `begin`, `apps`, `get`, `take`, `launch`, `close`, `back`, `drop` | [your applications](your-applications.md) |
 | `status`, `who`, `who <name>` | what runs, and how it is; who is here, and what one may say |
 | `config`, `config <option>`, `config open` | [what you can set](options.md) |
+| `face`, `face <name>`, `keys`, `keys open` | [the whole screen](#the-whole-screen), and every key |
 | `log`, `log find <words>`, `log follow`, `log note <words>`, `logs` | [the logs](#the-logs); with `--of me` before the words your own, with `--of root` what was done as root |
 | `push`, `commit`, `commits`, `pulls` | [your repositories](git.md) |
 | `needs`, `needs agents` | [what WeaverOS wants from outside](setup.md#what-it-wants-from-outside), and getting it |
@@ -60,6 +61,47 @@ known**: it may have been done. Look, with `status` or `log`, before you do it a
 | `clear`, `quit`, `quit now` | the window. `quit` ends nothing that still runs in a tab, and names it; `quit now` ends that too |
 
 A file that you name without its whole path is looked for in WeaverOS's own folder.
+
+## The whole screen
+
+`F11` puts the terminal over the whole screen it is on, and back to the strip; `Shift+F11` takes it to your next one. `full_screen = yes` and
+`screen = 2` in [your file](options.md) have it so from the beginning. Your line is in the middle then, and in the places around it stands what you want to have in sight:
+
+| Place | What stands in it |
+|---|---|
+| Decisions | what an agent of yours asks. A number opens a question, a letter answers it, and for six seconds `u` takes that back. `i` answers in your own words |
+| Letters | what was written to you, the newest whole; `r` answers |
+| Agents | who works for you and at what, and how the others ended |
+| Status | the session, what is open and whether something is in trouble, who is here, and what your agent does now |
+
+Decisions, Agents and Status take most of that from a folder in which an agent keeps it, as `status.json` and `questions.json`: name it after `outbox =` in your file.
+Without one they show what the session knows. What stands in those files is somebody's words, with a bar beside them, and does nothing by itself.
+What WeaverOS asks you in its own window is counted there and decided only in that window.
+
+**The keys are at one place at a time**, and the title of that one has a bright line. `Alt+1` and on goes to a place by its number, `Alt` with an arrow to the one beside it, a click
+too, and `Escape` back to your line. In a place `o` has its options, `w` puts something else there, and `x` closes it.
+
+| Key | What it does |
+|---|---|
+| `Alt+Shift+Plus`, `Alt+Shift+Minus` | another place to the right of this one, or under it |
+| `Alt+Shift` with an arrow | moves the line between two places |
+| `Alt+Enter` | this place over all of the window, and back |
+| `F2` | buttons, or rows with the same marks on them: the same places, and nothing is lost |
+| `F1` | asks what you would have otherwise. It is kept in `terminal\otherwise` with a picture of this window alone, and your agent gets it as a letter |
+
+`face` lists five ways to split the screen, and `face quiet` takes one. What you change is written into `terminal\faces\full.txt`, and `strip.txt` for the strip, which can be split
+as well. You can write there yourself: each row is a place, what stands deeper is in it, and what is wrong is said by its row as you save.
+
+```text
+split across 27
+  decisions  first=old
+  split down 42
+    letters
+    you
+```
+
+`keys` says every key there is. `keys open` opens the file in which you give any of them another one. In a program's tab a key without `Ctrl` or `Alt` is the program's; with
+`Ctrl+Shift` before it, as `Ctrl+Shift+F11`, it is the terminal's.
 
 ## Programs in it
 

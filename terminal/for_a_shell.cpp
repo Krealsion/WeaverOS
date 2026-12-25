@@ -113,6 +113,11 @@ bool is_a_cmdlet(const std::string& word) {
 
 bool is_of_every_day(const std::string& word) { return of_every_day.contains(word) || beside_ours.contains(word); }
 
+bool is_said_alone(const std::string& word) {
+  static const Names more{"agreed", "awesome", "cool", "done", "exactly", "fine", "good", "great", "hello", "hey", "hi", "hm", "hmm", "indeed", "nice", "nope", "ok", "okay", "perfect", "right", "sorry", "sure", "true", "well", "wow", "yeah", "yep", "yup"};
+  return is_of_every_day(word) || small_words.contains(word) || said_of.contains(word) || more.contains(word);
+}
+
 bool is_for_a_shell(const std::string& line, const std::function<bool(const std::string&)>& program) {
   if (line.find('\n') != std::string::npos) return false; // what is pasted is somebody's words, and never several lines to be run
   const std::vector<Word> words = words_of(line);

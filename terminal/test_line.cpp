@@ -208,6 +208,16 @@ ZEN_TEST("a word of every day is no slip of a command, and what begins with it i
     ZEN_CHECK_SAME(s.letter(words), std::string("vision: ") + words);
 }
 
+ZEN_TEST("a window that is older than WeaverOS is by now sends no word that it does not know: the newer one may") {
+  Set s;
+  ZEN_CHECK_SAME(s.letter("frobnicate"), std::string("vision: frobnicate"));
+  s.around.older = true;
+  ZEN_CHECK_SAME(s.row("frobnicate"), "'frobnicate' is no word in this window, which is older than WeaverOS is by now; the newer one may know it | restart");
+  ZEN_CHECK(s("frobnicate").kind == Kind::Near && s.sends_nothing("frobnicate"));
+  for (const char* words : {"yes", "no", "thanks", "ok", "why", "why?", "frobnicate the lamp", "Frobnicate", "make"}) ZEN_CHECK_SAME(s.letter(words), std::string("vision: ") + words);
+  ZEN_CHECK_SAME(s.letter("> frobnicate"), std::string("vision: frobnicate"));
+}
+
 ZEN_TEST("a line for a shell is no letter, and one with > before it is") {
   Set s;
   const std::string there = as_on_linux ? "your shell" : "PowerShell";

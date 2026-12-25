@@ -533,7 +533,7 @@ Around Terminal::around(const std::string& text) {
   a.find = program_of;
   a.program = [this](const std::string& name) { return _on_path.has(name); };
   a.desk = [this] { return the_desk().found; };
-  a.desk_runs = desk_tab() >= 0;
+  a.desk_runs = desk_tab() >= 0, a.older = _newer_said;
   if (!a.desk_runs && trimmed(text) == "desk") a.desk_beware = the_desk().beware, a.desk_note = the_desk().note;
   a.key = [this](const std::string& key) {
     KeyForLine is = _keys.for_line(key);

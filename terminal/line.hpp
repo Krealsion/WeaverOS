@@ -74,6 +74,7 @@ struct Around {
   std::function<Found()> desk;                                       ///< what `desk` starts
   std::string desk_beware;                                           ///< who else can write where it is, in words, or nothing
   std::string desk_note;                                             ///< the same, once the person has seen it
+  bool older = false;                                                ///< this window is older than its own program: a newer one was built since
   bool desk_runs = false;                                            ///< in a tab: `desk` goes there
   /// A key as somebody writes it, by the name that it has here; or why no line can have it, or what it does now.
   struct KeyIs { std::string name, wrong, now; };

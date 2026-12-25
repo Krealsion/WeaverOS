@@ -515,6 +515,9 @@ Resolved resolve(const std::string& typed, const Around& a) {
       return nearly(std::move(r), "'" + first + "' is no command, and nearly one", word + line.substr(words.front().end));
     }
   }
+  // A word that came with a newer one is none in this window, and would go out as a letter: so did `restart` once.
+  if (a.older && words.size() == 1 && first.size() > 2 && std::ranges::all_of(first, [](char c) { return (c >= 'a' && c <= 'z') || c == '-'; }) && !is_said_alone(first))
+    return nearly(std::move(r), "'" + first + "' is no word in this window, which is older than WeaverOS is by now; the newer one may know it", "restart");
   return prose(std::move(r), typed, a);
 }
 

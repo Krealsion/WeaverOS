@@ -21,6 +21,8 @@ bool is_for_a_shell(const std::string& line, const std::function<bool(const std:
 /// A word that a sentence begins with, though it may be a program too, or lie one letter beside a word of ours: "make" is no slip of
 /// `take`, nor "more" of `move`.
 bool is_of_every_day(const std::string& word);
+/// One that somebody may write to somebody by itself: "yes", "thanks", "why". Of others one cannot know.
+bool is_said_alone(const std::string& word);
 
 /// The programs of this PC by their names, as they were when this was made: looked for beside all else, and none until that is done.
 class OnPath {

@@ -315,6 +315,7 @@ and the terminal has all that was on it, the line you were typing too. The newes
   nothing. `restart now` ends that session too, and begins it with what was kept, up to 15 seconds old.
 - When the newer terminal does not open, the one you have goes on, and says why.
 - After `update`, a newer terminal opens in the same way by itself, unless something runs in a tab.
+- A window that is open while a newer one is built says so once. A word that it does not know is not sent as a letter from then on, as the newer one may know it: `Tab` puts `restart` there.
 
 ## Root
 

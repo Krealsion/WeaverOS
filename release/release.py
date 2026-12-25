@@ -261,6 +261,8 @@ def make(a):
         wrong.append("the tutorial is built for the box, which takes a wasi-sdk: `--wasi <its folder>` says where one is")
     if not a.tutorial:
         wrong.append("the tutorial comes along, and nobody said where it is: `--tutorial <a clone of first-steps>`")
+    if a.linux and not (os.path.isdir(a.linux) and any(f.startswith("weaveros") for f in os.listdir(a.linux))):
+        wrong.append("--linux names %s, and there is no file for Linux in it: the set would look whole and not be" % a.linux)
     if wrong and a.anyway:
         print("\nMade all the same, as --anyway says. THIS IS NOT TO BE HANDED OUT:\n  " + "\n  ".join(wrong) + "\n")
     elif wrong:

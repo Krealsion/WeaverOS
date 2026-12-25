@@ -137,7 +137,7 @@ old one would otherwise hear nothing, and nobody would say so. A page that a cha
    python weaveros.py release --look --tutorial ..\first-steps --wasi %USERPROFILE%\.weaveros\tools\wasi-sdk-34
    ```
 
-4. **For Linux**, with WSL, some five minutes: `python release/linux/fresh_linux.py build --to linux-dist`.
+4. **For Linux**, with WSL, some five minutes: `python release/linux/fresh_linux.py build --new --to linux-dist`, from the same commit: `release` looks.
 5. **All of it**: the same line without `--look`, and with `--linux linux-dist`. It builds from nothing, runs the checks, puts in what it made on a desktop that nobody sees, and starts it.
    What does not hold gets no `SHA256SUMS`. With `--tests ran` it goes by the last run of all checks in this clone, when that was of these commits, and takes some ten minutes.
 6. **Look at it as a friend does**: open the installer on a PC that has never seen WeaverOS, and read `dist\RELEASE-NOTES.md`, which is made of `release/notes.md`.

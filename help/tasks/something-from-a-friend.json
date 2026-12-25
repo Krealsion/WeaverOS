@@ -56,7 +56,12 @@
    "say": "See what is here now.",
    "type": "apps",
    "so": "One garden, and it is Grace's. Of what you said no to, nothing is kept.",
-   "shows": ["garden  1.0  boxed   open since 2026-12-25 00:19  keeps 495 bytes  by Robin: A bed with five plants, to water."]}],
+   "shows": [
+    "garden  1.0  boxed   open since 2026-12-25 02:02  keeps 495 bytes  by Robin: A bed with five plants, to water.",
+    "",
+    "To be had, by `get <name>`; each asks you before it runs:",
+    "  field  The Field  Tower defense: hire recruits, send them where the foes come by, and hold the keep.",
+    "  realm  The Realm  Four heroes, a keep and a dark land: plan each turn, and play it second by second."]}],
  "ways": [
   {
    "say": "Yes to both. Now there are two gardens, and one of them is from nobody that you know.",

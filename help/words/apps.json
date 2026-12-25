@@ -15,7 +15,12 @@
     {"of": "keeps", "in": "shows", "is": "What it remembers from one evening to the next, by its size."},
     {"of": "by", "in": "shows", "is": "Who put it in here; in these examples you are Robin. After that stands what its maker says of it."}],
    "so": "What you could have stands under it, once a list has something for you.",
-   "shows": ["garden  1.0  boxed   open since 2026-12-25 00:20  keeps 495 bytes  by Robin: A bed with five plants, to water."]},
+   "shows": [
+    "garden  1.0  boxed   open since 2026-12-25 02:02  keeps 495 bytes  by Robin: A bed with five plants, to water.",
+    "",
+    "To be had, by `get <name>`; each asks you before it runs:",
+    "  field  The Field  Tower defense: hire recruits, send them where the foes come by, and hold the keep.",
+    "  realm  The Realm  Four heroes, a keep and a dark land: plan each turn, and play it second by second."]},
   {
    "say": "Or all about one.",
    "type": "apps garden",

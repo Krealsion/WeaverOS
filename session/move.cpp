@@ -289,8 +289,8 @@ void Session::Moving::look(std::stop_token stop) {
   if (fs::is_regular_file(at / ".git", bad) || (fs::is_directory(at / ".git" / "worktrees", bad) && !fs::is_empty(at / ".git" / "worktrees", bad)))
     theirs.push_back("  yours      git, which has another working folder of it: `git worktree repair <that folder>` in this one, once");
   // What a server of Claude's is started with is the person's to read, and no agent's.
-  if (std::vector<std::string> rows = claudes(from, to); person) theirs.insert(theirs.end(), rows.begin(), rows.end());
-  else if (!rows.empty()) theirs.push_back("  yours      Claude Code, which keeps something by this folder's place: a person who asks is shown what to type");
+  if (std::vector<std::string> found = claudes(from, to); person) theirs.insert(theirs.end(), found.begin(), found.end());
+  else if (!found.empty()) theirs.push_back("  yours      Claude Code, which keeps something by this folder's place: a person who asks is shown what to type");
 }
 
 // ---- the holders ----

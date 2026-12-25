@@ -13,6 +13,7 @@ them by its target's name.
 | `fetch` | `living-fetch` | one question to one https address, by what the system has for it: WinHTTP on Windows, libcurl on Linux (`fetch.hpp`) |
 | `places` | `living-places` | where applications are to be had: the list, a repository on GitHub, and what its newest release says and has (`places.hpp`) |
 | `options` | `living-options` | what the person set in their `config.txt`, and what counts where they said nothing (`options.hpp`; [the page](../docs/options.md)) |
+| `theme` | `living-theme` | colours, sizes and words found by name in a text that anybody wrote, each colour in any standard way or worked out from another (`theme.hpp`, `colour.hpp`); the terminal's look is made of it ([the page](../docs/themes.md)) |
 | `home` | `living-home` | which session's home a piece runs in, and that session's own copy of a file (`home.hpp`) |
 
 ## When what a piece keeps changes its shape

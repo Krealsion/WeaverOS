@@ -164,7 +164,10 @@ void Terminal::room_does(const std::string& line, int step) {
   r.did.push_back({line, "", true, false, ++r.n, step, {}, Clock::now()});
   if (r.did.size() > 60) r.did.pop_front();
   Kept run(Kept::Map{});
-  run["run"] = line, run["n"] = std::int64_t(r.n);
+  // `drag <what> <where>` is what somebody would do in their folders, where nobody of WeaverOS's is told of it.
+  if (const std::vector<Word> dragged = words_of(line); dragged.size() == 3 && dragged[0].text == "drag") run["drag"] = dragged[1].text, run["to"] = dragged[2].text;
+  else run["run"] = line;
+  run["n"] = std::int64_t(r.n);
   r.talk->tell(practice::one_row(run)), _pages_old = true;
 }
 void Terminal::room_answer(bool yes) {
@@ -480,7 +483,11 @@ void Terminal::steps_of(const Quest& q, std::vector<PageRow>& rows) {
   rows.push_back(heading("Other ways, and what comes of them"));
   for (const Quest::Way& w : q.ways) {
     rows.push_back(sentence(w.say, Tone::Faint));
-    for (const std::string& line : w.lines) rows.push_back({.words = line, .tone = Tone::Faint, .sign_tone = Tone::Faint, .shape = Shape::Sheet, .prompt = "  > "});
+    for (const HelpStep& each : w.steps) {
+      const std::string line = !each.drag.empty() ? "drag " + each.drag + " " + each.to : each.type;
+      if (!line.empty()) rows.push_back({.words = line, .tone = Tone::Faint, .sign_tone = Tone::Faint, .shape = Shape::Sheet, .prompt = "  > "});
+      if (!each.so.empty()) rows.push_back(sentence(each.so, Tone::Faint));
+    }
   }
 }
 /// With those before it that were not done yet, as each begins where the one before ended.

@@ -182,7 +182,7 @@ def quest(p):
     p.that("`c` puts its line into the room, to be changed", t.until(lambda: "room > move garden apps/tools|" in words(t)), words(t))
     typed(t, " now")
     t.key(apart.ENTER)
-    p.that("done is what is so, and not what was typed: the last thing falls into place, and the reward is there", t.until(lambda: "✦  Done" in words(t) and "Who asks by name need not know that it moved." in words(t)), words(t))
+    p.that("done is what is so, and not what was typed: the last thing falls into place, and the reward is there", t.until(lambda: "✦  Done" in words(t) and task("wrong-place")["know"] in words(t)), words(t))
     typed(t, "a")
     p.that("a letter that was on its way to the line does nothing here", own.stays(lambda: "<folder> |" not in words(t), 0.6), words(t))
     time.sleep(1.4)

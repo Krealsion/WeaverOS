@@ -46,7 +46,7 @@ std::optional<Kept> read_json(const fs::path& file) {
   return out && out->map() ? out : std::nullopt;
 }
 HelpStep step_of(const Kept& s) {
-  HelpStep out{text(s, "say"), text(s, "type"), text(s, "press"), text(s, "look"), text(s, "at"), text(s, "answer"), text(s, "real"), text(s, "so"), texts(s, "shows"), texts(s, "asks"), {}};
+  HelpStep out{text(s, "say"), text(s, "type"), text(s, "press"), text(s, "look"), text(s, "at"), text(s, "answer"), text(s, "real"), text(s, "so"), text(s, "drag"), text(s, "to"), texts(s, "shows"), texts(s, "asks"), {}};
   for (const Kept& p : list(s, "parts"))
     if (HelpPart one{text(p, "of"), text(p, "is"), text(p, "in")}; !one.of.empty() && !one.is.empty()) out.parts.push_back(std::move(one));
   return out;
@@ -97,7 +97,11 @@ HelpBook HelpBook::read(const fs::path& folder) {
     for (const Kept& w : list(all, "ways"))
       if (w.map()) {
         Quest::Way way{text(w, "say"), {}};
-        for (const Kept& l : list(w, "lines")) way.lines.push_back(l.as_text() ? clean(*l.as_text()) : l.map() ? text(l, "type") : "");
+        for (const Kept& l : list(w, "lines")) {
+          HelpStep step = l.map() ? step_of(l) : HelpStep{};
+          if (l.as_text()) step.type = clean(*l.as_text());
+          way.steps.push_back(std::move(step));
+        }
         q.ways.push_back(std::move(way));
       }
     if (const Kept* m = all.find("minutes")) q.minutes = int(m->as_whole().value_or(0));

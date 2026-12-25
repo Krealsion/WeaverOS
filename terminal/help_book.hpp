@@ -23,6 +23,7 @@ struct HelpPart {
 };
 struct HelpStep {
   std::string say, type, press, look, at, answer, real, so;
+  std::string drag = {}, to = {}; ///< a folder that is dragged somewhere, by nobody of WeaverOS's
   std::vector<std::string> shows, asks; ///< what came out; and what WeaverOS's own window asked before
   std::vector<HelpPart> parts;
 };
@@ -39,7 +40,7 @@ struct Quest {
   std::vector<HelpStep> steps;
   struct Way {
     std::string say;
-    std::vector<std::string> lines;
+    std::vector<HelpStep> steps;
   };
   std::vector<Way> ways; ///< others, and what came of them
   std::optional<Tool> tool;

@@ -1,0 +1,42 @@
+{
+ "form": 1,
+ "title": "Before you press Enter",
+ "minutes": 3,
+ "after": [],
+ "find": ["what will it do", "preview", "mistake", "by accident", "close", "delete", "sure"],
+ "wish": "You are done with the garden for today, and want it closed. One word closes it. Another one deletes it, and at first sight it sounds as good.",
+ "goal": "The garden is closed, and all that grew in it is there tomorrow.",
+ "room": {"like": "garden", "before": ["do garden click:Water"]},
+ "done": [{"is": "The garden is closed.", "says": "apps garden", "has": "closed since"}, {"is": "What grew in it is still kept.", "says": "apps garden", "has": "keeps"}],
+ "hints": ["Nothing happens before Enter. Type a word, read the row under your line, and take the word away again when it is not what you meant.", "`close` is for now, and `drop` is for good."],
+ "steps": [
+  {
+   "say": "Try the one that you are not sure of. It is one that asks before it takes something from you.",
+   "type": "drop garden",
+   "parts": [{"of": "nothing is done yet", "in": "shows", "is": "It has only told you what it would take, and which two lines do it."}],
+   "so": "This one is for good. That is why it does nothing as long as you have not said what becomes of the plants.",
+   "shows": ["refused: nothing is done yet: 'garden' keeps 547 bytes. `drop garden --keep` leaves that for when it is put in again, and `drop garden --delete-kept` deletes it for good"],
+   "refused": true},
+  {
+   "say": "So it is the other one.",
+   "type": "close garden",
+   "real": "close <name>",
+   "so": "What it keeps is written down first. So nothing is lost by closing.",
+   "shows": ["'garden' is closed, and what it keeps is put down. `launch garden` opens it again"]},
+  {
+   "say": "Look whether all is there.",
+   "type": "apps garden",
+   "real": "apps <name>",
+   "parts": [{"of": "closed since", "in": "shows", "is": "It stays closed until you open it, after a restart too."}, {"of": "keeps", "in": "shows", "is": "Your plants, by their size."}],
+   "so": "`launch garden` has it open again, just as it was.",
+   "shows": [
+    "garden 1.0, boxed: A bed with five plants, to water.",
+    "  closed since 2026-12-25 00:07, keeps 547 bytes",
+    "  put in by Robin at 2026-12-25 00:07, from garden.zip",
+    "  its source, as its maker says: https://github.com/Krealsion/WeaverOS, help/rooms/garden",
+    "  its library: {home}\\apps\\garden\\1\\garden.wasm"]}],
+ "ways": [
+  {"say": "Out with it, and the plants are kept. They wait, but there is no garden to close any more.", "lines": ["drop garden --keep"], "done": [false, true]},
+  {"say": "Out with it, and with all that grew. This is the one line here that nobody can take back.", "lines": ["drop garden --delete-kept"], "done": [false, false]}],
+ "know": "Read what a thing will do before you let it.",
+ "then": ["something-from-a-friend"]}

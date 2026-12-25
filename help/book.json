@@ -28,7 +28,7 @@
    "says": "Letters between you and your agents, and what happened while you were away.",
    "quests": [],
    "later": ["A question for Grace", "What did I miss?"],
-   "words": ["post", "mail", "prose-to", "call-me", "log", "logs", "share-log"]},
+   "words": ["post", "mail", "show", "prose-to", "call-me", "log", "logs", "share-log"]},
   {
    "id": "keep",
    "title": "Keep your work",

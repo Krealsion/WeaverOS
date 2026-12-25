@@ -107,7 +107,7 @@ void Terminal::look_at_things() {
     const Looks::Is is = _looks->at(page.path);
     say(Said::By::Other, name_of(page.path), page.path + (is.there ? ", " + sized(is.size) + ", from " + day_of(is.when) : "") + "\n\n" + page.words);
   }
-  look_at_chain();
+  look_at_chain(), look_at_shown();
 }
 
 // ---- what it is ----
@@ -155,7 +155,7 @@ Resolved Terminal::resolved_for(const std::string& line) {
 
 void Terminal::put_by_hand(const std::string& line, const std::string& from, std::vector<std::string> rest) {
   if (_front >= 0) to_front(-1);
-  if (from == "help") close_help();
+  if (_in.contains(over_all)) clear_over();
   if (_text != line) put(line, {"", from, line}, true);
   go_to(arrangement().you());
   _chain.reset();
@@ -252,6 +252,7 @@ void Terminal::run_as_shown(const std::string& line, const Resolved& shown) {
   if (!now.acts() || !same(now, shown))
     return put_by_hand(line, "", {}), say(Said::By::Terminal, "", "Nothing was done: what the line comes to had changed. It stands on your line, and the row under it says what it is now.");
   if (_front >= 0) to_front(-1);
+  if (_in.contains(over_all)) clear_over(); // what comes of it is to be seen
   remember(line), do_it(now);
 }
 

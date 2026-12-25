@@ -2,6 +2,7 @@
 #include "for_a_shell.hpp"
 #include "keys.hpp"
 #include "line_words.hpp"
+#include "shows.hpp"
 
 #include <zen/serialize.hpp>
 #include <zen/terminal/composer.hpp>
@@ -439,7 +440,9 @@ Resolved resolve(const std::string& typed, const Around& a) {
   bool open = false;
   const std::vector<Word> words = words_of(line, &open);
   const std::string first = words.front().quoted ? "" : words.front().text;
+  const std::string behind = first == "show" ? line.substr(words.front().end) : "";
   const bool said = (first == "close" && words.size() > 2) // "close the door, please", and "push the branch when it is done"
+                    || (first == "show" && to_show(behind).what == ToShow::What::Nothing) // "show me what you did"
                     || (first != "logs" && first != "needs" && opens_in_a_tab(first) && words.size() > 1 && !words[1].text.starts_with("-"));
   if (std::string why, right = through.empty() ? meant_of_application(line, words, a, &why) : ""; !right.empty())
     return right.ends_with("<path>") ? wrong(std::move(r), std::move(why), std::move(right)) : nearly(std::move(r), std::move(why), std::move(right));
@@ -472,6 +475,12 @@ Resolved resolve(const std::string& typed, const Around& a) {
       return r;
     }
     if (open) return wrong(std::move(r), "a quote is opened and not closed", line + "\"");
+    if (first == "show") {
+      const ToShow it = to_show(behind);
+      if (!it.wrong.empty()) return it.near ? nearly(std::move(r), it.wrong, it.right) : wrong(std::move(r), it.wrong, it.right);
+      if (it.what != ToShow::What::All && !a.standing.connected) return wrong(std::move(r), a.standing.words.empty() ? "no session is up here, and it has the letters" : a.standing.words);
+      return r.kind = Kind::Local, r.command = command_named("show"), r.given = {trimmed(behind)}, r.does = said_of(it), r;
+    }
     if (first == "desk" && words.size() == 1) {
       if (a.desk_runs) return r.kind = Kind::Program, r.desk = true, r.given = {"desk"}, r;
       const Found found = a.desk ? a.desk() : Found{{}, "there is no desk here", {}};

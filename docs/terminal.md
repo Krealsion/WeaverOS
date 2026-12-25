@@ -61,6 +61,23 @@ A command in a letter, an answer, the log or a page is not only letters: it has 
 
 `shell <line>` is a word of its own: it types the line in PowerShell, or in your shell on Linux, in a tab, and leaves the last `Enter` to you. `shell` alone opens one.
 
+## One thing whole
+
+`show letter 174` has that letter on a page over the window, from its first row to its last: who wrote it, to whom, when and about what, with the one before and the one after it in the same talk. What is named in it
+[can be clicked](#what-is-named-can-be-clicked), as anywhere.
+
+| Key | What it does |
+|---|---|
+| `Up`, `Down`, `Page Up`, `Page Down`, `Home`, `End` | through a long one |
+| `b` and `n`, or `Left` and `Right` | the letter before it in this talk, and the next one |
+| `r` | your answer: `post`, with whom and about what, stands on your line |
+| `l` | all of this talk, as a list |
+| `c` | copies it |
+| `Backspace`, `Escape` | back to what you had before; and away, to where you were |
+
+`show last letter` is the last that came to you, and `show last letter from ada` hers. `show letters` lists them, the newest first, `show letters from ada` what went between you, and `show letters about realm` that talk.
+`show` alone says what it can show. A sentence stays one: "show me what you did" goes to your agent.
+
 ## The words
 
 `help` has those you need first, `help get` says what one wants, `help all` has every one of them, and `F3` opens [help](#help). Most are the words of the agents' [guest tool](../kit/guest/README.md), whose page says what each does. These are the person's:
@@ -70,6 +87,7 @@ A command in a letter, an answer, the log or a page is not only letters: it has 
 | `begin`, `apps`, `get`, `take`, `launch`, `close`, `back`, `drop` | [your applications](your-applications.md) |
 | `status`, `who`, `who <name>` | what runs, and how it is; who is here, and what one may say |
 | `live <name>`, `live <name> <field> <value>`, `live <name> back` | [what an application keeps](#live), seen and changed while it runs |
+| `show letter 174`, `show last letter`, `show letters from ada` | [one thing whole](#one-thing-whole), on a page over the window |
 | `config`, `config <option>`, `config open` | [what you can set](options.md) |
 | `theme`, `theme <name>`, `theme new <name>`, `theme open <name>` | [how it looks](themes.md) |
 | `face`, `face <name>`, `keys`, `keys open` | [the whole screen](#the-whole-screen), and every key |

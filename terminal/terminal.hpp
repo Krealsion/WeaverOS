@@ -25,6 +25,7 @@
 #include "hands_view.hpp"
 #include "place_view.hpp"
 #include "pointing.hpp"
+#include "show_place.hpp"
 #include "snap.hpp"
 #include "steps.hpp"
 #include "window.hpp"
@@ -99,7 +100,7 @@ private:
   struct Asked {
     std::string label;
     const Command* command = nullptr;
-    enum class Why { Person, Letters, Approvals, Own, Follow, Reader, Fell, Status, People, Mail, Answer, Otherwise, Listens, Live, LiveDone, LiveAll } why = Why::Person;
+    enum class Why { Person, Letters, Approvals, Own, Follow, Reader, Fell, Status, People, Mail, Answer, Otherwise, Listens, Live, LiveDone, LiveAll, Shown } why = Why::Person;
     std::vector<std::string> wake; ///< whom a letter is for
     bool prose = false;
   };
@@ -296,7 +297,7 @@ private:
   void choose_row(int place, const std::string& id);
   // ---- help, over all of them (help_place.cpp) ----
   static constexpr int over_all = 1000000; ///< its number, which no place of an arrangement has
-  std::string what_in(int place) const { return place == over_all ? "help" : holds(place).what(place); }
+  std::string what_in(int place) const { return place == over_all ? _shown.open ? "shown" : "help" : holds(place).what(place); }
   std::unique_ptr<HelpState> _help;
   Told _detail; ///< of the part that is pointed at or stood on, while a page is made
   void toggle_help();
@@ -335,6 +336,23 @@ private:
   Page workers(int place);
   Page mail(int place);
   Page how_it_is(int place);
+  // ---- one thing whole, over all of them as help is (show_place.cpp) ----
+  ShownHere _shown;
+  Mailbox _box;
+  void show(const std::string& words); ///< the command
+  void show_it(ToShow t);
+  void open_shown();
+  void shown_is(ToShow t);
+  void close_shown();
+  void clear_over(); ///< help, or this
+  void ask_for_letters(const std::string& about);
+  void shown_heard(const Arrival& a);
+  void look_at_shown();
+  Page shown_page();
+  void shown_back();
+  void shown_chosen(const std::string& id, bool by_mouse);
+  void shown_hears(const std::vector<Stroke>& strokes);
+  std::string over_name() const;
   // ---- what a running application keeps (live_place.cpp) ----
   struct LiveChange {
     std::int64_t n = 0;

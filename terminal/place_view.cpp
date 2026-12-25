@@ -528,7 +528,7 @@ void PlaceView::add_row(Layout& to, const PageRow& r, bool buttons, double w, do
       return void(line.on_click([this, me = &line, id = r.id] { if (!me->was_dragged() && on_choose) on_choose(id); }));
     }
     if (!r.theirs || !hands) return;
-    line.hands = hands, line.whose = r.name;
+    line.hands = hands, line.whose = r.whose.empty() ? r.name : r.whose;
     line.on_click([this, me = &line, id = r.id] {
       if (const Thing* one = me->thing_at(ui()->mouse())) return hands->click(*one, me->things(), me->whose);
       if (!id.empty() && on_choose) on_choose(id);

@@ -11,7 +11,7 @@ using namespace terminal;
 namespace {
 /// What is on this PC beside what everybody knows. `find`, `more`, `sort` and `where` are on each Windows.
 bool there(const std::string& name) {
-  static const std::set<std::string> all{"terraform", "notepad", "claude", "find", "more", "sort", "where", "print", "mode", "replace", "route", "query", "review", "build", "git", "python", "powercfg"};
+  static const std::set<std::string> all{"terraform", "notepad", "claude", "find", "more", "sort", "where", "print", "mode", "replace", "route", "query", "review", "build", "git", "python", "powercfg", "as", "import", "display"};
   return all.contains(name);
 }
 std::string of(const std::string& line) { return line + (is_for_a_shell(line, there) ? "  ->  a shell" : "  ->  a letter"); }
@@ -36,7 +36,7 @@ ZEN_TEST("a sentence that merely begins so is a letter") {
                            "go on", "go ahead", "go", "go test it on the phone", "go run the tests", "write README.md", "write a test for it", "write notes.txt, one row for each day", "edit main.cpp", "edit C:\\src\\main.cpp", "delete the old one",
                            "delete old.txt", "test it", "test", "test the new window", "print the report", "code looks good", "code review for #64, please", "replace the lamp", "format the table", "compare a.md with b.md", "copy a.txt to b.txt", "watch out", "wait", "wait for ada",
                            "set it to five", "say hello to ada", "look at https://example.org/x", "ping me when it is done", "ping ada", "ping ada@example.org", "yes", "yes please", "no", "for now it is fine", "if it rains, close the window", "while you are at it",
-                           "review the change", "review this", "build it", // and there is a program called so
+                           "review the change", "review this", "build it", "as usual", "import garden", "display more", // and there is a program called so
                            "git is broken again, can you look?", "git push failed with a red line", "git push please", "git status?", "python or node, which one?", "python is what I would use", "cat food is gone", "cat pictures please",
                            "cd to the downloads folder", "ls and dir do the same", "dir is empty", "diff looks good", "echo is on", "curl it and show me", "docker first, then the rest", "ssh does not work from here", "ssh doesn\xe2\x80\x99t work",
                            "explorer hangs", "ip of the new server?", "npm install worked", "node seems slow", "terraform is slow", "terraform or not?", "notepad please", "claude is slow today", "claude, are you there?", "claude fix the tests",

@@ -30,7 +30,9 @@ const Names of_every_day{
     "title", "top", "touch", "trap", "tree", "true", "type", "users", "ver", "verify", "view", "vol", "wait", "wall", "watch", "where", "which", "while", "write", "yarn", "yes", "zip",
     // and what one asks somebody for, should there be a program that is called so
     "add", "apply", "ask", "build", "check", "clean", "compose", "dash", "deploy", "draw", "explain", "factor", "fix", "give", "host", "hunt", "let", "lint", "login", "mail", "merge", "note", "paint", "plan", "play", "please", "record", "release",
-    "render", "review", "save", "see", "serve", "show", "sign", "size", "speak", "spell", "store", "sum", "sync", "tabs", "tell", "try", "use", "word"};
+    "render", "review", "save", "see", "strip", "prove", "import", "truncate", "browse", "identify",
+    // and what else one has on Linux by an ordinary word
+    "apropos", "as", "bitmap", "bridge", "column", "composite", "display", "editor", "groups", "id", "info", "init", "locale", "logger", "manifest", "red", "scalar", "stream", "units", "who", "serve", "show", "sign", "size", "speak", "spell", "store", "sum", "sync", "tabs", "tell", "try", "use", "word"};
 /// No program and no word of ours, and one letter beside one: live, face, take, read, theme.
 const Names beside_ours{
     "alive", "began", "begins", "begun", "bold", "boot", "chose", "clone", "closed", "closer", "cold", "cost", "dead", "deep", "disk", "driven", "driver", "fact", "fail", "fake", "fate", "five", "gift", "gold", "heap", "held", "hole", "lack", "lead", "left",
@@ -39,7 +41,7 @@ const Names beside_ours{
 /// Of those, what goes with a file and is said to nobody: "type notes.txt". "write notes.txt" is asked of somebody as well.
 const Names of_a_file{"bat", "code", "export", "fold", "head", "less", "more", "ping", "set", "source", "tail", "touch", "type"};
 /// Of those, what nobody says as a whole letter.
-const Names alone{"calc", "date", "tree", "ver", "vol", "net", "top", "path"};
+const Names alone{"calc", "date", "id", "tree", "ver", "vol", "net", "top", "path"};
 /// And those whose next word is a program: "where python".
 const Names of_a_program{"where", "which", "man", "start", "time"};
 /// The first word after some of them, where it can only be meant so.

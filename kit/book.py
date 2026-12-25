@@ -361,12 +361,14 @@ class Run:
             return self.tells("%s: `%s` runs" % (where, next(step[a] for a in ACTS if a in step)), False, str(e))
         came, says = got["came"], rows_asked(asked)
         refused = got.get("ok") is False
-        if self.takes:
+        same = lambda rows: room.ask({"same_of": rows})[0]["same"]  # noqa: E731
+        if self.takes:  # what differs by its times and numbers alone stays as it is, so that a person sees what is really new
+            if "shows" in step and same(step["shows"]) == same(came) and same(step.get("asks", [])) == same(says) and refused == step.get("refused", False):
+                return
             if self.takes(where, step, came, refused):
                 step.pop("asks", None), step.pop("refused", None)
                 step.update(shows=came, **({"asks": says} if says else {}), **({"refused": True} if refused else {}))
             return
-        same = lambda rows: room.ask({"same_of": rows})[0]["same"]  # noqa: E731
         self.tells("%s: `%s` says what the page has" % (where, next(step[a] for a in ACTS if a in step)), same(step.get("shows", [])) == same(came), "\n".join(came))
         self.tells("%s: and asks what the page has" % where, same(step.get("asks", [])) == same(says), says) if says or step.get("asks") else None
         self.tells("%s: and is %srefused" % (where, "" if step.get("refused") else "not "), refused == step.get("refused", False), came) if refused or step.get("refused") else None

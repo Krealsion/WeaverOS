@@ -28,7 +28,7 @@
     {"of": "It cannot see your files", "in": "asks", "is": "The box it runs in keeps this, whoever made it. It is not a promise of the maker's."}],
    "so": "Your yes is about this one, byte for byte. When a newer one comes, you are asked again.",
    "shows": [
-    "'garden' 1.0 is unpacked, and waits for the person's answer in the session's own dialog: it is installed, and opens, once they allow it it is boxed",
+    "'garden' 1.0 is unpacked, and waits for the person's answer in the session's own dialog: it is installed, and opens, once they allow it; it is boxed",
     "the person allowed this build (build 6750e4bd): 'garden' 1.0 is installed, and open"],
    "asks": [
     "Put in 'garden'?",
@@ -43,7 +43,7 @@
    "parts": [{"of": "CAREFUL", "in": "asks", "is": "A reason to say no, unless you know better. Here: the name is one letter away from one that you have."}],
    "so": "It could do little harm, as it would be in the box as well. But it wants to be taken for something that it is not.",
    "shows": [
-    "'gardden' 1.0 is unpacked, and waits for the person's answer in the session's own dialog: it is installed, and opens, once they allow it it is boxed",
+    "'gardden' 1.0 is unpacked, and waits for the person's answer in the session's own dialog: it is installed, and opens, once they allow it; it is boxed",
     "refused: the person said no to 'gardden' 1.0: it is not put in, and nothing of it is left. They are asked again when they ask for it themselves"],
    "asks": [
     "Put in 'gardden'?",
@@ -56,7 +56,7 @@
    "say": "See what is here now.",
    "type": "apps",
    "so": "One garden, and it is Grace's. Of what you said no to, nothing is kept.",
-   "shows": ["garden  1.0  boxed   open since 2026-12-25 00:01  keeps 495 bytes  by Robin: A bed with five plants, to water."]}],
+   "shows": ["garden  1.0  boxed   open since 2026-12-25 00:19  keeps 495 bytes  by Robin: A bed with five plants, to water."]}],
  "ways": [
   {
    "say": "Yes to both. Now there are two gardens, and one of them is from nobody that you know.",

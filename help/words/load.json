@@ -19,6 +19,7 @@
    "shows": [
     "'garden' waits for the person's decision about its build 6750e4bd, new: nothing about it is decided yet; boxed: held as request #1, asked of the person in the session's own dialog. It loads by itself when the person allows it",
     "the person allowed this build (build 6750e4bd): 'garden' is loaded from {room}\\work\\garden\\garden.wasm"],
+   "parts": [{"of": "Robin", "in": "asks", "is": "Who wants it. In these examples you are Robin; if an agent asks, its name stands here."}],
    "asks": [
     "Robin asks to run the piece 'garden', which is BOXED",
     "What: a piece, with a window of its own",
@@ -26,10 +27,9 @@
     "      (build 6750e4bd, new: nothing about it is decided yet; boxed)",
     "File: {room}\\work\\garden\\garden.wasm",
     "Its files: all in {room}\\work\\garden\\assets",
-    "Whose: Robin; asked 2026-12-25 00:01:02",
+    "Whose: Robin; asked 2026-12-25 00:20:45",
     "Boxed: it is handed what is in the folder above, up to 8 MB, and can read no other file of yours, reach no network and start no program. It has its window and what it keeps. On the session's bus it may say what its window needs, and no more.",
-    "Deny refuses it, this build and any other, now and after restarts, until you lift it as root: `root`, then `lift garden`."],
-   "parts": [{"of": "Robin", "in": "asks", "is": "Who wants it. In these examples you are Robin; if an agent asks, its name stands here."}]}],
+    "Deny refuses it, this build and any other, now and after restarts, until you lift it as root: `root`, then `lift garden`."]}],
  "wrong": [
   {
    "say": "There is no such file.",

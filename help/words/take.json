@@ -14,7 +14,7 @@
    "parts": [{"of": "What it remembers goes on in this one", "in": "asks", "is": "Your plants are handed to the newer garden. `back garden` returns to the older one."}],
    "so": "The window stays, and what is in it goes on. You may delete the .zip now.",
    "shows": [
-    "'garden' 1.1 is unpacked, and waits for the person's answer in the session's own dialog: it takes the place of 1.0 once they allow it it is boxed",
+    "'garden' 1.1 is unpacked, and waits for the person's answer in the session's own dialog: it takes the place of 1.0 once they allow it; it is boxed",
     "the person allowed this build (build d7a832b9): 'garden' goes from 1.0 to 1.1, and goes on with what it keeps. `back garden` returns to 1.0"],
    "asks": [
     "Put in 'garden' 1.1?",

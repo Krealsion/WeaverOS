@@ -14,11 +14,6 @@
     {"of": "open", "in": "shows", "is": "How that one is: open, paused, put away (its window was closed by its cross, and it stands still), or in trouble."},
     {"of": "Here now", "in": "shows", "is": "You, and the agents that are connected. In these examples you are Robin."}],
    "so": "A row that says TROUBLE is the one to read next: `notes <name>` has all of it.",
-   "shows": [
-    "WeaverOS runs since 2026-12-25 00:01:07, and asks you before anything new runs.",
-    "In it:",
-    "  garden           open",
-    "Here now: Robin.",
-    "What it keeps is in {home}. It is process 47992."]}],
+   "shows": ["WeaverOS runs since 2026-12-25 00:20:54, and asks you before anything new runs.", "In it:", "  garden           open", "Here now: Robin.", "What it keeps is in {home}. It is process 236."]}],
  "wrong": [],
  "see": {"apps": "all that you have, open or not", "who": "who may be here, and what each may do", "log": "what happened before now"}}

@@ -15,7 +15,7 @@
     {"of": "keeps", "in": "shows", "is": "What it remembers from one evening to the next, by its size."},
     {"of": "by", "in": "shows", "is": "Who put it in here; in these examples you are Robin. After that stands what its maker says of it."}],
    "so": "What you could have stands under it, once a list has something for you.",
-   "shows": ["garden  1.0  boxed   open since 2026-12-25 00:00  keeps 495 bytes  by Robin: A bed with five plants, to water."]},
+   "shows": ["garden  1.0  boxed   open since 2026-12-25 00:20  keeps 495 bytes  by Robin: A bed with five plants, to water."]},
   {
    "say": "Or all about one.",
    "type": "apps garden",
@@ -25,8 +25,8 @@
    "so": "When there was a version before it, that stands here too, and `back garden` returns to it.",
    "shows": [
     "garden 1.0, boxed: A bed with five plants, to water.",
-    "  open since 2026-12-25 00:00, keeps 495 bytes",
-    "  put in by Robin at 2026-12-25 00:00, from garden.zip",
+    "  open since 2026-12-25 00:20, keeps 495 bytes",
+    "  put in by Robin at 2026-12-25 00:20, from garden.zip",
     "  its source, as its maker says: https://github.com/Krealsion/WeaverOS, help/rooms/garden",
     "  its library: {home}\\apps\\garden\\1\\garden.wasm"]}],
  "wrong": [{"say": "A letter is missing.", "type": "apps gardn", "so": "It is found by its whole name alone. `apps` has them all.", "shows": ["nothing here is called 'gardn'"]}],

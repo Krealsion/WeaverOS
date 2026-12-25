@@ -1,0 +1,41 @@
+#pragma once
+
+// The bar at the foot, as it is drawn: a row of what is open or minimised, each with a sign, its name and its number. What is in
+// it, and what a press does, is Terminal's (bar.cpp).
+
+#include "open_things.hpp"
+
+#include <zengine/ui/layout.hpp>
+
+#include <string>
+#include <vector>
+
+namespace terminal {
+
+class BarItem : public zen::Component {
+public:
+  /// `in_front`: asked as the mouse goes down on it, and what it does goes by that.
+  BarItem(OpenThing thing, std::string mark, std::function<bool()> in_front);
+  std::string words() const override; ///< "[Alt+2] Letters, minimised"
+  const OpenThing& thing() const { return _t; }
+  const std::string& mark() const { return _mark; }
+
+protected:
+  void on_press(zen::Vector2) override { _was_front = _in_front && _in_front(); }
+  bool covers() const override { return true; }
+  bool takes_focus() const override { return false; }
+  zen::Cursor cursor(zen::Vector2) const override { return zen::Cursor::Hand; }
+  double fit_width(double widest) override;
+  double fit_height(double) override;
+  void update(double dt) override;
+  void draw(zen::Graphics& g) override;
+
+private:
+  OpenThing _t;
+  std::string _mark;
+  std::function<bool()> _in_front;
+  bool _was_front = false;
+  double _warm = 0;
+};
+
+} // namespace terminal

@@ -176,6 +176,20 @@ by itself again. In the file both have `joint=1` behind their share, and two oth
 **A place is moved by its title.** Drag it onto another one: near an edge it comes beside that, near the edge of the window beside all of them, and in the middle the two change places. What comes of it is shown
 before you let go. A double click on a title has that place over the whole window, and back.
 
+**Each title ends in four signs, as a window's does.** They are faint until the mouse is over the title, and plain buttons with `F2`. Where a place is too narrow for them, its name goes first, and they come with the mouse.
+
+| Sign | Key | What it does |
+|---|---|---|
+| settings | `Alt+Shift+O` | what can be set of this place, in its own room; once more, and its rows are back. At your line it says what `config` says |
+| minimise | `Alt+Shift+M` | into the bar at the foot. What is beside it has the room meanwhile |
+| maximise | `Alt+Enter` | over all of the window, and back |
+| close | `Alt+Shift+W` | out of the window. `Alt+Shift+Z` has it back |
+
+**The bar at the foot** has what is minimised, and each [window of its own](#a-window-of-its-own) that is open. A click brings it back, or to the front; a click on the one in front minimises it. Its number stays
+the same whether it is up or down, so `Alt+2` brings back what was `Alt+2`. A place comes back to just where it was, whatever you moved meanwhile, with what was chosen in it and what you had half written there. With nothing in it there is no bar.
+
+The place where you type has settings and maximise, and neither of the others.
+
 **`F4` takes hold of all of it.** The window draws in a little, its frame changes its colour, and the top says `ARRANGING`. Then
 
 - a place is dragged from anywhere in it, and what can stand in one is dragged in from the row below, or put in by `r` and `b`;
@@ -195,7 +209,6 @@ too, and `Escape` back to your line. In a place `o` has its options, `w` puts so
 | `Alt+Shift+Plus`, `Alt+Shift+Minus` | another place to the right of this one, or under it |
 | `Alt+Shift` with an arrow | moves the line between two places by a few pixels, and goes on while it is held |
 | `Alt+Shift+Z`, `Alt+Shift+Y` | takes back the last change of all this, and does it again. The top of the window says which that was. `Ctrl+Z` stays your line's |
-| `Alt+Enter` | this place over all of the window, and back |
 | `F2` | buttons, or rows with the same marks on them: the same places, and nothing is lost |
 | `F1` | asks what you would have otherwise. It is kept in `terminal\otherwise` with a picture of this window alone, and your agent gets it as a letter |
 
@@ -210,6 +223,8 @@ split across 27
     you
 ```
 
+`minimised=yes` behind a place has it in the bar.
+
 ### A window of its own
 
 With three screens, Decisions can stand large on the left one all day while you type in the middle. `Alt+Shift+Enter` takes the place that has the keys out into a window of its own; the same
@@ -222,7 +237,7 @@ key there brings it back to where it was, and so does closing that window. With 
 | `Escape` | goes to your line, which stays in the first window |
 | `Alt+1` and on | goes to a place by its number, in whichever window it stands |
 
-In a window of its own `x` takes the place away with its window. `Alt+Shift+Z` brings it back, in its window, where that stood; it takes back as well that a place went out or came home.
+Its title has the same four signs. Minimised it goes into the first window's bar, and comes back in its window, where that stood. In a window of its own `x` takes the place away with its window. `Alt+Shift+Z` brings it back, in its window, where that stood; it takes back as well that a place went out or came home.
 
 A window that you move by hand comes to rest at the edges and the middle of a screen and at your other windows; hold `Alt` and it goes where you like. It is kept with the places,
 through `restart` too, in hundredths of its screen, so that it is right on a screen of another size:

@@ -1,4 +1,5 @@
 #include "terminal.hpp"
+#include "bar_view.hpp"
 #include "chore.hpp"
 #include "line_words.hpp"
 #include "outside.hpp"
@@ -199,8 +200,10 @@ Terminal::Terminal() {
   _grasp = &over_another.add<Grasp>();
   _grasp->boxes = [this](const Rectangle& room) { return lay_hands(room); };
   _edit_bar = &root.add<Layout>().width(fill()).shown_when([this] { return _edit.has_value(); });
+  _desk_bar = &root.add<Layout>().horizontal().width(fill()).shown_when([this] { return _desk_bar->count() > 0; });
   auto& you = _places->add<Layout>().width(fill()).height(fill()).spacing(6).shown_when([this] { return _front < 0; });
   _you = &you;
+  _you_title = &_places->add<YouTitle>();
   _back = &you.add<Scrollback>();
   _back->on_larger = [this](int by) { letters_for_now(_letters + by); };
   _back->hands = &_hands;
@@ -607,7 +610,7 @@ void Terminal::step(double dt) {
   look_at_places(dt);
   look_at_things();
   look_at_hands(dt);
-  draw_head();
+  draw_head(), draw_titles(), draw_bar();
   look_at_closing();
   if (const std::string wrong = _panel->root_trouble(); !wrong.empty()) say(Said::By::Trouble, "", wrong);
 
@@ -972,7 +975,8 @@ void Terminal::begin_errand(const std::string& what, const fs::path& program, co
 
 zen::Rectangle Terminal::area() const {
   if (arrangement().count() > 1) return {_you_box.x + 3, _you_box.y + 3, std::max(40.0, _you_box.width - 6), std::max(40.0, _you_box.height - 30 * _larger)};
-  return {8, 34 * _larger, std::max(40.0, width() - 16), std::max(40.0, height() - 62 * _larger)}; }
+  const double bar = _desk_bar->count() ? _desk_bar->box().height + 6 : 0;
+  return {8, 34 * _larger, std::max(40.0, width() - 16), std::max(40.0, height() - 62 * _larger - bar)}; }
 
 void Terminal::run(const Resolved& r) {
   const Place& place = Place::here();
@@ -1829,6 +1833,11 @@ void Terminal::write_told() {
   all["full"] = _full, all["buttons"] = arrangement().buttons, all["at"] = what_in(at_place());
   Kept there(Kept::List{});
   const auto in_first = arrangement().boxes({0, 0, 1000, 1000}, 0);
+  const auto signs_of = [](const TitleSigns& all) {
+    Kept out(Kept::List{});
+    for (const auto& [name, b] : all.spots()) out.push(Kept::List{Kept(name), Kept(b.center().x), Kept(b.center().y), Kept(b.width), Kept(b.height)});
+    return out;
+  };
   for (const int place : places_in_order()) {
     Kept one(Kept::Map{});
     const auto in = _in.find(place);
@@ -1840,7 +1849,8 @@ void Terminal::write_told() {
       for (const auto& [words, at] : in->second.view->spots()) spots.push(Kept::List{Kept(words), Kept(at.x + at.width / 2), Kept(at.y + at.height / 2)});
     one["spots"] = std::move(spots);
     one["x"] = std::int64_t(box.x), one["y"] = std::int64_t(box.y), one["wide"] = std::int64_t(box.width), one["tall"] = std::int64_t(box.height);
-    const Rectangle& is = in == _in.end() ? _you_box : in->second.box; // in its window's own pixels
+    const Rectangle& is = in == _in.end() ? _you_all : in->second.box; // in its window's own pixels
+    one["minimised"] = out_of_sight(place), one["signs"] = signs_of(in == _in.end() ? _you_title->signs() : in->second.view->signs());
     one["box"] = Kept::List{Kept(is.x), Kept(is.y), Kept(is.width), Kept(is.height)}, one["folded"] = in != _in.end() && in->second.view->folded();
     there.push(std::move(one));
   }
@@ -1871,6 +1881,16 @@ void Terminal::write_told() {
     bar.push(std::move(one));
   }
   all["bar"] = std::move(bar);
+  Kept desk(Kept::List{});
+  for (std::size_t i = 0; i < _desk_bar->count(); ++i)
+    if (const auto* item = dynamic_cast<const BarItem*>(&_desk_bar->child(i))) {
+      const Rectangle& b = item->box();
+      Kept one(Kept::Map{});
+      one["id"] = item->thing().id, one["name"] = item->thing().name, one["count"] = item->thing().count, one["mark"] = item->mark(), one["down"] = item->thing().down, one["front"] = item->thing().front;
+      one["x"] = b.center().x, one["y"] = b.center().y, one["wide"] = b.width, one["tall"] = b.height;
+      desk.push(std::move(one));
+    }
+  all["desk_bar"] = std::move(desk);
   Kept lines(Kept::List{});
   for (const Arrangement::Line& l : _lines) {
     Kept one(Kept::Map{});

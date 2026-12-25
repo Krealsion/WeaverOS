@@ -151,6 +151,7 @@ void Terminal::set_up_places() {
       const bool had = it->second.view->has_keys() && it->second.window == 0;
       it->second.view->remove();
       if (where(it->first) >= 0) were[it->first] = std::move(it->second);
+      else _closed_with[it->first] = {it->second.chosen, it->second.open}; // it may be had back, and one was in the middle of something
       it = _in.erase(it);
       if (had) _line->focus();
     }
@@ -162,12 +163,14 @@ void Terminal::set_up_places() {
       if (n < 0 || _in.contains(place)) continue;
       InPlace& in = _in[place];
       if (const auto was = were.find(place); was != were.end()) in = std::move(was->second);
+      else if (const auto had = _closed_with.extract(place)) std::tie(in.chosen, in.open) = had.mapped();
       in.window = n;
       in.view = &(n ? _beside[n].places : _places)->add<PlaceView>();
       in.view->hands = n ? &_beside[n].hands : &_hands;
       in.view->on_choose = [this, place](const std::string& id) { choose_row(place, id); };
       in.view->on_clicked_in = [this] { _pages_old = true; };
       in.view->not_mine = [this](const Stroke& s) { return _keys.wants(s); };
+      in.view->signs().are(title_deeds(place));
       if (n) in.view->focus(); // whoever goes to that window is in it
     }
   }
@@ -184,6 +187,7 @@ int Terminal::at_place() const {
   return arrangement().you();
 }
 void Terminal::go_to(int place) {
+  if (place != over_all && holds(place).minimised(place)) return minimise(place, false); // and then it has the keys
   if (_alone && _alone != place) _alone = 0; // one that has the keys is in sight
   const auto at = _in.find(place);
   if (at != _in.end() && at->second.away) _alone = place; // also where the window has no room for it
@@ -198,13 +202,16 @@ void Terminal::go_to(int place) {
 /// All that can be gone to by a number: those in the first window, and then those in each other.
 std::vector<int> Terminal::places_in_order() const {
   std::vector<int> out;
-  for (const auto& p : arrangement().boxes({0, 0, 1000, 1000}, 0)) out.push_back(p.place);
+  // By where they stand in the tree, and one that is minimised keeps its number.
+  for (const int place : arrangement().places())
+    if (window_of(place) == 0) out.push_back(place);
   for (const auto& [n, _] : _beside)
     for (const Arranged& in : _arranged)
       for (const int place : in.is.places())
         if (window_of(place) == n) out.push_back(place);
   return out;
 }
+bool Terminal::out_of_sight(int place) const { return place != over_all && holds(place).minimised(place); }
 /// The arrangement as this window shows it.
 Arrangement Terminal::seen_in(int n) const {
   if (n == 0) return arrangement();
@@ -228,6 +235,9 @@ std::vector<std::pair<Component*, Rectangle>> Terminal::lay_places(const Rectang
     for (const auto& p : arrangement().boxes(room, between))
       if (arrangement().what(p.place) == "you") out.emplace_back(_you, away);
       else if (const auto at = _in.find(p.place); at != _in.end()) out.emplace_back(at->second.view, away);
+    out.emplace_back(_you_title, away);
+    for (auto& [place, in] : _in)
+      if (in.window == 0 && out_of_sight(place)) out.emplace_back(in.view, away);
     out.emplace_back(help->second.view, room), _places->surfaces.push_back(room);
     return out;
   }
@@ -241,16 +251,25 @@ std::vector<std::pair<Component*, Rectangle>> Terminal::lay_places(const Rectang
     if (_alone && p.place != _alone) p.box = {room.x, room.bottom() + 5000, 10, 10}; // it is there still, and out of sight
     else if (_alone) p.box = room;
     else if (p.away) p.box = {room.x, room.bottom() + 5000, std::max(200.0, room.width), 200};
-    const Rectangle& b = p.box;
+    Rectangle b = p.box;
     const bool you = arrangement().what(p.place) == "you", in_tab = _front >= 0; // a program has a ground of its own, and is drawn under this
     if ((!_alone ? !p.away : p.place == _alone) && !(you && in_tab)) {
       // Alone in its window it is the window, under the row at the top, and has no edge that would take room.
       const bool all = arrangement().count() == 1 && !_edit;
       _places->surfaces.push_back(all ? Rectangle{0, b.y - 2, width(), height() - b.y + 2} : b);
     }
-    if (you) _you_box = b, out.emplace_back(_you, b);
+    if (you) {
+      _you_all = b;
+      // It has a title as the others have, unless it is all there is.
+      const double title = arrangement().count() > 1 || _edit ? title_tall(theme.text_size, _grasp->row()) : 0;
+      out.emplace_back(_you_title, title > 0 && !(_alone && _alone != p.place) ? Rectangle{b.x, b.y, b.width, title} : Rectangle{room.x, room.bottom() + 5000, 200, 20});
+      b.y += title, b.height = std::max(1.0, b.height - title);
+      _you_box = b, out.emplace_back(_you, b);
+    }
     else if (const auto at = _in.find(p.place); at != _in.end()) at->second.view->fold(p.folded && !_alone), at->second.box = b, at->second.away = p.away && !_alone, out.emplace_back(at->second.view, b);
   }
+  for (auto& [place, in] : _in) // minimised: all that was chosen or half written in it is there still
+    if (in.window == 0 && out_of_sight(place)) in.view->fold(false), in.box = {room.x, room.bottom() + 5000, std::max(200.0, room.width), 200}, in.away = false, out.emplace_back(in.view, in.box);
   return out;
 }
 
@@ -274,8 +293,9 @@ bool Terminal::places_hear(const std::function<bool(const char*)>& wanted, const
   if (wanted("do-again")) return do_again(), true;
   if (places_in_order().size() < 2) return false;
   if (wanted("own-window")) return own_window(here), true;
-  if (window && wanted("alone")) return full_window(window), true; // it is alone there: over all of the screen, then
-  if (wanted("alone")) return _alone = _alone ? 0 : here, true;
+  if (wanted("settings")) return settings(here), true;
+  if (wanted("minimise")) return minimise(here, true), true;
+  if (wanted("alone")) return maximise(here), true;
   for (const auto& [go, line, way] : {std::tuple{"go-left", "line-left", Way::Left}, {"go-right", "line-right", Way::Right}, {"go-up", "line-up", Way::Up}, {"go-down", "line-down", Way::Down}}) {
     if (wanted(go)) {
       if (const int to = seen_in(window).beside(here, way); to >= 0) go_to(to);
@@ -304,6 +324,7 @@ bool Terminal::places_hear(const std::function<bool(const char*)>& wanted, const
         c.key = s.key;
         const auto all = places_in_order();
         if (const std::size_t n = std::size_t(int(s.key) - int(Key::Num1)); c.is(s) && n < all.size()) return go_to(all[n]), true;
+        else if (c.is(s) && number_in_bar(n + 1)) return true;
       }
   return false;
 }

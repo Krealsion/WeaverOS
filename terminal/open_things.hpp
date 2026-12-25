@@ -4,6 +4,7 @@
 // an application. The bar at the foot shows them, in the order in which they come here. Whoever has such things says which there
 // are (Terminal::open_things), each time that is asked, and does what is wanted of them. No window is in here.
 
+#include <chrono>
 #include <functional>
 #include <string>
 #include <vector>
@@ -23,10 +24,28 @@ struct OpenThing {
   std::function<void()> put_down; ///< out of sight, and nothing of it is lost
 };
 
+/// Which one is in front, and which was until a moment ago: the press on the bar itself takes the keys into the desk's window,
+/// and by the time that it is heard nobody is in front any more.
+class InFront {
+public:
+  using Clock = std::chrono::steady_clock;
+  static constexpr auto moment = std::chrono::milliseconds(400);
+  /// Said in each step.
+  void is(const std::string& id, Clock::time_point now) {
+    if (id == _id) return;
+    if (!_id.empty()) _had = _id, _left = now;
+    _id = id;
+  }
+  bool was(const std::string& id, Clock::time_point now) const { return !id.empty() && (id == _id || (_id.empty() && id == _had && now - _left < moment)); }
+
+private:
+  std::string _id, _had;
+  Clock::time_point _left{};
+};
+
 /// What a press on it in the bar does: the one in front goes down, and any other comes forward.
-inline bool goes_down(const OpenThing& t) { return t.front && !t.down; }
-inline void press(const OpenThing& t) {
-  if (const auto& does = goes_down(t) ? t.put_down : t.forward) does();
+inline void press(const OpenThing& t, bool in_front) {
+  if (const auto& does = in_front && !t.down ? t.put_down : t.forward) does();
 }
 
 } // namespace terminal

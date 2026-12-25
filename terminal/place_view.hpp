@@ -52,6 +52,7 @@ struct PageRow {
   std::string more = {}; ///< under its words, and what belongs to them
   bool unmarked = false; ///< others beside it have a mark, and it stands in one column with them
   std::string name = {}; ///< before its words, and plainer to see than they are
+  int column = 0;       ///< the name has so many letters for itself, and the words go on under themselves
   Shape shape = Shape::Usual;
   std::vector<PagePart> parts = {}; ///< a sheet's
   std::string on = {};              ///< the one whose detail is shown

@@ -316,8 +316,8 @@ Page Terminal::board() {
         if (f.is != is || many == 5) continue;
         if (many++ == 0) page.rows.push_back(heading(over));
         if (is == FoundInHelp::Is::Quest) put(*h.book.quest(f.id));
-        else if (is == FoundInHelp::Is::Word) page.rows.push_back({.id = "word:" + f.id, .words = f.says, .tone = "word:" + f.id == chosen ? Tone::Strong : Tone::Plain, .rows = 1, .name = f.title});
-        else page.rows.push_back({.id = "key:" + f.id, .words = f.says, .right = _keys.of(f.id), .rows = 1, .name = f.title});
+        else if (is == FoundInHelp::Is::Word) page.rows.push_back({.id = "word:" + f.id, .words = f.says, .tone = "word:" + f.id == chosen ? Tone::Strong : Tone::Plain, .rows = 1, .name = f.title, .column = 20});
+        else page.rows.push_back({.id = "key:" + f.id, .words = f.says, .right = _keys.of(f.id), .rows = 1, .name = f.title, .column = 20});
       }
     }
     if (all.empty()) page.rows.push_back(sentence("Nothing here is called so. Other words for it may find it; and " + _keys.of("otherwise") + " tells us what you were looking for.", Tone::Faint));
@@ -334,7 +334,7 @@ Page Terminal::board() {
   }
   if (h.book.quests.empty()) page.rows.push_back(sentence("No quests came with this WeaverOS. Its words and keys are here all the same.", Tone::Faint));
   page.rows.push_back(heading("To look up"));
-  const auto more = [&](const char* id, const char* name, std::string says) { page.rows.push_back({.id = id, .words = std::move(says), .name = std::format("{:<18}", name)}); };
+  const auto more = [&](const char* id, const char* name, std::string says) { page.rows.push_back({.id = id, .words = std::move(says), .name = name, .column = 20}); };
   if (!h.known.did.empty()) more("known", "What you know", std::format("{} {} worth keeping", h.known.did.size(), h.known.did.size() == 1 ? "sentence" : "sentences"));
   more("words", "Every word", "what each does, how it is written, and an example");
   more("keys", "Every key", "and which you can change");
@@ -480,7 +480,12 @@ void Terminal::room_half(const Quest& q, std::vector<PageRow>& rows) {
     if (!r.made) rows.push_back(sentence("The page can be read without it.", Tone::Faint));
   }
   for (const std::string& each : q.plays) rows.push_back(sentence("Only played in here: " + each + ".", Tone::Faint));
-  for (const auto& [name, is] : r.files) rows.push_back({.sign = is == "new" ? "+" : is == "gone" ? "\xe2\x88\x92" : is == "changed" ? "~" : "\xc2\xb7", .words = name, .tone = is == "new" || is == "changed" ? Tone::Plain : Tone::Faint, .right = is == "there" ? "" : is, .sign_tone = is == "new" || is == "changed" ? Tone::Good : is == "gone" ? Tone::Bad : Tone::Faint});
+  // A folder has a row only where nothing in it has one.
+  auto files = r.files;
+  std::ranges::sort(files);
+  const auto has_more = [&](const auto& f) { return f.first.ends_with('/') && std::ranges::any_of(files, [&](const auto& o) { return o.first != f.first && o.first.starts_with(f.first) && (f.second == "gone" || o.second != "gone"); }); };
+  for (const auto& [name, is] : files)
+    if (!has_more(std::pair{name, is})) rows.push_back({.sign = is == "new" ? "+" : is == "gone" ? "\xe2\x88\x92" : is == "changed" ? "~" : "\xc2\xb7", .words = name, .tone = is == "new" || is == "changed" ? Tone::Plain : Tone::Faint, .right = is == "there" ? "" : is, .sign_tone = is == "new" || is == "changed" ? Tone::Good : is == "gone" ? Tone::Bad : Tone::Faint});
   if (r.talk && !r.made) rows.push_back(sentence("It is being made ...", Tone::Faint));
   for (const Practice::Did& d : r.did) {
     rows.push_back({.words = d.typed, .tone = Tone::Strong, .sign_tone = Tone::Faint, .shape = Shape::Sheet, .prompt = "> ", .apart = true});
@@ -540,7 +545,7 @@ Page Terminal::word_page() {
   for (std::size_t i = 0; i < told.size(); ++i) {
     const auto w = std::ranges::find(c->wants, names[i], &Wants::field);
     rows.push_back({.sign = line.on == "part/" + names[i] ? "\xe2\x96\xb8" : " ", .words = told[i].is + (e && e->without.contains(names[i]) ? " Without it: " + e->without.at(names[i]) : ""), .tone = line.on == "part/" + names[i] ? Tone::Strong : Tone::Plain, .right = w->must ? "" : "can be left out", .sign_tone = Tone::Good,
-                    .name = std::format("{:<{}}", told[i].of, widest)});
+                    .name = told[i].of, .column = int(widest) + 3});
   }
   const auto step = [&](const HelpStep& s, const std::string& name) {
     if (!s.say.empty()) rows.push_back(sentence(s.say));
@@ -563,7 +568,7 @@ Page Terminal::word_page() {
   }
   if (e && !e->beside.empty()) {
     rows.push_back(heading("Beside it"));
-    for (const auto& [word, says] : e->beside) rows.push_back({.id = "word:" + word, .words = says, .name = word});
+    for (const auto& [word, says] : e->beside) rows.push_back({.id = "word:" + word, .words = says, .name = word, .column = 16});
   }
   page.deeds.push_back({"y", "To your own line", [this, word = c->word] { close_help(), begin_line(word + " "); }});
   return page;
@@ -576,7 +581,7 @@ Page Terminal::words_page() {
   page.rows.push_back(title("Every word"));
   std::set<std::string> had;
   const auto put = [&](const Command& c) {
-    if (had.insert(c.word).second) page.rows.push_back({.id = "word:" + c.word, .words = c.help, .rows = 1, .name = std::format("{:<16}", c.word)});
+    if (had.insert(c.word).second) page.rows.push_back({.id = "word:" + c.word, .words = c.help, .rows = 1, .name = c.word, .column = 26});
   };
   for (const HelpDoor& d : h.book.doors) {
     bool first = true;
@@ -603,7 +608,7 @@ Page Terminal::keys_page() {
   int last = -1;
   for (const Action& a : actions()) {
     if (int(a.where) != last) page.rows.push_back(heading(where[last = int(a.where)]));
-    page.rows.push_back({.id = std::string("key:") + a.id, .words = a.says, .right = _keys.of(a.id), .name = a.name});
+    page.rows.push_back({.id = std::string("key:") + a.id, .words = a.says, .right = _keys.of(a.id), .name = a.name, .column = 18});
   }
   return page;
 }

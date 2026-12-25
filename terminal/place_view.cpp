@@ -113,13 +113,14 @@ private:
 /// part and not six, as there are many rows and each part is laid out again in each step.
 class RowLine : public Words {
 public:
-  RowLine(const PageRow& r, std::function<bool()> live) : Words(r.words, r.name), _r(r), _live(std::move(live)) { tone = r.tone, most = r.rows, heavy = r.tone == PageRow::Tone::Strong; }
+  RowLine(const PageRow& r, std::function<bool()> live) : Words(r.words, r.column ? std::string{} : r.name), _r(r), _live(std::move(live)) { tone = r.tone, most = r.rows, heavy = r.tone == PageRow::Tone::Strong; }
 
 protected:
   double before() { // where its words begin
     const double w = measured().letter;
-    return (_r.mark.empty() ? _r.unmarked ? w * 1.9 : 0 : w * (double(_r.mark.size()) + 0.9)) + (_r.sign.empty() ? 0 : w * 1.9) + (_r.theirs ? w * 1.1 : 0);
+    return (_r.mark.empty() ? _r.unmarked ? w * 1.9 : 0 : w * (double(_r.mark.size()) + 0.9)) + (_r.sign.empty() ? 0 : w * 1.9) + (_r.theirs ? w * 1.1 : 0) + column();
   }
+  double column() { return _r.column ? measured().letter * double(_r.column) : 0; }
   double end() { return _r.right.empty() ? 0 : _end > 0 && _end_for == measured().size ? _end : (_end_for = measured().size, _end = measured().thin->width(_r.right, measured().size) + measured().letter * 1.5); }
   double fit_height(double wide) override { return Words::fit_height(wide - before() - end()); }
   void draw(Graphics& g) override {
@@ -132,6 +133,12 @@ protected:
       if (!_r.sign.empty()) g.draw_text(_r.sign, {x, in.y}, size, colour_of(theme(), _r.sign_tone)), x += w * 1.9;
     }
     if (_r.theirs) g.fill_rectangle({x, in.y, 2, in.height}, tone == PageRow::Tone::Strong ? theme().accent : theme().accent.mixed(theme().ground, 0.55)), x += w * 1.1;
+    if (_r.column) {
+      const auto fixed = g.font(heavy ? bold : mono);
+      g.draw_text(_r.name, {x, in.y}, size, colour_of(theme(), PageRow::Tone::Plain));
+      if (tone == PageRow::Tone::Plain) tone = PageRow::Tone::Faint; // the name is what one looks for
+      x += column();
+    }
     say(g, {x, in.y, in.right() - end() - x, in.height});
     if (_r.right.empty()) return;
     const auto fixed = g.font(mono);
@@ -224,7 +231,15 @@ protected:
   const Measured& measured() const { return _m.look(font(mono), font(bold), theme().text_size), _m; }
   double lead() const { return _r.prompt.empty() ? _r.other.empty() ? 0 : measured().letter * 1.2 : measured().thin->width(_r.prompt, measured().size); }
   double tall() const { return std::round(measured().tall * (_rims ? 1.35 : 1.0)); }
-  const std::vector<std::pair<std::size_t, std::size_t>>& rows(double wide) const { return (void)measured(), _m.in(_r.words, wide - lead() - measured().letter); }
+  /// What came is often a list: one of its rows that is too long goes on under its own column.
+  const std::vector<Hung>& rows(double wide) const {
+    const double room = std::max(8.0, (wide - lead() - measured().letter) / _m.letter);
+    if (_rows_for == room && _rows_size == _m.size) return _rows;
+    _rows_for = room, _rows_size = _m.size, _rows.clear();
+    if (_r.prompt.empty()) return _rows = hung(_r.words, std::size_t(room));
+    for (const auto& [from, to] : broken(_r.words, std::size_t(room))) _rows.push_back({from, to, 0});
+    return _rows;
+  }
   double fit_width(double widest) override { return widest; }
   double fit_height(double wide) override { return tall() * double(std::max<std::size_t>(rows(wide).size(), std::size_t(_r.least))) + (_r.parts.empty() ? 0 : 3); }
   bool covers() const override { return !_r.parts.empty(); }
@@ -234,9 +249,9 @@ protected:
   template <class F> void each_box(const PagePart& p, F what) const {
     const auto& all = rows(box().width);
     for (std::size_t i = 0; i < all.size(); ++i) {
-      const std::size_t from = std::max(p.from, all[i].first), to = std::min(p.to, all[i].second);
+      const std::size_t from = std::max(p.from, all[i].from), to = std::min(p.to, all[i].to);
       if (from >= to) continue;
-      const double x = box().x + lead() + _m.thin->width(std::string_view(_r.words).substr(all[i].first, from - all[i].first), _m.size);
+      const double x = box().x + lead() + _m.letter * double(all[i].in) + _m.thin->width(std::string_view(_r.words).substr(all[i].from, from - all[i].from), _m.size);
       if (!what(Rectangle{x, box().y + double(i) * tall(), _m.thin->width(std::string_view(_r.words).substr(from, to - from), _m.size), tall()})) return;
     }
   }
@@ -265,12 +280,13 @@ protected:
     double y = box().y;
     const auto& all = rows(box().width);
     for (std::size_t i = 0; i < all.size(); ++i, y += h) {
-      const auto [from, to] = all[i];
-      if (i > 0 && all[i - 1].second != from) ++line; // it was not only broken to fit
+      const auto [from, to, in] = all[i];
+      const double x = left + w * double(in);
+      if (i > 0 && all[i - 1].to != from) ++line; // it was not only broken to fit
       if (std::ranges::find(_r.other, line) != _r.other.end()) g.fill_rectangle({box().x, y + 1, 3, h - 2}, amber(t));
-      g.draw_text(std::string_view(_r.words).substr(from, to - from), {left, y + down}, size, ink);
-      if (_r.caret >= 0 && std::size_t(_r.caret) >= from && (std::size_t(_r.caret) < to || (std::size_t(_r.caret) == to && (i + 1 == all.size() || all[i + 1].first != to))))
-        g.fill_rectangle({left + _m.thin->width(std::string_view(_r.words).substr(from, std::size_t(_r.caret) - from), size), y + down, std::max(2.0, std::round(w * 0.2)), _m.tall}, colour_of(t, _r.sign_tone));
+      g.draw_text(std::string_view(_r.words).substr(from, to - from), {x, y + down}, size, ink);
+      if (_r.caret >= 0 && std::size_t(_r.caret) >= from && (std::size_t(_r.caret) < to || (std::size_t(_r.caret) == to && (i + 1 == all.size() || all[i + 1].from != to))))
+        g.fill_rectangle({x + _m.thin->width(std::string_view(_r.words).substr(from, std::size_t(_r.caret) - from), size), y + down, std::max(2.0, std::round(w * 0.2)), _m.tall}, colour_of(t, _r.sign_tone));
     }
   }
 
@@ -278,6 +294,8 @@ private:
   PageRow _r;
   bool _rims;
   mutable Measured _m;
+  mutable std::vector<Hung> _rows;
+  mutable double _rows_for = -1, _rows_size = 0;
 };
 
 void add_deeds(Layout& to, const std::vector<Deed>& deeds, bool buttons, std::function<bool()> live, std::function<void()> before) {
@@ -315,7 +333,7 @@ std::string PlaceView::words() const {
       out += "  " + r.prompt + (r.caret < 0 ? r.words : r.words.substr(0, std::size_t(r.caret)) + "|" + r.words.substr(std::size_t(r.caret))) + (r.right.empty() ? "" : "  | " + r.right) + "\n";
       return;
     }
-    out += (r.id.empty() || r.id != _chosen ? "  " : "> ") + (r.mark.empty() ? "" : r.mark + " ") + (r.sign.empty() ? "" : r.sign + " ") + r.name + (r.name.empty() || r.words.empty() ? "" : "  ") + r.words + (r.right.empty() ? "" : "  | " + r.right) + "\n" + (r.more.empty() ? "" : "    " + r.more + "\n");
+    out += (r.id.empty() || r.id != _chosen ? "  " : "> ") + (r.mark.empty() ? "" : r.mark + " ") + (r.sign.empty() ? "" : r.sign + " ") + r.name + (r.column ? std::string(std::size_t(std::max(0, r.column - int(r.name.size()) - 2)), ' ') : "") + (r.name.empty() || r.words.empty() ? "" : "  ") + r.words + (r.right.empty() ? "" : "  | " + r.right) + "\n" + (r.more.empty() ? "" : "    " + r.more + "\n");
     for (const Deed& d : r.deeds) out += "    [" + d.mark + "] " + d.name + (d.faint.empty() ? "" : "  " + d.faint) + "\n";
   };
   for (const PageRow& r : _page.rows) say(r);

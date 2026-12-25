@@ -1,7 +1,7 @@
 """face: the terminal's own window as a person arranges it: its keys, the whole screen, the places it is split into, and what
 stands in them. For terminal/actions, arrangement, places and widgets. On a desktop that is not shown (apart.py)."""
 CHECK = {"seconds": 60, "needs": ["desk"], "parts": {"keys": {}, "full": {"needs": ["desk", "windows"]}, "places": {}, "decisions": {},
-                                                      "rows": {}, "faces": {}, "otherwise": {"needs": ["desk", "windows"]}}}
+                                                      "rows": {}, "faces": {}, "anew": {}, "otherwise": {"needs": ["desk", "windows"]}}}
 
 import json
 import os
@@ -305,6 +305,38 @@ def rows(p):
     p.that("when the session goes, that is said, with what starts it", t.until(lambda: "no session" in words(t, "status") or "door" in words(t, "status"), 15), words(t, "status"))
 
 
+def anew(p):
+    """`restart` opens another terminal in this one's place: over the same screen, with the same places, and the line."""
+    p.write("settings.json", json.dumps({"name": "joshua", "prose_to": "vision", "hotkey": own.hotkey()}))
+    outbox(p, [asks(7, "Boxed or native?", ["boxed", "native"])])
+    t = p.t.start()
+    try:
+        p.that("a session is started", t.until(lambda: "No session is up here" in t.said()) and t.enter("start", "start: done", 30) and t.until(t.let_in, 15), t.said()[-300:])
+        t.enter("face quiet")
+        t.until(lambda: what(t) == ["you", "decisions"])
+        t.key(F2)
+        t.until(lambda: t.shows()["buttons"])
+        t.key(digit(2), apart.ALT)
+        t.until(lambda: t.shows()["at"] == "decisions")
+        time.sleep(0.5)
+        t.send(1, "a")
+        t.until(lambda: "You answer: q7: a) boxed" in words(t, "decisions"))
+        t.key(apart.ESCAPE)
+        t.until(lambda: t.shows()["at"] == "you")
+        t.type("restart")
+        t.until(lambda: "restart" in t.row())
+        t.key(apart.ENTER)
+        p.that("`restart` sends an answer that could still be taken back, and opens the terminal anew", t.became_another(40) and t.until(t.let_in, 15), t.said()[-300:])
+        p.that("it is over the whole screen still, split as it was, with its buttons", t.until(lambda: t.shows()["full"] and what(t) == ["you", "decisions"] and t.shows()["buttons"]), t.shows()["places"])
+        p.that("and knows what was answered", t.until(lambda: "You answered: q7: a) boxed" in words(t, "decisions")), words(t, "decisions"))
+        letter = p.s.guest("mail", who="vision")
+        p.that("which went once", letter.count("q7: a) boxed") == 1, letter)
+    finally:
+        if not t.running():
+            t.start()
+        t.enter("stop", "stop: done", 20)
+
+
 def otherwise(p):
     t = p.begin()
     t.type("half a line")
@@ -330,7 +362,7 @@ def otherwise(p):
     p.that("Escape keeps nothing, and the terminal stays", t.until(lambda: not t.shows()["card"]) and t.shown() and len(os.listdir(folder)) == n, os.listdir(folder))
 
 
-PARTS = {"keys": (keys, {}), "full": (full, {}), "places": (places, {}), "decisions": (decisions, {}), "rows": (rows, {}), "faces": (faces, {}), "otherwise": (otherwise, {})}
+PARTS = {"keys": (keys, {}), "full": (full, {}), "places": (places, {}), "decisions": (decisions, {}), "rows": (rows, {}), "faces": (faces, {}), "anew": (anew, {"up": False}), "otherwise": (otherwise, {})}
 
 if __name__ == "__main__":
     sys.exit(own.tried(Part, PARTS))

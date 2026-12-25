@@ -77,7 +77,7 @@ void Terminal::face(const std::string& name) {
   if (!_full) toggle_full();
   Arrangement& a = arrangement();
   const Arrangement was = a;
-  a = Arrangement::from_text(is->rows, "", nullptr), a.buttons = buttons, _alone = 0;
+  a = Arrangement::from_text(is->rows, "", nullptr), a.count_from(of_full), a.buttons = buttons, _alone = 0; // each of these is for one window
   while (!_in.empty()) _in.begin()->second.view->remove(), _in.erase(_in.begin()); // the numbers begin anew
   changed("`face " + std::string(is->name) + "`", was), go_to(a.you());
 }
@@ -94,10 +94,14 @@ void Terminal::read_arrangements(bool first) {
     if (!first && (stamp == it.stamp || _drag)) continue; // what a hand holds is not taken out of it
     it.stamp = stamp;
     std::vector<std::string> troubles;
+    const std::string name = "faces/" + utf8(file.filename());
     const Arrangement was = it.is;
-    it.is = none ? (full ? Arrangement::usual() : Arrangement()) : Arrangement::from_text(whole_file(file), "faces/" + utf8(file.filename()), &troubles);
+    it.windows.clear();
+    it.is = none ? (full ? Arrangement::usual() : Arrangement()) : Arrangement::from_text(take_windows(whole_file(file), name, &it.windows, &troubles), name, &troubles);
+    if (full) it.is.count_from(of_full);
     for (const std::string& each : troubles) say(Said::By::Trouble, "faces", each);
-    if (!first) it.steps.did("what you wrote in faces/" + utf8(file.filename()), was, it.is);
+    if (!first) it.steps.did("what you wrote in " + name, was, it.is);
+    _windows_old = true;
     if (full == _full) set_up_places();
   }
 }
@@ -119,52 +123,92 @@ void Terminal::read_answers() {
   }
 }
 
-void Terminal::keep_arrangement() {
-  const fs::path file = arrangement_file(_full);
-  Arranged& it = _arranged[_full];
-  if (!write_text(file, it.is.to_text(about_file[_full]))) return say(Said::By::Trouble, "faces", utf8(file) + " could not be written, so this is so for now only");
+void Terminal::keep_arrangement() { keep_arrangement(_full); }
+void Terminal::keep_arrangement(bool full) {
+  const fs::path file = arrangement_file(full);
+  Arranged& it = _arranged[full];
+  if (!write_text(file, it.is.to_text(about_file[full]) + windows_text(it.windows))) return say(Said::By::Trouble, "faces", utf8(file) + " could not be written, so this is so for now only");
   std::error_code none;
   it.stamp = fs::last_write_time(file, none);
 }
 
 /// A view for each place that has something of WeaverOS's own in it. Those that stay keep what was chosen in them.
 void Terminal::set_up_places() {
-  const Arrangement& a = arrangement();
+  // Where a place is to be seen: in a window of its own, whichever arrangement the first one shows; there; or nowhere now.
+  const auto where = [&](int place) {
+    const bool full = !_arranged[0].is.has(place);
+    if (!_arranged[full].is.has(place) || _arranged[full].is.what(place) == "you") return -1;
+    const int n = window_of(place);
+    return n ? n : full == _full ? 0 : -1;
+  };
+  std::map<int, InPlace> were; // what was chosen in one goes with it into another window
   for (auto it = _in.begin(); it != _in.end();)
-    if (it->first == over_all) ++it; // it lies over whatever there is
-    else if (!a.has(it->first) || a.what(it->first) == "you" || it->second.full != _full) {
-      const bool had = it->second.view->has_keys();
+    if (it->first == over_all || where(it->first) == it->second.window) ++it; // that one lies over whatever there is
+    else {
+      const bool had = it->second.view->has_keys() && it->second.window == 0;
       it->second.view->remove();
+      if (where(it->first) >= 0) were[it->first] = std::move(it->second);
       it = _in.erase(it);
       if (had) _line->focus();
-    } else ++it;
-  for (const auto& p : a.boxes({0, 0, 1000, 1000}, 0)) {
-    if (a.what(p.place) == "you" || _in.contains(p.place)) continue;
-    InPlace& in = _in[p.place];
-    in.full = _full;
-    in.view = &_places->add<PlaceView>();
-    in.view->hands = &_hands;
-    in.view->on_choose = [this, place = p.place](const std::string& id) { choose_row(place, id); };
-    in.view->on_clicked_in = [this] { _pages_old = true; };
-    in.view->not_mine = [this](const Stroke& s) { return _keys.wants(s); };
+    }
+  for (Arranged& each : _arranged) {
+    each.is.elsewhere.clear();
+    for (const int place : each.is.places()) {
+      const int n = where(place);
+      if (n > 0) each.is.elsewhere.insert(place);
+      if (n < 0 || _in.contains(place)) continue;
+      InPlace& in = _in[place];
+      if (const auto was = were.find(place); was != were.end()) in = std::move(was->second);
+      in.window = n;
+      in.view = &(n ? _beside[n].places : _places)->add<PlaceView>();
+      in.view->hands = n ? &_beside[n].hands : &_hands;
+      in.view->on_choose = [this, place](const std::string& id) { choose_row(place, id); };
+      in.view->on_clicked_in = [this] { _pages_old = true; };
+      in.view->not_mine = [this](const Stroke& s) { return _keys.wants(s); };
+      if (n) in.view->focus(); // whoever goes to that window is in it
+    }
   }
   _pages_old = true;
 }
 
 int Terminal::at_place() const {
+  const int n = window_with_keys();
   for (const auto& [place, in] : _in)
-    if (in.view->has_keys()) return place;
+    if (in.window == n && in.view->has_keys()) return place;
+  for (const auto& [place, in] : _in)
+    if (n && in.window == n) return place;
   return arrangement().you();
 }
 void Terminal::go_to(int place) {
   if (_alone && _alone != place) _alone = 0; // one that has the keys is in sight
-  if (const auto at = _in.find(place); at != _in.end() && at->second.away) _alone = place; // also where the window has no room for it
-  if (const auto at = _in.find(place); at != _in.end()) at->second.view->focus();
+  const auto at = _in.find(place);
+  if (at != _in.end() && at->second.away) _alone = place; // also where the window has no room for it
+  if (at != _in.end()) at->second.view->focus();
   else if (_front < 0) _line->focus();
   else // a program has the keys, once nothing of ours has
     for (const auto& [_, in] : _in)
-      if (in.view->has_keys()) _places->focus();
+      if (in.window == 0 && in.view->has_keys()) _places->focus();
+  if (const int n = at == _in.end() ? 0 : at->second.window; n != window_with_keys()) n ? _beside[n].window->raise() : _panel->raise();
   _pages_old = true;
+}
+/// All that can be gone to by a number: those in the first window, and then those in each other.
+std::vector<int> Terminal::places_in_order() const {
+  std::vector<int> out;
+  for (const auto& p : arrangement().boxes({0, 0, 1000, 1000}, 0)) out.push_back(p.place);
+  for (const auto& [n, _] : _beside)
+    for (const Arranged& in : _arranged)
+      for (const int place : in.is.places())
+        if (window_of(place) == n) out.push_back(place);
+  return out;
+}
+/// The arrangement as this window shows it.
+Arrangement Terminal::seen_in(int n) const {
+  if (n == 0) return arrangement();
+  Arrangement out = _arranged[n < 100].is;
+  out.elsewhere.clear();
+  for (const int place : out.places())
+    if (window_of(place) != n) out.elsewhere.insert(place);
+  return out;
 }
 
 std::vector<std::pair<Component*, Rectangle>> Terminal::lay_places(const Rectangle& window) {
@@ -208,30 +252,44 @@ std::vector<std::pair<Component*, Rectangle>> Terminal::lay_places(const Rectang
 
 /// What the list of actions has for places. Whether one of them was meant.
 bool Terminal::places_hear(const std::function<bool(const char*)>& wanted, const std::vector<Stroke>& strokes) {
-  Arrangement& a = arrangement();
-  const int here = at_place();
+  const int here = at_place(), window = window_with_keys();
+  Arrangement& a = here == over_all ? arrangement() : holds(here);
   const auto split = [&](bool down) {
     const Arrangement was = a;
     const int made = a.split(here, down, "choose");
-    if (made < 0) return say(Said::By::Terminal, "", std::format("A window has {} places at most.", Arrangement::most));
-    changed("a place " + std::string(down ? "below " : "beside ") + called(was, here), was), go_to(made);
+    if (made < 0) return say(Said::By::Terminal, "", std::format("There are {} places at most.", Arrangement::most));
+    if (window) a.set(made, "window", a.option(here, "window")); // it stands in the same one
+    changed(full_has(here), "a place " + std::string(down ? "below " : "beside ") + called(was, here), was), go_to(made);
   };
   if (here == over_all && (wanted("split-right") || wanted("split-down"))) return true; // there is nothing to split
   if (wanted("split-right")) return split(false), true;
   if (wanted("split-down")) return split(true), true;
-  if (wanted("buttons")) return a.buttons = !a.buttons, keep_arrangement(), _pages_old = true;
+  if (wanted("buttons")) return arrangement().buttons = !arrangement().buttons, keep_arrangement(), _pages_old = true;
   if (here == over_all) return false;
   if (wanted("take-back")) return take_back(), true;
   if (wanted("do-again")) return do_again(), true;
-  if (a.count() < 2) return false;
+  if (places_in_order().size() < 2) return false;
+  if (wanted("own-window")) return own_window(here), true;
+  if (window && wanted("alone")) return full_window(window), true; // it is alone there: over all of the screen, then
   if (wanted("alone")) return _alone = _alone ? 0 : here, true;
   for (const auto& [go, line, way] : {std::tuple{"go-left", "line-left", Way::Left}, {"go-right", "line-right", Way::Right}, {"go-up", "line-up", Way::Up}, {"go-down", "line-down", Way::Down}}) {
     if (wanted(go)) {
-      if (const int to = a.beside(here, way); to >= 0) go_to(to);
+      if (const int to = seen_in(window).beside(here, way); to >= 0) go_to(to);
+      else if (const int other = window_beside(window, way); other >= 0) go_to(other ? first_in(other) : arrangement().you()); // where a window ends the next begins
+      return true;
+    }
+    if (window && wanted(line)) {
+      const Arrangement was = a;
+      Arrangement seen = seen_in(window);
+      const int which = seen.line_of(here, way);
+      const auto lines = seen.lines(_beside[window].places->box(), lines_wide(window), {});
+      const auto is = std::ranges::find(lines, which, &Arrangement::Line::id);
+      const double by = std::round(_beside[window].window->theme.text_size / 2) * (way == Way::Right || way == Way::Down ? 1 : -1);
+      if (is != lines.end() && seen.line_to(lines, which, is->at() + by)) seen.elsewhere = a.elsewhere, a = std::move(seen), changed(full_has(here), "the line between " + seen_in(window).between(which) + " moved", was, "line " + std::to_string(which));
       return true;
     }
     for (const Stroke& s : strokes) // held, it goes on
-      if (std::ranges::any_of(_keys.chords(line), [&](const Chord& c) { return c.is(s); })) return move_line(a.line_of(here, way), way, std::round(8 * _larger)), true;
+      if (!window && std::ranges::any_of(_keys.chords(line), [&](const Chord& c) { return c.is(s); })) return move_line(a.line_of(here, way), way, std::round(8 * _larger)), true;
   }
   if (wanted("close-place")) return close_place(here), true;
   // Alt+1 and on: by the number that stands at its title.
@@ -240,25 +298,26 @@ bool Terminal::places_hear(const std::function<bool(const char*)>& wanted, const
       if (!s.again && s.key >= Key::Num1 && s.key <= Key::Num9) {
         Chord c = chords.front();
         c.key = s.key;
-        const auto all = a.boxes({0, 0, 1000, 1000}, 0);
-        if (const std::size_t n = std::size_t(int(s.key) - int(Key::Num1)); c.is(s) && n < all.size()) return go_to(all[n].place), true;
+        const auto all = places_in_order();
+        if (const std::size_t n = std::size_t(int(s.key) - int(Key::Num1)); c.is(s) && n < all.size()) return go_to(all[n]), true;
       }
   return false;
 }
 
 void Terminal::close_place(int place) {
-  Arrangement& a = arrangement();
+  Arrangement& a = holds(place);
   if (a.what(place) == "you") return say(Said::By::Terminal, "", "This is where you type, and it stays. Another place is closed from there.");
-  const int next = a.beside(place, Way::Left) >= 0 ? a.you() : a.you();
+  const bool full = full_has(place);
+  const std::string name = called(a, place) + (meant_for(place) ? " taken away" : " closed");
   const Arrangement was = a;
   if (!a.close(place)) return;
-  changed(called(was, place) + " closed", was), go_to(next);
+  changed(full, name, was), go_to(arrangement().you());
 }
 
 void Terminal::choose_row(int place, const std::string& id) {
   InPlace& in = _in[place];
   if (id == earlier) in.unfolded = !in.unfolded;
-  else if (in.chosen == id && arrangement().what(place) != "decisions") in.open = in.open == id ? "" : id;
+  else if (in.chosen == id && holds(place).what(place) != "decisions") in.open = in.open == id ? "" : id;
   in.chosen = id;
   go_to(place);
 }
@@ -272,7 +331,7 @@ void Terminal::place_hears(int place, const std::vector<Stroke>& strokes) {
       if (s.key == Key::Escape && !s.ctrl && !s.alt) return go_to(place);
     return;
   }
-  const bool talks = arrangement().what(place) == "decisions" && !in.settings;
+  const bool talks = holds(place).what(place) == "decisions" && !in.settings;
   std::vector<std::string> ids;
   for (const PageRow& r : page.rows)
     if (!r.id.empty()) ids.push_back(r.id);
@@ -290,7 +349,11 @@ void Terminal::place_hears(int place, const std::vector<Stroke>& strokes) {
       _pages_old = true;
       if (in.settings) in.settings = false;
       else if (!in.open.empty() && !talks) in.open.clear();
-      else return go_to(arrangement().you());
+      else { // what was typed after it in this same step is typed there
+        const std::vector<Stroke> rest(strokes.begin() + (&s - strokes.data()) + 1, strokes.end());
+        go_to(arrangement().you());
+        return _front < 0 ? _line->take(rest) : void();
+      }
       continue;
     }
     if ((s.key == Key::Enter || s.key == Key::PadEnter) && talks) {
@@ -332,28 +395,50 @@ void Terminal::toggle_full() {
 }
 
 /// In the strip nothing stands there, unless it has buttons: it is what it was.
+/// One row, whatever stands in it: were it two when a place has the keys and its name stands there, all below would move under the
+/// mouse, and a click would end on something else than it began on.
 void Terminal::draw_head() {
   const bool in_tab = _front >= 0 && at_place() == arrangement().you(), buttons = arrangement().buttons;
-  const std::string is = !_full && !buttons ? "" : std::string(buttons ? "b" : "r") + (in_tab ? "t" : "") + (_full ? "f" : "") + (_edit ? "e" : "") + _keys.of("edit") + _keys.of("otherwise") + _keys.of("help") + _keys.of("buttons") + _keys.of("full") + std::format("{}", _larger);
+  std::vector<std::pair<std::string, Deed>> deeds;
+  const auto add = [&](const char* id, std::string name, std::function<void()> act) {
+    if (const std::string key = _keys.of(id, in_tab); !key.empty() || buttons) deeds.push_back({id, {key, std::move(name), std::move(act)}});
+  };
+  if (_full || buttons) {
+    add("otherwise", action_named("otherwise")->name, [this] { ask_otherwise(); });
+    add("buttons", buttons ? "Rows" : "Buttons", [this] { arrangement().buttons = !arrangement().buttons, keep_arrangement(), _pages_old = true; });
+    add("help", action_named("help")->name, [this] { toggle_help(); });
+    add("edit", _edit ? "Done" : action_named("edit")->name, [this] { toggle_edit(); });
+    if (buttons && !_edit) add("split-right", action_named("split-right")->name, [this] {
+        const Arrangement was = arrangement();
+        const int beside = at_place();
+        if (const int made = arrangement().split(beside, false, "choose"); made >= 0) changed("a place beside " + called(was, beside), was), go_to(made);
+      });
+    add("full", _full ? "Strip" : "Full screen", [this] { toggle_full(); });
+  }
+  // How many letters have room, of which all are as wide; and first who has the keys, in the longest words there are for it.
+  const auto letters = [](const std::string& s) { return double(std::ranges::count_if(s, [](char c) { return (std::uint8_t(c) & 0xC0) != 0x80; })); };
+  double room = (width() - 28 - head_between * double(_head->count() - 1)) / _grasp->letter(), who = 0;
+  for (const WidgetKind& k : widget_kinds()) who = std::max(who, letters("YOU, in " + std::string(k.name)));
+  room -= who;
+  for (const char* other : {"waiting", "tabs", "notice"})
+    if (const std::string is = root.find(other)->words(); !is.empty()) room -= letters(is) + 2;
+  const auto wide = [&] {
+    double all = 0;
+    for (const auto& [_, d] : deeds) all += letters(d.mark) + 2 + letters(d.name) + (buttons ? 5 : 2);
+    return all;
+  };
+  _standing_fits = wide() + letters(standing()) + 2 <= room;
+  for (const char* least : {"split-right", "otherwise", "edit", "help"})
+    if (wide() > room) std::erase_if(deeds, [&](const auto& each) { return each.first == least; });
+  std::string is = std::string(buttons ? "b" : "r") + std::format("{}", _larger);
+  for (const auto& [id, d] : deeds) is += "\x01" + id + d.mark + d.name;
   if (is == _bar_is) return;
   _bar_is = is, _bar->clear();
-  if (is.empty()) return;
+  if (deeds.empty()) return;
   _bar->spacing((buttons ? 8 : 18) * _larger);
-  std::vector<Deed> deeds;
-  const auto add = [&](const char* id, std::string name, std::function<void()> act) {
-    if (const std::string key = _keys.of(id, in_tab); !key.empty() || buttons) deeds.push_back({key, std::move(name), std::move(act)});
-  };
-  add("otherwise", action_named("otherwise")->name, [this] { ask_otherwise(); });
-  add("buttons", buttons ? "Rows" : "Buttons", [this] { arrangement().buttons = !arrangement().buttons, keep_arrangement(), _pages_old = true; });
-  add("help", action_named("help")->name, [this] { toggle_help(); });
-  add("edit", _edit ? "Done" : action_named("edit")->name, [this] { toggle_edit(); });
-  if (buttons && !_edit) add("split-right", action_named("split-right")->name, [this] {
-      const Arrangement was = arrangement();
-      const int beside = at_place();
-      if (const int made = arrangement().split(beside, false, "choose"); made >= 0) changed("a place beside " + called(was, beside), was), go_to(made);
-    });
-  add("full", _full ? "Strip" : "Full screen", [this] { toggle_full(); });
-  add_deeds(*_bar, deeds, buttons, [] { return true; }, [this] { go_to(at_place()); });
+  std::vector<Deed> all;
+  for (auto& [_, d] : deeds) all.push_back(std::move(d));
+  add_deeds(*_bar, all, buttons, [] { return true; }, [this] { go_to(at_place()); });
 }
 
 // ---- what somebody would have otherwise ----
@@ -363,12 +448,13 @@ void Terminal::ask_otherwise() {
   _panel->where(&x, &y);
   const auto screens = _panel->screens();
   const auto on = std::ranges::find_if(screens, [&](const Rectangle& r) { return r.contains({double(x), double(y)}); });
-  const int at = at_place();
+  const int at = at_place(), window = window_with_keys();
   AsItWas was;
   was.look = arrangement().buttons ? "with buttons" : "in rows";
   was.window = std::format("{}, {:.0f} by {:.0f}", _full ? "over the whole screen" : "as a strip", width(), height()) + (screens.size() > 1 && on != screens.end() ? std::format(", on screen {}", on - screens.begin() + 1) : "");
-  was.where = at != arrangement().you() ? (at == over_all ? "Help" : widget_named(arrangement().what(at))->name) : _front >= 0 ? "the program " + _tabs[std::size_t(_front)].pane->name() : "your line";
-  if (!Place::unseen) was.picture = _panel->picture();
+  was.where = at != arrangement().you() ? (at == over_all ? "Help" : widget_named(holds(at).what(at))->name) : _front >= 0 ? "the program " + _tabs[std::size_t(_front)].pane->name() : "your line";
+  if (window) was.window = std::format("in a window of its own, {:.0f} by {:.0f}", _beside[window].box.width, _beside[window].box.height), was.picture = _beside[window].window->picture(), _panel->raise(), _asked_at = at; // the card is in the first
+  else if (!Place::unseen) was.picture = _panel->picture();
   card = "What would you have otherwise?";
   Otherwise& asks = push<Otherwise>();
   asks.was = was, asks.done = [this, was](const std::string& words) { keep_otherwise(was, words); };
@@ -408,7 +494,12 @@ void Terminal::look_at_rest(Clock::time_point now) {
                     std::ranges::any_of(_tabs, [](const Tab& t) { return !t.shown || t.lines.has_value(); });
   const bool still = !busy && now - _stirred > std::chrono::seconds(3);
   rests = _line->asleep = still;
-  for (const auto& [_, in] : _in) in.view->sleeps(still);
+  const int keys = window_with_keys();
+  _line->elsewhere = keys != 0;
+  for (const auto& [_, in] : _in) {
+    in.view->sleeps(still);
+    if (in.view->elsewhere(in.window != keys) && in.window) _beside[in.window].window->stirs();
+  }
   if (!_beat) {
     _beat = std::make_unique<Beat>();
     _beat->thread = std::jthread([beat = _beat.get(), wake = waker()](std::stop_token over) {
@@ -438,7 +529,7 @@ void Terminal::look_at_places(double dt) {
   _sources += dt, _paged += dt;
   if (auto read = _watch.take()) _outbox = std::move(*read), _pages_old = true;
   if (_in.empty()) return send_answers(false);
-  const auto shown = [&](const char* what) { return std::ranges::any_of(_in, [&](const auto& each) { return each.first != over_all && a.what(each.first) == what; }); };
+  const auto shown = [&](const char* what) { return std::ranges::any_of(_in, [&](const auto& each) { return each.first != over_all && holds(each.first).what(each.first) == what; }); };
   if (_sources > 1) {
     _sources = 0;
     _watch.look_in(_options.words("outbox"));
@@ -462,18 +553,18 @@ void Terminal::look_at_places(double dt) {
   send_answers(false);
   if (const auto help = _in.find(over_all); help != _in.end() && _help->pointed != help->second.view->pointed()) _help->pointed = help->second.view->pointed(), _pages_old = true;
   if (!_pages_old && _paged < 1) return; // the times beside things go on by themselves
-  if (_in.begin()->second.view->pressed()) return void(_pages_old = true); // once it is let go
+  if (std::ranges::any_of(_in, [](const auto& each) { return each.second.view->pressed(); })) return void(_pages_old = true); // once it is let go
   _pages_old = false, _paged = 0;
   look_at_sent();
   int n = 0;
-  auto all = a.boxes({0, 0, 1000, 1000}, 0);
-  if (_in.contains(over_all)) all.assign(1, {over_all, {}}); // the others are out of sight
-  for (const auto& p : all) {
+  std::vector<int> all = places_in_order();
+  if (_in.contains(over_all)) all.push_back(over_all);
+  for (const int place : all) {
     ++n;
-    const auto at = _in.find(p.place);
+    const auto at = _in.find(place);
     if (at == _in.end()) continue;
     InPlace& in = at->second;
-    Page page = page_of(p.place);
+    Page page = page_of(place);
     // What is chosen stays so, and where it is gone the one that took its place is.
     std::vector<std::string> ids;
     for (const PageRow& r : page.rows)
@@ -481,10 +572,10 @@ void Terminal::look_at_places(double dt) {
     if (std::ranges::find(ids, in.chosen) == ids.end()) {
       const auto was = std::ranges::find(in.ids, in.chosen);
       in.chosen = ids.empty() ? "" : ids[std::min<std::size_t>(was == in.ids.end() ? 0 : std::size_t(was - in.ids.begin()), ids.size() - 1)];
-      page = page_of(p.place);
+      page = page_of(place);
     }
     if (!in.ids.empty() && (ids.size() < in.ids.size() || !std::equal(in.ids.begin(), in.ids.end(), ids.begin()))) in.changed = Clock::now(); // rows came or went under who looks at them
-    if (a.what(p.place) == "decisions") { // nor is it meant for what was asked under it just now
+    if ((place == over_all ? std::string("help") : holds(place).what(place)) == "decisions") { // nor is it meant for what was asked under it just now
       std::string stands = page.own.to;
       for (const PageRow& r : page.rows)
         if (r.id == in.chosen)
@@ -497,14 +588,14 @@ void Terminal::look_at_places(double dt) {
     in.ids = std::move(ids);
     const bool buttons = a.buttons;
     const std::string way = _keys.of("to-place");
-    in.view->show(std::move(page), in.view->focused() || p.place == over_all || a.what(p.place) == "decisions" || (buttons && in.view->hovered()) ? in.chosen : "", way.empty() || p.place == over_all ? "" : way.substr(0, way.size() - 1) + std::to_string(n), buttons);
-    if (p.place == over_all) _help->down = false;
+    if (in.view->show(std::move(page), in.view->focused() || place == over_all || (place == over_all ? std::string("help") : holds(place).what(place)) == "decisions" || (buttons && in.view->hovered()) ? in.chosen : "", way.empty() || place == over_all ? "" : way.substr(0, way.size() - 1) + std::to_string(n), buttons) && in.window) _beside[in.window].window->stirs();
+    if (place == over_all) _help->down = false;
   }
 }
 
 Page Terminal::page_of(int place) {
   if (place == over_all) return help_page();
-  const Arrangement& a = arrangement();
+  const Arrangement& a = holds(place);
   InPlace& in = _in[place];
   const std::string& what = a.what(place);
   const WidgetKind* kind = widget_named(what);
@@ -518,12 +609,17 @@ Page Terminal::page_of(int place) {
   if (page.title.empty()) page.title = kind ? kind->name : what;
   if (what == "choose") return page.deeds.push_back({"x", "Close it", [this, place] { close_place(place); }}), page;
   if (kind && !kind->options.empty()) page.deeds.push_back({"o", in.settings ? "Back" : "Options", [&in] { in.settings = !in.settings; }});
-  page.deeds.push_back({"w", "Something else here", [this, place, &in] {
-                          const Arrangement was = arrangement();
-                          arrangement().put(place, "choose"), in.settings = false, in.chosen.clear(), changed("something else for " + called(was, place), was);
-                        }});
-  page.deeds.push_back({"x", "Close it", [this, place] { close_place(place); }});
+  page.deeds.push_back({"w", "Something else here", [this, place, &in] { put_there(place, "choose", "something else for " + called(holds(place), place)), in.settings = false, in.chosen.clear(); }});
+  page.deeds.push_back({"v", meant_for(place) ? "Back into the first window" : "A window of its own", [this, place] { own_window(place); }});
+  page.deeds.push_back({"x", meant_for(place) ? "Take it away" : "Close it", [this, place] { close_place(place); }}); // the X of a window brings it home
   return page;
+}
+/// Something else in this place, which stays in the window that it stands in.
+void Terminal::put_there(int place, const std::string& what, const std::string& name) {
+  Arrangement& a = holds(place);
+  const Arrangement was = a;
+  const std::string window = a.option(place, "window");
+  a.put(place, what), a.set(place, "window", window), changed(full_has(place), name, was);
 }
 
 Page Terminal::choose(int place) {
@@ -534,21 +630,18 @@ Page Terminal::choose(int place) {
   int n = 0;
   for (const WidgetKind& k : widget_kinds())
     if (std::string(k.id) != "you" && std::string(k.id) != "choose")
-      row.deeds.push_back({std::string(1, marks[n++]), k.name, [this, place, id = std::string(k.id)] {
-                            const Arrangement was = arrangement();
-                            arrangement().put(place, id), changed(called(arrangement(), place) + " put in", was);
-                          }, false, k.says});
+      row.deeds.push_back({std::string(1, marks[n++]), k.name, [this, place, id = std::string(k.id), name = std::string(k.name)] { put_there(place, id, name + " put in"); }, false, k.says});
   page.rows.push_back(std::move(row));
   return page;
 }
 
 Page Terminal::settings_of(int place) {
-  const Arrangement& a = arrangement();
+  const Arrangement& a = holds(place);
   const WidgetKind* kind = widget_named(a.what(place));
   Page page;
   page.title = std::string(kind->name) + ": options";
   PageRow row;
-  row.words = "Each letter takes the next of what it can be. It is written into " + utf8(arrangement_file(_full).filename()) + ".", row.tone = Tone::Faint;
+  row.words = "Each letter takes the next of what it can be. It is written into " + utf8(arrangement_file(&a == &_arranged[1].is).filename()) + ".", row.tone = Tone::Faint;
   char mark = 'a';
   for (const WidgetOption& o : kind->options) {
     const std::string is = a.option(place, o.name);
@@ -557,8 +650,8 @@ Page Terminal::settings_of(int place) {
     row.deeds.push_back({std::string(1, mark), std::string(o.name) + ": " + is, [this, place, name = std::string(o.name), all = o.one_of, is] {
                            const auto at = std::ranges::find(all, is);
                            const std::string next = all[at == all.end() || at + 1 == all.end() ? 0 : std::size_t(at + 1 - all.begin())];
-                           const Arrangement was = arrangement();
-                           arrangement().set(place, name, next), changed(called(was, place) + ": " + name + " is " + next, was);
+                           const Arrangement was = holds(place);
+                           holds(place).set(place, name, next), changed(full_has(place), called(was, place) + ": " + name + " is " + next, was);
                          }, false, std::string(o.says) + ". " + may});
     if (++mark == 'o') ++mark; // which goes back
   }
@@ -626,7 +719,7 @@ void Terminal::saw_talks() {
 
 Page Terminal::decisions(int place) {
   enum { Waits, Theirs, News, Over, Came };
-  const Arrangement& a = arrangement();
+  const Arrangement& a = holds(place);
   InPlace& in = _in[place];
   Page page;
   if (_waiting > 0) page.rows.push_back({.sign = "!", .words = std::format("The session asks you about {}, in its own dialog. Only there it is decided.", _waiting == 1 ? "one thing" : std::to_string(_waiting) + " things"), .tone = Tone::Ask, .sign_tone = Tone::Ask});
@@ -710,7 +803,7 @@ Page Terminal::decisions(int place) {
 
 /// What stands for one of them in the list: what it is about, and what is asked, or what was said last.
 PageRow Terminal::talk_row(const Talk& t, int place, bool chosen) {
-  const Arrangement& a = arrangement();
+  const Arrangement& a = holds(place);
   const Question& q = *t.now;
   PageRow r;
   r.id = t.id, r.right = q.n ? about_of(q) : "";
@@ -745,7 +838,7 @@ void Terminal::open_talk(PageRow& r, const Talk& t, int place) {
   constexpr std::size_t some = 6;
   const Question& q = *t.now;
   const std::int64_t now = now_is();
-  const std::string who = _outbox.who.empty() ? "your agent" : _outbox.who, why = arrangement().option(place, "why");
+  const std::string who = _outbox.who.empty() ? "your agent" : _outbox.who, why = holds(place).option(place, "why");
   const auto given = std::ranges::find(_given, q.id, [](const Given& g) { return g.q.id; });
   const bool yours = given == _given.end() && turn_of(q) == Turn::Yours, whole = _in[place].open == t.id;
   r.tone = Tone::Strong;
@@ -1017,7 +1110,7 @@ std::string Terminal::one_line_of(const std::string& s) { return harmless(s); }
 // ---- agents ----
 
 Page Terminal::workers(int place) {
-  const Arrangement& a = arrangement();
+  const Arrangement& a = holds(place);
   const InPlace& in = _in[place];
   const std::string show = a.option(place, "show"), time = a.option(place, "time");
   Page page;
@@ -1082,7 +1175,7 @@ Page Terminal::workers(int place) {
 // ---- letters ----
 
 Page Terminal::mail(int place) {
-  const Arrangement& a = arrangement();
+  const Arrangement& a = holds(place);
   InPlace& in = _in[place];
   Page page;
   const bool theirs = a.option(place, "from") != "all";
@@ -1112,7 +1205,7 @@ Page Terminal::mail(int place) {
 // ---- how it stands ----
 
 Page Terminal::how_it_is(int place) {
-  const Arrangement& a = arrangement();
+  const Arrangement& a = holds(place);
   Page page;
   if (!_stood.connected) {
     PageRow r{.sign = "\xe2\x97\x8b", .words = _stood.words, .tone = Tone::Ask, .sign_tone = Tone::Ask};

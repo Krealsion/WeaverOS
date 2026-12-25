@@ -141,6 +141,28 @@ void Arrangement::set_beside(int node, Node leaf, Side side, double share) {
                                    .a = first ? mine : other, .b = first ? other : mine, .up = was.up, .what = {}, .set = {}};
 }
 
+bool Arrangement::here(int node) const {
+  const Node& n = _nodes[std::size_t(node)];
+  return n.place > 0 ? !elsewhere.contains(n.place) : here(n.a) || here(n.b);
+}
+int Arrangement::alone_in(int node) const {
+  for (const Node* n = &_nodes[std::size_t(node)]; n->place == 0 && here(n->a) != here(n->b); n = &_nodes[std::size_t(node)]) node = here(n->a) ? n->a : n->b;
+  return node;
+}
+std::vector<int> Arrangement::places() const {
+  std::vector<int> out;
+  const auto walk = [&](auto& self, int node) -> void {
+    const Node& n = _nodes[std::size_t(node)];
+    if (n.place > 0) return out.push_back(n.place);
+    self(self, n.a), self(self, n.b);
+  };
+  return walk(walk, _root), out;
+}
+void Arrangement::count_from(int first) {
+  for (Node& n : _nodes)
+    if (n.place > 0) n.place += first;
+  _next += first;
+}
 bool Arrangement::stands(int place, int onto, Side side) const {
   const Rectangle window{0, 0, 1e6, 1e6};
   const auto all = boxes(window, 0);
@@ -209,7 +231,7 @@ double share_as_kept(double share) { return std::clamp(std::round(share * 100) /
 int Arrangement::line_of(int place, Way way) const {
   const bool down = way == Way::Up || way == Way::Down;
   for (int at = find(place); at >= 0; at = _nodes[std::size_t(at)].up)
-    if (const Node& n = _nodes[std::size_t(at)]; n.place == 0 && n.down == down) return at;
+    if (const Node& n = _nodes[std::size_t(at)]; n.place == 0 && n.down == down && here(n.a) && here(n.b)) return at;
   return -1;
 }
 bool Arrangement::line_to(const std::vector<Line>& lines, int line, double at) {
@@ -289,10 +311,11 @@ bool Arrangement::even(int line) {
   // Three side by side are a split in a split: how many stand on each side of this line, so many parts it has.
   const auto many = [&](auto& self, int node) -> int {
     const Node& n = _nodes[std::size_t(node)];
-    return n.place > 0 || n.down != down ? 1 : self(self, n.a) + self(self, n.b);
+    return !here(node) ? 0 : n.place > 0 || n.down != down ? 1 : self(self, n.a) + self(self, n.b);
   };
   Node& n = _nodes[std::size_t(line)];
   const int a = many(many, n.a), b = many(many, n.b);
+  if (a == 0 || b == 0) return false;
   const Arrangement was = *this;
   // By itself for a moment, to see where that is; and then those that are joined to it are there too.
   const int joint = std::exchange(n.joint, 0);
@@ -320,7 +343,8 @@ std::vector<int> Arrangement::in_reach_of(int line) const {
 double Arrangement::share(int line) const { return line >= 0 && std::size_t(line) < _nodes.size() ? _nodes[std::size_t(line)].share : 0; }
 
 void Arrangement::touching(int node, bool down, bool last, std::string& out) const {
-  const Node& n = _nodes[std::size_t(node)];
+  if (!here(node)) return;
+  const Node& n = _nodes[std::size_t(node = alone_in(node))];
   if (n.place > 0) {
     const WidgetKind* kind = widget_named(n.what);
     out += (out.empty() ? "" : ", ") + std::string(n.what == "choose" || !kind ? "an empty place" : kind->name);
@@ -352,14 +376,15 @@ struct Arrangement::Laid {
 };
 
 zen::Vector2 Arrangement::need(int node, const Laid& with) const {
-  const Node& n = _nodes[std::size_t(node)];
+  const Node& n = _nodes[std::size_t(alone_in(node))];
   if (n.place > 0) return n.what == "you" ? with.least.you : with.least.title;
   const zen::Vector2 a = need(n.a, with), b = need(n.b, with);
   return n.down ? zen::Vector2{std::max(a.x, b.x), a.y + with.between + b.y} : zen::Vector2{a.x + with.between + b.x, std::max(a.y, b.y)};
 }
 
 void Arrangement::lay(int node, const Rectangle& room, Laid& out, bool away) const {
-  const Node& n = _nodes[std::size_t(node)];
+  if (!here(node)) return;
+  const Node& n = _nodes[std::size_t(node = alone_in(node))]; // one has the room of both
   if (n.place > 0) {
     if (out.places) out.places->push_back({n.place, room, n.what != "you" && room.height < out.least.open, away});
     return;
@@ -376,7 +401,10 @@ void Arrangement::lay(int node, const Rectangle& room, Laid& out, bool away) con
   double at = std::clamp(std::round(all * n.share / 100), from, to);
   if (const auto joint = out.joints.find(n.joint); n.joint && joint != out.joints.end()) at = std::clamp(joint->second - (n.down ? room.y : room.x), from, to);
   else if (n.down) { // one that would show no row is its title alone; of two such the second
-    const auto folds = [&](int child, double tall) { return _nodes[std::size_t(child)].place > 0 && _nodes[std::size_t(child)].what != "you" && tall < out.least.open; };
+    const auto folds = [&](int child, double tall) {
+      const Node& c = _nodes[std::size_t(alone_in(child))];
+      return c.place > 0 && c.what != "you" && tall < out.least.open;
+    };
     if (folds(n.b, all - at)) at = std::max(at, all - out.least.title.y);
     else if (folds(n.a, at)) at = std::min(at, out.least.title.y);
   }
@@ -464,7 +492,10 @@ std::string Arrangement::option(int place, const std::string& name) const {
 }
 int Arrangement::number(int place, const std::string& name) const { return std::max(1, std::atoi(option(place, name).c_str())); }
 void Arrangement::set(int place, const std::string& name, const std::string& value) {
-  if (const int at = find(place); at >= 0) _nodes[std::size_t(at)].set[name] = value;
+  const int at = find(place);
+  if (at < 0) return;
+  if (value.empty()) _nodes[std::size_t(at)].set.erase(name);
+  else _nodes[std::size_t(at)].set[name] = value;
 }
 
 // ---- as a file ----
@@ -589,7 +620,8 @@ Arrangement Arrangement::from_text(const std::string& text, const std::string& n
       const std::string option = small(r.words[i].substr(0, eq)), value = eq == std::string::npos ? "" : small(r.words[i].substr(eq + 1));
       const auto is = std::ranges::find_if(kind->options, [&](const WidgetOption& o) { return option == o.name; });
       const auto digits = [](const std::string& s) { return !s.empty() && s.size() < 5 && std::ranges::all_of(s, [](char c) { return c >= '0' && c <= '9'; }); };
-      if (is == kind->options.end()) wrong(r.number, "`" + word + "` has no option `" + harmless(option) + "`");
+      if (option == "window" && digits(value) && word != "you") out._nodes[std::size_t(me)].set[option] = value; // windows.hpp
+      else if (is == kind->options.end()) wrong(r.number, "`" + word + "` has no option `" + harmless(option) + "`");
       else if (std::ranges::find(is->one_of, value) == is->one_of.end() && !(digits(is->value) && digits(value))) {
         std::string may;
         for (const std::string& each : is->one_of) may += (may.empty() ? "" : ", ") + each;

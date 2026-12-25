@@ -78,7 +78,6 @@ void Terminal::toggle_help() {
   const Place& place = Place::here();
   h.book = HelpBook::read(place.source / "help"), h.known = Known::read(place.own() / "quests.json"), h.from = from;
   InPlace& in = _in[over_all];
-  in.full = _full;
   in.view = &_places->add<PlaceView>();
   in.view->hands = &_hands;
   in.view->on_choose = [this](const std::string& id) { help_chosen(id, true); };
@@ -101,7 +100,7 @@ void Terminal::close_help() {
   if (at == _in.end()) return;
   at->second.view->remove(), _in.erase(at);
   const int to = _help->from;
-  go_to(arrangement().has(to) ? to : arrangement().you());
+  go_to(_in.contains(to) ? to : arrangement().you());
 }
 void Terminal::help_to(At at, const std::string& id) {
   HelpState& h = *_help;

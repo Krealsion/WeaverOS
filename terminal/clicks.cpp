@@ -64,6 +64,12 @@ std::string name_of(const std::string& path) {
 std::string in_quotes(const std::string& path) { return path.find(' ') == std::string::npos ? path : "\"" + path + "\""; }
 } // namespace
 
+/// It has said what it had to say, in whichever window.
+void Terminal::no_card() {
+  if (_hands.pointed) _hands.pointed->quiet = true;
+  for (auto& [_, own] : _beside)
+    if (own.hands.pointed) own.hands.pointed->quiet = true;
+}
 void Terminal::set_up_hands() {
   _looks = std::make_unique<Looks>([w = waker()] { w.wake(); });
   _hands.find = [this](const std::string& words, bool whole) {
@@ -77,7 +83,7 @@ void Terminal::set_up_hands() {
     return out;
   };
   _hands.click = [this](const Thing& t, const std::vector<Thing>& all, const std::string& from) {
-    if (_hands.pointed) _hands.pointed->quiet = true;
+    no_card();
     if (t.kind == Thing::Kind::File) return show_file(t.line);
     std::vector<std::string> rest = after(all, t);
     const bool shell = t.kind == Thing::Kind::Shell;
@@ -221,7 +227,7 @@ std::vector<MenuRow> Terminal::menu_of(const Thing& t, const std::vector<std::st
   }
   if (t.kind == Thing::Kind::File && ends(t.line, {".zip"}))
     out.insert(out.end() - 1, MenuRow{.words = "Put `take` with it on my line", .act = [this, line = "take " + in_quotes(t.line), from] { put_by_hand(line, from, {}); }});
-  if (_hands.pointed) _hands.pointed->quiet = true;
+  no_card();
   return out;
 }
 

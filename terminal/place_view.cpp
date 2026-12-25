@@ -382,7 +382,7 @@ PlaceView::PlaceView() {
   _above = &_body->add<Layout>().width(fill());
   _own = &_body->add<Layout>().width(fill()).background([] { return look().chosen; }).shown_when([this] { return !_page.own.to.empty(); });
   _own_box = &_own->add<Layout>().horizontal().width(fill()).background([] { return look().field; }).border([this] { return writing() ? theme().accent : look().rim; }, 1).rounded(4).on_click([this] { write(); });
-  _own_box->add<Text>("i").font(bold).color([this] { return focused() ? look().on_key : theme().faint; });
+  _own_box->add<Text>("i").font(bold).color([this] { return focused() && !_elsewhere ? look().on_key : theme().faint; });
   _own_line = &_own_box->add<OwnEditor>();
   _own_line->not_mine = [this](const Stroke& s) { return not_mine && not_mine(s); };
   _own_line->on_enter = [this] {
@@ -395,7 +395,7 @@ PlaceView::PlaceView() {
   // What can be done with the place itself is there where the keys or the mouse are, and its room is always kept.
   // Where there is little room the rows have it.
   _foot = &add<Layout>().wrap().width(fill()).shown_when([this] { return !_folded && (box().height <= 0 || box().height > font(mono)->line_height(theme().text_size) * 11); });
-  _foot->faded([this] { return has_keys() || hovered() ? 1.0 : 0.0; });
+  _foot->faded([this] { return lit() || hovered() ? 1.0 : 0.0; });
 }
 
 std::vector<std::pair<std::string, Rectangle>> PlaceView::spots() const {
@@ -464,7 +464,7 @@ std::string PlaceView::words() const {
 /// One of its rows, with what belongs to it. What was said about it stands under it, set in.
 void PlaceView::add_row(Layout& to, const PageRow& r, bool buttons, double w, double gap) {
   const std::function<void()> clicked = [this] { focus(), on_clicked_in ? on_clicked_in() : void(); };
-  const std::function<bool()> live = [this] { return focused(); };
+  const std::function<bool()> live = [this] { return focused() && !_elsewhere; };
   if (r.shape != PageRow::Shape::Usual) return add_shaped(to, r, buttons, w, gap);
   const bool is = !r.id.empty() && r.id == _chosen;
   const auto dress = [&](Component& c) {
@@ -507,7 +507,7 @@ void PlaceView::add_row(Layout& to, const PageRow& r, bool buttons, double w, do
   for (const Deed& d : r.deeds) deeds.add<Marked>(d, buttons, false, live, clicked);
 }
 
-void PlaceView::show(Page page, const std::string& chosen, const std::string& at, bool buttons) {
+bool PlaceView::show(Page page, const std::string& chosen, const std::string& at, bool buttons) {
   const bool other = chosen != _chosen;
   Page was = std::exchange(_page, std::move(page));
   const std::string before = std::exchange(_chosen, chosen);
@@ -526,7 +526,7 @@ void PlaceView::show(Page page, const std::string& chosen, const std::string& at
   const std::string sign = words() + more + "\x01" + at + (buttons ? "b" : "k") + std::format("{}", theme().text_size) + std::to_string(look().n) + (_page.loud ? "!" : "");
   if (_page.own.words) *_page.own.words = own;
   (void)was, (void)before;
-  if (sign == _sign && _buttons == buttons) return;
+  if (sign == _sign && _buttons == buttons) return false;
   _sign = sign, _at = at, _buttons = buttons, _reveal = _reveal || other, _laid = {};
   const double w = font(mono)->advance(U'0', theme().text_size), gap = std::round(theme().text_size * 0.3);
   padding({w * 1.2, gap * 1.4}).spacing(gap);
@@ -573,7 +573,8 @@ void PlaceView::show(Page page, const std::string& chosen, const std::string& at
   const std::function<void()> clicked = [this] { focus(), on_clicked_in ? on_clicked_in() : void(); };
   _foot->clear();
   _foot->spacing(buttons ? w : w * 2).line_spacing(gap);
-  add_deeds(*_foot, _page.deeds, buttons, [this] { return focused(); }, clicked);
+  add_deeds(*_foot, _page.deeds, buttons, [this] { return focused() && !_elsewhere; }, clicked);
+  return true;
 }
 
 double PlaceView::letters_wide() { return box().width / font(mono)->advance(U'0', theme().text_size); }
@@ -588,6 +589,7 @@ void PlaceView::write(std::vector<Stroke> next) {
   if (!_page.own.to.empty()) _own_line->focus(), _own_line->take(std::move(next)), _reveal = true;
 }
 void PlaceView::sleeps(bool now) { _own_line->asleep = now; }
+bool PlaceView::elsewhere(bool now) { return _own_line->elsewhere = now, std::exchange(_elsewhere, now) != now; }
 const Rectangle& PlaceView::caret() const { return _own_line->drawn_caret(); }
 std::vector<Stroke> PlaceView::heard() {
   std::vector<Stroke> own = _own_line->heard(), mine = std::exchange(_heard, {});
@@ -634,7 +636,7 @@ void PlaceView::add_shaped(Layout& to, const PageRow& r, bool buttons, double w,
   auto& few = to.add<Layout>().width(fill()).spacing(gap);
   if (!r.words.empty() || r.shape == Shape::Sheet) shaped(few, r);
   const std::function<void()> clicked = [this] { focus(), on_clicked_in ? on_clicked_in() : void(); };
-  add_deeds(few.add<Layout>().wrap().width(fill()).spacing(buttons ? w : w * 2).line_spacing(gap).padding({0, gap * 0.4, 0, gap * 0.6}), r.deeds, buttons, [this] { return focused(); }, clicked);
+  add_deeds(few.add<Layout>().wrap().width(fill()).spacing(buttons ? w : w * 2).line_spacing(gap).padding({0, gap * 0.4, 0, gap * 0.6}), r.deeds, buttons, [this] { return focused() && !_elsewhere; }, clicked);
 }
 
 bool PlaceView::on_keys(const Input& input) {
@@ -647,7 +649,7 @@ bool PlaceView::pressed() const { return ui() && ui()->held(); }
 
 bool PlaceView::lively(const Rectangle& now) {
   const auto at = std::chrono::steady_clock::now();
-  const bool here = has_keys();
+  const bool here = lit();
   if (now != _laid || hovered() || here != _was_focused || _body->scrolled() != _scrolled || _side->scrolled() != _side_scrolled || !_heard.empty() || writing()) _until = at + std::chrono::milliseconds(700); // a scroll takes a moment to come to rest
   _laid = now, _was_focused = here, _scrolled = _body->scrolled(), _side_scrolled = _side->scrolled();
   return at < _until;
@@ -670,17 +672,17 @@ void PlaceView::draw(Graphics& g) {
   // Its title has a ground of its own, and that of what is chosen where the keys are, with a line under it.
   const Theme& t = theme();
   const double y = _head->box().bottom() + std::round(t.text_size * 0.12), round = std::min(t.rounded, (y - box().y) / 2);
-  const Color title = has_keys() && look().parted ? look().chosen : look().title;
+  const Color title = lit() && look().parted ? look().chosen : look().title;
   g.fill_rectangle({box().x, box().y, box().width, y - box().y}, title, round);
   if (!_folded) g.fill_rectangle({box().x, y - round, box().width, round}, title); // round above, and straight where the place goes on
-  if (has_keys() || !look().parted) g.fill_rectangle({box().x, y, box().width, has_keys() ? 2.0 : 1.0}, has_keys() ? t.accent : t.line);
+  if (lit() || !look().parted) g.fill_rectangle({box().x, y, box().width, lit() ? 2.0 : 1.0}, lit() ? t.accent : t.line);
   if (_folded) return;
   // Beside the chosen row, and all that belongs to it, a bar: so it is found where a theme has it on hardly another ground.
   if (_chosen_row && _chosen_row->box().height > 0) {
     const auto only = g.clipped(_body->box().grown(4));
     Rectangle row = _chosen_row->box();
     if (_own->shown()) row.height = std::max(row.height, _own->box().bottom() - row.y);
-    g.fill_rectangle({row.x - 3, row.y, 3, row.height}, has_keys() ? t.accent : look().rim, 1.5);
+    g.fill_rectangle({row.x - 3, row.y, 3, row.height}, lit() ? t.accent : look().rim, 1.5);
   }
   if (_page.beside.empty()) return;
   const Rectangle &a = _body->box(), &b = _side->box(); // between the two halves

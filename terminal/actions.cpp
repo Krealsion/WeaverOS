@@ -47,6 +47,7 @@ const std::vector<Action>& actions() {
       {"line-up", "Line up", "moves the line between two places up", "Alt+Shift+Up"},
       {"line-down", "Line down", "and down", "Alt+Shift+Down"},
       {"alone", "Alone", "this place over the whole window, and back", "Alt+Enter"},
+      {"own-window", "Own window", "this place in a window of its own, and back to where it was", "Alt+Shift+Enter"},
       {"close-place", "Close it", "closes this place; what is beside it has the room", "Alt+Shift+W"},
       {"take-back", "Take back", "takes back the last change of how the window is split", "Alt+Shift+Z"},
       {"do-again", "Do again", "and does again what was taken back", "Alt+Shift+Y"},
@@ -226,6 +227,10 @@ bool Keys::pressed(std::string_view id, const std::vector<Stroke>& strokes, bool
   return std::ranges::any_of(strokes, [&](const Stroke& s) { return !s.again && std::ranges::any_of(mine, [&](const Chord& c) { return c.is(s); }); });
 }
 bool Keys::wants(const Stroke& s) const {
+  if (const auto& to = chords("to-place"); !to.empty() && s.key >= Key::Num1 && s.key <= Key::Num9) { // each of the digits, and not the first alone
+    Chord c = to.front();
+    if (c.key = s.key; c.is(s)) return true;
+  }
   for (std::size_t i = 0; i < _chords.size(); ++i)
     if (const Where w = actions()[i].where; (w == Where::Anywhere || w == Where::You) && std::ranges::any_of(_chords[i], [&](const Chord& c) { return c.is(s); })) return true;
   return false;

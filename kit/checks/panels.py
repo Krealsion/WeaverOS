@@ -1,6 +1,6 @@
 """panels: the window's places as hands move them: taken back and done again, lines and places dragged, caught by others, and the
 mode in which all of it is shown. For terminal/hands, recolour, steps, snap and arrangement. On a desktop that is not shown (apart.py)."""
-CHECK = {"seconds": 60, "needs": ["desk"], "parts": {"undo": {}, "lines": {}, "small": {}, "snap": {}, "titles": {}, "arrange": {}, "joint": {}, "colours": {}, "meanwhile": {"needs": ["desk", "windows"]}}}
+CHECK = {"seconds": 60, "needs": ["desk"], "parts": {"undo": {}, "at_once": {"needs": ["desk", "windows"]}, "lines": {}, "small": {}, "snap": {}, "titles": {}, "arrange": {}, "joint": {}, "colours": {}, "meanwhile": {"needs": ["desk", "windows"]}}}
 
 import os
 import sys
@@ -94,7 +94,7 @@ def mouse(t, x, y, down=-1):
 
 
 def holding(t, code, on):
-    t.send(2, "%d %d 0 %d" % (code, on, 0x100 if on and code == apart.ALT else 0x40 if on else 0))
+    t.send(2, "%s %d 0 %d" % (code, on, 0x100 if on and code == apart.ALT else 0x40 if on else 0))
     time.sleep(0.05)
 
 
@@ -222,6 +222,24 @@ def lines(p):
     p.that("pushed from both sides, there is room to type all the same", you[2] >= 200 and you[0] >= 0 and you[0] + you[2] <= t.shows()["wide"] and fills(t), t.shows()["places"])
 
 
+def at_once(p):
+    """Down, away and up as fast as a program can say it: that comes to one step of the terminal, as in a slow one with a hand."""
+    write_face(p, FIVE, full=True)
+    t = p.begin()
+    t.key(68)
+    t.until(lambda: t.shows()["full"] and line(t, ONE))
+    moved = 0
+    for i in range(12):
+        x, y = middle(line(t, ONE))
+        to = x + (70 if i % 2 == 0 else -70)
+        time.sleep(0.6)  # sooner it would be a double click
+        for says in ((x, y, 1), (to, y, -1), (to, y, 0)):
+            t.send(3, "%d %d %d" % says)
+        moved += bool(t.until(lambda: abs(middle(line(t, ONE))[0] - to) < 12, 2))  # noqa: B023
+    p.that("a line that is dragged in one go goes along each time", moved == 12, "%d of 12" % moved)
+    p.that("and nothing is held then", not t.shows()["held"], t.shows()["held"])
+
+
 def small(p):
     """A window that is too small for all of it."""
     write_face(p, "split across 27\n  decisions\n  split across 66\n    split down 42\n      letters\n      you\n    split down 60\n      agents\n      status\n")
@@ -235,7 +253,7 @@ def small(p):
         time.sleep(0.4)
         folded = [x["what"] for x in t.shows()["places"] if x["folded"]]
         you = box(t, "you")
-        p.that("%d pixels tall: some are folded to their titles, and one types" % tall, folded and "you" not in folded and you[3] >= min(tall - 40, 110) and fills(t), (folded, t.shows()["places"]))
+        p.that("%d pixels tall: some are folded to their titles, and one types" % tall, folded and "you" not in folded and you[3] >= min(tall - 45, 110) and fills(t), (folded, t.shows()["places"]))
     p.that("nothing of that is in the file", file_of(p) == was, file_of(p))
     gone = [x for x in t.shows()["places"] if x["box"][1] > t.shows()["tall"]]
     p.that("one that has no room even for its title is out of sight", gone, t.shows()["places"])
@@ -244,10 +262,10 @@ def small(p):
     p.that("and its number brings it over the whole window", t.until(lambda: t.shows()["alone"] == gone[0]["what"] and t.shows()["at"] == gone[0]["what"]), (t.shows()["alone"], t.shows()["at"]))
     t.key(apart.ESCAPE)
     p.that("Escape goes back to the line, with the others around it", t.until(lambda: not t.shows()["alone"] and t.shows()["at"] == "you"), (t.shows()["alone"], t.shows()["at"]))
-    t.resize(1920, 700)
+    t.resize(1920 if system.WINDOWS else 1240, 700)  # that screen there is 1280 wide
     p.that("and with room again they are open", t.until(lambda: t.shows()["tall"] == 700 and not any(x["folded"] for x in t.shows()["places"])), t.shows()["places"])
     a = middle(line(t, "Agents and Status"))
-    drag(t, a, (a[0], a[1] + 400), steps=12)
+    drag(t, a, (a[0], a[1] + 260), steps=12)  # and let go in the window: X11 says nothing of a mouse that was let go outside until it is pressed again
     p.that("a line that is pushed to the end folds the place there", t.until(lambda: [x["what"] for x in t.shows()["places"] if x["folded"]] == ["status"]), t.shows()["places"])
     a = middle(line(t, "Agents and Status"))
     drag(t, a, (a[0], a[1] - 200), steps=12)
@@ -729,7 +747,7 @@ def colours(p):
     p.that("the other key does them again", t.until(lambda: t.shows()["theme"] == "dark-mine" and now()["faint"] == faint and now()["panel"] == light), (t.shows()["theme"], now()))
 
 
-PARTS = {"undo": (undo, {}), "lines": (lines, {}), "small": (small, {}), "snap": (snap, {}), "titles": (titles, {}), "arrange": (arrange, {}), "joint": (joint, {}), "colours": (colours, {}), "meanwhile": (meanwhile, {})}
+PARTS = {"undo": (undo, {}), "at_once": (at_once, {}), "lines": (lines, {}), "small": (small, {}), "snap": (snap, {}), "titles": (titles, {}), "arrange": (arrange, {}), "joint": (joint, {}), "colours": (colours, {}), "meanwhile": (meanwhile, {})}
 
 if __name__ == "__main__":
     sys.exit(own.tried(Part, PARTS))

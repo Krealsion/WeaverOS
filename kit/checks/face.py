@@ -1,6 +1,6 @@
 """face: the terminal's own window as a person arranges it: its keys, the whole screen, the places it is split into, and what
 stands in them. For terminal/actions, arrangement, places and widgets. On a desktop that is not shown (apart.py)."""
-CHECK = {"seconds": 60, "needs": ["desk"], "parts": {"keys": {}, "full": {"needs": ["desk", "windows"]}, "places": {}, "decisions": {}, "talk": {}, "unsent": {},
+CHECK = {"seconds": 60, "needs": ["desk"], "parts": {"keys": {}, "narrow": {"needs": ["desk", "windows"]}, "full": {"needs": ["desk", "windows"]}, "places": {}, "decisions": {}, "talk": {}, "unsent": {},
                                                       "rows": {}, "faces": {}, "anew": {}, "otherwise": {"needs": ["desk", "windows"]}, "looks": {}}}
 
 import json
@@ -32,6 +32,14 @@ def keys(p):
     if system.WINDOWS:  # where a step took long, all that was pressed meanwhile lies in the next one
         t.key(68), t.key(60)
         p.that("two keys of the window in one step each do their work", t.until(lambda: t.shows()["full"] and t.shows()["at"] == "help"), (t.shows()["full"], t.shows()["at"]))
+        t.key(60)
+        came = 0
+        for i in range(8):
+            t.key(digit(1), apart.ALT)
+            t.until(lambda: t.shows()["at"] == "decisions")
+            t.send(2, "41 1 0 0"), t.send(1, "word%d" % i), t.send(2, "41 0 0 0")
+            came += t.until(lambda: t.shows()["line"].endswith("word%d" % i), 2)  # noqa: B023
+        p.that("Escape, and words right after it: they stand on the line", came == 8, (came, t.shows()["line"]))
 
 
 F11 = 68 if system.WINDOWS else "F11"
@@ -44,6 +52,26 @@ def screens():
     all_, each = [], ctypes.WINFUNCTYPE(w.BOOL, w.HMONITOR, w.HDC, ctypes.POINTER(w.RECT), w.LPARAM)
     ctypes.windll.user32.EnumDisplayMonitors(None, None, each(lambda m, d, r, p: all_.append((r[0].left, r[0].top, r[0].right, r[0].bottom)) or True), 0)
     return sorted(all_)
+
+
+def narrow(p):
+    """The row at the top is one row, however little room there is: else all below it moves as a place gets the keys, and a click is lost."""
+    outbox(p, [asks(7, "Boxed or native?", ["boxed", "native"]), asks(8, "Larger letters?", ["yes", "no"])])
+    t = p.begin()
+    t.until(lambda: t.shows()["full"] and "Boxed or native?" in words(t, "decisions"))
+    tops = {}
+    for buttons in (False, True):
+        for wide in (1920, 1280, 1100, 900, 700):
+            t.resize(wide, 900)
+            t.until(lambda: t.shows()["wide"] == wide)  # noqa: B023
+            for place in ("you", "decisions"):
+                t.key(digit(1), apart.ALT) if place == "decisions" else t.key(apart.ESCAPE)
+                t.until(lambda: t.shows()["at"] == place)  # noqa: B023
+                time.sleep(0.15)
+                tops[buttons, wide, place] = max(x["box"][1] for x in t.shows()["places"][:1])
+        p.that("the places begin at the same height in a window of any width, whoever has the keys, with %s" % ("buttons" if buttons else "rows"), len({at for (b, *_), at in tops.items() if b == buttons}) == 1, tops)
+        t.key(F2)
+        t.until(lambda: t.shows()["buttons"] != buttons)  # noqa: B023
 
 
 def full(p):
@@ -694,7 +722,7 @@ def looks(p):
         p.that(theme + ": and where one types is a ground of its own, with a rim", (looks_["accent"] in {at(w // 4, y) for y in range(h // 2, h)}) and looks_["field"] in {at(w // 4, y) for y in range(h // 2, h)}, looks_)
 
 
-PARTS = {"looks": (looks, {}), "keys": (keys, {}), "full": (full, {}), "places": (places, {}), "decisions": (decisions, {}), "talk": (talk, {}), "unsent": (unsent, {}), "rows": (rows, {}), "faces": (faces, {}), "anew": (anew, {"up": False}), "otherwise": (otherwise, {})}
+PARTS = {"looks": (looks, {}), "keys": (keys, {}), "narrow": (narrow, {}), "full": (full, {}), "places": (places, {}), "decisions": (decisions, {}), "talk": (talk, {}), "unsent": (unsent, {}), "rows": (rows, {}), "faces": (faces, {}), "anew": (anew, {"up": False}), "otherwise": (otherwise, {})}
 
 if __name__ == "__main__":
     sys.exit(own.tried(Part, PARTS))

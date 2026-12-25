@@ -3,6 +3,7 @@
 // The terminal: what is typed, the row that says what it comes to, and what came of it. The person
 // speaks in it as You, an ordinary guest of the session.
 
+#include "beside.hpp"
 #include "help_place.hpp"
 #include "actions.hpp"
 #include "again.hpp"
@@ -143,8 +144,8 @@ private:
   // ---- the window's places, and what stands in them (face.cpp) ----
   struct InPlace {
     PlaceView* view = nullptr;
-    bool full = false;      ///< of the whole screen's arrangement
-    zen::Rectangle box;     ///< where it stands
+    int window = 0;         ///< that it is drawn in; 0: the first
+    zen::Rectangle box;     ///< where it stands in it
     bool away = false;      ///< the window is too small for it
     std::string chosen, open;
     bool settings = false;  ///< its options stand there instead
@@ -159,6 +160,7 @@ private:
   };
   struct Arranged {
     Arrangement is;
+    std::vector<WindowRow> windows; ///< that places of it have for themselves
     Steps steps; ///< that led to it
     std::filesystem::file_time_type stamp{};
   };
@@ -168,9 +170,50 @@ private:
   void read_arrangements(bool first = false);
   void read_answers();
   void keep_arrangement(); ///< as it is now, in its file
+  void keep_arrangement(bool full);
+  // ---- places in windows of their own (own_window.cpp) ----
+  static constexpr int of_full = 1000; ///< the whole screen's places are counted from there, so that no two have one number
+  struct OwnWindow {
+    Hands hands; ///< the same things and deeds as in the first window, and where the mouse is in this one
+    std::unique_ptr<Beside> window;
+    Places* places = nullptr;
+    zen::Rectangle box; ///< where it was put, or came to rest
+    bool is_full = false;
+  };
+  Arrangement& holds(int place);
+  const Arrangement& holds(int place) const;
+  int meant_for(int place) const;
+  int window_of(int place) const;
+  int window_with_keys() const;
+  int window_beside(int n, Way way) const; ///< the next one that way on the desktop, or -1
+  int first_in(int n) const;
+  WindowRow* row_of_window(int n);
+  std::string names_in(int n) const;
+  std::vector<int> places_in_order() const;
+  Arrangement seen_in(int n) const;
+  void look_at_windows(std::chrono::steady_clock::time_point now);
+  void put_windows_right();
+  void remember_windows();          ///< where each place's window stands now
+  double lines_wide(int n) const;
+  void rows_as_remembered(bool full); ///< for the places as they are now
+  bool open_window(int n, const WindowRow& row, const zen::Rectangle& box);
+  void shut_window(int n);
+  void dress_window(int n);
+  std::vector<std::pair<zen::Component*, zen::Rectangle>> lay_window(int n, const zen::Rectangle& room);
+  void own_window(int place); ///< out into one, or back to where it was
+  void bring_home(int n);
+  void full_window(int n);
+  void window_to_next_screen(int n);
+  void windows_begin(double dt);
+  void windows_end(double dt);
+  void put_there(int place, const std::string& what, const std::string& name); ///< `name`: of that step
+  void step(double dt);
   // ---- what hands do to them (hands.cpp) ----
   /// Something in the arrangement is other than it `was`: it is shown so, kept in its file, and can be taken back by that name.
-  void changed(const std::string& name, const Arrangement& was, const std::string& run = {});
+  void changed(const std::string& name, const Arrangement& was, const std::string& run = {}) { changed(_full, name, was, run); }
+  void changed(bool full, const std::string& name, const Arrangement& was, const std::string& run = {}); ///< the whole screen's, or the strip's
+  bool full_has(int place) const { return !_arranged[0].is.has(place); }
+  bool in_hand() const; ///< which of the two the keys are at, as a window of its own may be of the other
   void take_back();
   void do_again();
   double line_wide() const;               ///< from place to place, with the line in the middle of it
@@ -223,7 +266,7 @@ private:
   std::vector<Arrangement::Line>::const_iterator nearest_to(int line) const;
   void let_go_of_it(bool as_it_was); ///< `as_it_was`: nothing comes of it
   std::vector<std::pair<zen::Component*, zen::Rectangle>> lay_hands(const zen::Rectangle& room);
-  void came_back(const Arrangement& was); ///< all is shown as the arrangement is, which was that one
+  void came_back(bool full, const Arrangement& was); ///< all is shown as the arrangement is, which was that one
   void look_at_hands(double dt);
   void notice(std::string words); ///< at the top of the window, for some seconds
   void set_up_places();
@@ -239,8 +282,8 @@ private:
   void keep_otherwise(const struct AsItWas& was, const std::string& words);
   void choose_row(int place, const std::string& id);
   // ---- help, over all of them (help_place.cpp) ----
-  static constexpr int over_all = 1000; ///< its number, which no place of an arrangement has
-  std::string what_in(int place) const { return place == over_all ? "help" : arrangement().what(place); }
+  static constexpr int over_all = 1000000; ///< its number, which no place of an arrangement has
+  std::string what_in(int place) const { return place == over_all ? "help" : holds(place).what(place); }
   std::unique_ptr<HelpState> _help;
   Told _detail; ///< of the part that is pointed at or stood on, while a page is made
   void toggle_help();
@@ -348,6 +391,7 @@ private:
   void tell_desk(const std::string& id, const char* is, const std::string& why = {});
   // ---- what is named in somebody's words, and can be clicked (things.hpp, clicks.cpp) ----
   void set_up_hands();
+  void no_card();
   void look_at_things();
   std::vector<ThingCard::Row> about(const Hands::Pointed& p);
   Resolved resolved_for(const std::string& line);
@@ -485,6 +529,14 @@ private:
   zen::Layout* _where = nullptr; ///< in it: where one types
   zen::Rectangle _you_box; ///< where that stands in the window
   std::array<Arranged, 2> _arranged; ///< the strip's, and the whole screen's
+  std::map<int, OwnWindow> _beside; ///< the strip's from 102 on
+  std::vector<std::map<int, OwnWindow>::node_type> _shut; ///< until this step is over
+  std::vector<ScreenIs> _screens;
+  std::chrono::steady_clock::time_point _screens_looked{};
+  bool _windows_old = true;
+  int _asked_at = 0; ///< the place in a window of its own where F1 was pressed
+  int _window_refused = 0;
+  std::map<int, WindowRow> _window_stood; ///< where each place's window was before it came home
   Grasp* _grasp = nullptr;
   std::vector<Arrangement::Line> _lines; ///< as they stand in the window now
   std::vector<Hold*> _grips;             ///< one for each
@@ -513,7 +565,7 @@ private:
   std::string _edit_is;                ///< the bar, as it was made last
   std::string _notice;
   std::chrono::steady_clock::time_point _noticed{};
-  std::map<int, InPlace> _in;
+  std::map<int, InPlace> _in; ///< after the windows, as their parts are in these
   bool _pages_old = true;
   void look_at_rest(std::chrono::steady_clock::time_point now);
   std::chrono::steady_clock::time_point _stepped{}, _stirred{}, _mouse_stirred{}; ///< the last: only the mouse
@@ -583,6 +635,9 @@ private:
   zen::Layout* _head = nullptr;
   zen::Layout* _bar = nullptr; ///< in it, at its end
   std::string _bar_is;
+  static constexpr double head_between = 18; ///< from one part of that row to the next
+  bool _standing_fits = true; ///< beside all else that the row at the top has
+  std::string standing() const { return _stood.connected ? _stood.name + "  \xc2\xb7  connected" : _settings.name + "  \xc2\xb7  " + _stood.words; }
   std::filesystem::file_time_type _own_stamp{};
   bool _newer_said = false;
   void look_at_keeper();

@@ -11,6 +11,7 @@
 #include "pointing.hpp"
 
 #include <zengine/ui/components.hpp>
+#include <zengine/ui/interface.hpp>
 #include <zengine/ui/layout.hpp>
 
 #include <chrono>
@@ -98,12 +99,16 @@ class PlaceView : public zen::Layout {
 public:
   PlaceView();
   /// `at`: the number by which one gets there. Built anew only when something is other than it was.
-  void show(Page page, const std::string& chosen, const std::string& at, bool buttons);
+  /// Whether it is.
+  bool show(Page page, const std::string& chosen, const std::string& at, bool buttons);
   const Page& page() const { return _page; }
   /// The keys are in it: its own, or those of the line for the person's own words.
   bool has_keys() const { return focused() || writing(); }
   bool writing() const;
   void write(std::vector<Stroke> next = {}); ///< takes the keys to that line, when there is one, and what came with them
+  /// The keys are in another window of ours: nothing here looks as if they were here. Whether that is new.
+  bool elsewhere(bool now);
+  bool lit() const { return has_keys() && !_elsewhere; }
   void sleeps(bool now);
   const zen::Rectangle& caret() const;
   std::function<void(const std::string& id)> on_choose;
@@ -141,6 +146,7 @@ protected:
   void update(double dt) override;
 
 private:
+  bool _elsewhere = false;
   void add_row(zen::Layout& to, const PageRow& r, bool buttons, double w, double gap);
   Page _page;
   std::string _chosen, _at, _sign;
@@ -179,6 +185,7 @@ public:
   std::vector<zen::Rectangle> lines; ///< between them, and the focused one's edge last
   std::vector<zen::Rectangle> surfaces; ///< the ground that each stands on
   zen::Rectangle edge;
+  zen::Assets* assets() const { return ui() ? ui()->assets() : nullptr; } ///< for another window of the same program
 
 protected:
   void place(const zen::Rectangle& box) override;

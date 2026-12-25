@@ -18,42 +18,50 @@ namespace terminal {
 using namespace zen;
 using Clock = std::chrono::steady_clock;
 
-void Terminal::changed(const std::string& name, const Arrangement& was, const std::string& run) {
-  Arranged& it = _arranged[_full];
+void Terminal::changed(bool full, const std::string& name, const Arrangement& was, const std::string& run) {
+  Arranged& it = _arranged[full];
   // Whoever wrote into the file since it was last looked at, as while a line was held, loses nothing: that is a step as well, and
   // lies under this one.
   Arrangement mine = std::exchange(it.is, was);
   read_arrangements(false);
   const Arrangement before = std::exchange(it.is, std::move(mine));
   it.steps.did(name, before, it.is, run);
-  set_up_places(), keep_arrangement();
+  put_windows_right(), set_up_places(), keep_arrangement(full);
 }
 
-void Terminal::came_back(const Arrangement& was) {
+bool Terminal::in_hand() const {
+  const int at = window_with_keys() ? at_place() : 0;
+  return at ? full_has(at) : _full;
+}
+void Terminal::came_back(bool full, const Arrangement& was) {
+  const Arrangement& a = _arranged[full].is;
   for (auto& [place, in] : _in)
-    if (was.what(place) != arrangement().what(place)) in.settings = false, in.chosen.clear(), in.open.clear();
-  const bool gone = !arrangement().has(at_place());
-  set_up_places(), keep_arrangement();
-  if (gone) go_to(arrangement().you());
+    if (was.what(place) != a.what(place)) in.settings = false, in.chosen.clear(), in.open.clear();
+  const int at = at_place(), stood = window_with_keys(); // where that is meant to stand is otherwise already
+  rows_as_remembered(full), put_windows_right(), set_up_places(), keep_arrangement(full);
+  if (!holds(at).has(at)) go_to(arrangement().you());
+  else if (window_of(at) != stood) go_to(at); // the keys go with it
 }
 
 void Terminal::take_back() {
   read_arrangements(false);
-  Arranged& it = _arranged[_full];
+  const bool full = in_hand();
+  Arranged& it = _arranged[full];
   const Arrangement was = it.is;
   std::string name;
   std::optional<Colouring> colour;
   if (!it.steps.back(it.is, &name, &colour)) return notice("nothing is left to take back");
-  colour ? void(put_colour(*colour)) : came_back(was), notice("taken back: " + name + (_keys.of("do-again").empty() ? "" : "   \xc2\xb7   " + _keys.of("do-again") + ": again"));
+  colour ? void(put_colour(*colour)) : came_back(full, was), notice("taken back: " + name + (_keys.of("do-again").empty() ? "" : "   \xc2\xb7   " + _keys.of("do-again") + ": again"));
 }
 void Terminal::do_again() {
   read_arrangements(false);
-  Arranged& it = _arranged[_full];
+  const bool full = in_hand();
+  Arranged& it = _arranged[full];
   const Arrangement was = it.is;
   std::string name;
   std::optional<Colouring> colour;
   if (!it.steps.forth(it.is, &name, &colour)) return notice("nothing was taken back");
-  colour ? void(put_colour(*colour)) : came_back(was), notice("done again: " + name);
+  colour ? void(put_colour(*colour)) : came_back(full, was), notice("done again: " + name);
 }
 
 // ---- the lines between places ----
@@ -341,7 +349,8 @@ Rectangle Terminal::drawn_in(const Rectangle& room) const {
 void Terminal::toggle_edit() {
   if (_edit) return leave_edit();
   if (_in.contains(over_all)) return; // help lies over them
-  const int at = at_place();
+  int at = at_place();
+  if (window_of(at)) at = arrangement().you(), _panel->raise(); // it is the first window that is arranged
   _alone = 0, _edit = Editing{.was = arrangement(), .chosen = at, .keys_at = at};
   (void)_grasp->heard(), _grasp->focus();
 }
@@ -472,7 +481,7 @@ std::vector<Deed> Terminal::deeds_of_edit() {
   was.buttons = arrangement().buttons;
   if (was != arrangement()) out.push_back({"0", "All as it was", [this, was] {
                                              const Arrangement now = arrangement();
-                                             arrangement() = was, changed("all as it was when you came in", now), came_back(now);
+                                             arrangement() = was, changed("all as it was when you came in", now), came_back(_full, now);
                                              if (!arrangement().has(_edit->chosen)) choose_thing(arrangement().you());
                                            }, false, "when you came in"});
   if (_edit->asks == Editing::Asks::Nothing) out.push_back({"c", "Colours", [this] { _edit->asks = Editing::Asks::Colours; }}), out.push_back({"Escape", "Done", [this] { leave_edit(); }, true});
@@ -572,6 +581,7 @@ void Terminal::look_at_hands(double dt) {
   if (_edit && !_grasp->focused() && !_grasp->in()->open_menu_now()) _grasp->focus(); // a click on what takes no keys
   draw_edit_bar();
   _keys_at = at_place();
+  if (window_of(_keys_at)) _keys_at = arrangement().you(); // what a hand does here gives them back to this window
   const auto has = _in.find(_keys_at);
   _wrote = has != _in.end() && has->second.view->writing();
   if (!_notice.empty() && Clock::now() - _noticed > std::chrono::seconds(5)) _notice.clear();

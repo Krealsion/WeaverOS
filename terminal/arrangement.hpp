@@ -16,6 +16,7 @@
 
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -133,7 +134,13 @@ public:
   void set(int place, const std::string& name, const std::string& value);
 
   bool buttons = false; ///< with buttons in it, and not rows alone
-  bool operator==(const Arrangement&) const = default;
+  /// Places that stand in another window now: they keep where they are in the tree, and take no room here.
+  std::set<int> elsewhere;
+  std::vector<int> places() const; ///< all of them, in the order in which one reads
+  /// Another arrangement's places are counted from elsewhere, so that no two have one number.
+  void count_from(int first);
+  /// Where its places stand is not asked: that is the windows' matter.
+  bool operator==(const Arrangement& o) const { return buttons == o.buttons && _root == o._root && _next == o._next && _nodes == o._nodes; }
 
 private:
   struct Node {
@@ -147,6 +154,8 @@ private:
     bool operator==(const Node&) const = default;
   };
   int find(int place) const;
+  bool here(int node) const; ///< whether anything of it stands in this window
+  int alone_in(int node) const; ///< itself, or what is left of it where one side stands elsewhere
   void tidy_joints(); ///< what is split otherwise by now may have parted some
   void lay_all(const zen::Rectangle& room, double between, const Least& least, std::vector<Put>* places, std::vector<Line>* lines) const;
   void set_beside(int node, Node leaf, Side side, double share);

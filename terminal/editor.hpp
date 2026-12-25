@@ -56,6 +56,7 @@ public:
   std::function<void()> on_change;
   std::function<void()> on_tab;
   std::function<bool(const Stroke&)> not_mine; ///< a key that does something for the whole window
+  bool elsewhere = false; ///< the keys are in another window of ours: there is no caret here
   bool asleep = false; ///< nobody types: the window rests, and has asked for words itself, so that none is lost
   /// All that came of the keyboard in this step while the line had it, with what was held just then: a Shift that went down
   /// with nothing else is used up by whoever has the keyboard, and the window would not know that it is held.

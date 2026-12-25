@@ -181,6 +181,36 @@ split across 27
     you
 ```
 
+### A window of its own
+
+With three screens, Decisions can stand large on the left one all day while you type in the middle. `Alt+Shift+Enter` takes the place that has the keys out into a window of its own; the same
+key there brings it back to where it was, and so does closing that window. With buttons shown, each place has one for it.
+
+| Key, in that window | What it does |
+|---|---|
+| `F11` | the whole screen for this window, and back |
+| `Shift+F11` | takes it to your next screen |
+| `Escape` | goes to your line, which stays in the first window |
+| `Alt+1` and on | goes to a place by its number, in whichever window it stands |
+
+In a window of its own `x` takes the place away with its window. `Alt+Shift+Z` brings it back, in its window, where that stood; it takes back as well that a place went out or came home.
+
+A window that you move by hand comes to rest at the edges and the middle of a screen and at your other windows; hold `Alt` and it goes where you like. It is kept with the places,
+through `restart` too, in hundredths of its screen, so that it is right on a screen of another size:
+
+```text
+split across 27
+  decisions  window=2
+  split down 42
+    letters
+    you
+
+window 2  screen=3  full=yes  letters=20
+```
+
+A screen is known by its monitor. While that one is not there, what stood on it stands in the first window, where it was; once it is there again, so is the window.
+On Linux with Wayland no program may place its own window: there the desktop says where it opens.
+
 `keys` says every key there is. `keys open` opens the file in which you give any of them another one. In a program's tab a key without `Ctrl` or `Alt` is the program's; with
 `Ctrl+Shift` before it, as `Ctrl+Shift+F11`, it is the terminal's.
 

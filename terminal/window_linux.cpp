@@ -1,3 +1,4 @@
+#include "beside.hpp"
 #include "window.hpp"
 #include "place.hpp"
 #include "program.hpp"
@@ -317,6 +318,45 @@ Panel::~Panel() {
   ::close(_->stop);
 }
 
+std::vector<ScreenIs> screens_now() {
+  bool said = false;
+  if (auto all = screens_said(&said); said) return all;
+  std::vector<ScreenIs> out;
+  int n = 0;
+  SDL_DisplayID* const every = SDL_GetDisplays(&n);
+  for (int i = 0; i < n; ++i) {
+    SDL_Rect all{}, room{};
+    if (!SDL_GetDisplayBounds(every[i], &all)) continue;
+    if (!SDL_GetDisplayUsableBounds(every[i], &room) || room.w <= 0) room = all;
+    const auto box = [](const SDL_Rect& r) { return zen::Rectangle{double(r.x), double(r.y), double(r.w), double(r.h)}; };
+    const float scale = SDL_GetDisplayContentScale(every[i]);
+    const char* const name = SDL_GetDisplayName(every[i]);
+    out.push_back({box(all), box(room), scale > 0 ? double(scale) : 1, name ? name : ""});
+  }
+  SDL_free(every);
+  std::ranges::sort(out, [](const ScreenIs& a, const ScreenIs& b) { return a.all.x != b.all.x ? a.all.x < b.all.x : a.all.y < b.all.y; });
+  // Two alike have one name: then the socket tells nothing here, and which of them it is goes by their order.
+  for (std::size_t i = 0; i < out.size(); ++i) {
+    int same = 1;
+    for (std::size_t k = 0; k < i; ++k) same += out[k].monitor == out[i].monitor || out[k].monitor.starts_with(out[i].monitor + "-n");
+    if (same > 1 && !out[i].monitor.empty()) out[i].monitor += "-n" + std::to_string(same);
+  }
+  return out;
+}
+void Panel::raise() {
+  if (Beside::tried) Beside::keys_to(0);
+  if (SDL_Window* const w = _->the_window(); w && !(SDL_GetWindowFlags(w) & SDL_WINDOW_HIDDEN)) SDL_RaiseWindow(w);
+}
+zen::Rectangle Panel::box() const {
+  int x = 0, y = 0, w = 0, h = 0;
+  if (SDL_Window* const of = _->the_window()) SDL_GetWindowPosition(of, &x, &y), SDL_GetWindowSize(of, &w, &h);
+  return {double(x), double(y), double(w), double(h)};
+}
+// The frame is the desktop's there, in its own colours, and what a hand does with it is the desktop's too.
+void dress_frame(void*, const zen::Color&, const zen::Color&) {}
+void when_moved(void*, std::function<zen::Rectangle(const zen::Rectangle&, std::optional<Moves>, std::optional<Moves>)>) {}
+zen::Sides unseen_of(void*) { return {}; }
+
 std::string Panel::hotkey(const std::string&) { return {}; }
 std::vector<zen::Rectangle> Panel::screens() const { return Impl::screens(); }
 std::string Panel::picture() const { return {}; } // no desktop there gives a program a picture of its own window alone
@@ -353,7 +393,9 @@ bool Panel::enter_counts() {
 double larger() {
   int n = 0;
   SDL_Window** all = SDL_GetWindows(&n);
-  SDL_Window* w = all && n > 0 ? all[0] : nullptr; // there is one, whichever of this program's it is
+  SDL_Window* w = nullptr; // the first: another one of ours may stand on a screen of another scale
+  for (int i = 0; all && i < n && !w; ++i)
+    if (!Beside::is(SDL_GetWindowID(all[i]))) w = all[i];
   SDL_free(all);
   if (!w) return on_x11() ? std::clamp(double(SDL_GetDisplayContentScale(SDL_GetPrimaryDisplay())), 1.0, 4.0) : 1; // not made yet
   const double scale = SDL_GetWindowDisplayScale(w), density = SDL_GetWindowPixelDensity(w);

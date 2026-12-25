@@ -318,7 +318,7 @@ void LineEditor::draw(Graphics& g) {
     const bool last = i + 1 == rows.size();
     if (_caret < from || !(_caret < to || last || _caret < rows[i + 1].first)) continue;
     _drawn = {x_of(std::min(_caret, to)), corner.y, 2, h};
-    if (focused() && (asleep || std::fmod(_blink, 1.0) < 0.55)) g.fill_rectangle(_drawn, theme().accent);
+    if (focused() && !elsewhere && (asleep || std::fmod(_blink, 1.0) < 0.55)) g.fill_rectangle(_drawn, theme().accent);
   }
 }
 

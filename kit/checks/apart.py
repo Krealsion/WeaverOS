@@ -251,6 +251,33 @@ class Seat:
         for c in ([code] if up else []) + list(reversed(with_)):
             self.send(2, "%d 0 0 0" % c)
 
+    def windows(self):
+        """Every window of it that can be seen, by its title: a place may have one of its own."""
+        all_ = {}
+
+        def look():
+            def one(h, _):
+                owner, name, r = W.DWORD(), C.create_unicode_buffer(300), W.RECT()
+                u.GetWindowThreadProcessId(W.HWND(h), C.byref(owner))
+                if owner.value == self.pid and u.IsWindowVisible(W.HWND(h)):
+                    u.GetWindowTextW(W.HWND(h), name, 300)
+                    u.GetWindowRect(W.HWND(h), C.byref(r))
+                    all_[name.value] = (h, (r.left, r.top, r.right, r.bottom))
+                return True
+            each = C.WINFUNCTYPE(W.BOOL, W.HWND, W.LPARAM)(one)
+            u.EnumDesktopWindows(W.HANDLE(u.GetThreadDesktop(k.GetCurrentThreadId())), each, 0)
+        self.desktop.there.submit(look).result()
+        return all_
+
+    def tell_window(self, window, message, a=0, rect=None):
+        """What Windows itself says to a window as a hand moves, pulls or closes it."""
+        r = W.RECT(*rect) if rect else None
+        self.desktop.there.submit(lambda: u.SendMessageW(W.HWND(window), message, W.WPARAM(a), C.byref(r) if r else None)).result()
+        return (r.left, r.top, r.right, r.bottom) if r else None
+
+    def put_window(self, window, x, y, w, h):
+        self.desktop.there.submit(lambda: u.SetWindowPos(W.HWND(window), None, x, y, w, h, 0x14)).result()
+
     def click(self, x, y, button=1):
         """A button down and up there, in the window's own pixels: 1 the left one, 3 the right."""
         for down in (-1, 1, 0):

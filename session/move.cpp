@@ -146,7 +146,7 @@ struct Session::Moving {
   bool built = false;
   std::vector<std::string> theirs;
 
-  void look();
+  void look(std::stop_token stop);
   std::string first() const {
     if (there) return std::format("{} is at {} already, and nobody was told. It was at {}. {}", name, utf8(to), utf8(from), stays);
     return std::format("{} goes from {} to {}: {} file{}, {}. {}", name, utf8(from), utf8(to), files, files == 1 ? "" : "s", size_words(bytes), stays);
@@ -166,12 +166,12 @@ struct Session::Moving {
   }
 };
 
-void Session::Moving::look() {
+void Session::Moving::look(std::stop_token stop) {
   std::error_code bad;
   const fs::path at = there ? to : from;
   const std::vector<std::string> old = as_texts(from);
   std::size_t searched = 0;
-  for (fs::recursive_directory_iterator each(at, fs::directory_options::skip_permission_denied, bad), end; !bad && each != end; each.increment(bad)) {
+  for (fs::recursive_directory_iterator each(at, fs::directory_options::skip_permission_denied, bad), end; !bad && each != end && !stop.stop_requested(); each.increment(bad)) {
     std::error_code none;
     if (each->is_directory(none)) continue;
     const std::uintmax_t size = each->file_size(none);
@@ -356,7 +356,7 @@ std::unique_ptr<Session::Moving> Session::plan_move(const std::string& asked, co
 std::string Session::ask_move(const msg::Move& asked, const std::string& who, bool person, std::string* words) {
   std::shared_ptr<Moving> m = plan_move(asked.name, asked.to, words);
   if (!m) return {};
-  return look_apart([m] { m->look(); }, [this, m, asked, who, person](std::string* said) {
+  return look_apart([m](std::stop_token stop) { m->look(stop); }, [this, m, asked, who, person](std::string* said) {
     std::string rows = m->first() + "\n";
     for (const std::string& row : m->all()) rows += row + "\n";
     Shown& shown = _moves_shown[who];

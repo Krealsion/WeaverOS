@@ -15,7 +15,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "..", "checks"))
 import own  # noqa: E402
 import trial  # noqa: E402
-from trial import REPO, where  # noqa: E402
+from trial import REPO, system, where  # noqa: E402
 
 
 class Newcomer:
@@ -91,6 +91,13 @@ def main():
 
         # ---- in the folder that is handed out ----
         folder = handed_out(top)
+        nowhere = os.path.join(os.environ["SystemRoot"], "System32") if system.WINDOWS else os.path.join(top, "nothing")
+        c.that("(there is a PATH without Git, as most people's PCs have it)", not shutil.which("git", path=nowhere), nowhere)
+        for called, at in (("the folder that is handed out", folder), ("a clone", REPO)):
+            new = Newcomer(at, s.home, "grace", data, port)
+            new.env["PATH"] = nowhere
+            got = new.ask("status", ("inbox", {}), ("context", {}), "talk", "read garden", "lock")
+            c.that("without Git on the PC all of it does what it does, in " + called, not [x for x in got if x[1] or "trouble" in x[0]], [x[0][:200] for x in got])
         new = Newcomer(folder, s.home, "grace", data, port)
         (first, _), (made, _), (zengine, bad), (kept, _) = new.ask(("context", {}), "how do i make an application", "docs list zengine", "docs list")
         c.that("without the source it is said that no application can be made yet, and how the person gets it", all("builder-setup.exe" in x and "no application can be made" in x for x in (first, made)), first[:600])

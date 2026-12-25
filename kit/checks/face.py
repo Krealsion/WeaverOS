@@ -630,6 +630,14 @@ def looks(p):
     save(re.sub("(?m)^accent: .*$", "accent: #33dd88", made))
     p.that("what is saved is seen at once, and with it what is worked out from it", t.until(lambda: now()["accent"] == "#33dd88") and now()["chosen"] != ember["chosen"] and now()["panel"] == ember["panel"], now())
     p.that("and the line is as it was", t.shows()["line"] == "half a line", t.shows()["line"])
+    took = []
+    for colour in ("#dd8833", "#8833dd", "#dd3388"):
+        time.sleep(4.2)  # the window rests, as it does while somebody writes in an editor
+        began = time.monotonic()
+        save(re.sub("(?m)^accent: .*$", "accent: " + colour, made))
+        t.until(lambda: now()["accent"] == colour)  # noqa: B023
+        took.append(time.monotonic() - began)
+    p.that("at rest it is seen as soon", now()["accent"] == "#dd3388" and max(took) < 2.5 * own.PATIENCE, took)
     save("theme Mine\naccent: #12345\npanel: #777777\ntext: #888888\nfaint: #707070\ntheirs: #777777\nacent: red\nfrom ../config.txt\nask: good\ngood: ask\n")
     p.that("a mistake is said with its row, and what is meanwhile", t.until(lambda: "mine.theme, row 2: accent: '#12345' is not a colour" in t.said() and "As in `dark` meanwhile" in t.said() and "row 7" in t.said() and "row 8: no theme file '../config.txt'" in t.said()), t.said()[-1500:])
     p.that("what could not be read is made so, and that is said", "`text` is #" in t.said() and "and not #888888" in t.said() and "`theirs` is #" in t.said(), t.said()[-900:])

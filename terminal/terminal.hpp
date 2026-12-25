@@ -122,6 +122,7 @@ private:
   std::string theme_now() const { return _tried.empty() ? _options.words("colors") : _tried; } ///< by its name
   void wear_theme(bool by_hand = false); ///< as its file has it now; what is wrong in it is said, once, but not to a hand that turns a colour
   void look_at_theme(); ///< whether a file of it was saved
+  void watch_theme();   ///< and so also while the window rests
   void theme_word(const Resolved& r);
   std::string theme_back() const { return _tried.empty() ? "" : "`theme " + _options.words("colors") + "` goes back."; }
   void alias(const Resolved& r);
@@ -520,7 +521,9 @@ private:
   /// somebody saved. Each look takes half a second, in which it is as awake as ever.
   struct Beat {
     std::atomic<bool> beats = false;
-    std::mutex m;
+    std::mutex m; // the two below
+    std::vector<std::filesystem::path> files; ///< of a theme of the person's own: they are looked at meanwhile, as whoever saves one has their editor in front
+    std::string stamps;
     std::condition_variable_any over;
     std::jthread thread;
   };

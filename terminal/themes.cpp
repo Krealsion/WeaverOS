@@ -136,6 +136,17 @@ Themes::Read Themes::read(const std::string& name) const {
   return out;
 }
 
+std::string Themes::stamps_of(const std::vector<fs::path>& files) {
+  std::string out;
+  for (const fs::path& f : files) {
+    std::error_code none, bad;
+    const auto when = fs::last_write_time(f, none);
+    const auto size = fs::is_directory(f, bad) ? 0 : fs::file_size(f, bad);
+    out += none ? "gone " : std::format("{}/{} ", when.time_since_epoch().count(), bad ? 0 : size);
+  }
+  return out;
+}
+
 std::string Themes::fresh(const std::string& title, const std::string& like) const {
   const auto find = [&](const std::string& of) -> std::optional<std::string> {
     if (const fs::path file = file_of(of); !file.empty()) return text_of(file);

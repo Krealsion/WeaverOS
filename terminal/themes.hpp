@@ -46,6 +46,9 @@ public:
   /// Reads one. What is missing in it, or cannot be read, is as in `dark`; so is all of it when there is no such theme.
   Read read(const std::string& name) const;
 
+  /// When these were written, and how large they are: other words when somebody saved one of them.
+  static std::string stamps_of(const std::vector<std::filesystem::path>& files);
+
   /// The text for a new one: every name with what it is for, and what it is in `like`.
   std::string fresh(const std::string& title, const std::string& like) const;
 

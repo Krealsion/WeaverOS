@@ -687,7 +687,7 @@ def colours(p):
     t.until(lambda: what(t) == ["you", "letters"])
     t.type("half a line")
     if system.WINDOWS:
-        t.click(*inside(t, "letters", 0.5, 0.5), 3)
+        t.click(*inside(t, "letters", 0.5, 0.03), 3)
         p.that("a right click asks for no colour while one works", own.stays(lambda: not t.shows()["menu"], 0.4) and not t.shows()["editing"], t.shows()["menu"])
     t.key(F4)
     t.until(lambda: t.shows()["editing"])

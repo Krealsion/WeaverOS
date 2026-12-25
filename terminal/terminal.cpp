@@ -362,7 +362,7 @@ void Terminal::look_at_options() {
   const auto stamp = fs::last_write_time(Place::here().options(), none);
   const auto now = none ? fs::file_time_type{} : stamp;
   if (now == _options_stamp) return;
-  if (now != _options_next) return void(_options_next = now); // an editor may still be at it: the next look tells
+  if (now != _options_next) return void((_options_next = now, _stirred = std::chrono::steady_clock::now())); // an editor may still be at it: the next look tells, and is soon
   _options_stamp = now;
   living::Options read = read_options();
   const std::vector<std::string> other = read.since(_options);
@@ -376,19 +376,6 @@ void Terminal::look_at_options() {
 
 // ---- how it looks ----
 
-namespace {
-/// When these were written, and how large they are: another one when somebody saved one of them.
-std::string stamps_of(const std::vector<fs::path>& files) {
-  std::string out;
-  for (const fs::path& f : files) {
-    std::error_code none, bad;
-    const auto when = fs::last_write_time(f, none);
-    const auto size = fs::is_directory(f, bad) ? 0 : fs::file_size(f, bad);
-    out += none ? "gone " : std::format("{}/{} ", when.time_since_epoch().count(), bad ? 0 : size);
-  }
-  return out;
-}
-} // namespace
 fs::path themes_folder() { return Place::here().data / "themes"; }
 
 void Terminal::wear_theme(bool by_hand) {
@@ -397,7 +384,8 @@ void Terminal::wear_theme(bool by_hand) {
   Themes::Read read = themes.read(theme_now());
   _theme_files = {themes.folder()};
   _theme_files.insert(_theme_files.end(), read.from.begin(), read.from.end());
-  _theme_stamps = _theme_next = stamps_of(_theme_files);
+  _theme_stamps = _theme_next = Themes::stamps_of(_theme_files);
+  watch_theme();
   std::vector<std::string> said = read.troubles;
   for (const std::string& each : read.look.mended) said.push_back(theme_now() + ".theme: " + each);
   wear(std::move(read.look));
@@ -411,9 +399,16 @@ void Terminal::wear_theme(bool by_hand) {
   _theme_said = std::move(said), _theme_said_of = theme_now();
 }
 
+void Terminal::watch_theme() {
+  if (!_beat) return;
+  const std::lock_guard lock(_beat->m);
+  _beat->files = _theme_files.size() > 1 ? _theme_files : std::vector<fs::path>{}, _beat->stamps = _theme_stamps;
+}
+
 void Terminal::look_at_theme() {
-  const std::string now = stamps_of(_theme_files);
+  const std::string now = Themes::stamps_of(_theme_files);
   if (now == _theme_stamps) return;
+  _stirred = std::chrono::steady_clock::now(); // so that the next look is soon, also where nobody touches the window
   if (now != _theme_next) return void(_theme_next = now); // an editor may still be at it: the next look tells
   if (const std::string is = read_options().words("colors"); is != _options.words("colors")) return _theme_stamps = now, _options_stamp = _options_next = {}, void(); // the one that the file names came, or went
   wear_theme();

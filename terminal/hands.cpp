@@ -35,7 +35,7 @@ void Terminal::came_back(bool full, const Arrangement& was) {
   const Arrangement& a = _arranged[full].is;
   for (auto& [place, in] : _in)
     if (was.what(place) != a.what(place)) in.settings = false, in.chosen.clear(), in.open.clear();
-  const int at = at_place(), stood = window_of(at);
+  const int at = at_place(), stood = window_with_keys(); // where that is meant to stand is otherwise already
   rows_as_remembered(full), put_windows_right(), set_up_places(), keep_arrangement(full);
   if (!holds(at).has(at)) go_to(arrangement().you());
   else if (window_of(at) != stood) go_to(at); // the keys go with it

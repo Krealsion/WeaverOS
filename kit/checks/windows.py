@@ -1,7 +1,7 @@
 """windows: a place of the terminal in a window of its own: out and back, on any screen, over all of it, when that screen is gone, as a
 hand moves it, and at rest. The screens are only said to be there: 1920x1080 at 100 %, 2560x1440 at 150 %, and one that stands
 upright. For terminal/own_window, beside and windows. On a desktop that is not shown (apart.py)."""
-CHECK = {"seconds": 60, "needs": ["desk"], "parts": {"here": {}, "out": {"needs": ["desk", "windows"]}, "screens": {"needs": ["desk", "windows"]}, "keys": {"needs": ["desk", "windows"]}, "hand": {"needs": ["desk", "windows"]}, "again": {"needs": ["desk", "windows"]}, "rest": {"needs": ["desk", "windows"], "alone": True}}}
+CHECK = {"seconds": 60, "needs": ["desk"], "parts": {"here": {}, "out": {"needs": ["desk", "windows"]}, "screens": {"needs": ["desk", "windows"]}, "keys": {"needs": ["desk", "windows"]}, "back": {"needs": ["desk", "windows"]}, "hand": {"needs": ["desk", "windows"]}, "again": {"needs": ["desk", "windows"]}, "rest": {"needs": ["desk", "windows"], "alone": True}}}
 
 import json
 import os
@@ -176,6 +176,48 @@ def keys(p):
     p.that("one that is brought back then stands in the whole screen's file, and is there with F11", t.until(lambda: not window(t)) and "decisions\n" in file(p) and (t.key(F11), t.until(lambda: where(t).get("decisions") == 0))[1], (file(p), where(t)))
 
 
+Z, Y, X = 29, 28, "x"
+
+
+def back(p):
+    """What was done to a window of its own is taken back by the key that takes back a line that was moved, and done again by the other."""
+    t = begin(p)
+    take_out(t)
+    t.until(lambda: OUT in t.windows())
+    w, box = t.windows()[OUT]
+    rim = [window(t)["box"][0] - box[0], window(t)["box"][1] - box[1]]
+    t.put_window(w, 1920 + 256 - rim[0], 137 - rim[1], 1280, 684)  # somewhere that nobody would guess
+    t.until(lambda: "at=10,10" in (rows_of(p) or [""])[0], 5)
+    stood, whole = rows_of(p), file(p)
+    p.that("a window stands where a hand put it", "at=10,10" in (stood or [""])[0], stood)
+    t.send(4, str(window(t)["id"]))
+    time.sleep(0.5)
+    p.that("what x does there is said there", "Take it away" in face.words(t, "decisions") and "Back into the first window" in face.words(t, "decisions"), face.words(t, "decisions")[-300:])
+    t.send(1, X)
+    p.that("x takes the place away, and its window with it", t.until(lambda: "decisions" not in where(t) and not t.shows()["windows"]) and "decisions" not in file(p), (where(t), file(p)))
+    p.that("and the keys are where one types", t.until(lambda: t.shows()["at"] == "you" and t.shows()["keys_in"] == 0), (t.shows()["at"], t.shows()["keys_in"]))
+    t.key(Z, apart.ALT, apart.SHIFT)
+    p.that("the key that takes back brings it, in its window, where that stood", t.until(lambda: where(t).get("decisions") == 2 and rows_of(p) == stood), (where(t), rows_of(p), stood))
+    p.that("with nothing else otherwise in the file", file(p) == whole, (whole, file(p)))
+    p.that("and says so", "taken back: Decisions taken away" in t.shows()["notice"], t.shows()["notice"])
+    t.key(Z, apart.ALT, apart.SHIFT)
+    p.that("once more, and it is in the first window as before it was taken out", t.until(lambda: where(t)["decisions"] == 0 and not t.shows()["windows"] and not rows_of(p)), (where(t), rows_of(p)))
+    t.key(Y, apart.ALT, apart.SHIFT)
+    p.that("done again, it has its window where a hand had put it", t.until(lambda: where(t)["decisions"] == 2 and rows_of(p) == stood), (where(t), rows_of(p)))
+    t.send(4, "0")
+    t.key(apart.ESCAPE)
+    t.until(lambda: t.shows()["keys_in"] == 0)
+    t.tell_window(t.windows()[OUT][0], 0x10)  # its X
+    p.that("one that is closed brings its place home, and says so", t.until(lambda: where(t)["decisions"] == 0 and "Decisions is back in the first window" in t.shows()["said"]), (where(t), t.shows()["said"][-200:]))
+    t.key(Z, apart.ALT, apart.SHIFT)
+    p.that("that too is taken back", t.until(lambda: where(t)["decisions"] == 2 and rows_of(p) == stood), (where(t), rows_of(p)))
+    take_out(t, "agents")
+    t.until(lambda: where(t)["agents"] == 3)
+    t.key(Z, apart.ALT, apart.SHIFT)  # with the keys in the window that goes
+    p.that("in a window of its own the key does it as well, and the keys go home with the place", t.until(lambda: where(t)["agents"] == 0 and t.shows()["at"] == "agents" and t.shows()["keys_in"] == 0), (where(t), t.shows()["at"], t.shows()["keys_in"]))
+    p.that("the other window stays", where(t)["decisions"] == 2 and rows_of(p) == stood, (where(t), rows_of(p)))
+
+
 def hand(p):
     t = begin(p)
     take_out(t)
@@ -247,7 +289,7 @@ def rest(p):
     p.that("what comes in while all of them rest is there at once", t.until(lambda: "Are you there?" in face.words(t, "decisions"), 2.5), face.words(t, "decisions"))
 
 
-PARTS = {"here": (here, {}), "out": (out, {}), "screens": (screens_, {}), "keys": (keys, {}), "hand": (hand, {}), "again": (again, {"up": False}), "rest": (rest, {})}
+PARTS = {"here": (here, {}), "back": (back, {}), "out": (out, {}), "screens": (screens_, {}), "keys": (keys, {}), "hand": (hand, {}), "again": (again, {"up": False}), "rest": (rest, {})}
 
 if __name__ == "__main__":
     sys.exit(own.tried(Part, PARTS))

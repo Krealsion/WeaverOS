@@ -29,8 +29,8 @@ struct Set {
     aliases.add("tidy = drop garden\nhello {who} = > good morning {who}\nadmin = root\n", "aliases.txt", false);
     around.aliases = &aliases;
     around.standing = {false, "joshua", "no session is up here", 0}; // what a line is does not hang on that
-    if (as_on_linux) there = {"/home/vision/outbox/release", "/home/vision/outbox/release/MOVE-OVER.md", "/home/a b/c.txt"};
-    else there = {"C:\\Users\\vision\\outbox\\release", "C:\\Users\\vision\\outbox\\release\\MOVE-OVER.md", "C:/programming/cpp", "C:\\a b\\c.txt", "C:\\x\\"};
+    if (as_on_linux) there = {"/home/ada/shed/release", "/home/ada/shed/release/READ-THIS.md", "/home/a b/c.txt"};
+    else there = {"C:\\Users\\ada\\shed\\release", "C:\\Users\\ada\\shed\\release\\READ-THIS.md", "C:/src/garden", "C:\\a b\\c.txt", "C:\\x\\"};
     eyes.command = [this](const std::string& line) { return sound(line, around); };
     eyes.there = [this](const std::string& path) { return looked.push_back(path), std::optional<bool>(there.contains(path)); };
     eyes.elsewhere = [](const std::string& words) { return words.contains("\\\\") || words.contains("Z:"); };
@@ -50,7 +50,7 @@ struct Set {
 /// A path of this system's, as the table has them for Windows.
 std::string here(std::string words) {
   if (!as_on_linux) return words;
-  for (const auto& [from, to] : {std::pair{"C:\\Users\\vision\\outbox\\release\\MOVE-OVER.md", "/home/vision/outbox/release/MOVE-OVER.md"}, {"C:\\Users\\vision\\outbox\\release", "/home/vision/outbox/release"}, {"C:\\a b\\c.txt", "/home/a b/c.txt"}})
+  for (const auto& [from, to] : {std::pair{"C:\\Users\\ada\\shed\\release\\READ-THIS.md", "/home/ada/shed/release/READ-THIS.md"}, {"C:\\Users\\ada\\shed\\release", "/home/ada/shed/release"}, {"C:\\a b\\c.txt", "/home/a b/c.txt"}})
     for (std::size_t at = 0; (at = words.find(from, at)) != std::string::npos;) words.replace(at, std::string(from).size(), to), at += std::string(to).size();
   return words;
 }
@@ -67,7 +67,7 @@ ZEN_TEST("a command in backticks or in a block is a thing, and so is what a shel
            {"It goes by `tidy` too.", "command: tidy"}, // one's own word is a command
            {"The way back: `git status`, or `Get-ChildItem -Force`.", "shell: git status | shell: Get-ChildItem -Force"},
            {"`run git status`", "command: run git status"}, // and that is ours
-           {"`powershell -ExecutionPolicy Bypass -File move-over.ps1`", "shell: powershell -ExecutionPolicy Bypass -File move-over.ps1"},
+           {"`powershell -ExecutionPolicy Bypass -File tidy-up.ps1`", "shell: powershell -ExecutionPolicy Bypass -File tidy-up.ps1"},
            {"`post ada \"it is there; have a look\"`", "command: post ada \"it is there; have a look\""},
            {"``` \nstatus\n```", "command: status"},
            {"```text\ntake a.zip\ntake b.zip\n```\nLater: `launch field`, `launch realm`.", "command: take a.zip+ | command: take b.zip+ | command: launch field | command: launch realm"},
@@ -83,11 +83,11 @@ ZEN_TEST("what is no command is none, however it is written") {
   Set s;
   for (const std::string& words : std::initializer_list<std::string>{
            "take field.zip", "Please take the garden, and close the door.", // with nothing around them they are a sentence
-           "It is in `field.zip`, and `garden` knows it.", "`Allow this build`", "`y`", "` `", "``", "`", "an open ` one", "`waits for`", "`MOVE-OVER.md`", "`or`",
+           "It is in `field.zip`, and `garden` knows it.", "`Allow this build`", "`y`", "` `", "``", "`", "an open ` one", "`waits for`", "`READ-THIS.md`", "`or`",
            "`launch <name>`", "`git commit -m \"...\"`", "`take ...`", "`load <name> <path>`", "`drop`", "`take`", "`log the garden`", // a blank, or half of it
            "`root`", "`admin`",                                      // that is opened by one's own hand
            "`staus`", "`> good morning`", "`hello ada`", "`Hello there`", // nearly one, and what is a letter
-           "`git`", "`python`", "`Well-Known`", "`move-over.ps1`", "`C:\\gone\\weaveros.exe`",
+           "`git`", "`python`", "`Well-Known`", "`tidy-up.ps1`", "`C:\\gone\\weaveros.exe`",
            "```json\n{\"take\": \"field.zip\"}\nstatus\n```", "```cpp\nquit\n```"})
     ZEN_CHECK_SAME(words + " -> " + s.in(words), words + " -> ");
 }
@@ -128,32 +128,32 @@ ZEN_TEST("half of a line is none, nor is the other half, and what stands behind 
 ZEN_TEST("a file or a folder is a thing where it is there, and nothing is looked for on another PC") {
   Set s;
   for (const auto& [words, is] : std::initializer_list<std::pair<std::string, std::string>>{
-           {"It is all in C:\\Users\\vision\\outbox\\release\\MOVE-OVER.md.", "file: C:\\Users\\vision\\outbox\\release\\MOVE-OVER.md"},
-           {"(C:\\Users\\vision\\outbox\\release)", "file: C:\\Users\\vision\\outbox\\release"},
+           {"It is all in C:\\Users\\ada\\shed\\release\\READ-THIS.md.", "file: C:\\Users\\ada\\shed\\release\\READ-THIS.md"},
+           {"(C:\\Users\\ada\\shed\\release)", "file: C:\\Users\\ada\\shed\\release"},
            {"`C:\\a b\\c.txt` and \"C:\\a b\\c.txt\", but not C:\\a b\\c.txt", "file: C:\\a b\\c.txt | file: C:\\a b\\c.txt"},
-           {"C:\\Users\\vision\\outbox\\release\\MOVE-OVER.md:12 says so: C:\\Users\\vision\\outbox\\release: and", "file: C:\\Users\\vision\\outbox\\release\\MOVE-OVER.md | file: C:\\Users\\vision\\outbox\\release"},
-           {"C:\\Users\\vision\\outbox\\release\\*.zip", ""},
-           {"C:\\Users\\vision\\outbox\\gone.md and `C:\\gone`", ""},
+           {"C:\\Users\\ada\\shed\\release\\READ-THIS.md:12 says so: C:\\Users\\ada\\shed\\release: and", "file: C:\\Users\\ada\\shed\\release\\READ-THIS.md | file: C:\\Users\\ada\\shed\\release"},
+           {"C:\\Users\\ada\\shed\\release\\*.zip", ""},
+           {"C:\\Users\\ada\\shed\\gone.md and `C:\\gone`", ""},
            {"see https://x.org/C:/Users and file:///C:/Users and xC:\\Users", ""}})
     ZEN_CHECK_SAME(here(words) + " -> " + s.in(here(words)), here(words) + " -> " + here(is));
   if (!as_on_linux) {
-    ZEN_CHECK_SAME(s.in("C:/programming/cpp, `C:\\x\\`"), std::string("file: C:/programming/cpp | file: C:\\x\\"));
-    s.there.insert({"C:\\Users\\vision\\outbox\\release\\MOVE-OVER.md:hidden", "C:\\x\xe2\x80\x8b", "\\\\there\\x", "Z:\\x"});
+    ZEN_CHECK_SAME(s.in("C:/src/garden, `C:\\x\\`"), std::string("file: C:/src/garden | file: C:\\x\\"));
+    s.there.insert({"C:\\Users\\ada\\shed\\release\\READ-THIS.md:hidden", "C:\\x\xe2\x80\x8b", "\\\\there\\x", "Z:\\x"});
     s.looked.clear();
-    ZEN_CHECK_SAME(s.in("C:\\Users\\vision\\outbox\\release\\MOVE-OVER.md:hidden C:\\x\xe2\x80\x8b \\\\there\\x Z:\\x `Z:\\x` `\\\\there\\x`"), std::string());
+    ZEN_CHECK_SAME(s.in("C:\\Users\\ada\\shed\\release\\READ-THIS.md:hidden C:\\x\xe2\x80\x8b \\\\there\\x Z:\\x `Z:\\x` `\\\\there\\x`"), std::string());
     ZEN_CHECK(s.looked.empty());
   }
 }
 
-ZEN_TEST("the letter of the evening of the 24th has the things that a person would point at") {
+ZEN_TEST("a letter with steps in it has the things that a person would point at") {
   Set s;
-  const std::string words = "| 1 | PowerShell | `powershell -ExecutionPolicy Bypass -File C:\\Users\\vision\\outbox\\release\\move-over.ps1` | what it will do, then one question: `y`. It ends with \"Ready: c2e496d\" |\n"
+  const std::string words = "| 1 | PowerShell | `powershell -ExecutionPolicy Bypass -File C:\\Users\\ada\\shed\\release\\tidy-up.ps1` | what it will do, then one question: `y`. It ends with \"Ready: c2e496d\" |\n"
                             "| 2 | your **old** terminal | `update the new terminal` | asks about the **core**: `Allow this build` |\n"
                             "| 4 | PowerShell | the line of step 1 with ` -Finish` at its end | `y` once more. Then type `quit now` in the trial's window |\n"
-                            "**Your games**, one after the other:\n```text\ntake C:\\Users\\vision\\outbox\\release\\games\\field\\field.zip\ntake C:\\Users\\vision\\outbox\\release\\games\\realm\\realm.zip\n```\n"
-                            "- The keeper is gone: type `start`.\n- **`restart` goes to Vision as a letter, or `update: done`:** open `C:\\programming\\gone\\weaveros.exe`, and type `restart` there.\n";
-  ZEN_CHECK_SAME(s.in(words), std::string("shell: powershell -ExecutionPolicy Bypass -File C:\\Users\\vision\\outbox\\release\\move-over.ps1 | command: update the new terminal | command: quit now | "
-                                          "command: take C:\\Users\\vision\\outbox\\release\\games\\field\\field.zip+ | command: take C:\\Users\\vision\\outbox\\release\\games\\realm\\realm.zip+ | command: start | command: restart | command: restart"));
+                            "**Your games**, one after the other:\n```text\ntake C:\\Users\\ada\\shed\\release\\games\\field\\field.zip\ntake C:\\Users\\ada\\shed\\release\\games\\realm\\realm.zip\n```\n"
+                            "- The keeper is gone: type `start`.\n- **`restart` goes to Ada as a letter, or `update: done`:** open `C:\\src\\gone\\weaveros.exe`, and type `restart` there.\n";
+  ZEN_CHECK_SAME(s.in(words), std::string("shell: powershell -ExecutionPolicy Bypass -File C:\\Users\\ada\\shed\\release\\tidy-up.ps1 | command: update the new terminal | command: quit now | "
+                                          "command: take C:\\Users\\ada\\shed\\release\\games\\field\\field.zip+ | command: take C:\\Users\\ada\\shed\\release\\games\\realm\\realm.zip+ | command: start | command: restart | command: restart"));
 }
 
 ZEN_TEST("what is on the disk is told a moment later, and a device, a stream and what is no text are none") {

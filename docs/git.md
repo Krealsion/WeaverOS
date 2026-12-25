@@ -79,6 +79,11 @@ looked. The window begins with a title and a text made of your commits, and `t` 
 that it should go into, and `d` makes it a draft. Both lines that will run stand there, and `y` runs them. Then you have its address, to
 open or to copy.
 
+**An agent can lay both ready.** In the folder that `outbox` in `config.txt` names, `pull-requests/garden.md` is for the repository
+`garden` at GitHub: `# The title` in its first row, `for <the commit>` in the next, and then the text. The window begins with that when
+you stand on just that commit, says that an agent of yours wrote it, and you read and change it before your `y`. One for another commit
+is never taken.
+
 The title and the text are looked at as commits are, since the merge writes both into the history: a line that credits an AI, or names a
 co-author, is held.
 

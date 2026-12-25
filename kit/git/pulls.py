@@ -103,10 +103,30 @@ def template(r):
     return ""
 
 
+def laid(r):
+    """(a title, a text) that lies ready for just this commit, or None: an agent of the person's wrote it, in the folder that
+    config.txt names as `outbox`, at `pull-requests/<the repository's name at GitHub>.md`. "# The title" is its first row, "for
+    <the commit>" the next one that is not empty, and so one from another time is never taken; what follows is the text."""
+    data = os.environ.get("WEAVEROS_DATA") or os.path.join(os.path.expanduser("~"), ".weaveros")
+    try:
+        with open(os.path.join(data, "config.txt"), encoding="utf-8-sig", errors="replace") as f:
+            named = re.findall(r"(?m)^[ \t]*outbox[ \t]*=[ \t]*(.*?)[ \t]*$", f.read())
+        if not named or not named[-1].strip('"') or not place(r):
+            return None
+        with open(os.path.join(named[-1].strip('"'), "pull-requests", place(r).split("/")[-1] + ".md"), encoding="utf-8-sig", errors="replace") as f:
+            words = f.read(65536).replace("\r", "")
+    except (OSError, ValueError):
+        return None
+    m = re.match(r"\s*#[ \t]+(\S.*)\n\s*for[ \t]+([0-9a-f]{7,40})[ \t]*\n(.*)", words, re.S)
+    return (" ".join(m[1].split()), m[3].strip("\n") + "\n") if m and r.sha.startswith(m[2]) else None
+
+
 def begun(r, commits):
-    """(a title, a text) to begin with, from the commits. They are there to be written over."""
+    """(a title, a text) to begin with: what lies ready for it, else from the commits. They are there to be written over."""
     if not commits:
         return "", ""
+    if there := laid(r):
+        return there
     line, start = folded(commits), template(r)
     if len(commits) == 1:
         return commits[0].title, (start + "\n" if start else "") + commits[0].words

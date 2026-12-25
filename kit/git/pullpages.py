@@ -20,6 +20,7 @@ class Opening(Question):
         super().__init__(window)
         self.r, self.base, self.commits, self.files, self.subject, self.words, self.gh, self.found = r, base, commits, files, title, words, gh, found
         self.draft, self.again = False, ""
+        self.laid = pulls.laid(r)
         self.where = pulls.place(r)
         self.does = "sends the branch, and opens it" if not gh else "sends the branch, and opens GitHub's page for it"
 
@@ -51,6 +52,8 @@ class Opening(Question):
         out += field("t", "title", self.subject, "strong")
         for words, _ in self.wrong():
             out += own("           \u00b7 " + words, width, "ask")
+        if self.laid == (self.subject, self.words):
+            out += own("           \u00b7 This title and the text below lay ready in your outbox: an agent of yours wrote them. They go out under your name, so read them; t and w change them", width, "ask")
         fresh = "is new there" if r.fresh else "is there already, and gets these on top"
         out += field("b", "from", "%s, which %s" % (r.to, fresh)) + field("e", "into", "%s of github.com/%s" % (self.base, self.where))
         out += field("d", "as", "a draft: nobody is asked to look at it yet" if self.draft else "ready to be looked at") + own("", width)

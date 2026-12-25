@@ -13,7 +13,7 @@
    "parts": [
     {"of": "boxed", "in": "shows", "is": "It runs in a box, with its window and what it keeps, and reaches nothing else of yours. `native` would be a program that can do what you can."},
     {"of": "keeps", "in": "shows", "is": "What it remembers from one evening to the next, by its size."},
-    {"of": "by", "in": "shows", "is": "Who put it in here. After that stands what its maker says of it."}],
+    {"of": "by", "in": "shows", "is": "Who put it in here; in these examples you are Robin. After that stands what its maker says of it."}],
    "so": "What you could have stands under it, once a list has something for you.",
    "shows": ["garden  1.0  boxed   open since 2026-12-25 00:00  keeps 495 bytes  by Robin: A bed with five plants, to water."]},
   {

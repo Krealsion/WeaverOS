@@ -4,7 +4,7 @@
  "minutes": 4,
  "after": ["something-from-a-friend"],
  "find": ["move", "relocate", "put elsewhere", "another folder", "tidy up", "downloads"],
- "wish": "You unpacked a garden into downloads, and it runs from there. That folder is emptied on Sundays, and your plants have only just come up.",
+ "wish": "You are Robin here. You unpacked a garden into downloads, and it runs from there. That folder is emptied on Sundays, and your plants have only just come up.",
  "goal": "The garden runs from apps/tools, and nobody who knew it has lost it.",
  "room": {
   "files": {"downloads/garden/garden.wasm": "piece:garden-1", "downloads/garden/assets/hedgehog.png": "piece:hedgehog.png", "downloads/invoice.txt": "text:Seeds, five kinds: 12.40\n", "apps/tools/": ""},
@@ -103,7 +103,28 @@
    "type": "move garden back now",
    "so": "It stands in downloads again, still open.",
    "shows": ["garden is at {room}\\downloads\\garden now, and its window stayed open. Told, and looked at afterwards: the session, the yes for its files.", "`move garden back` shows the way back."]}],
- "ways": [{"say": "Only looking moves nothing.", "lines": ["move garden apps/tools"], "done": [false, false, false, true]}],
- "know": "Who asks by name need not know that it moved.",
- "tool": {"name": "tidy {what}", "line": "move {what} <folder>", "is": "Shows how a thing would go to the folder in which you keep your applications.", "blank": "Which folder is that? Write its whole path; it has to be there."},
+ "ways": [
+  {
+   "say": "Drag the folder, as everybody does. Its window stays open, and nobody has been told.",
+   "lines": [
+    {"say": "Drag it over to apps/tools.", "drag": "downloads/garden", "to": "apps/tools"},
+    {
+     "say": "Ask how things are.",
+     "type": "status",
+     "so": "It has noticed, and says what is wrong and what to do. Nothing is lost yet: it runs on until the next restart.",
+     "parts": [{"of": "tells whoever has to know", "in": "shows", "is": "Moving the files was the smaller half. This is the other."}]}],
+   "done": [true, true, false, true]},
+  {
+   "say": "It is dragged already? `move` puts that right as well.",
+   "lines": [
+    {"drag": "downloads/garden", "to": "apps/tools"},
+    {"say": "Say where it is now.", "type": "move garden apps/tools/garden", "so": "It sees that the garden is there already. What is left to do is to tell everybody."},
+    {"say": "And have them told.", "type": "move garden apps/tools/garden now", "so": "Now it is as if you had moved it so from the beginning."}],
+   "done": [true, true, true, true]}],
+ "know": "What has a name can move and still be found.",
+ "tool": {
+  "name": "tidy {what}",
+  "line": "move {what} <folder>",
+  "is": "Shows how a thing would go to the folder in which you keep your applications.",
+  "blank": "Which folder is that? Write its whole path; it has to be there."},
  "then": ["something-from-a-friend"]}

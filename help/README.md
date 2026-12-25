@@ -13,14 +13,16 @@ person will read it. `kit/checks/book_held.py` runs all of it.
  "wish": "What one would like, told as it is just now.", "goal": "What is so when it is done, in one sentence.",
  "room": {"files": {"apps/garden/garden.wasm": "piece:garden-1", "apps/tools/": "", "notes/a.txt": "text:Hello."}, "session": true, "before": ["load garden apps/garden/garden.wasm"]},
  "done": [{"is": "It stands in apps/tools.", "there": "apps/tools/garden/garden.wasm"}, {"is": "WeaverOS finds it there.", "says": "apps garden", "has": "apps/tools"}],
- "hints": ["how to think of it", "which word"], "steps": [], "back": [], "ways": [], "know": "One sentence that is worth keeping.", "tool": {"name": "...", "line": "...", "is": "..."}}
+ "hints": ["how to think of it", "which word"], "steps": [], "back": [], "ways": [], "know": "One sentence that is worth keeping.", "tool": {"name": "tidy {what}", "line": "move {what} <folder>", "blank": "Which folder is that?", "is": "..."}}
 ```
 
 - **`done` looks at what is so, and never at what was typed.** `there`, `gone`, `file` with `has`, or `says` with `has`: a line that only looks. Each has an `is`, which the page shows and ticks. All of them together have to be false in a room that is new.
 - **Two hints are written.** The first says how to think of it and names no word, the second names the word. The third is the `steps`.
-- **`ways`** are other lines that somebody would try, and what `done` has to say after them. One that leads there shows that `done` is not too strict; one that does not is mostly what the quest is about.
+- **`ways`** are other things that somebody would do, and what `done` has to say after them. One that leads there shows that `done` is not too strict; one that does not is mostly what the quest is about. A line that has a `say` is a step, and shown. `{"drag": "downloads/garden", "to": "apps/tools"}` is what the mouse does.
+- **Who is Robin?** In a practice room everybody is called so. A quest in whose answers the name comes up says it in its wish.
 - **`back`** takes it back, where that can be.
-- **`know`** holds outside of WeaverOS too, if it can. A `tool` is an alias, and there only when one would really use it.
+- **`know`** holds outside of WeaverOS too, if it can. A `tool` is an alias, and there only when one would really use it. It names no place on a PC; for that
+  its line has one blank, `<folder>`, and `blank` is the sentence that asks the person for it.
 
 ## A step
 

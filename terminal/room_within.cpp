@@ -236,7 +236,7 @@ private:
             if (const std::size_t from = k + waits.size(), to = words.find(hears, from); to != std::string::npos) {
               awaited.push_back(words.substr(from, to - from));
               const int more = words[to + hears.size()] == ';';
-              words.erase(k - more, to + hears.size() - k + 2 * more);
+              words.erase(k - more, to + hears.size() - k + more);
             }
           if (const loom::Cell* ok = a.value->get("ok"); ok && ok->is(loom::Kind::Bool) && !ok->as_bool()) out.ok = false;
           if (!hidden) _answers.insert_or_assign(label, *a.value);
@@ -264,6 +264,20 @@ private:
     }
     out.ok = out.ok && !_denied;
     return out;
+  }
+
+  /// As one does it in Explorer, and nobody is told: into `to` where that is a folder, and else it is called that.
+  Came drag(const std::string& what, const std::string& to) {
+    std::error_code bad, none;
+    const fs::path from = at(what).lexically_normal();
+    fs::path goal = at(to).lexically_normal();
+    if (!goal.has_filename()) goal = goal.parent_path();
+    const fs::path name = from.has_filename() ? from.filename() : from.parent_path().filename();
+    if (fs::is_directory(goal, none)) goal /= name;
+    if (what.empty() || to.empty() || !fs::exists(from, none)) return {false, {"there is no '" + what + "' in the room to drag, or nowhere to drag it to"}, {}};
+    if (fs::exists(goal, none)) return {false, {"there is a '" + slashes(utf8(goal.lexically_relative(_files))) + "' already"}, {}};
+    fs::rename(from.has_filename() ? from : from.parent_path(), goal, bad);
+    return bad ? Came{false, {"it stays where it is: " + bad.message()}, {}} : Came{true, {}, {}};
   }
 
   // ---- "may it run?" ----
@@ -352,8 +366,8 @@ private:
       return say(Kept::Map{{"not", row.find("stop") ? "nothing runs" : "nothing is asked"}});
     }
     if (row.find("files")) return say(Kept::Map{{"files", all_of(tree())}});
-    if (row.find("look")) return look(text_at(row, "look"));
-    if (!row.find("run")) return say(Kept::Map{{"not", "a room does not know this row"}});
+    if (row.find("look")) return look(row);
+    if (!row.find("run") && !row.find("drag")) return say(Kept::Map{{"not", "a room does not know this row"}});
 
     if (!text_at(row, "at").empty()) {
       Kept out = Kept::Map{{"not", "only WeaverOS's own lines are run in a practice room so far, and none of a shell's"}};
@@ -369,7 +383,7 @@ private:
         if (each.as_text()) _ready.push_back(*each.as_text());
     const Tree was = tree();
     const auto began = Clock::now();
-    const Came came = run(text_at(row, "run"), seconds && seconds->as_number() ? std::clamp(*seconds->as_number(), 0.1, 900.0) : 20);
+    const Came came = row.find("drag") ? drag(text_at(row, "drag"), text_at(row, "to")) : run(text_at(row, "run"), seconds && seconds->as_number() ? std::clamp(*seconds->as_number(), 0.1, 900.0) : 20);
     Kept out = Kept::Map{};
     if (_n) out["n"] = *_n;
     if (!came.not_here.empty()) out["not"] = came.not_here;
@@ -417,8 +431,11 @@ private:
     say(made), _made = true;
   }
 
-  void look(const std::string& named_path) {
+  void look(const Kept& row) {
     std::error_code none;
+    const std::string named_path = text_at(row, "look");
+    Kept out = Kept::Map{{"look", named_path}};
+    if (const Kept* n = row.find("n")) out["n"] = *n;
     const fs::path what = at(named_path);
     Texts rows;
     if (fs::is_directory(what, none)) {
@@ -427,9 +444,9 @@ private:
     } else if (const auto said = living::read_file(what)) {
       if (said->find('\0') != std::string::npos) rows.push_back(std::format("(not a text, {} bytes)", said->size()));
       else rows = rows_of(*said);
-    } else return say(Kept::Map{{"look", named_path}, {"not", "there is no '" + named_path + "' in the room"}});
+    } else return out["not"] = "there is no '" + named_path + "' in the room", say(out);
     if (rows.size() > most_shown) rows.resize(most_shown);
-    say(Kept::Map{{"look", named_path}, {"came", list_of(rows)}});
+    out["came"] = list_of(rows), say(out);
   }
 
   /// Nothing is to be done: whether the session asks something by itself, and whether somebody changed a file.

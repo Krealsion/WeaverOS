@@ -22,13 +22,17 @@ REPO = os.path.dirname(HERE)
 HELP = os.path.join(REPO, "help")
 #: How long a sentence may be, so that a person reads it once and knows.
 LONGEST = {"title": 60, "wish": 260, "goal": 120, "know": 110, "for": 260, "say": 160, "so": 170, "is": 190, "without": 120, "hint": 200, "says": 120}
-ACTS = ("type", "press", "look")
+ACTS = ("type", "press", "look", "drag")
 QUEST = {"form", "title", "minutes", "after", "find", "wish", "goal", "room", "done", "hints", "steps", "back", "ways", "know", "tool", "then", "with"}
 ENTRY = {"form", "word", "for", "find", "changes", "parts", "room", "comes", "wrong", "see"}
-STEP = {"say", "type", "press", "look", "at", "real", "answer", "asks", "shows", "refused", "parts", "so", "or"}
+STEP = {"say", "type", "press", "look", "drag", "to", "at", "real", "answer", "asks", "shows", "refused", "parts", "so", "or"}
 CHANGES = ("looks", "changes", "asks")
 #: Two words that are the line's own grammar, and in no list of the terminal's.
 LINES_OWN = ("send", "ask")
+#: What everybody is called in a practice room, so that what comes out is the same for all (terminal/room.hpp).
+PERSON = "Robin"
+#: A place on somebody's PC. A tool goes into the person's own terminal, and a place that is not there would be taken for a new name.
+PLACE = re.compile(r"""(^|[\s"'])([A-Za-z]:[\\/]|[\\/~]|\.\.?[\\/])""")
 
 
 # ---- the files ----
@@ -77,13 +81,37 @@ def steps_of(page):
         for n, step in enumerate(page.get(where, []), 1):
             out.append(("%s %d" % (where, n), step))
             out += [("%s %d, or %d" % (where, n, m), x) for m, x in enumerate(step.get("or", []), 1)]
+    for n, way in enumerate(page.get("ways", []), 1):
+        out += [("ways %d, %d" % (n, m), line) for m, line in enumerate(way["lines"], 1) if told(line)]
     return out
+
+
+def told(line):
+    """Whether a line of a way is a step that the page shows, and not only one that is run on the way there."""
+    return isinstance(line, dict) and "say" in line
+
+
+def words_of_a(step):
+    return "\n".join([*step.get("shows", []), *step.get("asks", [])])
 
 
 def words_in(row, words):
     """The longest word of the terminal's that the row begins with, or nothing."""
     parts = row.split()
     return next((w for n in (2, 1) if (w := " ".join(parts[:n])) in words), "")
+
+
+def own_words(page):
+    """The first words of the aliases that a page's own steps put in: from then on a line may begin with them."""
+    return {step["type"].split()[1] for _, step in steps_of(page) if step.get("type", "").startswith("alias ") and " = " in step["type"] and not step.get("refused")}
+
+
+def only_looks(row, words, book):
+    """Whether a goal may be looked for with this line. `alias` puts one in or takes one out only by what stands after it."""
+    word = words_in(row, words)
+    if word.split()[:1] == ["alias"]:
+        return word == "alias" and "=" not in row
+    return not word or book.words.get(word.split()[0], {}).get("changes", "looks") == "looks"
 
 
 # ---- what holds without running anything ----
@@ -93,13 +121,13 @@ def faults(book, words):
     out = list(book.wrong)
     long = lambda where, kind, said: out.append("%s: `%s` has %d letters, and %d is the most: a person reads it once" % (where, kind, len(said), LONGEST[kind])) if len(said) > LONGEST[kind] else None  # noqa: E731
 
-    def step_held(where, step):
+    def step_held(where, step, own=()):
         for other in sorted(set(step) - STEP):
             out.append("%s: a step has no field `%s`" % (where, other))
         if not step.get("say"):
             out.append("%s: it does not say what one is about to do" % where)
         if sum(act in step for act in ACTS) != 1:
-            out.append("%s: a step does one thing: `type`, `press` or `look`" % where)
+            out.append("%s: a step does one thing: `type`, `press`, `look` or `drag`" % where)
         for kind in ("say", "so"):
             long(where, kind, step.get(kind, ""))
         for part in step.get("parts", []):
@@ -109,7 +137,7 @@ def faults(book, words):
             if part.get("nth", 1) > ("\n".join(text) if isinstance(text, list) else text).count(part["of"]):
                 out.append("%s: `%s` is explained, and does not stand in its `%s`" % (where, part["of"], stands))
         word = words_in(step.get("type", ""), words)
-        if words and "type" in step and step.get("at") != "shell" and not word:
+        if words and "type" in step and step.get("at") != "shell" and not word and step["type"].split()[0] not in own:
             out.append("%s: `%s` begins with no word that the terminal has" % (where, step["type"]))
         if "real" in step and step["real"].split()[:1] != step.get("type", "").split()[:1] and step.get("at") != "shell":
             out.append("%s: `real` is another word than its `type`" % where)
@@ -132,7 +160,7 @@ def faults(book, words):
         for row in q.get("done", []):
             if not row.get("is"):
                 out.append("%s: `done` looks at something that the page does not say: %s" % (at, json.dumps(row, ensure_ascii=False)))
-            if (word := words_in(row.get("says", ""), words)) and book.words.get(word.split()[0], {}).get("changes", "looks") != "looks":
+            if not only_looks(row.get("says", ""), words, book):
                 out.append("%s: `done` would do more than look, by `%s`" % (at, row["says"]))
         for other in q.get("after", []) + q.get("then", []):
             if other not in book.quests:
@@ -142,9 +170,15 @@ def faults(book, words):
         for way in q.get("ways", []):
             if len(way["done"]) != len(q["done"]):
                 out.append("%s: a way says %d times whether it is done, and the quest looks at %d things" % (at, len(way["done"]), len(q["done"])))
+        if PLACE.search(q.get("tool", {}).get("line", "")):
+            out.append("%s: its tool names a place, `%s`, and on another PC that is nowhere, or something else" % (at, q["tool"]["line"]))
+        if ("<" in q.get("tool", {}).get("line", "")) != bool(q.get("tool", {}).get("blank")) or q.get("tool", {}).get("line", "").count("<") > 1:
+            out.append("%s: a tool has one blank at most, as `<folder>`, and `blank` asks for what goes there" % at)
+        if PERSON not in q.get("wish", "") and any(PERSON in words_of_a(step) for _, step in steps_of(q)):
+            out.append("%s: what comes out speaks of %s, and nobody has said that this is the person" % (at, PERSON))
         room_held(at, q.get("room"))
         for where, step in steps_of(q):
-            step_held("%s, %s" % (at, where), step)
+            step_held("%s, %s" % (at, where), step, own_words(q))
     out += ["book.json: there is no quest called '%s'" % q for q in shelved if q not in book.quests]
 
     homes = [w for s in book.shelves for w in s["words"]]
@@ -163,11 +197,13 @@ def faults(book, words):
         if e.get("changes") not in CHANGES:
             out.append("%s: `changes` is one of %s" % (at, ", ".join(CHANGES)))
         room_held(at, e.get("room", {}))
+        if any(PERSON in words_of_a(step) for _, step in steps_of(e)) and PERSON not in " ".join(p.get("is", "") for _, step in steps_of(e) for p in step.get("parts", [])) + " ".join(step.get("so", "") for _, step in steps_of(e)):
+            out.append("%s: what comes out speaks of %s, and nobody has said that this is the person" % (at, PERSON))
         for part, said in e.get("parts", {}).items():
             for kind in said:
                 long("%s, %s" % (at, part), kind, said[kind])
         for where, step in steps_of(e):
-            step_held("%s, %s" % (at, where), step)
+            step_held("%s, %s" % (at, where), step, own_words(e))
         if not words:
             continue
         if word not in words:
@@ -300,6 +336,8 @@ def answers_of(step):
 
 
 def row_of(step):
+    if "drag" in step:
+        return {"drag": step["drag"], "to": step["to"]}
     return {"look": step["look"]} if "look" in step else {"run": step["type"], **({"at": step["at"]} if "at" in step else {})}
 
 
@@ -320,7 +358,7 @@ class Run:
         try:
             got, asked = room.ask(row_of(step), answers_of(step))
         except No as e:
-            return self.tells("%s: `%s` runs" % (where, step.get("type") or step.get("look")), False, str(e))
+            return self.tells("%s: `%s` runs" % (where, next(step[a] for a in ACTS if a in step)), False, str(e))
         came, says = got["came"], rows_asked(asked)
         refused = got.get("ok") is False
         if self.takes:
@@ -329,7 +367,7 @@ class Run:
                 step.update(shows=came, **({"asks": says} if says else {}), **({"refused": True} if refused else {}))
             return
         same = lambda rows: room.ask({"same_of": rows})[0]["same"]  # noqa: E731
-        self.tells("%s: `%s` says what the page has" % (where, step.get("type") or step.get("look")), same(step.get("shows", [])) == same(came), "\n".join(came))
+        self.tells("%s: `%s` says what the page has" % (where, next(step[a] for a in ACTS if a in step)), same(step.get("shows", [])) == same(came), "\n".join(came))
         self.tells("%s: and asks what the page has" % where, same(step.get("asks", [])) == same(says), says) if says or step.get("asks") else None
         self.tells("%s: and is %srefused" % (where, "" if step.get("refused") else "not "), refused == step.get("refused", False), came) if refused or step.get("refused") else None
 
@@ -353,9 +391,9 @@ class Run:
             for way in q.get("ways", []):
                 room.ask({"anew": True})
                 try:
-                    for line in way["lines"]:
+                    for m, line in enumerate(way["lines"], 1):
                         line = {"type": line} if isinstance(line, str) else line
-                        room.ask(row_of(line), answers_of(line))
+                        self.step(room, "%s, another way %d" % (name, m), line) if told(line) else room.ask(row_of(line), answers_of(line))
                     self.tells("%s, another way: %s" % (name, way["say"]), room.goal["of"] == way["done"], room.goal)
                 except No as e:
                     self.tells("%s, another way: %s" % (name, way["say"]), False, str(e))

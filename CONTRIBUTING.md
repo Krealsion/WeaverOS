@@ -123,7 +123,7 @@ Write `weaveros.local.json` beside `weaveros.json`. Git leaves it alone, and it 
 
 A test that failed first and passes now, for a fault; what you ran, at which commit and with which compiler, for anything. A message shape that changes gets a new version: a program that hears the
 old one would otherwise hear nothing, and nobody would say so. A page that a change makes false is mended with it: `python kit/book.py write` for [what `help` shows](help/README.md), `kit/checks/pages.py` holds the links and the words in the pages, and
-[`kit/options.json`](docs/options.md#add-an-option) those of what can be set. After a push, `.github/workflows/test.yml` runs the same on machines of GitHub's.
+[`kit/options.json`](docs/options.md#add-an-option) those of what can be set. What help runs, it runs in [a practice room](docs/room.md). After a push, `.github/workflows/test.yml` runs the same on machines of GitHub's.
 
 ## Make a release
 

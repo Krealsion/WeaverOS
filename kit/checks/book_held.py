@@ -32,12 +32,17 @@ def list_(c):
         "a word that the terminal does not have": lambda b: b.quests[quest]["steps"][0].update(type="appz garden"),
         "something that `done` looks at and the page does not say": lambda b: b.quests[quest]["done"][0].pop("is"),
         "a `done` that does more than look": lambda b: b.quests[quest]["done"][2].update(says="drop garden --delete-kept"),
+        "a `done` that puts an alias in": lambda b: b.quests["own-word"]["done"][0].update(says="alias evening = apps garden"),
+        "a `done` that takes one out": lambda b: b.quests["own-word"]["done"][0].update(says="alias drop evening"),
+        "a word of one's own that no step put in": lambda b: b.quests["own-word"]["steps"].pop(1),
         "a third hint that is written twice": lambda b: b.quests[quest]["hints"].append("move garden apps/tools now"),
         "a quest on no shelf": lambda b: b.shelves[1]["quests"].remove(quest),
         "a sentence that nobody reads once": lambda b: b.quests[quest].update(know="It is so. " * 12),
         "a part of a word that nobody explains": lambda b: b.words[entry]["parts"].clear(),
         "a part that the word does not have": lambda b: b.words[entry]["parts"].update(colour={"is": "red"}),
         "a word that has no home": lambda b: b.shelves[1]["words"].remove("apps"),
+        "a tool that names a folder of somebody's PC": lambda b: b.quests[quest]["tool"].update(line="move {what} C:/apps", blank=""),
+        "a name in what came out, of whom nobody has heard": lambda b: b.quests[quest].update(wish="Your garden stands in the wrong place."),
         "a field that nobody reads": lambda b: b.quests[quest].update(points=100)}
     for what, spoil in spoilt.items():
         b = copy.deepcopy(is_)

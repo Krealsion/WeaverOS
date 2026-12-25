@@ -9,6 +9,7 @@
 #include <names.hpp>
 #include <small.hpp>
 
+#include <algorithm>
 #include <chrono>
 #include <condition_variable>
 #include <cstdio>
@@ -278,6 +279,61 @@ std::vector<std::string> texts(const Kept* list) {
   return out;
 }
 
+/// All steps of a task once, for a check. 0 when each was run, nothing was asked that no step answers, and the goal was
+/// not reached at the beginning and is at the end.
+int run_task(const std::string& file) {
+  static Rows rows;
+  Practice practice(&rows);
+  const auto task = read_task(file);
+  if (!task) return say(no("there is no task that can be read at '" + file + "'")), 1;
+  if (const auto known = practice.make(plan_of(*task))) return say(*known), 1;
+  int ran = 0, not_run = 0, unanswered = 0;
+  bool goal = false, was = false;
+  const auto done = [](const Kept& row) {
+    const Kept* is = row.at("goal/done");
+    return is && is->as_bool().value_or(false);
+  };
+  /// The row that has this in it. What else comes until then is said as well, and a question that waits is answered with no.
+  const auto until = [&](std::initializer_list<const char*> any) -> std::optional<Kept> {
+    for (;;) {
+      const Rows::Row r = rows.next();
+      auto row = r.row ? Kept::from_text(*r.row) : std::nullopt;
+      if (!row) return say(no("the room came to an end by itself")), std::nullopt;
+      if (row->find("made")) (*row)["seconds"] = practice.seconds();
+      if (row->find("goal")) goal = done(*row);
+      say(*row);
+      if (row->find("asks") && !row->find("answered")) ++unanswered, (void)practice.type(R"({"answer": "no"})");
+      if (std::ranges::any_of(any, [&](const char* name) { return row->find(name) != nullptr; })) return row;
+    }
+  };
+  const auto made = until({"made", "not"});
+  if (!made || !made->find("made")) return 1;
+  was = goal;
+  int n = 0;
+  if (const Kept* steps = task->find("steps"); steps && steps->list())
+    for (const Kept& step : *steps->list()) {
+      Kept row = Kept::Map{};
+      ++n;
+      if (const std::string line = text_at(step, "type"); !line.empty()) {
+        row = Kept::Map{{"run", line}, {"n", n}, {"seconds", 60}};
+        for (const char* each : {"answer", "at"})
+          if (const Kept* v = step.find(each)) row[each] = *v;
+      } else if (const std::string path = text_at(step, "look"); !path.empty()) row = Kept::Map{{"look", path}, {"n", n}};
+      else if (const std::string what = text_at(step, "drag"); !what.empty()) row = Kept::Map{{"drag", what}, {"to", text_at(step, "to")}, {"n", n}};
+      else {
+        say(Kept::Map{{"n", n}, {"not", "a key is the window's own, and a practice room has none"}}), ++not_run;
+        continue;
+      }
+      (void)practice.type(practice::one_row(row));
+      const auto came = until({"came", "not"});
+      if (!came) return 1;
+      ++(came->find("not") ? not_run : ran);
+    }
+  const bool has_goal = task->find("done") != nullptr;
+  say(Kept::Map{{"task", Kept::Map{{"ran", ran}, {"not_run", not_run}, {"unanswered", unanswered}, {"goal_at_start", was}, {"goal", goal}}}});
+  return not_run || unanswered || (has_goal && (was || !goal)) ? 1 : 0;
+}
+
 int spoken_with() {
   static Rows rows; // the thread that reads our input may outlive this
   std::thread([] {
@@ -356,8 +412,8 @@ int sweep_rooms(const fs::path& data) {
 }
 
 int room(const std::vector<std::string>& args) {
-  const int code = args.empty() ? spoken_with() : 2;
-  if (code == 2) std::fprintf(stderr, "weaveros --chore room is spoken with in rows of JSON\n");
+  const int code = args.empty() ? spoken_with() : args.size() == 2 && args[0] == "--task" ? run_task(args[1]) : 2;
+  if (code == 2) std::fprintf(stderr, "weaveros --chore room is spoken with in rows of JSON; or --task <file> runs one\n");
   std::fflush(stdout);
   std::_Exit(code); // a thread of it may still wait for a row
 }

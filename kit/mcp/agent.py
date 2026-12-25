@@ -519,8 +519,11 @@ class Agent(object):
         return "talk/%s committed (%s)" % (name, self._git("log", "-1", "--format=%h").stdout.strip())
 
     def _git(self, *args, **more):
-        return subprocess.run(["git", "-C", self.checkout] + list(args), capture_output=True, text=True,
-                              encoding="utf-8", errors="replace", **more)
+        try:
+            return subprocess.run(["git", "-C", self.checkout] + list(args), capture_output=True, text=True,
+                                  encoding="utf-8", errors="replace", **more)
+        except OSError:
+            return subprocess.CompletedProcess(args, 127, "", "there is no Git on this PC. Your person gets it by `needs git` in WeaverOS's terminal")
 
     def _note_to(self, remote, rel, message):
         """One file, as a commit of its own on top of the remote's main: nothing else of this checkout goes

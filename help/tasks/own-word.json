@@ -4,7 +4,7 @@
  "minutes": 3,
  "after": [],
  "find": ["alias", "shortcut", "short word", "abbreviation", "macro", "type less", "again and again"],
- "wish": "Every evening you look how your garden is, and every evening you type `apps garden` for it. You would like to have one short word for that.",
+ "wish": "You are Robin here. Every evening you look how your garden is, and every evening you type `apps garden` for it. You would like to have one short word for that.",
  "goal": "A word that you chose stands for `apps garden`.",
  "room": {"like": "garden"},
  "done": [{"is": "A word of yours stands for `apps garden`.", "says": "alias", "has": "apps garden"}],
@@ -61,7 +61,7 @@
    "type": "alias drop evening",
    "so": "The line is said once more, so that you could put it back.",
    "shows": ["'evening' is taken out. `alias evening = apps garden` puts it back."]}],
- "know": "What you type every day may have a word of your own.",
+ "know": "What you do every day deserves a short word.",
  "tool": {"name": "evening", "line": "status", "is": "what runs, how it is, and who is here"},
  "ways": [
   {"say": "Any name does, also one of two words.", "lines": ["alias my garden = apps garden"], "done": [true]},

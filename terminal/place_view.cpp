@@ -28,9 +28,12 @@ Color colour_of(const Theme& t, PageRow::Tone tone) {
   }
 }
 
+/// How many letters a key's mark has: an arrow is one, though it is three bytes.
+double letters_of(const std::string& mark) { return double(std::ranges::count_if(mark, [](char c) { return (std::uint8_t(c) & 0xc0) != 0x80; })); }
+
 /// The letter of a key, where it can be pressed on a cap of its own, and else faint: it does something only where the keys are.
 void draw_mark(Graphics& g, const Theme& t, const std::string& mark, Vector2 at, double size, double letter, double tall, bool live) {
-  if (live) g.fill_rectangle({at.x - letter * 0.3, at.y + 1, letter * (double(mark.size()) + 0.6), tall - 2}, look().key, std::min(4.0, t.rounded * 0.5));
+  if (live) g.fill_rectangle({at.x - letter * 0.3, at.y + 1, letter * (letters_of(mark) + 0.6), tall - 2}, look().key, std::min(4.0, t.rounded * 0.5));
   g.draw_text(mark, at, size, live ? look().on_key : t.faint);
 }
 
@@ -254,9 +257,7 @@ protected:
   const Measured& measured() const { return _m.look(font(mono), font(bold), theme().text_size), _m; }
   double letter() const { return measured().letter; }
   double tall_row() const { return measured().tall; }
-  /// How many letters its mark has: an arrow is one.
-  double marked() const { return double(std::ranges::count_if(_d.mark, [](char c) { return (std::uint8_t(c) & 0xc0) != 0x80; })); }
-  double lead() const { return letter() * (std::max(1.0, marked()) + (_button ? 2.4 : 1.6)); }
+  double lead() const { return letter() * (std::max(1.0, letters_of(_d.mark)) + (_button ? 2.4 : 1.6)); }
   double side() const { return _button ? letter() * 1.1 : 0; }
   double up() const { return _button ? std::round(tall_row() * 0.22) : 0; }
   const std::string& said() const { return _said; }
@@ -284,7 +285,7 @@ protected:
       const auto fixed = g.font(bold);
       if (!_button) draw_mark(g, t, _d.mark, {x, y}, size, w, h, _live());
       else {
-        g.fill_rectangle({x - w * 0.3, y + 1, w * (marked() + 0.6), h - 2}, look().field, 3);
+        g.fill_rectangle({x - w * 0.3, y + 1, w * (letters_of(_d.mark) + 0.6), h - 2}, look().field, 3);
         g.draw_text(_d.mark, {x, y}, size, _live() || strong ? look().on_key : t.faint);
       }
     }

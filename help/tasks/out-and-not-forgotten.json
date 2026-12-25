@@ -1,0 +1,52 @@
+{
+ "form": 1,
+ "title": "Out, and not forgotten",
+ "minutes": 4,
+ "after": ["something-from-a-friend"],
+ "find": ["uninstall", "remove", "get rid", "delete", "install again", "keep my things"],
+ "wish": "The garden has to go for a while. Some day you will want it again, with all that grew in it. Try now whether that works.",
+ "goal": "The garden was out, and is here again with the plant that you watered.",
+ "room": {"like": "garden", "before": ["do garden click:Water"]},
+ "done": [
+  {"is": "It was taken out.", "says": "log find is taken out", "has": "is taken out"},
+  {"is": "It is here again.", "says": "apps garden", "has": "from garden.zip"},
+  {"is": "The plant that you watered is there.", "says": "read garden", "has": "has come up"}],
+ "hints": ["An application and what it kept are two things. One of them you can have again at any time.", "`drop` takes it out, and asks what becomes of what it kept. Choose with care."],
+ "steps": [
+  {
+   "say": "Take it out, and keep what grew.",
+   "type": "drop garden --keep",
+   "real": "drop <name> --keep",
+   "parts": [{"of": "--keep", "is": "What it kept stays here, and waits under its name."}],
+   "so": "The application is gone, and your yes to it too. The plants are not.",
+   "shows": [
+    "'garden' 1.0 is taken out. Whatever is put in under that name asks the person anew. What it kept, 547 bytes, stays, and goes on in what is put in under that name; `drop garden --delete-kept` deletes it"]},
+  {
+   "say": "Now put it in again. You are asked anew.",
+   "type": "take post/garden.zip",
+   "real": "take <file.zip>",
+   "answer": "yes",
+   "parts": [{"of": "It is given what was kept here under this name before", "in": "asks", "is": "So look twice whether this is the garden that you mean: whatever has its name is given its things."}],
+   "so": "It opens with what was waiting.",
+   "shows": [
+    "'garden' 1.0 is unpacked, and waits for the person's answer in the session's own dialog: it is installed, and opens, once they allow it it is boxed",
+    "the person allowed this build (build 6750e4bd): 'garden' 1.0 is installed, and open"],
+   "asks": [
+    "Put in 'garden'?",
+    "Its maker says: \"A bed with five plants, to water.\"",
+    "From the file \"garden.zip\", version 1.0. Nobody here knows who made it. It is given what was kept here under this name before.",
+    "It has a window of its own and remembers what you do in it. It cannot see your files, use the internet or start other programs."]},
+  {
+   "say": "Look for the plant.",
+   "type": "read garden",
+   "real": "read <name>",
+   "parts": [{"of": "has come up", "in": "shows", "is": "The one that you watered before it went."}],
+   "so": "All as you left it.",
+   "shows": ["Daisy", "Tulip", "Sunflower", "Poppy", "Cornflower", "25 Dec, 0:07", "The garden, by day", "The cornflower has come up. 1 can so far.", "Water"]}],
+ "ways": [
+  {
+   "say": "Out with everything. The garden can come again, but it is a new one.",
+   "lines": ["drop garden --delete-kept", {"type": "take post/garden.zip", "answer": "yes"}],
+   "done": [true, true, false]}],
+ "know": "You can get a program again. What you made with it, only you have.",
+ "then": ["wrong-place"]}

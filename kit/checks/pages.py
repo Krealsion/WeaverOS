@@ -14,7 +14,7 @@ import own  # noqa: E402,F401
 from own import REPO, Check  # noqa: E402
 
 #: Where a page may stand. Those of folders that agents write to each other in, and of prompts, are no pages for a reader.
-FOLDERS = ("", "docs", "kit", "core", "release")
+FOLDERS = ("", "docs", "kit", "core", "release", "help")
 #: Not in the folder that is handed out (cmake/ship.cmake), for each system, and what its README.md is made of there.
 HANDED = {"Windows": ("docs/handed-out.md", ()), "Linux": ("docs/handed-out-linux.md", ("setup.cmd",))}
 #: What the build puts beside the pages there.

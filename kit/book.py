@@ -22,13 +22,17 @@ REPO = os.path.dirname(HERE)
 HELP = os.path.join(REPO, "help")
 #: How long a sentence may be, so that a person reads it once and knows.
 LONGEST = {"title": 60, "wish": 260, "goal": 120, "know": 110, "for": 260, "say": 160, "so": 170, "is": 190, "without": 120, "hint": 200, "says": 120}
-ACTS = ("type", "press", "look")
+ACTS = ("type", "press", "look", "drag")
 QUEST = {"form", "title", "minutes", "after", "find", "wish", "goal", "room", "done", "hints", "steps", "back", "ways", "know", "tool", "then", "with", "needs"}
 ENTRY = {"form", "word", "for", "find", "changes", "parts", "room", "comes", "wrong", "see"}
-STEP = {"say", "type", "press", "look", "at", "real", "answer", "asks", "shows", "refused", "parts", "so", "or"}
+STEP = {"say", "type", "press", "look", "drag", "to", "at", "real", "answer", "asks", "shows", "refused", "parts", "so", "or"}
 CHANGES = ("looks", "changes", "asks")
 #: Two words that are the line's own grammar, and in no list of the terminal's.
 LINES_OWN = ("send", "ask")
+#: What everybody is called in a practice room, so that what comes out is the same for all (terminal/room.hpp).
+PERSON = "Robin"
+#: A place on somebody's PC. A tool goes into the person's own terminal, and a place that is not there would be taken for a new name.
+PLACE = re.compile(r"""(^|[\s"'])([A-Za-z]:[\\/]|[\\/~]|\.\.?[\\/])""")
 
 
 # ---- the files ----
@@ -77,7 +81,18 @@ def steps_of(page):
         for n, step in enumerate(page.get(where, []), 1):
             out.append(("%s %d" % (where, n), step))
             out += [("%s %d, or %d" % (where, n, m), x) for m, x in enumerate(step.get("or", []), 1)]
+    for n, way in enumerate(page.get("ways", []), 1):
+        out += [("ways %d, %d" % (n, m), line) for m, line in enumerate(way["lines"], 1) if told(line)]
     return out
+
+
+def told(line):
+    """Whether a line of a way is a step that the page shows, and not only one that is run on the way there."""
+    return isinstance(line, dict) and "say" in line
+
+
+def words_of_a(step):
+    return "\n".join([*step.get("shows", []), *step.get("asks", [])])
 
 
 def words_in(row, words):
@@ -112,7 +127,7 @@ def faults(book, words):
         if not step.get("say"):
             out.append("%s: it does not say what one is about to do" % where)
         if sum(act in step for act in ACTS) != 1:
-            out.append("%s: a step does one thing: `type`, `press` or `look`" % where)
+            out.append("%s: a step does one thing: `type`, `press`, `look` or `drag`" % where)
         for kind in ("say", "so"):
             long(where, kind, step.get(kind, ""))
         for part in step.get("parts", []):
@@ -155,6 +170,12 @@ def faults(book, words):
         for way in q.get("ways", []):
             if len(way["done"]) != len(q["done"]):
                 out.append("%s: a way says %d times whether it is done, and the quest looks at %d things" % (at, len(way["done"]), len(q["done"])))
+        if PLACE.search(q.get("tool", {}).get("line", "")):
+            out.append("%s: its tool names a place, `%s`, and on another PC that is nowhere, or something else" % (at, q["tool"]["line"]))
+        if ("<" in q.get("tool", {}).get("line", "")) != bool(q.get("tool", {}).get("blank")) or q.get("tool", {}).get("line", "").count("<") > 1:
+            out.append("%s: a tool has one blank at most, as `<folder>`, and `blank` asks for what goes there" % at)
+        if PERSON not in q.get("wish", "") and any(PERSON in words_of_a(step) for _, step in steps_of(q)):
+            out.append("%s: what comes out speaks of %s, and nobody has said that this is the person" % (at, PERSON))
         room_held(at, q.get("room"))
         for where, step in steps_of(q):
             step_held("%s, %s" % (at, where), step, own_words(q))
@@ -176,6 +197,8 @@ def faults(book, words):
         if e.get("changes") not in CHANGES:
             out.append("%s: `changes` is one of %s" % (at, ", ".join(CHANGES)))
         room_held(at, e.get("room", {}))
+        if any(PERSON in words_of_a(step) for _, step in steps_of(e)) and PERSON not in " ".join(p.get("is", "") for _, step in steps_of(e) for p in step.get("parts", [])) + " ".join(step.get("so", "") for _, step in steps_of(e)):
+            out.append("%s: what comes out speaks of %s, and nobody has said that this is the person" % (at, PERSON))
         for part, said in e.get("parts", {}).items():
             for kind in said:
                 long("%s, %s" % (at, part), kind, said[kind])
@@ -313,6 +336,8 @@ def answers_of(step):
 
 
 def row_of(step):
+    if "drag" in step:
+        return {"drag": step["drag"], "to": step["to"]}
     return {"look": step["look"]} if "look" in step else {"run": step["type"], **({"at": step["at"]} if "at" in step else {})}
 
 
@@ -333,7 +358,7 @@ class Run:
         try:
             got, asked = room.ask(row_of(step), answers_of(step))
         except No as e:
-            return self.tells("%s: `%s` runs" % (where, step.get("type") or step.get("look")), False, str(e))
+            return self.tells("%s: `%s` runs" % (where, next(step[a] for a in ACTS if a in step)), False, str(e))
         came, says = got["came"], rows_asked(asked)
         refused = got.get("ok") is False
         if self.takes:
@@ -342,12 +367,13 @@ class Run:
                 step.update(shows=came, **({"asks": says} if says else {}), **({"refused": True} if refused else {}))
             return
         same = lambda rows: room.ask({"same_of": rows})[0]["same"]  # noqa: E731
-        self.tells("%s: `%s` says what the page has" % (where, step.get("type") or step.get("look")), same(step.get("shows", [])) == same(came), "\n".join(came))
+        self.tells("%s: `%s` says what the page has" % (where, next(step[a] for a in ACTS if a in step)), same(step.get("shows", [])) == same(came), "\n".join(came))
         self.tells("%s: and asks what the page has" % where, same(step.get("asks", [])) == same(says), says) if says or step.get("asks") else None
         self.tells("%s: and is %srefused" % (where, "" if step.get("refused") else "not "), refused == step.get("refused", False), came) if refused or step.get("refused") else None
 
     def quest(self, name, q):
-        with Room(self.program) if q["room"].get("session", True) or q["room"].get("repo") else Folder() as room:
+        # A repository is made by the room's program alone, and git's lines are run in its fence.
+        with Folder() if isinstance(q["room"], dict) and not q["room"].get("session", True) and not q["room"].get("repo") else Room(self.program) as room:
             room.ask({"make": {"room": q["room"], "done": q["done"]}})
             self.tells("%s: it is not done before it was begun" % name, room.goal and not room.goal["done"], room.goal)
             for n, step in enumerate(q["steps"], 1):
@@ -366,9 +392,9 @@ class Run:
             for way in q.get("ways", []):
                 room.ask({"anew": True})
                 try:
-                    for line in way["lines"]:
+                    for m, line in enumerate(way["lines"], 1):
                         line = {"type": line} if isinstance(line, str) else line
-                        room.ask(row_of(line), answers_of(line))
+                        self.step(room, "%s, another way %d" % (name, m), line) if told(line) else room.ask(row_of(line), answers_of(line))
                     self.tells("%s, another way: %s" % (name, way["say"]), room.goal["of"] == way["done"], room.goal)
                 except No as e:
                     self.tells("%s, another way: %s" % (name, way["say"]), False, str(e))

@@ -63,4 +63,4 @@
    "say": "All of them at once. That is quick, and your cousin has lost her name.",
    "lines": [{"at": "shell", "type": "Get-ChildItem notes/*.txt | ForEach-Object { (Get-Content $_) -replace 'Joana', 'Joanna' | Set-Content $_ }"}],
    "done": [true, true, false]}],
- "know": "Look at every place first. Then change those that you mean."}
+ "know": "See every place first. Then change the ones you mean."}

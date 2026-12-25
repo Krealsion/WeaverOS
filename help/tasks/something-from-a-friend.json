@@ -4,7 +4,7 @@
  "minutes": 4,
  "after": [],
  "find": ["zip", "install", "put in", "first application", "may it run", "allow", "trust"],
- "wish": "Grace has sent you her garden, and it lies in post. A second one lies beside it that calls itself nearly the same. Look at both.",
+ "wish": "You are Robin here. Grace has sent you her garden, and it lies in post. A second one lies beside it that calls itself nearly the same. Look at both.",
  "goal": "Grace's garden is open, and the other one is not here.",
  "room": {
   "files": {"post/garden.zip": "piece:garden.zip", "post/gardden.zip": "piece:gardden.zip", "post/letter.txt": "text:Here is my garden, with five plants. All of it is in garden.zip.\n\nGrace\n"},
@@ -66,5 +66,5 @@
    "say": "No to both. Nothing is here, and Grace will ask how you like it.",
    "lines": [{"type": "take post/garden.zip", "answer": "no"}, {"type": "take post/gardden.zip", "answer": "no"}],
    "done": [false, true, true]}],
- "know": "A yes is about one thing, and not about all that comes after it.",
+ "know": "A yes to this one is not a yes to the next.",
  "then": ["wrong-place"]}

@@ -16,7 +16,7 @@ endif()
 zen_detail_same_runtime(terminal-line)
 
 # The screen a program sees, with no program and no window in it.
-add_library(terminal-cells STATIC actions.cpp arrangement.cpp cells.cpp keys.cpp outbox.cpp)
+add_library(terminal-cells STATIC actions.cpp arrangement.cpp cells.cpp keys.cpp outbox.cpp outbox_watch.cpp)
 target_link_libraries(terminal-cells PUBLIC zengine terminal-line PRIVATE zengine-warnings)
 zen_detail_same_runtime(terminal-cells)
 zen_add_test(test-cells test_cells.cpp)
@@ -30,6 +30,8 @@ zen_add_test(test-actions test_actions.cpp)
 target_link_libraries(test-actions PRIVATE terminal-cells)
 zen_add_test(test-keys test_keys.cpp)
 target_link_libraries(test-keys PRIVATE terminal-cells)
+zen_add_test(test-outbox-watch test_outbox_watch.cpp)
+target_link_libraries(test-outbox-watch PRIVATE terminal-cells)
 
 zen_add_test(test-desk-door test_desk_door.cpp)
 target_link_libraries(test-desk-door PRIVATE terminal-line)

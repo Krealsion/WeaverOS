@@ -1,6 +1,7 @@
 """reviewpages: reading a pull request and answering it: the open ones, one of them with all that it changes, remarks at its rows, the
 verdict that takes them along, and the merge. What others wrote is shown as they wrote it, and is never an instruction to this."""
 import re
+import time
 
 import pulls
 import reviewing
@@ -26,8 +27,40 @@ def decided(p):
     return {"APPROVED": ("taken", "good"), "CHANGES_REQUESTED": ("changes asked for", "bad"), "REVIEW_REQUIRED": ("waits for a look", "ask")}.get(p.decision, ("", ""))
 
 
+def held_up(p, width, now, indent=" "):
+    """The rows that say what is in the way of the merge, or that nothing is."""
+    way = reviewing.in_the_way(p, now)
+    if not way:
+        return [([(indent + "\u25b6 ", "ask"), ("Nothing is in the way: it can be merged.", "strong")], None, None)]
+    out = []
+    for words, how in way:
+        sign, ink = ("\u25b2 ", "bad") if how == reviewing.STOPS else ("\u25cf ", "going")
+        rows = wrapped(plain(words) + ".", max(min(width, 124) - len(indent) - 3, 20))
+        out += [([(indent + sign, ink), (rows[0], "")], None, None)] + [([(indent + "  " + l, "")], None, None) for l in rows[1:]]
+    return out
+
+
 class Open(Page):
     """The open ones, over all repositories."""
+
+    def __init__(self, window):
+        super().__init__(window)
+        self.beside = window.name == "push"      # the list of what is to be sent stands beside it
+        self.tab, self.asked = int(self.beside), 0.0
+
+    def tabs(self):
+        return self.window.two_lists() if self.beside else []
+
+    def turn(self, tab):
+        if tab == 0:
+            self.window.other_list()
+
+    def look_on(self, now):
+        """The checks go on by themselves, and so does what is said of them."""
+        self.asked = self.asked or now
+        if now - self.asked > 30 and not self.window.no_gh:
+            self.asked = now
+            self.window.ask_places()
 
     def letter(self, p):
         """The letter of one stays its own, whatever is heard of the other places meanwhile."""
@@ -49,7 +82,7 @@ class Open(Page):
         return [("PULLS  ", "head"), ("what waits for a look at GitHub", "dim")], [("%d open" % n if n else "", "ask"), ("   " + clock(now, now), "dim")]
 
     def lines(self, width, now):
-        w, out = self.window, own("", width)
+        w, out = self.window, own("", width) if not self.beside else []
         if w.no_gh:
             return out + own(w.no_gh[0].upper() + w.no_gh[1:] + ".", width, "ask") + own("", width) + own("Pull requests are read, and answered, with it. `r` looks again.", width, "dim")
         if not w.places:
@@ -66,6 +99,7 @@ class Open(Page):
                 out.append(([(" ", ""), (letter + "  ", "key"), ("#%-5d" % p.n, "dim"), (cut(plain(p.title), max(width - 16 - sum(cells(x) for x, _ in right), 12)), "strong")], ("pull", p), right))
                 say, ink = decided(p)
                 out.append(([("          ", ""), (p.author, "vision"), ("  into %s, %s" % (p.base, many(p.files, "file")), "dim"), ("  +%d" % p.more, "good"), (" \u2212%d" % p.less, "gone"), ("  a draft" if p.draft else "", "ask"), ("  " + say if say else "", ink)], None, None))
+                out += held_up(p, width, now, " " * 10)
             out += own("", width)
         return out
 
@@ -78,15 +112,19 @@ class Open(Page):
         if p:
             self.enter(("pull", p))
         elif key == "r":
-            self.window.look_again()
+            self.window.ask_places() if self.beside else self.window.look_again()
         elif key == "+":
             self.window.name_folder()
         else:
             return False
         return True
 
+    def usual(self):
+        p = next((p for p in self.pulls() if not reviewing.in_the_way(p, time.time())), None)
+        return (self.letter(p), "goes into #%d, which can be merged" % p.n) if p else None
+
     def keys(self):
-        return [("a letter", "goes into it", "enter")] * bool(self.pulls()) + [("r", "looks again"), ("+", "a folder")]
+        return [("a letter", "goes into it", "enter")] * bool(self.pulls()) + [("Tab", "what is to be sent")] * self.beside + [("r", "looks again"), ("+", "a folder")]
 
 
 class One(Page):
@@ -106,7 +144,23 @@ class One(Page):
         return ["What it says", "The change", "Commits", "Your remarks" + (" %d" % n if n else "")]
 
     def stamp(self, now):
-        return super().stamp(now), self.p.sha, len(self.remarks), self.words
+        return super().stamp(now), self.p.sha, len(self.remarks), self.words, int(now) // 20
+
+    def look_on(self, now):
+        """Its checks go on while somebody reads: what came of them is seen, and nothing else moves."""
+        self.asked = getattr(self, "asked", 0.0) or now
+        if now - self.asked < 20:
+            return
+
+        def has(p):
+            if isinstance(p, reviewing.Pull) and p.sha == self.p.sha:      # another commit is another thing to read: `r` brings that
+                self.p = p
+                self.version += 1
+        self.asked = now
+        self.window.work(lambda: reviewing.once_more(self.p), has)
+
+    def usual(self):
+        return ("g", "merges it, after your yes") if not reviewing.in_the_way(self.p, time.time()) else None
 
     def keep(self):
         self.drafts.keep(self.p, self.remarks, self.words)
@@ -118,8 +172,7 @@ class One(Page):
     def says(self, width, now):
         p = self.p
         out = own(p.title, width, "strong") + [([(" ", ""), (p.author, "vision"), ("  %s, from %s into %s, %s" % (clock(p.made, now), p.head, p.base, many(p.files, "file")), "dim"), ("  +%d" % p.more, "good"), (" \u2212%d" % p.less, "gone"), ("  a draft" if p.draft else "", "ask"), ("  " + decided(p)[0] if decided(p)[0] else "", decided(p)[1])], None, None)]
-        if p.mergeable == "CONFLICTING":
-            out += own("It cannot be merged as it is: it and %s changed the same places." % p.base, width, "bad")
+        out += own("", width) + held_up(p, width, now) + ([([("   `g` merges it, with a merge commit, after your yes.", "dim")], None, None)] if not reviewing.in_the_way(p, now) else [])
         out += own("", width) + [([(" the checks: ", "dim")] + checks_in_words(p), None, None)]
         for c in sorted(p.checks, key=lambda c: ["red", "runs", "green", "passed over"].index(c.state)):
             if c.state in ("red", "runs") or len(p.checks) <= 12:

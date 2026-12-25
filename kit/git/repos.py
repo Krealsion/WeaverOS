@@ -22,6 +22,7 @@ sys.dont_write_bytecode = True
 sys.path[:0] = [HERE, os.path.join(HERE, "..")]
 import looks as looking  # noqa: E402
 import pages  # noqa: E402
+import pulls  # noqa: E402
 import repository as repo  # noqa: E402
 import sending  # noqa: E402
 import system  # noqa: E402
@@ -69,12 +70,11 @@ class Hub(Window):
         self.since, self.since_when, self.asked_last = "", 0, time.monotonic()
         self.looks, self.asking, self.first, self.looking, self.pc = {}, set(), {}, False, looking.ThisPC()
         self.pull_letters = {}
-        self.places, self.no_gh, self.me = {}, "", ""      # for `pulls`: what is open in each, why nobody can be asked, and who asks
-        if name == "pulls":
-            import reviewpages      # here, as that is made of pages.py
-            self.push(reviewpages.Open(self))
-        else:
-            self.push(pages.List(self))
+        self.places, self.no_gh, self.me = {}, "", ""      # what is open in each at GitHub, why nobody can be asked, and who asks
+        self.opened = {}      # {folder: (where, number)} of the pull requests that were opened from here
+        import reviewpages      # here, as that is made of pages.py
+        self.lists = [pages.List(self), reviewpages.Open(self)]      # `push` has both, one behind the other
+        self.push(self.lists[1 if name == "pulls" else 0])
 
     # ---- finding and looking ----
 
@@ -156,6 +156,8 @@ class Hub(Window):
         if self.name == "pulls":
             return self.ask_places()
         self.picked = [r for r in self.all if r.folder in was and not sending.cannot(r)]
+        if self.name == "push":
+            self.ask_places()
         for r in self.all:
             if r.remote and r.branch and r.sha and not r.wrong and not self.since and self.name != "commit":
                 self.ask(r)
@@ -193,9 +195,27 @@ class Hub(Window):
         if self.name == "push" and r.commits and not r.wrong and r.remote and r.behind >= 0:
             self.work(lambda: looking.through(r, mails_of(r), self.pc), lambda found: self.looks.__setitem__(r, [looking.Look("it was not looked at", str(found), grave=True)] if isinstance(found, Exception) else found), busy="looking through the commits")
 
+    def other_list(self):
+        """From what is to be sent to the pull requests that are open, and back."""
+        i = self.lists.index(self.pages[0])
+        self.pages[0] = self.lists[1 - i]
+        self.version += 1
+
+    def two_lists(self):
+        """What stands over both lists of `push`."""
+        n, m = len([r for r in self.shown if r.commits and not r.wrong]), sum(len(x) for x in self.places.values() if isinstance(x, list))
+        return ["To send" + (" %d" % n if n else ""), "Pull requests" + (" %d" % m if m else "")]
+
+    def pulls_of(self, r):
+        """The open ones of the place that this repository goes to."""
+        found = self.places.get(pulls.place(r)) if r.remote and not r.wrong else None
+        return found if isinstance(found, list) else []
+
     def tick(self):
-        """One whose place was not there yet is asked for again now and then: somebody makes it just now."""
+        """What goes on by itself elsewhere is looked at now and then: the checks of a pull request, or a place that somebody makes just now."""
         now = time.monotonic()
+        if self.pages and hasattr(self.pages[-1], "look_on") and not self.writing:
+            self.pages[-1].look_on(now)
         if now - self.asked_last > 10 and "sending" not in self.busy and self.pages and not isinstance(self.pages[-1], (pages.Sure, pages.Going)):
             self.asked_last = now
             for r in self.shown:
@@ -284,10 +304,12 @@ class Hub(Window):
 
     def ask_places(self):
         """What is open in each of the repositories, by gh."""
-        import pulls
         import reviewing
         import reviewpages
-        self.places = reviewpages.places_of(self.all)
+        had, self.places = self.places, reviewpages.places_of(self.all)
+        if not self.places:
+            return
+        self.places.update({k: v for k, v in had.items() if k in self.places})      # what was heard last stands until it is heard anew
 
         def then(why):
             self.no_gh = str(why) if why else ""
@@ -369,7 +391,6 @@ class Hub(Window):
         self.work(make, then, busy="looking")
 
     def put_in(self, asked):
-        import pulls
         import reviewing
         p, one, way, delete = asked.p, asked.of, asked.way, asked.delete
 
@@ -382,8 +403,11 @@ class Hub(Window):
             one.drafts.keep(p, [], "")
             here = [r for r in self.all if any(pulls.place_of(r, x) == p.where for x in r.remotes)]
             self.pages = [x for x in self.pages if x is not asked and x is not one]
+            for page in self.pages:      # who shows that one, or the way of several, learns of it
+                if hasattr(page, "is_in"):
+                    page.is_in(p)
             self.ask_places()
-            return self.say("#%d is in %s now.%s" % (p.n, p.base, "".join(" `git -C %s pull --ff-only` brings it here, on that branch." % r.folder for r in here[:1])), "good", 60)
+            return self.say("#%d is in %s now.%s" % (p.n, p.base, "".join(" `git -C %s pull --ff-only` brings it here, on that branch." % sending.as_typed([r.folder]) for r in here[:1])), "good", 60)
         self.work(lambda: reviewing.merge(p, way, delete), then, busy="merging")
 
     # ---- a pull request ----
@@ -391,37 +415,39 @@ class Hub(Window):
     def open_pull(self, r, branch=None, base=None, kept=None):
         """Puts one together, for a branch of its own, and shows all of it. `kept`: one whose words are kept."""
         import pullpages      # here, as that is made of pages.py
-        import pulls
         if not pulls.place(r):
             return self.say("Pull requests are opened at GitHub from here, and %s goes to %s" % (r.name, repo.shown_address(r.address) or "no place yet"), "ask", 30)
 
         def make():
-            new = repo.Repository(r.folder).look()
-            new.aim(r.remote)
-            new.count()
-            new.ask(time.time())
-            if new.not_asked:
-                raise repo.Wrong("%s could not be asked what it has: %s" % (repo.shown_address(r.address), new.not_asked.splitlines()[-1]))
-            into = base or pulls.main_there(new)
-            if into not in new.heads:
-                raise repo.Wrong("there is no branch %s at %s yet. The first commits go there by `push` itself" % (into, repo.shown_address(r.address)))
-            if not new.known(new.heads[into]):
-                new.git("fetch", "--no-tags", "--no-recurse-submodules", "--", new.place, "refs/heads/" + into, seconds=300)
+            new, into, commits = pulls.of_main(r, base)
             have = [new.heads[into]]
-            commits = new.between(have, new.sha)
             if not commits:
                 raise repo.Wrong("all of it is in %s there already" % into)
             title, words = (kept.subject, kept.words) if kept else pulls.begun(new, commits)
-            new.name_there(branch or (new.branch if new.branch and new.branch != into else pulls.slug(title)))
+            # One that is open from these very commits, or from those before them: another one would be opened for the same.
+            on = None if kept and not kept.on else next((p for p in self.pulls_of(r) if new.known(p.sha) and new.in_it(p.sha)), None)
+            if on and on.sha == new.sha:
+                return on
+            new.name_there(on.head if on else branch or (new.branch if new.branch and new.branch != into else pulls.slug(title)))
             found = looking.through(new, mails_of(new), self.pc) if new.commits else []
+            for having, sha, _, _ in looking.links(new, self.all):      # it may have gone there since that one was asked last: by a merge, a minute ago
+                for x in having:
+                    if x.remote and not x.has_there(sha):
+                        x.ask(time.time())
             more = looking.named(new, self.all, [])[1]
-            return new, into, commits, new.differing(new.base(have), new.sha), title, words, pulls.ready(), more + found
+            for l in more:      # nothing else is sent in this go: each has a pull request of its own
+                l.words = re.sub(r"(\S+) is not among what you send$", r"\1 goes first, with a pull request of its own", l.words)
+            return new, into, commits, new.differing(new.base(have), new.sha), title, words, pulls.ready(), more + found, on
 
         def then(what):
             if isinstance(what, Exception):
                 return self.say("NOT DONE: %s" % what, "bad", 60)
             if self.went_on(was, "whether to open a pull request for %s" % r.name):
                 return None
+            if not isinstance(what, tuple):      # it is open already, with all of it
+                import reviewpages
+                self.push(reviewpages.One(self, what))
+                return self.say("#%d is open for just these commits: this is how it stands" % what.n)
             page = pullpages.Opening(self, *what)
             if kept:
                 page.draft, page.again = kept.draft, kept.again
@@ -432,7 +458,6 @@ class Hub(Window):
 
     def send_pull(self, opening):
         import pullpages
-        import pulls
         page, r, step = pullpages.Opened(self, opening), opening.r, opening.step()
         self.pages[-1] = page
 
@@ -444,6 +469,8 @@ class Hub(Window):
                 return "not sent", "%s\n%s" % (sending.in_words(step.said), step.said)
             page.state = "the pull request is being opened"
             self.events.put(("came", lambda _: None, None, ""))      # it is drawn anew
+            if opening.on:
+                return "opened", opening.on.url
             if opening.gh:
                 return "page", pulls.page_of(opening.where, opening.base, r.to, opening.subject, opening.words)
             try:
@@ -467,6 +494,12 @@ class Hub(Window):
                 page.address = pulls.page_of(opening.where, opening.base, r.to, opening.subject, opening.words)
             else:
                 page.address = words
+                opening.store.keep(opening.where, "", "", 0)      # it is out, and is no draft any more
+                m = re.match(r"https://github\.com/(\S+)/pull/(\d+)", words)
+                if m:
+                    self.opened[r.folder] = m[1], int(m[2])
+                    page.look_on(time.monotonic(), at_once=True)
+                    self.ask_places()
                 if how == "page":
                     self.browse(words)
                     if "&body=" not in words and opening.words.strip():      # too long for an address
@@ -577,7 +610,22 @@ class Hub(Window):
                 s.state, s.said = "failed", str(what) if isinstance(what, Exception) else "; ".join(what.values()) if what else ""
         going.version += 1
 
+    def way(self):
+        """The page on which several go one after the other, when that is open."""
+        return next((p for p in self.pages if p.__class__.__name__ == "Way"), None)
+
+    def one_after_the_other(self, some):
+        """Each by a pull request of its own, in the order in which they have to go."""
+        import waypages
+        first = {r: looking.named(r, self.all, some)[0] for r in some}
+        self.push(waypages.Way(self, looking.in_order(some, first), first))
+
     def after_all(self):
+        way = self.way()
+        if way and self.pages[-1] is not way:      # there it goes on
+            del self.pages[self.pages.index(way) + 1:]
+            self.writing = None
+            return way.ask()
         del self.pages[1:]
         self.writing = None
         self.picked = []

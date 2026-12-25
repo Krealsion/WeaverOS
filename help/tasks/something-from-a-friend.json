@@ -12,7 +12,7 @@
  "done": [
   {"is": "Grace's garden is here.", "says": "apps garden", "has": "from garden.zip"},
   {"is": "You have looked at the other one, and said no.", "says": "log find said no to", "has": "gardden"},
-  {"is": "Nothing of the other one is here.", "says": "apps gardden", "has": "never here"}],
+  {"is": "Nothing of the other one is here.", "says": "apps gardden", "has": "nothing here is called"}],
  "hints": [
   "WeaverOS asks you before anything new runs. In a few rows it says what comes in, who it is from and what it could do to you. Read them; there is no hurry.",
   "`take` puts in what came as a .zip. A row that begins with CAREFUL is a reason to say no."],
@@ -26,19 +26,45 @@
     {"of": "post/garden.zip", "is": "The file that came. On your own PC it is most often in Downloads, and a path with a blank in it stands in quotes."},
     {"of": "Its maker says", "in": "asks", "is": "What stands in quotes are the maker's words, and not WeaverOS's. Nobody has looked whether they are true."},
     {"of": "It cannot see your files", "in": "asks", "is": "The box it runs in keeps this, whoever made it. It is not a promise of the maker's."}],
-   "so": "Your yes is about this one, byte for byte. When a newer one comes, you are asked again."},
+   "so": "Your yes is about this one, byte for byte. When a newer one comes, you are asked again.",
+   "shows": [
+    "'garden' 1.0 is unpacked, and waits for the person's answer in the session's own dialog: it is installed, and opens, once they allow it it is boxed",
+    "the person allowed this build (build 6750e4bd): 'garden' 1.0 is installed, and open"],
+   "asks": [
+    "Put in 'garden'?",
+    "Its maker says: \"A bed with five plants, to water.\"",
+    "From the file \"garden.zip\", version 1.0. Nobody here knows who made it.",
+    "It has a window of its own and remembers what you do in it. It cannot see your files, use the internet or start other programs."]},
   {
    "say": "Now the other. Read what the window says before you answer it.",
    "type": "take post/gardden.zip",
    "real": "take <file.zip>",
    "answer": "no",
    "parts": [{"of": "CAREFUL", "in": "asks", "is": "A reason to say no, unless you know better. Here: the name is one letter away from one that you have."}],
-   "so": "It could do little harm, as it would be in the box as well. But it wants to be taken for something that it is not."},
-  {"say": "See what is here now.", "type": "apps", "so": "One garden, and it is Grace's. Of what you said no to, nothing is kept."}],
+   "so": "It could do little harm, as it would be in the box as well. But it wants to be taken for something that it is not.",
+   "shows": [
+    "'gardden' 1.0 is unpacked, and waits for the person's answer in the session's own dialog: it is installed, and opens, once they allow it it is boxed",
+    "refused: the person said no to 'gardden' 1.0: it is not put in, and nothing of it is left. They are asked again when they ask for it themselves"],
+   "asks": [
+    "Put in 'gardden'?",
+    "Its maker says: \"The garden, now with prizes.\"",
+    "From the file \"gardden.zip\", version 1.0. Nobody here knows who made it.",
+    "CAREFUL: Its name is nearly 'garden', which you have, and it is another.",
+    "It has a window of its own and remembers what you do in it. It cannot see your files, use the internet or start other programs."],
+   "refused": true},
+  {
+   "say": "See what is here now.",
+   "type": "apps",
+   "so": "One garden, and it is Grace's. Of what you said no to, nothing is kept.",
+   "shows": ["garden  1.0  boxed   open since 2026-12-25 00:01  keeps 495 bytes  by Robin: A bed with five plants, to water."]}],
  "ways": [
   {
    "say": "Yes to both. Now there are two gardens, and one of them is from nobody that you know.",
    "lines": [{"type": "take post/garden.zip", "answer": "yes"}, {"type": "take post/gardden.zip", "answer": "yes"}],
-   "done": [true, false, false]}],
+   "done": [true, false, false]},
+  {
+   "say": "No to both. Nothing is here, and Grace will ask how you like it.",
+   "lines": [{"type": "take post/garden.zip", "answer": "no"}, {"type": "take post/gardden.zip", "answer": "no"}],
+   "done": [false, true, true]}],
  "know": "A yes is about one thing, and not about all that comes after it.",
  "then": ["wrong-place"]}

@@ -12,8 +12,10 @@ Exit codes: 0 all of it holds, 1 something does not, 2 the command line.
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
@@ -236,6 +238,62 @@ class Room:
         self.close()
 
 
+class Folder:
+    """In a room's place where a quest has files and a shell's lines, and no session: a folder of its own, gone when this is closed.
+    It has no fence. So it is for the lines of this repository's own quests alone, and never for one that somebody typed."""
+
+    def __init__(self):
+        self.at, self.goal, self.made_of = "", None, None
+
+    def ask(self, row, answers=()):
+        if "same_of" in row:
+            return {"same": [r.rstrip() for r in row["same_of"]]}, []
+        if "make" in row or "anew" in row:
+            self.made_of = row.get("make", self.made_of)
+            self.close()
+            self.at = tempfile.mkdtemp(prefix="weaveros-book-")
+            for name, what in self.made_of["room"]["files"].items():
+                to = os.path.join(self.at, name)
+                os.makedirs(to if name.endswith("/") else os.path.dirname(to), exist_ok=True)
+                if what.startswith("text:"):
+                    with open(to, "w", encoding="utf-8", newline="\n") as f:
+                        f.write(what[5:])
+            got = {"made": True}
+        elif row.get("at") != "shell" or not (shell := shutil.which("powershell") or shutil.which("pwsh")):
+            raise No("this takes a session, or a PowerShell, which is not here")
+        else:
+            r = subprocess.run([shell, "-NoProfile", "-NonInteractive", "-Command", "[Console]::OutputEncoding = [Text.Encoding]::UTF8; " + row["run"]], cwd=self.at,
+                               capture_output=True, text=True, encoding="utf-8", timeout=60)
+            rows = [line.rstrip().replace(self.at, "{room}") for line in (r.stdout + r.stderr).splitlines()]
+            while rows and not rows[-1]:
+                rows.pop()
+            while rows and not rows[0]:
+                rows.pop(0)
+            got = {"came": rows, "ok": r.returncode == 0}
+        of = [self.is_so(each) for each in self.made_of.get("done", [])]
+        self.goal = {"done": all(of), "of": of}
+        return got, []
+
+    def is_so(self, row):
+        there = os.path.join(self.at, row.get("there") or row.get("gone") or row["file"])
+        if "file" not in row:
+            return os.path.exists(there) == ("there" in row)
+        try:
+            with open(there, encoding="utf-8-sig") as f:
+                return row["has"] in f.read()
+        except OSError:
+            return False
+
+    def close(self):
+        shutil.rmtree(self.at, ignore_errors=True) if self.at else None
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        self.close()
+
+
 def answers_of(step):
     said = step.get("answer", [])
     return [said] if isinstance(said, str) else said
@@ -276,7 +334,7 @@ class Run:
         self.tells(refused == step.get("refused", False), "%s: and is %srefused" % (where, "" if step.get("refused") else "not "), came) if refused or step.get("refused") else None
 
     def quest(self, name, q):
-        with Room(self.program) as room:
+        with Room(self.program) if q["room"].get("session", True) else Folder() as room:
             room.ask({"make": {"room": q["room"], "done": q["done"]}})
             self.tells(room.goal and not room.goal["done"], "%s: it is not done before it was begun" % name, room.goal)
             for n, step in enumerate(q["steps"], 1):

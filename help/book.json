@@ -34,14 +34,14 @@
    "title": "Keep your work",
    "says": "Git: save a state, bring one back, send it where others have it.",
    "quests": [],
-   "later": ["Two matters, two commits", "It was there yesterday", "Send it"],
+   "later": ["What did I do here yesterday?", "Keep this, and say why", "Last week's pond was better", "I want to try something wild", "It is only on this PC"],
    "words": ["commits", "commit", "push"]},
   {
    "id": "review",
    "title": "Look at somebody's work",
    "says": "Read a change, say something at a row, and take it in.",
    "quests": [],
-   "later": ["Read before you say yes", "Take it in"],
+   "later": ["Ada changed your gate, and asks you to look", "She has mended it"],
    "words": ["pulls"]},
   {
    "id": "agents",
@@ -70,4 +70,14 @@
    "says": "For who builds WeaverOS, or wants to know.",
    "quests": [],
    "later": [],
-   "words": ["load-weave", "unload-weave", "store-put", "store-get", "store-keys", "store-drop", "hand-over"]}]}
+   "words": ["load-weave", "unload-weave", "store-put", "store-get", "store-keys", "store-drop", "hand-over"]}],
+ "differs": [
+  {"form": "\\b\\d{4}-\\d\\d-\\d\\d\\b", "as": "{date}"},
+  {"form": "\\b\\d\\d:\\d\\d(:\\d\\d)?(\\.\\d+)?\\b", "as": "{time}"},
+  {"form": "\\b(\\d+(\\.\\d+)?) (seconds?|minutes?|hours?|days?|ms|s)\\b", "as": "{long}"},
+  {"form": "\\b(\\d+([.,]\\d+)?) (bytes|KB|MB|GB)\\b", "as": "{size}"},
+  {"form": "127\\.0\\.0\\.1:\\d+", "as": "{port}"},
+  {"form": "\\b(process|pid) \\d+", "as": "$1 {number}"},
+  {"form": "(#|\\bsteps? |\\bstep=)\\d+", "as": "$1{number}"},
+  {"form": "\\b(\\d+) steps?\\b", "as": "{number} steps"},
+  {"form": "\\b(?=[0-9a-f]*\\d)[0-9a-f]{8,64}\\b", "as": "{build}"}]}

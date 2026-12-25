@@ -8,6 +8,32 @@
   "name": {"is": "Which one, by its name and not by its folder."},
   "to": {"is": "Where it is to go. A folder that is there is gone into; any other is its new name. `back` is where it came from."}},
  "room": {"like": "work", "files": {"apps/tools/": ""}, "before": ["load garden work/garden/garden.wasm"]},
- "comes": [{"say": "See what would happen.", "type": "move garden apps/tools", "so": "Nothing is done yet. The same line with `now` at its end does it."}],
- "wrong": [{"say": "Nothing is called so.", "type": "move gardn apps/tools", "so": "`apps` has the names. A thing is moved by its name, wherever it stands."}],
+ "comes": [
+  {
+   "say": "See what would happen.",
+   "type": "move garden apps/tools",
+   "so": "Nothing is done yet. The same line with `now` at its end does it.",
+   "shows": [
+    "garden goes from {room}\\work\\garden to {room}\\apps\\tools\\garden: 2 files, 1.1 MB. Its window stays open.",
+    "  told       the session: where its library and its files are, and what comes back after a restart",
+    "  told       the yes that you gave for its files",
+    "  not known  scripts and shortcuts of your own elsewhere that name the old folder",
+    "Nothing is done yet: the same line with `now` at its end does it."]}],
+ "wrong": [
+  {
+   "say": "You said `now` before you had looked.",
+   "type": "move garden apps/tools now",
+   "so": "Read it, and type the same line once more: then it is done.",
+   "shows": [
+    "garden goes from {room}\\work\\garden to {room}\\apps\\tools\\garden: 2 files, 1.1 MB. Its window stays open.",
+    "  told       the session: where its library and its files are, and what comes back after a restart",
+    "  told       the yes that you gave for its files",
+    "  not known  scripts and shortcuts of your own elsewhere that name the old folder",
+    "Nothing is done yet, as you had not seen this just now: the same line once more does it."]},
+  {
+   "say": "Nothing is called so.",
+   "type": "move gardn apps/tools",
+   "so": "`apps` has the names. A thing is moved by its name, wherever it stands.",
+   "shows": ["refused: there is nothing called 'gardn' here"],
+   "refused": true}],
  "see": {"load": "open it from a file", "apps": "see which folder it runs from"}}

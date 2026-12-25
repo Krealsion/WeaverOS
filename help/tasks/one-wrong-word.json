@@ -30,7 +30,11 @@
     {"of": "Select-String", "is": "Windows' own way to look for words in files."},
     {"of": "notes/*.txt", "is": "Where to look: `*` stands for any name, so this is every .txt in notes."},
     {"of": ":1:", "in": "shows", "is": "The row of the file that it was found in."}],
-   "so": "Three places, and in one of them it is your cousin."},
+   "so": "Three places, and in one of them it is your cousin.",
+   "shows": [
+    "notes\\bread.txt:1:Ask Joana for some of her rye starter.",
+    "notes\\market.txt:1:Saturday: Joana's stall is the one by the fountain.",
+    "notes\\summer.txt:1:Joana, my cousin, comes in July with the children."]},
   {
    "say": "Put it right in the first of the two that you mean.",
    "at": "shell",
@@ -41,14 +45,19 @@
     {"of": "-replace 'Joana', 'Joanna'", "is": "The word as it stands there, and what comes in its place. Large and small letters are alike to it."},
     {"of": "|", "is": "Hands what comes out on the left to what stands on the right."},
     {"of": "Set-Content notes/bread.txt", "is": "Writes it into the file, in place of all that was in it."}],
-   "so": "It says nothing when all went well. So look afterwards."},
-  {"say": "And in the second.", "at": "shell", "type": "(Get-Content notes/market.txt) -replace 'Joana', 'Joanna' | Set-Content notes/market.txt", "so": "The third you leave as it is."},
+   "so": "It says nothing when all went well. So look afterwards.",
+   "shows": []},
+  {"say": "And in the second.", "at": "shell", "type": "(Get-Content notes/market.txt) -replace 'Joana', 'Joanna' | Set-Content notes/market.txt", "so": "The third you leave as it is.", "shows": []},
   {
    "say": "Look at all of them once more.",
    "at": "shell",
    "type": "Select-String 'Joana|Joanna' notes/*.txt",
    "parts": [{"of": "'Joana|Joanna'", "is": "Either of the two: here `|` stands between quotes, and means \"or\"."}],
-   "so": "Two are Joanna now, and one is Joana, as she should be."}],
+   "so": "Two are Joanna now, and one is Joana, as she should be.",
+   "shows": [
+    "notes\\bread.txt:1:Ask Joanna for some of her rye starter.",
+    "notes\\market.txt:1:Saturday: Joanna's stall is the one by the fountain.",
+    "notes\\summer.txt:1:Joana, my cousin, comes in July with the children."]}],
  "ways": [
   {
    "say": "All of them at once. That is quick, and your cousin has lost her name.",

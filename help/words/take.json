@@ -12,8 +12,26 @@
    "type": "take post/garden-2.zip",
    "answer": "yes",
    "parts": [{"of": "What it remembers goes on in this one", "in": "asks", "is": "Your plants are handed to the newer garden. `back garden` returns to the older one."}],
-   "so": "The window stays, and what is in it goes on. You may delete the .zip now."}],
+   "so": "The window stays, and what is in it goes on. You may delete the .zip now.",
+   "shows": [
+    "'garden' 1.1 is unpacked, and waits for the person's answer in the session's own dialog: it takes the place of 1.0 once they allow it it is boxed",
+    "the person allowed this build (build d7a832b9): 'garden' goes from 1.0 to 1.1, and goes on with what it keeps. `back garden` returns to 1.0"],
+   "asks": [
+    "Put in 'garden' 1.1?",
+    "From the file \"garden-2.zip\", version 1.1. Nobody here knows who made it.",
+    "You have 1.0. What it remembers goes on in this one, and `back garden` brings 1.0 back.",
+    "It has a window of its own and remembers what you do in it. It cannot see your files, use the internet or start other programs."]}],
  "wrong": [
-  {"say": "That is no .zip.", "type": "take post/letter.txt", "so": "Unpack nothing yourself: `take` wants the .zip as it came."},
-  {"say": "The file is not there.", "type": "take post/gardn.zip", "so": "Look at the whole path in the answer: that is where it was looked for."}],
+  {
+   "say": "That is no .zip.",
+   "type": "take post/letter.txt",
+   "so": "Unpack nothing yourself: `take` wants the .zip as it came.",
+   "shows": ["refused: letter.txt could not be taken: it is no .zip, or a broken one"],
+   "refused": true},
+  {
+   "say": "The file is not there.",
+   "type": "take post/gardn.zip",
+   "so": "Look at the whole path in the answer: that is where it was looked for.",
+   "shows": ["refused: gardn.zip could not be taken: there is no {room}\\post\\gardn.zip"],
+   "refused": true}],
  "see": {"get": "have one from the list, or from a page on GitHub", "load": "open one from the file of your own build", "drop": "be rid of it again"}}

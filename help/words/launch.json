@@ -6,6 +6,12 @@
  "changes": "changes",
  "parts": {"name": {"is": "Which one. `apps` has the names."}},
  "room": {"like": "garden", "before": ["close garden"]},
- "comes": [{"say": "Open it.", "type": "launch garden", "so": "It goes on where it was when it was closed."}],
- "wrong": [{"say": "The name is not quite right.", "type": "launch gardn", "so": "`apps` shows what you have, and `Tab` completes a name as you type it."}],
+ "comes": [{"say": "Open it.", "type": "launch garden", "so": "It goes on where it was when it was closed.", "shows": ["'garden' 1.0 is open"]}],
+ "wrong": [
+  {
+   "say": "The name is not quite right.",
+   "type": "launch gardn",
+   "so": "`apps` shows what you have, and `Tab` completes a name as you type it.",
+   "shows": ["refused: nothing called 'gardn' is installed. `apps` lists what is, and what can be had"],
+   "refused": true}],
  "see": {"take": "put one in that is not here yet", "close": "close it again", "open": "another word: it opens a text program in a window of its own"}}

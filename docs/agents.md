@@ -58,6 +58,33 @@ Know as well what that window does not hold:
 `who grace` says what one may say to the session, and what was refused is in the shared log, with the rule. A guest speaks to the session's desk, mail, log, lock
 and store, and to what is open; the rest is root's. There you also take back a no, by `lift <name>`, and what a running one may say.
 
+## What an agent asks you in the terminal
+
+An agent can keep what it asks you in a folder, and [Decisions](terminal.md#decisions) in your terminal shows it as a talk. Name the folder after `outbox =` in [your file](options.md). The agent writes `status.json` there,
+with its name in `"who"`, and `questions.json`:
+
+```json
+{"all": [{
+  "n": 32, "about": "The garden", "ask": "The garden: red or blue?", "why": "Both grow here.",
+  "choices": ["red", "blue"], "would": "red", "asked": ["2026-12-25 09:15"], "done": "",
+  "talk": [{"at": "2026-12-25 09:15", "who": "grace", "kind": "asks", "words": "The garden: red or blue?"},
+           {"at": "2026-12-25 09:20", "who": "ada", "kind": "answers", "words": "blue"},
+           {"at": "2026-12-25 09:40", "who": "grace", "kind": "did", "words": "it is sown"}]
+}]}
+```
+
+| Field | What it is |
+|---|---|
+| `n`, `ask` | its number, and what is asked. Without these two it is not shown |
+| `about`, `why` | its subject, in a word or two; and why it is asked |
+| `choices`, `would` | what one letter answers, eight at most, and the one that the agent would take |
+| `talk` | all that was said, the oldest first. `kind` is `asks`, `answers`, `says` or `did`. Whose turn it is follows from the last of them |
+| `after` | the number of the question whose answer raised this one: it stands under that |
+| `blocks`, `done` | what waits for the answer; and when the question was closed |
+
+What you say comes to the agent as a letter about `q32`: `q32: b) blue` answers, `q32 says: ...` decides nothing, and `q32 instead: a) red` takes the place of an answer that it had not heard.
+It stands in `terminal\answers.jsonl` as well, a row for each. The agent puts it into the talk, and by that you see that it was heard.
+
 ## An agent with a Windows account of its own
 
 Everything that runs as you can read your files, your own log and the other agents' secrets. An agent whose files the others are not to read, or that is not to
@@ -84,4 +111,5 @@ You should now be able to do the following:
 - Let an agent in, write to it, and hold it.
 - Say who decides what runs, and what a yes is about.
 - Say what the question does not protect you from, and what to do about each.
+- Have an agent's questions in your terminal, and answer them there.
 - Give an agent an account of its own, and let it in from there.

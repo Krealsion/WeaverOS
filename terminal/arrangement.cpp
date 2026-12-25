@@ -14,12 +14,12 @@ using zen::Rectangle;
 const std::vector<WidgetKind>& widget_kinds() {
   static const std::vector<WidgetKind> all{
       {"you", "You", "where you type, and what was said", {}},
-      {"decisions", "Decisions", "what waits for a word of yours, with its choices: one letter answers",
+      {"decisions", "Decisions", "the talk with who works for you: what waits for a word of yours, what they have, and what came of it",
        {{"why", "whether the reason stands under each", "chosen", {"chosen", "all", "none"}},
         {"first", "which come first: what holds something up and then the newest, the newest, or the oldest", "urgent", {"urgent", "new", "old"}},
-        {"rows", "how many rows each has that is not chosen", "1", {"1", "2", "4"}},
+        {"rows", "how many rows each has that is not chosen", "2", {"1", "2", "4"}},
         {"show", "how many at most", "20", {"5", "10", "20", "50"}},
-        {"answered", "whether those that you answered stay in sight until they are done", "yes", {"yes", "no"}}}},
+        {"answered", "whether those that you answered stay in sight until something comes of them", "yes", {"yes", "no"}}}},
       {"agents", "Agents", "who works for you, at what, and how it ended",
        {{"show", "those who work now, those of the last hour besides with the rest as one row, or all", "recent", {"going", "recent", "all"}},
         {"most", "how many at most", "30", {"10", "20", "30", "60"}},

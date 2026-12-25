@@ -115,9 +115,9 @@ std::vector<std::pair<std::size_t, std::size_t>> broken(const std::string& text,
         if (took > letters && cut > from) break;
         cut = next;
       }
-      // Between words where there is a place, so that a word is not cut when it need not be.
+      // Between words where there is a place, so that a word is not cut when it need not be; where it is narrow, at any place.
       const std::size_t gap = text.rfind(' ', cut);
-      if (gap != std::string::npos && gap > from && gap + 1 < end && cut - gap < letters / 2) cut = gap + 1;
+      if (gap != std::string::npos && gap > from && gap + 1 < end && (letters < 40 || cut - gap < letters / 2)) cut = gap + 1;
       out.emplace_back(from, cut);
       from = cut;
     }
@@ -161,6 +161,12 @@ void LineEditor::set(std::string words) {
 void LineEditor::hand(std::string words) {
   set(std::move(words));
   _undo.forget(), _handed = true;
+}
+void LineEditor::turn_to(std::string* text) {
+  if (text == _text) return;
+  _text = text, _undo.forget(), _handed = false, _waits.clear();
+  ready_letters(*_text);
+  _caret = _anchor = _text->size(), _blink = 0;
 }
 double LineEditor::fit_height(double width) {
   return tall() * double(std::min<std::size_t>(broken(*_text, across(width)).size(), 8));

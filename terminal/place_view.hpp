@@ -38,7 +38,7 @@ struct PageRow {
   /// windows, and never wider than one reads with ease. Sheet: what is typed or came out, its letters all as wide.
   /// Kept: a sentence worth keeping, large and by itself, that comes up slowly when it is there for the first time.
   enum class Shape { Usual, Title, Heading, Sentence, Sheet, Kept };
-  enum class Tone { Plain, Strong, Faint, Good, Ask, Bad };
+  enum class Tone { Plain, Strong, Faint, Good, Ask, Bad, Mine };
   std::string id;   ///< by which it is chosen; empty: it is only there to be read
   std::string mark; ///< the key that chooses it
   std::string sign; ///< before it: a dot, a question mark
@@ -63,6 +63,16 @@ struct PageRow {
   bool with_it = false;             ///< it belongs to the row that is chosen: both are to be seen
   bool apart = false;               ///< some room is left over it
   int least = 0;                    ///< room for so many rows is kept, so that what is under it stays where it is
+  std::vector<PageRow> talk = {}; ///< what was said about it, each a row of its own under it, before its deeds
+  bool spare = false; ///< what stands at its end gives way to the words where the place is narrow
+};
+/// A line for the person's own words, under the chosen row. It is the same one through all that comes in meanwhile.
+struct OwnLine {
+  std::string to;               ///< what it is about; empty: there is none
+  std::string* words = nullptr; ///< what stands on it, which outlasts the place
+  std::string hint;             ///< stands there as long as nothing else does
+  std::function<std::string()> does; ///< what Enter does with these words, said under them before it is pressed
+  std::function<void()> enter, changed;
 };
 struct Page {
   std::string title, count; ///< "Decisions", "3 open"
@@ -75,6 +85,7 @@ struct Page {
   bool to_end = false;      ///< the other half shows its end
   bool down = false;        ///< something came at the end of the first half, and is to be seen
   int widest = 0;           ///< no wider than so many letters, though there is more room: a row's end is to be near its beginning
+  OwnLine own = {};
 };
 
 /// Things to do, one after the other, as buttons or as words with their marks. `live`: whether their keys count now; `before`:
@@ -88,9 +99,15 @@ public:
   /// `at`: the number by which one gets there. Built anew only when something is other than it was.
   void show(Page page, const std::string& chosen, const std::string& at, bool buttons);
   const Page& page() const { return _page; }
+  /// The keys are in it: its own, or those of the line for the person's own words.
+  bool has_keys() const { return focused() || writing(); }
+  bool writing() const;
+  void write(std::vector<Stroke> next = {}); ///< takes the keys to that line, when there is one, and what came with them
+  void sleeps(bool now);
+  const zen::Rectangle& caret() const;
   std::function<void(const std::string& id)> on_choose;
   std::function<void()> on_clicked_in; ///< something in it was done by a click
-  std::vector<Stroke> heard() { return std::exchange(_heard, {}); }
+  std::vector<Stroke> heard();
   std::function<bool(const Stroke&)> not_mine;
   std::string words() const override; ///< all of it, for a check
   zen::ScrollView& body() { return *_body; }
@@ -115,12 +132,13 @@ protected:
   void update(double dt) override;
 
 private:
+  void add_row(zen::Layout& to, const PageRow& r, bool buttons, double w, double gap);
   Page _page;
   std::string _chosen, _at, _sign;
   bool _buttons = false;
   zen::Layout* _head = nullptr;
   zen::Layout* _foot = nullptr;
-  void fill_with(zen::ScrollView& to, const std::vector<PageRow>& rows);
+  void add_shaped(zen::Layout& to, const PageRow& r, bool buttons, double w, double gap);
   zen::Layout* _middle = nullptr;
   zen::ScrollView* _body = nullptr;
   zen::ScrollView* _side = nullptr;
@@ -128,6 +146,11 @@ private:
   zen::Vector2 _side_scrolled;
   std::string _kept; ///< the sentence that is there now
   double _kept_for = 0;
+  zen::Layout* _above = nullptr; ///< its rows as far as the chosen one; the line for one's own words stands under them
+  zen::Layout* _own = nullptr;
+  zen::Layout* _own_box = nullptr;
+  class OwnEditor* _own_line = nullptr;
+  zen::Layout* _below = nullptr;
   zen::Component* _chosen_row = nullptr;
   zen::Component* _chosen_last = nullptr; ///< of what belongs to it
   bool _reveal = false;

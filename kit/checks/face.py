@@ -1,6 +1,6 @@
 """face: the terminal's own window as a person arranges it: its keys, the whole screen, the places it is split into, and what
 stands in them. For terminal/actions, arrangement, places and widgets. On a desktop that is not shown (apart.py)."""
-CHECK = {"seconds": 60, "needs": ["desk"], "parts": {"keys": {}, "full": {"needs": ["desk", "windows"]}, "places": {}, "decisions": {},
+CHECK = {"seconds": 60, "needs": ["desk"], "parts": {"keys": {}, "full": {"needs": ["desk", "windows"]}, "places": {}, "decisions": {}, "talk": {}, "unsent": {},
                                                       "rows": {}, "faces": {}, "anew": {}, "otherwise": {"needs": ["desk", "windows"]}}}
 
 import json
@@ -184,7 +184,8 @@ def decisions(p):
     box = outbox(p, [asks(7, "Boxed or native?", ["boxed", "native"]), asks(8, "And what else?"), asks(9, "Look at this", kind="alert"), asks(10, "Tea or coffee?", ["tea", "coffee"]), asks(3, "Long ago?", ["yes"], answered="x", answer="yes")])
     t = p.begin()
     p.that("over the whole screen there are five places from the beginning", t.until(lambda: t.shows()["full"] and what(t) == ["decisions", "letters", "you", "agents", "status"]), t.shows()["places"])
-    p.that("what is open stands there, an alert first, and what was answered does not", t.until(lambda: "Decisions (1 of 4)" in words(t, "decisions")) and "1 ! Look at this" in words(t, "decisions") and "Long ago" not in words(t, "decisions"), words(t, "decisions"))
+    p.that("what is open stands there, an alert first", t.until(lambda: "Decisions (1 of 4)" in words(t, "decisions")) and "1 ! Look at this" in words(t, "decisions"), words(t, "decisions"))
+    p.that("under it what vision has, with what was said", "vision has these\n  5 \u2713 Long ago?  you: yes  | heard\n" in words(t, "decisions"), words(t, "decisions"))
     t.type("half a line")
     t.key(digit(1), apart.ALT)
     t.until(lambda: t.shows()["at"] == "decisions")
@@ -193,35 +194,41 @@ def decisions(p):
     p.that("its number opens one, with its choices and which one the asker would take", t.until(lambda: "> 2 ? Boxed or native?" in words(t, "decisions")) and "[a] boxed  (vision would)" in words(t, "decisions") and "[c] Compare them first" in words(t, "decisions"), words(t, "decisions"))
     time.sleep(0.5)
     t.send(1, "b")
-    p.that("one letter answers", t.until(lambda: "You answer: q7: b) native" in words(t, "decisions")), words(t, "decisions"))
+    p.that("one letter answers, and that stands there at once", t.until(lambda: "you:  native  | just now" in words(t, "decisions")), words(t, "decisions"))
     p.that("and nothing is sent for some seconds", "native" not in letters(p) and "[u] Take it back" in words(t, "decisions"), letters(p))
     t.send(1, "u")
     p.that("in which u takes it back: then it waits again, and nobody hears of it", t.until(lambda: "[b] native" in words(t, "decisions")) and own.stays(lambda: "native" not in letters(p), 6.5, 0.5), words(t, "decisions"))
     t.send(1, "b")
-    p.that("one that stays goes as a letter, with its number", t.until(lambda: "You answered: q7: b) native" in words(t, "decisions"), 12) and "joshua -> vision on q7: q7: b) native" in letters(p), (words(t, "decisions"), letters(p)))
+    p.that("one that stays goes as a letter, with its number", t.until(lambda: "you:  native" in words(t, "decisions") and "It is with vision, who has not heard it yet" in words(t, "decisions"), 12) and "joshua -> vision on q7: q7: b) native" in letters(p), (words(t, "decisions"), letters(p)))
     with open(os.path.join(p.data, "terminal", "answers.jsonl"), encoding="utf-8") as f:
-        p.that("and it is kept, for a terminal that begins anew", json.loads(f.read().splitlines()[-1])["answer"] == "q7: b) native")
+        row = json.loads(f.read().splitlines()[-1])
+    p.that("and it is kept, for a terminal that begins anew", (row["question"], row["kind"], row["answer"], row["letter"]) == ("q7", "answers", "q7: b) native", "yes"), row)
     p.that("one letter came of it", letters(p).count("->") == 1, letters(p))
     t.send(1, "4")
     t.until(lambda: "> 4 ? Tea" in words(t, "decisions"))
     time.sleep(0.5)
     t.send(1, "a"), t.send(1, "a"), t.send(1, "a")
-    p.that("the same letter pressed three times answers one", t.until(lambda: "You answer: q10: a) tea" in words(t, "decisions")) and words(t, "decisions").count("You answer:") == 1, words(t, "decisions"))
+    p.that("the same letter pressed three times answers one", t.until(lambda: "you:  tea  | just now" in words(t, "decisions")) and words(t, "decisions").count("just now") == 1, words(t, "decisions"))
     t.send(1, "3")
     t.until(lambda: "> 3 ? And what else?" in words(t, "decisions"))
     time.sleep(0.5)
     t.send(1, "i")
-    p.that("one without choices begins a letter about it, at the line", t.until(lambda: t.shows()["at"] == "you" and t.shows()["line"] == "post vision --about q8 q8: "), t.shows()["line"])
+    t.send(1, "a new one")
+    p.that("one without choices is answered in one's own words, right there", t.until(lambda: "[i] a new one" in words(t, "decisions")) and t.shows()["at"] == "decisions" and t.shows()["line"] == "half a line", words(t, "decisions"))
+    t.key(apart.ENTER)
+    p.that("and Enter says them", t.until(lambda: "you:  a new one  | just now" in words(t, "decisions")), words(t, "decisions"))
+    t.send(1, "u")
+    p.that("taken back, they stand on their line again", t.until(lambda: "[i] a new one" in words(t, "decisions") and "just now" not in words(t, "decisions").split("> 3 ")[1]), words(t, "decisions"))
     t.key(apart.ESCAPE)
-    p.that("and what stood there is there again", t.until(lambda: t.shows()["line"] == "half a line"), t.shows()["line"])
+    t.until(lambda: t.shows()["at"] == "you")
     outbox(p, [asks(7, "Boxed or native?", ["boxed", "native"], answered="now", answer="native"), asks(11, "Something \u202enew\x1b[2J?", ["yes", "no"])], now={"words": "at work", "since": ""})
-    p.that("the file is read again as it changes, and nothing in it steers", t.until(lambda: "Something <202E>new" in words(t, "decisions") and "Boxed" not in words(t, "decisions") and "\x1b" not in words(t, "decisions")), words(t, "decisions"))
+    p.that("the file is read again as it changes, and nothing in it steers", t.until(lambda: "Something <202E>new" in words(t, "decisions") and "Boxed or native?  you: native  | heard" in words(t, "decisions") and "\x1b" not in words(t, "decisions")), words(t, "decisions"))
     t.key(digit(1), apart.ALT)
     t.until(lambda: t.shows()["at"] == "decisions")
     outbox(p, [asks(12, "Another?", ["yes", "no"], kind="alert"), asks(11, "Something?", ["yes", "no"])])
     t.until(lambda: "Another?" in words(t, "decisions"))
     t.send(1, "a")
-    p.that("a letter that was on its way as the rows changed answers nothing", own.stays(lambda: "You answer" not in words(t, "decisions"), 0.3), words(t, "decisions"))
+    p.that("a letter that was on its way as the rows changed answers nothing", own.stays(lambda: "just now" not in words(t, "decisions"), 0.3), words(t, "decisions"))
     for junk in ("", "[]", "{\"all\": 7}", "{\"all\": [1, {}, {\"n\": \"x\"}, null]}", "{" * 90000):
         with open(os.path.join(box, "questions.json"), "w") as f:
             f.write(junk)
@@ -232,7 +239,7 @@ def decisions(p):
     t.until(lambda: "Last?" in words(t, "decisions"))
     time.sleep(0.6)
     t.send(1, "a")
-    t.until(lambda: "You answer: q13" in words(t, "decisions"))
+    t.until(lambda: "you:  yes  | just now" in words(t, "decisions"))
     t.key(apart.ESCAPE)
     t.until(lambda: t.shows()["at"] == "you")
     t.clear()
@@ -240,6 +247,145 @@ def decisions(p):
     t.until(lambda: t.row().startswith("quit"))
     t.key(apart.ENTER)
     p.that("`quit` takes an answer along that could still be taken back", until(lambda: not t.running(), 10) and "q13: a) yes" in letters(p), letters(p)[-200:])
+
+
+def said(who, kind, says, minutes=0):
+    """A row of the talk; `minutes`: so far off is the clock of who wrote it down."""
+    return {"at": time.strftime("%Y-%m-%d %H:%M", time.localtime(time.time() + 60 * minutes)), "who": who, "kind": kind, "words": says}
+
+
+def about(n, subject, ask, choices, *talk, **more):
+    """A question with its talk, as an agent keeps it now."""
+    return dict(asks(n, "%s: %s" % (subject, ask), choices, about=subject), talk=[said("vision", "asks", "%s: %s" % (subject, ask), -60), *talk], **more)
+
+
+def hints(t):
+    """All that is drawn in Decisions, also what stands under the line for one's own words."""
+    return " ".join(s[0] for x in t.shows()["places"] if x["what"] == "decisions" for s in x["spots"])
+
+
+def order(t):
+    """The subjects in Decisions, from the top."""
+    import re
+    return re.findall(r"^[> ] (?:\d )?[?!\u2713\u00b7\u25cf] (\w+)", words(t, "decisions"), re.M)
+
+
+def talk(p):
+    """A whole conversation in one place: asked, answered, heard, done, and what that raised."""
+    os.makedirs(os.path.join(p.data, "terminal", "faces"), exist_ok=True)
+    p.write("faces/full.txt", "split across 40\n  decisions\n  you\n")
+    wall, end, parts = ("should both run at the same time?", ["at the same time", "one waits"]), ("should it have an end?", ["yes", "it never ends"]), ("shall they stay together?", ["yes", "no"])
+    rest = [about(33, "Realm", *end), about(36, "Widgets", *parts)]
+    outbox(p, [about(32, "Realm", *wall), *rest])
+    t = p.begin()
+    here = lambda: words(t, "decisions")  # noqa: E731
+    p.that("what it is about stands before each question, and those about the same stand together", t.until(lambda: "Realm  Should both run at the same time?" in here() and "Realm  Should it have an end?" in here()) and order(t) in (["Realm", "Realm", "Widgets"], ["Widgets", "Realm", "Realm"]), here())
+    t.key(digit(1), apart.ALT)
+    t.until(lambda: t.shows()["at"] == "decisions")
+    was = order(t)
+    time.sleep(0.5)
+    n = next(int(x[2]) for x in here().split("\n") if "Should both" in x)
+    t.send(1, str(n))
+    t.until(lambda: "[a] at the same time  (vision would)" in here())
+    time.sleep(0.5)
+    t.send(1, "a")
+    p.that("an answer stands in its place at once, and no row moves", t.until(lambda: "> %d \u2713 Realm" % n in here() and "you:  at the same time  | just now" in here()) and order(t) == was, here())
+    p.that("it goes, and it is said that nobody has heard it yet", t.until(lambda: "It is with vision, who has not heard it yet" in here(), 12) and "on q32: q32: a) at the same time" in letters(p) and order(t) == was, (here(), letters(p)))
+    for off in (-10, 10):  # their clock and that of who writes it down need not agree
+        yes = said("krealsion", "answers", "at the same time", off)
+        outbox(p, [about(32, "Realm", *wall, yes), *rest])
+        p.that("heard, it says so, and whose turn it is (a clock %d minutes off)" % off, t.until(lambda: "vision heard it. What comes of it will stand here" in here()) and "| heard " in here() and here().count("you:  at the same time") == 1, here())
+    did, more = said("vision", "did", "in the plan"), about(39, "Realm", "who holds the wall?", ["the guards", "it pauses"], after=32)
+    outbox(p, [about(32, "Realm", *wall, yes, did), *rest, more, about(40, "Garden", "red or blue?", ["red", "blue"])])
+    t.until(lambda: "Who holds the wall?" in here())
+    t.send(1, "a")
+    p.that("what the answer raised comes in the same place, under all that was said", t.until(lambda: "> %d ? Realm" % n in here()) and here().index("you:  at the same time") < here().index("done:  in the plan") < here().index("Who holds the wall?") < here().index("[a] the guards"), here())
+    p.that("a letter that was on its way answers nothing there", own.stays(lambda: "just now" not in here(), 0.3), here())
+    p.that("and what was said before stands before it, once", here().count("you:  at the same time") == 1, here())
+    p.that("a new one moves nothing: it comes in at the end, and the title says so", order(t) == was + ["Garden"] and "just come in" in here() and "1 new)" in here(), here())
+    # one's own words, and what comes in while they are written
+    t.send(1, "i")
+    t.send(1, "the oldest guard")
+    p.that("the row under one's own words says what Enter does", t.until(lambda: "Enter: your answer" in hints(t)), hints(t))
+    outbox(p, [about(32, "Realm", *wall, yes, did), *rest, dict(more, done="2026-12-25 00:30", came="settled"), about(41, "Realm", "how old is old?", ["40", "60"], after=39)])
+    p.that("another question that comes in meanwhile takes none of them", t.until(lambda: "How old is old?" in here()) and "[i] the oldest guard" in here() and t.until(lambda: "to q39" in hints(t)), (here(), hints(t)))
+    t.key(apart.ENTER)
+    p.that("they go to the one that they were begun for, which was closed by then", t.until(lambda: "on q39: q39 says: the oldest guard" in letters(p), 12), letters(p))
+    # what decides nothing
+    outbox(p, [about(32, "Realm", *wall, yes, did, done="2026-12-25 00:40"), about(36, "Widgets", *parts)])
+    t.until(lambda: "How old" not in here())
+    time.sleep(0.5)
+    t.send(1, str(1 + order(t).index("Widgets")))
+    t.until(lambda: "[a] yes" in here())
+    time.sleep(0.5)
+    t.key(apart.ENTER)
+    t.send(1, "What is a part?")
+    p.that("words that ask back leave it open, and that is said before", t.until(lambda: "Enter asks back; the question stays open" in hints(t)), hints(t))
+    t.key(apart.ENTER)
+    p.that("they go as what they are", t.until(lambda: "on q36: q36 says: What is a part?" in letters(p), 12), letters(p))
+    what_, so = said("krealsion", "says", "What is a part?"), said("vision", "says", "A button, or a row.")
+    outbox(p, [about(32, "Realm", *wall, yes, did, done="2026-12-25 00:40"), about(36, "Widgets", *parts, what_, so)])
+    p.that("explained, it waits for an answer again, with its choices", t.until(lambda: "A button, or a row." in here() and "[b] no" in here()) and "(1 open)" in here(), here())
+    # another answer in the place of one that nobody heard yet
+    time.sleep(0.5)
+    t.send(1, "a")
+    t.until(lambda: "[u] Answer otherwise" in here(), 12)
+    t.send(1, "u")
+    t.until(lambda: "[u] Leave it as it is" in here())
+    time.sleep(0.5)
+    t.send(1, "b")
+    p.that("until it is heard it can be another, and only that one stands there", t.until(lambda: "on q36: q36 instead: b) no" in letters(p), 12) and t.until(lambda: "you:  no" in here()) and "you:  yes" not in here(), (here(), letters(p)))
+    # one that is over, by the mouse, with buttons
+    no = said("krealsion", "answers", "no")
+    outbox(p, [about(32, "Realm", *wall, yes, did, done="2026-12-25 00:40"), about(36, "Widgets", *parts, what_, so, no, said("vision", "did", "each goes by itself now"), done="2026-12-25 00:41")])
+    t.until(lambda: "each goes by itself now" in here())
+    t.key(apart.ESCAPE)
+    t.until(lambda: t.shows()["at"] == "you")
+    t.key(F2)
+    p.that("what one has seen is folded away once one goes", t.until(lambda: "2 earlier" in here() and "Widgets" not in here()), here())
+    outbox(p, [about(32, "Realm", *wall, yes, did, said("vision", "did", "built: 3f2a1c"), done="2026-12-25 00:45"), about(36, "Widgets", *parts, what_, so, no, said("vision", "did", "each goes by itself now"), done="2026-12-25 00:41")])
+    p.that("and what came of one since then stands there, with its sentence", t.until(lambda: "since you looked" in here() and "Realm  built: 3f2a1c" in here()) and "1 earlier" in here(), here())
+    p.that("a click opens the others", click(t, "decisions", "1 earlier") and t.until(lambda: "Widgets  each goes by itself now" in here()), here())
+    p.that("one of them opens, with all that was said", click(t, "decisions", "each goes by itself now") and t.until(lambda: "A button, or a row." in here() and "say something, and it is open again" in here()), here())
+    p.that("a click takes the keys to the line for one's own words", click(t, "decisions", "[i] say something") and (t.send(1, "but slower"), t.until(lambda: "[i] but slower" in here() and "this is open again" in hints(t)))[1], (here(), hints(t)))
+    t.key(apart.ENTER)
+    p.that("which opens it again", t.until(lambda: "you:  but slower  | just now" in here()) and t.until(lambda: "on q36: q36 says: but slower" in letters(p), 12), (here(), letters(p)))
+    outbox(p, [about(32, "Realm", *wall, yes, did, done="2026-12-25 00:45"), about(33, "Realm", *end)])
+    t.until(lambda: "Should it have an end?" in here())
+    click(t, "decisions", "Should it have an end?")
+    p.that("one click answers", t.until(lambda: "[b] it never ends" in here()) and click(t, "decisions", "[b] it never ends") and t.until(lambda: "you:  it never ends  | just now" in here()), here())
+    p.that("and one takes it back", click(t, "decisions", "Take it back") and t.until(lambda: "[b] it never ends" in here()), here())
+    p.that("each word went once", sorted(x.split(": ", 1)[1] for x in letters(p).splitlines() if " on q" in x) == sorted(["q32: a) at the same time", "q39 says: the oldest guard", "q36 says: What is a part?", "q36: a) yes", "q36 instead: b) no", "q36 says: but slower"]), letters(p))
+
+
+def unsent(p):
+    """What is said without a session waits in the file, and goes as a letter once there is one: also from another terminal."""
+    outbox(p, [about(32, "Realm", "should both run?", ["both", "one waits"]), about(33, "Realm", "should it end?", ["yes", "no"])])
+    t = p.begin()
+    file, here = os.path.join(p.data, "terminal", "answers.jsonl"), lambda: words(t, "decisions")
+    rows_of = lambda: [json.loads(x) for x in open(file, encoding="utf-8").read().splitlines()] if os.path.exists(file) else []  # noqa: E731
+    p.s.stop()
+    t.until(lambda: not t.let_in(), 15)
+    t.key(digit(1), apart.ALT)
+    t.until(lambda: t.shows()["at"] == "decisions")
+    time.sleep(0.5)
+    t.send(1, "a")
+    p.that("without a session an answer is kept in the file, and that is said", t.until(lambda: "It is kept, and goes to vision once the session is there" in here(), 12) and [(r["question"], r["answer"][5:], r["letter"]) for r in rows_of()][0][1:] == (rows_of()[0]["answer"][5:], "no"), (here(), rows_of()))
+    first = rows_of()[0]
+    t.key(apart.ENTER)
+    t.send(1, "and \"soon\", \\ please")
+    t.until(lambda: "and \"soon\"" in here())
+    t.key(apart.ENTER)
+    p.that("so are one's own words, letter by letter", t.until(lambda: len(rows_of()) == 2, 12) and rows_of()[1]["kind"] == "says" and rows_of()[1]["answer"] == first["question"] + " says: and \"soon\", \\ please", rows_of())
+    t.end()
+    t.start()
+    p.that("another terminal knows of both", t.until(lambda: "and \"soon\"" in here() and "you: " in here(), 15), here())
+    p.s.start()
+    p.that("and sends them once the session is there, in their order", t.until(lambda: letters(p).count(" on q") == 2, 20) and letters(p).index(first["answer"]) < letters(p).index("says: and \"soon\", \\ please"), letters(p))
+    p.that("their rows say so", t.until(lambda: [r["letter"] for r in rows_of()] == ["yes", "yes"]) and rows_of()[0]["answer"] == first["answer"], rows_of())
+    t.end()
+    t.start()
+    p.that("so none goes twice", t.until(lambda: t.let_in() and "and \"soon\"" in here(), 15) and own.stays(lambda: letters(p).count(" on q") == 2, 3, 0.5), letters(p))
 
 
 def faces(p):
@@ -329,7 +475,7 @@ def rows(p):
     t.until(lambda: t.shows()["at"] == "you")
     outbox(p, [asks(7, "Boxed or native?", ["boxed", "native"])])
     t.until(lambda: "[b] native" in words(t, "decisions"))
-    p.that("one click answers", click(t, "decisions", "[b] native") and t.until(lambda: "You answer: q7: b) native" in words(t, "decisions")), words(t, "decisions"))
+    p.that("one click answers", click(t, "decisions", "[b] native") and t.until(lambda: "you:  native  | just now" in words(t, "decisions")), words(t, "decisions"))
     p.that("and one takes it back", click(t, "decisions", "Take it back") and t.until(lambda: "[b] native" in words(t, "decisions")), words(t, "decisions"))
     n = len(what(t))
     p.that("one on `Close it` closes the place that it stands in", click(t, "status", "[x] Close it") and t.until(lambda: len(what(t)) == n - 1 and "status" not in what(t)) and t.running(), what(t))
@@ -360,7 +506,7 @@ def anew(p):
         t.until(lambda: t.shows()["at"] == "decisions")
         time.sleep(0.5)
         t.send(1, "a")
-        t.until(lambda: "You answer: q7: a) boxed" in words(t, "decisions"))
+        t.until(lambda: "you:  boxed  | just now" in words(t, "decisions"))
         t.key(apart.ESCAPE)
         t.until(lambda: t.shows()["at"] == "you")
         t.type("restart")
@@ -368,7 +514,7 @@ def anew(p):
         t.key(apart.ENTER)
         p.that("`restart` sends an answer that could still be taken back, and opens the terminal anew", t.became_another(40) and t.until(t.let_in, 15), t.said()[-300:])
         p.that("it is over the whole screen still, split as it was, with its buttons", t.until(lambda: t.shows()["full"] and what(t) == ["you", "decisions"] and t.shows()["buttons"]), t.shows()["places"])
-        p.that("and knows what was answered", t.until(lambda: "You answered: q7: a) boxed" in words(t, "decisions")), words(t, "decisions"))
+        p.that("and knows what was answered", t.until(lambda: "you:  boxed" in words(t, "decisions") and "just now" not in words(t, "decisions")), words(t, "decisions"))
         letter = p.s.guest("mail", who="vision")
         p.that("which went once", letter.count("q7: a) boxed") == 1, letter)
     finally:
@@ -402,7 +548,7 @@ def otherwise(p):
     p.that("Escape keeps nothing, and the terminal stays", t.until(lambda: not t.shows()["card"]) and t.shown() and len(os.listdir(folder)) == n, os.listdir(folder))
 
 
-PARTS = {"keys": (keys, {}), "full": (full, {}), "places": (places, {}), "decisions": (decisions, {}), "rows": (rows, {}), "faces": (faces, {}), "anew": (anew, {"up": False}), "otherwise": (otherwise, {})}
+PARTS = {"keys": (keys, {}), "full": (full, {}), "places": (places, {}), "decisions": (decisions, {}), "talk": (talk, {}), "unsent": (unsent, {}), "rows": (rows, {}), "faces": (faces, {}), "anew": (anew, {"up": False}), "otherwise": (otherwise, {})}
 
 if __name__ == "__main__":
     sys.exit(own.tried(Part, PARTS))

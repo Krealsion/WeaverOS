@@ -1,7 +1,7 @@
 """test_learn: what an agent is told that has never been here, by the server's first words, its tools and nothing else: in a
 clone, in the folder that is handed out, and before it is let in. Each line and each page that it is sent to is there.
 """
-CHECK = {"seconds": 30}
+CHECK = {"seconds": 60}
 
 import json
 import os
@@ -67,12 +67,15 @@ def main():
         c.that("nobody is asked who they are where that is known", not any("as" in t["inputSchema"]["properties"] for t in new.tools))
         c.that("a client may call what only looks without asking", [t["annotations"].get("readOnlyHint") for t in new.tools] == [None, True, False])
         c.that("who has never been here is told by `context` what this is, what is open, and where `weaveros.py` is",
-               "WeaverOS runs a person's own small applications" in first and "Open now: garden." in first and "`weaveros.py` is in %s." % REPO in first and "weaveros.py new score" in first, first)
+               "WeaverOS runs a person's own small applications" in first and "Open now: garden." in first and "`weaveros.py` is in %s." % REPO in first and "weaveros.py\" new score" in first, first)
         c.that("and by `learn` too, also as somebody says it who mistook the marks and the tool's name for the line", again.splitlines()[:9] == page.splitlines()[:9] == first.splitlines()[:9] and not bad, page[:300])
-        c.that("no more than a small model can hold", len(first) < 4000, len(first))
+        c.that("no more than a small model can hold", len(first) < 4600, len(first))
+        whole = "%s \"%s/weaveros.py\"" % ("python" if system.WINDOWS else "python3", REPO.replace("\\", "/"))
+        said = [x for x in first.splitlines() if "weaveros.py" in x and not x.startswith("`weaveros.py` is in")]
+        c.that("each of its commands can be said as it stands, from any folder: a small model does not put a path and a command together", len(said) >= 3 and all(whole + " " in x for x in said), said)
 
         rows = "\n".join(row for row in first.splitlines() if row.startswith(("| `", "- `docs")))
-        lines = [x for x in re.findall(r"`([a-z][^`]*)`", rows) if x not in ("launch garden", "inbox", "garden", "read")]  # an application is not installed here
+        lines = [x for x in re.findall(r"`([a-z][^`]*)`", rows) if x not in ("launch garden", "inbox", "garden", "read", "type:rose", "press:Enter")]  # an application is not installed here
         lines = [x.replace("click:Water", "click:10,10") for x in lines] + ["keep note first: seen", "help read"]
         got = new.ask(*lines)
         c.that("each line that the page names is one", len(lines) > 10 and not [x for x, (text, bad) in zip(lines, got) if bad], [(x, text[:200]) for x, (text, bad) in zip(lines, got) if bad])
@@ -81,11 +84,23 @@ def main():
         c.that("once it keeps something, `context` is about that, and says where to learn", "note first: seen" in text and "`learn`" in text and "## Look around" not in text, text)
         new.ask("loom stop")
 
-        asked = {"How do I make an application?": "weaveros.py new", "how can i build a small game": "weaveros.py new", "what is this?": "You are a guest", "What can I do here?": "`status`",
-                 "where are the examples?": "zengine/examples", "learn make": "weaveros.py make", "learn sound": "docs/", "how does one let an agent in?": "docs/agents.md"}
+        asked = {"How do I make an application?": "weaveros.py\" new", "how can i build a small game": "weaveros.py\" new", "what is this?": "You are a guest", "What can I do here?": "`status`",
+                 "where are the examples?": "zengine/examples", "learn make": "weaveros.py\" make", "learn sound": "docs/", "how does one let an agent in?": "docs/agents.md"}
         got = new.ask(*asked)
         for (q, wants), (text, _) in zip(asked.items(), got):
             c.that("`%s` gets an answer that helps" % q, wants in text and "Traceback" not in text, text[:400])
+        # ---- as a model of 4 billion, which made an application by this, said it ----
+        (page, bad), (many, _), (press, _) = new.ask("read AGENTS.md", "docs search buttons", "docs/start.md")
+        c.that("a page that is asked for as a window is read all the same", not bad and "For an agent" in page and "Building applications" in press, page[:200])
+        c.that("`buttons` finds what the pages say of a button", "What it is made of" in many and "no section says" not in many, many[:400])
+        text, bad = new.ask('python "C:/x/weaveros.py" new score')
+        c.that("a command for a shell is told where it belongs", bad and "command for a shell" in text and "Of the pages" not in text, text)
+        text, bad = new.ask("read nothing")
+        c.that("what the session refuses is an error to the client too", bad and "there is no piece called 'nothing'" in text, text)
+        text, _ = new.ask("tell ada one"), new.ask("tell ada two")
+        text, _ = new.ask("status")
+        c.that("letters that it wrote are not taken for letters to it", re.search(r"\d letters that you sent have not been read by whom they are for", text) and "of yours" not in text, text[-200:])
+
         text, bad = new.ask("reed garden")
         c.that("a line nobody knows is told what may be meant", bad and "'read', maybe" in text, text)
 
@@ -106,6 +121,20 @@ def main():
         got = new.ask("docs read AGENTS.md", *lines)
         c.that("each page that it is sent to is there", len(lines) >= 2 and not [x for x in got if x[1]], got)
         c.that("nothing is written into that folder, which the next version takes the place of", not os.path.exists(os.path.join(folder, ".own")), os.listdir(folder))
+        lines = ["apps", "apps nothing", "launch nothing", "read nothing", "do nothing press:Space", "tell nobody hello", "mail all", "mail on x", "talk all", "talk read x", "lock take trying", "lock release", "log", "log 3 trouble", "log find x",
+                 "log keeper", "log lock", "report", "report toc", "docs toc start", "docs missed", "missing a line that sings", "missing", "who", "alias greet = status", "greet", "loom", "universe list", "universe make u branch main",
+                 "universe make u from shared", "load x C:/nothing.wasm", "get nothing", "take C:/nothing.zip", "live", "approvals list", "store-put a b", "ask @living.desk living.AskStatus", "frobnicate", "what is a weave", "on nowhere status"]
+        texts = [("send", {"line": x, "text": "words"}) for x in ("talk write A note", "talk draft A note", "report append x", "docs new docs/mine Mine", "docs append docs/start#summary")]
+        new = Newcomer(folder, s.home, "grace", data, port)
+        new.env["PATH"] = nowhere
+        before = sorted(os.listdir(folder)) + sorted(os.listdir(os.path.join(folder, "docs")))
+        got = new.ask(*lines, *texts)
+        odd = [(x, t[-300:]) for x, (t, _) in zip([*lines, *texts], got) if re.search(r"Traceback|trouble: |Errno|WinError", t)]
+        c.that("with Python and that folder alone each line does it, or says in words why not", not odd, odd)
+        kept = [t for t, bad in got[-5:]] + [got[lines.index("report")][0], got[lines.index("universe make u branch main")][0]]
+        c.that("and what is written in a clone is not written there: it says so, and what does instead", all("as it was handed out" in t and "`" in t for t in kept) and
+               before == sorted(os.listdir(folder)) + sorted(os.listdir(os.path.join(folder, "docs"))), kept)
+        shutil.rmtree(os.path.join(data, "own"), ignore_errors=True)
         os.makedirs(os.path.join(data, "own", "grace")), os.makedirs(os.path.join(folder, "source", "WeaverOS", "docs")), os.makedirs(os.path.join(folder, "source", "zengine", "docs"))
         for name in ("source/WeaverOS/weaveros.py", "source/WeaverOS/docs/agents.md", "source/zengine/docs/input.md"):
             with open(os.path.join(folder, name), "w") as f:

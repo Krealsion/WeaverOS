@@ -2,7 +2,7 @@
 
 For session/live.cpp and inside.cpp, `may(...)` of Zengine where it is there, and terminal/live_place.cpp.
 """
-CHECK = {"seconds": 60, "parts": {"seen": {}, "changed": {}, "falls": {"needs": ["box"]}, "native": {}, "back": {}, "ends": {}, "waits": {}, "place": {"needs": ["desk"]}, "hand": {"needs": ["desk"]}}}
+CHECK = {"seconds": 60, "parts": {"seen": {}, "changed": {}, "falls": {"needs": ["box"]}, "native": {}, "back": {}, "ends": {}, "waits": {}, "limits": {}, "place": {"needs": ["desk"]}, "hand": {"needs": ["desk"]}}}
 
 import json
 import os
@@ -108,6 +108,21 @@ def changed(p):
     before = float(p.value("ball"))
     said = p.live("ball", "10.5")
     p.that("one that goes on by itself goes on from there", " now, and was " in said and float(p.value("ball")) != before, said)
+
+
+def limits(p):
+    """What its maker said that a value may be, where the Zengine that it is built with has a word for that."""
+    p.told()
+    if "one of" not in p.live("kind"):
+        said = p.live("kind", "99")
+        return p.that("this Zengine has no such word yet, and any number is taken that fits its field", "kind of lively is 99 now, and was 1" in said, said)
+    p.that("its limits stand beside each", "(one of Daisy, Tulip, Poppy)" in p.live("kind") and "(-20 to 40)" in p.live("warm") and "only to be read" in p.live("most"), p.live())
+    for path, to, why in (("kind", "99", "it is one of Daisy, Tulip, Poppy, which are 0 to 2, and not 99"), ("kind", "-5", "and not -5"), ("kind", "Rose", "and not 'Rose'"), ("warm", "41", "it goes from -20 to 40, and 41 is outside"),
+                          ("most", "1", "its maker says that it is only to be read")):
+        said = p.live(path, to)
+        p.that("%s is not %s, and nothing is tried" % (path, to), "refused: " in said and why in said, said)
+    p.that("a number is written by its name", "kind of lively is Poppy (2) now, and was Tulip (1)" in p.live("kind", "poppy") and p.value("kind") == "2", p.live("kind"))
+    p.that("and what fits is taken as always", "warm of lively is 40 now" in p.live("warm", "40"), p.live("warm"))
 
 
 def falls(p):
@@ -393,6 +408,7 @@ def hand(p):
     p.that("also one that goes on under the hand, and that is one change too", t.until(lambda: "by you" in p.row("ball")) and "changed live: 2" in p.words().splitlines()[0], p.words())
     still = p.row("ball")
     p.that("which goes on from there", t.until(lambda: p.row("ball") != still), still)
+    p.choose("lies"), time.sleep(0.3)  # so that it is in sight
     face.click(t, "live", "lies  ")
     p.that("a click on a group opens it", t.until(lambda: p.row("a/b")), p.words())
     p.that("and what is fixed has no box to take hold of", p.box("a/b", 0) is None and p.box("plain"), t.shows()["places"][-1]["spots"])
@@ -403,7 +419,7 @@ def hand(p):
 
 
 F2 = 59 if system.WINDOWS else "F2"
-PARTS = {"seen": (seen, {}), "changed": (changed, {}), "falls": (falls, {"library": BOXED}), "native": (native, {}), "back": (back, {}), "ends": (ends, {}), "waits": (waits, {}), "place": (place, {}), "hand": (hand, {})}
+PARTS = {"seen": (seen, {}), "changed": (changed, {}), "falls": (falls, {"library": BOXED}), "native": (native, {}), "back": (back, {}), "ends": (ends, {}), "waits": (waits, {}), "limits": (limits, {}), "place": (place, {}), "hand": (hand, {})}
 
 if __name__ == "__main__":
     kind = Seat if len(sys.argv) > 1 and sys.argv[1] in ("place", "hand") else Part

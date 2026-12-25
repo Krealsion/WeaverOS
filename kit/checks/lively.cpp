@@ -3,6 +3,9 @@
 // without asking whether there is one, one that it falls by only a moment later, one at which it closes, words that nobody but its person is to see,
 // and a tree that says of itself what it likes. R has it rest, and G go on.
 #include <zengine.hpp>
+#if __has_include(<zengine/allowed.hpp>)
+#define SAYS_WHAT_FITS // its Zengine knows `may(...)`
+#endif
 
 #include <cstdint>
 #include <cstdlib>
@@ -23,14 +26,21 @@ public:
   std::string words = "hello", secret = "under the mat";
   Color sky = Color::hex(0x3a7bd5);
   std::vector<int> row{1, 2, 3};
+  int kind = 1, most = 9;
+  double warm = 20;
   Kept lies{Kept::Map{}};
-  ZEN_KEEP(ball, speed, count, sum, place, later, leaves, narrow, half, dry, weather, words, secret, sky, row, lies);
+  ZEN_KEEP(ball, speed, count, sum, place, later, leaves, narrow, half, dry, weather, words, secret, sky, row, kind, most, warm, lies);
 
   static Window window() { return {.title = "check-lively", .width = 320, .height = 180}; }
 
   Lively() {
     root.add<Text>("Count {}", &count).pin(Spot::Middle, {0, -30});
     root.add<Text>("Row {}", [this] { return row.empty() ? 0 : row.back(); }).pin(Spot::Middle, {0, 0});
+#ifdef SAYS_WHAT_FITS
+    may("kind").be_one_of({"Daisy", "Tulip", "Poppy"});
+    may("warm").be_between(-20, 40);
+    may("most").only_be_read();
+#endif
     lies["a/b"] = 1, lies["over\nnext"] = 2, lies[std::string("r\xe2\x80\xae") + "count"] = 3, lies["plain"] = 4;
     lies["loud"] = std::string("\x1b[31mred\x1b[0m"), lies["empty"] = Kept{};
     Kept deep = 1;

@@ -3,6 +3,43 @@
 # your own session's home (`alias <phrase> = <line>` adds one there); the first that fits is taken,
 # shared ones first. Propose one that would help everyone in talk, or add it: it is shared.
 
+# who is new here, and asks in plain words
+hello = learn
+hi = learn
+start = learn
+help me = learn
+tutorial = learn
+getting started = learn
+what is this = learn
+what is this place = learn
+what is weaveros = learn
+what can i do = learn
+what can i do here = learn
+where do i start = learn
+how do i start = learn
+how do i begin = learn
+how do i use this = learn
+how does this work = learn
+how do i look around = learn look around
+what is here = learn look around
+make an application = learn make an application
+create an application = learn make an application
+build an application = learn make an application
+how do i make {what...} = learn make an application
+how do i create {what...} = learn make an application
+how do i build {what...} = learn make an application
+how can i make {what...} = learn make an application
+how can i create {what...} = learn make an application
+how can i build {what...} = learn make an application
+how to make {what...} = learn make an application
+how to build {what...} = learn make an application
+how is an application made = learn make an application
+zengine = learn zengine
+what is zengine = learn zengine
+examples = learn zengine
+where are the examples = learn zengine
+where are zengine's pages = learn zengine
+
 # the session
 how is the session = status
 how's the session = status

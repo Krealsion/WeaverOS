@@ -188,6 +188,19 @@ def keep(verb, home, *more, repo=REPO, may_end_with_me=False):
     return r.returncode, (r.stdout + r.stderr).strip()
 
 
+def source(repo=REPO):
+    """The folder with `weaveros.py`, in which an application is made: this one, or the source that the installer for builders put into the folder
+    that was handed out; or nothing."""
+    return next((os.path.normpath(f) for f in (repo, os.path.join(repo, "source", "WeaverOS")) if os.path.isfile(os.path.join(f, "weaveros.py"))), "")
+
+
+def zengine(repo=REPO):
+    """The folder with Zengine's source, and so with its pages and examples, that this WeaverOS makes applications with, or nothing."""
+    src = source(repo)
+    there = (_written("zengine", src), os.path.join(src, "..", "zengine"), os.path.join(src, "build", "_deps", "weaveros-zengine-src")) if src else ()
+    return next((os.path.normpath(f) for f in there if f and os.path.isdir(os.path.join(f, "docs"))), "")
+
+
 def checks():
     """The folder with what the checks load."""
     return _written("checks") or os.path.join(REPO, "build", "kit", "checks", "Release")

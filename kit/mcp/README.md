@@ -9,6 +9,7 @@ any other home.
 |---|---|
 | `loom_mcp.py` | the server |
 | `agent.py` | what it does: the line, the aliases, mail, talk, the lock, the house, the own session |
+| [`learn.md`](learn.md) | what an agent is told that has never been here, by `context` and by the line `learn` |
 | `aliases.txt` | the phrases it makes into lines; your own go in your own session's home |
 | `docs.py` | the manuals: listed, read by section, searched and written |
 | `universe.py` | parallel universes |
@@ -31,15 +32,21 @@ asked about.
 ## The tools
 
 - **`context`**: who you are, what to read first, what you keep, new mail and talk, the lock, the
-  session, and the top of your report. Read it after your conversation was cut short.
+  session, and the top of your report. Read it after your conversation was cut short. Who has never been
+  here is told by it what WeaverOS is, and how to begin.
 - **`inbox`**: the letters since you last looked; `wait_seconds` waits for one, at most 50: many clients give a call up
   after 60. What is asked meanwhile is answered, and a letter counts as read once it was handed over.
-- **`send`**: one line. A common phrase is made into a line first ("how is the session?" is `status`).
+- **`send`**: one line. A common phrase is made into a line first ("how is the session?" is `status`), and a question
+  that is none gets what the pages say about it.
+
+The three are described in few words, as a client shows them to its agent each time, and a small model holds little: they lead to
+`learn`, and `help` has every line.
 
 After every answer comes one more line when something waits on you: letters, notes, the lock you hold,
 files you have not committed.
 
 ```text
+learn [<about what>]                             what this is, how one looks around and makes an application
 status | read <piece> | do <piece> press:Space "click:Buy" | ...      any ask of the guest tool
 apps [<name>] | get [<name>] | take <file.zip> | launch|close|back <name>    the person's applications
 send @<role> <Shape> [field=value | value]...    a word to whoever holds the role
@@ -53,7 +60,7 @@ report [toc | read|edit|append <section> | of <who>]    the first time: docs new
 log [N] [trouble] [<words>] | log find <words> | show <n> | note <words>   [--of <person>]
 log keeper|lock [N] [trouble] [<words>]
 who [<name>]                                     who is here, and what each may say
-docs [list | toc <doc> | read <doc>[#<section>] | search <words> | ...]
+docs [list [zengine] | toc <doc> | read <doc>[#<section>] | search <words> | ...]    Zengine's pages and examples too, where its source is
 loom start [windowed] | stop | status | update   your own session
 universe make <name> [from own|shared] [branch <ref>] [pieces <a,b>|none] [windowed]
 universe list | status|start|stop|drop <name>

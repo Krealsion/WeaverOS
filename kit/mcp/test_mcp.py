@@ -309,6 +309,7 @@ def main():
         odd(check, grace)
         waits(check, ada, grace)
         grace = Mcp("grace", shared, os.path.join(homes, "grace"), others)
+        os.makedirs(os.path.join(homes, "anon"))  # it was here before
         anon = Mcp(None, shared, os.path.join(homes, "anon"), others)
         try:
             anon.ask("initialize", {"protocolVersion": "2025-06-18"})

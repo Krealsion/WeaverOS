@@ -5,8 +5,10 @@ guest connection to each Loom it speaks to, kept open between asks: the shared s
 Loom, or any other home. Everything it does is said as one line (`Agent.send`), in the words the
 terminal and the guest tool already use, after the aliases have made common phrases into lines.
 
-    status | notes [piece] [--since N] | read <piece> | do <piece> <act>... | picture <piece> ...
-                                  any guest.py command, as guest.py spells it
+    learn [<about what>]                             what this is, how one looks around and makes an application
+    status | apps [<name>] | launch <name> | close <name>    what is open, and what is installed
+    read <piece> | picture <piece> [<copy.png>] | notes [<piece>]    the words in its window, a picture, what went wrong
+    do <piece> "click:Count one more" click:80,40 type:words press:Enter ...    used as a player does
     send @<role> <Shape> [field=value | value]...   a word to whoever holds the role (Loom's own
     ask @<role> <Shape> [field=value | value]...    address grammar); ask waits for the answer. A list is
                                   field=[one "and another"]
@@ -25,7 +27,7 @@ terminal and the guest tool already use, after the aliases have made common phra
     alias <phrase> = <line>                          a phrase of your own, kept in your own Loom
     on shared|own|<home> <line>                      say a line to another Loom than the shared one
 
-`context()` is the context house: who you are, what to read first, what you keep, what is new in
+and any other line of the guest tool (guest.py), as that spells it. `context()` is the context house: who you are, what to read first, what you keep, what is new in
 mail and talk, the lock, the session, and the top of your report, for after a compaction.
 """
 
@@ -71,7 +73,10 @@ CONTEXT_KINDS = ("plan", "open", "decision", "note")
 
 
 #: The lines there are, for whoever asks: as this file's first words have them.
-LINES = ("any line of the guest tool: %s\n" % ", ".join(guest.lines()) + __doc__.partition("spells it\n")[2].partition("\n\n")[0])
+LINES = (__doc__.partition("lines.\n\n")[2].partition("\n\n")[0] + "\n    and: %s\n`<line> -h` says what one takes, as `load -h`." %
+         ", ".join(n for n in guest.lines() if not re.search(r"\b%s\b" % n, __doc__.partition("lines.\n\n")[2].partition("\n\n")[0])))
+#: The page for who has never been here (learn.md), by its name as a doc.
+LEARN = "kit/mcp/learn.md"
 
 
 class Said(Exception):
@@ -279,7 +284,7 @@ class Loom(object):
             why = said.strip().splitlines()[-1].partition("error: ")[2]
             meant = difflib.get_close_matches(argv[0], guest.lines(), 1)  # Python says it itself from 3.15 on
             raise Said("%s: %s; `%s -h` says what it takes" % (" ".join(argv), why, argv[0]) if argv[0] in guest.lines() else
-                       "guest.py does not know '%s'%s; `help` lists the lines there are" % (argv[0], ": '%s', maybe?" % meant[0] if meant else ""))
+                       "WeaverOS does not know '%s'%s; `learn` says how one begins, and `help` which lines there are" % (argv[0], ": '%s', maybe?" % meant[0] if meant else ""))
         for attempt in (1, 2):
             c = self.connection()
             try:
@@ -338,7 +343,9 @@ class Agent(object):
         self.by_pass = bool(where.pass_of(who, shared))
         if self.by_pass:
             os.makedirs(shared, exist_ok=True)
-        self.own = os.path.abspath(own or (os.path.join(where.DATA, "own", who) if self.by_pass else os.path.join(self.checkout, ".own", who)))
+        # So it is where WeaverOS was handed out built: a newer one takes the place of that whole folder.
+        self.handed_out = bool(where._beside("session", self.checkout))
+        self.own = os.path.abspath(own or (os.path.join(where.DATA, "own", who) if self.by_pass or self.handed_out else os.path.join(self.checkout, ".own", who)))
         self.own_port = own_port or self._own_port()
         self.looms = {}
         self.owes = None  # where somebody hands the answers on (loom_mcp.py): what is to be marked as read then, as [(how, what)]
@@ -406,7 +413,9 @@ class Agent(object):
     def send(self, line, home="shared", text=None):
         """Say one line; what came back, in words. A line that cannot be said raises Said. text:
         words of many lines the line writes (`docs new|edit|append|add`, `report`, `talk write`, `tell`)."""
-        line, through = self.aliases.expand(line.strip())
+        # As a small model says it that was told of `learn`, and of the tool send: with the marks, or the tool's name before it.
+        line = re.sub(r"^send\s+(?=[a-z])", "", line.strip().strip("`").strip())
+        line, through = self.aliases.expand(line)
         lead = ("(%s: %s)\n" % (" -> ".join(through), line)) if through else ""
         m = re.match(r"^on\s+(\S+)\s+(.+)$", line, re.S)
         if m:
@@ -429,7 +438,7 @@ class Agent(object):
         """The checkout's manuals (docs.py): misses counted in the shared session's home, one
         count for every agent."""
         from docs import Docs, DocsSaid  # noqa: E402 (beside this file)
-        docs = Docs(self.checkout, os.path.join(self.shared, "docs-missed.txt"))
+        docs = Docs(self.checkout, os.path.join(self.shared, "docs-missed.txt"), where.zengine(self.checkout) or where.zengine())
         before = {q for _, q in docs.missed_rows()} if self.by_pass else set()
         try:
             return docs.said(rest, text)
@@ -439,6 +448,37 @@ class Agent(object):
             # From another account the count is a file nobody else sees: each new miss goes into the log too.
             for q in {q for _, q in docs.missed_rows()} - before if self.by_pass else ():
                 self._note_shared("missing from the docs: " + q)
+
+    def learn(self, about=""):
+        """The page for who has never been here, with what holds here and now before it; or the part of it that is about that, or
+        what the pages say of it."""
+        from docs import Docs, DocsSaid  # noqa: E402 (beside this file)
+        page = Docs(where.REPO).doc(LEARN)
+        if not about.strip():
+            return "\n".join(self.here() + [""] + page.lines).rstrip()
+        try:
+            part = page.section(about)
+        except DocsSaid:
+            return self.docs("search " + about)
+        return "\n".join(page.lines[part.start:part.end] + self.here()).rstrip()
+
+    def here(self):
+        """What a newcomer has to know of this place, a line each: whether it is let in, what is open, and where an application is made."""
+        try:
+            open_now = [x["name"] for x in self.loom("shared").call("living.AskStatus", {}, guest.DESK)["pieces"]]
+            out = ["You are %s, a guest in the WeaverOS of this PC. Open now: %s." % (self.who, ", ".join(open_now) or "nothing yet")]
+        except (Said, *NOT_ANSWERED) as e:
+            why = str(e)
+            out = ["You are %s, and WeaverOS cannot be reached: %s" % (
+                self.who, "you are not let in yet. Your person types `add %s` in WeaverOS's terminal." % self.who if "no credential" in why else
+                "it does not run now. Your person opens it." if "no door is open" in why else why)]
+        source = where.source(self.checkout) or where.source()
+        out.append("`weaveros.py` is in %s." % source if source else
+                   "`weaveros.py` is not here: this WeaverOS came without its source, and no application can be made with it yet. Your person gets the installer for builders, whose name "
+                   "ends with builder-setup.exe, at https://github.com/Krealsion/WeaverOS/releases/latest, or a clone of https://github.com/Krealsion/WeaverOS.")
+        if not system.WINDOWS:
+            out.append("`python` is called `python3` here.")
+        return out
 
     def _note_shared(self, words):
         """A line in the session's shared log, signed by this agent."""
@@ -640,11 +680,22 @@ class Agent(object):
             return self.log(rest)
         if verb == "missing":
             return self.missing(rest)
+        if verb == "learn":
+            return self.learn(rest)
         if verb in ("help", "?"):
+            if rest.split()[:1] and rest.split()[0] in guest.lines():
+                return self.loom(home).guest_line([rest.split()[0], "-h"])[0]
             return LINES
         if verb == "on":
             raise Said("on own|shared|<universe>|<home> <line>")
         argv = [t for t, _ in toks]
+        if verb not in guest.lines() and len(argv) > 2:  # words, and no line: the pages may say it
+            try:
+                found = self.docs("search " + line)
+            except Said:
+                found = ""
+            raise Said("WeaverOS does not know '%s' as the beginning of a line: `learn` says how one begins, and `help` which lines there are.%s" % (
+                verb, " Of the pages, these say something about it; `docs read` reads one:\n" + found if found and "#" in found else ""))
         out, ok = self.loom(home).guest_line(argv)
         return out if ok else "refused or not answered:\n" + out
 
@@ -989,16 +1040,32 @@ class Agent(object):
         self.aliases.add(phrase, line, "own")
         return "'%s' now says: %s" % (phrase.strip(), line.strip())
 
+    def is_new(self):
+        """Whether this agent has never been here: it keeps nothing, and has no report."""
+        if os.path.isfile(where.file_of(os.path.join(self.checkout, "reports"), "%s.md" % self.who)) or not self.shared_only and os.path.isdir(self.own):
+            return False
+        try:
+            return not self.shared_only or not self.kept()
+        except (Said, *GONE, *NOT_ANSWERED):
+            return True
+
     def context(self):
-        """The context house, to read again after a compaction."""
+        """The context house, to read again after a compaction; for who has never been here, what they begin with."""
+        if self.is_new():
+            out = [self.learn(), "", "You keep nothing here yet. `keep note <name>: <words>` keeps something, and then this tool says it to you, after your conversation was cut short too."]
+            with contextlib.suppress(Said, *NOT_ANSWERED):
+                letters, _, _ = self.letters()
+                out.append("Letters to you: %d%s" % (len(letters), ". `mail` shows them" if letters else ""))
+            return "\n".join(out)
         out = ["I am %s, in %s. The shared session is %s; %s" % (
             self.who, self.checkout, self.shared, "I have no session of my own." if self.shared_only else
             "my own Loom is %s (port %d)." % (self.own, self.own_port))]
         owed = self.owed()
         if owed:
             out.append(owed)
-        out.append("Read first, in this order: AGENTS.md; reports/%s.md (yours: where you are); "
-                   "talk/README.md; kit/README.md, \"Taking turns\"." % self.who)
+        first = [("AGENTS.md", ""), ("reports/%s.md" % self.who, " (yours: where you are)"), ("talk/README.md", ""), ("kit/README.md", ", \"Taking turns\"")]
+        out.append("Read first, in this order: %s. `learn` says what WeaverOS is, and how an application is made." % "; ".join(
+            f + what for f, what in first if os.path.isfile(os.path.join(self.checkout, f))))
         try:
             if not self.shared_only and not self._own_up():
                 raise Said("your own Loom is down (`loom start`, or any `keep`, starts it)")
@@ -1030,13 +1097,15 @@ class Agent(object):
                            "; ".join("%s (%d)" % (q, n) for n, q in asked))
         except Exception:
             pass
-        unread = self.unread_talk()
-        out.append("Talk: %d note(s) by others since your last look%s" %
-                   (len(unread), (": " + ", ".join(unread[-8:]) + "; `talk` shows them")
-                    if unread else ""))
+        if os.path.isdir(self._talk_dir()):  # there is none where WeaverOS was handed out built
+            unread = self.unread_talk()
+            out.append("Talk: %d note(s) by others since your last look%s" %
+                       (len(unread), (": " + ", ".join(unread[-8:]) + "; `talk` shows them")
+                        if unread else ""))
         out.append("Lock: " + self._lock(""))
-        out.append("Where I am (reports/%s.md):" % self.who)
-        out.extend("  " + l for l in self._where_i_am())
+        if not self.handed_out:
+            out.append("Where I am (reports/%s.md):" % self.who)
+            out.extend("  " + l for l in self._where_i_am())
         return "\n".join(out)
 
     def owed(self):
@@ -1069,7 +1138,7 @@ class Agent(object):
                                                                   lock.get("why")))
         except (OSError, ValueError):
             pass
-        if os.access(self.checkout, os.W_OK) and not (self.by_pass and self.borrowed):
+        if os.access(self.checkout, os.W_OK) and not (self.by_pass and self.borrowed) and not self.handed_out:
             items.extend(self._checkout_owed())  # what lies uncommitted in another's checkout is not this one's to do
         return ("owed: " + " · ".join(items)) if items else ""
 

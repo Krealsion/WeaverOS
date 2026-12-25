@@ -396,7 +396,7 @@ var
   Words: String;
 begin
   if Was = '' then
-    Words := 'WeaverOS is a place on your PC for small applications: games, a calendar, or what you and your agent make yourselves. Each has a window of its own, and goes on where it was, also tomorrow.' + NL + NL +
+    Words := 'WeaverOS is a place on your PC for small applications: what others made, and what you or your agent make yourselves. Each has a window of its own, and goes on where it was, also tomorrow. A small game comes along, and shows you how it all works.' + NL + NL +
       'This puts it onto your PC, for you alone. It takes a minute, and no administrator.' + NL + NL + 'Nothing is changed before the last page, which says all that will happen.'
   else if Newer > 0 then
     Words := 'WeaverOS ' + Was + ' is on this PC. This puts {#Version} in its place.' + NL + NL + 'Your applications and all they keep stay as they are. You need not close anything first.' + NL + NL + 'Nothing is changed before the last page, which says all that will happen.'

@@ -198,7 +198,7 @@ class Room:
 
     def __init__(self, program, seconds=60):
         self.p = subprocess.Popen([program, "--chore", "room"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8",
-                                  env={**os.environ, "WEAVEROS_HELP": HELP, "SDL_AUDIO_DRIVER": "dummy"}, **({"creationflags": 0x08000000} if os.name == "nt" else {}))
+                                  env={**os.environ, "SDL_AUDIO_DRIVER": "dummy"}, **({"creationflags": 0x08000000} if os.name == "nt" else {}))
         self.seconds, self.goal = seconds, None
 
     def ask(self, row, answers=()):
@@ -308,7 +308,7 @@ def rows_asked(asked):
 
 
 class Run:
-    """The examples of a page, run. `tells` hears each thing that was seen: (whether it holds, what, how it was seen)."""
+    """The examples of a page, run. `tells` hears each thing that was seen: (what, whether it holds, how it was seen)."""
 
     def __init__(self, program, tells, takes=None):
         self.program, self.tells, self.takes = program, tells, takes
@@ -320,7 +320,7 @@ class Run:
         try:
             got, asked = room.ask(row_of(step), answers_of(step))
         except No as e:
-            return self.tells(False, "%s: `%s` runs" % (where, step.get("type") or step.get("look")), str(e))
+            return self.tells("%s: `%s` runs" % (where, step.get("type") or step.get("look")), False, str(e))
         came, says = got["came"], rows_asked(asked)
         refused = got.get("ok") is False
         if self.takes:
@@ -329,21 +329,21 @@ class Run:
                 step.update(shows=came, **({"asks": says} if says else {}), **({"refused": True} if refused else {}))
             return
         same = lambda rows: room.ask({"same_of": rows})[0]["same"]  # noqa: E731
-        self.tells(same(step.get("shows", [])) == same(came), "%s: `%s` says what the page has" % (where, step.get("type") or step.get("look")), "\n".join(came))
-        self.tells(same(step.get("asks", [])) == same(says), "%s: and asks what the page has" % where, says) if says or step.get("asks") else None
-        self.tells(refused == step.get("refused", False), "%s: and is %srefused" % (where, "" if step.get("refused") else "not "), came) if refused or step.get("refused") else None
+        self.tells("%s: `%s` says what the page has" % (where, step.get("type") or step.get("look")), same(step.get("shows", [])) == same(came), "\n".join(came))
+        self.tells("%s: and asks what the page has" % where, same(step.get("asks", [])) == same(says), says) if says or step.get("asks") else None
+        self.tells("%s: and is %srefused" % (where, "" if step.get("refused") else "not "), refused == step.get("refused", False), came) if refused or step.get("refused") else None
 
     def quest(self, name, q):
         with Room(self.program) if q["room"].get("session", True) else Folder() as room:
             room.ask({"make": {"room": q["room"], "done": q["done"]}})
-            self.tells(room.goal and not room.goal["done"], "%s: it is not done before it was begun" % name, room.goal)
+            self.tells("%s: it is not done before it was begun" % name, room.goal and not room.goal["done"], room.goal)
             for n, step in enumerate(q["steps"], 1):
                 self.step(room, "%s %d" % (name, n), step)
-            self.tells(room.goal and room.goal["done"], "%s: its steps lead there" % name, room.goal)
+            self.tells("%s: its steps lead there" % name, room.goal and room.goal["done"], room.goal)
             for n, step in enumerate(q.get("back", []), 1):
                 self.step(room, "%s, back %d" % (name, n), step)
             if q.get("back"):
-                self.tells(room.goal and not room.goal["done"], "%s: and the way back leads back" % name, room.goal)
+                self.tells("%s: and the way back leads back" % name, room.goal and not room.goal["done"], room.goal)
             for n, step in enumerate(q["steps"], 1):
                 for m, other in enumerate(step.get("or", []), 1):
                     room.ask({"anew": True})
@@ -356,9 +356,9 @@ class Run:
                     for line in way["lines"]:
                         line = {"type": line} if isinstance(line, str) else line
                         room.ask(row_of(line), answers_of(line))
-                    self.tells(room.goal["of"] == way["done"], "%s, another way: %s" % (name, way["say"]), room.goal)
+                    self.tells("%s, another way: %s" % (name, way["say"]), room.goal["of"] == way["done"], room.goal)
                 except No as e:
-                    self.tells(False, "%s, another way: %s" % (name, way["say"]), str(e))
+                    self.tells("%s, another way: %s" % (name, way["say"]), False, str(e))
 
     def entry(self, name, e):
         with Room(self.program) as room:
@@ -372,7 +372,7 @@ class Run:
 def built():
     """The terminal's program, of this clone's build or of the folder that was handed out."""
     name = "weaveros" + (".exe" if os.name == "nt" else "")
-    return next((p for p in (os.environ.get("WEAVEROS_PROGRAM", ""), os.path.join(REPO, "build", "weaveros", name), os.path.join(REPO, name)) if os.path.isfile(p)), "")
+    return next((p for p in (os.path.join(REPO, "build", "weaveros", name), os.path.join(REPO, name)) if os.path.isfile(p)), "")
 
 
 def main(words):
@@ -397,7 +397,7 @@ def main(words):
         return 1
     red, changed = [], []
 
-    def tells(holds, said, seen=""):
+    def tells(said, holds, seen=""):
         if not holds:
             red.append(said)
             print("NOT SO  %s\n        %s" % (said, str(seen).replace("\n", "\n        ")))
@@ -420,7 +420,7 @@ def main(words):
             try:
                 how(name, page)
             except No as e:
-                tells(False, "%s: a room for it" % name, str(e))
+                tells("%s: a room for it" % name, False, str(e))
             if what == "write":
                 book.write("%s/%s.json" % (where_, name), page)
     print("%d do not hold." % len(red) if red else "All of them hold.", ("%d are other than they were: `git diff help` shows them." % len(changed)) if what == "write" else "")

@@ -66,7 +66,7 @@ def run(c):
     q = copy.deepcopy(b.quests["one-wrong-word"])
     q["steps"][0]["shows"][0] = "notes\\bread.txt:1:Ask Joanna."
     q["ways"][0]["done"] = [True, True, True]
-    book.Run(book.built(), lambda holds, *said: holds or seen.append(said[0])).quest("spoilt", q)
+    book.Run(book.built(), lambda said, holds, *_: holds or seen.append(said)).quest("spoilt", q)
     c.that("a page that says what does not come is red, and so is a way that leads elsewhere", len(seen) == 2, seen)
 
 

@@ -6,7 +6,8 @@
  "changes": "changes",
  "parts": {
   "name": {"is": "Which one, by its name and not by its folder."},
-  "to": {"is": "Where it is to go. A folder that is there is gone into; any other is its new name. `back` is where it came from."}},
+  "to": {"is": "Where it is to go. A folder that is there is gone into; any other is its new name. `back` is where it came from."},
+  "now": {"is": "Your yes. It counts for what you were shown just before.", "without": "It only shows what would be done."}},
  "room": {"like": "work", "files": {"apps/tools/": ""}, "before": ["load garden work/garden/garden.wasm"]},
  "comes": [
   {

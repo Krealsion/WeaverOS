@@ -101,6 +101,19 @@ def words_in(row, words):
     return next((w for n in (2, 1) if (w := " ".join(parts[:n])) in words), "")
 
 
+def own_words(page):
+    """The first words of the aliases that a page's own steps put in: from then on a line may begin with them."""
+    return {step["type"].split()[1] for _, step in steps_of(page) if step.get("type", "").startswith("alias ") and " = " in step["type"] and not step.get("refused")}
+
+
+def only_looks(row, words, book):
+    """Whether a goal may be looked for with this line. `alias` puts one in or takes one out only by what stands after it."""
+    word = words_in(row, words)
+    if word.split()[:1] == ["alias"]:
+        return word == "alias" and "=" not in row
+    return not word or book.words.get(word.split()[0], {}).get("changes", "looks") == "looks"
+
+
 # ---- what holds without running anything ----
 
 def faults(book, words):
@@ -108,7 +121,7 @@ def faults(book, words):
     out = list(book.wrong)
     long = lambda where, kind, said: out.append("%s: `%s` has %d letters, and %d is the most: a person reads it once" % (where, kind, len(said), LONGEST[kind])) if len(said) > LONGEST[kind] else None  # noqa: E731
 
-    def step_held(where, step):
+    def step_held(where, step, own=()):
         for other in sorted(set(step) - STEP):
             out.append("%s: a step has no field `%s`" % (where, other))
         if not step.get("say"):
@@ -124,7 +137,7 @@ def faults(book, words):
             if part.get("nth", 1) > ("\n".join(text) if isinstance(text, list) else text).count(part["of"]):
                 out.append("%s: `%s` is explained, and does not stand in its `%s`" % (where, part["of"], stands))
         word = words_in(step.get("type", ""), words)
-        if words and "type" in step and step.get("at") != "shell" and not word:
+        if words and "type" in step and step.get("at") != "shell" and not word and step["type"].split()[0] not in own:
             out.append("%s: `%s` begins with no word that the terminal has" % (where, step["type"]))
         if "real" in step and step["real"].split()[:1] != step.get("type", "").split()[:1] and step.get("at") != "shell":
             out.append("%s: `real` is another word than its `type`" % where)
@@ -147,7 +160,7 @@ def faults(book, words):
         for row in q.get("done", []):
             if not row.get("is"):
                 out.append("%s: `done` looks at something that the page does not say: %s" % (at, json.dumps(row, ensure_ascii=False)))
-            if (word := words_in(row.get("says", ""), words)) and book.words.get(word.split()[0], {}).get("changes", "looks") != "looks":
+            if not only_looks(row.get("says", ""), words, book):
                 out.append("%s: `done` would do more than look, by `%s`" % (at, row["says"]))
         for other in q.get("after", []) + q.get("then", []):
             if other not in book.quests:
@@ -165,7 +178,7 @@ def faults(book, words):
             out.append("%s: what comes out speaks of %s, and nobody has said that this is the person" % (at, PERSON))
         room_held(at, q.get("room"))
         for where, step in steps_of(q):
-            step_held("%s, %s" % (at, where), step)
+            step_held("%s, %s" % (at, where), step, own_words(q))
     out += ["book.json: there is no quest called '%s'" % q for q in shelved if q not in book.quests]
 
     homes = [w for s in book.shelves for w in s["words"]]
@@ -190,7 +203,7 @@ def faults(book, words):
             for kind in said:
                 long("%s, %s" % (at, part), kind, said[kind])
         for where, step in steps_of(e):
-            step_held("%s, %s" % (at, where), step)
+            step_held("%s, %s" % (at, where), step, own_words(e))
         if not words:
             continue
         if word not in words:

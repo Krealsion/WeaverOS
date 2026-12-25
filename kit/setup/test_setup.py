@@ -226,6 +226,11 @@ def main():
     at = os.path.join(folder, "build-boxed")
     check("a build that was begun with a tool from another place is known for one", made.made_elsewhere(at, {"LIVING_WASI_SDK": "C:/new/wasi-sdk-34"}) and made.made_elsewhere(at, {"WEAVEROS_DIR": top}))
     check("and one that was begun with the same is not, nor one that is not there", not made.made_elsewhere(at, {"LIVING_WASI_SDK": os.sep.join(("C:", "old", "wasi-sdk-34")), "WEAVEROS_DIR": repo}) and not made.made_elsewhere(os.path.join(folder, "none"), {"WEAVEROS_DIR": top}))
+    here = "CMAKE_HOME_DIRECTORY:INTERNAL=%s\nWEAVEROS_DIR:UNINITIALIZED=%s\n"
+    write(folder, "build-boxed/CMakeCache.txt", here % (os.path.join(top, "before").replace("\\", "/"), repo.replace("\\", "/")))
+    check("nor does one go on that was begun when the application's own folder was elsewhere", made.made_elsewhere(at, {"WEAVEROS_DIR": repo}))
+    write(folder, "build-boxed/CMakeCache.txt", here % (folder.replace("\\", "/"), repo.replace("\\", "/")))
+    check("and one begun where it is does", not made.made_elsewhere(at, {"WEAVEROS_DIR": repo}))
     with contextlib.redirect_stderr(out):
         code = made.make("nothing", repo)
     check("and one that is not there says how one is begun", code == 1 and "weaveros.py new <name>" in out.getvalue(), out.getvalue())

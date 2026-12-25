@@ -377,7 +377,7 @@ class Desk : public loom::WeaveBase<
                               msg::HandOver, Stepped,
                               msg::LookApprovals, msg::AskSeed, msg::AwaitApproval, Answered,
                               msg::Who, msg::Hold, msg::Lift, msg::Presses, msg::OpenRoot,
-                              msg::Take, msg::Get, msg::Launch, msg::Back, msg::Drop, msg::LookApps>,
+                              msg::Take, msg::Get, msg::Launch, msg::Back, msg::Drop, msg::LookApps, msg::Move>,
                  loom::Emit<msg::Done, msg::Pictured, msg::Words, msg::Word, msg::Notes, msg::Note,
                             msg::Status, msg::PieceStatus, msg::Someones, msg::RootOpens, msg::Apps, msg::OnItsWay, loom::Result, loom::Refused, zen::msg::Begin,
                             zen::msg::Recall, zen::msg::Step, zen::msg::Drive>> {
@@ -411,6 +411,7 @@ public:
   void on(const msg::Get& m, loom::Mail& mail);
   void on(const msg::Launch& m, loom::Mail& mail);
   void on(const msg::Back& m, loom::Mail& mail);
+  void on(const msg::Move& m, loom::Mail& mail);
   void on(const msg::Drop& m, loom::Mail& mail);
   void on(const msg::LookApps& m, loom::Mail& mail);
 
@@ -552,6 +553,10 @@ public:
   /// take long to answer or never do. `then` is done in the session's turn once it is there, and says what came of it. The
   /// name under which the desk hears of that (`Answered`).
   std::string look_first(std::string library, std::string folder, std::function<bool(std::string*)> then);
+  /// The same for anything that takes its time: `look` on a thread of its own, and `then` in the session's turn.
+  std::string look_apart(std::function<void()> look, std::function<bool(std::string*)> then);
+  /// The folder of an application goes elsewhere (move.cpp). What its answer waits for, or nothing and why.
+  std::string ask_move(const msg::Move& m, const std::string& who, bool person, std::string* words);
   /// Whether the sender is a guest from an account of its own, which may see less of this PC than the session does.
   bool by_a_pass(loom::WeaveId sender);
   bool hold_back(const std::string& name, const std::string& by, const std::string& why, std::string* words);
@@ -673,7 +678,7 @@ private:
   fs::path copy_of(const std::string& name, const fs::path& file);
   bool put_down(Piece& p);
   void pick_up_waiting();
-  void remember_pieces();
+  bool remember_pieces(); ///< false when it could not be written, which is noted
   void bring_back_pieces();
   /// Why nothing may be called `name` here, or empty: it is taken, or a guest's. Names that differ in
   /// case alone are one: Windows makes no difference between them.
@@ -749,7 +754,7 @@ private:
   /// Each turn: what the person answered is recorded, and what waited on it is tried again.
   void approvals_turn();
   void read_rebuilds();
-  void write_rebuilds();
+  bool write_rebuilds(); ///< false when it could not be written, which is noted
   void end_rebuilds(const std::string& artifact); ///< whoever's: it is denied, and once that is lifted its next load asks
   /// The held request for `name` (a piece's or weave's name, or "core"), or none.
   Request* request_named(const std::string& name);
@@ -850,6 +855,27 @@ private:
     std::jthread thread;
   };
   std::vector<std::unique_ptr<Looking>> _looking;
+  // The folder of an application goes elsewhere (move.cpp).
+  struct Moving;
+  struct Holder;
+  static const std::vector<Holder>& holders();
+  std::unique_ptr<Moving> plan_move(const std::string& name, const std::string& where, std::string* words);
+  bool do_move(const Moving& m, const std::string& who, std::string* words);
+  std::string tell_holders(const Moving& m, std::string* told, std::string* untold);
+  void files_went(const fs::path& from, const fs::path& real, const fs::path& to);
+  bool rows_went(const fs::path& from, const fs::path& to);
+  void went_there(const Moving& m);
+  void finish_move(); ///< one that the power cut short
+  /// Before each change that has to be whole or not at all: a test ends the session here (`--cut-at`).
+  void before_change() {
+    if (_options.cut_at && --_options.cut_at == 0) std::_Exit(9);
+  }
+  struct Shown {
+    std::string mark;
+    double at = 0;
+  };
+  std::map<std::string, Shown> _moves_shown; ///< by guest: the plan that they saw last, and when
+  bool _brought_back = false;                ///< until then pieces.json is what comes back, and not what runs
   int _next_looking = 1;
   void looked_turn();
   int _next_taking = 1;

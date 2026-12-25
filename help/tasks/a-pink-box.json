@@ -1,0 +1,65 @@
+{
+ "form": 1,
+ "title": "A pink box in the garden",
+ "minutes": 5,
+ "after": [],
+ "find": ["trouble", "broken", "error", "missing", "picture is gone", "something is wrong"],
+ "wish": "Where the hedgehog sat, a pink box stands in your garden since yesterday. You tidied up yesterday. Things went into the attic.",
+ "goal": "The hedgehog sits in the garden again, and nothing is in trouble.",
+ "room": {
+  "files": {"work/garden/garden.wasm": "piece:garden-1", "attic/hedgehog.png": "piece:hedgehog.png", "attic/old-lamp.txt": "text:It still works.\n"},
+  "session": true,
+  "before": ["load garden work/garden/garden.wasm"]},
+ "done": [{"is": "The garden is open, and in no trouble.", "says": "status", "has": "garden           open"}],
+ "hints": [
+  "Do not guess. Something here knows what is missing and where it was looked for, and has written it down.",
+  "`status` says who is in trouble. `load` takes the folder of the pictures behind `--assets`."],
+ "steps": [
+  {
+   "say": "Ask what is wrong.",
+   "type": "status",
+   "parts": [{"of": "TROUBLE", "in": "shows", "is": "Whatever went wrong last with that one, in its own words."}],
+   "so": "It names the file, and the folder in which it was looked for. The rest you know: it is in the attic.",
+   "shows": [
+    "WeaverOS runs since 2026-12-25 00:07:19, and asks you before anything new runs.",
+    "In it:",
+    "  garden           in trouble",
+    "    TROUBLE: There is no picture called hedgehog.png. It was looked for in {room}\\work\\garden\\assets, and there is no such folder: `unload garden`, and load it again with `--assets <the folder it is in>`.",
+    "Here now: Robin.",
+    "What it keeps is in {home}. It is process 20984."]},
+  {
+   "say": "Close it, so that you can open it with other files.",
+   "type": "close garden",
+   "so": "Its plants are kept meanwhile.",
+   "shows": ["'garden' is unloaded; what it kept is put down, and comes back when a piece of that name is loaded"]},
+  {
+   "say": "Open it, and say where its pictures are now.",
+   "type": "load garden work/garden/garden.wasm --assets attic",
+   "answer": "yes",
+   "parts": [{"of": "--assets attic", "is": "The folder of its pictures and sounds. Without it, that is `assets` beside its file."}],
+   "so": "You are asked, as it is handed the files of another folder than before.",
+   "shows": [
+    "'garden' waits for the person's decision about its build 6750e4bd, allowed before, and now with the files in {room}\\attic; boxed: held as request #2, asked of the person in the session's own dialog. It loads by itself when the person allows it",
+    "the person allowed this build (build 6750e4bd): 'garden' is loaded from {room}\\work\\garden\\garden.wasm; what it kept is given back as it begins"],
+   "asks": [
+    "Robin asks to run the piece 'garden', which is BOXED",
+    "What: a piece, with a window of its own",
+    "Build: 6750e4bd314fca552bcffb81e090b6ae",
+    "      (build 6750e4bd, allowed before, and now with the files in {room}\\attic; boxed)",
+    "File: {room}\\work\\garden\\garden.wasm",
+    "Its files: all in {room}\\attic",
+    "Whose: Robin; asked 2026-12-25 00:07:21",
+    "Boxed: it is handed what is in the folder above, up to 8 MB, and can read no other file of yours, reach no network and start no program. It has its window and what it keeps. On the session's bus it may say what its window needs, and no more.",
+    "Deny refuses it, this build and any other, now and after restarts, until you lift it as root: `root`, then `lift garden`."]},
+  {
+   "say": "See whether all is well.",
+   "type": "status",
+   "so": "No trouble any more. You could also have put the picture back where it was.",
+   "shows": [
+    "WeaverOS runs since 2026-12-25 00:07:19, and asks you before anything new runs.",
+    "In it:",
+    "  garden           open",
+    "Here now: Robin.",
+    "What it keeps is in {home}. It is process 20984."]}],
+ "ways": [{"say": "Closing and opening alone changes nothing: it looks in the same place again.", "lines": ["close garden", "load garden work/garden/garden.wasm"], "done": [false]}],
+ "know": "What went wrong is nearly always written down. Read it before you try something."}

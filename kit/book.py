@@ -334,7 +334,7 @@ class Run:
         self.tells("%s: and is %srefused" % (where, "" if step.get("refused") else "not "), refused == step.get("refused", False), came) if refused or step.get("refused") else None
 
     def quest(self, name, q):
-        with Room(self.program) if q["room"].get("session", True) else Folder() as room:
+        with Folder() if isinstance(q["room"], dict) and not q["room"].get("session", True) else Room(self.program) as room:
             room.ask({"make": {"room": q["room"], "done": q["done"]}})
             self.tells("%s: it is not done before it was begun" % name, room.goal and not room.goal["done"], room.goal)
             for n, step in enumerate(q["steps"], 1):

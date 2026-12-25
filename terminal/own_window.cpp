@@ -77,7 +77,7 @@ std::string Terminal::names_in(int n) const {
 
 /// Those that are wanted and whose screen is there are open, and no others. What stood in one that goes is in the first again.
 void Terminal::look_at_windows(Clock::time_point now) {
-  if (now - _screens_looked > std::chrono::milliseconds(500)) {
+  if (now - _screens_looked > std::chrono::milliseconds(Beside::tried ? 500 : 2000)) { // none comes or goes unseen for longer
     _screens_looked = now;
     if (auto screens = screens_now(); screens != _screens) _screens = std::move(screens), _windows_old = true;
   }
@@ -163,7 +163,7 @@ void Terminal::dress_window(int n) {
   own.window->theme = theme;
   own.window->theme.text_size = std::round((row && row->letters ? row->letters : _letters) * scale);
   own.window->ui().root().padding({10 * scale, 8 * scale});
-  own.window->dress();
+  own.window->dress(), own.window->stirs();
   _pages_old = true;
 }
 std::vector<std::pair<Component*, Rectangle>> Terminal::lay_window(int n, const Rectangle& room) {
@@ -241,6 +241,7 @@ void Terminal::windows_begin(double dt) {
       for (auto& [_, in] : _in)
         if (in.window == n && (in.view->box().contains(own.window->input().mouse()) || &in == &_in[first_in(n)])) in.view->focus();
     if (own.window->stirred()) _stirred = Clock::now();
+    if (std::ranges::any_of(_in, [n](const auto& each) { return each.second.window == n && each.second.view->writing(); })) own.window->stirs(); // its caret blinks
     if (own.window->input().mouse_moved() != Vector2{}) _mouse_stirred = Clock::now();
   }
 }

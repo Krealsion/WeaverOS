@@ -513,7 +513,7 @@ void Terminal::look_at_places(double dt) {
     in.ids = std::move(ids);
     const bool buttons = a.buttons;
     const std::string way = _keys.of("to-place");
-    in.view->show(std::move(page), in.view->focused() || place == over_all || (place == over_all ? std::string("help") : holds(place).what(place)) == "decisions" || (buttons && in.view->hovered()) ? in.chosen : "", way.empty() || place == over_all ? "" : way.substr(0, way.size() - 1) + std::to_string(n), buttons);
+    if (in.view->show(std::move(page), in.view->focused() || place == over_all || (place == over_all ? std::string("help") : holds(place).what(place)) == "decisions" || (buttons && in.view->hovered()) ? in.chosen : "", way.empty() || place == over_all ? "" : way.substr(0, way.size() - 1) + std::to_string(n), buttons) && in.window) _beside[in.window].window->stirs();
     if (place == over_all) _help->down = false;
   }
 }

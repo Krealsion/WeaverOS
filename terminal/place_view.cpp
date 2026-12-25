@@ -485,7 +485,7 @@ void PlaceView::add_row(Layout& to, const PageRow& r, bool buttons, double w, do
   for (const Deed& d : r.deeds) deeds.add<Marked>(d, buttons, false, live, clicked);
 }
 
-void PlaceView::show(Page page, const std::string& chosen, const std::string& at, bool buttons) {
+bool PlaceView::show(Page page, const std::string& chosen, const std::string& at, bool buttons) {
   const bool other = chosen != _chosen;
   Page was = std::exchange(_page, std::move(page));
   const std::string before = std::exchange(_chosen, chosen);
@@ -504,7 +504,7 @@ void PlaceView::show(Page page, const std::string& chosen, const std::string& at
   const std::string sign = words() + more + "\x01" + at + (buttons ? "b" : "k") + std::format("{}", theme().text_size) + std::to_string(int(theme().ground.brightness() * 100)) + (_page.loud ? "!" : "");
   if (_page.own.words) *_page.own.words = own;
   (void)was, (void)before;
-  if (sign == _sign && _buttons == buttons) return;
+  if (sign == _sign && _buttons == buttons) return false;
   _sign = sign, _at = at, _buttons = buttons, _reveal = _reveal || other, _laid = {};
   const double w = font(mono)->advance(U'0', theme().text_size), gap = std::round(theme().text_size * 0.3);
   padding({w * 1.2, gap * 1.4}).spacing(gap);
@@ -551,6 +551,7 @@ void PlaceView::show(Page page, const std::string& chosen, const std::string& at
   _foot->clear();
   _foot->spacing(buttons ? w : w * 2).line_spacing(gap);
   add_deeds(*_foot, _page.deeds, buttons, [this] { return focused(); }, clicked);
+  return true;
 }
 
 double PlaceView::letters_wide() { return box().width / font(mono)->advance(U'0', theme().text_size); }

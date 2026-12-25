@@ -99,7 +99,8 @@ class PlaceView : public zen::Layout {
 public:
   PlaceView();
   /// `at`: the number by which one gets there. Built anew only when something is other than it was.
-  void show(Page page, const std::string& chosen, const std::string& at, bool buttons);
+  /// Whether it is.
+  bool show(Page page, const std::string& chosen, const std::string& at, bool buttons);
   const Page& page() const { return _page; }
   /// The keys are in it: its own, or those of the line for the person's own words.
   bool has_keys() const { return focused() || writing(); }

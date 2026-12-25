@@ -46,6 +46,7 @@ struct Beside::Impl {
   Input raw, left;
   bool stirred = false, over = false, whole = false;
   std::string ink;
+  Uint64 until = 0; ///< by SDL's clock
   std::int64_t shown = 0;
   int cursor = 0;
   SDL_Cursor* cursors[6] = {};
@@ -135,6 +136,7 @@ void Beside::begin(double dt) {
   }
   if (lost) _->painter = std::make_unique<Painter>(_->renderer), _->ink.clear(); // its textures went with the device
   _->stirred = !now.empty();
+  if (_->stirred) stirs();
   for (const Event& e : now) {
     if (e.kind == Event::Kind::MouseAway) _->over = false;
     else if (e.kind == Event::Kind::MouseMove || e.kind == Event::Kind::MouseDown) _->over = true;
@@ -144,6 +146,7 @@ void Beside::begin(double dt) {
   _->ui.handle(_->raw, _->left);
 }
 
+void Beside::stirs() { _->until = SDL_GetTicks() + 1500; } // what the mouse rests at says what it is within that time
 void Beside::end(double dt) {
   if (!_->renderer) return;
   bool anew = false;
@@ -151,6 +154,8 @@ void Beside::end(double dt) {
     std::lock_guard lock(all().m);
     anew = std::exchange(_->other_size, false);
   }
+  if (anew) stirs();
+  if (SDL_GetTicks() >= _->until) return;
   const Vector2 size = _->size();
   _->ui.lay_out(size, dt);
   Graphics g(size, _->assets);

@@ -38,6 +38,8 @@ public:
   void begin(double dt);
   /// Its parts are laid out and drawn; it is shown anew only when that is another picture than before.
   void end(double dt);
+  /// Something in it may look different for a moment: it is laid out and drawn until then, and not in each step for nothing.
+  void stirs();
   const zen::Input& input() const; ///< all that was done in it, in this step
   bool stirred() const;            ///< something was
 

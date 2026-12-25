@@ -106,6 +106,15 @@ bool ours(unsigned long process) {
 }
 } // namespace
 
+bool in_a_fence() {
+  HANDLE token = nullptr;
+  DWORD is = 0, n = 0;
+  if (!::OpenProcessToken(::GetCurrentProcess(), TOKEN_QUERY, &token)) return false;
+  const bool ok = ::GetTokenInformation(token, TokenIsAppContainer, &is, sizeof is, &n) && is != 0;
+  ::CloseHandle(token);
+  return ok;
+}
+
 std::string not_its_door(const Door& door, std::uint16_t from) {
   // A number is given again once its process is gone, and who starts enough programs is given it: so its beginning too. A
   // session from before that was written down is the person's own program, or is not told.
@@ -113,6 +122,7 @@ std::string not_its_door(const Door& door, std::uint16_t from) {
   const bool same = door.began.empty() ? ours(pid) : began(pid) == door.began;
   const unsigned long there = from ? who_took(door.port, from).value_or(0) : who_listens(door.port); // last, as it may be another in a moment
   if (there != 0 && there == pid && same) return {};
+  if (there == 0 && from && in_a_fence()) return {}; // it cannot be told in there, and nobody outside can have answered
   if (there == 0 && from) return std::format("who took the connection to 127.0.0.1:{} cannot be told, and nothing was said", door.port);
   if (there == 0) return std::format("nobody listens at 127.0.0.1:{}, where the session was: it is not running now", door.port);
   const std::string stranger = std::format("the process {} is at 127.0.0.1:{}, and ", there, door.port), nothing = ": nothing was said to it", waits = nothing + ". It may be waiting for your secret";

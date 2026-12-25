@@ -1,5 +1,7 @@
 #include "commands.hpp"
 
+#include <zengine/kept.hpp>
+
 #include <algorithm>
 #include <charconv>
 #include <format>
@@ -161,6 +163,8 @@ const std::vector<Command>& commands() {
       {"close", "close an application or a piece, what it keeps put down first. `close` alone is `quit`", desk, "living.Unload", {{"name"}}},
       {"back", "an application's version before runs again, with what is kept now; `--as-it-was`: with what was kept then", desk, "living.Back",
        {{"name"}, {"as_it_was", What::Flag, "", false, "--as-it-was"}}},
+      {"move", "take the folder of an application that you work on elsewhere, while it is open: `move garden D:\\things` says what would be done, `move garden D:\\things now` does it, and `move garden back` is the way back", desk, "living.Move",
+       {{"name"}, {"to", What::Place}, {"now", What::Flag, "", false, "now"}}, nullptr, 120},
       {"drop", "take an application out, and what you decided about it; it asks about what it kept", desk, "living.Drop",
        {{"name"}, {"keep", What::Flag, "", false, "--keep"}, {"delete_kept", What::Flag, "", false, "--delete-kept"}}},
       {"reload", "new code under a running piece; what it keeps goes on", desk, "living.Reload",
@@ -233,6 +237,8 @@ const std::vector<Command>& commands() {
       {"clear", "an empty screen", "", "", {}},
       {"quit", "close the terminal; the session goes on. `exit` and `close` are the same word", "", "", {}},
       {"quit now", "the same, and what still runs in its tabs ends", "", "", {}},
+      {"alias", "a line of yours under a name of yours: `alias tidy = move garden back`. `alias` alone lists them, `alias tidy` shows one", "", "", {{"name = line", What::Rest, "", false}}},
+      {"alias drop", "take one out again. Its line is said, so that it can be put back", "", "", {{"alias", What::Rest}}},
       {"face", "how the whole screen is split; `face reading` and the like: another way", "", "", {{"name", What::Word, "", false}}},
       {"keys", "every key and what it does; `keys open` opens the file in which you change them", "", "", {{"what", What::Word, "", false}}},
       {"help", "the words you need first; about one of them; or `help all` of them", "", "", {{"command", What::Word, "", false}}},
@@ -255,6 +261,25 @@ std::string usage(const Command& c) {
     out += " " + (w.must ? one : "[" + one + "]");
   }
   return out;
+}
+
+std::string as_json() {
+  using zen::Kept;
+  constexpr const char* kinds[] = {"word", "rest", "each", "path", "number", "flag"};
+  Kept::List words;
+  for (const Command& c : commands()) {
+    Kept one(Kept::Map{});
+    Kept::List parts;
+    for (const Wants& w : c.wants) {
+      if (w.option == "--tag") continue; // for programs, as in `usage`
+      Kept part(Kept::Map{});
+      part["name"] = w.field, part["kind"] = kinds[int(w.what)], part["given"] = w.given, part["must"] = w.must, part["option"] = w.option;
+      parts.push_back(std::move(part));
+    }
+    one["word"] = c.word, one["help"] = c.help, one["usage"] = usage(c), one["asks_session"] = !c.shape.empty(), one["parts"] = Kept(std::move(parts));
+    words.push_back(std::move(one));
+  }
+  return Kept(std::move(words)).to_text();
 }
 
 std::string as_typed(const loom::Cell& c) {

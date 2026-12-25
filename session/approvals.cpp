@@ -669,7 +669,7 @@ void Session::end_rebuilds(const std::string& artifact) {
   if (std::erase_if(_rebuilds, [&](const Rebuilds& b) { return b.artifact == artifact; }) > 0) write_rebuilds();
 }
 
-void Session::write_rebuilds() {
+bool Session::write_rebuilds() {
   std::erase_if(_rebuilds, [](const Rebuilds& b) { return b.until <= now_seconds(); });
   zen::Kept::List rows;
   for (const Rebuilds& b : _rebuilds) {
@@ -690,7 +690,9 @@ void Session::write_rebuilds() {
       if (!where.empty()) each[artifact] = where;
     all[key] = std::move(each);
   }
-  if (!write_file(_options.home / "approvals.json", all.to_text())) note("", "approvals.json could not be written: what was said about rebuilds and folders holds until the session ends, and is asked again after", true);
+  const bool ok = write_file(_options.home / "approvals.json", all.to_text());
+  if (!ok) note("", "approvals.json could not be written: what was said about rebuilds and folders holds until the session ends, and is asked again after", true);
+  return ok;
 }
 
 // ---- the desk's part: asks and waits, never a decision ----

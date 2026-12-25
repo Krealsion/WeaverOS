@@ -30,6 +30,11 @@ double Worked::ms() const { return double(ns_of(CLOCK_THREAD_CPUTIME_ID) - _had)
 double Worked::by_clock() const { return double(ns_of(CLOCK_MONOTONIC)) / 1e6 - _began; }
 
 // Linux leases a file to read only while nobody has it open to write.
+bool same_disk(const std::filesystem::path& a, const std::filesystem::path& b) {
+  struct stat one{}, two{};
+  return ::stat(a.c_str(), &one) == 0 && ::stat(b.c_str(), &two) == 0 && one.st_dev == two.st_dev;
+}
+
 bool written_to(const std::filesystem::path& file) {
   const int f = ::open(file.c_str(), O_RDONLY | O_CLOEXEC | O_NONBLOCK);
   if (f < 0) return false;

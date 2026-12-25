@@ -63,7 +63,7 @@ def make(folder, repo, native=False, who="", home="", define=()):
         first += ["-DCMAKE_BUILD_TYPE=Release"]
     began = time.monotonic()
     if made_elsewhere(build, {"WEAVEROS_DIR": repo, **({"LIVING_WASI_SDK": box, "CMAKE_CXX_COMPILER_AR": os.path.join(box, "bin", system.program("llvm-ar")), "CMAKE_MAKE_PROGRAM": ninja} if boxed else {})}):
-        say("(It is built anew from the beginning: WeaverOS or a tool is in another place than the last time.)")
+        say("(It is built anew from the beginning: its folder, WeaverOS or a tool is in another place than the last time.)")
         shutil.rmtree(build)
     for step in (first, [cmake, "--build", build, "--config", "Release", "--target", "living-pieces", "--parallel", os.environ.get("CMAKE_BUILD_PARALLEL_LEVEL") or str(os.cpu_count() or 4)]):
         r = subprocess.run(step, capture_output=True, text=True, encoding="utf-8", errors="replace", env=helper.env())
@@ -90,7 +90,9 @@ def make(folder, repo, native=False, who="", home="", define=()):
 
 
 def made_elsewhere(build, now):
-    """Whether this build folder was begun with a WeaverOS or a tool that is somewhere else now: CMake keeps to what it began with."""
+    """Whether this build folder was begun with a WeaverOS or a tool that is somewhere else now, or when the application itself
+    was: CMake keeps to what it began with, and to where."""
+    now = {"CMAKE_HOME_DIRECTORY": os.path.dirname(build), **now}
     try:
         with open(os.path.join(build, "CMakeCache.txt"), encoding="utf-8", errors="replace") as f:
             was = dict(re.findall(r"^(\w+):\w+=(.*)$", f.read(), re.M))

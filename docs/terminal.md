@@ -213,7 +213,21 @@ were turned away too. A message's words are not: only how many letters they had.
 
 ## Aliases
 
-`terminal\aliases.txt` in `%USERPROFILE%\.weaveros` is yours, one row each, and read again when you save it:
+An alias is a line of yours under a name of yours:
+
+| You type | It does |
+|---|---|
+| `alias tidy = move garden back` | from now on `tidy` stands for that line. Is there one by that name, its line is said, so that you can have it back |
+| `alias trace {n} = notes --since {n}` | the same with a place in it, for a word that you give it each time: `trace 40` |
+| `alias key Ctrl+L = who` | puts the line on a key |
+| `alias`, `alias tidy` | lists them, or shows one and what it comes down to |
+| `alias drop tidy` | takes it out again |
+
+The row below says what will be, before Enter. What would not do is said there too, and writes nothing: a name that is a word of WeaverOS's own, a line
+that is no command, an alias that leads back to itself. An alias does nothing by itself: what its line would ask you, it asks you.
+
+They stand in `terminal\aliases.txt` in `%USERPROFILE%\.weaveros`. That file is yours to write in, one row each, and read again when you save it. `alias` writes the one row, and leaves all others and your
+remarks as they are:
 
 ```text
 how is it going = status

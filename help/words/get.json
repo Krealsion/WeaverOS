@@ -1,0 +1,25 @@
+{
+ "form": 1,
+ "word": "get",
+ "for": "Have an application from the list that came with WeaverOS, or a newer one of what you have. It is fetched from its own page on GitHub, and you are asked before it runs.",
+ "find": ["download", "install", "upgrade", "newer", "github", "store"],
+ "changes": "asks",
+ "parts": {
+  "name": {
+   "is": "Its name in the list, which `apps` shows, or the address of a page that you know: `https://github.com/ada/garden`.",
+   "without": "Looks whether there is a newer one of anything that you have, and changes nothing."}},
+ "room": "garden",
+ "comes": [
+  {
+   "say": "Look for newer ones.",
+   "type": "get",
+   "so": "This garden came as a .zip from a friend, so nobody here knows where a newer one would be. Ask the friend.",
+   "shows": ["Nothing you have has a newer one to look for.", "garden: put in by hand, so nobody here knows where a newer one would be"]}],
+ "wrong": [
+  {
+   "say": "It is on no list.",
+   "type": "get garden",
+   "so": "The list has a few things only. For anything else type the address of its page, if you know whose it is.",
+   "shows": ["refused: nobody here knows where a newer 'garden' would be: it was not fetched from anywhere, and no list has it. Its maker has it, and `take <file.zip>` puts it in"],
+   "refused": true}],
+ "see": {"take": "put in a .zip that you have already", "back": "return to the one before, when the newer one is worse"}}

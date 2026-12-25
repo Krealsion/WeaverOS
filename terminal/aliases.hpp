@@ -19,7 +19,14 @@ public:
     std::string phrase, line, from; ///< `from`: the file's name
     bool key = false;
     std::vector<std::string> words; ///< the phrase's, small, for matching
+    std::size_t begin = 0, end = 0; ///< where it stands in that file's text, without what is around it
+    bool own = true;                ///< the person's, and no tool's
   };
+  /// Whether two take the same things typed: alike but for what their places are called.
+  static bool same_phrase(const Row& a, const Row& b);
+  /// `{word}` and `{rest...}`, which take what is typed there.
+  static bool takes_one(const std::string& word);
+  static bool takes_rest(const std::string& word);
 
   /// Rows from the text of a file. A tool's row that takes a command's word is left out, and said.
   void add(const std::string& text, const std::string& from, bool tools);
@@ -37,6 +44,8 @@ public:
 
   const std::vector<Row>& rows() const { return _rows; }
   const std::vector<std::string>& complaints() const { return _complaints; }
+  /// These, with one more of the person's; in the place of the one that takes the same.
+  Aliases with(Row row) const;
   bool operator==(const Aliases& o) const;
 
 private:

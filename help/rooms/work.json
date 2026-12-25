@@ -1,0 +1,5 @@
+{
+ "form": 1,
+ "is": "You are building a garden: its file lies in work, and nothing is open yet.",
+ "files": {"work/garden/garden.wasm": "piece:garden-1", "work/garden/assets/hedgehog.png": "piece:hedgehog.png"},
+ "session": true}

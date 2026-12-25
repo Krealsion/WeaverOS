@@ -7,7 +7,7 @@
 #include "actions.hpp"
 #include "again.hpp"
 #include "arrangement.hpp"
-#include "aliases.hpp"
+#include "alias_word.hpp"
 #include "desk_door.hpp"
 #include "editor.hpp"
 #include "errand.hpp"
@@ -111,6 +111,10 @@ private:
   void letters_for_now(int size); ///< by Ctrl and the wheel, plus, minus or 0; 0: as the person's file has them
   void look_at_options();
   void config(const Resolved& r);
+  void alias(const Resolved& r);
+  /// For the line, and for whoever has one to give away: `alias_plan` at each letter of its name, then this once.
+  AliasPlan alias_plan(AliasWish wish) { return planned(std::move(wish), around()); }
+  AliasDone put_or_drop_alias(AliasWish wish);
   void do_it(const Resolved& r);
   void do_here(const Resolved& r);
   // ---- programs, each in a tab ----
@@ -281,6 +285,7 @@ private:
   void ended(const Arrival& a, const Asked& asked);
   Resolved resolved() { return resolved(_text); }
   Resolved resolved(const std::string& text);
+  Around around(const std::string& text = {});
   void look_at_wants();
   void say(Said::By by, std::string who, std::string words);
   void put_right();

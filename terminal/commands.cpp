@@ -65,6 +65,15 @@ Lines show_status(const loom::Value& v) {
   return out;
 }
 Lines show_apps(const loom::Value& v) { return lines_of(text(v, "words")); } // the session's own words, which an agent is told too
+Lines show_live(const loom::Value& v) {
+  Lines out;
+  for (const loom::Cell& c : list(v, "changed")) {
+    const loom::Value& x = *c.as_message();
+    out.push_back(std::format("{:>3}. {}  {} is {}, and was {}: {}, {}", whole(x, "n"), text(x, "name"), text(x, "path"), text(x, "now"), text(x, "was"), text(x, "by"), text(x, "at")));
+    if (!text(x, "state").empty()) out.push_back("     " + text(x, "state"));
+  }
+  return out.empty() ? Lines{"Nothing is changed live. `live <name>` shows what an open application keeps."} : out;
+}
 Lines show_done(const loom::Value& v) { return {std::format("done: {} saw it at step {}", text(v, "piece"), whole(v, "step"))}; }
 Lines show_picture(const loom::Value& v) {
   return {std::format("{}  {}x{}, step {}", text(v, "file"), whole(v, "width"), whole(v, "height"), whole(v, "step"))};
@@ -151,6 +160,14 @@ constexpr const char *desk = "living.desk", *mail = "living.mail", *store = "liv
 
 } // namespace
 
+const Command& live_line(LiveLine what) {
+  static const Command all{"live", "all that was changed live, in any application", desk, "living.LookLive", {{"name", What::Word, "", false}}, show_live, 30, 1, {{"seen", ""}}};
+  static const Command change{"live", "one value of it is to be another, while it runs", desk, "living.ChangeLive", {{"name"}, {"path"}, {"sure", What::Flag, "", false, "--sure"}, {"to", What::Rest}}, nullptr, 60};
+  static const Command end{"live", "what was changed live is taken back, or kept", desk, "living.EndLive",
+                           {{"name"}, {"n", What::Number, "0", false}, {"keep", What::Flag, "", false, "--keep"}, {"all", What::Flag, "", false, "--all"}, {"sure", What::Flag, "", false, "--sure"}}, nullptr, 60};
+  return what == LiveLine::All ? all : what == LiveLine::Change ? change : end;
+}
+
 const std::vector<Command>& commands() {
   static const std::vector<Command> all{
       {"status", "what runs, how it is, and who is here", desk, "living.AskStatus", {}, show_status},
@@ -165,6 +182,7 @@ const std::vector<Command>& commands() {
        {{"name"}, {"as_it_was", What::Flag, "", false, "--as-it-was"}}},
       {"move", "take the folder of an application that you work on elsewhere, while it is open: `move garden D:\\things` says what would be done, `move garden D:\\things now` does it, and `move garden back` is the way back", desk, "living.Move",
        {{"name"}, {"to", What::Place}, {"now", What::Flag, "", false, "now"}}, nullptr, 120},
+      {"live", "what an open application keeps, as it is now, in a place beside your line, each value of it to be changed while it runs; `live garden watered 7` changes one from here, `live garden back` takes the last back, `live garden keep` lets it stand", "", "", {{"name", What::Word, "", false}, {"path", What::Word, "", false}, {"to", What::Rest, "", false}}},
       {"drop", "take an application out, and what you decided about it; it asks about what it kept", desk, "living.Drop",
        {{"name"}, {"keep", What::Flag, "", false, "--keep"}, {"delete_kept", What::Flag, "", false, "--delete-kept"}}},
       {"reload", "new code under a running piece; what it keeps goes on", desk, "living.Reload",

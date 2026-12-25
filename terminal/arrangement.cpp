@@ -36,6 +36,7 @@ const std::vector<WidgetKind>& widget_kinds() {
         {"guests", "whether those who are here have a row", "yes", {"yes", "no"}},
         {"now", "whether what your agent does now stands there", "yes", {"yes", "no"}},
         {"steps", "whether each application's steps are counted there", "no", {"no", "yes"}}}},
+      {"live", "Live", "what an open application keeps, as it is now, and each value of it under your hand", {}},
       {"choose", "Choose", "what is to stand here", {}},
   };
   return all;

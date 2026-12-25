@@ -1,0 +1,26 @@
+{
+ "form": 1,
+ "word": "live",
+ "for": "See what an open application keeps, as it is now, and change a value of it while it runs. `live garden` alone shows all of it beside your line.",
+ "find": ["edit", "value", "cheat", "tweak", "inside", "data", "undo"],
+ "changes": "changes",
+ "parts": {
+  "name": {"is": "Which one, by its name.", "without": "All that was changed live, in any of them."},
+  "path": {"is": "Which value, by the name that `live garden` shows. `back` takes the last change back, and `keep` lets it stand.", "without": "All that it keeps, in a place beside your line."},
+  "to": {"is": "What it is to be. It counts at once.", "without": "Nothing is changed."}},
+ "room": {"like": "garden"},
+ "comes": [
+  {
+   "say": "Make it seven cans.",
+   "type": "live garden watered 7",
+   "so": "Its window says so at once, as if you had watered seven times.",
+   "shows": ["watered of garden is 7 now, and was 0. `live garden back` takes it back"]},
+  {"say": "Take that back.", "type": "live garden back", "so": "The value from before is there again.", "shows": ["watered of garden is 0 again"]}],
+ "wrong": [
+  {
+   "say": "That is no number.",
+   "type": "live garden watered lots",
+   "so": "Nothing is changed when a value does not fit.",
+   "shows": ["refused: watered stays as it is: it is a whole number, and not 'lots'"],
+   "refused": true}],
+ "see": {"back": "an application's version before", "status": "what is open"}}

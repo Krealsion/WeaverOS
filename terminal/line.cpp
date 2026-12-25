@@ -477,6 +477,18 @@ Resolved resolve(const std::string& typed, const Around& a) {
       return r;
     }
     if (first == "send" || first == "ask") return spoken(std::move(r), line, first == "ask", a);
+    if (first == "live") {
+      const std::string whole = trimmed(line);
+      if (words.size() == 1) return command(std::move(r), live_line(LiveLine::All), whole, words_of(whole), a);
+      if (words.size() == 2) return r.kind = Kind::Local, r.command = command_named("live"), r.given = {words[1].text}, r.does = "shows what " + words[1].text + " keeps, as it is now, in a place beside your line", r;
+      const bool back = !words[2].quoted && words[2].text == "back", keep = !words[2].quoted && words[2].text == "keep";
+      if (back || keep) { // a change by one of these names, with its number or `--all` after it
+        const std::string without = trimmed(line.substr(0, words[2].begin)) + line.substr(words[2].end) + (keep ? " --keep" : "");
+        return command(std::move(r), live_line(LiveLine::End), without, words_of(without), a);
+      }
+      if (words.size() == 3) return wrong(std::move(r), "what is " + words[2].text + " to be? `live " + words[1].text + "` shows what it is", whole + " <value>");
+      return command(std::move(r), live_line(LiveLine::Change), whole, words_of(whole), a);
+    }
     const std::string both = words.size() > 1 && !words[1].quoted ? first + " " + words[1].text : "";
     const Command* c = command_named(both);
     if (first == "load" && words.size() > 2 && small(words[2].text).ends_with(".zip")) return wrong(std::move(r), "`load` wants the piece's library; a .zip is put in by `take`", "take \"" + words[2].text + "\"");
@@ -598,6 +610,7 @@ std::vector<std::string> completions(const std::string& typed, const Aliases& al
       else if (w.field == "alias" || c->word == "alias") {
         for (const Aliases::Row& r : aliases.rows()) may.push_back((r.key ? "key " : "") + r.phrase);
       }
+      else if (w.field == "path" && c->word == "live") add({"back", "keep"});
       else if (w.field == "role") add(there.roles);
       else if (w.field == "option")
         for (const living::Option& each : living::list::options) may.push_back(each.name);

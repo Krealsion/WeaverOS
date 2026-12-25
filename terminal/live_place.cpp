@@ -1,0 +1,372 @@
+// `live garden`: what a running application keeps, in a place of the window, and each value of it under one's hand.
+//
+// The session says what there is, and answers again when something of it is another. What is under the hand stands still here
+// meanwhile, and what the session says to a change is said under the row that it is about.
+
+#include "line_words.hpp"
+#include "look.hpp"
+#include "terminal.hpp"
+
+#include <algorithm>
+#include <charconv>
+#include <format>
+
+namespace terminal {
+
+using namespace zen;
+using Tone = PageRow::Tone;
+
+using Clock = std::chrono::steady_clock;
+
+namespace {
+
+constexpr auto held_for = std::chrono::milliseconds(900); ///< what was set stands here until the session has said it too
+
+std::string text(const loom::Value& v, const char* field) {
+  const loom::Cell* c = v.get(field);
+  return c && c->is(loom::Kind::Text) ? c->as_text() : std::string{};
+}
+std::int64_t whole(const loom::Value& v, const char* field) {
+  const loom::Cell* c = v.get(field);
+  return c && c->is(loom::Kind::Int) ? c->as_int() : 0;
+}
+bool yes(const loom::Value& v, const char* field) {
+  const loom::Cell* c = v.get(field);
+  return c && c->is(loom::Kind::Bool) && c->as_bool();
+}
+const loom::Cell::Array& list(const loom::Value& v, const char* field) {
+  static const loom::Cell::Array none;
+  const loom::Cell* c = v.get(field);
+  return c && c->is(loom::Kind::List) ? c->as_list() : none;
+}
+std::optional<double> number(const std::string& s) {
+  double v = 0;
+  const auto got = std::from_chars(s.data(), s.data() + s.size(), v);
+  return got.ec == std::errc{} && got.ptr == s.data() + s.size() ? std::optional(v) : std::nullopt;
+}
+
+} // namespace
+
+/// `live garden`: in the place that shows such things, or in one that is made beside the line.
+void Terminal::live(const std::string& name) {
+  Arrangement& a = arrangement();
+  if (small(_live.of) != small(name)) _live = {}, _live.of = name;
+  int at = 0;
+  for (const auto& p : a.boxes({0, 0, 1000, 1000}, 0))
+    if (a.what(p.place) == "live") at = p.place;
+  if (!at) {
+    at = a.split(a.you(), false, "live");
+    if (at < 0) return say(Said::By::Terminal, "", std::format("A window has {} places at most. Close one, or have `live` in one of them: its W is for something else.", Arrangement::most));
+    set_up_places(), keep_arrangement();
+  }
+  _in[at].settings = false;
+  go_to(at);
+}
+
+bool Terminal::live_shown() const {
+  return std::ranges::any_of(_in, [&](const auto& each) { return each.first != over_all && arrangement().what(each.first) == "live"; });
+}
+
+void Terminal::look_at_live(double dt) {
+  _live.since += dt;
+  if (!live_shown() || _live.of.empty() || !_link || !_stood.connected) return;
+  send_live();
+  if (_live.ask || _live.since < (_live.fields.empty() ? 1.0 : 0.08)) return;
+  const auto shape = _link->shape("living.LookLive", 1);
+  if (!shape) return;
+  loom::Value v(shape);
+  v.set("name", loom::Cell::text(_live.of)).set("seen", loom::Cell::text(_live.seen));
+  _live.since = 0, _asked[_live.ask = _link->ask({"living.desk"}, v, 60)] = {"", nullptr, Asked::Why::Live, {}};
+}
+
+/// One thing is on its way at a time: while a number is dragged, the last that it was is what goes next. What cannot go yet, as
+/// the session has not said what it looks like, goes a step later.
+void Terminal::send_live() {
+  if (_live.change || !_link) return;
+  if (_live.ends) {
+    const auto shape = _link->shape("living.EndLive", 1);
+    if (!shape) return;
+    const auto [n, keep, all, sure] = *std::exchange(_live.ends, {});
+    loom::Value v(shape);
+    v.set("name", loom::Cell::text(_live.of)).set("n", loom::Cell::integer(n)).set("keep", loom::Cell::boolean(keep)).set("sure", loom::Cell::boolean(sure)).set("all", loom::Cell::boolean(all));
+    const auto of = std::ranges::find(_live.changed, n, &LiveChange::n);
+    _live.about = of == _live.changed.end() ? "" : of->path, _live.ending = n;
+    _asked[_live.change = _link->ask({"living.desk"}, v, 60)] = {"", nullptr, Asked::Why::LiveDone, {}};
+    return;
+  }
+  if (!_live.wants) return;
+  const auto shape = _link->shape("living.ChangeLive", 1);
+  if (!shape) return;
+  loom::Value v(shape);
+  v.set("name", loom::Cell::text(_live.of)).set("path", loom::Cell::text(_live.wants->first)).set("to", loom::Cell::text(_live.wants->second)).set("sure", loom::Cell::boolean(false));
+  _live.about = _live.wants->first, _live.ending = -1, _live.wants.reset();
+  _asked[_live.change = _link->ask({"living.desk"}, v, 60)] = {"", nullptr, Asked::Why::LiveDone, {}};
+}
+
+void Terminal::set_live(const std::string& path, const std::string& to) {
+  _live.hand = {path, to, Clock::now() + held_for};
+  _live.wants = {path, to};
+  _live.said.clear();
+  send_live(), _pages_old = true;
+}
+
+/// Taken back or kept: the change with this number, or all of them.
+void Terminal::end_live(std::int64_t n, bool keep, bool all) {
+  // Asked again of the same one, right after it said that another value stands there by now.
+  const bool sure = _live.sure_of == n && Clock::now() < _live.sure_until;
+  _live.ends = {n, keep, all, sure};
+  _live.hand = {}, _live.wants.reset(), _live.said.clear();
+  send_live(), _pages_old = true;
+}
+
+void Terminal::live_heard(const Arrival& a, const Asked& asked) {
+  const bool good = a.kind == Arrival::Kind::Answer && a.value;
+  _pages_old = true;
+  if (asked.why == Asked::Why::LiveAll) {
+    _live_all_ask = 0, _live_all.clear();
+    if (good)
+      for (const loom::Cell& c : list(*a.value, "changed")) _live_all.push_back(text(*c.as_message(), "name"));
+    return;
+  }
+  if (asked.why == Asked::Why::LiveDone) {
+    _live.change = 0;
+    _live.wrong = !good, _live.said = good ? "" : harmless(a.words), _live.said_of = _live.about;
+    if (!good) _live.hand = {}, _live.wants.reset(), _live.sure_of = _live.ending, _live.sure_until = Clock::now() + std::chrono::seconds(12);
+    const bool all = std::exchange(_live.ending, -1) == 0;
+    if (good && all && _live.leaving >= 0) { // what stood is settled, and the place goes as it was told
+      const int place = _live.leaving, how = _live.leaving_to;
+      _live.leaving = -1;
+      how == 0 ? close_place(place) : how == 1 ? (void)(arrangement().put(place, "choose"), keep_arrangement()) : void(_live = {});
+      return;
+    }
+    return send_live();
+  }
+  _live.ask = 0;
+  if (!good) return void((_live.words = harmless(a.words), _live.fields.clear(), _live.seen.clear()));
+  if (small(text(*a.value, "name")) != small(_live.of) && !text(*a.value, "name").empty()) return; // it is about the one from before
+  if (yes(*a.value, "same")) return;
+  _live.seen = text(*a.value, "seen"), _live.words = harmless(text(*a.value, "words")), _live.native = yes(*a.value, "native"), _live.more = yes(*a.value, "more");
+  _live.fields.clear(), _live.changed.clear();
+  for (const loom::Cell& c : list(*a.value, "fields")) {
+    const loom::Value& f = *c.as_message();
+    LiveValue v;
+    v.path = text(f, "path"), v.name = harmless(text(f, "name")), v.kind = text(f, "kind"), v.value = text(f, "value"), v.deep = int(std::clamp<std::int64_t>(whole(f, "deep"), 0, 20));
+    v.fixed = yes(f, "fixed"), v.why = harmless(text(f, "why")), v.by = harmless(text(f, "by")), v.low = number(text(f, "low")), v.high = number(text(f, "high"));
+    for (const loom::Cell& n : list(f, "names")) v.names.push_back(harmless(n.as_text()));
+    _live.fields.push_back(std::move(v));
+  }
+  for (const loom::Cell& c : list(*a.value, "changed")) {
+    const loom::Value& f = *c.as_message();
+    _live.changed.push_back({whole(f, "n"), text(f, "path"), harmless(text(f, "was")), harmless(text(f, "now")), harmless(text(f, "by")), text(f, "at"), harmless(text(f, "state"))});
+  }
+}
+
+const LiveValue* Terminal::live_value(const std::string& path) const {
+  const auto at = std::ranges::find(_live.fields, path, &LiveValue::path);
+  return at == _live.fields.end() || path.empty() ? nullptr : &*at;
+}
+/// The group that it is in, by where it stands and not by its path: a name may have a stroke in it.
+const LiveValue* Terminal::live_over(const LiveValue& v) const {
+  for (std::size_t i = std::size_t(&v - _live.fields.data()); i-- > 0;)
+    if (_live.fields[i].deep < v.deep || _live.fields[i].head()) return _live.fields[i].head() ? nullptr : &_live.fields[i];
+  return nullptr;
+}
+/// What stands there now: what is under the hand, else what the session said.
+std::string Terminal::live_now(const LiveValue& v) const { return _live.hand.path == v.path && Clock::now() < _live.hand.until ? _live.hand.value : v.value; }
+
+/// The page: each value that can be changed in a box of its own, and under the chosen one what can be done with it.
+Page Terminal::living_data(int place) {
+  Page page;
+  InPlace& in = _in[place];
+  page.title = "Live", page.widest = 96, page.live = true;
+  if (_live.of.empty()) { // which one?
+    page.count = "which application?";
+    PageRow row;
+    static constexpr const char* marks = "asdfhjl";
+    std::size_t n = 0;
+    if (_status)
+      for (const loom::Cell& c : list(*_status, "pieces"))
+        if (const std::string name = text(*c.as_message(), "name"); n < 7) row.deeds.push_back({std::string(1, marks[n++]), one_line_of(name), [this, name] { live(name); }});
+    if (row.deeds.empty()) return page.calm = !_stood.connected ? "no session is up here" : _status ? "no application is open" : "one moment", page;
+    page.rows.push_back(std::move(row));
+    return page;
+  }
+  page.title = "Live: " + one_line_of(_live.of);
+  if (!_live.changed.empty()) page.count = std::format("changed live: {}", _live.changed.size()), page.loud = true;
+  if (_live.leaving >= 0) {
+    PageRow ask{.sign = "?", .words = std::format("{} live {} in {}. What is to become of {}?", _live.changed.size() == 1 ? "One change stands" : std::to_string(_live.changed.size()) + " changes stand", "", one_line_of(_live.of), _live.changed.size() == 1 ? "it" : "them"), .tone = Tone::Strong, .sign_tone = Tone::Ask};
+    if (const auto two = ask.words.find("live  in"); two != std::string::npos) ask.words.replace(two, 8, "live in");
+    ask.deeds = {{"k", _live.changed.size() == 1 ? "Keep it" : "Keep them", [this] { end_live(0, true, true); }, true, "as its own from now on"},
+                 {"b", _live.changed.size() == 1 ? "Take it back" : "Take them back", [this] { end_live(0, false, true); }},
+                 {"n", "Not yet", [this] { _live.leaving = -1; }, false, "stay here"}};
+    page.rows.push_back(std::move(ask));
+    for (const LiveChange& c : _live.changed) page.rows.push_back({.sign = "\xe2\x97\x8f", .words = std::format("{}: {}, and was {}", harmless(c.path), c.now, c.was), .tone = Tone::Faint, .right = c.by, .sign_tone = Tone::Ask});
+    if (!_live.said.empty()) page.rows.push_back({.sign = "\xc3\x97", .words = _live.said, .tone = Tone::Bad, .sign_tone = Tone::Bad});
+    return page;
+  }
+  if (_live.fields.empty()) {
+    page.calm = _live.words.empty() ? !_stood.connected ? "no session is up here" : "one moment" : _live.words;
+    page.deeds.push_back({"g", "Another application", [this] { _live = {}; }});
+    return page;
+  }
+  page.rows.push_back({.words = "What stands in a box can be changed: drag it, or go to it with the arrows. It counts at once in " + one_line_of(_live.of) + " itself.", .tone = Tone::Faint});
+
+  int widest = 8;
+  std::vector<const LiveValue*> seen;
+  int shut = 99; // what lies in a group that is folded is not shown
+  for (const LiveValue& v : _live.fields) {
+    if (!v.head() && v.deep > shut) continue;
+    shut = v.group() && !_live.open.contains(v.path) ? v.deep : 99;
+    seen.push_back(&v);
+    if (!v.head()) widest = std::max(widest, v.deep * 2 + int(v.name.size()));
+  }
+  widest = std::min(widest, 30) + 3;
+  for (const LiveValue* at : seen) {
+    const LiveValue& v = *at;
+    if (v.head()) {
+      page.rows.push_back({.words = v.name + ", " + v.kind, .tone = Tone::Faint, .apart = page.rows.size() > 1});
+      continue;
+    }
+    PageRow r;
+    const bool chosen = in.chosen == v.path;
+    r.id = v.path, r.name = std::string(std::size_t(v.deep) * 2, ' ') + v.name, r.column = widest, r.rows = 1, r.goes_on = r.spare = true; // the value itself is seen in a narrow place too
+    auto changed = _live.changed.end(); // the last of it, which is what one key takes back
+    for (auto c = _live.changed.begin(); c != _live.changed.end(); ++c)
+      if (c->path == v.path) changed = c;
+    if (v.group()) {
+      const bool open = _live.open.contains(v.path);
+      r.sign = open ? "\xe2\x96\xbe" : "\xe2\x96\xb8", r.words = v.value, r.tone = Tone::Faint;
+      if (!open && v.kind == "group") { // what is in it, on one row
+        std::string of;
+        for (const LiveValue& in_it : _live.fields)
+          if (in_it.deep == v.deep + 1 && in_it.path.starts_with(v.path + "/")) of += (of.empty() ? "" : " \xc2\xb7 ") + in_it.name + " " + (in_it.group() ? "\xe2\x80\xa6" : shown_as(in_it, live_now(in_it)));
+        if (!of.empty()) r.words = of;
+      }
+      if (std::ranges::any_of(_live.changed, [&](const LiveChange& c) { return c.path.starts_with(v.path + "/"); })) r.right = "changed in it";
+      if (chosen) r.deeds.push_back({open ? "\xe2\x86\x90" : "\xe2\x86\x92", open ? "close it" : "open it", [this, path = v.path, open] { open ? void(_live.open.erase(path)) : void(_live.open.insert(path)); }});
+      page.rows.push_back(std::move(r));
+      continue;
+    }
+    const std::string now = live_now(v);
+    r.words = shown_as(v, now).empty() ? "(empty)" : harmless(shown_as(v, now));
+    r.sign = "\xc2\xb7", r.takes = !v.fixed, r.tone = v.fixed ? Tone::Faint : Tone::Plain;
+    if (changed != _live.changed.end()) r.sign = "\xe2\x97\x8f", r.sign_tone = Tone::Ask, r.right = "was " + changed->was + (small(changed->by) == small(_settings.name) ? ", by you" : ", by " + changed->by);
+    else if (v.fixed) r.right = v.why.starts_with("its maker") ? "only to be read" : "not changed here";
+    if (v.goes() && !v.yes_or_no())
+      r.drag = [this, path = v.path](double letters, bool over) {
+        const LiveValue* v = live_value(path);
+        if (!v) return std::string("(gone)");
+        if (_live.drag_of != path) _live.drag_of = path, _live.drag_from = live_now(*v);
+        const std::string to = dragged(*v, _live.drag_from, letters);
+        if (to != live_now(*v)) set_live(path, to);
+        else if (_live.hand.path == path) _live.hand.until = Clock::now() + held_for;
+        _live.dragged_at = Clock::now();
+        if (over) _live.drag_of.clear();
+        return harmless(shown_as(*v, to));
+      };
+    if (chosen) {
+      std::string may = v.kind;
+      if (!v.names.empty()) {
+        may = "one of ";
+        for (std::size_t i = 0; i < v.names.size(); ++i) may += (i ? ", " : "") + (v.names[i].empty() ? std::to_string(i) : v.names[i]);
+      } else if (v.low && v.high) may += std::format(", from {} to {}", *v.low, *v.high);
+      else if (!v.fixed && !v.yes_or_no()) may += "; no limits are said for it";
+      r.more = v.fixed && !v.why.empty() ? v.why : may;
+      if (!v.fixed) {
+        const auto step = [this, path = v.path](long long by) { return [this, path, by] { step_live(path, by); }; };
+        if (v.yes_or_no()) r.deeds.push_back({"Space", now == "yes" ? "make it no" : "make it yes", step(1), true});
+        else if (v.goes()) r.deeds.push_back({"\xe2\x86\x90", v.names.empty() ? "less" : "the one before", step(-1)}), r.deeds.push_back({"\xe2\x86\x92", v.names.empty() ? "more" : "the next", step(1), true, "with Shift by ten; or drag it"});
+        if (!v.yes_or_no()) r.deeds.push_back({"Enter", "write another", [this, place, path = v.path] { write_live(place, path); }});
+        if (!v.names.empty() && r.deeds.size() > 1) r.deeds[1].faint = "or drag it";
+      }
+      if (changed != _live.changed.end()) {
+        r.deeds.push_back({"b", "take it back", [this, n = changed->n] { end_live(n, false, false); }, false, "to " + changed->was});
+        r.deeds.push_back({"k", "keep it", [this, n = changed->n] { end_live(n, true, false); }, false, "off the list, as its own"});
+        if (!changed->state.empty()) r.talk.push_back({.sign = "!", .words = changed->state, .tone = Tone::Ask, .sign_tone = Tone::Ask});
+      }
+      if (_live.writes == v.path) {
+        page.own.to = v.path, page.own.words = &_live.text, page.own.hint = "what it is to be";
+        page.own.does = [this, path = v.path] { return "Enter: it is that in " + one_line_of(_live.of) + " at once; Esc leaves it"; };
+        page.own.enter = [this, place, path = v.path] {
+          const std::string to = _live.text;
+          _live.writes.clear(), _live.text.clear();
+          go_to(place), set_live(path, to);
+        };
+      }
+    }
+    if (!_live.said.empty() && _live.said_of == v.path) r.talk.push_back({.sign = "\xc3\x97", .words = _live.said, .tone = Tone::Bad, .sign_tone = Tone::Bad});
+    page.rows.push_back(std::move(r));
+  }
+  // One that is no row now: its group was folded, or it is gone.
+  if (!_live.said.empty() && std::ranges::none_of(page.rows, [&](const PageRow& r) { return r.id == _live.said_of && !r.id.empty(); }))
+    page.rows.push_back({.sign = "\xc3\x97", .words = _live.said, .tone = Tone::Bad, .sign_tone = Tone::Bad, .apart = true});
+  for (const LiveChange& c : _live.changed)
+    if (!live_value(c.path)) page.rows.push_back({.sign = "\xe2\x97\x8f", .words = harmless(c.path) + " was changed live, and is not there any more", .tone = Tone::Faint, .right = "was " + c.was, .sign_tone = Tone::Ask});
+  if (_live.more) page.rows.push_back({.words = "There is more than is shown here.", .tone = Tone::Faint});
+  if (!_live.changed.empty() && std::ranges::none_of(_live.changed, [&](const LiveChange& c) { return c.path == in.chosen; }))
+    page.deeds.push_back({"b", "Take back the last", [this] { end_live(_live.changed.back().n, false, false); }, false, harmless(_live.changed.back().path)});
+  page.deeds.push_back({"g", "Another application", [this, place] { leave_live(place, 2); }});
+  return page;
+}
+
+/// The place is about to be something else. What stands changed is asked about first, once.
+bool Terminal::leave_live(int place, int to) {
+  if (_live.changed.empty()) {
+    if (to == 2) _live = {};
+    return false;
+  }
+  return _live.leaving = place, _live.leaving_to = to, _live.said.clear(), _live.writes.clear(), _pages_old = true;
+}
+
+void Terminal::step_live(const std::string& path, long long by) {
+  const LiveValue* v = live_value(path);
+  if (!v || !v->goes()) return;
+  if (const std::string to = further(*v, live_now(*v), by); to != live_now(*v)) set_live(path, to);
+}
+
+/// A line under it, with what stands there now: to be mended, or written over.
+void Terminal::write_live(int place, const std::string& path) {
+  const LiveValue* v = live_value(path);
+  if (!v || v->fixed || v->group()) return;
+  InPlace& in = _in[place];
+  in.chosen = path, _live.writes = path, _live.text = live_now(*v), _live.said.clear();
+  in.view->show(page_of(place), path, in.view->at(), arrangement().buttons);
+  in.view->write();
+}
+
+/// A key in such a place that is no letter. Whether it was one of its own.
+bool Terminal::live_hears(int place, const Stroke& s) {
+  InPlace& in = _in[place];
+  const LiveValue* v = live_value(in.chosen);
+  if (!v || _live.leaving >= 0) return false;
+  const bool side = s.key == Key::Left || s.key == Key::Right;
+  if (v->group()) {
+    const bool open = _live.open.contains(v->path);
+    if (side || (!s.again && (s.key == Key::Enter || s.key == Key::PadEnter || s.key == Key::Space))) {
+      if (side ? s.key == Key::Right : !open) _live.open.insert(v->path);
+      else if (open) _live.open.erase(v->path);
+      else if (const LiveValue* up = live_over(*v); side && up) in.chosen = up->path;
+      return _pages_old = true;
+    }
+    return false;
+  }
+  if (side && v->goes()) return step_live(v->path, (s.key == Key::Left ? -1 : 1) * (s.shift ? 10 : 1)), true;
+  if (side && s.key == Key::Left && !s.again)
+    if (const LiveValue* up = live_over(*v)) return in.chosen = up->path, _pages_old = true;
+  if (s.again) return side;
+  if (s.key == Key::Space && v->yes_or_no()) return step_live(v->path, 1), true;
+  if (s.key == Key::Enter || s.key == Key::PadEnter) return v->yes_or_no() ? step_live(v->path, 1) : write_live(place, v->path), true;
+  return false;
+}
+
+/// A click on a row: a group opens and closes, and a value that is chosen already is written.
+void Terminal::live_clicked(int place, const std::string& path) {
+  const LiveValue* v = live_value(path);
+  InPlace& in = _in[place];
+  if (v && v->group()) _live.open.contains(path) ? void(_live.open.erase(path)) : void(_live.open.insert(path));
+  else if (v && in.chosen == path && !v->fixed && Clock::now() - _live.dragged_at > std::chrono::milliseconds(300)) return v->yes_or_no() ? step_live(path, 1) : write_live(place, path);
+  in.chosen = path;
+  go_to(place);
+}
+
+} // namespace terminal

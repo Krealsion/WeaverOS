@@ -12,6 +12,7 @@
 #include "editor.hpp"
 #include "errand.hpp"
 #include "line.hpp"
+#include "live_value.hpp"
 #include "looks.hpp"
 #include "link.hpp"
 #include "look.hpp"
@@ -93,7 +94,7 @@ private:
   struct Asked {
     std::string label;
     const Command* command = nullptr;
-    enum class Why { Person, Letters, Approvals, Own, Follow, Reader, Fell, Status, People, Mail, Answer, Otherwise } why = Why::Person;
+    enum class Why { Person, Letters, Approvals, Own, Follow, Reader, Fell, Status, People, Mail, Answer, Otherwise, Live, LiveDone, LiveAll } why = Why::Person;
     std::vector<std::string> wake; ///< whom a letter is for
     bool prose = false;
   };
@@ -208,6 +209,58 @@ private:
   Page workers(int place);
   Page mail(int place);
   Page how_it_is(int place);
+  // ---- what a running application keeps (live_place.cpp) ----
+  struct LiveChange {
+    std::int64_t n = 0;
+    std::string path, was, now, by, at, state;
+  };
+  struct LiveHere {
+    std::string of; ///< which one is looked into
+    std::vector<LiveValue> fields;
+    std::vector<LiveChange> changed;
+    std::string seen, words;
+    bool native = false, more = false;
+    std::set<std::string> open; ///< the groups that are unfolded
+    struct Hand { ///< what was set here just now, which stands until the session has said it too
+      std::string path, value;
+      std::chrono::steady_clock::time_point until{};
+    } hand;
+    std::optional<std::pair<std::string, std::string>> wants; ///< the change that goes next
+    std::string writes, text;        ///< the value that is being written, and what stands on its line
+    std::string drag_of, drag_from;  ///< the one that the mouse has hold of, and what it was then
+    std::chrono::steady_clock::time_point dragged_at{};
+    std::string said, said_of, about; ///< what the session refused, and of which
+    std::int64_t ending = -1, sure_of = -1; ///< the change that is to be taken back, and the one that is once somebody asks again
+    struct End {
+      std::int64_t n = 0;
+      bool keep = false, all = false, sure = false;
+    };
+    std::optional<End> ends;
+    std::chrono::steady_clock::time_point sure_until{};
+    bool wrong = false;
+    int leaving = -1, leaving_to = 0; ///< the place that is about to be something else, and what: gone, to choose, another application
+    std::uint64_t ask = 0, change = 0;
+    double since = 9;
+  } _live;
+  std::vector<std::string> _live_all; ///< the application of each change that stands anywhere, for the place that says how it is
+  std::uint64_t _live_all_ask = 0;
+  int _live_all_since = 9;
+  void live(const std::string& name); ///< the command
+  bool live_shown() const;
+  void look_at_live(double dt);
+  void send_live();
+  void set_live(const std::string& path, const std::string& to);
+  void end_live(std::int64_t n, bool keep, bool all);
+  void live_heard(const Arrival& a, const Asked& asked);
+  const LiveValue* live_value(const std::string& path) const;
+  const LiveValue* live_over(const LiveValue& v) const;
+  std::string live_now(const LiveValue& v) const;
+  Page living_data(int place);
+  bool leave_live(int place, int to);
+  void step_live(const std::string& path, long long by);
+  void write_live(int place, const std::string& path);
+  bool live_hears(int place, const Stroke& s);
+  void live_clicked(int place, const std::string& path);
   void face(const std::string& name); ///< the command
   static std::string one_line_of(const std::string& s);
   // ---- the talk between the person and who asks ----

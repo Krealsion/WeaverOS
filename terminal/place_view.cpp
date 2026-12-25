@@ -106,6 +106,7 @@ protected:
     hands->at(one, _things, whose, at);
   }
   Cursor cursor(Vector2 where) const override { return thing_at(where) ? Cursor::Hand : Cursor::Arrow; }
+  void cut_anew() { _cut_for = -1; }
   void say(Graphics& g, const Rectangle& room) {
     (void)measured();
     _at = room.position();
@@ -152,6 +153,16 @@ private:
 /// part and not six, as there are many rows and each part is laid out again in each step.
 class RowLine : public Words {
 public:
+  /// Other words in the same row.
+  void say_now(const std::string& words, const std::string& right) {
+    if (all != words) all = words, _wide_for = 0, cut_anew();
+    if (_r.right != right) _r.right = right, _end = 0, cut_anew();
+  }
+  bool was_dragged() const { return _moved; }
+  /// What it says as a whole, its name too.
+  std::string words() const override { return _r.column ? _r.name + "  " + all : all; }
+  /// The box with its value, for a check; nothing when there is none.
+  Rectangle taken_at() const { return _r.takes ? const_cast<RowLine*>(this)->box_of() : Rectangle{}; }
   RowLine(const PageRow& r, std::function<bool()> live) : Words(r.words, r.column ? std::string{} : r.name), _r(r), _live(std::move(live)) { tone = r.tone, most = r.rows, heavy = r.tone == PageRow::Tone::Strong; }
 
 protected:
@@ -162,9 +173,37 @@ protected:
   double column() { return _r.column ? measured().letter * double(_r.column) : 0; }
   double end(double wide) { return _r.right.empty() || (_r.spare && wide < measured().letter * 34) ? 0 : _end > 0 && _end_for == measured().size ? _end : (_end_for = measured().size, _end = measured().thin->width(_r.right, measured().size) + measured().letter * 1.5); }
   double fit_height(double wide) override { return Words::fit_height(wide - before() - end(wide)); }
+  /// Where the words stand that can be taken hold of, with some room around them: enough for a hand also where it is one digit.
+  Rectangle box_of() {
+    const Rectangle in = inside();
+    const double w = measured().letter, most = in.width - before() - end(in.width);
+    if (_wide_for != measured().size) _wide = measured().thin->width(all, measured().size), _wide_for = measured().size;
+    return {in.x + before() - w * 0.5, in.y - 1, std::min(most, std::max(w * 4, _wide)) + w, measured().tall + 2};
+  }
+  void on_press(Vector2 at) override { _from = at, _moved = false, _taken = _r.drag && box_of().contains(at); }
+  void on_drag(Vector2 at) override {
+    if (!_taken) return;
+    const double letters = (at.x - _from.x) / measured().letter;
+    if (!_moved && std::abs(letters) < 0.5) return;
+    _moved = true, say_now(_r.drag(letters, false), _r.right);
+  }
+  void on_release(Vector2 at) override {
+    if (_taken && _moved) say_now(_r.drag((at.x - _from.x) / measured().letter, true), _r.right);
+    _taken = false;
+  }
+  Cursor cursor(Vector2 where) const override {
+    if (_taken || (_r.takes && const_cast<RowLine*>(this)->box_of().contains(where))) return _r.drag ? Cursor::Across : Cursor::Words;
+    return !_r.id.empty() && _r.goes_on ? Cursor::Hand : Words::cursor(where);
+  }
   void draw(Graphics& g) override {
     const Rectangle in = inside();
     const double w = measured().letter, size = measured().size;
+    if (_r.takes) {
+      const Rectangle b = box_of();
+      const bool at_it = _taken || (hovered() && ui() && b.contains(ui()->mouse()));
+      g.fill_rectangle(b, theme().raised.mixed(theme().text, at_it ? 0.12 : 0), 3);
+      g.draw_rectangle(b, _taken ? theme().accent : at_it ? theme().faint : theme().line, 1, 3);
+    }
     double x = in.x + (_r.unmarked ? w * 1.9 : 0);
     if (!_r.mark.empty() || !_r.sign.empty()) {
       const auto fixed = g.font(bold);
@@ -175,7 +214,7 @@ protected:
     if (_r.column) {
       const auto fixed = g.font(heavy ? bold : mono);
       g.draw_text(_r.name, {x, in.y}, size, colour_of(theme(), PageRow::Tone::Plain));
-      if (tone == PageRow::Tone::Plain) tone = PageRow::Tone::Faint; // the name is what one looks for
+      if (tone == PageRow::Tone::Plain && !_r.takes) tone = PageRow::Tone::Faint; // the name is what one looks for
       x += column();
     }
     const double at_end = end(in.width);
@@ -190,6 +229,9 @@ private:
   PageRow _r;
   std::function<bool()> _live;
   double _end = 0, _end_for = 0;
+  Vector2 _from;
+  bool _taken = false, _moved = false;
+  double _wide = 0, _wide_for = 0;
 };
 
 /// What can be done, with its key: a row, or a button with the key's mark on it. One part draws both.
@@ -206,7 +248,9 @@ protected:
   const Measured& measured() const { return _m.look(font(mono), font(bold), theme().text_size), _m; }
   double letter() const { return measured().letter; }
   double tall_row() const { return measured().tall; }
-  double lead() const { return letter() * (double(std::max<std::size_t>(1, _d.mark.size())) + (_button ? 2.4 : 1.6)); }
+  /// How many letters its mark has: an arrow is one.
+  double marked() const { return double(std::ranges::count_if(_d.mark, [](char c) { return (std::uint8_t(c) & 0xc0) != 0x80; })); }
+  double lead() const { return letter() * (std::max(1.0, marked()) + (_button ? 2.4 : 1.6)); }
   double side() const { return _button ? letter() * 1.1 : 0; }
   double up() const { return _button ? std::round(tall_row() * 0.22) : 0; }
   const std::string& said() const { return _said; }
@@ -232,7 +276,7 @@ protected:
     const double x = box().x + side(), y = box().y + up();
     {
       const auto fixed = g.font(bold);
-      if (_button) g.fill_rectangle({x - w * 0.3, y + 1, w * (double(_d.mark.size()) + 0.6), h - 2}, t.ground, 3);
+      if (_button) g.fill_rectangle({x - w * 0.3, y + 1, w * (marked() + 0.6), h - 2}, t.ground, 3);
       g.draw_text(_d.mark, {x, y}, size, _live() || strong ? t.accent : t.faint); // it does something only where the keys are
     }
     const auto fixed = g.font(mono);
@@ -396,7 +440,10 @@ std::vector<std::pair<std::string, Rectangle>> PlaceView::spots() const {
   const auto walk = [&](auto& self, const Layout& l) -> void {
     for (std::size_t i = 0; i < l.count(); ++i)
       if (const auto* inner = dynamic_cast<const Layout*>(&l.child(i))) self(self, *inner);
-      else if (const std::string words = l.child(i).words(); !words.empty()) out.emplace_back(words, l.child(i).box());
+      else if (const std::string words = l.child(i).words(); !words.empty()) {
+        out.emplace_back(words, l.child(i).box());
+        if (const auto* row = dynamic_cast<const RowLine*>(&l.child(i)); row && row->taken_at().width > 0) out.emplace_back("[" + words + "]", row->taken_at());
+      }
   };
   walk(walk, *this);
   return out;
@@ -452,6 +499,10 @@ void PlaceView::add_row(Layout& to, const PageRow& r, bool buttons, double w, do
   };
   // A click on what is named in somebody else's words is for that, and beside it for the row as always.
   const auto named = [&](RowLine& line) {
+    if (r.goes_on && !r.id.empty()) {
+      _going[r.id] = [me = &line](const std::string& words, const std::string& right) { me->say_now(words, right); };
+      return void(line.on_click([this, me = &line, id = r.id] { if (!me->was_dragged() && on_choose) on_choose(id); }));
+    }
     if (!r.theirs || !hands) return;
     line.hands = hands, line.whose = r.name;
     line.on_click([this, me = &line, id = r.id] {
@@ -493,6 +544,9 @@ void PlaceView::show(Page page, const std::string& chosen, const std::string& at
   if (_page.own.to.empty() && writing()) focus();
   // What is done by a click is done as it is now, though nothing looks different.
   std::string more;
+  std::vector<std::pair<std::string, std::string>> going; // these change where they stand
+  for (PageRow& r : _page.rows)
+    if (r.goes_on) going.emplace_back(std::exchange(r.words, ""), std::exchange(r.right, ""));
   for (const auto* half : {&_page.rows, &_page.beside})
     for (const PageRow& r : *half)
       if (r.shape != PageRow::Shape::Usual) {
@@ -503,8 +557,16 @@ void PlaceView::show(Page page, const std::string& chosen, const std::string& at
   const std::string own = _page.own.words ? std::exchange(*_page.own.words, "") : ""; // what is typed there builds nothing anew
   const std::string sign = words() + more + "\x01" + at + (buttons ? "b" : "k") + std::format("{}", theme().text_size) + std::to_string(int(theme().ground.brightness() * 100)) + (_page.loud ? "!" : "");
   if (_page.own.words) *_page.own.words = own;
+  std::size_t nth = 0;
+  for (PageRow& r : _page.rows)
+    if (r.goes_on) std::tie(r.words, r.right) = std::move(going[nth++]);
   (void)was, (void)before;
-  if (sign == _sign && _buttons == buttons) return;
+  if (sign == _sign && _buttons == buttons) {
+    for (const PageRow& r : _page.rows)
+      if (const auto line = r.goes_on ? _going.find(r.id) : _going.end(); line != _going.end()) line->second(r.words, r.right);
+    return;
+  }
+  _going.clear();
   _sign = sign, _at = at, _buttons = buttons, _reveal = _reveal || other, _laid = {};
   const double w = font(mono)->advance(U'0', theme().text_size), gap = std::round(theme().text_size * 0.3);
   padding({w * 1.2, gap * 1.4}).spacing(gap);
@@ -646,7 +708,7 @@ void PlaceView::update(double dt) {
 void PlaceView::draw(Graphics& g) {
   // Under the title, brighter where the keys are.
   const double y = _head->box().bottom() + std::round(theme().text_size * 0.12);
-  g.fill_rectangle({box().x, y, box().width, has_keys() ? 2.0 : 1.0}, has_keys() ? theme().accent : theme().line);
+  g.fill_rectangle({box().x, y, box().width, has_keys() ? 2.0 : 1.0}, _page.live ? amber(theme()) : has_keys() ? theme().accent : theme().line);
   if (_page.beside.empty()) return;
   const Rectangle &a = _body->box(), &b = _side->box(); // between the two halves
   if (b.x > a.x) g.fill_rectangle({std::round((a.right() + b.x) / 2), a.y, 1, a.height}, theme().line);

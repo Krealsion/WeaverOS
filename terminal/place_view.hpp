@@ -15,6 +15,7 @@
 
 #include <chrono>
 #include <functional>
+#include <map>
 #include <string>
 #include <utility>
 #include <vector>
@@ -65,6 +66,10 @@ struct PageRow {
   bool apart = false;               ///< some room is left over it
   int least = 0;                    ///< room for so many rows is kept, so that what is under it stays where it is
   std::vector<PageRow> talk = {}; ///< what was said about it, each a row of its own under it, before its deeds
+  bool takes = false;   ///< its words are a value that the person can take hold of: they stand in a box
+  /// It was moved so many letters to the right while the mouse has hold of it, and whether it is let go: gives what it says now.
+  std::function<std::string(double letters, bool over)> drag = {};
+  bool goes_on = false; ///< its words are others again and again: they change where they stand, and nothing is built anew for it
   bool spare = false; ///< what stands at its end gives way to the words where the place is narrow
 };
 /// A line for the person's own words, under the chosen row. It is the same one through all that comes in meanwhile.
@@ -78,6 +83,7 @@ struct OwnLine {
 struct Page {
   std::string title, count; ///< "Decisions", "3 open"
   bool loud = false;        ///< the count is something that waits for the person
+  bool live = false;        ///< it looks into something that runs, and its line has the colour of the frame around that
   std::vector<PageRow> rows;
   std::vector<Deed> deeds;  ///< of the whole place
   std::string calm;         ///< said where there are no rows
@@ -100,6 +106,7 @@ public:
   /// `at`: the number by which one gets there. Built anew only when something is other than it was.
   void show(Page page, const std::string& chosen, const std::string& at, bool buttons);
   const Page& page() const { return _page; }
+  const std::string& at() const { return _at; } ///< the number by which one gets there
   /// The keys are in it: its own, or those of the line for the person's own words.
   bool has_keys() const { return focused() || writing(); }
   bool writing() const;
@@ -147,6 +154,7 @@ private:
   zen::ScrollView* _body = nullptr;
   zen::ScrollView* _side = nullptr;
   std::vector<class Sheet*> _sheets;
+  std::map<std::string, std::function<void(const std::string& words, const std::string& right)>> _going; ///< the rows whose words change where they stand
   zen::Vector2 _side_scrolled;
   std::string _kept; ///< the sentence that is there now
   double _kept_for = 0;

@@ -214,7 +214,7 @@ bool Terminal::places_hear(const std::function<bool(const char*)>& wanted, const
     }
     if (wanted(line)) return (void)(a.move_line(here, way, 3) && (keep_arrangement(), true)), true;
   }
-  if (wanted("close-place")) return close_place(here), true;
+  if (wanted("close-place")) return (void)((a.what(here) == "live" && leave_live(here, 0)) || (close_place(here), true)), true;
   // Alt+1 and on: by the number that stands at its title.
   if (const auto& chords = _keys.chords("to-place"); !chords.empty())
     for (const Stroke& s : strokes)
@@ -237,6 +237,7 @@ void Terminal::close_place(int place) {
 
 void Terminal::choose_row(int place, const std::string& id) {
   InPlace& in = _in[place];
+  if (arrangement().what(place) == "live" && place != over_all && !in.settings && live_value(id)) return live_clicked(place, id);
   if (id == earlier) in.unfolded = !in.unfolded;
   else if (in.chosen == id && arrangement().what(place) != "decisions") in.open = in.open == id ? "" : id;
   in.chosen = id;
@@ -249,15 +250,24 @@ void Terminal::place_hears(int place, const std::vector<Stroke>& strokes) {
   const Page& page = in.view->page();
   if (in.view->writing()) { // all but these is the line's, and Enter too
     for (const Stroke& s : strokes)
-      if (s.key == Key::Escape && !s.ctrl && !s.alt) return go_to(place);
+      if (s.key == Key::Escape && !s.ctrl && !s.alt) return _live.writes.clear(), go_to(place);
     return;
   }
+  const bool live = place != over_all && arrangement().what(place) == "live" && !in.settings;
   const bool talks = arrangement().what(place) == "decisions" && !in.settings;
   std::vector<std::string> ids;
   for (const PageRow& r : page.rows)
     if (!r.id.empty()) ids.push_back(r.id);
   for (const Stroke& s : strokes) {
     if (s.ctrl || s.alt) continue;
+    if (live && live_hears(place, s)) {
+      if (in.view->writing()) return in.view->write({strokes.begin() + (&s - strokes.data()) + 1, strokes.end()});
+      continue;
+    }
+    if (live && s.key == Key::Escape && !s.again && _live.leaving >= 0) {
+      _live.leaving = -1, _pages_old = true;
+      continue;
+    }
     if ((s.key == Key::Up || s.key == Key::Down) && !ids.empty()) {
       const auto at = std::ranges::find(ids, in.chosen);
       const std::ptrdiff_t now = at == ids.end() ? -1 : at - ids.begin();
@@ -380,7 +390,9 @@ void Terminal::look_at_rest(Clock::time_point now) {
   (void)input.typed(); // words are wanted always, and asked for here, as the line does not while it sleeps
   if (!input.happened().empty() || input.mouse_moved() != Vector2{} || _stirred == Clock::time_point{}) _stirred = now;
   if (input.mouse_moved() != Vector2{} || input.held(Mouse::Left)) _mouse_stirred = now;
-  const bool busy = _updates < 3 || (_help && _help->room.talk && (!_help->room.made || _help->room.runs())) || !card.empty() || _next || _before || _closing || !_todo.empty() || !_errands.empty() || !_given.empty() || _letters_since || !_asked.empty() ||
+  // The answer about what a running application keeps waits until that is another, and wakes the window then.
+  const bool awaits = std::ranges::any_of(_asked, [](const auto& each) { return each.second.why != Asked::Why::Live; });
+  const bool busy = _updates < 3 || (_help && _help->room.talk && (!_help->room.made || _help->room.runs())) || !card.empty() || _next || _before || _closing || !_todo.empty() || !_errands.empty() || !_given.empty() || _letters_since || awaits ||
                     std::ranges::any_of(_tabs, [](const Tab& t) { return !t.shown || t.lines.has_value(); });
   const bool still = !busy && now - _stirred > std::chrono::seconds(3);
   rests = _line->asleep = still;
@@ -403,6 +415,7 @@ void Terminal::look_at_places(double dt) {
   _sources += dt, _paged += dt;
   if (auto read = _watch.take()) _outbox = std::move(*read), _pages_old = true;
   if (_in.empty()) return send_answers(false);
+  look_at_live(dt);
   const auto shown = [&](const char* what) { return std::ranges::any_of(_in, [&](const auto& each) { return each.first != over_all && a.what(each.first) == what; }); };
   if (_sources > 1) {
     _sources = 0;
@@ -417,7 +430,8 @@ void Terminal::look_at_places(double dt) {
         fill(v);
         since = 0, _asked[under_way = _link->ask({role}, v)] = {"", nullptr, why, {}};
       };
-      if (shown("status")) ask("living.desk", "living.AskStatus", 1, Asked::Why::Status, _status_ask, 3, _status_since, [](loom::Value&) {});
+      if (shown("status") || (shown("live") && _live.of.empty())) ask("living.desk", "living.AskStatus", 1, Asked::Why::Status, _status_ask, 3, _status_since, [](loom::Value&) {});
+      if (shown("status")) ask("living.desk", "living.LookLive", 1, Asked::Why::LiveAll, _live_all_ask, 3, _live_all_since, [](loom::Value& v) { v.set("name", loom::Cell::text("")).set("seen", loom::Cell::text("")); });
       if (shown("agents") || shown("status")) ask("living.desk", "living.Who", 1, Asked::Why::People, _people_ask, 4, _people_since, [](loom::Value& v) { v.set("name", loom::Cell::text("")); });
       if (shown("letters")) ask("living.mail", "living.mail.Take", 1, Asked::Why::Mail, _mail_ask, 3, _mail_since, [&](loom::Value& v) {
           v.set("since", loom::Cell::integer(_mail_next)).set("about", loom::Cell::text("")).set("tag", loom::Cell::integer(0));
@@ -462,7 +476,7 @@ void Terminal::look_at_places(double dt) {
     in.ids = std::move(ids);
     const bool buttons = a.buttons;
     const std::string way = _keys.of("to-place");
-    in.view->show(std::move(page), in.view->focused() || p.place == over_all || a.what(p.place) == "decisions" || (buttons && in.view->hovered()) ? in.chosen : "", way.empty() || p.place == over_all ? "" : way.substr(0, way.size() - 1) + std::to_string(n), buttons);
+    in.view->show(std::move(page), in.view->focused() || p.place == over_all || a.what(p.place) == "decisions" || a.what(p.place) == "live" || (buttons && in.view->hovered()) ? in.chosen : "", way.empty() || p.place == over_all ? "" : way.substr(0, way.size() - 1) + std::to_string(n), buttons);
     if (p.place == over_all) _help->down = false;
   }
 }
@@ -479,12 +493,15 @@ Page Terminal::page_of(int place) {
   else if (what == "agents") page = workers(place);
   else if (what == "letters") page = mail(place);
   else if (what == "status") page = how_it_is(place);
+  else if (what == "live") page = living_data(place);
   else page = choose(place);
   if (page.title.empty()) page.title = kind ? kind->name : what;
   if (what == "choose") return page.deeds.push_back({"x", "Close it", [this, place] { close_place(place); }}), page;
   if (kind && !kind->options.empty()) page.deeds.push_back({"o", in.settings ? "Back" : "Options", [&in] { in.settings = !in.settings; }});
-  page.deeds.push_back({"w", "Something else here", [this, place, &in] { arrangement().put(place, "choose"), in.settings = false, in.chosen.clear(), keep_arrangement(); }});
-  page.deeds.push_back({"x", "Close it", [this, place] { close_place(place); }});
+  const bool live = what == "live" && !in.settings;
+  if (live && _live.leaving >= 0) return page; // it asks something first
+  page.deeds.push_back({"w", "Something else here", [this, place, &in, live] { if (live && leave_live(place, 1)) return; arrangement().put(place, "choose"), in.settings = false, in.chosen.clear(), keep_arrangement(); }});
+  page.deeds.push_back({"x", "Close it", [this, place, live] { if (!live || !leave_live(place, 0)) close_place(place); }});
   return page;
 }
 
@@ -941,6 +958,7 @@ bool Terminal::place_heard(const Arrival& a, const Asked& asked) {
     else say(Said::By::Trouble, "", "Your agent did not get it as a letter: " + one_line_of(good ? text(*a.value, "words") : a.words) + ". It is kept in the file all the same.");
     return true;
   }
+  if (asked.why == Why::Live || asked.why == Why::LiveDone || asked.why == Why::LiveAll) return live_heard(a, asked), true;
   if (asked.why != Why::Answer) return false;
   _post_ask = 0, _pages_old = true;
   if (!good || !yes(*a.value, "ok")) {
@@ -1087,6 +1105,15 @@ Page Terminal::how_it_is(int place) {
       if (wrong.empty() && a.option(place, "open") != "yes") continue;
       const std::string how = !yes(p, "shown") ? "put away" : yes(p, "paused") ? "paused" : yes(p, "rests") ? "rests" : "open";
       page.rows.push_back({.sign = wrong.empty() ? "\xc2\xb7" : "\xc3\x97", .words = one_line_of(text(p, "name")), .right = how + (a.option(place, "steps") == "yes" ? std::format(", step {}", whole(p, "step")) : ""), .rows = 1, .sign_tone = wrong.empty() ? Tone::Faint : Tone::Bad, .more = wrong});
+    }
+    if (!_live_all.empty()) {
+      std::vector<std::string> in = _live_all;
+      std::ranges::sort(in);
+      const auto same = std::ranges::unique(in);
+      in.erase(same.begin(), same.end());
+      std::string names;
+      for (const std::string& each : in) names += (names.empty() ? "" : ", ") + one_line_of(each);
+      page.rows.push_back({.sign = "\xe2\x97\x8f", .words = std::format("changed live: {}, in {}", _live_all.size(), names), .tone = Tone::Ask, .deeds = {{"l", "Show it", [this, name = _live_all.back()] { live(name); }}}, .sign_tone = Tone::Ask});
     }
     if (list(*_status, "pieces").empty()) page.rows.push_back({.sign = "\xc2\xb7", .words = "no application is open", .tone = Tone::Faint});
     page.count = trouble ? std::format("{} in trouble", trouble) : "", page.loud = trouble > 0;

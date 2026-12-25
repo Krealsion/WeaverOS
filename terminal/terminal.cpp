@@ -410,6 +410,7 @@ void Terminal::begin_link() {
   _asked.clear(), _letters_ask = _approvals_ask = _follow_ask = 0;
   _reader = {}, _reader_ask = 0;
   _status_ask = _people_ask = _mail_ask = 0, _status.reset(), _pages_old = true;
+  _live.ask = _live.change = _live_all_ask = 0, _live_all.clear(), _live.seen.clear(), _live.wants.reset(), _live.since = 9;
   _post_ask = 0, _post_wrong.clear(), _post_again = {};
   if (_settings.name.empty() || _welcome) return void(_stood = {false, "", "no name yet", 0});
   _link = std::make_unique<Link>(Link::Setup{Place::here().home, _settings.name, 500, [w = waker()] { w.wake(); }});
@@ -675,6 +676,7 @@ void Terminal::do_here(const Resolved& r) {
     return without_desk(word.c_str(), word == "restart now", [this, open, args] { _desk_again = open, then_kit("restart", args); });
   }
   if (word == "face") return face(r.given.front());
+  if (word == "live") return live(r.given.front());
   if (word.starts_with("alias")) return alias(r);
   if (word == "shell") { // what belongs together goes there together, and each is entered there
     std::vector<std::string> lines;

@@ -90,6 +90,11 @@ Was the other better? `back garden` returns to it, with what is kept now, and `b
 the newer one has spoiled what was kept, `back garden --as-it-was` gives back what there was when it came. What you did
 since then is gone with that, but for the pictures of its window. Each `back` asks you, as it changes what runs. The version before is there until the next newer one comes.
 
+## Look inside while it runs
+
+`live garden` shows what it keeps, by name, as it changes: how many cans, which plants. You can take hold of a value there and make it another, and take that back with one key. [The terminal's page](terminal.md#live) has
+all of it.
+
 ## Close it, or be rid of it
 
 `close garden` puts down what it keeps, and it stays closed, after a restart too. The cross of its window only puts that away:
@@ -128,7 +133,7 @@ the next start finishes that or undoes it.
 ## What an agent may do
 
 An agent may look, put in, open, close and go back, and `get` what the list has by its name. Every new build waits for your answer, whoever asks. Only you name another address, as one
-can carry words out. Only you take an application out, say `--as-it-was`, take a .zip from another PC, and put in one whose code you allowed already and whose files are others.
+can carry words out. Only you see and change what one keeps while it runs, take an application out, say `--as-it-was`, take a .zip from another PC, and put in one whose code you allowed already and whose files are others.
 
 ## Closing summary
 

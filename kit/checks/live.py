@@ -1,8 +1,8 @@
 """live: what a running application keeps is seen, and one value of it is changed while it runs, by a person, and taken back.
 
-For session/live.cpp and inside.cpp.
+For session/live.cpp and inside.cpp, `may(...)` of Zengine where it is there, and terminal/live_place.cpp.
 """
-CHECK = {"seconds": 60, "parts": {"seen": {}, "changed": {}, "falls": {"needs": ["box"]}, "native": {}, "back": {}, "ends": {}, "waits": {}}}
+CHECK = {"seconds": 60, "parts": {"seen": {}, "changed": {}, "falls": {"needs": ["box"]}, "native": {}, "back": {}, "ends": {}, "waits": {}, "place": {"needs": ["desk"]}, "hand": {"needs": ["desk"]}}}
 
 import json
 import os
@@ -14,8 +14,11 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import face  # noqa: E402
+import terminal  # noqa: E402
 import trial  # noqa: E402
-from trial import PIECE, REPO, Check, own, until, where  # noqa: E402
+from terminal import apart  # noqa: E402
+from trial import PIECE, REPO, Check, own, system, until, where  # noqa: E402
 
 sys.path.insert(0, os.path.join(REPO, "kit", "mcp"))
 import agent  # noqa: E402 - the MCP's own client, for a look that waits
@@ -258,7 +261,150 @@ def waits(p):
             c.close()
 
 
-PARTS = {"seen": (seen, {}), "changed": (changed, {}), "falls": (falls, {"library": BOXED}), "native": (native, {}), "back": (back, {}), "ends": (ends, {}), "waits": (waits, {})}
+# ---- in the terminal's window ----
+
+RIGHT, LEFT, DOWN, UP, SPACE = (79, 80, 81, 82, 44) if system.WINDOWS else ("Right", "Left", "Down", "Up", "space")
+
+
+class Seat(terminal.Part):
+    """A terminal in which a person sits, and the application."""
+
+    def __init__(self, name):
+        super().__init__(name)
+        self.s.guest("load", "lively", self.s.lib(LIVELY, "lively" + os.path.splitext(LIVELY)[1]))
+
+    def open(self):
+        t = self.begin()
+        t.key(face.F11)  # where all of it is in sight: a strip has room for a few rows
+        t.until(lambda: t.shows()["full"])
+        t.enter("live lively")
+        self.that("`live lively` opens a place beside the line, with the keys in it", t.until(lambda: t.shows()["at"] == "live" and "count" in self.words()), t.shows()["places"])
+        return t
+
+    def words(self):
+        return face.words(self.t, "live")
+
+    def row(self, name):
+        """The row of this field as it stands there, or nothing."""
+        return next((r for r in self.words().splitlines() if re.match(r"(> |  )\S+ *%s( |$)" % re.escape(name), r)), "")
+
+    def choose(self, name):
+        """Go to its row by the arrows, whichever way it is."""
+        for _ in range(60):
+            rows = self.words().splitlines()
+            here = next((i for i, r in enumerate(rows) if r.startswith("> ")), 0)
+            to = next((i for i, r in enumerate(rows) if r == self.row(name)), None)
+            if to is None or to == here:
+                return to is not None
+            self.t.key(DOWN if to > here else UP)
+            time.sleep(0.12)
+        return False
+
+    def box(self, name, seconds=3):
+        """Where its value stands in the window, the middle of the box: known a step after the row was made."""
+        def there():
+            return next(((s[1], s[2]) for x in self.t.shows()["places"] if x["what"] == "live" for s in x["spots"] if re.match(r"\[ *%s  " % re.escape(name), s[0]) and s[1] > 0), None)
+        return own.until(there, seconds, 0.05) if seconds else there()
+
+    def under(self, words):
+        return any(words in r for r in self.words().splitlines())
+
+
+def place(p):
+    t = p.open()
+    first = p.row("ball")
+    p.that("one that goes on by itself does so here, also when nobody touches anything", own.stays(lambda: (p.row("ball"), time.sleep(0.4))[0] != p.row("ball"), 6), first)
+    p.s.guest("do", "lively", "press:R")
+    time.sleep(7)  # both rest by now
+    still = p.row("ball")
+    p.that("one that rests stands still, and the window that looks into it rests too", own.stays(lambda: p.row("ball") == still, 1) and t.until(lambda: t.shows()["rests"], 6), (p.row("ball"), t.shows()["rests"]))
+    p.s.guest("do", "lively", "press:G")
+    p.that("and what goes on again is seen to, though nobody touched this window", t.until(lambda: p.row("ball") != still, 2), p.row("ball"))
+    p.that("a row is found by the keys", p.choose("count"), p.words())
+    t.key(RIGHT)
+    p.that("a native one is warned of under its row, and nothing is changed yet", t.until(lambda: p.under("CAREFUL: 'lively' is native")) and "  3" in p.row("count"), p.words())
+    t.key(RIGHT)
+    p.that("then the right arrow makes it one more, at once, in its own window too", t.until(lambda: "  4" in p.row("count") and "was 3, by you" in p.row("count")) and until(lambda: "Count 4" in p.s.guest("read", "lively"), 3), p.words())
+    p.that("the warning is gone, and the place says how many are changed", not p.under("CAREFUL") and "changed live: 1" in p.words().splitlines()[0], p.words())
+    t.key(RIGHT, apart.SHIFT)
+    p.that("with Shift ten more", t.until(lambda: "  14" in p.row("count") and "was 3" in p.row("count")), p.row("count"))
+    t.key(apart.ENTER)
+    p.that("Enter opens a line, with what stands there", t.until(lambda: "[i] 14" in p.words()), p.words())
+    t.key(apart.A, apart.CTRL), t.send(1, "many"), time.sleep(0.4), t.key(apart.ENTER)
+    p.that("what does not fit is refused in words, under its row, and stays as it was", t.until(lambda: p.under("it is a whole number, and not 'many'")) and t.until(lambda: "  14" in p.row("count")), p.words())
+    t.key(apart.ENTER), t.until(lambda: "[i] 14" in p.words()), t.key(apart.A, apart.CTRL), t.send(1, "20"), time.sleep(0.4), t.key(apart.ENTER)
+    p.that("what fits is so", t.until(lambda: "  20" in p.row("count") and "[i]" not in p.words() and not p.under("many")), p.words())
+    t.key(apart.ENTER), t.until(lambda: "[i] 20" in p.words()), t.send(1, "99"), t.key(apart.ESCAPE)
+    p.that("Escape leaves the line, and nothing is changed", t.until(lambda: "[i]" not in p.words()) and t.shows()["at"] == "live" and "  20" in p.row("count"), p.words())
+    p.choose("dry"), t.key(SPACE)
+    p.that("Space makes a yes a no", t.until(lambda: "  no" in p.row("dry") and "changed live: " in p.words()), p.words())
+    time.sleep(1)
+    t.send(1, "b")
+    p.that("one key takes it back", t.until(lambda: "  yes" in p.row("dry") and "was" not in p.row("dry")), p.words())
+    p.choose("lies")
+    t.key(RIGHT)
+    p.that("a group opens to the right", t.until(lambda: p.row("a/b")), p.words())
+    p.choose("a/b")
+    p.that("and what cannot be changed says why", t.until(lambda: p.under("its name cannot be pointed at")) and p.box("a/b", 0) is None and not p.under("write another"), p.words())
+    t.key(LEFT)
+    t.until(lambda: p.row("lies").startswith("> "))
+    t.key(LEFT)
+    p.that("and closes to the left", t.until(lambda: not p.row("a/b") and p.row("lies").startswith("> ")), p.words())
+    p.that("the word of who keeps the line is as it was", t.shows()["line"] == "", t.shows()["line"])
+    time.sleep(0.6)
+    t.send(1, "x")
+    p.that("a place in which something stands changed asks before it goes", t.until(lambda: p.under("What is to become of") and p.under("Take ")), p.words())
+    time.sleep(0.6)
+    t.send(1, "n")
+    p.that("and stays when it is told so", t.until(lambda: p.row("count") and "20" in p.row("count")), p.words())
+    time.sleep(0.6)
+    t.send(1, "x"), t.until(lambda: p.under("What is to become of")), time.sleep(0.6), t.send(1, "b")
+    p.that("else all is taken back, and it is gone", t.until(lambda: "live" not in face.what(t)) and until(lambda: "Count 3" in p.s.guest("read", "lively"), 3) and "Nothing is changed live" in (t.enter("live"), t.until(lambda: "Nothing is changed live" in t.said()), t.said())[2], (face.what(t), t.said()[-300:]))
+    t.enter("live lively")
+    t.until(lambda: p.row("count"))
+    p.s.guest("reload", "lively", p.s.lib(PIECE, "other" + os.path.splitext(PIECE)[1]))
+    p.that("a new build of it shows its own fields", t.until(lambda: p.row("best") and not p.row("ball")), p.words())
+    p.s.guest("unload", "lively")
+    p.that("and one that ends says that it is not open", t.until(lambda: p.under("nothing called 'lively' is open")), p.words())
+    t.key(apart.ESCAPE), t.until(lambda: t.shows()["at"] == "you"), t.enter("live nobody")
+    p.that("as one that never was", t.until(lambda: p.under("nothing called 'nobody' is open")), p.words())
+
+
+def hand(p):
+    t = p.open()
+    p.choose("count"), t.key(RIGHT), t.until(lambda: p.under("CAREFUL")), t.key(RIGHT), t.until(lambda: "  4" in p.row("count"))
+    time.sleep(1)
+    t.send(1, "b"), t.until(lambda: "  3" in p.row("count"))
+    x, y = p.box("count")
+    t.pull(x, y, x + 60, y)
+    p.that("a number is dragged to the right, and is more", t.until(lambda: "was 3, by you" in p.row("count") and int(p.row("count").split()[3]) in range(6, 14)), p.words())
+    n = p.row("count").split()[3]
+    p.that("its window has it, and the list has it as one change", until(lambda: "Count " + n in p.s.guest("read", "lively"), 3) and "changed live: 1" in p.words().splitlines()[0], (n, p.s.guest("read", "lively"), p.words()))
+    time.sleep(1.2)
+    t.click(*p.box("count"))
+    p.that("a click on the value that is chosen writes it", t.until(lambda: "[i] " + n in p.words()), p.words())
+    t.key(apart.A, apart.CTRL), t.send(1, "40"), time.sleep(0.4), t.key(apart.ENTER)
+    p.that("and Enter sets it", t.until(lambda: "  40" in p.row("count")), p.words())
+    for _ in range(10):
+        t.key(RIGHT)
+    p.that("a key that is pressed fast counts each time, also before the session has answered", t.until(lambda: "  50" in p.row("count")), p.row("count"))
+    x, y = p.box("ball")
+    t.pull(x, y, x + 40, y)
+    p.that("also one that goes on under the hand, and that is one change too", t.until(lambda: "by you" in p.row("ball")) and "changed live: 2" in p.words().splitlines()[0], p.words())
+    still = p.row("ball")
+    p.that("which goes on from there", t.until(lambda: p.row("ball") != still), still)
+    face.click(t, "live", "lies  ")
+    p.that("a click on a group opens it", t.until(lambda: p.row("a/b")), p.words())
+    p.that("and what is fixed has no box to take hold of", p.box("a/b", 0) is None and p.box("plain"), t.shows()["places"][-1]["spots"])
+    t.key(F2)
+    p.choose("count")
+    p.that("with buttons the same can be clicked", t.until(lambda: p.under("take it back")) and face.click(t, "live", "take it back") and t.until(lambda: "was" not in p.row("count")), p.words())
+    p.that("a value beside its word is of the same row", face.click(t, "live", "more") and t.until(lambda: "was" in p.row("count")), p.words())
+
+
+F2 = 59 if system.WINDOWS else "F2"
+PARTS = {"seen": (seen, {}), "changed": (changed, {}), "falls": (falls, {"library": BOXED}), "native": (native, {}), "back": (back, {}), "ends": (ends, {}), "waits": (waits, {}), "place": (place, {}), "hand": (hand, {})}
 
 if __name__ == "__main__":
-    sys.exit(own.tried(Part, PARTS))
+    kind = Seat if len(sys.argv) > 1 and sys.argv[1] in ("place", "hand") else Part
+    sys.exit(own.tried(kind, PARTS))

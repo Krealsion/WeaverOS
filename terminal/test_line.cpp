@@ -35,7 +35,7 @@ struct Set {
     using namespace living;
     know<msg::AskStatus, msg::Load, msg::Reload, msg::Unload, msg::LoadWeave, msg::UnloadWeave, msg::Do, msg::Drive, msg::TakePicture,
          msg::Read, msg::ReadNotes, msg::Keep, msg::HandOver, msg::Shutdown, mail::Post, mail::Take, store::Put, store::Get, store::Keys,
-         store::Drop, msg::LookApprovals, msg::AskSeed, msg::AwaitApproval, msg::Who, msg::Hold, msg::Lift, msg::Presses, msg::OpenRoot, msg::Move, msg::Take, msg::Get, msg::Launch, msg::Back, msg::Drop, msg::LookApps, log::Look, log::Show, log::Write>();
+         store::Drop, msg::LookApprovals, msg::AskSeed, msg::AwaitApproval, msg::Who, msg::Hold, msg::Lift, msg::Presses, msg::OpenRoot, msg::Move, msg::LookLive, msg::ChangeLive, msg::EndLive, msg::Take, msg::Get, msg::Launch, msg::Back, msg::Drop, msg::LookApps, log::Look, log::Show, log::Write>();
     around.aliases = &aliases;
     around.standing = {true, "joshua", "", 7};
     around.prose_to = "vision";
@@ -340,6 +340,20 @@ ZEN_TEST("root is opened by its own word alone") {
   ZEN_CHECK(!s("admin").acts());
 }
 
+ZEN_TEST("live looks, changes, takes back and keeps") {
+  Set s;
+  ZEN_CHECK(s("live garden").kind == Kind::Local && s("live garden").given == std::vector<std::string>{"garden"});
+  ZEN_CHECK_SAME(s.row("live garden"), std::string("shows what garden keeps, as it is now, in a place beside your line"));
+  ZEN_CHECK(s("live").message && s("live").message->schema().name() == "living.LookLive");
+  ZEN_CHECK_SAME(s.row("live garden watered 7"), std::string("ask @living.desk living.ChangeLive name=garden path=watered to=\"7\" | not given: sure (false)"));
+  ZEN_CHECK_SAME(s("live garden note two words, and more").message->get("to")->as_text(), std::string("two words, and more"));
+  ZEN_CHECK_SAME(s("live garden \"under 0/note\" back").message->get("path")->as_text(), std::string("under 0/note"));
+  ZEN_CHECK_SAME(s.row("live garden back"), std::string("ask @living.desk living.EndLive name=garden | not given: n (0), keep (false), sure (false), all (false)"));
+  ZEN_CHECK_SAME(s.row("live garden back 3 --sure"), std::string("ask @living.desk living.EndLive name=garden n=3 sure=true | not given: keep (false), all (false)"));
+  ZEN_CHECK_SAME(s.row("live garden keep --all"), std::string("ask @living.desk living.EndLive name=garden keep=true all=true | not given: n (0), sure (false)"));
+  ZEN_CHECK(s("live garden watered").kind == Kind::Wrong && s("live garden back three").kind == Kind::Wrong && s.sends_nothing("live garden back 1 2"));
+}
+
 ZEN_TEST("completion offers what may stand there") {
   Set s;
   s.aliases.add("lights = status\n", "aliases.txt", false);
@@ -347,7 +361,7 @@ ZEN_TEST("completion offers what may stand there") {
               [](const std::string& begun) { return std::vector<std::string>{begun + "lib.dll"}; }};
   const auto c = [&](const char* typed) { return completions(typed, s.aliases, there); };
   using V = std::vector<std::string>;
-  ZEN_CHECK(c("sta") == (V{"start", "status"}) && c("li") == (V{"lift", "lights"}) && c("log f") == (V{"find", "follow"}) && c("log show") == V{} && c("read c") == (V{"counter", "calendar"}));
+  ZEN_CHECK(c("sta") == (V{"start", "status"}) && c("li") == (V{"live", "lift", "lights"}) && c("live cal") == V{"calendar"} && c("live calendar ") == (V{"back", "keep"}) && c("log f") == (V{"find", "follow"}) && c("log show") == V{} && c("read c") == (V{"counter", "calendar"}));
   ZEN_CHECK(c("send @living.d") == V{"@living.desk"} && c("ask @living.mail living.m") == V{"living.mail.Post"});
   ZEN_CHECK(c("ask @living.mail living.mail.Post to=ada t") == (V{"tag=", "text="}));
   ZEN_CHECK(c("load counter bu") == V{"bulib.dll"} && c("load counter x --w") == V{"--watch"} && c("> sta").empty() && c("Hello sta").empty());

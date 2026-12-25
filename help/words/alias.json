@@ -1,0 +1,47 @@
+{
+ "form": 1,
+ "word": "alias",
+ "for": "Give a line that you type often a name of your own. From then on the name does what the line does, and the row below says so each time. `alias` alone lists yours.",
+ "find": ["shortcut", "short word", "abbreviation", "macro", "my own word", "key"],
+ "changes": "changes",
+ "parts": {"name = line": {"is": "The name, a =, and the line. With a name alone, that one is shown.", "without": "All of yours are listed."}},
+ "room": "garden",
+ "comes": [
+  {
+   "say": "Put one in.",
+   "type": "alias evening = apps garden",
+   "parts": [{"of": "evening", "is": "The name: one word or a few, and none of WeaverOS's own."}, {"of": "apps garden", "is": "The line that it stands for."}],
+   "so": "`evening` is a word here from now on.",
+   "shows": ["'evening' stands for `apps garden` now."]},
+  {
+   "say": "One with a place in it, for a word that you give it each time.",
+   "type": "alias look {name} = apps {name}",
+   "parts": [{"of": "{name}", "is": "The place, in the name and in the line. {rest...} would take all that is left."}],
+   "so": "`look garden` is `apps garden` now.",
+   "shows": ["'look {name}' stands for `apps {name}` now."]},
+  {
+   "say": "Put a line on a key.",
+   "type": "alias key Ctrl+L = status",
+   "parts": [{"of": "key", "is": "Says that a key follows. It begins with Ctrl, and may have Shift too."}],
+   "so": "The key puts the line there. Enter does it, and not the key.",
+   "shows": ["Ctrl+L puts `status` on your line now, and Enter does it."]},
+  {
+   "say": "Look at one.",
+   "type": "alias evening",
+   "so": "It says what the line comes to just now.",
+   "shows": ["evening = apps garden", "  it comes to: ask @living.desk living.LookApps name=garden", "  `alias drop evening` takes it out."]},
+  {"say": "Take one out.", "type": "alias drop evening", "so": "Its line is said, so that you can put it back.", "shows": ["'evening' is taken out. `alias evening = apps garden` puts it back."]}],
+ "wrong": [
+  {
+   "say": "The name is a word of WeaverOS's own.",
+   "type": "alias close = drop garden",
+   "so": "Choose another name. The line below is one that would do, and Tab puts it in.",
+   "shows": ["'close' is a word of WeaverOS's own, and stays that", "alias my-close = drop garden"],
+   "refused": true},
+  {
+   "say": "A place is written as shells have it.",
+   "type": "alias look = apps $1",
+   "so": "Here a place has a name, and stands in the name of the alias too.",
+   "shows": ["a place is written {a} here, in the name and in the line", "alias look {a} = apps {a}"],
+   "refused": true}],
+ "see": {"keys": "every key there is, and what it does", "apps": "the line in these examples"}}

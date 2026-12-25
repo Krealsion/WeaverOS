@@ -42,6 +42,11 @@ struct AliasDone {
 };
 AliasDone carry_out(const AliasPlan& plan, const std::filesystem::path& file, bool (*write)(const std::filesystem::path&, const std::string&));
 
+/// What Enter does with such a line: `r` is what `resolve` made of it, and the file is written only for one that is put in or taken out.
+AliasDone done_by(const Resolved& r, const Around& around, const std::filesystem::path& file, bool (*write)(const std::filesystem::path&, const std::string&));
+/// Whether that line only looks.
+bool only_looks_at_aliases(const Resolved& r);
+
 /// All of them for `alias`, or one with what it comes down to, for `alias tidy`.
 std::string said_of_aliases(const AliasPlan& plan, const Around& around);
 

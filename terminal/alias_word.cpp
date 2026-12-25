@@ -292,6 +292,15 @@ AliasDone carry_out(const AliasPlan& p, const std::filesystem::path& file, bool 
   return {true, (key ? p.wish.name.substr(4) + " puts `" + p.wish.line + "` on your line now, and Enter does it." : "'" + p.wish.name + "' stands for `" + p.wish.line + "` now.") + (has.empty() || has == p.wish.line ? "" : " " + back + " has it as it was.")};
 }
 
+bool only_looks_at_aliases(const Resolved& r) { return r.kind == Resolved::Kind::Local && r.command && r.command->word == "alias" && (r.given[0] == "list" || r.given[0] == "show"); }
+
+AliasDone done_by(const Resolved& r, const Around& a, const std::filesystem::path& file, bool (*write)(const std::filesystem::path&, const std::string&)) {
+  const std::string& what = r.given[0];
+  const AliasPlan p = planned({what == "list" ? What::List : what == "show" ? What::Show : what == "put" ? What::Put : What::Drop, r.given[1], r.given[2]}, a);
+  if (!p.can()) return {false, p.wrong + "."}; // it was changed just now, or it would not have come this far
+  return what == "list" || what == "show" ? AliasDone{true, said_of_aliases(p, a)} : carry_out(p, file, write);
+}
+
 std::string said_of_aliases(const AliasPlan& p, const Around& a) {
   static const Aliases none;
   const Aliases& all = a.aliases ? *a.aliases : none;

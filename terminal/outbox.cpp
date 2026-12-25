@@ -210,6 +210,7 @@ std::vector<bool> heard_of(const Question& q, const std::vector<const Sent*>& se
   for (std::size_t i = 0; i < sent.size(); ++i) {
     const std::string words = plain(bare_words(sent[i]->words));
     if (q.done && q.over != sent[i]->over) out[i] = true; // closed since then
+    if (sent[i]->had < 0 && q.mine > 0) out[i] = true;    // of a terminal that did not count yet
     if (!q.told && q.answered && q.mine == 0) out[i] = true; // and answered, though it does not say how
     if (!q.talk.empty() && q.talk.back().mine && plain(q.talk.back().words) == words) out[i] = true; // the same once more is written down once
     for (Mine& m : mine)

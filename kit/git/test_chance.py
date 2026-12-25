@@ -27,6 +27,7 @@ import repos  # noqa: E402
 import repository as repo  # noqa: E402
 import reviewing  # noqa: E402
 import reviewpages  # noqa: E402
+import saying  # noqa: E402
 import sending  # noqa: E402
 import toys  # noqa: E402
 import window  # noqa: E402
@@ -37,16 +38,31 @@ SIZES = [(80, 24)] * 4 + [(140, 40), (100, 30), (20, 5), (50, 12)]
 
 
 # Random keys hardly ever come to a yes. So now and then somebody wants something, and is hurried and disturbed on the way: `@` waits a little.
+# A pull request is asked for by two kinds of hands: those that answer one question after the other, and those that write all of it at once.
+ANSWERS = ["1", "=Ports are told from each other", "=Two programs on one port do not fight", "escape", "=All else", "escape", "=By a test", "escape"]
+AT_ONCE = ["w", "=They do not fight", "=**What stays as it was:** all else", "=**How it was seen to hold:** by a test", "escape", "1", "=Ports are told"]
 AIMS = {
-    "push": [["a", "p", "@", "@", "y"], ["*", "p", "@", "@", "y"], ["*", "p", "@", "@", "s", "=send"], ["*", "p", "@", "@", "s", "=send", "@", "@", "r"], ["s", "d", "p", "@", "@", "s", "=send"], ["d", "p", "@", "@", "y"], ["v", "@", "down", "o", "@", "@", "y"], ["o", "@", "@", "y"], ["o", "@", "@", "s", "=open"], ["down", "o", "@", "@", "y"]],
+    "push": [["a", "p", "@", "@", "y"], ["*", "p", "@", "@", "y"], ["*", "p", "@", "@", "s", "=send"], ["*", "p", "@", "@", "s", "=send", "@", "@", "r"], ["s", "d", "p", "@", "@", "s", "=send"], ["d", "p", "@", "@", "y"], ["v", "@", "down", "o", "@", "@", *ANSWERS, "y"],
+             ["o", "@", "@", *AT_ONCE, "y"], ["o", "@", "@", *AT_ONCE, "s", "=open"], ["down", "o", "@", "@", *AT_ONCE, "y"], ["o", "@", "@", "y"]],
     "commits": [["down", "enter", "@", "escape"], ["down", "enter", "@", "enter", "@", "escape", "escape"]],
     "commit": [["down", "enter", "@", "*", "@", "m", "=A title", "escape", "p", "@", "@", "y"], ["enter", "@", "a", "@", "m", "=Another", "escape", "p", "@", "@", "y"], ["down", "down", "enter", "@", "*", "@", "m", "=Third", "escape", "p", "@", "@", "s", "=commit"]],
     "pulls": [["@", "@", "a", "@", "@", "v", "1", "w", "=Good as it is", "escape", "y"], ["@", "@", "s", "@", "@", "v", "2", "w", "=And this", "escape", "y"], ["@", "@", "a", "@", "@", "g", "@", "@", "y"], ["@", "@", "d", "@", "@", "g", "@", "@", "s", "=merge"]],
 }
 
 
+# What each window is for. As long as no yes came to one of these, nothing is known of it.
+FOR = {"push": {"push", "create"}, "commits": set(), "commit": {"commit"}, "pulls": {"review", "merge"}}
+
+
 class Wrong(Exception):
     """Something that must not be."""
+
+
+def as_asked(words):
+    """The text of a pull request as its page shows it: a part stands beside its question, which is what the part begins with as it goes out."""
+    for begins in saying.BEGINS.values():
+        words = words.replace(begins.strip(), begins.strip(" *:").lower()[:18] + "\n", 1)      # a long question goes on in the next row
+    return words
 
 
 class Hurried:
@@ -83,7 +99,12 @@ class Hurried:
 
         def opens(o, was=hub.send_pull):
             text = whole(o)
-            if " ".join(sending.as_typed(o.step().line).split()) not in text or " ".join(o.subject.split()) not in text or not all(" ".join(window.plain(l).split()) in text for l in o.words.split("\n")):
+            if o.on:      # more commits for one that is open: its title and its text are GitHub's already
+                if " ".join(sending.as_typed(o.step().line).split()) not in text or "#%d is open" % o.on.n not in text or not all(c.number() in text for c in o.commits):
+                    raise Wrong("not shown whole: %s" % o.step().line)
+                self.said_yes(o, ("push", *o.step().line))
+                return was(o)
+            if " ".join(sending.as_typed(o.step().line).split()) not in text or " ".join(o.subject.split()) not in text or not all(" ".join(window.plain(l).split()) in text for l in as_asked(o.words).split("\n")):
                 raise Wrong("not shown whole: %s %r" % (o.subject, o.words))
             self.said_yes(o, ("push", *o.step().line)), self.said_yes(o, ("create", o.r.to, o.base, o.subject, o.words, o.draft))
             return was(o)
@@ -122,7 +143,7 @@ class Hurried:
 
         def acts(name, was):
             def act(r, *more, **words):
-                shown = self.shown_name()
+                shown = (self.picked[0].folder,) if self.key == "o" and len(self.picked) == 1 else self.shown_name()      # what has its [x] goes before what is chosen, as with `p`
                 if self.key in ("l", "o", "b", "t") and more == () and not words and shown != (r.folder,) and self.pressing:
                     raise Wrong("`%s` went to %s, and %s was chosen on the screen" % (self.key, r.name, shown))
                 return was(r, *more, **words)
@@ -153,7 +174,7 @@ class Hurried:
         for what, n in told.items():
             if n > self.yes[what]:
                 raise Wrong("gh was told without a yes, %d times for %d: %s" % (n, self.yes[what], str(what)[:300]))
-        return sum(told.values())
+        return told
 
     # ---- a step ----
 
@@ -188,6 +209,7 @@ class Hurried:
     def press(self, key, gap):
         hub, self.key, self.pressing = self.hub, key, True
         self.at += gap
+        self.picked = list(hub.picked)
         writing, was = hub.writing, (list(hub.pages), list(hub.picked))
         letter = hub.letters and {l: r.folder for r, l in hub.letters.items()}
         try:
@@ -286,6 +308,10 @@ class Hurried:
                 self.answers(all_=c.random() < 0.9)
             elif key[0] == "=":
                 for k in key[1:]:
+                    if not self.hub.writing:      # no field came up: then these are keys, and each has its picture before it
+                        if self.hub.over:
+                            return
+                        self.draw()
                     self.press(k, 0.1)
                 self.press("enter", 0.3)
             else:
@@ -361,9 +387,9 @@ def tried(c, name, only_begin=False):
         t.gh_state(pulls=[dict(p) for p in waiting], calls=[], refuses="")
     if only_begin:
         return a_new_day
-    end, steps, starts, sent, said_yes, seed = time.monotonic() + seconds, 0, 0, 0, 0, int(seed) or 1
+    end, steps, starts, sent, said_yes, seed = time.monotonic() + seconds, 0, 0, collections.Counter(), 0, int(seed) or 1
     late = end + 150      # on a busy PC it may take longer until somebody came to a yes: without one it shows little
-    while time.monotonic() < end or name != "commits" and not sent and time.monotonic() < late:
+    while time.monotonic() < end or FOR[name] - set(sent) and time.monotonic() < late:
         starts, till = starts + 1, max(end, time.monotonic() + 15)
         chance = random.Random(seed * 1000 + starts)
         a_new_day()
@@ -373,25 +399,30 @@ def tried(c, name, only_begin=False):
                 steps += 1
             if not h.hub.over:
                 h.answers(all_=True)
-            sent += h.by_gh() + sum(h.done.values())
+            for what, n in (*h.by_gh().items(), *h.done.items()):
+                sent[what[0]] += n
             said_yes += sum(h.yes.values())
         except (Wrong, SystemExit) as e:
             c.that("%s, begun %d times with %d, step %d" % (name, starts, seed, steps), False, "%s; the last keys: %s" % (e, " ".join(h.did[-14:])))
             return
         finally:
             h.unwatch()
-    c.that("%s: %d steps at random, in %d windows; %d yeses, and %d things done: each was shown whole, and said yes to" % (name, steps, starts, said_yes, sent), steps > 20 and (sent or name == "commits"), (steps, said_yes, sent))
+    c.that("%s: %d steps at random, in %d windows; %d yeses, and done were %s: each was shown whole, and said yes to" % (name, steps, starts, said_yes, ", ".join("%s %d" % x for x in sorted(sent.items())) or "none"),
+           steps > 20 and FOR[name] <= set(sent), (steps, said_yes, dict(sent), "never came to: %s" % sorted(FOR[name] - set(sent))))
 
 
 def faults(c, way):
     """Whatever goes wrong in a page that asks: nothing is done without a yes to what was shown, and after a fault that yes is none."""
     os.environ["WEAVEROS_CHANCE"] = "0.01,1"
-    name, to, asks = {"push": ("push", ["*", "p", "@", "@"], pages.Sure), "open": ("push", ["#hub", "o", "@", "@"], pullpages.Opening), "commit": ("commit", ["enter", "@", "*", "@", "m", "=A title", "escape", "p", "@", "@"], commitpages.Commit),
+    name, to, asks = {"push": ("push", ["*", "p", "@", "@"], pages.Sure), "open": ("push", ["#hub", "o", "@", "@", *ANSWERS], pullpages.Opening), "commit": ("commit", ["enter", "@", "*", "@", "m", "=A title", "escape", "p", "@", "@"], commitpages.Commit),
             "answer": ("pulls", ["a", "@", "@", "v", "1"], reviewpages.Verdict), "merge": ("pulls", ["a", "@", "@", "g", "@", "@"], reviewpages.Merge)}[way]
     new_day = tried(c, "commits", only_begin=True)
     os.environ["GIT_CONFIG_GLOBAL"] = c.t.path("gitconfig")
+    pull_words = saying.Kept().path
     for where in ("nowhere", "lines", "title", "foot", "press", "yes", "as it is taken over", "as its answer comes"):
         new_day()
+        if os.path.exists(pull_words):      # what was written and not sent is kept, and then nobody is asked for it
+            os.remove(pull_words)
         h = Hurried(c.t, name, random.Random(7))
         h.world, h.chance = (lambda: None), type("Calm", (), {"random": lambda s: 0.5, "choice": lambda s, x: x[0], "shuffle": lambda s, x: None})()
         begun = []
@@ -422,7 +453,7 @@ def faults(c, way):
                 page.kept = (None, page.kept[1])
             go(["s", "=" + page.word] if page.warned else ["y"])
             h.answers(all_=True), h.draw()
-            begun = [h.by_gh() + sum(h.done.values()), h.hub.said[0], page in h.hub.pages]
+            begun = [sum(h.by_gh().values()) + sum(h.done.values()), h.hub.said[0], page in h.hub.pages]
         except (Wrong, SystemExit) as e:
             begun = [-1, str(e), None]
         finally:
@@ -516,7 +547,7 @@ def hurry(c):
     yes(h), keys(h, "y", "3", "y", waits=False)
     h.answers(all_=True), h.draw()
     calls = [x["words"] for x in t.gh_state()["calls"] if "POST" in x["words"]]
-    c.that("an answer goes once, and as it was at the yes", len(calls) == 1 and h.by_gh() == 1 and type(page) is reviewpages.Verdict, calls)
+    c.that("an answer goes once, and as it was at the yes", len(calls) == 1 and sum(h.by_gh().values()) == 1 and type(page) is reviewpages.Verdict, calls)
     h.unwatch()
 
 

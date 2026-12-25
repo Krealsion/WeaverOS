@@ -200,16 +200,18 @@ private:
     std::string label = hidden ? "" : "r" + std::to_string(++_labels);
     std::set<std::uint64_t> open{r.kind == Kind::Ask ? _link->ask(r.to, *r.message, r.seconds) : _link->send(r.to, *r.message)};
     std::vector<std::string> awaited;
+    std::uint64_t heard = 0; ///< asked after `approvals wait`: once it is answered, the session has that one too
     const Command* shown_as = r.command;
     out.ok = true;
     while (!open.empty() || !awaited.empty()) {
       if (!awaited.empty())
-        if (const auto shape = _link->shape("living.AwaitApproval", 1)) {
+        if (const auto shape = _link->shape("living.AwaitApproval", 1), look = _link->shape("living.LookApprovals", 1); shape && look) {
           for (const std::string& name : std::exchange(awaited, {})) {
             loom::Value v(shape);
             v.set("name", loom::Cell::text(name));
             open.insert(_link->ask({"living.desk"}, v, 900));
           }
+          heard = _link->ask({"living.desk"}, loom::Value(look));
           shown_as = command_named("approvals wait");
         }
       for (const Arrival& a : _link->take()) {
@@ -218,6 +220,7 @@ private:
           if (!hidden && a.value && a.value->schema().name() == "living.OnItsWay") add(a.value->get("words")->as_text());
           continue;
         }
+        if (heard && a.ask == heard) heard = 0;
         if (open.erase(a.ask) == 0) continue;
         // As the terminal does (Terminal::ended), and in its words.
         if (a.kind == Is::Answer) {
@@ -244,7 +247,8 @@ private:
         }
       }
       if (open.empty() && awaited.empty()) break;
-      hear_question();
+      // An answer that came before anybody waits for it would be told in other words than one that is waited for.
+      if (awaited.empty() && !heard) hear_question();
       if (_asking) {
         const auto from = Clock::now();
         if (!answered()) std::this_thread::sleep_for(std::chrono::milliseconds(10));

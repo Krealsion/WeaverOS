@@ -263,6 +263,54 @@ struct Launch {
   ZENGINE_SHAPE(Launch, "living.Launch", 1, ZEN_FIELDS(name));
 };
 
+/// What an open application keeps, as it is now. The names and the kinds are anybody's to hear, and what stands in them a
+/// person's: it may be more than its window shows. `seen`: as the last answer had it. While it still is so, the answer waits for
+/// some twenty seconds until it is not, and is `same` then: so nobody has to ask again and again. No name: all that was
+/// changed live, in any of them.
+struct LookLive {
+  std::string name, seen;
+  ZENGINE_SHAPE(LookLive, "living.LookLive", 1, ZEN_FIELDS(name, seen));
+};
+/// `kind`: "whole number", "number", "yes or no", "words", "colour", and "list" or "group", which have others under them.
+/// `fixed`: it cannot be changed here, and `why`. `by`: who changed it live, while that stands. What its maker said that it may
+/// be: `names`, of a whole number counted from 0, or the words that fit; `low` and `high`, of a number.
+struct LiveField {
+  std::string path, name, kind, value;
+  std::int64_t deep = 0;
+  bool fixed = false;
+  std::string why, by, low, high;
+  std::vector<std::string> names;
+  ZENGINE_SHAPE(LiveField, "living.LiveField", 1, ZEN_FIELDS(path, name, kind, value, deep, fixed, why, by, low, high, names));
+};
+/// One that was changed live, and neither taken back nor kept since. `state`: what is to be known of it, or nothing.
+struct LiveChanged {
+  std::int64_t n = 0;
+  std::string name, path, was, now, by, at, state;
+  ZENGINE_SHAPE(LiveChanged, "living.LiveChanged", 1, ZEN_FIELDS(n, name, path, was, now, by, at, state));
+};
+struct LiveFields {
+  std::string name, seen;
+  bool same = false, more = false, native = false;
+  std::vector<LiveField> fields;
+  std::vector<LiveChanged> changed;
+  std::string words; ///< why there are none, or what is to be known of them
+  ZENGINE_SHAPE(LiveFields, "living.LiveFields", 1, ZEN_FIELDS(name, seen, same, more, native, fields, changed, words));
+};
+/// One value of it is to be another: a message to the application, which may not take it. A person's to say.
+struct ChangeLive {
+  std::string name, path, to;
+  bool sure = false; ///< without being told first that a native one may take the session down by it
+  ZENGINE_SHAPE(ChangeLive, "living.ChangeLive", 1, ZEN_FIELDS(name, path, to, sure));
+};
+/// The last change of it, or the one with that number, is taken back; or it is `keep`, and the application's own from then on.
+/// `sure`: also when it is another value by now than the one that was set.
+struct EndLive {
+  std::string name;
+  std::int64_t n = 0;
+  bool keep = false, sure = false, all = false; ///< `all` that was changed of it, the last first
+  ZENGINE_SHAPE(EndLive, "living.EndLive", 1, ZEN_FIELDS(name, n, keep, sure, all));
+};
+
 /// Take the folder of an application that is worked on elsewhere while it runs, and tell whoever has to know where it is.
 /// `to`: a whole path, a folder that is there being gone into, or "back". Without `now`, or when what would be done was not
 /// shown to the same guest just before, nothing is done, and the answer says what would be. `now` is a person's to say.

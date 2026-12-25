@@ -238,6 +238,12 @@ def parser():
     mo.add_argument("name")
     mo.add_argument("to", help="a folder that is there is gone into, any other is the new name; or `back`")
     mo.add_argument("now", nargs="?", choices=["now"])
+    lv = sub.add_parser("live", help="what an open application keeps, as it is now; `live garden watered 7` changes one value of it while it runs, `live garden back` takes that back, `live garden keep` lets it stand")
+    lv.add_argument("name", nargs="?", default="", help="none: all that was changed live, in any of them")
+    lv.add_argument("path", nargs="?", default="", help="one of the names that `live <name>` shows, such as plants/2/grown; or `back` or `keep`")
+    lv.add_argument("to", nargs="?", help="what it is to be; or, after `back` or `keep`, the number of the change")
+    lv.add_argument("--all", action="store_true", help="with `back` or `keep`: all that was changed of it")
+    lv.add_argument("--sure", action="store_true", help="take it back though it is another by now; or change a native one without being told first what that may come to")
     dp = sub.add_parser("drop", help="a person's word: take an application out, and what was decided about it")
     dp.add_argument("name")
     dp.add_argument("--keep", action="store_true", help="what it kept stays, for when it is put in again")
@@ -351,6 +357,23 @@ def run(c, args):
     elif args.command == "move":
         to = args.to if args.to == "back" else os.path.abspath(args.to)
         print(said(ask(c, "living.Move", {"name": args.name, "to": to, "now": args.now is not None}, max(t, 120.0))))
+    elif args.command == "live":
+        if args.path in ("back", "keep"):
+            print(said(ask(c, "living.EndLive", {"name": args.name, "n": int(args.to or 0), "keep": args.path == "keep", "sure": args.sure, "all": args.all}, t)))
+        elif args.path and args.to is not None:
+            print(said(ask(c, "living.ChangeLive", {"name": args.name, "path": args.path, "to": args.to, "sure": args.sure}, t)))
+        else:
+            a = ask(c, "living.LookLive", {"name": args.name, "seen": ""}, t)
+            for f in a["fields"]:
+                if not args.path or f["path"].startswith(args.path):
+                    may = ("one of " + ", ".join(f["names"]) if f["names"] else "%s to %s" % (f["low"], f["high"]) if f["low"] else "")
+                    print("%s%-*s %-14s %s%s%s%s" % ("  " * f["deep"], max(1, 24 - 2 * f["deep"]), f["name"], f["kind"], f["value"], "   (%s)" % may if may else "", "   (changed live by %s)" % f["by"] if f["by"] else "", "   (fixed: %s)" % f["why"] if f["why"] else ""))
+            for x in a["changed"]:
+                print("changed live: %d. %s%s was %s, set to %s by %s at %s%s" % (x["n"], "" if args.name else x["name"] + ": ", x["path"], x["was"], x["now"], x["by"], x["at"], "; " + x["state"] if x["state"] else ""))
+            if a["words"]:
+                print(a["words"])
+            if a["more"]:
+                print("(there is more than is shown)")
     elif args.command == "drop":
         print(said(ask(c, "living.Drop", {"name": args.name, "keep": args.keep, "delete_kept": args.delete_kept}, t)))
     elif args.command == "load-weave":

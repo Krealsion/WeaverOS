@@ -1,0 +1,63 @@
+// check-lively: for kit/checks/live.py. It goes on by itself, and what it keeps is of every kind that a person can change
+// while it runs: a ball that is elsewhere at each step, a sum that is worked out anew, a place in a table that it looks up
+// without asking whether there is one, one that it falls by only a moment later, one at which it closes, words that nobody but its person is to see,
+// and a tree that says of itself what it likes. R has it rest, and G go on.
+#include <zengine.hpp>
+
+#include <cstdint>
+#include <cstdlib>
+#include <string>
+#include <vector>
+using namespace zen;
+
+enum class Weather { Dry, Wet, Snow };
+
+class Lively : public GameState {
+public:
+  double ball = 0, speed = 100;
+  int count = 3, sum = 6, place = 3, later = 0, leaves = 0;
+  std::uint8_t narrow = 5;
+  float half = 0.5f;
+  bool dry = true;
+  Weather weather = Weather::Wet;
+  std::string words = "hello", secret = "under the mat";
+  Color sky = Color::hex(0x3a7bd5);
+  std::vector<int> row{1, 2, 3};
+  Kept lies{Kept::Map{}};
+  ZEN_KEEP(ball, speed, count, sum, place, later, leaves, narrow, half, dry, weather, words, secret, sky, row, lies);
+
+  static Window window() { return {.title = "check-lively", .width = 320, .height = 180}; }
+
+  Lively() {
+    root.add<Text>("Count {}", &count).pin(Spot::Middle, {0, -30});
+    root.add<Text>("Row {}", [this] { return row.empty() ? 0 : row.back(); }).pin(Spot::Middle, {0, 0});
+    lies["a/b"] = 1, lies["over\nnext"] = 2, lies[std::string("r\xe2\x80\xae") + "count"] = 3, lies["plain"] = 4;
+    lies["loud"] = std::string("\x1b[31mred\x1b[0m"), lies["empty"] = Kept{};
+    Kept deep = 1;
+    for (int i = 0; i < 30; ++i) {
+      Kept next(Kept::Map{});
+      next["in"] = deep, deep = next;
+    }
+    lies["deep"] = deep;
+    if (Kept::Map* all = lies.map()) all->emplace_back("twice", Kept(5)), all->emplace_back("twice", Kept(6));
+  }
+  void update(double dt) override {
+    if (input.pressed(Key::R)) rests = true;
+    if (input.pressed(Key::G)) rests = false;
+    ball += speed * dt;
+    if (ball > 300) ball = 0;
+    sum = count * 2;
+    if (later && (_late += dt) > 0.4) std::abort();
+    if (leaves == 2 && (_late += dt) > 0.4) exit();
+  }
+  void draw(Graphics& g) override {
+    if (place < 0 || place > 4) std::abort(); // as one that reads beside its table
+    if (leaves == 1) exit();
+    g.fill_circle({ball, 90}, 4 + place, colors::white);
+  }
+
+private:
+  double _late = 0;
+};
+
+ZEN_GAME(Lively)

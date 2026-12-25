@@ -103,7 +103,7 @@ void Conductor::on(const zen::msg::Quit&, loom::Mail& mail) {
   // A piece cannot end the session that others are working in. One that is installed is closed, as by `close`, and
   // `launch` opens it with what it kept. Any other is somebody's work: it is paused, and says so.
   if (Piece* p = _s->piece_of(mail.sender())) {
-    p->paused = true;
+    p->paused = p->quits = true;
     if (p->ended = _s->may_close_itself(p->name); p->ended) return;
     _s->note(p->name, "asked to quit, and is paused instead: the session goes on for the others", false);
   }
@@ -392,6 +392,7 @@ Session::Session(Options options)
   if (!_post.trouble().empty()) note("", _post.trouble(), true);
   open_door();
   finish_move();
+  read_live();
   begin_apps();
   bring_back_pieces();
   _brought_back = true;
@@ -934,6 +935,7 @@ bool Session::reload(const std::string& name, const std::string& path, loom::Mai
   p->running = fresh;
   p->trouble.clear();
   if (std::exchange(p->stopped, false)) p->paused = false;
+  p->quits = false;
   const bool told = std::exchange(p->crashes, {}).n != 0 || other;
   if (other) {
     p->owner = owner;
@@ -972,6 +974,8 @@ void Session::close_ended() {
   std::vector<std::string> names;
   for (const auto& p : _pieces)
     if (p->ended) names.push_back(p->name);
+  for (const std::string& name : names)
+    if (const Piece* p = piece_named(name)) ends_by_a_change(*p);
   std::string words;
   for (const std::string& name : names) unload(name, &words), note(name, "it closed itself: " + words, false);
 }
@@ -1236,9 +1240,10 @@ void Session::pick_up_waiting() {
   }
 }
 
-int Session::keep_all() {
+int Session::keep_all(bool by_the_clock) {
   int n = 0;
-  for (auto& p : _pieces) n += put_down(*p) ? 1 : 0;
+  for (auto& p : _pieces) // what one kept before it was changed live stands until it has borne that, or ends in good order
+    if (!by_the_clock || now_ms() >= p->tried_until) n += put_down(*p) ? 1 : 0;
   for (auto& w : _weaves) {
     const Held::PutDown down = _held.put_down(_bus, w->id, w->name);
     if (down.was == Held::PutDown::Was::Written) ++n;
@@ -1323,7 +1328,7 @@ void Session::bring_back_pieces() {
     Crashes crashes{int(whole("crashes")), whole("crashed_at"), text("crashed_build")};
     const std::string build = loom::file_content_id_or_empty(a.load.path);
     if (crashes.build != build || (crashes.n < 2 && seconds_now() - crashes.at > lately)) crashes = {};
-    if (a.load.name == culprit && weave == weave_did) {
+    if (a.load.name == culprit && weave == weave_did && !(!weave && fell_by_a_change(culprit))) {
       crashes = {crashes.n + 1, seconds_now(), build};
       note(culprit, "it brought the session down", true);
       // Written down before it begins, as it may do it again while it does, and this would count it as the first each time.
@@ -1487,14 +1492,14 @@ void Session::step(Piece& p, int times) {
 
 void Session::drive(Piece& p, const std::string& what) {
   if (what == "pause") p.paused = true;
-  else if (what == "play") p.paused = false;
+  else if (what == "play") p.paused = p.quits = false;
   else if (what == "show") p.screen->reveal();
   else if (what == "step") p.paused = true, step(p, 1);
   else if (what == "again") {
     forget_files(p); // it begins with them as they are now, and in no trouble for what was before
     tell_files(p);
     tell(p.id, zen::msg::Recall{zen::as_bytes(zen::Kept(zen::Kept::Map{}).to_bytes())});
-    p.paused = false;
+    p.paused = p.quits = false;
     p.fresh = true;
   }
 }
@@ -1503,7 +1508,7 @@ bool Session::picture(Piece& p, msg::Pictured* out, std::string* trouble) {
   if (p.screen->game.picture.ink.empty()) return *trouble = "'" + p.name + "' has drawn nothing yet", false;
   zen::Bitmap bm;
   try {
-    p.screen->show(mark_of(p), &bm);
+    p.screen->show(signs_over(p), &bm);
     complain_as_drawn(p);
   } catch (const std::exception& e) {
     return *trouble = std::string("it could not be drawn: ") + e.what(), false;
@@ -1702,6 +1707,7 @@ int Session::run() {
     close_ended();
     apps_turn();
     looked_turn();
+    live_turn();
     root_turn();
     say_refusals();
     tell_traps();
@@ -1744,7 +1750,7 @@ int Session::run() {
         drew = true;
         const Worked work;
         try {
-          p->screen->show(mark_of(*p));
+          p->screen->show(signs_over(*p));
           complain_as_drawn(*p);
         } catch (const std::exception& ex) {
           note(p->name, std::string("its window could not be drawn: ") + ex.what(), true);
@@ -1786,7 +1792,7 @@ int Session::run() {
     unadmitted = std::move(still);
 
     if (now - last_keep > 15000) {
-      keep_all();
+      keep_all(true);
       last_keep = now;
     }
     if (_options.after > 0 && played >= _options.after) break;

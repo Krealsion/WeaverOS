@@ -102,6 +102,12 @@ struct Answered {
   ZENGINE_SHAPE(Answered, "living.Answered", 1, ZEN_FIELDS(name, ok, words));
 };
 
+/// The session's word to its desk that who waits for what is new in an application is to have it (live.cpp).
+struct LiveNews {
+  std::string key;
+  ZENGINE_SHAPE(LiveNews, "living.LiveNews", 1, ZEN_FIELDS(key));
+};
+
 /// The session's word to its warden: install anew what this one may say (speech.cpp).
 struct Regrant {
   std::int64_t id = 0;
@@ -195,6 +201,10 @@ struct Piece {
   double share = 1;       ///< boxed: how much of the time its steps took the processor was at them; other programs have the rest
   int notes = 0;          ///< boxed: how many were written of it, since then
   double notes_from = -1e9;
+  bool quits = false;     ///< it asked to end
+  bool live = false;      ///< a person looks into it, and its window has the frame for that
+  double live_until = 0;
+  double tried_until = 0; ///< native, and changed live: until then it is not put down, so that a fall by it is not kept
 };
 
 /// One weave with no window, at a role of its own: a service the pieces ask.
@@ -377,9 +387,9 @@ class Desk : public loom::WeaveBase<
                               msg::HandOver, Stepped,
                               msg::LookApprovals, msg::AskSeed, msg::AwaitApproval, Answered,
                               msg::Who, msg::Hold, msg::Lift, msg::Presses, msg::OpenRoot,
-                              msg::Take, msg::Get, msg::Launch, msg::Back, msg::Drop, msg::LookApps, msg::Move>,
+                              msg::Take, msg::Get, msg::Launch, msg::Back, msg::Drop, msg::LookApps, msg::Move, msg::LookLive, msg::ChangeLive, msg::EndLive, LiveNews>,
                  loom::Emit<msg::Done, msg::Pictured, msg::Words, msg::Word, msg::Notes, msg::Note,
-                            msg::Status, msg::PieceStatus, msg::Someones, msg::RootOpens, msg::Apps, msg::OnItsWay, loom::Result, loom::Refused, zen::msg::Begin,
+                            msg::Status, msg::PieceStatus, msg::Someones, msg::RootOpens, msg::Apps, msg::OnItsWay, msg::LiveFields, msg::LiveField, msg::LiveChanged, loom::Result, loom::Refused, zen::msg::Begin,
                             zen::msg::Recall, zen::msg::Step, zen::msg::Drive>> {
 public:
   explicit Desk(Session* s) : _s(s) {}
@@ -412,6 +422,10 @@ public:
   void on(const msg::Launch& m, loom::Mail& mail);
   void on(const msg::Back& m, loom::Mail& mail);
   void on(const msg::Move& m, loom::Mail& mail);
+  void on(const msg::LookLive& m, loom::Mail& mail);
+  void on(const msg::ChangeLive& m, loom::Mail& mail);
+  void on(const msg::EndLive& m, loom::Mail& mail);
+  void on(const LiveNews& m, loom::Mail& mail);
   void on(const msg::Drop& m, loom::Mail& mail);
   void on(const msg::LookApps& m, loom::Mail& mail);
 
@@ -424,6 +438,14 @@ private:
   Session* _s;
   std::vector<Waiting> _waiting;
   std::vector<std::pair<std::string, loom::DeferredAnswer>> _awaiting; ///< the person's answers
+  struct LookWaits {
+    std::string key;
+    loom::WeaveId of;
+    msg::LookLive m;
+    bool person = false;
+    loom::DeferredAnswer answer;
+  };
+  std::vector<LookWaits> _looking; ///< who waits for what is new in an application (live.cpp)
 };
 
 /// A piece or weave that is remembered and does not run: its library was not there, the session did not
@@ -516,7 +538,7 @@ public:
   bool picture(Piece& p, msg::Pictured* out, std::string* trouble);
   msg::Status status() const;
   msg::Notes notes_since(const std::string& piece, std::int64_t since) const;
-  int keep_all();
+  int keep_all(bool by_the_clock = false);
   void drive(Piece& p, const std::string& what);
   void quit() { _quit = true; }
 
@@ -555,6 +577,14 @@ public:
   std::string look_first(std::string library, std::string folder, std::function<bool(std::string*)> then);
   /// The same for anything that takes its time: `look` on a thread of its own, and `then` in the session's turn.
   std::string look_apart(std::function<void(std::stop_token)> look, std::function<bool(std::string*)> then);
+  /// What an open application keeps, and a change of it (live.cpp). A change is done between two turns of the bus, and
+  /// `live_soon` says what its answer waits for.
+  msg::LiveFields look_live(const msg::LookLive& m, bool person);
+  std::string live_soon(std::function<void(std::string* said, bool* ok)> does);
+  std::string live_waits(const msg::LookLive& m, bool person);
+  void live_waits_no_more(const std::string& key);
+  void change_live(const msg::ChangeLive& m, const std::string& by, std::string* said, bool* ok);
+  void end_live(const msg::EndLive& m, const std::string& by, std::string* said, bool* ok);
   /// The folder of an application goes elsewhere (move.cpp). What its answer waits for, or nothing and why.
   std::string ask_move(const msg::Move& m, const std::string& who, bool person, std::string* words);
   /// Whether the sender is a guest from an account of its own, which may see less of this PC than the session does.
@@ -855,6 +885,51 @@ private:
     std::jthread thread;
   };
   std::vector<std::unique_ptr<Looking>> _looking;
+  // What an application keeps, seen and changed while it runs (live.cpp).
+  struct LiveChange {
+    std::int64_t n = 0;
+    std::string piece, path, by, at, state;
+    zen::Kept was, now;
+    std::string was_said, now_said; ///< with the name that a number had then
+    double since = 0;
+    std::int64_t steps = 0;
+    bool tried = false; ///< it took some steps with it, and stands
+    bool looked = true; ///< whether it still stands was looked at since the session began
+  };
+  struct LiveTried {
+    std::string piece, path, to;
+  };
+  std::vector<LiveChange> _live;
+  LiveTried _live_tried;           ///< what a native one is trying now: should the session end by it, that is known afterwards
+  std::vector<LiveTried> _live_fell; ///< what native ones brought the session down by
+  std::vector<zen::Mark> live_mark(const Piece& p) const;
+  std::vector<zen::Mark> signs_over(const Piece& p) const; ///< what WeaverOS says over its picture
+  std::set<std::string> _may_fall; ///< native ones of which the person was told what that may come to
+  bool fell_by_a_change(const std::string& piece);
+  void ends_by_a_change(const Piece& p);
+  void look_what_stands(const Piece& p);
+  std::int64_t _live_n = 0, _live_asks = 0;
+  std::vector<std::pair<std::string, std::function<void(std::string*, bool*)>>> _live_asked;
+  std::optional<zen::Kept> kept_of(const Piece& p) const;
+  struct LiveLook { ///< somebody waits for what is new in it
+    std::string key;
+    msg::LookLive m;
+    bool person = false;
+    double next = 0, until = 0;
+    std::int64_t steps = 0, news = 0;
+    bool told = false;
+  };
+  std::vector<LiveLook> _live_looks;
+  std::int64_t _live_news = 0; ///< goes up with each change of the list
+  bool end_one(std::int64_t n, bool keep, bool sure, const std::string& by, std::string* said);
+  msg::LiveChanged change_as_said(const LiveChange& c, bool person) const;
+  bool well(const Piece& p); ///< it neither fell in its box just now nor broke down
+  bool told_and_well(loom::WeaveId id, const std::string& whole, const zen::Kept& value);
+  void back_to(loom::WeaveId id, const std::string& whole, const zen::Kept& was);
+  bool alter(const std::string& name, const std::string& path, const std::string& words, const zen::Kept* exactly, bool sure, const std::string& by, LiveChange* done, std::string* said);
+  void live_turn();
+  void write_live();
+  void read_live();
   // The folder of an application goes elsewhere (move.cpp).
   struct Moving;
   struct Holder;

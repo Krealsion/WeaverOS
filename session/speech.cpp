@@ -21,7 +21,7 @@ namespace living {
 namespace {
 constexpr const char* guests_roles[] = {desk_role, mail::role, log::role, turns::role, store::role};
 /// The session's word to itself, said at its own desk; from anyone else the desk refuses it.
-bool own_word(const loom::Schema& s) { return s.name() == Stepped::zen_name || s.name() == Answered::zen_name; }
+bool own_word(const loom::Schema& s) { return s.name() == Stepped::zen_name || s.name() == Answered::zen_name || s.name() == LiveNews::zen_name; }
 
 /// What Zengine's pieces hear of the session that shows them: when to begin and move, their files, and what they are to be
 /// from now on. A guest has the desk for all of that, which says whose doing it was. To see where things are is for

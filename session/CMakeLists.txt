@@ -4,7 +4,7 @@
 # Loom, which a running session can hand everything to a new build of (core_api.h).
 
 add_library(living-core SHARED core.cpp core_api.h session.cpp store.cpp mail.cpp
-            turns.cpp stand_ins.cpp speech.cpp boxed.cpp root.cpp root.hpp root_pipe.hpp decide.cpp system.hpp logs.cpp holds.cpp apps.cpp get.cpp move.cpp small.hpp pace.hpp session.hpp living.hpp weaves.hpp approvals.cpp first_look.cpp
+            turns.cpp stand_ins.cpp speech.cpp boxed.cpp root.cpp root.hpp root_pipe.hpp decide.cpp system.hpp logs.cpp holds.cpp apps.cpp get.cpp move.cpp live.cpp inside.cpp inside.hpp small.hpp pace.hpp session.hpp living.hpp weaves.hpp approvals.cpp first_look.cpp
             asker.cpp approvals.hpp)
 target_link_libraries(living-core PRIVATE zengine-player living-held living-store living-mail living-log living-apps living-places
                       living-home living-options living-secret living-door loom::bridge loom::host-policy loom::console terminal-line
@@ -56,6 +56,8 @@ add_custom_command(TARGET living-session POST_BUILD
 
 zen_add_test(test-dialog test_dialog.cpp)
 zen_add_test(test-pace test_pace.cpp)
+zen_add_test(test-inside test_inside.cpp inside.cpp)
+target_link_libraries(test-inside PRIVATE loom::host-policy living-home)
 
 if(WIN32)
   zen_add_test(test-root-pipe test_root_pipe.cpp root_pipe_windows.cpp)

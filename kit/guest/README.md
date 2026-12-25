@@ -26,6 +26,7 @@ python kit/guest/guest.py --as ada read garden
 | `launch`, `close` | open one that is installed, or show its window again; close it. `close` is `unload` by another name |
 | `back <name>` | the version before runs again, with what is kept now. The person is asked, as about any other build |
 | `drop <name>`, `back <name> --as-it-was` | a person's word alone, as both lose something of theirs: take an application out, or give it back what it kept when the newer one came |
+| `live <name>`, `live` | which fields an open application keeps, and of which kind; or what was changed live in any of them. What stands in them, and to change it (`live garden watered 7`, `back`, `keep`), is for a person alone |
 | `load-weave`, `unload-weave` | a weave with no window, at a role the pieces can ask |
 | `do` | what a player does: `press:`, `hold:`, `release:`, `type:`, `click:` (words or a place), `move:`, `down:` and `up:` (a place), `wheel:` (where the mouse is) |
 | `read`, `picture`, `notes` | the words on its window, a picture of it, what it said and what went wrong |

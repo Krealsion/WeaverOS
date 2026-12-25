@@ -441,6 +441,13 @@ def stands(p):
     t.send(1, "b")
     t.until(lambda: "[u] Take it back" not in here(), 12)
     p.that("and one that stays goes in its place", t.until(lambda: "on q32: q32 instead: b) no" in letters(p), 12) and "(1 open)" in here(), (here(), letters(p)))
+    outbox(p, [about(32, "Wall", "both at once?", ["yes", "no"])])
+    t.until(lambda: "End" not in here() and "[u] Answer otherwise" in here())
+    time.sleep(0.8)
+    t.send(1, "u")
+    t.until(lambda: "[u] Leave it as it is" in here())
+    t.key(RIGHT, apart.ALT)
+    p.that("going away leaves it also where nothing else waits", t.until(lambda: t.shows()["at"] == "you" and "Your answer stands: no" in here()) and "[u] Leave it as it is" not in here(), here())
 
 
 def back(p):

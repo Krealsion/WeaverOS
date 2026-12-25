@@ -176,8 +176,6 @@ private:
   void keep_known();
   void try_step(std::size_t step);
   void take_tool();
-  /// An alias among the person's own. Whether it is there now, and what is to be said of it.
-  bool keep_alias(const std::string& name, const std::string& line, std::string* said);
   void help_chosen(const std::string& id, bool by_mouse);
   void help_hears(const std::vector<Stroke>& strokes);
   std::string mark(char letter) const;

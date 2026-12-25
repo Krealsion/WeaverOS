@@ -3,6 +3,8 @@
 #include "help_place.hpp"
 #include "actions.hpp"
 #include "line_words.hpp"
+#include "room.hpp"
+#include "room_same.hpp"
 #include "terminal.hpp"
 
 #include <small.hpp>
@@ -24,26 +26,6 @@ using At = HelpState::At;
 using Writes = HelpState::Writes;
 
 namespace {
-/// What differs from one run to the next and says nothing: numbers, builds, times.
-std::string alike(const std::string& s) {
-  std::string out;
-  const auto is = [](char c) { return (c >= '0' && c <= '9') || c == ':' || c == '.'; };
-  const auto hex = [](char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'); };
-  for (std::size_t i = 0; i < s.size();) {
-    std::size_t h = i, n = i;
-    while (h < s.size() && hex(s[h])) ++h;
-    if (h - i >= 7) { out += '#', i = h; continue; }
-    if (s[i] >= '0' && s[i] <= '9') {
-      while (n < s.size() && is(s[n])) ++n;
-      while (n > i + 1 && (s[n - 1] == '.' || s[n - 1] == ':')) --n;
-      out += '#', i = n;
-      continue;
-    }
-    out += s[i] == '\\' ? '/' : s[i];
-    ++i;
-  }
-  return out;
-}
 std::string check_room() {
   char* value = nullptr;
 #if defined(_WIN32)
@@ -57,7 +39,8 @@ std::string check_room() {
 }
 /// The room's own folder, as one sees it.
 std::string shown(std::string s) {
-  for (std::size_t at; (at = s.find("{room}")) != std::string::npos;) s.replace(at, 6, "(room)");
+  for (const auto& [is, says] : {std::pair<std::string, std::string>{"{room}", "(room)"}, {"{home}", "(room's WeaverOS)"}})
+    for (std::size_t at; (at = s.find(is)) != std::string::npos;) s.replace(at, is.size(), says);
   return s;
 }
 std::string joined(const std::vector<std::string>& rows) {
@@ -65,18 +48,17 @@ std::string joined(const std::vector<std::string>& rows) {
   for (const std::string& r : rows) out += (out.empty() ? "" : "\n") + r;
   return out;
 }
-/// One row of JSON.
-std::string one_row(const Kept& all) {
-  std::string out;
-  bool start = false;
-  for (const char c : all.to_text())
-    if (c == '\n') start = true;
-    else if (!start || c != ' ') start = false, out += c;
-  return out;
-}
 std::string text(const Kept& in, const char* name) {
   const Kept* v = in.find(name);
   return v && v->as_text() ? harmless(*v->as_text(), true) : std::string{};
+}
+std::vector<std::string> rows_of(const std::string& all) {
+  std::vector<std::string> out;
+  for (std::size_t at = 0; at <= all.size();) {
+    const std::size_t end = std::min(all.find('\n', at), all.size());
+    out.push_back(all.substr(at, end - at)), at = end + 1;
+  }
+  return out;
 }
 PageRow title(std::string words) { return {.words = std::move(words), .shape = Shape::Title}; }
 PageRow heading(std::string words, Tone tone = Tone::Faint) { return {.words = std::move(words), .tone = tone, .shape = Shape::Heading}; }
@@ -162,7 +144,7 @@ void Terminal::make_room() {
   h.room.talk->on_news([w = waker()] { w.wake(); });
   Kept make(Kept::Map{});
   make["make"] = utf8(q->file);
-  h.room.talk->tell(one_row(make));
+  h.room.talk->tell(practice::one_row(make));
   h.writes = Writes::Room, _pages_old = true;
 }
 void Terminal::room_does(const std::string& line, int step) {
@@ -183,7 +165,7 @@ void Terminal::room_does(const std::string& line, int step) {
   if (r.did.size() > 60) r.did.pop_front();
   Kept run(Kept::Map{});
   run["run"] = line, run["n"] = std::int64_t(r.n);
-  r.talk->tell(one_row(run)), _pages_old = true;
+  r.talk->tell(practice::one_row(run)), _pages_old = true;
 }
 void Terminal::room_answer(bool yes) {
   Practice& r = _help->room;
@@ -191,7 +173,7 @@ void Terminal::room_answer(bool yes) {
   Kept row(Kept::Map{});
   row["answer"] = yes ? "yes" : "no";
   r.did.empty() ? void() : void(r.did.back().came += (r.did.back().came.empty() ? "" : "\n") + ("You answered: " + (yes ? r.asks->yes : r.asks->no)));
-  r.asks.reset(), r.talk->tell(one_row(row)), _help->writes = Writes::Room, _pages_old = true;
+  r.asks.reset(), r.talk->tell(practice::one_row(row)), _help->writes = Writes::Room, _pages_old = true;
 }
 /// What it said, row by row.
 void Terminal::look_at_room() {
@@ -230,11 +212,21 @@ void Terminal::look_at_room() {
       }
       h.writes = Writes::None, h.quiet = Clock::now() + std::chrono::milliseconds(500);
     }
-    if (const Kept* came = all->find("came"); came && came->as_text() && r.runs()) {
+    if (const Kept* came = all->find("came"); came && (came->as_text() || came->list()) && r.runs()) {
       Practice::Did& d = r.did.back();
       const Kept* ok = all->find("ok");
-      std::string words = trimmed(harmless(*came->as_text(), true));
-      if (d.step >= 0 && q && !q->steps[std::size_t(d.step)].shows.empty()) d.other = other_rows(alike(joined(q->steps[std::size_t(d.step)].shows)), alike(words));
+      std::string words = came->as_text() ? *came->as_text() : "";
+      if (came->list())
+        for (const Kept& each : *came->list())
+          if (each.as_text()) words += (words.empty() ? "" : "\n") + *each.as_text();
+      words = harmless(words, true);
+      while (!words.empty() && (words.back() == '\n' || words.back() == ' ')) words.pop_back();
+      if (d.step >= 0 && q && !q->steps[std::size_t(d.step)].shows.empty()) {
+        // Both without what is another each time, by the one function that the book's check has as well.
+        const auto differs = what_differs(living::read_file(Place::here().source / "help" / "book.json").value_or(""));
+        const auto same = [&](const std::string& all_of) { return joined(same_of(rows_of(all_of), differs)); };
+        d.other = other_rows(same(joined(q->steps[std::size_t(d.step)].shows)), same(words));
+      }
       const std::size_t before = d.came.empty() ? 0 : std::size_t(std::ranges::count(d.came, '\n')) + 1;
       for (std::size_t& n : d.other) n += before;
       d.came += (d.came.empty() ? "" : "\n") + shown(words), d.ok = !ok || ok->as_bool().value_or(true), d.ended = true;
@@ -391,6 +383,11 @@ Page Terminal::quest_page() {
       rows.push_back({.words = q->tool->line, .tone = Tone::Plain, .sign_tone = Tone::Faint, .shape = Shape::Sheet, .prompt = "    = "});
       rows.push_back(sentence(q->tool->is, Tone::Faint));
       if (!h.put.empty()) rows.push_back(sentence(h.put, h.put_in ? Tone::Good : Tone::Bad));
+      else {
+        const AliasPlan plan = alias_plan({AliasWish::What::Put, trimmed(h.name.text), q->tool->line});
+        if (!plan.can()) rows.push_back(sentence(plan.wrong + (plan.right.empty() ? "" : ". " + plan.right), Tone::Ask));
+        else if (!plan.has.empty()) rows.push_back(sentence("You have one called so by now, which goes then: " + plan.has, Tone::Ask));
+      }
       if (!h.put_in) {
         PageRow deeds{.shape = Shape::Sentence};
         deeds.deeds.push_back({h.writes == Writes::Name ? "Enter" : mark('a'), "Put it among my words", [this] { take_tool(); }, true});
@@ -505,22 +502,10 @@ void Terminal::take_tool() {
   HelpState& h = *_help;
   const Quest* q = h.book.quest(h.room.quest);
   if (!q || !q->tool || h.put_in) return;
-  std::string said;
-  h.put_in = keep_alias(trimmed(h.name.text), q->tool->line, &said), h.put = said;
+  const AliasDone done = put_or_drop_alias({AliasWish::What::Put, trimmed(h.name.text), q->tool->line});
+  h.put_in = done.ok, h.put = done.words;
   if (h.put_in) h.writes = Writes::None;
   _pages_old = true;
-}
-
-/// Until the word `alias` is there (terminal/aliases, by `tools`): a row at the end of the person's file, if none is called so.
-bool Terminal::keep_alias(const std::string& name, const std::string& line, std::string* said) {
-  if (name.empty() || name.find_first_of("=\n") != std::string::npos || is_reserved(name)) return *said = name.empty() ? "It needs a name." : "`" + name + "` is a word already, or cannot be one.", false;
-  if (std::ranges::any_of(_aliases.rows(), [&](const Aliases::Row& r) { return small(r.phrase) == small(name); })) return *said = "One of yours is called `" + name + "` already.", false;
-  const auto file = Place::here().own() / "aliases.txt";
-  std::string all = living::read_file(file).value_or("");
-  if (!all.empty() && all.back() != '\n') all += '\n';
-  std::erase(all, '\r');
-  if (!write_text(file, all + name + " = " + line + "\n")) return *said = utf8(file) + " could not be written.", false;
-  return *said = "`" + name + "` is a word of yours from now on. It stands in " + utf8(file) + ".", true;
 }
 
 Page Terminal::word_page() {
@@ -533,7 +518,9 @@ Page Terminal::word_page() {
   auto& rows = page.rows;
   _detail = {};
   rows.push_back(title(c->word));
-  rows.push_back(sentence(c->help + "."));
+  std::string does = c->help + ".";
+  if (!does.empty() && does[0] >= 'a' && does[0] <= 'z') does[0] = char(does[0] - 'a' + 'A');
+  rows.push_back(sentence(does));
   if (e && !e->use.empty()) rows.push_back(sentence(e->use));
   if (e && !e->changes.empty()) rows.push_back(sentence(e->changes == "looks" ? "It only looks, and changes nothing." : e->changes == "asks" ? "WeaverOS asks you before it does it." : "It changes something.", Tone::Faint));
   rows.push_back(heading("How it is written"));

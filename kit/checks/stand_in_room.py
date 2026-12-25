@@ -49,7 +49,7 @@ def main():
                 continue
             else:
                 came, files = "that is no word WeaverOS knows", []
-            say(n=last, ok="no word" not in came, came=came, seconds=0.1, files=files)
+            say(n=last, ok="no word" not in came, came=came.split("\n"), seconds=0.1, files=files)
             goal()
 
 

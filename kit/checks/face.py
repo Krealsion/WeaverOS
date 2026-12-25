@@ -27,6 +27,9 @@ def keys(p):
     t.clear()
     os.remove(os.path.join(p.data, "terminal", "keys.txt"))
     p.that("without the file all is as it was", t.until(lambda: tall() == "Ctrl+E"), t.shows()["marks"])
+    if system.WINDOWS:  # where a step took long, all that was pressed meanwhile lies in the next one
+        t.key(68), t.key(60)
+        p.that("two keys of the window in one step each do their work", t.until(lambda: t.shows()["full"] and t.shows()["at"] == "help"), (t.shows()["full"], t.shows()["at"]))
 
 
 F11 = 68 if system.WINDOWS else "F11"

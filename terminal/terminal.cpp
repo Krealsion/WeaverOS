@@ -505,7 +505,16 @@ void Terminal::update(double dt) {
   }
   const int place = at_place();
   const bool beside = place != arrangement().you();
-  const std::vector<Stroke> strokes = beside ? _in[place].view->heard() : _line->focused() ? _line->heard() : strokes_of(input);
+  std::vector<Stroke> strokes = beside ? _in[place].view->heard() : _line->focused() ? _line->heard() : strokes_of(input);
+  // Where a step took long, more than one key of the window's lies in the next: each does its work, one in a step and in their
+  // order. Letters are none of these: whoever has the keys took them already.
+  strokes.insert(strokes.begin(), _left.begin(), _left.end()), _left.clear();
+  const auto of_window = [&](const Stroke& s) { return !s.again && _keys.wants(s); };
+  if (const auto first = std::ranges::find_if(strokes, of_window); first != strokes.end()) {
+    std::copy_if(first + 1, strokes.end(), std::back_inserter(_left), of_window);
+    strokes.erase(std::remove_if(first + 1, strokes.end(), of_window), strokes.end());
+    if (!_left.empty()) waker().wake();
+  }
   _back->ctrl = ctrl;
   if (!strokes.empty()) _stirred = now_at;
   if (_letters_since && std::chrono::steady_clock::now() - *_letters_since > std::chrono::seconds(1)) {

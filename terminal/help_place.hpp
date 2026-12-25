@@ -52,6 +52,7 @@ struct HelpState {
   terminal::Known known;
   /// Where the caret is. None: letters are marks.
   enum class Writes { None, Finder, Room, Name, Blank } writes = Writes::Finder;
+  Writes before_asked = Writes::Room; ///< the room asked something, and has the keys until it is answered
   Typing finder, line, name, folder;
   std::vector<std::string> typed; ///< in the room
   std::size_t in_typed = 0;

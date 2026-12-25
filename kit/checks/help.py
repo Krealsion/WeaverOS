@@ -1,7 +1,7 @@
 """help: the place where one learns by doing: the board, a quest beside its room, the reward, and the entries of words and keys. For
 terminal/help_place, help_book and place_view. In most parts the room only speaks as one (stand_in_room.py); `room` has the real one,
 with the real `move` in it. On a desktop that is not shown (apart.py)."""
-CHECK = {"seconds": 60, "needs": ["desk"], "parts": {"board": {}, "words": {}, "quest": {}, "asks": {}, "mouse": {"needs": ["desk", "windows"]}, "room": {"needs": ["desk", "windows"]}, "none": {}, "beside": {"needs": ["desk", "windows"]}}}
+CHECK = {"seconds": 60, "needs": ["desk"], "parts": {"board": {}, "words": {}, "quest": {}, "asks": {}, "mouse": {"needs": ["desk", "windows"]}, "room": {"needs": ["desk", "windows"]}, "none": {}, "beside": {"needs": ["desk", "windows"]}, "each": {"needs": ["desk", "windows"], "seconds": 300}}}
 
 import json
 import os
@@ -245,9 +245,14 @@ def quest(p):
 def asks(p):
     t = with_stand_in(p)
     begin_quest(p, t)
+    for _ in range(3):
+        t.key(H, apart.CTRL)
+        time.sleep(0.15)
+    p.that("a step can be put onto one's own line by its letter", t.until(lambda: "[Ctrl+Y] To your own line" in words(t)), words(t))
     typed(t, "take post/garden.zip")
     t.key(apart.ENTER)
     p.that("what the room asks is shown as the room's, with both buttons and none chosen", t.until(lambda: "The practice room asks. This decides nothing outside it." in words(t) and "[y] Allow this build" in words(t) and "[n] Deny" in words(t)), words(t))
+    p.that("and nothing else has their letters now, also not the steps", "To your own line" not in words(t) and "The room anew" not in words(t), words(t))
     time.sleep(0.6)
     typed(t, "n")
     p.that("a no is a no, and one is in the line again", t.until(lambda: "You answered: Deny" in words(t) and "Nothing of it was kept" in words(t) and "room > |" in words(t)), words(t))
@@ -349,6 +354,55 @@ def beside(p):
     p.that("and Escape leads from there to the line, as ever", t.until(lambda: t.shows()["at"] == "you"), t.shows()["at"])
 
 
+def each(p):
+    """Each quest of the board as a person does it, in a real room: its steps, one after the other, tried by their key."""
+    os.environ.pop("WEAVEROS_CHECK_ROOM", None)
+    t = p.begin()
+    t.key(68)  # over the whole screen, where all of a page is laid out
+    book = json.load(open(os.path.join(REPO, "help", "book.json"), encoding="utf-8"))
+    names = [q for shelf in book["shelves"] for q in shelf["quests"] if not task(q).get("waits")]
+    first = True
+    for name in names:
+        q = task(name)
+        if first:
+            t.key(F3)
+        t.until(lambda: "find > |" in words(t))
+        typed(t, q["title"].replace("?", ""))
+        t.until(lambda: "\n> ○ " + q["title"] in words(t))  # noqa: B023
+        t.key(apart.ENTER)
+        if first:
+            t.until(lambda: "what a practice room is" in words(t))
+            t.key(apart.ENTER)
+            first = False
+        made = t.until(lambda: "room > |" in words(t) and "being made" not in words(t) and "\n  %s\n" % q["title"] in words(t), 30)  # noqa: B023
+        for _ in range(3):
+            t.key(H, apart.CTRL)
+            time.sleep(0.2)
+        t.key(apart.ESCAPE)
+        t.until(lambda: "How it is usually done" in words(t))
+        went = []
+        for i, step in enumerate(q["steps"]):
+            if "✦  Done" in words(t):
+                break
+            typed(t, str(i + 1))
+            t.until(lambda: "\n> %d " % (i + 1) in words(t))  # noqa: B023
+            if not step.get("type"):
+                continue
+            typed(t, "t")
+            answers = step.get("answer", [])
+            for answer in [answers] if isinstance(answers, str) else answers:
+                t.until(lambda: "The practice room asks." in words(t), 20)
+                time.sleep(0.6)
+                typed(t, answer[0])
+            went.append(t.until(lambda: "\n> %d ✓" % (i + 1) in words(t) or "✦  Done" in words(t), 25))  # noqa: B023
+        p.that("%s: its steps lead to what is wanted, and one knows: %s" % (name, q["know"]), made and all(went) and t.until(lambda: "✦  Done" in words(t) and q["know"] in words(t), 10), (made, went, words(t)))  # noqa: B023
+        time.sleep(1.6)
+        typed(t, "b")
+        t.until(lambda: "What do you want" in words(t))
+    known = json.load(open(os.path.join(p.data, "terminal", "quests.json"), encoding="utf-8"))
+    p.that("all of them stand in what one knows, once each", sorted(d["quest"] for d in known["did"]) == sorted(names), known)
+
+
 def room(p):
     os.environ.pop("WEAVEROS_CHECK_ROOM", None)
     t = p.begin()
@@ -377,7 +431,7 @@ def room(p):
     p.that("when the terminal ends, the room is gone with all that was in it", until(lambda: not t.running(), 10) and until(lambda: not os.path.isdir(rooms) or not os.listdir(rooms), 15), os.listdir(rooms) if os.path.isdir(rooms) else "")
 
 
-PARTS = {"board": (board, {}), "words": (looked_up, {}), "quest": (quest, {}), "asks": (asks, {}), "mouse": (mouse, {}), "room": (room, {}), "none": (none, {}), "beside": (beside, {})}
+PARTS = {"board": (board, {}), "words": (looked_up, {}), "quest": (quest, {}), "asks": (asks, {}), "mouse": (mouse, {}), "room": (room, {}), "none": (none, {}), "beside": (beside, {}), "each": (each, {})}
 
 if __name__ == "__main__":
     sys.exit(own.tried(Part, PARTS))

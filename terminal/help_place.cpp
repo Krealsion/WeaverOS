@@ -166,7 +166,13 @@ void Terminal::room_does(const std::string& line, int step) {
   Kept run(Kept::Map{});
   // `drag <what> <where>` is what somebody would do in their folders, where nobody of WeaverOS's is told of it.
   if (const std::vector<Word> dragged = words_of(line); dragged.size() == 3 && dragged[0].text == "drag") run["drag"] = dragged[1].text, run["to"] = dragged[2].text;
-  else run["run"] = line;
+  else {
+    run["run"] = line;
+    // For a shell: as the book says of its step, and as somebody types it by hand where a quest is about Git.
+    const Quest* q = h.book.quest(r.quest);
+    const std::vector<Word> typed = words_of(line);
+    if (q && step >= 0 ? q->steps[std::size_t(step)].at == "shell" : !typed.empty() && typed[0].text == "git") run["at"] = "shell";
+  }
   run["n"] = std::int64_t(r.n);
   r.talk->tell(practice::one_row(run)), _pages_old = true;
 }
@@ -176,7 +182,7 @@ void Terminal::room_answer(bool yes) {
   Kept row(Kept::Map{});
   row["answer"] = yes ? "yes" : "no";
   r.did.empty() ? void() : void(r.did.back().came += (r.did.back().came.empty() ? "" : "\n") + ("You answered: " + (yes ? r.asks->yes : r.asks->no)));
-  r.asks.reset(), r.talk->tell(practice::one_row(row)), _help->writes = Writes::Room, _pages_old = true;
+  r.asks.reset(), r.talk->tell(practice::one_row(row)), _help->writes = _help->before_asked, _pages_old = true;
 }
 /// What it said, row by row.
 void Terminal::look_at_room() {
@@ -213,6 +219,7 @@ void Terminal::look_at_room() {
         };
         r.asks->yes = name(0, "Yes"), r.asks->no = name(buttons->list()->size() - 1, "No");
       }
+      if (h.writes == Writes::None || h.writes == Writes::Room) h.before_asked = h.writes; // one is there again after the answer
       h.writes = Writes::None, h.quiet = Clock::now() + std::chrono::milliseconds(500);
     }
     if (const Kept* came = all->find("came"); came && (came->as_text() || came->list()) && r.runs()) {
@@ -466,7 +473,7 @@ Page Terminal::quest_page() {
   }
   room_half(*q, page.beside);
   if (h.writes == Writes::None && r.talk && !r.asks) page.deeds.push_back({"/", "Into the room", [this] { _help->writes = Writes::Room; }});
-  page.deeds.push_back({mark('n'), "The room anew", [this] { make_room(); }});
+  if (!r.asks) page.deeds.push_back({mark('n'), "The room anew", [this] { make_room(); }}); // while it asks, `y` and `n` are its question's
   return page;
 }
 
@@ -503,7 +510,7 @@ void Terminal::steps_of(const Quest& q, std::vector<PageRow>& rows) {
       PageRow deeds{.shape = Shape::Sentence};
       deeds.deeds.push_back({mark('t'), "Try it in the room", [this, i] { try_step(i); }, true});
       deeds.deeds.push_back({mark('c'), "Change it first", [this, line = s.type] { _help->line.set(line), _help->writes = Writes::Room; }});
-      if (!s.real.empty()) deeds.deeds.push_back({mark('y'), "To your own line", [this, line = s.real] { close_help(), begin_line(line); }});
+      if (!s.real.empty() && !r.asks) deeds.deeds.push_back({mark('y'), "To your own line", [this, line = s.real] { close_help(), begin_line(line); }});
       rows.push_back(std::move(deeds));
     }
     for (std::size_t n = begins; n < rows.size(); ++n) rows[n].with_it = true;

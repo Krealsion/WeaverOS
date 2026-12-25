@@ -209,11 +209,15 @@ private:
     std::set<std::uint64_t> open{r.kind == Kind::Ask ? _link->ask(r.to, *r.message, r.seconds) : _link->send(r.to, *r.message)};
     std::vector<std::string> awaited;
     std::optional<std::uint64_t> heard; ///< an ask that is there to be answered after another one was heard
+    // A line that makes the session ask is answered with "it waits" at once, but the question may be there before that. Few
+    // lines are answered only after their question.
+    const auto sent = Clock::now();
+    bool replied = false;
     const Command* shown_as = r.command;
     out.ok = true;
     while (!open.empty() || !awaited.empty()) {
       if (!awaited.empty())
-        if (const auto shape = _link->shape("living.AwaitApproval", 1)) {
+        if (const auto shape = _link->shape("living.AwaitApproval", 1), status = _link->shape("living.AskStatus", 1); shape && status) { // each is asked for once, and is there a moment later
           for (const std::string& name : std::exchange(awaited, {})) {
             loom::Value v(shape);
             v.set("name", loom::Cell::text(name));
@@ -221,7 +225,7 @@ private:
           }
           // The session hears our rows one after the other. When it has answered this one, it has heard who waits, and the
           // question may be answered. Before that, on a busy PC, the answer went ahead, and other words came.
-          if (const auto status = _link->shape("living.AskStatus", 1)) heard = _link->ask({"living.desk"}, loom::Value(status), 10);
+          heard = _link->ask({"living.desk"}, loom::Value(status), 30);
           shown_as = command_named("approvals wait");
         }
       for (const Arrival& a : _link->take()) {
@@ -235,6 +239,7 @@ private:
           continue;
         }
         if (open.erase(a.ask) == 0) continue;
+        replied = true;
         // As the terminal does (Terminal::ended), and in its words.
         if (a.kind == Is::Answer) {
           std::string words;
@@ -260,7 +265,7 @@ private:
         }
       }
       if (open.empty() && awaited.empty()) break;
-      if (awaited.empty() && !heard) hear_question();
+      if (awaited.empty() && !heard && (replied || Clock::now() - sent > std::chrono::seconds(3))) hear_question();
       if (_asking) {
         const auto from = Clock::now();
         if (!answered()) std::this_thread::sleep_for(std::chrono::milliseconds(10));

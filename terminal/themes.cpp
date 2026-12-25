@@ -53,6 +53,15 @@ std::size_t apart(const std::string& a, const std::string& b) {
   return row[b.size()];
 }
 
+/// Words out of a theme, as they are shown in a sentence of ours: short, on one row, and never as something that could be clicked,
+/// as whoever wrote the theme may be anybody.
+std::string theirs(const std::string& words, std::size_t longest) {
+  std::string out = harmless(words);
+  std::ranges::replace(out, '`', '\'');
+  if (out.size() <= longest) return out;
+  while (longest > 0 && (std::uint8_t(out[longest]) & 0xc0) == 0x80) --longest;
+  return out.substr(0, longest) + "...";
+}
 /// What may be names in a value: `readable(ink)` has `readable` and `ink`.
 void names_in(const std::string& value, std::set<std::string>* out) {
   std::string now;
@@ -67,7 +76,7 @@ std::vector<ThemeThere> Themes::all() const {
   std::vector<ThemeThere> out, own;
   std::error_code none;
   for (const auto& e : fs::directory_iterator(_folder, none))
-    if (const std::string name = theme_in(e); !name.empty()) own.push_back({name, Theme::parse(text_of(e.path()).value_or("")).name(), true});
+    if (const std::string name = theme_in(e); !name.empty()) own.push_back({name, theirs(Theme::parse(text_of(e.path()).value_or("")).name(), 60), true});
   std::ranges::sort(own, {}, [](const ThemeThere& t) { return small(t.name); });
   for (const std::string& name : came_with())
     if (std::ranges::none_of(own, [&](const ThemeThere& t) { return small(t.name) == name; })) out.push_back({name, Theme::parse(came_with(name)).name(), false});
@@ -102,7 +111,7 @@ Themes::Read Themes::read(const std::string& name) const {
   // One of ours may be `from` one of ours, whatever the person has by that name: then it is theirs, as they wanted it.
   const Theme t = Theme::parse(text.value_or(""), &problems, file, find, came_with("dark"));
   out.look = look_from(t);
-  for (const Problem& p : problems) out.troubles.push_back(harmless(p.line ? std::format("{}, row {}: {}. As in `dark` meanwhile", p.file, p.line, p.words) : p.file + ": " + p.words));
+  for (const Problem& p : problems) out.troubles.push_back(theirs(p.file, 60) + (p.line ? std::format(", row {}: {}. As in `dark` meanwhile", p.line, theirs(p.words, 200)) : ": " + theirs(p.words, 200)));
   if (text && text->size() > most) out.troubles.resize(1);
   // A name that nothing here goes by, and that is close to one that does: what the older kit's calendar has is no mistake.
   std::set<std::string> known, used;
@@ -115,11 +124,11 @@ Themes::Read Themes::read(const std::string& name) const {
     std::size_t least = std::max<std::size_t>(1, n.size() / 3) + 1;
     for (const std::string& each : known)
       if (const std::size_t far = apart(n, each); far < least) least = far, near = each;
-    if (!near.empty()) out.troubles.push_back(harmless(std::format("{}, row {}: nothing here is called `{}`. `{}` perhaps?", t.value(n)->file, t.value(n)->line, n, near)));
+    if (!near.empty()) out.troubles.push_back(std::format("{}, row {}: nothing here is called '{}'. `{}` perhaps?", theirs(t.value(n)->file, 60), t.value(n)->line, theirs(n, 60), near));
   }
-  if (const auto r = t.number("rounded"); r && (*r < 0 || *r > 16)) out.troubles.push_back(std::format("{}, row {}: `rounded` goes from 0 to 16", t.value("rounded")->file, t.value("rounded")->line));
+  if (const auto r = t.number("rounded"); r && (*r < 0 || *r > 16)) out.troubles.push_back(std::format("{}, row {}: `rounded` goes from 0 to 16", theirs(t.value("rounded")->file, 60), t.value("rounded")->line));
   for (const LookName& n : look_names()) // `accent: 12` is read, and is no colour
-    if (const Value* v = t.value(n.name); v && (v->kind == Value::Kind::Number) != (std::string_view(n.name) == "rounded")) out.troubles.push_back(harmless(std::format("{}, row {}: `{}` wants {}", v->file, v->line, n.name, std::string_view(n.name) == "rounded" ? "a number" : "a colour")));
+    if (const Value* v = t.value(n.name); v && (v->kind == Value::Kind::Number) != (std::string_view(n.name) == "rounded")) out.troubles.push_back(std::format("{}, row {}: `{}` wants {}", theirs(v->file, 60), v->line, n.name, std::string_view(n.name) == "rounded" ? "a number" : "a colour"));
   if (out.troubles.size() > most_said) {
     const std::size_t more = out.troubles.size() - most_said;
     out.troubles.resize(most_said), out.troubles.push_back(std::format("{}: and {} more of its rows", file, more));

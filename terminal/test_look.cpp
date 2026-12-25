@@ -135,13 +135,21 @@ ZEN_TEST("a mistake is named by its row, and costs only itself") {
   const auto r = f.themes().read("mine");
   ZEN_CHECK(r.there);
   const std::string all = all_of(r.troubles);
-  for (const char* wants : {"mine.theme, row 2: accent: `#12345` is not a colour", "row 3: nothing here is called `acent`. `accent` perhaps?", "row 4: a row is `name: value`", "row 5: line: `mixed` wants", "come from each other", "row 8: `rounded` goes from 0 to 16",
-                            "row 9: `text` wants a colour", "row 15: no theme file `nowhere.theme`", "As in `dark` meanwhile"})
+  for (const char* wants : {"mine.theme, row 2: accent: '#12345' is not a colour", "row 3: nothing here is called 'acent'. `accent` perhaps?", "row 4: a row is 'name: value'", "row 5: line: 'mixed' wants", "come from each other", "row 8: `rounded` goes from 0 to 16",
+                            "row 9: `text` wants a colour", "row 15: no theme file 'nowhere.theme'", "As in `dark` meanwhile"})
     ZEN_CHECK_SAME(said(r, wants) ? wants : all, wants);
   for (const char* never : {"calendar", "`ink`", "text-size", "font", "row 12"}) ZEN_CHECK_SAME(said(r, never) ? all : "", "");
   const Look dark = Themes(fs::path()).read("dark").look;
   ZEN_CHECK(r.look.zen.accent == dark.zen.accent && r.look.zen.text == dark.zen.text && r.look.zen.line == dark.zen.line);
   ZEN_CHECK(r.look.zen.faint == Color::hex(0xdddddd) && r.look.zen.rounded == 16);
+  // Whoever wrote it may be anybody: nothing of it stands there as a line that could be clicked.
+  f.put("mine.theme", "theme Nice `quit now`" + std::string(300, 'x') + "\nfrom get evil.theme\nquit now: #123456\naccent: `stop`\n");
+  const auto sly = f.themes().read("mine");
+  for (const std::string& t : sly.troubles)
+    for (const char* line : {"`get", "`quit", "`stop"}) ZEN_CHECK_SAME(t.find(line) == std::string::npos ? "" : t, "");
+  ZEN_CHECK_SAME(sly.troubles.size(), std::size_t(3));
+  const std::string title = f.themes().all().back().title;
+  ZEN_CHECK(title.size() < 70 && title.find('`') == std::string::npos);
   // A file full of nonsense is not a window full of sentences.
   std::string much;
   std::mt19937 any(3);

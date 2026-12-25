@@ -14,7 +14,9 @@ import sys
 import own
 
 c = own.Check()
-top = own.folder("tried")
+# In a folder as people have them: with letters that not every alphabet has, a blank, and so long that a build's lines grow long too.
+top = os.path.join(own.folder("tried"), "Zoë and Ünal, what we two make of an evening")
+os.makedirs(top)
 app = os.path.join(top, "score")
 source = os.path.join(app, "score.cpp")
 home = os.path.join(top, "home")

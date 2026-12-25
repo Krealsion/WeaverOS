@@ -18,7 +18,12 @@ using Clock = std::chrono::steady_clock;
 
 void Terminal::changed(const std::string& name, const Arrangement& was, const std::string& run) {
   Arranged& it = _arranged[_full];
-  it.steps.did(name, was, it.is, run);
+  // Whoever wrote into the file since it was last looked at, as while a line was held, loses nothing: that is a step as well, and
+  // lies under this one.
+  Arrangement mine = std::exchange(it.is, was);
+  read_arrangements(false);
+  const Arrangement before = std::exchange(it.is, std::move(mine));
+  it.steps.did(name, before, it.is, run);
   set_up_places(), keep_arrangement();
 }
 
@@ -31,6 +36,7 @@ void Terminal::came_back(const Arrangement& was) {
 }
 
 void Terminal::take_back() {
+  read_arrangements(false);
   Arranged& it = _arranged[_full];
   const Arrangement was = it.is;
   std::string name;
@@ -38,6 +44,7 @@ void Terminal::take_back() {
   came_back(was), notice("taken back: " + name + (_keys.of("do-again").empty() ? "" : "   \xc2\xb7   " + _keys.of("do-again") + ": again"));
 }
 void Terminal::do_again() {
+  read_arrangements(false);
   Arranged& it = _arranged[_full];
   const Arrangement was = it.is;
   std::string name;

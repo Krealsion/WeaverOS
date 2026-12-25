@@ -1,6 +1,6 @@
 """panels: the window's places as hands move them: taken back and done again, lines and places dragged, caught by others, and the
 mode in which all of it is shown. For terminal/hands, steps, snap and arrangement. On a desktop that is not shown (apart.py)."""
-CHECK = {"seconds": 60, "needs": ["desk"], "parts": {"undo": {}, "lines": {}, "small": {}, "snap": {}, "titles": {}, "arrange": {}, "joint": {}}}
+CHECK = {"seconds": 60, "needs": ["desk"], "parts": {"undo": {}, "lines": {}, "small": {}, "snap": {}, "titles": {}, "arrange": {}, "joint": {}, "meanwhile": {"needs": ["desk", "windows"]}}}
 
 import os
 import sys
@@ -625,7 +625,60 @@ def joint(p):
     p.that("through all of it the line is as it was", t.shows()["line"] == "half a line", t.shows()["line"])
 
 
-PARTS = {"undo": (undo, {}), "lines": (lines, {}), "small": (small, {}), "snap": (snap, {}), "titles": (titles, {}), "arrange": (arrange, {}), "joint": (joint, {})}
+def meanwhile(p):
+    """What else goes on while a hand holds something, or while all of it is arranged."""
+    write_face(p, USUAL, full=True)
+    t = p.begin()
+    t.type("half a line")
+    t.key(F11)
+    t.until(lambda: t.shows()["full"] and len(what(t)) == 5)
+    settled(t, "status")
+    a = middle(line(t, "Letters and You"))
+    drag(t, a, (a[0], a[1] + 60), let_go=False)
+    t.until(lambda: t.shows()["held"])
+    time.sleep(1.1)
+    theirs = "split across 50\n  status\n  you\n"
+    write_face(p, theirs, full=True)
+    p.that("somebody writes the file while a line is held: it stays in the hand", own.stays(lambda: t.shows()["held"] and len(what(t)) == 5, 1.5), (t.shows()["held"], what(t)))
+    mouse(t, a[0], a[1] + 60, 0)
+    p.that("let go, it is as the hand left it", t.until(lambda: not t.shows()["held"]) and in_file(p, "decisions") and len(what(t)) == 5 and t.shows()["back"] == "the line between Letters and You moved", (rows(p), t.shows()["back"]))
+    t.key(Z, apart.ALT, apart.SHIFT)
+    p.that("and what somebody wrote is not lost: one step back it is there", t.until(lambda: what(t) == ["status", "you"]) and in_file(p, theirs.strip()) and t.shows()["back"] == "what you wrote in faces/full.txt", (what(t), rows(p), t.shows()["back"]))
+    t.key(Z, apart.ALT, apart.SHIFT)
+    p.that("and before that all of it as it was", t.until(lambda: rows(p) == USUAL.strip() and len(what(t)) == 5), rows(p))
+    # a card over the mode
+    t.key(F4)
+    t.until(lambda: t.shows()["editing"])
+    t.key(58 if system.WINDOWS else "F1")
+    t.until(lambda: "What would you have otherwise?" in t.shows()["card"])
+    t.send(1, "xx it all")
+    t.key(ENTER)
+    kept = os.path.join(p.data, "terminal", "otherwise", "otherwise.jsonl")
+    p.that("F1 asks while one arranges, and what one types there is the card's", until(lambda: os.path.exists(kept) and "xx it all" in open(kept, encoding="utf-8").read(), 5) and len(what(t)) == 5, (what(t), t.shows()["card"]))
+    p.that("and then one arranges on", t.until(lambda: not t.shows()["card"]) and t.shows()["editing"] and (t.send(1, "5"), t.until(lambda: t.shows()["chosen"] == "status"))[1], (t.shows()["editing"], t.shows()["chosen"]))
+    t.key(60 if system.WINDOWS else "F3")
+    p.that("F3 leaves the mode for the help", t.until(lambda: not t.shows()["editing"] and t.shows()["at"] == "help"), (t.shows()["editing"], t.shows()["at"]))
+    t.key(F4)
+    p.that("over which nothing is arranged", own.stays(lambda: not t.shows()["editing"], 0.4), t.shows()["editing"])
+    t.key(apart.ESCAPE)
+    t.until(lambda: t.shows()["at"] == "you")
+    # a program in the place where one types
+    t.clear()
+    t.enter("run cmd /k prompt $G" if system.WINDOWS else "run sh")
+    t.until(lambda: t.shows()["front"] and t.shows()["screen"].strip(), 12)
+    t.key(F4, apart.CTRL, apart.SHIFT)
+    p.that("with a program in front its keys are left to it, and Ctrl+Shift+F4 arranges", t.until(lambda: t.shows()["editing"]), t.shows()["voice"])
+    t.send(1, "qqq")
+    drag(t, inside(t, "letters"), inside(t, "status"))
+    p.that("then a place is moved beside it", t.until(lambda: what(t) == ["decisions", "status", "you", "agents", "letters"]) and fills(t), what(t))
+    t.key(apart.ESCAPE)
+    t.until(lambda: not t.shows()["editing"])
+    t.send(1, "echo so-it-is")
+    t.key(ENTER)
+    p.that("and afterwards the keys are the program's again, and it heard none of the others", t.until(lambda: "echo so-it-is" in t.shows()["screen"]) and "qqq" not in t.shows()["screen"], t.shows()["screen"][-200:])
+
+
+PARTS = {"undo": (undo, {}), "lines": (lines, {}), "small": (small, {}), "snap": (snap, {}), "titles": (titles, {}), "arrange": (arrange, {}), "joint": (joint, {}), "meanwhile": (meanwhile, {})}
 
 if __name__ == "__main__":
     sys.exit(own.tried(Part, PARTS))

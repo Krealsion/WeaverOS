@@ -15,6 +15,7 @@
 #include <zengine/types.hpp>
 
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -39,6 +40,7 @@ struct Face {
 const std::vector<Face>& faces();
 
 enum class Way { Left, Right, Up, Down };
+enum class Side { Left, Right, Above, Below, Middle };
 
 class Arrangement {
 public:
@@ -97,6 +99,20 @@ public:
   /// A place split in two: what it holds stays left or on top, and `what` comes in the other. Its number, or -1.
   int split(int place, bool down, const std::string& what);
   bool close(int place); ///< never the one with `you`
+  /// Taken out of where it is and put beside another one, or, `onto` 0, beside all of them; in the middle the two change places.
+  /// `share`: what it has there of the room of both. What is beside it has the room it leaves. The place where one types is
+  /// never taken, nor given for another: the others are put around it. False: nothing is other than it was.
+  bool move(int place, int onto, Side side, double share = 50);
+  /// Something new there; in the middle, in the place of what is there. Its number, or -1.
+  int add(const std::string& what, int onto, Side side, double share = 50);
+  /// Where something comes to that is let go here: near an edge of a place beside it, near one of the window beside all, in the
+  /// middle in exchange. None: over itself, or outside.
+  struct Drop {
+    int onto = -1; ///< 0: all of them
+    Side side = Side::Middle;
+    bool operator==(const Drop&) const = default;
+  };
+  std::optional<Drop> drop_at(zen::Vector2 at, const zen::Rectangle& room, double between, const Least& least, double rim, int moving = 0) const;
   static constexpr double least_share = 1, most_share = 99; ///< hundredths
   /// The line that lies nearest that way moves that way, by so many hundredths.
   bool move_line(int place, Way way, double by);
@@ -122,6 +138,8 @@ private:
     bool operator==(const Node&) const = default;
   };
   int find(int place) const;
+  void set_beside(int node, Node leaf, Side side, double share);
+  bool stands(int place, int onto, Side side) const; ///< it is there already
   struct Laid;
   void lay(int node, const zen::Rectangle& room, Laid& out, bool away = false) const;
   zen::Vector2 need(int node, const Laid& with) const;

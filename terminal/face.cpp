@@ -165,11 +165,13 @@ void Terminal::go_to(int place) {
   _pages_old = true;
 }
 
-std::vector<std::pair<Component*, Rectangle>> Terminal::lay_places(const Rectangle& room) {
+std::vector<std::pair<Component*, Rectangle>> Terminal::lay_places(const Rectangle& window) {
+  Rectangle room = window;
   const double between = line_wide();
   const Arrangement::Least least = least_room();
+  room = drawn_in(room);
   std::vector<std::pair<Component*, Rectangle>> out;
-  _places->lines.clear(), _lines.clear(), _all_places = room;
+  _places->lines.clear(), _lines.clear(), _puts.clear(), _all_places = room;
   if (const auto help = _in.find(over_all); help != _in.end()) {
     // Over all of them: they are there still, and out of sight.
     const Rectangle away{room.x, room.bottom() + 5000, 10, 10};
@@ -184,6 +186,7 @@ std::vector<std::pair<Component*, Rectangle>> Terminal::lay_places(const Rectang
   for (const Arrangement::Line& l : _lines)
     _places->lines.push_back(l.down ? Rectangle{l.gap.x, std::round(l.gap.center().y), l.gap.width, 1} : Rectangle{std::round(l.gap.center().x), l.gap.y, 1, l.gap.height});
   for (auto p : arrangement().boxes(room, between, least)) {
+    if (!_alone ? !p.away : p.place == _alone) _puts.push_back({p.place, _alone ? room : p.box, p.folded && !_alone});
     if (_alone && p.place != _alone) p.box = {room.x, room.bottom() + 5000, 10, 10}; // it is there still, and out of sight
     else if (_alone) p.box = room;
     else if (p.away) p.box = {room.x, room.bottom() + 5000, std::max(200.0, room.width), 200};
@@ -314,6 +317,7 @@ void Terminal::place_hears(int place, const std::vector<Stroke>& strokes) {
 }
 
 void Terminal::toggle_full() {
+  leave_edit();
   _full = !_full, set_up_places(), go_to(arrangement().you());
   _panel->opens(opening());
 }
@@ -321,7 +325,7 @@ void Terminal::toggle_full() {
 /// In the strip nothing stands there, unless it has buttons: it is what it was.
 void Terminal::draw_head() {
   const bool in_tab = _front >= 0 && at_place() == arrangement().you(), buttons = arrangement().buttons;
-  const std::string is = !_full && !buttons ? "" : std::string(buttons ? "b" : "r") + (in_tab ? "t" : "") + (_full ? "f" : "") + _keys.of("otherwise") + _keys.of("help") + _keys.of("buttons") + _keys.of("full") + std::format("{}", _larger);
+  const std::string is = !_full && !buttons ? "" : std::string(buttons ? "b" : "r") + (in_tab ? "t" : "") + (_full ? "f" : "") + (_edit ? "e" : "") + _keys.of("edit") + _keys.of("otherwise") + _keys.of("help") + _keys.of("buttons") + _keys.of("full") + std::format("{}", _larger);
   if (is == _bar_is) return;
   _bar_is = is, _bar->clear();
   if (is.empty()) return;
@@ -333,7 +337,8 @@ void Terminal::draw_head() {
   add("otherwise", action_named("otherwise")->name, [this] { ask_otherwise(); });
   add("buttons", buttons ? "Rows" : "Buttons", [this] { arrangement().buttons = !arrangement().buttons, keep_arrangement(), _pages_old = true; });
   add("help", action_named("help")->name, [this] { toggle_help(); });
-  if (buttons) add("split-right", action_named("split-right")->name, [this] {
+  add("edit", _edit ? "Done" : action_named("edit")->name, [this] { toggle_edit(); });
+  if (buttons && !_edit) add("split-right", action_named("split-right")->name, [this] {
       const Arrangement was = arrangement();
       const int beside = at_place();
       if (const int made = arrangement().split(beside, false, "choose"); made >= 0) changed("a place beside " + called(was, beside), was), go_to(made);

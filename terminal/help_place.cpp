@@ -71,6 +71,7 @@ std::string about_minutes(int n) { return n ? std::format("{} min", n) : ""; }
 /// Over the whole window, about the word that the caret is on; and the same key goes back to where one was.
 void Terminal::toggle_help() {
   if (_in.contains(over_all)) return close_help();
+  leave_edit();
   const int from = at_place();
   if (!_help) _help = std::make_unique<HelpState>();
   HelpState& h = *_help;

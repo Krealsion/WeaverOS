@@ -126,6 +126,78 @@ bool Arrangement::close(int place) {
   return true;
 }
 
+void Arrangement::set_beside(int node, Node leaf, Side side, double share) {
+  const Node was = _nodes[std::size_t(node)];
+  const int other = int(_nodes.size()), mine = other + 1;
+  leaf.up = node;
+  _nodes.push_back(was), _nodes.push_back(std::move(leaf));
+  _nodes[std::size_t(other)].up = node;
+  if (was.place == 0) _nodes[std::size_t(was.a)].up = _nodes[std::size_t(was.b)].up = other;
+  const bool first = side == Side::Left || side == Side::Above;
+  _nodes[std::size_t(node)] = Node{.place = 0, .down = side == Side::Above || side == Side::Below, .share = std::clamp(first ? share : 100 - share, least_share, most_share),
+                                   .a = first ? mine : other, .b = first ? other : mine, .up = was.up, .what = {}, .set = {}};
+}
+
+bool Arrangement::stands(int place, int onto, Side side) const {
+  const Rectangle window{0, 0, 1e6, 1e6};
+  const auto all = boxes(window, 0);
+  const auto mine = std::ranges::find(all, place, &Put::place), other = std::ranges::find(all, onto, &Put::place);
+  if (mine == all.end() || (onto && other == all.end())) return false;
+  const Rectangle &m = mine->box, &o = onto ? other->box : window;
+  const auto same = [](double x, double y) { return std::abs(x - y) < 0.5; };
+  const bool across = side == Side::Left || side == Side::Right;
+  if (across ? !same(m.y, o.y) || !same(m.height, o.height) : !same(m.x, o.x) || !same(m.width, o.width)) return false;
+  if (onto == 0) return side == Side::Left ? same(m.x, 0) : side == Side::Right ? same(m.right(), 1e6) : side == Side::Above ? same(m.y, 0) : same(m.bottom(), 1e6);
+  return side == Side::Left ? same(m.right(), o.x) : side == Side::Right ? same(m.x, o.right()) : side == Side::Above ? same(m.bottom(), o.y) : same(m.y, o.bottom());
+}
+
+bool Arrangement::move(int place, int onto, Side side, double share) {
+  const int at = find(place), to = find(onto);
+  if (at < 0 || place == onto || _nodes[std::size_t(at)].what == "you" || (onto && to < 0)) return false;
+  if (side == Side::Middle) {
+    if (to < 0 || _nodes[std::size_t(to)].what == "you") return false;
+    Node &a = _nodes[std::size_t(at)], &b = _nodes[std::size_t(to)];
+    return std::swap(a.what, b.what), std::swap(a.set, b.set), std::swap(a.place, b.place), true;
+  }
+  if (stands(place, onto, side)) return false;
+  Node leaf = _nodes[std::size_t(at)];
+  if (!close(place)) return false;
+  return set_beside(onto ? find(onto) : _root, std::move(leaf), side, share), true;
+}
+
+int Arrangement::add(const std::string& what, int onto, Side side, double share) {
+  const int to = find(onto);
+  if (what == "you" || !widget_named(what) || (onto && to < 0)) return -1;
+  if (side == Side::Middle) return to < 0 || _nodes[std::size_t(to)].what == "you" ? -1 : (put(onto, what), onto);
+  if (count() >= most) return -1;
+  const int place = _next++;
+  return set_beside(onto ? to : _root, Node{.place = place, .what = what, .set = {}}, side, share), place;
+}
+
+std::optional<Arrangement::Drop> Arrangement::drop_at(zen::Vector2 at, const Rectangle& room, double between, const Least& least, double rim, int moving) const {
+  if (!room.contains(at)) return std::nullopt;
+  const auto nearest = [&](const Rectangle& r, bool in_shares) {
+    const double w = in_shares ? r.width : 1, h = in_shares ? r.height : 1;
+    std::pair<double, Side> best{(at.x - r.x) / w, Side::Left};
+    for (const auto& each : {std::pair{(r.right() - at.x) / w, Side::Right}, {(at.y - r.y) / h, Side::Above}, {(r.bottom() - at.y) / h, Side::Below}})
+      if (each.first < best.first) best = each;
+    return best;
+  };
+  const auto all = boxes(room, between, least);
+  if (const auto [far, side] = nearest(room, false); far < rim && all.size() > 2) return Drop{0, side};
+  // The one it is over; on a line, the one that is nearest.
+  const Put* over = nullptr;
+  double least_far = 1e18;
+  for (const Put& p : all) {
+    if (p.away) continue;
+    const double x = std::clamp(at.x, p.box.x, p.box.right()) - at.x, y = std::clamp(at.y, p.box.y, p.box.bottom()) - at.y;
+    if (const double far = x * x + y * y; far < least_far) least_far = far, over = &p;
+  }
+  if (!over || over->place == moving) return std::nullopt;
+  const auto [far, side] = nearest(over->box, true);
+  return Drop{over->place, far < 0.25 || what(over->place) == "you" ? side : Side::Middle};
+}
+
 namespace {
 /// Two places behind the point: on a screen of 5000 pixels that is a quarter of one, so that each pixel can be meant.
 double share_as_kept(double share) { return std::clamp(std::round(share * 100) / 100, Arrangement::least_share, Arrangement::most_share); }

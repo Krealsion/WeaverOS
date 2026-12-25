@@ -238,3 +238,108 @@ ZEN_TEST("a file from before reads as it did, and one with finer shares is as it
     ZEN_CHECK(sound(a) && a.share(a.lines(room, 0, {})[0].id) >= 1 && a.share(a.lines(room, 0, {})[0].id) <= 99);
   }
 }
+
+namespace {
+int named(const Arrangement& a, const std::string& what) {
+  for (const auto& p : a.boxes(room, 0))
+    if (a.what(p.place) == what) return p.place;
+  return 0;
+}
+/// Each by its first letter, row by row as they are written.
+std::string rows_of(const Arrangement& a) {
+  std::string all = a.to_text();
+  return all.substr(all.find('\n') + 1);
+}
+} // namespace
+
+ZEN_TEST("a place is put beside another, beside all of them, or in exchange, with its options and its number") {
+  Arrangement a = three();
+  const int letters = named(a, "letters"), status = named(a, "status"), you = a.you();
+  a.set(letters, "show", "50");
+  ZEN_CHECK(a.move(letters, status, Side::Above, 30) && sound(a));
+  ZEN_CHECK_SAME(rows_of(a), "split across 70\n  split down 60\n    you\n    agents\n  split down 30\n    letters  show=50\n    status\n");
+  ZEN_CHECK(a.what(letters) == "letters" && a.you() == you);
+  ZEN_CHECK(a.move(letters, 0, Side::Below, 20) && sound(a));
+  ZEN_CHECK_SAME(rows_of(a), "split down 80\n  split across 70\n    split down 60\n      you\n      agents\n    status\n  letters  show=50\n");
+  ZEN_CHECK(a.move(letters, status, Side::Middle) && sound(a));
+  ZEN_CHECK_SAME(rows_of(a), "split down 80\n  split across 70\n    split down 60\n      you\n      agents\n    letters  show=50\n  status\n");
+  ZEN_CHECK(a.what(letters) == "letters" && a.what(status) == "status");
+}
+
+ZEN_TEST("the place where one types is not taken away, nor given for another: the others are put around it") {
+  Arrangement a = three();
+  const std::string was = a.to_text();
+  const int letters = named(a, "letters"), you = a.you();
+  for (const Side s : {Side::Left, Side::Right, Side::Above, Side::Below, Side::Middle}) ZEN_CHECK(!a.move(you, letters, s) && !a.move(you, 0, s));
+  ZEN_CHECK(!a.move(letters, you, Side::Middle) && a.add("status", you, Side::Middle) == -1 && a.add("you", letters, Side::Left) == -1);
+  ZEN_CHECK_SAME(a.to_text(), was);
+  ZEN_CHECK(a.move(letters, you, Side::Below) && sound(a) && a.you() == you);
+}
+
+ZEN_TEST("where it stands already nothing moves, however that is split") {
+  Arrangement a = three();
+  const std::string was = a.to_text();
+  const int letters = named(a, "letters"), status = named(a, "status"), you = a.you(), agents = named(a, "agents");
+  ZEN_CHECK(!a.move(letters, 0, Side::Left) && !a.move(status, 0, Side::Right) && !a.move(agents, you, Side::Below) && !a.move(letters, letters, Side::Left) && !a.move(77, letters, Side::Left) && !a.move(letters, 77, Side::Left));
+  ZEN_CHECK_SAME(a.to_text(), was);
+  ZEN_CHECK(a.move(letters, you, Side::Left)); // beside that one alone, and not beside both
+}
+
+ZEN_TEST("what is new comes where it is put, as long as there is room for one more") {
+  Arrangement a;
+  const int right = a.add("letters", a.you(), Side::Right, 30);
+  ZEN_CHECK(right > 0 && sound(a) && a.add("status", 0, Side::Below, 25) > 0 && sound(a));
+  ZEN_CHECK_SAME(rows_of(a), "split down 75\n  split across 70\n    you\n    letters\n  status\n");
+  ZEN_CHECK(a.add("agents", right, Side::Middle) == right && a.what(right) == "agents" && a.add("weather", right, Side::Left) == -1);
+  while (a.count() < Arrangement::most) ZEN_CHECK(a.add("choose", right, Side::Above) > 0);
+  ZEN_CHECK(a.add("choose", right, Side::Above) == -1 && sound(a) && a.move(right, 0, Side::Left) && sound(a) && a.count() == Arrangement::most);
+}
+
+ZEN_TEST("where it comes to is told by where the mouse is") {
+  const Arrangement a = three(); // Letters to 477, You from 488 to 1488 and down to 617, Agents from 628, Status from 1499
+  const auto says = [&](double x, double y, const char* moving = "") {
+    const auto d = a.drop_at({x, y}, room, 11, least, 24, named(a, moving));
+    if (!d) return std::string("nowhere");
+    constexpr const char* sides[] = {"left of ", "right of ", "above ", "below ", "in exchange with "};
+    return sides[int(d->side)] + (d->onto ? a.what(d->onto) : "all");
+  };
+  ZEN_CHECK_SAME(says(240, 520), "in exchange with letters");
+  ZEN_CHECK_SAME(says(60, 520), "left of letters");
+  ZEN_CHECK_SAME(says(430, 520), "right of letters");
+  ZEN_CHECK_SAME(says(240, 120), "above letters");
+  ZEN_CHECK_SAME(says(240, 1000), "below letters");
+  ZEN_CHECK_SAME(says(23, 520), "left of all");
+  ZEN_CHECK_SAME(says(1000, 1030), "below all");
+  ZEN_CHECK_SAME(says(1900, 300), "right of all");
+  ZEN_CHECK_SAME(says(990, 330), "below you"); // never in exchange
+  ZEN_CHECK_SAME(says(980, 290), "above you");
+  ZEN_CHECK_SAME(says(481, 520), "right of letters"); // on the line, by the nearer one
+  ZEN_CHECK_SAME(says(240, 520, "letters"), "nowhere");
+  ZEN_CHECK_SAME(says(-3, 520), "nowhere");
+  ZEN_CHECK_SAME(says(10, 520, "letters"), "left of all");
+}
+
+ZEN_TEST("wherever places are put, all of them are there, one types, and nothing lies over anything") {
+  std::mt19937 any(23);
+  Arrangement a = three();
+  int moved = 0;
+  for (int i = 0; i < 20'000; ++i) {
+    const auto all = a.boxes(room, 11, least);
+    const int place = all[any() % all.size()].place;
+    const zen::Vector2 at{double(any() % 1920), double(any() % 1040)};
+    const auto drop = a.drop_at(at, room, 11, least, 24, any() % 9 ? place : 0);
+    const std::size_t was = a.count();
+    if (drop && any() % 9) {
+      moved += a.move(place, drop->onto, drop->side, double(any() % 100));
+      if (a.count() != was) return ZEN_CHECK(!"as many as before");
+    } else if (drop && any() % 2) (void)a.add(any() % 2 ? "status" : "choose", drop->onto, drop->side);
+    else if (any() % 5 == 0) (void)a.close(place);
+    const auto now = a.boxes(room, 11, least);
+    for (const auto& p : now)
+      for (const auto& q : now)
+        if (&p != &q && !p.away && !q.away && p.box.overlaps(q.box)) return ZEN_CHECK(!"nothing lies over another");
+    if (const zen::Rectangle you = box_of(now, a, "you"); !sound(a) || you.width < 319.5 || you.height < 149.5) return ZEN_CHECK(!"it is whole");
+    if (i % 97 == 0) ZEN_CHECK_SAME(Arrangement::from_text(a.to_text(), "", nullptr).to_text(), a.to_text());
+  }
+  ZEN_CHECK(moved > 3000);
+}

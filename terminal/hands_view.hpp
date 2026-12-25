@@ -35,6 +35,21 @@ private:
   bool _lets_go = false, _escaped = false;
 };
 
+/// Something that can be put in, to be dragged to where it is to stand.
+class Chip : public Hold {
+public:
+  explicit Chip(std::string what) : _what(std::move(what)) {}
+  std::string words() const override { return _what; }
+
+protected:
+  double fit_width(double) override;
+  double fit_height(double) override;
+  void draw(zen::Graphics& g) override;
+
+private:
+  std::string _what;
+};
+
 /// Over all places, and drawn after them.
 class Hands : public Places {
 public:
@@ -43,17 +58,35 @@ public:
     zen::Rectangle line;       ///< the one that is held, or that the mouse is on
     bool held = false;
     zen::Rectangle rest;       ///< what it came to rest at, through the whole window
-    std::string says;          ///< and what that is
+    std::string says;          ///< and what that is, or what comes of it when one lets go
+    std::vector<zen::Rectangle> goes; ///< where what is held would stand, and what it would push away
+    zen::Rectangle from;       ///< where it is taken from
+    // ---- while the places are arranged ----
+    struct Spot {
+      zen::Rectangle box;
+      std::string name;        ///< said there where it has no title of its own
+      double title = 0;        ///< so much of it stays plain to see
+      bool chosen = false;
+    };
+    bool editing = false;
+    std::vector<Spot> spots;
+    std::vector<zen::Rectangle> knobs; ///< on the lines
+    zen::Rectangle frame, chosen_line;
   };
   Seen seen;
   zen::Cursor pointer() const; ///< as the window shows it now, for a check
   double letter() const { return font(mono_letters)->advance(U'0', theme().text_size); }
   double row() const { return font(mono_letters)->line_height(theme().text_size); }
 
+  /// While it has the keys nobody else has any: no Tab goes to a row of a place, and no letter onto the line.
+  std::vector<Stroke> heard() { return std::exchange(_heard, {}); }
+
 protected:
   void draw(zen::Graphics& g) override;
+  bool on_keys(const zen::Input& raw) override { return _heard = strokes_of(raw), true; }
 
 private:
+  std::vector<Stroke> _heard;
   static constexpr const char* mono_letters = "machine:monospace";
 };
 

@@ -1,10 +1,15 @@
 // What a person does to the window's places with the mouse and with keys, and how it is taken back. The rules are in
 // arrangement.cpp and steps.cpp, where a test reaches them; here they meet the window.
 
+#include "line_words.hpp"
 #include "terminal.hpp"
 
+#include <small.hpp>
+
 #include <algorithm>
+#include <cctype>
 #include <cmath>
+#include <format>
 
 namespace terminal {
 
@@ -58,8 +63,32 @@ std::vector<std::pair<Component*, Rectangle>> Terminal::lay_hands(const Rectangl
     grip.on_double_click([this, which] { even_line(which); });
     _grips.push_back(&grip);
   }
+  while (_titles.size() < _puts.size()) {
+    const std::size_t which = _titles.size();
+    Hold& title = _hands->add<Hold>();
+    title.taken = [this, which](Vector2 at) { take_place(which, at); };
+    title.moved = [this](Vector2 at) { drag_on(at); };
+    title.let_go = [this](Vector2 at) { drag_on(at), let_go_of_it(false); };
+    title.on_double_click([this, which] { // as a window's title does it
+      if (!_edit && which < _puts.size()) _alone = _alone ? 0 : _puts[which].place;
+    });
+    _titles.push_back(&title);
+  }
   std::vector<std::pair<Component*, Rectangle>> out;
   _hands->seen = {};
+  Hands::Seen& seen = _hands->seen;
+  const double title = least_room().title.y;
+  for (std::size_t i = 0; i < _titles.size(); ++i) {
+    // While they are arranged each is taken hold of anywhere; else by its title, and the line where one types has none.
+    const bool there = i < _puts.size() && (_edit || (arrangement().what(_puts[i].place) != "you"));
+    Rectangle b = there ? _puts[i].box : Rectangle{-100, -100, 0, 0};
+    if (there && _edit) {
+      const bool you = arrangement().what(_puts[i].place) == "you";
+      seen.spots.push_back({b, you ? "You, and this stays" : "", you ? b.height : title, _edit->line < 0 && _edit->chosen == _puts[i].place});
+    } else b.height = std::min(b.height, title);
+    out.emplace_back(_titles[i], b);
+  }
+  seen.editing = _edit.has_value(), seen.frame = _all_places.grown(8);
   for (std::size_t i = 0; i < _grips.size(); ++i) {
     if (i >= _lines.size()) {
       out.emplace_back(_grips[i], Rectangle{-100, -100, 0, 0});
@@ -68,6 +97,12 @@ std::vector<std::pair<Component*, Rectangle>> Terminal::lay_hands(const Rectangl
     const Arrangement::Line& l = _lines[i];
     _grips[i]->shape = l.down ? Cursor::Down : Cursor::Across;
     out.emplace_back(_grips[i], l.gap);
+    if (_edit && _edit->line == l.id) seen.chosen_line = l.gap;
+    if (_edit) { // something to see where one can take hold of it
+      const double most = l.down ? l.gap.width : l.gap.height, size = std::min(most * 0.5, 44 * _larger), thick = std::round(5 * _larger);
+      const Vector2 c = l.gap.center();
+      seen.knobs.push_back(l.down ? Rectangle{std::round(c.x - size / 2), std::round(c.y - thick / 2), size, thick} : Rectangle{std::round(c.x - thick / 2), std::round(c.y - size / 2), thick, size});
+    }
     if (_drag ? _drag->line == l.id : _grips[i]->hovered()) _hands->seen.line = l.gap, _hands->seen.held = _drag.has_value();
     if (_drag && _drag->line == l.id && _drag->met) {
       const Vector2 c = l.gap.center();
@@ -75,6 +110,7 @@ std::vector<std::pair<Component*, Rectangle>> Terminal::lay_hands(const Rectangl
       _hands->seen.says = _drag->met->what;
     }
   }
+  if (_drag && _drag->goes && _drag->line < 0) see_drag();
   return out;
 }
 
@@ -88,6 +124,7 @@ void Terminal::move_line(int line, Way way, double by) {
 
 /// They are where they were before the mouse went down.
 void Terminal::keys_back() {
+  if (_edit) return _hands->focus();
   if (_front >= 0 && _keys_at == arrangement().you()) return _places->focus(); // which leaves them to the program
   go_to(_keys_at);
   if (const auto had = _in.find(_keys_at); _wrote && had != _in.end()) had->second.view->write();
@@ -106,6 +143,11 @@ void Terminal::drag_on(Vector2 at) {
   const Vector2 by = at - _drag->from;
   if (!_drag->goes && std::abs(by.x) + std::abs(by.y) < 3) return;
   _drag->goes = true;
+  if (_drag->line < 0) {
+    _drag->drop = arrangement().drop_at(at, _all_places, line_wide(), least_room(), std::round(24 * _larger), _drag->place);
+    if (int place = 0; _drag->drop && as_dropped(&place) == arrangement()) _drag->drop.reset(); // it stands there already
+    return;
+  }
   const auto is = std::ranges::find(_lines, _drag->line, &Arrangement::Line::id);
   if (is == _lines.end()) return;
   double to = std::clamp((is->down ? at.y : at.x) - _drag->off, is->from, std::max(is->from, is->to));
@@ -136,8 +178,24 @@ void Terminal::let_go_of_it(bool as_it_was) {
   if (!_drag) return;
   const Drag was = *std::exchange(_drag, std::nullopt);
   keys_back();
-  if (!was.goes) return;
+  if (!was.goes) {
+    if (was.line >= 0 && _edit) choose_thing(0, was.line);
+    else if (was.place) _edit ? choose_thing(was.place) : go_to(was.place);
+    else if (!was.what.empty() && !as_it_was && _edit) put_in(was.what, _edit->line < 0 ? _edit->chosen : arrangement().you(), Side::Right);
+    return;
+  }
   if (as_it_was) return arrangement() = was.was, notice("left as it was");
+  if (was.line < 0) {
+    if (!was.drop) return;
+    _drag = was; // as it is asked about once more
+    int place = 0;
+    Arrangement then = as_dropped(&place);
+    const std::string name = said_of_drop();
+    _drag.reset();
+    arrangement() = std::move(then), changed(name, was.was);
+    if (_edit) choose_thing(place);
+    return;
+  }
   changed("the line between " + arrangement().between(was.line) + " moved", was.was);
 }
 
@@ -147,11 +205,282 @@ void Terminal::even_line(std::size_t which) {
   if (const int line = _lines[which].id; arrangement().even(line)) changed("even room for " + arrangement().between(line), was);
 }
 
+// ---- a place taken by its title, or something new ----
+
+void Terminal::take_place(std::size_t which, Vector2 at) {
+  if (which >= _puts.size()) return keys_back();
+  _drag = Drag{.by = _titles[which], .from = at, .was = arrangement(), .place = _puts[which].place};
+  (void)_drag->by->escaped(), _drag->by->focus();
+}
+void Terminal::take_new(Hold* by, const std::string& what, Vector2 at) {
+  _drag = Drag{.by = by, .from = at, .was = arrangement(), .what = what};
+  (void)by->escaped(), by->focus();
+}
+
+/// Beside all of them it keeps about what it had.
+double Terminal::share_beside_all(Side side) const {
+  const auto is = std::ranges::find(_puts, _drag->place, &Arrangement::Put::place);
+  const bool across = side == Side::Left || side == Side::Right;
+  return std::clamp(100 * (is == _puts.end() ? 0.25 : across ? is->box.width / _all_places.width : is->box.height / _all_places.height), 15.0, 40.0);
+}
+
+Arrangement Terminal::as_dropped(int* place) const {
+  Arrangement then = arrangement();
+  *place = _drag->place;
+  if (!_drag->drop) return then;
+  const auto& [onto, side] = *_drag->drop;
+  const double share = onto ? 50 : share_beside_all(side);
+  if (_drag->place) (void)then.move(_drag->place, onto, side, share);
+  else *place = then.add(_drag->what, onto, side, share);
+  return then;
+}
+
+std::string Terminal::said_of_drop() const {
+  const Arrangement& a = arrangement();
+  const std::string mine = _drag->place ? called(a, _drag->place) : std::string(widget_named(_drag->what)->name);
+  if (!_drag->drop) return mine;
+  const auto& [onto, side] = *_drag->drop;
+  const std::string other = onto ? called(a, onto) : "all of them";
+  if (side == Side::Middle) return _drag->place ? mine + " and " + other + " change places" : mine + " in the place of " + other;
+  return mine + (side == Side::Left ? " left of " : side == Side::Right ? " right of " : side == Side::Above ? " above " : " below ") + other;
+}
+
+/// What comes of it, while it is held: where it would stand, and with whom it would change.
+void Terminal::see_drag() {
+  Hands::Seen& seen = _hands->seen;
+  const auto stands = std::ranges::find(_puts, _drag->place, &Arrangement::Put::place);
+  if (stands != _puts.end()) seen.from = stands->box;
+  if (_drag->place && _drag->place == arrangement().you()) {
+    seen.says = "You stay here: put the others around you", seen.from = {};
+    return;
+  }
+  seen.says = said_of_drop();
+  if (!_drag->drop) {
+    if (!_drag->place && arrangement().count() >= Arrangement::most) seen.says = std::format("a window has {} places at most", Arrangement::most);
+    return;
+  }
+  // Of the places as one sees them, and not as they will be: what it leaves is given to others only once it is let go.
+  const auto& [onto, side] = *_drag->drop;
+  const auto other = std::ranges::find(_puts, onto, &Arrangement::Put::place);
+  Rectangle b = other == _puts.end() ? _all_places : other->box;
+  const double part = onto ? 0.5 : share_beside_all(side) / 100;
+  if (side == Side::Left || side == Side::Right) b.x += side == Side::Right ? std::round(b.width * (1 - part)) : 0, b.width = std::round(b.width * part);
+  if (side == Side::Above || side == Side::Below) b.y += side == Side::Below ? std::round(b.height * (1 - part)) : 0, b.height = std::round(b.height * part);
+  seen.goes.push_back(b);
+  if (side == Side::Middle && _drag->place) seen.goes.push_back(seen.from);
+}
+
+// ---- arranging ----
+
+Rectangle Terminal::drawn_in(const Rectangle& room) const {
+  const double by = std::round(_in_by * std::clamp(std::min(room.width, room.height) * 0.018, 6.0, 22.0));
+  return {room.x + by, room.y + by, std::max(1.0, room.width - by * 2), std::max(1.0, room.height - by * 2)};
+}
+
+void Terminal::toggle_edit() {
+  if (_edit) return leave_edit();
+  if (_in.contains(over_all)) return; // help lies over them
+  const int at = at_place();
+  _alone = 0, _edit = Editing{.was = arrangement(), .chosen = at, .keys_at = at};
+  (void)_hands->heard(), _hands->focus();
+}
+void Terminal::leave_edit() {
+  if (!_edit) return;
+  if (_drag) let_go_of_it(true);
+  const int to = _edit->keys_at;
+  _edit.reset();
+  _keys_at = arrangement().has(to) ? to : arrangement().you(), _wrote = false, keys_back();
+}
+
+void Terminal::choose_thing(int place, int line) {
+  if (!_edit) return;
+  if (place != _edit->chosen || line != _edit->line) _edit->asks = Editing::Asks::Nothing;
+  if (line < 0) _edit->chosen = place;
+  _edit->line = line;
+}
+/// Every place and every line, one after the other.
+void Terminal::next_thing(bool back) {
+  std::vector<std::pair<int, int>> all;
+  for (const Arrangement::Put& p : _puts) all.emplace_back(p.place, -1);
+  for (const Arrangement::Line& l : _lines) all.emplace_back(0, l.id);
+  if (all.empty()) return;
+  const auto now = std::ranges::find_if(all, [&](const auto& each) { return _edit->line >= 0 ? each.second == _edit->line : each.first == _edit->chosen && each.second < 0; });
+  const std::size_t at = now == all.end() ? 0 : (std::size_t(now - all.begin()) + (back ? all.size() - 1 : 1)) % all.size();
+  choose_thing(all[at].first, all[at].second);
+}
+
+void Terminal::put_in(const std::string& what, int onto, Side side) {
+  const Arrangement was = arrangement();
+  _edit->asks = Editing::Asks::Nothing;
+  const int made = arrangement().add(what, onto, side);
+  if (made < 0) return notice(std::format("a window has {} places at most", Arrangement::most));
+  const std::string name = widget_named(what)->name;
+  changed(side == Side::Middle ? name + " in the place of " + called(was, onto) : name + (side == Side::Right ? " right of " : " below ") + called(was, onto), was), choose_thing(made);
+}
+
+/// By keys: past the one where one types, in exchange with any other, and at the window's edge beside all of them.
+void Terminal::move_chosen(Way way) {
+  const int place = _edit->chosen;
+  if (_edit->line >= 0) return;
+  if (place == arrangement().you()) return notice("this is where you type, and it stays: put the others around it");
+  const Arrangement was = arrangement();
+  const Side side = way == Way::Left ? Side::Left : way == Way::Right ? Side::Right : way == Way::Up ? Side::Above : Side::Below;
+  const int other = was.beside(place, way);
+  std::string name = called(was, place);
+  if (other < 0) {
+    if (!arrangement().move(place, 0, side, 25)) return;
+    name += std::string(way == Way::Left ? " left of" : way == Way::Right ? " right of" : way == Way::Up ? " above" : " below") + " all of them";
+  } else if (other == was.you()) {
+    if (!arrangement().move(place, other, side)) return;
+    name += std::string(way == Way::Left ? " left of" : way == Way::Right ? " right of" : way == Way::Up ? " above" : " below") + " You";
+  } else {
+    if (!arrangement().move(place, other, Side::Middle)) return;
+    name += " and " + called(was, other) + " change places";
+  }
+  changed(name, was);
+}
+
+std::vector<Deed> Terminal::deeds_of_chosen() {
+  using Asks = Editing::Asks;
+  std::vector<Deed> out;
+  if (_edit->line >= 0) {
+    out.push_back({"e", "Even", [this] {
+                     const Arrangement was = arrangement();
+                     if (arrangement().even(_edit->line)) changed("even room for " + arrangement().between(_edit->line), was);
+                   }, false, "as much room on both sides"});
+    return out;
+  }
+  const int place = _edit->chosen;
+  if (_edit->asks == Asks::Options) {
+    out = std::move(settings_of(place).rows.front().deeds);
+    return out;
+  }
+  if (_edit->asks != Asks::Nothing) {
+    static constexpr const char* marks = "asdfghjkl";
+    int n = 0;
+    for (const WidgetKind& k : widget_kinds())
+      if (std::string(k.id) != "you" && std::string(k.id) != "choose")
+        out.push_back({std::string(1, marks[n++]), k.name, [this, place, id = std::string(k.id), asks = _edit->asks] { put_in(id, place, asks == Asks::Right ? Side::Right : asks == Asks::Below ? Side::Below : Side::Middle); }});
+    return out;
+  }
+  const auto ask = [this](Asks what) { return [this, what] { _edit->asks = what; }; };
+  out.push_back({"r", "Another to the right", ask(Asks::Right)});
+  out.push_back({"b", "Another below", ask(Asks::Below)});
+  if (place == arrangement().you()) return out;
+  out.push_back({"w", "Something else here", ask(Asks::Instead)});
+  if (const WidgetKind* kind = widget_named(arrangement().what(place)); kind && !kind->options.empty()) out.push_back({"o", "Options", ask(Asks::Options)});
+  out.push_back({"x", "Take it out", [this, place] {
+                   const Arrangement was = arrangement();
+                   const int next = was.beside(place, Way::Left) >= 0 ? was.beside(place, Way::Left) : was.you();
+                   if (arrangement().close(place)) changed(called(was, place) + " taken out", was), choose_thing(next);
+                 }});
+  return out;
+}
+
+std::vector<Deed> Terminal::deeds_of_edit() {
+  std::vector<Deed> out;
+  const Steps& steps = _arranged[_full].steps;
+  if (_edit->asks != Editing::Asks::Nothing) out.push_back({"Escape", "Back", [this] { _edit->asks = Editing::Asks::Nothing; }});
+  if (!steps.next_back().empty()) out.push_back({"z", "Take back", [this] { take_back(); }, false, steps.next_back()});
+  if (!steps.next_forth().empty()) out.push_back({"y", "Do again", [this] { do_again(); }, false, steps.next_forth()});
+  Arrangement was = _edit->was;
+  was.buttons = arrangement().buttons;
+  if (was != arrangement()) out.push_back({"0", "All as it was", [this, was] {
+                                             const Arrangement now = arrangement();
+                                             arrangement() = was, changed("all as it was when you came in", now), came_back(now);
+                                             if (!arrangement().has(_edit->chosen)) choose_thing(arrangement().you());
+                                           }, false, "when you came in"});
+  if (_edit->asks == Editing::Asks::Nothing) out.push_back({"Escape", "Done", [this] { leave_edit(); }, true});
+  return out;
+}
+
+void Terminal::edit_hears(const std::vector<Stroke>& strokes) {
+  using Asks = Editing::Asks;
+  for (const Stroke& s : strokes) {
+    if (!_edit) return; // one of them was the way out
+    const bool ctrl = s.ctrl && !s.alt;
+    if (ctrl && !s.again && s.key == key_with('z', Key::Z)) take_back();
+    else if (ctrl && !s.again && s.key == key_with('y', Key::Y)) do_again();
+    if (s.ctrl || (s.alt && !s.shift)) continue;
+    const Way* way = nullptr;
+    static constexpr std::pair<Key, Way> ways[] = {{Key::Left, Way::Left}, {Key::Right, Way::Right}, {Key::Up, Way::Up}, {Key::Down, Way::Down}};
+    for (const auto& [key, is] : ways)
+      if (s.key == key) way = &is;
+    if (way) {
+      if (_edit->line >= 0) {
+        const auto l = std::ranges::find(_lines, _edit->line, &Arrangement::Line::id);
+        if (l != _lines.end() && l->down == (*way == Way::Up || *way == Way::Down)) move_line(l->id, *way, s.shift ? 1 : std::round(8 * _larger));
+      } else if (s.shift && s.alt) move_line(arrangement().line_of(_edit->chosen, *way), *way, std::round(8 * _larger));
+      else if (s.shift && !s.again) move_chosen(*way);
+      else if (const int to = s.shift || s.again ? -1 : arrangement().beside(_edit->chosen, *way); to >= 0) choose_thing(to);
+      continue;
+    }
+    if (s.again || s.alt) continue;
+    if (s.key == Key::Tab) next_thing(s.shift);
+    else if (s.key == Key::Escape) _edit->asks != Asks::Nothing ? void(_edit->asks = Asks::Nothing) : leave_edit();
+    else if (s.typed.size() == 1) {
+      const std::string mark = small(s.typed);
+      if (mark[0] >= '1' && mark[0] <= '9') {
+        const auto all = arrangement().boxes({0, 0, 1000, 1000}, 0);
+        if (const std::size_t n = std::size_t(mark[0] - '1'); n < all.size()) choose_thing(all[n].place);
+        continue;
+      }
+      std::vector<Deed> all = deeds_of_chosen();
+      for (Deed& d : deeds_of_edit()) all.push_back(std::move(d));
+      if (const auto is = std::ranges::find(all, mark, &Deed::mark); is != all.end()) is->act();
+    }
+  }
+}
+
+/// What can be done with what is chosen, and with all of it; and what can be put in, to be dragged there.
+void Terminal::draw_edit_bar() {
+  if (!_edit) return void(_edit_is.clear());
+  using Asks = Editing::Asks;
+  const Arrangement& a = arrangement();
+  if (_edit->line < 0 && !a.has(_edit->chosen)) _edit->chosen = a.you(), _edit->asks = Asks::Nothing;
+  const std::string name = _edit->line >= 0 ? "The line between " + a.between(_edit->line) : called(a, _edit->chosen);
+  std::string about = _edit->asks == Asks::Right ? "What is to stand to the right of " + name + "?" : _edit->asks == Asks::Below ? "What is to stand below " + name + "?" :
+                      _edit->asks == Asks::Instead ? "What is to stand in the place of " + name + "?" : _edit->asks == Asks::Options ? name + ", its options:" : name;
+  if (!about.empty()) about[0] = char(std::toupper(std::uint8_t(about[0])));
+  const auto mine = deeds_of_chosen(), all = deeds_of_edit();
+  std::string is = about + (a.buttons ? "b" : "k") + std::format("{}", _larger);
+  for (const auto* each : {&mine, &all})
+    for (const Deed& d : *each) is += "\x01" + d.mark + d.name + d.faint;
+  if (is == _edit_is) return;
+  _edit_is = is, _edit_bar->clear();
+  const double w = _hands->letter();
+  _edit_bar->spacing(6 * _larger).padding({0, 4 * _larger, 0, 0});
+  const std::function<bool()> live = [] { return true; };
+  const std::function<void()> first = [] {};
+  auto& one = _edit_bar->add<Layout>().wrap().width(fill()).align(Align::Center).spacing(w * 1.6).line_spacing(4 * _larger);
+  one.add<Text>(about).font("machine:monospace bold").color([this] { return amber(theme); });
+  add_deeds(one, mine, a.buttons, live, first);
+  auto& two = _edit_bar->add<Layout>().wrap().width(fill()).align(Align::Center).spacing(w * 1.6).line_spacing(4 * _larger);
+  if (_edit->asks == Asks::Nothing) {
+    two.add<Text>("Drag in:").font(mono).faint();
+    for (const WidgetKind& k : widget_kinds())
+      if (std::string(k.id) != "you" && std::string(k.id) != "choose") {
+        Chip& chip = two.add<Chip>(k.name);
+        chip.taken = [this, &chip, id = std::string(k.id)](Vector2 at) { take_new(&chip, id, at); };
+        chip.moved = [this](Vector2 at) { drag_on(at); };
+        chip.let_go = [this](Vector2 at) { drag_on(at), let_go_of_it(false); };
+      }
+  }
+  add_deeds(two, all, a.buttons, live, first);
+  if (_edit->asks == Asks::Nothing)
+    _edit_bar->add<Text>(_edit->line >= 0 ? "The arrows move it, with Shift by one pixel. Tab goes on to the next." :
+                                            "Drag a place onto another: near an edge it comes beside it, in the middle they change. Arrows choose, with Shift they move it. Tab goes round, also to the lines.")
+        .font(mono).faint().width(fill());
+}
+
 void Terminal::notice(std::string words) { _notice = std::move(words), _noticed = Clock::now(); }
 
-void Terminal::look_at_hands() {
+void Terminal::look_at_hands(double dt) {
+  if (_edit ? _in_by < 1 : _in_by > 0) _in_by = std::clamp(_in_by + (_edit ? dt : -dt) / 0.12, 0.0, 1.0), _stirred = Clock::now();
   if (_drag && !_drag->by->held()) let_go_of_it(true); // the press ended somewhere that nobody heard, as when the window went away
   if (_drag) return;
+  if (_edit && !_hands->focused()) _hands->focus(); // a click on what takes no keys
+  draw_edit_bar();
   _keys_at = at_place();
   const auto has = _in.find(_keys_at);
   _wrote = has != _in.end() && has->second.view->writing();

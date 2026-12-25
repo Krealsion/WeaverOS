@@ -120,6 +120,18 @@ You need no session to answer. What you say is kept in `terminal\answers.jsonl`,
 as much room on each side. Within eight pixels it comes to rest where it is in line with another line, or at a half or a third, and a line across the window shows that; `Alt` or `Ctrl` lets go of it, and
 keys are never caught. In a window that is too small for all of them, places fold to their titles and open again when there is room; your line always keeps some. Nothing of that is written into your file.
 
+**A place is moved by its title.** Drag it onto another one: near an edge it comes beside that, near the edge of the window beside all of them, and in the middle the two change places. What comes of it is shown
+before you let go. A double click on a title has that place over the whole window, and back.
+
+**`F4` takes hold of all of it.** The window draws in a little, its frame changes its colour, and the top says `ARRANGING`. Then
+
+- a place is dragged from anywhere in it, and what can stand in one is dragged in from the row below, or put in by `r` and `b`;
+- a click, an arrow, a number or `Tab` chooses a place or a line, and the row below says what can be done with that one: its options, something else there, taking it out;
+- `Shift` with an arrow moves the place, and an arrow the line, with `Shift` by one pixel;
+- `z` takes back and `y` does again, `0` has all as it was when you came in, and `F4` or `Escape` leaves.
+
+The place where you type stays, whatever you do: it is not taken, closed or covered, and the others are put around it.
+
 **The keys are at one place at a time**, and the title of that one has a bright line. `Alt+1` and on goes to a place by its number, `Alt` with an arrow to the one beside it, a click
 too, and `Escape` back to your line. In a place `o` has its options, `w` puts something else there, and `x` closes it.
 

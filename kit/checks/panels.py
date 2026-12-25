@@ -1,6 +1,6 @@
 """panels: the window's places as hands move them: taken back and done again, lines and places dragged, caught by others, and the
 mode in which all of it is shown. For terminal/hands, steps, snap and arrangement. On a desktop that is not shown (apart.py)."""
-CHECK = {"seconds": 60, "needs": ["desk"], "parts": {"undo": {}, "lines": {}, "small": {}, "snap": {}}}
+CHECK = {"seconds": 60, "needs": ["desk"], "parts": {"undo": {}, "lines": {}, "small": {}, "snap": {}, "titles": {}, "arrange": {}}}
 
 import os
 import sys
@@ -325,7 +325,225 @@ def snap(p):
         t.until(lambda: "split across 40" in file_of(p, full=True))
 
 
-PARTS = {"undo": (undo, {}), "lines": (lines, {}), "small": (small, {}), "snap": (snap, {})}
+USUAL = "split across 27\n  decisions\n  split across 66\n    split down 42\n      letters\n      you\n    split down 60\n      agents\n      status\n"
+F2, F4, F11, TAB, ENTER = (59, 61, 68, 43, 40) if system.WINDOWS else ("F2", "F4", "F11", apart.TAB, apart.ENTER)
+
+
+def settled(t, kind):
+    """Where that place stands once it stands still."""
+    was = None
+    for _ in range(40):
+        now = box(t, kind)
+        if now and now == was:
+            break
+        was = now
+        time.sleep(0.05)
+    return now
+
+
+def inside(t, kind, across=0.5, down=0.5):
+    """A spot in that place, by its shares."""
+    b = settled(t, kind)
+    return (int(b[0] + b[2] * across), int(b[1] + b[3] * down))
+
+
+def title(t, kind):
+    b = settled(t, kind)
+    return (int(b[0] + 80), int(b[1] + 14))
+
+
+def rows(p, full=True):
+    """How it is split, as the file has it."""
+    return "\n".join(r for r in file_of(p, full).splitlines() if not r.startswith("buttons"))
+
+
+def in_file(p, says, full=True):
+    return until(lambda: says in rows(p, full), 5)
+
+
+def titles(p):
+    """Places taken by their titles, as windows are, with nothing opened before."""
+    write_face(p, USUAL, full=True)
+    t = p.begin()
+    t.type("half a line")
+    t.key(F11)
+    t.until(lambda: t.shows()["full"] and len(what(t)) == 5)
+    for size in ((1920, 1080), (2560, 1440)) if system.WINDOWS else ((0, 0),):
+        for look in ("rows", "buttons"):
+            if t.shows()["buttons"] != (look == "buttons"):
+                t.key(F2)
+            t.resize(*size) if size[0] else None
+            t.until(lambda: t.shows()["buttons"] == (look == "buttons") and (not size[0] or t.shows()["wide"] == size[0]))  # noqa: B023
+            time.sleep(0.3)
+            name = "%d by %d, in %s: " % (*size, look)
+            drag(t, title(t, "letters"), inside(t, "status", 0.5, 0.9), let_go=False)
+            goes = t.until(lambda: t.shows()["rest_at"] == "Letters below Status") and t.shows()["goes"]
+            s = box(t, "status")
+            p.that(name + "before one lets go it is said and shown what comes of it", goes and len(goes) == 1 and goes[0][0] == s[0] and goes[0][1] >= s[1] + s[3] * 0.4 and rows(p) == USUAL.strip(), (t.shows()["rest_at"], goes, s))
+            mouse(t, *inside(t, "status", 0.5, 0.9), 0)
+            p.that("  near the lower edge it comes below it, and is so in the file", in_file(p, "split down 50\n        status\n        letters") and t.until(lambda: fills(t)) and what(t) == ["decisions", "you", "agents", "status", "letters"], (rows(p), what(t)))
+            drag(t, title(t, "letters"), inside(t, "decisions"))
+            p.that("  in the middle of one the two change places", in_file(p, "split across 27\n  letters\n") and t.until(lambda: what(t) == ["letters", "you", "agents", "status", "decisions"]) and t.shows()["back"] == "Letters and Decisions change places", (rows(p), what(t), t.shows()["back"]))  # noqa: E501
+            b = box(t, "agents")
+            drag(t, title(t, "agents"), (b[0] + b[2] // 2 - 300, t.shows()["tall"] - 14))
+            p.that("  at the window's lower edge it stands below all of them", t.until(lambda: rows(p).startswith("split down") and rows(p).endswith("\n  agents")) and fills(t), rows(p))
+            drag(t, title(t, "status"), inside(t, "you", 0.5, 0.5))
+            p.that("  over the line it comes beside it, and never in its place", t.until(lambda: " of You" in t.shows()["back"] or " You" in t.shows()["back"]) and "change places" not in t.shows()["back"] and what(t).count("you") == 1 and fills(t), (t.shows()["back"], what(t)))
+            for _ in range(4):
+                t.key(Z, apart.ALT, apart.SHIFT)
+            p.that("  and all of it comes back", t.until(lambda: rows(p) == USUAL.strip()) and t.until(lambda: what(t) == ["decisions", "letters", "you", "agents", "status"]), rows(p))
+    drag(t, title(t, "letters"), inside(t, "status"), let_go=False)
+    t.until(lambda: t.shows()["goes"])
+    t.key(apart.ESCAPE)
+    mouse(t, *inside(t, "status"), 0)
+    time.sleep(0.3)
+    p.that("Escape while it is held: nothing comes of it", rows(p) == USUAL.strip() and not t.shows()["goes"] and not t.shows()["back"], (rows(p), t.shows()["back"]))
+    t.key(LEFT, apart.ALT) if t.shows()["at"] != "you" else None
+    drag(t, title(t, "letters"), title(t, "letters"), steps=1)
+    p.that("a click on a title goes there", t.until(lambda: t.shows()["at"] == "letters"), t.shows()["at"])
+    time.sleep(0.6)
+    for _ in range(2):
+        mouse(t, *title(t, "status"), 1), mouse(t, *title(t, "status"), 0)
+    p.that("a double click has it over the whole window", t.until(lambda: t.shows()["alone"] == "status"), t.shows()["alone"])
+    time.sleep(0.6)
+    for _ in range(2):
+        mouse(t, 80, 44, 1), mouse(t, 80, 44, 0)
+    p.that("and another one back", t.until(lambda: not t.shows()["alone"]), t.shows()["alone"])
+    p.that("through all of it the line is as it was", t.shows()["line"] == "half a line", t.shows()["line"])
+
+
+def bar(t, says):
+    """Where in the bar below the places this stands."""
+    return next(((int(x), int(y)) for w, x, y in t.shows()["edit_bar"] if says in w), None)
+
+
+def press(t, says):
+    at = t.until(lambda: bar(t, says)) and bar(t, says)
+    if at:
+        t.click(*at)
+    return bool(at)
+
+
+def arrange(p):
+    """The mode in which all of it is taken hold of."""
+    write_face(p, USUAL, full=True)
+    t = p.begin()
+    t.type("half a line")
+    t.key(F4)
+    p.that("F4 says in one word which mode it is, also in the strip", t.until(lambda: t.shows()["editing"] and t.shows()["voice"] == "ARRANGING") and t.shows()["chosen"] == "you", (t.shows()["voice"], t.shows()["chosen"]))
+    t.send(1, "xwq")
+    t.send(1, "z")
+    p.that("the letters are the mode's then, and none of them takes the line away", own.stays(lambda: t.shows()["line"] == "half a line" and what(t) == ["you"], 0.4), (t.shows()["line"], what(t)))
+    drag(t, bar(t, "Letters"), inside(t, "you", 0.9, 0.5))
+    p.that("something new is dragged in out of the bar", t.until(lambda: what(t) == ["you", "letters"]) and in_file(p, "split across 50\n  you\n  letters", full=False) and t.shows()["back"] == "Letters right of You", (what(t), rows(p, False), t.shows()["back"]))
+    t.key(apart.ESCAPE)
+    p.that("Escape leaves the mode, and one types on", t.until(lambda: not t.shows()["editing"] and t.shows()["voice"] == "YOU") and (t.send(1, "!"), t.until(lambda: t.shows()["line"] == "half a line!"))[1], (t.shows()["voice"], t.shows()["line"]))
+    t.key(F11)
+    t.until(lambda: t.shows()["full"] and len(what(t)) == 5)
+    for size in ((1920, 1080), (2560, 1440)) if system.WINDOWS else ((0, 0),):
+        for look in ("rows", "buttons"):
+            if t.shows()["buttons"] != (look == "buttons"):
+                t.key(F2)
+            t.resize(*size) if size[0] else None
+            t.until(lambda: t.shows()["buttons"] == (look == "buttons") and (not size[0] or t.shows()["wide"] == size[0]))  # noqa: B023
+            time.sleep(0.3)
+            name = "%d by %d, in %s: " % (*size, look)
+            before = box(t, "decisions")
+            t.key(F4)
+            p.that(name + "the window draws in a little", t.until(lambda: t.shows()["editing"] and box(t, "decisions")[0] >= before[0] + 10 and bar(t, "Done")), (before, box(t, "decisions"), t.shows()["edit_bar"]))  # noqa: B023
+            time.sleep(0.2)
+            mouse(t, *inside(t, "letters"), 1), mouse(t, *inside(t, "letters"), 0)
+            p.that("  a click chooses one, and says what can be done with it", t.until(lambda: t.shows()["chosen"] == "letters" and bar(t, "Take it out") and bar(t, "Options")), (t.shows()["chosen"], t.shows()["edit_bar"]))
+            drag(t, inside(t, "letters", 0.5, 0.7), inside(t, "agents", 0.05, 0.5))
+            p.that("  it is taken anywhere, and put beside another", in_file(p, "split across 50\n        letters\n        agents") and fills(t) and t.shows()["chosen"] == "letters", (rows(p), t.shows()["chosen"]))
+            a = inside(t, "you", 0.5, 0.3)
+            drag(t, a, inside(t, "decisions"), let_go=False)
+            p.that("  the one where one types says that it stays", t.until(lambda: "You stay here" in t.shows()["rest_at"]) and not t.shows()["goes"], (t.shows()["rest_at"], t.shows()["goes"]))
+            was = rows(p)
+            mouse(t, *inside(t, "decisions"), 0)
+            time.sleep(0.2)
+            p.that("  and does", rows(p) == was and t.shows()["chosen"] in ("letters", "you"), rows(p))
+            mouse(t, *inside(t, "status"), 1), mouse(t, *inside(t, "status"), 0)
+            t.until(lambda: t.shows()["chosen"] == "status")
+            press(t, "Options")
+            p.that("  its options come in the place of the others, and count at once", t.until(lambda: bar(t, "open: yes")) and press(t, "open: yes") and in_file(p, "status  open=no") and t.until(lambda: bar(t, "open: no")), (t.shows()["edit_bar"], rows(p)))
+            t.key(apart.ESCAPE)
+            t.until(lambda: bar(t, "Take it out"))
+            press(t, "Take it out")
+            p.that("  one is taken out, and what was beside it has the room", t.until(lambda: "status" not in what(t)) and fills(t) and in_file(p, "agents") and "status" not in rows(p), (what(t), rows(p)))
+            press(t, "All as it was")
+            p.that("  and one step has all as it was when one came in", t.until(lambda: rows(p) == USUAL.strip()) and t.until(lambda: what(t) == ["decisions", "letters", "you", "agents", "status"]), (rows(p), what(t)))
+            t.key(Z, apart.CTRL)
+            p.that("  which is a step as any other, and Ctrl+Z takes it back here", t.until(lambda: "status" not in rows(p)), rows(p))
+            press(t, "All as it was")
+            t.until(lambda: rows(p) == USUAL.strip())
+            press(t, "Done")
+            p.that("  a click on Done leaves it, and the window is as large as it was", t.until(lambda: not t.shows()["editing"] and box(t, "decisions") == before), (t.shows()["editing"], box(t, "decisions"), before))  # noqa: B023
+            for _ in range(9):
+                t.key(Z, apart.ALT, apart.SHIFT)
+            t.until(lambda: rows(p) == USUAL.strip() and not t.shows()["back"])
+    # all of it by keys
+    t.key(F4)
+    t.until(lambda: t.shows()["editing"] and t.shows()["chosen"] == "you")
+    for key, there in ((apart.UP, "letters"), (LEFT, "decisions"), (RIGHT, "you"), (apart.UP, "letters"), (RIGHT, "agents"), (apart.DOWN, "status")):
+        t.key(key)
+        p.that("an arrow chooses the next: %s" % there, t.until(lambda: t.shows()["chosen"] == there), t.shows()["chosen"])  # noqa: B023
+    t.send(1, "2")
+    p.that("and a number the one it stands at", t.until(lambda: t.shows()["chosen"] == "letters"), t.shows()["chosen"])
+    t.key(LEFT, apart.SHIFT)
+    p.that("Shift and an arrow move it: with another it changes places", t.until(lambda: what(t) == ["letters", "decisions", "you", "agents", "status"]), what(t))
+    t.key(LEFT, apart.SHIFT)
+    time.sleep(0.2)
+    p.that("at the edge it stays", what(t) == ["letters", "decisions", "you", "agents", "status"], what(t))
+    t.send(1, "2")
+    t.until(lambda: t.shows()["chosen"] == "decisions")
+    t.key(apart.DOWN, apart.SHIFT)
+    p.that("past the line it goes to its other side", t.until(lambda: what(t) == ["letters", "you", "decisions", "agents", "status"]) and fills(t), what(t))
+    t.send(1, "b")
+    t.until(lambda: bar(t, "What is to stand below Decisions?"))
+    t.send(1, "f")
+    p.that("a letter asks for another below it, and one more says what", t.until(lambda: what(t) == ["letters", "you", "decisions", "status", "agents", "status"]) and t.shows()["chosen"] == "status", what(t))
+    t.send(1, "x")
+    p.that("and one takes it out", t.until(lambda: what(t).count("status") == 1), what(t))
+    t.send(1, "2")
+    t.until(lambda: t.shows()["chosen"] == "you")
+    was = rows(p)
+    t.send(1, "x"), t.send(1, "w"), t.key(LEFT, apart.SHIFT)
+    p.that("the one where one types is neither taken out, changed nor moved", own.stays(lambda: rows(p) == was and what(t).count("you") == 1, 0.4) and "it stays" in t.shows()["notice"], (rows(p), t.shows()["notice"]))
+    for _ in range(8):
+        if t.shows()["chosen"].startswith("the line"):
+            break
+        was = t.shows()["chosen"]
+        t.key(TAB)
+        t.until(lambda: t.shows()["chosen"] != was, 2)  # noqa: B023
+    p.that("Tab goes on to the lines", t.shows()["chosen"].startswith("the line between "), t.shows()["chosen"])
+    which = t.shows()["chosen"][len("the line between "):]
+    a, down = middle(line(t, which)), line(t, which)["down"]
+    ahead = apart.DOWN if down else RIGHT
+    t.key(ahead, apart.SHIFT), t.key(ahead, apart.SHIFT)
+    p.that("an arrow moves it, with Shift by one pixel", t.until(lambda: middle(line(t, which))[down] == a[down] + 2), (a, line(t, which)))
+    t.key(ahead)
+    p.that("and without by a few", t.until(lambda: middle(line(t, which))[down] in (a[down] + 10, a[down] + 11, a[down] + 12)), (a, line(t, which)))
+    t.send(1, "e")
+    p.that("and `e` makes them even", t.until(lambda: "even room" in t.shows()["back"]), t.shows()["back"])
+    t.send(1, "0")
+    p.that("`0` has all of it as it was", t.until(lambda: rows(p) == USUAL.strip()), rows(p))
+    # what could go wrong meanwhile
+    t.send(1, "1")
+    t.until(lambda: t.shows()["chosen"] == "decisions")
+    time.sleep(1.1)
+    write_face(p, "split sideways 30\n  you\n  weather\n", full=True)
+    p.that("somebody writes a mistaken file under it, and the mode goes on with what there is", t.until(lambda: what(t) == ["you", "choose"] and t.shows()["editing"]) and "there is nothing called `weather`" in t.said() and t.until(lambda: t.shows()["chosen"] == "you"), (what(t), t.shows()["chosen"], t.said()[-300:]))
+    for _ in range(13):
+        t.send(1, "r"), time.sleep(0.05), t.send(1, "a")
+        time.sleep(0.05)
+    p.that("there is an end to how many", t.until(lambda: len(what(t)) == 12) and "12 places at most" in t.shows()["notice"] and what(t).count("you") == 1 and fills(t), (len(what(t)), t.shows()["notice"]))
+    t.key(F11)
+    p.that("F11 leaves the mode and goes to the strip", t.until(lambda: not t.shows()["full"] and not t.shows()["editing"]), (t.shows()["full"], t.shows()["editing"]))
+    p.that("through all of it the line is as it was, and one types on", t.shows()["line"] == "half a line!" and (t.send(1, "?"), t.until(lambda: t.shows()["line"] == "half a line!?"))[1], t.shows()["line"])
+
+
+PARTS = {"undo": (undo, {}), "lines": (lines, {}), "small": (small, {}), "snap": (snap, {}), "titles": (titles, {}), "arrange": (arrange, {})}
 
 if __name__ == "__main__":
     sys.exit(own.tried(Part, PARTS))

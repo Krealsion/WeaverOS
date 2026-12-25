@@ -1,6 +1,7 @@
 # The harness: WeaverOS over MCP
 
-`loom_mcp.py` is a Model Context Protocol server over stdio, with nothing to install. It gives an agent
+`loom_mcp.py` is a Model Context Protocol server over stdio, with nothing to install. It speaks that protocol by its version
+2026-07-28, and by those before it, back to 2024-11-05; of what the protocol has it offers tools. It gives an agent
 three tools over connections it keeps open to the shared session, to the agent's own session, and to
 any other home.
 

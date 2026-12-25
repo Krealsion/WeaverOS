@@ -21,6 +21,7 @@ import argparse
 import json
 import os
 import queue
+import re
 import sys
 import threading
 import time
@@ -32,7 +33,11 @@ sys.path.insert(0, HERE)
 
 import agent  # noqa: E402
 
-PROTOCOL = "2025-06-18"
+#: The versions of the protocol whose client begins with `initialize`, the newest first; and the one since July 2026, in which nothing
+#: is begun: each request says in its `_meta`, by names that begin with META, by which version it is meant.
+BEGUN = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
+EACH = "2026-07-28"
+META = "io.modelcontextprotocol/"
 #: The longest that `inbox` waits in one call, in seconds. A client gives a call its own time, and gives it up then: 60 s in many
 #: of them, as in Codex and in whatever is made with the TypeScript SDK. An agent that wants to wait on asks again.
 WAIT = 50.0
@@ -109,11 +114,34 @@ for _t in TOOLS:
     _t["inputSchema"]["properties"]["as"] = AS
 
 
-class Call(object):
-    """A tool that was asked for: whether its asker has given it up since."""
+def version():
+    """Which WeaverOS this is: as the folder that is handed out says it, or its source."""
+    for file, said in (("SOURCE.txt", r"This is WeaverOS (\S+?),"), ("CMakeLists.txt", r"project\(weaveros VERSION (\S+)")):
+        try:
+            with open(os.path.join(HERE, "..", "..", file), encoding="utf-8") as f:
+                return re.search(said, f.read()).group(1)
+        except (OSError, AttributeError):
+            pass
+    return "0"
 
-    def __init__(self, rid, args):
-        self.rid, self.args, self.given_up = rid, args, threading.Event()
+
+def words(args, name):
+    """What was given by that name, as words."""
+    v = args.get(name)
+    if v is None or isinstance(v, (str, int, float)):  # half a letter, as a client leaves it that cuts one in two, can be sent to nobody
+        return "" if v is None else str(v).encode("utf-8", "replace").decode("utf-8")
+    raise agent.Said("`%s` is words, and not %s" % (name, json.dumps(v)))
+
+
+class Refused(Exception):
+    """A message that is none of the protocol's, or none that is known here: its code, and why."""
+
+
+class Call(object):
+    """What was asked for and is under way: whether its asker has given it up since."""
+
+    def __init__(self, rid, args, each=False):
+        self.rid, self.args, self.each, self.given_up = rid, args, each, threading.Event()
 
 
 class Server(object):
@@ -129,6 +157,7 @@ class Server(object):
         self.out, self.writing, self.busy = out, threading.Lock(), threading.RLock()
         self.asked, self.calls, self.over = queue.Queue(), {}, threading.Event()  # calls: those under way, by their number
         self.waiting = []
+        self.info = {"name": "weaveros", "title": "WeaverOS", "version": version()}
         if self.agent and self.link(self.agent):  # nobody else speaks from here, so it is known at once whom a letter wakes
             threading.Thread(target=self.listen, args=(self.agent,), daemon=True).start()
 
@@ -145,19 +174,17 @@ class Server(object):
                 if call.given_up.is_set():
                     return False
             try:
-                self.out.write((json.dumps(message, ensure_ascii=False) + "\n").encode("utf-8"))
+                self.out.write((json.dumps(message, ensure_ascii=False) + "\n").encode("utf-8", "replace"))
                 self.out.flush()
             except OSError:  # whoever started this is gone
                 return False
         return True
 
-    def answer(self, rid, result=None, error=None, call=None):
-        m = {"jsonrpc": "2.0", "id": rid}
-        if error is not None:
-            m["error"] = error
-        else:
-            m["result"] = result
-        return self.write(m, call)
+    def answer(self, rid, result, call=None, each=False):
+        """`each`: by the version in which every answer says what it is, and from whom."""
+        if each or call and call.each:
+            result = {"resultType": "complete", **result, "_meta": {META + "serverInfo": self.info, **result.get("_meta", {})}}
+        return self.write({"jsonrpc": "2.0", "id": rid, "result": result}, call)
 
     @staticmethod
     def link(a):
@@ -214,7 +241,7 @@ class Server(object):
 
     def whose(self, args):
         """The agent that speaks."""
-        who = args.get("as")
+        who = words(args, "as")
         if self.only and who and who.lower() != self.only.lower():
             raise agent.Said("this server is %s's (--as %s), and speaks as nobody else" % (self.only, self.only))
         if who and (self.agent is None or self.agent.who.lower() != who.lower()):
@@ -235,7 +262,7 @@ class Server(object):
 
     def wait(self, a, call):
         """Until a letter is there, the time is over, or nobody waits for the answer any more. What is to be said of it."""
-        long, home = self.waits("inbox", call.args), call.args.get("home") or "shared"
+        long, home = self.waits("inbox", call.args), words(call.args, "home") or "shared"
         end = time.monotonic() + min(WAIT, long)
         while True:
             with self.busy:
@@ -248,13 +275,11 @@ class Server(object):
 
     def tool(self, name, a, args):
         if name == "send":
-            return a.send(str(args.get("line", "")), args.get("home") or "shared",
-                          args.get("text"))
+            return a.send(words(args, "line"), words(args, "home") or "shared", words(args, "text"))
         if name == "context":
             return a.context()
         if name == "inbox":
-            return a.mail("", args.get("home") or "shared", others=True)
-        raise agent.Said("no tool called %s" % name)
+            return a.mail("", words(args, "home") or "shared", others=True)
 
     def do(self, name, call):
         """One tool, done and answered."""
@@ -299,8 +324,8 @@ class Server(object):
         finally:
             a.owes = None
 
-    def begin(self, rid, name, args):
-        call = self.calls[rid] = Call(rid, args)
+    def begin(self, rid, name, args, each):
+        call = self.calls[rid] = Call(rid, args, each)
         try:
             alone = self.waits(name, args) > 0
         except agent.Said:
@@ -320,37 +345,77 @@ class Server(object):
             self.do(*one)
 
     def handle(self, m):
-        method, rid = m.get("method"), m.get("id")
-        if method is None:
-            return  # an answer to something this server never asks
-        if rid is None:  # a notification: nothing is said back
-            if method == "notifications/cancelled":
-                with self.writing:  # so that its answer is out, or never goes
-                    call = self.calls.pop((m.get("params") or {}).get("requestId"), None)
-                    if call:
-                        call.given_up.set()
-            return
+        """One message. One that is odd is refused in words: it must not cost a client the whole server."""
+        rid = m.get("id") if isinstance(m, dict) else None
+        rid = rid if isinstance(rid, (str, int, float)) else None
+        try:
+            if not isinstance(m, dict) or "method" not in m and not ("result" in m or "error" in m):
+                raise Refused(-32600, "a message is an object with a method")
+            if "method" not in m:
+                return  # an answer to something this server never asks
+            p = {} if m.get("params") is None else m["params"]
+            if m.get("id") is None:  # a notification: nothing is said back
+                return self.told(m["method"], p) if isinstance(p, dict) else None
+            if not isinstance(m["method"], str) or rid is None:
+                raise Refused(-32600, "a request has a method by its name, and an id that is words or a number")
+            if not isinstance(p, dict):
+                raise Refused(-32602, "params are an object")
+            self.asks(m["method"], rid, p)
+        except Refused as e:
+            code, why, *data = e.args
+            self.write({"jsonrpc": "2.0", "id": rid, "error": {"code": code, "message": why, **({"data": data[0]} if data else {})}})
+
+    def told(self, method, p):
+        if method == "notifications/cancelled" and isinstance(p.get("requestId"), (str, int, float)):
+            with self.writing:  # so that its answer is out, or never goes
+                call = self.calls.pop(p["requestId"], None)
+                if call:
+                    call.given_up.set()
+
+    @staticmethod
+    def by_itself(method, p):
+        """Whether this request says by which version it is meant, as each does since July 2026."""
+        meta = p.get("_meta") if isinstance(p.get("_meta"), dict) else {}
+        asked = meta.get(META + "protocolVersion")
+        if method == "initialize" or asked is None and META + "clientCapabilities" not in meta and method not in ("server/discover", "subscriptions/listen"):
+            return False
+        if not isinstance(asked, str) or not isinstance(meta.get(META + "clientCapabilities"), dict):
+            raise Refused(-32602, "a request says in _meta its %sprotocolVersion and %sclientCapabilities" % (META, META))
+        if asked not in (EACH, *BEGUN):
+            raise Refused(-32022, "Unsupported protocol version", {"supported": [EACH, *BEGUN], "requested": asked})
+        return True
+
+    def asks(self, method, rid, p):
+        each = self.by_itself(method, p)
+        offers = {"capabilities": {"tools": {"listChanged": False}}, "instructions": self.first_words()}
+        kept = {"ttlMs": 3600000, "cacheScope": "private"} if each else {}  # it is the same for as long as this server runs
         if method == "initialize":
-            asked = (m.get("params") or {}).get("protocolVersion") or PROTOCOL
-            return self.answer(rid, {
-                "protocolVersion": asked,
-                "capabilities": {"tools": {"listChanged": False}},
-                "serverInfo": {"name": "weaveros", "version": "1"},
-                "instructions": (
-                    "WeaverOS's session%s. Call context first after a compaction. Say anything "
-                    "else with send, as one line. The person and the other agents hear only what you send "
-                    "them (`tell <name> <words>`), and nothing of what you write in your own window." % (
-                        ", as " + self.agent.who if self.agent else
-                        ": give as=<your name> on every call")),
-            })
-        if method == "ping":
+            asked = p.get("protocolVersion")
+            return self.answer(rid, {"protocolVersion": asked if asked in BEGUN else BEGUN[0], "serverInfo": self.info, **offers})
+        if method == "server/discover":
+            return self.answer(rid, {"supportedVersions": [EACH, *BEGUN], **offers, **kept}, each=True)
+        if method == "ping" and not each:
             return self.answer(rid, {})
         if method == "tools/list":
-            return self.answer(rid, {"tools": TOOLS})
+            return self.answer(rid, {"tools": TOOLS, **kept}, each=each)
         if method == "tools/call":
-            p = m.get("params") or {}
-            return self.begin(rid, p.get("name"), p.get("arguments") or {})
-        self.answer(rid, error={"code": -32601, "message": "no method %s" % method})
+            name, args = p.get("name"), {} if p.get("arguments") is None else p["arguments"]
+            if name not in [t["name"] for t in TOOLS]:
+                raise Refused(-32602, "Unknown tool: %s. There are %s" % (name, ", ".join(t["name"] for t in TOOLS)))
+            if not isinstance(args, dict):
+                raise Refused(-32602, "a tool's arguments are an object, by their names")
+            return self.begin(rid, name, args, each)
+        if method == "subscriptions/listen":  # nothing here changes while it runs: that is said, and it stays open until it is given up
+            self.calls[rid] = Call(rid, None, each)
+            return self.write({"jsonrpc": "2.0", "method": "notifications/subscriptions/acknowledged", "params": {"_meta": {META + "subscriptionId": rid}, "notifications": {}}})
+        raise Refused(-32601, "no method %s" % method)
+
+    def first_words(self):
+        """What a client gives its agent before anything else."""
+        return ("WeaverOS's session%s. Call context first after a compaction. Say anything "
+                "else with send, as one line. The person and the other agents hear only what you send "
+                "them (`tell <name> <words>`), and nothing of what you write in your own window." % (
+                    ", as " + self.agent.who if self.agent else ": give as=<your name> on every call"))
 
     def serve(self, lines):
         working = threading.Thread(target=self.work, daemon=True)
@@ -360,19 +425,19 @@ class Server(object):
         self.asked.put(None)
         for t in [working, *self.waiting]:
             t.join()
+        for call in list(self.calls.values()):  # who still listens for changes is told that it is over
+            self.answer(call.rid, {"_meta": {META + "subscriptionId": call.rid}}, call)
 
     def hear(self, lines):
         for raw in lines:
-            raw = raw.strip()
-            if not raw:
+            if not raw.strip():
                 continue
             try:
-                m = json.loads(raw.decode("utf-8") if isinstance(raw, bytes) else raw)
-            except ValueError:
-                self.write({"jsonrpc": "2.0", "id": None,
-                            "error": {"code": -32700, "message": "not JSON"}})
+                m = json.loads(raw.decode("utf-8-sig"))
+            except (ValueError, RecursionError):
+                self.write({"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "not JSON in UTF-8"}})
                 continue
-            for one in (m if isinstance(m, list) else [m]):
+            for one in (m if isinstance(m, list) and m else [m]):
                 self.handle(one)
 
 

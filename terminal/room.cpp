@@ -2,6 +2,7 @@
 #include "place.hpp"
 #include "room.hpp"
 #include "room_fence.hpp"
+#include "room_git.hpp"
 #include "room_same.hpp"
 
 #include <door.hpp>
@@ -66,7 +67,7 @@ fs::path thing(std::string name) {
 struct Plan {
   std::vector<std::pair<std::string, std::string>> files;
   Kept::List before, done;
-  std::string wrong;
+  std::string wrong, repo;
   bool session = true;
 };
 void add(Plan* plan, const Kept& room, int deep) {
@@ -80,6 +81,7 @@ void add(Plan* plan, const Kept& room, int deep) {
   }
   if (const Kept* files = map_at(room, "files"); files && files->map())
     for (const auto& [name, from] : *files->map()) plan->files.emplace_back(name, from.as_text() ? *from.as_text() : "");
+  if (const std::string repo = text_at(room, "repo"); !repo.empty()) plan->repo = repo;
   if (const Kept* before = map_at(room, "before"); before && before->list()) plan->before.insert(plan->before.end(), before->list()->begin(), before->list()->end());
   if (const Kept* session = map_at(room, "session"); session && session->as_bool()) plan->session = *session->as_bool();
   if (const Kept* plays = map_at(room, "plays"); plays && plays->list() && !plays->list()->empty()) plan->wrong = "what is only played in a room (GitHub, another agent) is not there yet";
@@ -136,6 +138,15 @@ private:
     if (!_fence->trouble().empty()) return _fence->trouble();
     for (const char* each : {"files", "home", "data", "tmp"}) fs::create_directory(in / each, bad);
 
+    fs::path program;
+    if (!plan.repo.empty()) {
+      const fs::path bundle = thing(plan.repo + ".bundle");
+      if (bundle.empty()) return "no repository that is brought for rooms is called '" + plan.repo + "'";
+      std::string why;
+      if (program = practice::git_of_this_pc(&why); program.empty()) return why;
+      if (why = practice::laid_out(program, bundle, files); !why.empty()) return why;
+      if (!write_whole(in / "git.txt", std::string("[user]\n\tname = ") + practice::person + "\n\temail = robin@practice.room\n[init]\n\tdefaultBranch = main\n[core]\n\tautocrlf = false\n[advice]\n\tdetachedHead = false\n")) return "the room got no settings for Git";
+    }
     for (const auto& [name, from] : plan.files) {
       const auto to = inside(files, name);
       if (!to) return "'" + name + "' is no path inside a room";
@@ -167,6 +178,8 @@ private:
     start.surroundings = {{"SystemRoot", windows}, {"windir", windows}, {"SystemDrive", windows.substr(0, 2)}, {"ComSpec", windows + "\\System32\\cmd.exe"}, {"PATH", windows + "\\System32;" + windows},
                           {"PATHEXT", ".COM;.EXE;.BAT;.CMD"}, {"TEMP", utf8(in / "tmp")}, {"TMP", utf8(in / "tmp")}, {"USERPROFILE", utf8(files)}, {"HOME", utf8(files)}, {"LOCALAPPDATA", utf8(in / "tmp")}, {"APPDATA", utf8(in / "tmp")},
                           {"WEAVEROS_DATA", utf8(in / "data")}, {"WEAVEROS_HOME", utf8(home)}, {"WEAVEROS_SET_SOUND", "no"}, {"SDL_AUDIO_DRIVER", "dummy"}};
+    if (!program.empty())
+      for (const auto& each : practice::surroundings_of_git(in)) start.surroundings.push_back(each);
     if (plan.session) {
       // The port is one that is free now. Whoever takes it in between is outside, and nobody in here can reach them.
       const int port = 40000 + int(std::random_device{}() % 9000);
@@ -181,7 +194,7 @@ private:
     if (const std::string why = _fence->start(start); !why.empty()) return why;
     std::string book;
     if (const auto said = living::read_file(help_folder() / "book.json")) book = *said;
-    (void)_fence->type(practice::one_row(Kept::Map{{"begin", Kept::Map{{"session", plan.session}, {"before", plan.before}, {"done", plan.done}, {"book", book}}}}));
+    (void)_fence->type(practice::one_row(Kept::Map{{"begin", Kept::Map{{"session", plan.session}, {"before", plan.before}, {"done", plan.done}, {"book", book}, {"git", utf8(program)}}}}));
     _ears = std::thread([this, heard = std::move(heard)] {
       for (std::string row; !(row = _fence->read()).empty();) heard(row);
       heard({});

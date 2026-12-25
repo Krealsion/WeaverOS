@@ -4,7 +4,7 @@ begun, is done by its own steps, and its other ways lead where the page says. Fo
 
 When a page is red because the program says something better now: `python kit/book.py write`, and then `git diff help`.
 """
-CHECK = {"seconds": 120, "parts": {"list": {"seconds": 10}, "run": {"seconds": 120, "needs": ["windows"]}}}
+CHECK = {"seconds": 120, "parts": {"list": {"seconds": 10}, "run": {"seconds": 120, "needs": ["windows", "git"]}, "git": {"seconds": 20, "needs": ["windows", "git"]}}}
 
 import copy
 import os
@@ -73,9 +73,37 @@ def run(c):
     c.that("a page that says what does not come is red, and so is a way that leads elsewhere", len(seen) == 2, seen)
 
 
+def git_(c):
+    """What a quest about Git stands on: its repository is the one that its page tells of, and git itself runs inside the fence."""
+    sys.path.insert(0, os.path.join(book.HELP, "rooms", "repos"))
+    import make
+    c.that("the repositories are what make.py makes, to the number of each commit", not make.lacks(), make.lacks())
+    outside = os.path.join(own.REPO, "README.md")
+    row = lambda line: {"run": line, "at": "shell"}  # noqa: E731
+    with book.Room(book.built()) as room:
+        made, _ = room.ask({"make": {"room": {"repo": "garden", "session": False}, "done": [{"file": "lamp.txt", "as": "tuesday"}, {"changed": []}, {"commits": 1, "why": True}]}})
+        c.that("a room is that repository, and does not show git's own folder", ["lamp.txt", "there"] in made["files"] and not [f for f in made["files"] if ".git" in f[0]], made)
+        c.that("nothing was done in it yet, and that is seen", room.goal["of"] == [True, True, False], room.goal)
+        said, _ = room.ask(row("git config user.name"))
+        c.that("git has the room's own settings there, and none of the person's", said["came"] == ["Robin"], said)
+        said, _ = room.ask(row('git hash-object "%s"' % outside.replace("\\", "/")))
+        c.that("it reads nothing outside the room: it runs in the fence", not said["ok"], said)
+        said, _ = room.ask(row("git log | more"))
+        c.that("a line that is more than git is not run", not said["ok"] and "nothing beside it" in said["came"][0], said)
+        room.ask(row('git commit --allow-empty -m "So it is" -m "and why"'))
+        c.that("a commit of one's own counts", room.goal["of"] == [True, True, True], room.goal)
+        room.ask(row("git reset -q --hard HEAD~2"))
+        c.that("and none when something that was there is not there any more", room.goal["of"][2] is False, room.goal)
+        try:
+            room.ask({"run": "dir", "at": "shell"})
+            c.that("no other line of a shell is run there", False)
+        except book.No:
+            c.that("no other line of a shell is run there", True)
+
+
 def main():
     c = Check()
-    {"list": list_, "run": run}[sys.argv[1] if len(sys.argv) > 1 else "list"](c)
+    {"list": list_, "run": run, "git": git_}[sys.argv[1] if len(sys.argv) > 1 else "list"](c)
     return c.done()
 
 

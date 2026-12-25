@@ -23,7 +23,7 @@ HELP = os.path.join(REPO, "help")
 #: How long a sentence may be, so that a person reads it once and knows.
 LONGEST = {"title": 60, "wish": 260, "goal": 120, "know": 110, "for": 260, "say": 160, "so": 170, "is": 190, "without": 120, "hint": 200, "says": 120}
 ACTS = ("type", "press", "look")
-QUEST = {"form", "title", "minutes", "after", "find", "wish", "goal", "room", "done", "hints", "steps", "back", "ways", "know", "tool", "then", "with"}
+QUEST = {"form", "title", "minutes", "after", "find", "wish", "goal", "room", "done", "hints", "steps", "back", "ways", "know", "tool", "then", "with", "needs"}
 ENTRY = {"form", "word", "for", "find", "changes", "parts", "room", "comes", "wrong", "see"}
 STEP = {"say", "type", "press", "look", "at", "real", "answer", "asks", "shows", "refused", "parts", "so", "or"}
 CHANGES = ("looks", "changes", "asks")
@@ -347,7 +347,7 @@ class Run:
         self.tells("%s: and is %srefused" % (where, "" if step.get("refused") else "not "), refused == step.get("refused", False), came) if refused or step.get("refused") else None
 
     def quest(self, name, q):
-        with Room(self.program) if q["room"].get("session", True) else Folder() as room:
+        with Room(self.program) if q["room"].get("session", True) or q["room"].get("repo") else Folder() as room:
             room.ask({"make": {"room": q["room"], "done": q["done"]}})
             self.tells("%s: it is not done before it was begun" % name, room.goal and not room.goal["done"], room.goal)
             for n, step in enumerate(q["steps"], 1):

@@ -1,4 +1,3 @@
-#include "alias_word.hpp"
 #include "aliases.hpp"
 #include "line.hpp"
 #include "line_words.hpp"
@@ -58,7 +57,7 @@ std::string slashes(std::string s) { return std::ranges::replace(s, '\\', '/'), 
 /// The words that look and change nothing: only these are asked to see whether a goal is reached.
 bool only_looks(const Resolved& r) {
   static const std::set<std::string> words{"apps", "status", "who", "approvals", "approvals list", "notes", "read", "log", "log find", "log show", "store-get", "store-keys"};
-  return only_looks_at_aliases(r) || (r.command && r.kind == Resolved::Kind::Ask && words.contains(r.command->word));
+  return r.command && r.kind == Resolved::Kind::Ask && words.contains(r.command->word);
 }
 
 class Within {
@@ -191,13 +190,6 @@ private:
       return out;
     }
     if (r.kind == Kind::Program) return out.not_here = "a program is not run in a practice room yet", out;
-    if (r.kind == Kind::Local && r.command->word.starts_with("alias")) { // their file is one of the room's: nobody's own aliases are here
-      const fs::path file = _in / "data" / "terminal" / "aliases.txt";
-      const AliasDone done = done_by(r, around(), file, &write_whole);
-      _aliases = Aliases::read(file, {});
-      for (const std::string& row : rows_of(done.words)) out.rows.push_back(named(row));
-      return out.ok = done.ok, out;
-    }
     if (r.kind == Kind::Local) return out.not_here = "`" + r.command->word + "` is done by the window itself, and a practice room has none", out;
 
     const auto add = [&](const std::string& words) {
@@ -208,24 +200,21 @@ private:
     std::string label = hidden ? "" : "r" + std::to_string(++_labels);
     std::set<std::uint64_t> open{r.kind == Kind::Ask ? _link->ask(r.to, *r.message, r.seconds) : _link->send(r.to, *r.message)};
     std::vector<std::string> awaited;
-    std::optional<std::uint64_t> heard; ///< an ask that is there to be answered after another one was heard
-    // A line that makes the session ask is answered with "it waits" at once, but the question may be there before that. Few
-    // lines are answered only after their question.
-    const auto sent = Clock::now();
-    bool replied = false;
+    // A question is heard once the session has answered `look`, asked after the question was seen: then all that it
+    // had to say before is here, and it knows who waits. Sooner, what comes of a yes would be told in other words.
+    std::uint64_t look = 0;
+    bool sure = false;
     const Command* shown_as = r.command;
     out.ok = true;
     while (!open.empty() || !awaited.empty()) {
       if (!awaited.empty())
-        if (const auto shape = _link->shape("living.AwaitApproval", 1), status = _link->shape("living.AskStatus", 1); shape && status) { // each is asked for once, and is there a moment later
+        if (const auto shape = _link->shape("living.AwaitApproval", 1)) {
           for (const std::string& name : std::exchange(awaited, {})) {
             loom::Value v(shape);
             v.set("name", loom::Cell::text(name));
             open.insert(_link->ask({"living.desk"}, v, 900));
           }
-          // The session hears our rows one after the other. When it has answered this one, it has heard who waits, and the
-          // question may be answered. Before that, on a busy PC, the answer went ahead, and other words came.
-          heard = _link->ask({"living.desk"}, loom::Value(status), 30);
+          look = 0, sure = false;
           shown_as = command_named("approvals wait");
         }
       for (const Arrival& a : _link->take()) {
@@ -234,12 +223,8 @@ private:
           if (!hidden && a.value && a.value->schema().name() == "living.OnItsWay") add(a.value->get("words")->as_text());
           continue;
         }
-        if (heard && a.ask == *heard) {
-          heard.reset();
-          continue;
-        }
+        if (look && a.ask == look) look = 0, sure = true;
         if (open.erase(a.ask) == 0) continue;
-        replied = true;
         // As the terminal does (Terminal::ended), and in its words.
         if (a.kind == Is::Answer) {
           std::string words;
@@ -265,7 +250,10 @@ private:
         }
       }
       if (open.empty() && awaited.empty()) break;
-      if (awaited.empty() && !heard && (replied || Clock::now() - sent > std::chrono::seconds(3))) hear_question();
+      if (awaited.empty() && !_asking && question_waits()) {
+        if (std::exchange(sure, false)) hear_question();
+        else if (const auto shape = look ? nullptr : _link->shape("living.LookApprovals", 1)) look = _link->ask({"living.desk"}, loom::Value(shape));
+      }
       if (_asking) {
         const auto from = Clock::now();
         if (!answered()) std::this_thread::sleep_for(std::chrono::milliseconds(10));
@@ -295,6 +283,11 @@ private:
 
   // ---- "may it run?" ----
 
+  bool question_waits() const {
+    std::ifstream in(_in / "answers.asked", std::ios::binary);
+    std::string row;
+    return in.seekg(_asked_to) && std::getline(in, row) && !in.eof();
+  }
   /// What the session has asked since the last look is told, and answered at once where that was said before.
   void hear_question() {
     std::ifstream in(_in / "answers.asked", std::ios::binary);
@@ -475,7 +468,7 @@ private:
     const Kept what = changes(_tree, is);
     _tree = is;
     const Kept::List was = _judged;
-    Kept out = Kept::Map{{"files", what}};
+    Kept out = Kept::Map{{"files", what}, {"itself", true}}; // nobody asked for this row
     if (!_done.empty())
       if (Kept now = goal(); _judged != was) out["goal"] = std::move(now);
     say(out);

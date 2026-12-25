@@ -39,7 +39,7 @@ The half of the program that runs the lines and reads the files is inside the fe
 
 - What cannot be done answers `{"not": "why"}`: a word that the terminal's window does itself, a program, a shell's line.
 - `came` is what the terminal would show. The room's folder stands in it as `{room}`, its session's home as `{home}`, and the person is called Robin, whoever they are. `same` is `came` without what is another each time (times, builds, numbers of processes).
-- `files` in an answer is what changed: `["apps/tools/garden.wasm", "new"]`, or `changed`, or `gone`. When somebody changes a file from outside, that comes by itself.
+- `files` in an answer is what changed: `["apps/tools/garden.wasm", "new"]`, or `changed`, or `gone`. When somebody changes a file from outside, that comes by itself, with `"itself": true` in its row.
 
 ## What it is made from
 

@@ -187,6 +187,7 @@ struct Link::Impl {
     standing.connected = true;
     standing.name = client->established_name();
     standing.words.clear();
+    standing.process = std::strtoul(text_at(&*door, "pid").c_str(), nullptr, 10);
     ++standing.session;
     closed.clear();
     return {};

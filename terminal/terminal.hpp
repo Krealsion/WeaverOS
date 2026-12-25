@@ -82,6 +82,7 @@ public:
   bool session_is_up() const { return Link::session_runs(Place::here().home); }
   bool enter_counts() { return _panel->enter_counts(); }
   bool to_hide() { return _panel->to_hide(); }
+  bool on_top() const { return opening().above; } ///< as what covers it for a moment is then too
   int times_up() const { return _panel->times_up(); }
 
   // ---- for what one can have, on its card (shelf.hpp) ----
@@ -115,6 +116,7 @@ private:
   living::Options read_options() const;
   void go_by_options();       ///< all that counts at once
   void lay_out(double larger); ///< than usual, all of it
+  bool would_cover() const;   ///< what comes up elsewhere now
   Opening opening() const;    ///< as the file has it, but for what a key made otherwise meanwhile
   void to_next_screen();
   void letters_for_now(int size); ///< by Ctrl and the wheel, plus, minus or 0; 0: as the person's file has them

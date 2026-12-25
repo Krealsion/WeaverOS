@@ -1,5 +1,6 @@
 #include "beside.hpp"
 #include "window.hpp"
+#include "layers.hpp"
 #include "place.hpp"
 #include "program.hpp"
 
@@ -148,6 +149,7 @@ bool quit_the_other(const fs::path& data, double seconds) {
 
 struct Panel::Impl {
   std::string title;
+  Layers layers{false, {}};
   SDL_WindowID window = 0;
   bool away = false, quit = false, enter_was_down = false;
   std::function<void()> news;
@@ -381,7 +383,8 @@ void Panel::put_away() {
   _->away = true;
   if (_->news) _->news();
 }
-bool Panel::to_hide() { return std::exchange(_->away, false); }
+bool Panel::to_hide(bool) { return std::exchange(_->away, false); }
+Layers& Panel::layers() { return _->layers; }
 bool Panel::to_quit() { return std::exchange(_->quit, false); }
 void Panel::come_up() {}
 void Panel::look() {

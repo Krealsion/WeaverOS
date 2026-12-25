@@ -463,7 +463,7 @@ void Terminal::place_hears(int place, const std::vector<Stroke>& came) {
 void Terminal::toggle_full() {
   leave_edit();
   _full = !_full, set_up_places(), go_to(arrangement().you());
-  _panel->opens(opening());
+  _panel->opens(opening()), window_ways.on_top = on_top();
 }
 
 /// In the strip nothing stands there, unless it has buttons: it is what it was.

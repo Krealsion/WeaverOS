@@ -1,6 +1,7 @@
 #include "beside.hpp"
 #include "window.hpp"
 #include "keys.hpp"
+#include "layers.hpp"
 #include "place.hpp"
 
 #include <small.hpp>
@@ -99,6 +100,7 @@ struct Panel::Impl {
   ULONGLONG came_up = 0;
   int times = 0;
   Opening how;
+  std::unique_ptr<Layers> layers;
 
   static LRESULT CALLBACK hear(HWND w, UINT m, WPARAM a, LPARAM b) {
     auto* self = reinterpret_cast<Impl*>(::GetWindowLongPtrW(w, GWLP_USERDATA));
@@ -171,7 +173,7 @@ struct Panel::Impl {
     unseen = true;
     ::SetWindowPos(window, nullptr, -20000, -20000, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW);
   }
-  void toggle() { in_front() || root_in_front() ? void(away = true) : void(show()); }
+  void toggle() { (layers->is_desk() ? ::IsWindowVisible(window) && layers->in_front() : in_front()) || root_in_front() ? void(away = true) : void(show()); }
   bool show() {
     POINT mouse{};
     ::GetCursorPos(&mouse);
@@ -180,10 +182,16 @@ struct Panel::Impl {
   bool show_over(POINT here) {
     if (!the_window()) return false;
     put_at(on_which(here));
-    ::SetForegroundWindow(window);
+    raise();
     away = unseen = false, came_up = ::GetTickCount64(), ++times;
     enter_was_down = ::GetAsyncKeyState(VK_RETURN) < 0;
     return true;
+  }
+  /// The keys, and no more: a desk stays below what lies over it.
+  void raise() {
+    const Layers::Quiet quiet;
+    if (tried) layers->front_is(reinterpret_cast<Layers::Window>(window));
+    ::SetForegroundWindow(window);
   }
   static std::vector<zen::Rectangle> screens() {
     std::vector<zen::Rectangle> all;
@@ -205,9 +213,12 @@ struct Panel::Impl {
     ::GetMonitorInfoW(::MonitorFromPoint(here, MONITOR_DEFAULTTOPRIMARY), &screen);
     if (how.full) {
       const RECT& all = screen.rcMonitor;
-      ::SetWindowPos(window, HWND_NOTOPMOST, all.left, all.top, all.right - all.left, all.bottom - all.top, SWP_SHOWWINDOW);
+      const auto lay = [&](UINT how) { ::SetWindowPos(window, HWND_NOTOPMOST, all.left, all.top, all.right - all.left, all.bottom - all.top, SWP_NOACTIVATE | how); };
+      layers->desk(nullptr), lay(0); // it may have been a strip, which lies over all
+      layers->desk(window), layers->fetch(), lay(SWP_NOZORDER | SWP_SHOWWINDOW);
       return;
     }
+    layers->desk(nullptr);
     const RECT& r = screen.rcWork; // the taskbar stays in sight
     const zen::Rectangle at = place_on({double(r.left), double(r.top), double(r.right - r.left), double(r.bottom - r.top)}, how);
     ::SetWindowPos(window, how.above ? HWND_TOPMOST : HWND_NOTOPMOST, int(at.x), int(at.y), int(at.width), int(at.height), SWP_SHOWWINDOW);
@@ -216,6 +227,7 @@ struct Panel::Impl {
 
 Panel::Panel(const std::filesystem::path& data, std::string title, bool tried) : _(std::make_unique<Impl>()) {
   _->name = class_of(data), _->title = zen::detail::path_of(title).wstring(), _->tried = tried;
+  _->layers = std::make_unique<Layers>(tried, [this] { news(); });
   WNDCLASSW c{};
   c.lpfnWndProc = Impl::hear, c.hInstance = ::GetModuleHandleW(nullptr), c.lpszClassName = _->name.c_str();
   ::RegisterClassW(&c);
@@ -290,7 +302,12 @@ std::string Panel::picture() const {
   for (std::size_t i = 0; i + 3 < out.pixels.size(); i += 4) std::swap(out.pixels[i], out.pixels[i + 2]), out.pixels[i + 3] = 255;
   return zen::write_png(out);
 }
-bool Panel::to_hide() { return std::exchange(_->away, false); }
+bool Panel::to_hide(bool all) {
+  if (!std::exchange(_->away, false)) return false;
+  if (all && _->layers->is_desk()) _->layers->put_away();
+  return true;
+}
+Layers& Panel::layers() { return *_->layers; }
 bool Panel::to_quit() { return std::exchange(_->quit, false); }
 void Panel::come_up() {
   if (_->unseen) (void)_->show();
@@ -330,7 +347,7 @@ std::vector<ScreenIs> screens_now() {
 }
 void Panel::raise() {
   if (_->tried) Beside::keys_to(0);
-  if (_->the_window() && ::IsWindowVisible(_->window)) ::SetForegroundWindow(_->window); // put away, it does not take the keys unseen
+  if (_->the_window() && ::IsWindowVisible(_->window)) _->raise(); // put away, it does not take the keys unseen
 }
 zen::Rectangle Panel::box() const {
   RECT r{};

@@ -1,4 +1,5 @@
 #include "terminal.hpp"
+#include "layers.hpp"
 #include "chore.hpp"
 #include "line_words.hpp"
 #include "outside.hpp"
@@ -320,17 +321,18 @@ void Terminal::go_by_options() {
   letters_larger = _letters / letters;
   if (_colors_set != _options.words("colors")) _colors_set = _options.words("colors"), _tried.clear(); // what the file says anew goes before what was tried
   wear_theme();
-  const bool above = Panel::lies_over() && _options.yes("stays_above");
-  window_ways.on_top = above;
   if (_options.yes("full_screen") != _full_set || _options.words("screen") != _screen_set) // what the file says anew goes before what a key did
     _full = _full_set = _options.yes("full_screen"), _screen_set = _options.words("screen"), _on_screen.clear(), _places ? set_up_places() : void();
   _panel->opens(opening());
+  window_ways.on_top = opening().above;
   if (!_hotkey.empty() && _hotkey != _options.words("hotkey")) take_hotkey();
 }
 
 Opening Terminal::opening() const {
-  return {_options.words("opens"), int(_options.whole("height")), int(_options.whole("width")), _on_screen.empty() ? _options.words("screen") : _on_screen, Panel::lies_over() && _options.yes("stays_above"), _full};
+  return {_options.words("opens"), int(_options.whole("height")), int(_options.whole("width")), _on_screen.empty() ? _options.words("screen") : _on_screen, Panel::lies_over() && !_full && _options.yes("stays_above"), _full};
 }
+/// A strip lies over whatever comes up elsewhere, an editor say. The desk lies under it.
+bool Terminal::would_cover() const { return !Place::unseen && opening().above; }
 
 void Terminal::to_next_screen() {
   const auto all = _panel->screens();
@@ -461,7 +463,6 @@ void Terminal::theme_word(const Resolved& r) {
   // A check looks at what is said, and has nobody to close an editor.
   if (const std::string wrong = Place::here().told.empty() && !Place::unseen ? open_text(file) : ""; !wrong.empty()) return say(Said::By::Trouble, "", wrong + ". The file is " + utf8(file));
   say(Said::By::Terminal, "", (fresh ? "Your theme is made, and open: " : "It is open: ") + utf8(file) + ". What you save is seen here at once, and a mistake is said with its row." + (_tried.empty() ? "" : " To keep it: `config open`, and write `colors = " + _tried + "`. " + theme_back()));
-  window_ways.hide = _full && !Place::unseen && Panel::lies_over() && _options.yes("stays_above"); // it would lie over the editor; a strip leaves room, and shows what is saved
 }
 
 void Terminal::alias(const Resolved& r) {
@@ -502,7 +503,7 @@ void Terminal::config(const Resolved& r) {
   if (const std::string wrong = place.told.empty() && !Place::unseen ? open_text(place.options()) : ""; !wrong.empty())
     return say(Said::By::Trouble, "", wrong + ". The file is " + utf8(place.options()));
   say(Said::By::Terminal, "", "Your file is open: " + utf8(place.options()) + ". Take the # in front of a row away, write your value, and save. What it does is seen here at once, or it is said when.");
-  window_ways.hide = !Place::unseen && Panel::lies_over() && _options.yes("stays_above"); // it would lie over the editor
+  window_ways.hide = would_cover(); // it would lie over the editor
 }
 
 void Terminal::begin_link() {
@@ -589,7 +590,7 @@ void Terminal::step(double dt) {
   if (_welcome && _updates == 3) _welcome = false, push<Welcome>();
   else if (_shelf && card.empty()) _shelf = false, push<Shelf>();
   const bool covered = !card.empty();
-  if (_next) return look_at_next(), void(_panel->to_hide()); // the other one is coming up over it: it stays until then
+  if (_next) return look_at_next(), void(_panel->to_hide(false)); // the other one is coming up over it: it stays until then
   if (!covered && (_panel->to_hide() || std::exchange(_room, false))) window_ways.hide = true;
   if (_asked_at && !covered)
     if (const int at = std::exchange(_asked_at, 0); window_of(at)) go_to(at); // F1 was pressed in a window of its own, and one goes on there
@@ -762,6 +763,7 @@ void Terminal::do_it(const Resolved& r) {
   // The row under the line has just said what it comes to. It is said again where that is another word than the one that was typed.
   if (!r.command || !r.through.empty()) say(Said::By::Terminal, label, row_of(r).does);
   keep_own("> " + r.typed + "\n" + label + ": " + row_of(r).does);
+  if (const std::string what = r.message->schema().name(); what == "living.Launch" || what == "living.Load" || what == "living.Drive") _panel->layers().awaits();
   const std::uint64_t ask = r.kind == Kind::Ask ? _link->ask(r.to, *r.message, r.seconds) : _link->send(r.to, *r.message);
   Asked& it = _asked[ask] = {label, r.command, Asked::Why::Person, {}, r.prose};
   // Whom a letter is for is woken for it, as the agents' own `tell` does.
@@ -811,7 +813,7 @@ void Terminal::do_here(const Resolved& r) {
     if (small(r.given.front()) != "open") return say(Said::By::Terminal, "", _keys.shown());
     if (!fs::exists(file, none) && !write_text(file, Keys::made())) return say(Said::By::Trouble, "", utf8(file) + " could not be made.");
     if (const std::string wrong = place.told.empty() && !Place::unseen ? open_text(file) : ""; !wrong.empty()) return say(Said::By::Trouble, "", wrong + ". The file is " + utf8(file));
-    window_ways.hide = !Place::unseen && place.told.empty() && Panel::lies_over() && _options.yes("stays_above"); // it would lie over the editor
+    window_ways.hide = place.told.empty() && would_cover(); // it would lie over the editor
     return say(Said::By::Terminal, "", "Your keys are open: " + utf8(file) + ". What you change counts as soon as you save.");
   }
   if (word == "begin") return void((_shelf = true, _new = false));
@@ -981,7 +983,7 @@ void Terminal::run(const Resolved& r) {
   keep_own("> " + r.typed + "\n" + row_of(r).does);
   if (r.own_window) {
     if (const std::string wrong = begin_apart({"--silent", "--run", r.given.front()}); !wrong.empty()) return say(Said::By::Trouble, "", "the window could not be opened: " + wrong);
-    window_ways.hide = !Place::unseen; // it comes up where the terminal was
+    window_ways.hide = !Place::unseen && !_full; // it comes up where the strip was, and over the desk
     return;
   }
   Tab tab{nullptr, std::make_unique<Pane>(r.given.front(), r.start, place.programs, [w = waker()] { w.wake(); })};
@@ -1538,6 +1540,7 @@ void Terminal::look_at_arrivals() {
   }
   if (!now.connected && _todo.empty() && _errands.empty() && now.words == "no session is up here" && _stood.words != now.words) say(Said::By::Terminal, "", "No session is up here: `start` starts one.");
   _stood = now;
+  if (now.connected) _panel->layers().session(now.process); // and one that went has no windows
   // Letters are asked for every few seconds. A session that says when one comes spares the person that wait.
   if (const auto listen = now.connected && _listens != now.session ? _link->shape("living.mail.Listen", 1) : nullptr) {
     loom::Value v(listen);

@@ -53,7 +53,7 @@ struct Opening {
   int height = 40, width = 100; ///< in hundredths of the screen
   std::string screen = "mouse"; ///< the one the mouse is on, the main one, or "2": by its number, as `screens` has them
   bool above = true;        ///< it stays in front of other windows
-  bool full = false;        ///< over all of that screen, also over what bars it has; and it does not stay above others then
+  bool full = false;        ///< over all of that screen, also over what bars it has; and it lies below all other windows then
   bool operator==(const Opening&) const = default;
 };
 /// That on a screen, of which `room` is what no bar of the desktop's takes.
@@ -104,8 +104,11 @@ public:
   /// Called when something of the system's is there to be looked at (to_hide, to_quit): the window may rest.
   void on_news(std::function<void()> what);
   void news(); ///< there is some
-  /// The hotkey was pressed while it was in front: it is to be put away, which is Zengine's to do.
-  bool to_hide();
+  /// The hotkey was pressed while it was in front: it is to be put away, which is Zengine's to do. As the desk it takes along
+  /// all windows that lie over it, unless `all` says that another terminal takes its place.
+  bool to_hide(bool all = true);
+  /// How it lies among the other windows.
+  class Layers& layers();
   /// It was asked to quit (quit_the_other).
   bool to_quit();
   /// It was asked to while it was out of sight, and does not: whoever asked sees why.

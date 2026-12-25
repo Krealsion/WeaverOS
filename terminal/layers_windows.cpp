@@ -1,0 +1,232 @@
+#include "layers.hpp"
+
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+
+#include <dwmapi.h>
+
+#include <algorithm>
+#include <map>
+#include <ranges>
+#include <string>
+#include <vector>
+
+namespace terminal {
+
+namespace {
+constexpr UINT stays = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+
+DWORD process_of(HWND w) {
+  DWORD process = 0;
+  ::GetWindowThreadProcessId(w, &process);
+  return process;
+}
+std::wstring program_of(DWORD process) {
+  const HANDLE p = ::OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, process);
+  wchar_t file[4096] = {};
+  DWORD n = 4096;
+  if (p && !::QueryFullProcessImageNameW(p, 0, file, &n)) n = 0;
+  if (p) ::CloseHandle(p);
+  return std::wstring(file, p ? n : 0);
+}
+/// It lies over all others in any case, as the session's dialog does, or goes with the window that it belongs to.
+bool by_itself(HWND w) { return !(::GetWindowLongPtrW(w, GWL_EXSTYLE) & (WS_EX_TOPMOST | WS_EX_TOOLWINDOW)) && !::GetWindow(w, GW_OWNER); }
+bool to_be_seen(HWND w) {
+  DWORD cloaked = 0; // on another of Windows' desktops, or an app that is asleep
+  return ::IsWindowVisible(w) && !::IsIconic(w) && (FAILED(::DwmGetWindowAttribute(w, DWMWA_CLOAKED, &cloaked, sizeof cloaked)) || !cloaked);
+}
+bool lies_over(HWND a, HWND b) {
+  for (HWND w = ::GetWindow(b, GW_HWNDPREV); w; w = ::GetWindow(w, GW_HWNDPREV))
+    if (w == a) return true;
+  return false;
+}
+/// The next above it that can be seen, of those that do not lie over all others.
+HWND next_above(HWND w) {
+  while ((w = ::GetWindow(w, GW_HWNDPREV)))
+    if (to_be_seen(w) && by_itself(w)) return w;
+  return nullptr;
+}
+/// Right below `after`, or with HWND_TOP over all. Windows does not always let a program put another's window up there; as
+/// one of those that lie over all, and then no longer, it lets everybody.
+bool put(HWND w, HWND after, UINT more = 0) {
+  const auto there = [&] { return after == HWND_TOP ? !next_above(w) : lies_over(after, w); };
+  if (::SetWindowPos(w, after, 0, 0, 0, 0, stays | more) && there()) return true;
+  if (after == HWND_TOP) ::SetWindowPos(w, HWND_TOPMOST, 0, 0, 0, 0, stays | more), ::SetWindowPos(w, HWND_NOTOPMOST, 0, 0, 0, 0, stays | more);
+  return there();
+}
+/// The session is at work for longer now and then, and nothing here waits for that.
+bool answers(HWND w) {
+  DWORD_PTR none = 0;
+  return process_of(w) == ::GetCurrentProcessId() || ::SendMessageTimeoutW(w, WM_NULL, 0, 0, SMTO_ABORTIFHUNG | SMTO_BLOCK, 60, &none);
+}
+} // namespace
+
+struct Layers::Impl {
+  static inline Impl* the = nullptr; ///< the window's procedure and Windows' news are given no other way to it
+  bool tried = false;
+  mutable std::map<DWORD, bool> same; ///< whether a process runs this very program, until its number may be another's
+  std::function<void()> news;
+  HWND desk = nullptr, heard = nullptr;
+  WNDPROC before = nullptr;
+  DWORD session = 0;
+  HWINEVENTHOOK hook = nullptr;
+  int lifts = 0;               ///< it is this that moves the desk now, and nobody else may
+  std::vector<HWND> with_it;   ///< put away together with the desk, the one on top first
+  HWND given = nullptr;        ///< for a check: who has the keys
+  HWND before_click = nullptr; ///< who had them until the click that is worked at
+  bool clicked = false;
+  ULONGLONG awaited = 0;
+
+  HWND front() const { return tried ? given : ::GetForegroundWindow(); }
+  /// This program's, also of another that runs it (`--run`), and the session's.
+  bool is_ours(HWND w) const {
+    const DWORD p = process_of(w);
+    if (p == ::GetCurrentProcessId() || (session && p == session)) return true;
+    const auto known = same.find(p);
+    return known == same.end() ? same[p] = program_of(p) == program_of(::GetCurrentProcessId()) : known->second;
+  }
+  /// All of WeaverOS's that can be seen, but for the desk, the one on top first.
+  std::vector<HWND> ours() const {
+    struct Look {
+      const Impl& me;
+      std::vector<HWND> all;
+    } look{*this, {}};
+    ::EnumWindows([](HWND w, LPARAM to) -> BOOL {
+      Look& l = *reinterpret_cast<Look*>(to);
+      if (w != l.me.desk && ::IsWindowVisible(w) && !::IsIconic(w) && l.me.is_ours(w) && by_itself(w)) l.all.push_back(w);
+      return TRUE;
+    }, reinterpret_cast<LPARAM>(&look));
+    return look.all;
+  }
+  /// Nothing of the desk would be left to be seen: a game over the whole screen.
+  bool covers(HWND w) const {
+    RECT a{}, b{};
+    ::GetWindowRect(w, &a), ::GetWindowRect(desk, &b);
+    return a.left <= b.left && a.top <= b.top && a.right >= b.right && a.bottom >= b.bottom;
+  }
+  bool another_over_it() const {
+    RECT d{}, r{}, both{};
+    ::GetWindowRect(desk, &d);
+    for (HWND w = desk; (w = next_above(w));)
+      if (!is_ours(w) && ::GetWindowRect(w, &r) && ::IntersectRect(&both, &d, &r)) return true;
+    return false;
+  }
+
+  void fetch() {
+    same.clear();
+    std::vector<HWND> all = ours(), below, late;
+    for (const HWND w : std::exchange(with_it, {}))
+      if (::IsWindow(w) && !::IsWindowVisible(w)) all.push_back(w);
+    ++lifts;
+    // From the top down, each below the one before it and the desk last: it covers none of them on its way.
+    HWND after = HWND_TOP;
+    for (const HWND w : all)
+      if (covers(w)) below.push_back(w);
+      else if (!answers(w)) late.push_back(w);
+      else if (put(w, after, SWP_SHOWWINDOW)) after = w;
+    if (!put(desk, after)) put(desk, HWND_TOP);
+    after = desk;
+    for (const HWND w : below)
+      if (!answers(w)) late.push_back(w);
+      else if (put(w, after, SWP_SHOWWINDOW)) after = w;
+    for (const HWND w : late | std::views::reverse) ::SetWindowPos(w, covers(w) ? desk : HWND_TOP, 0, 0, 0, 0, stays | SWP_SHOWWINDOW | SWP_ASYNCWINDOWPOS);
+    --lifts;
+  }
+
+  /// A window of the session's is there now. Windows puts that of a program that is not in front below the one that is.
+  void came(HWND w) {
+    if (!desk || lifts || !::IsWindowVisible(desk) || !::IsWindowVisible(w) || !by_itself(w)) return;
+    if (std::exchange(awaited, 0) > ::GetTickCount64() && front() == desk) give(w);
+    if (!lies_over(w, desk)) {
+      ++lifts;
+      const HWND above = next_above(desk);
+      if (!put(w, above ? above : HWND_TOP) || !lies_over(w, desk)) ::SetWindowPos(desk, w, 0, 0, 0, 0, stays);
+      --lifts;
+    }
+    if (news) news();
+  }
+  void give(HWND w) {
+    const Quiet quiet;
+    if (tried) given = w, (void)put(w, HWND_TOP);
+    else ::SetForegroundWindow(w);
+  }
+
+  static void CALLBACK hear_of(HWINEVENTHOOK, DWORD, HWND w, LONG object, LONG child, DWORD, DWORD) {
+    if (the && w && object == OBJID_WINDOW && child == CHILDID_SELF && ::GetAncestor(w, GA_ROOT) == w) the->came(w);
+  }
+  static LRESULT CALLBACK hear(HWND w, UINT m, WPARAM a, LPARAM b) {
+    Impl* const self = the;
+    if (!self || !self->before) return ::DefWindowProcW(w, m, a, b);
+    const WNDPROC before = self->before;
+    if (self->desk == w) switch (m) {
+      case WM_MOUSEACTIVATE: self->before_click = self->front() == w ? nullptr : self->front(), self->clicked = true; break;
+      case WM_LBUTTONDOWN: case WM_RBUTTONDOWN: case WM_MBUTTONDOWN:
+        self->awaited = 0;
+        if (!std::exchange(self->clicked, false)) self->before_click = nullptr;
+        break;
+      case WM_KEYDOWN: case WM_SYSKEYDOWN: self->before_click = nullptr, self->awaited = 0; break;
+      case WM_WINDOWPOSCHANGING: // Windows brings to the front what is clicked; the desk stays where it lies
+        if (!self->lifts) reinterpret_cast<WINDOWPOS*>(b)->flags |= SWP_NOZORDER;
+        break;
+      case WM_ACTIVATE: // by Alt+Tab or the taskbar: whoever picks it there wants to see it
+        if (LOWORD(a) == WA_ACTIVE && !Quiet::now && !self->lifts && ::IsWindowVisible(w) && self->another_over_it()) self->fetch();
+        break;
+      default: break;
+    }
+    if (m == WM_NCDESTROY) self->desk = self->heard = nullptr, self->before = nullptr, ::SetWindowLongPtrW(w, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(before));
+    return ::CallWindowProcW(before, w, m, a, b);
+  }
+};
+
+Layers::Layers(bool tried, std::function<void()> news) : _(std::make_unique<Impl>()) { _->tried = tried, _->news = std::move(news), Impl::the = _.get(); }
+Layers::~Layers() {
+  if (_->hook) ::UnhookWinEvent(_->hook);
+  // Nobody would bring them back: they are there again, and in nobody's way.
+  for (const HWND w : _->with_it)
+    if (process_of(w) != ::GetCurrentProcessId()) ::SetWindowPos(w, HWND_BOTTOM, 0, 0, 0, 0, stays | SWP_SHOWWINDOW | SWP_ASYNCWINDOWPOS);
+  if (_->heard) ::SetWindowLongPtrW(_->heard, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(_->before));
+  Impl::the = nullptr;
+}
+
+void Layers::desk(void* window) {
+  const HWND w = static_cast<HWND>(window);
+  _->desk = w;
+  if (w && _->heard != w) _->heard = w, _->before = reinterpret_cast<WNDPROC>(::SetWindowLongPtrW(w, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(Impl::hear)));
+}
+bool Layers::is_desk() const { return _->desk != nullptr; }
+
+void Layers::session(unsigned long process) {
+  if (std::exchange(_->session, process) == process) return;
+  if (_->hook) ::UnhookWinEvent(std::exchange(_->hook, nullptr));
+  if (process) _->hook = ::SetWinEventHook(EVENT_OBJECT_SHOW, EVENT_OBJECT_SHOW, nullptr, Impl::hear_of, process, 0, WINEVENT_OUTOFCONTEXT);
+}
+
+void Layers::fetch() { _->fetch(); }
+void Layers::put_away() {
+  const Quiet quiet;
+  _->with_it = _->ours();
+  for (const HWND w : _->with_it | std::views::reverse) process_of(w) == ::GetCurrentProcessId() ? ::ShowWindow(w, SW_HIDE) : ::ShowWindowAsync(w, SW_HIDE);
+}
+bool Layers::in_front() {
+  const HWND w = _->front();
+  return w && (w == _->desk || (_->is_ours(w) && !(_->covers(w) && lies_over(w, _->desk))));
+}
+void Layers::awaits() {
+  _->awaited = ::GetTickCount64() + 20000;
+  if (_->session) ::AllowSetForegroundWindow(_->session);
+}
+Layers::Window Layers::with_keys() {
+  const HWND w = _->front();
+  return reinterpret_cast<Window>(w == _->desk && _->before_click && ::IsWindowVisible(_->before_click) ? _->before_click : w);
+}
+void Layers::forward(Window w) {
+  const HWND it = reinterpret_cast<HWND>(w);
+  if (!::IsWindow(it)) return;
+  if (::IsIconic(it)) ::ShowWindowAsync(it, SW_RESTORE);
+  _->give(it);
+  if (_->desk && !lies_over(it, _->desk)) _->came(it);
+}
+void Layers::front_is(Window w) { _->given = reinterpret_cast<HWND>(w); }
+
+} // namespace terminal

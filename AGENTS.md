@@ -6,7 +6,8 @@ You make them, in C++, with a library called Zengine. This page has all that a f
 ## Make an application
 
 Type these where `weaveros.py` is: in `source\WeaverOS` of an installed WeaverOS, or in the clone itself. Where there is
-neither, WeaverOS was installed without its source, and nothing can be built with it.
+neither, WeaverOS was installed without its source, and nothing can be built with it. **Python has to be there first**, 3.10 or newer, which
+the installer does not bring: where there is none, your person types `needs applications` in WeaverOS's terminal, sees what it would get, and says yes to it.
 
 1. **Begin.** `python weaveros.py new score` makes a folder with `score.cpp` in it, outside of WeaverOS's own, and says where. That is a whole
    application already, of 60 lines: a list of names that is kept, each with a number and buttons. Read it, and change it into what is asked for.
@@ -39,9 +40,11 @@ so nothing has to be told that something changed.
 
 `new` says where the pages on Zengine are: `reference/components.md` has every part with all that it can be told.
 
-**Four things go wrong most often.** A member that is not named in `ZEN_KEEP` begins anew after every build. A `struct` in a kept list wants a
-`ZEN_KEEP` of its own. In a `Repeat`, look a thing up by its place each time, and keep no pointer to it. The class's name and those in `ZEN_KEEP` are how
-what is kept is found again: leave them as they are once somebody uses it.
+**Five things go wrong most often.** A click on a button, or beside everything, takes the keyboard out of a text box, and what is typed
+next goes nowhere: name the box, `auto& box = root.add<TextBox>(&name);`, and let the button give it back,
+`.on_click([this, &box] { add(); box.focus(); })`. A member that is not named in `ZEN_KEEP` begins anew after every build. A `struct` in a
+kept list wants a `ZEN_KEEP` of its own. In a `Repeat`, look a thing up by its place each time, and keep no pointer to it. The class's name
+and those in `ZEN_KEEP` are how what is kept is found again: leave them as they are once somebody uses it.
 
 **What nobody expects:** a window that is closed or put away stands still. No time goes by in it, and it makes no sound: say so in it, if that matters, and go by
 `wall_clock`, which is right to the minute, for what has to be. And **whether sound is heard is theirs to set**: `config sound` in WeaverOS's terminal says how

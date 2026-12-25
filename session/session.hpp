@@ -181,6 +181,7 @@ struct Piece {
   std::int64_t steps_taken = 0; ///< how many times it was told to move, however far each went
   std::deque<std::vector<zen::msg::InputEvent>> later; ///< what a guest did, one step's worth each
   bool paused = false, fresh = true;
+  bool ended = false; ///< it asked to quit, and is installed: it is closed in the next turn
   std::string trouble;
   std::set<std::string> complained; ///< what went wrong, since its code and its files are as they are
   bool to_pick_up = false; ///< what it kept is given back once its Begin has been heard
@@ -470,6 +471,7 @@ public:
   // ---- for the session's own participants, inside a delivery ----
 
   Piece* piece_of(loom::WeaveId id);
+  bool may_close_itself(const std::string& name) const; ///< it is installed, so `launch` finds it again
   // For what a boxed piece asks of the session (boxed.cpp):
   bool may_note(Piece& p);                             ///< whether it has written little enough lately to write again
   Piece* heard(loom::WeaveId id);                      ///< the piece that asks for something, or null when it asks for too much
@@ -704,6 +706,7 @@ private:
   // What is installed (apps.cpp). The folder knows what is there, and `_pieces` what runs.
   void begin_apps();    ///< before anything is brought back: what was cut short is finished or undone
   void go_on_with_apps(); ///< after: what waited for the person asks again
+  void close_ended();   ///< those that asked to quit, as by `close`
   void apps_turn();     ///< what was unpacked is put in; of what nobody allowed nothing is left
   bool put_in(apps::Unpacked u, const std::string& by, bool person, std::string* words);
   bool bring_in(const std::string& name, const std::string& by, std::string* words); ///< its next version, in place of the one there is

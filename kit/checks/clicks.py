@@ -2,7 +2,7 @@
 line and runs nothing, that nothing typed is lost, its menu, rows that belong together, lines for a shell, files. For
 terminal/things, pointing and clicks, and for where words are drawn (editor, place_view). On a desktop that is not shown.
 """
-CHECK = {"seconds": 60, "needs": ["desk"], "parts": {"line": {}, "menu": {}, "rows": {"seconds": 90}, "shell": {"needs": ["desk", "windows"]}, "files": {}, "places": {}, "hostile": {}}}
+CHECK = {"seconds": 60, "needs": ["desk"], "parts": {"line": {}, "menu": {}, "rows": {"seconds": 90}, "shell": {"needs": ["desk", "windows"]}, "files": {}, "places": {}, "help": {}, "hostile": {}}}
 
 import os
 import sys
@@ -329,6 +329,28 @@ def places(p):
     p.that("what is cut off there is no thing", "shutdown now" not in [x[1] for x in t.shows()["things"] if x[4] == "letters"] and "shutdown now" in shown, (shown[-200:], t.shows()["things"]))
 
 
+def help_(p):
+    """On help's own pages a click goes from part to part and explains; the right button has the example for one's own line."""
+    t = p.begin()
+    t.key(68 if system.WINDOWS else "F11")
+    t.until(lambda: t.shows()["full"])
+    t.type("apps")
+    t.key(60 if system.WINDOWS else "F3")
+    spots = lambda: next((x["spots"] for x in t.shows()["places"] if x["what"] == "help"), [])  # noqa: E731
+    p.that("help opens on the word that stands there", t.until(lambda: any(s[0].startswith("  > apps") for s in spots())), spots())
+    for was in iter(spots, None):
+        time.sleep(0.15)
+        if was == spots():
+            break
+    s = next(s for s in spots() if s[0].startswith("  > apps garden"))
+    t.click(s[1], s[2], 3)
+    p.that("an example of its has a menu, and it is not run from there", t.until(lambda: [r[0] for r in t.shows()["menu"]][:1] == [s[0][4:]] and [r[0] for r in t.shows()["menu"]][2:] == ["Put it on my line", "Copy it"]), t.shows()["menu"])
+    p.chooses("Put it on my line")
+    p.that("it stands on one's own line then, and help is away", t.until(lambda: p.line == s[0][4:] and t.shows()["at"] == "you" and not spots()), (p.line, t.shows()["at"]))
+    t.key(Z, apart.CTRL)
+    p.that("and what stood there is kept", t.until(lambda: p.line == "apps"), p.line)
+
+
 def hostile(p):
     t = p.begin()
     share = "\\\\nobody-is-there\\x.zip" if system.WINDOWS else "/net/nobody"
@@ -355,7 +377,7 @@ def hostile(p):
 
 
 PARTS = {f.__name__: (f, {}) for f in (line, menu, rows, shell, files, places, hostile)}
-PARTS["rows"] = rows, {"asking": True}
+PARTS["rows"], PARTS["help"] = (rows, {"asking": True}), (help_, {})
 
 if __name__ == "__main__":
     sys.exit(own.tried(Clicks, PARTS))

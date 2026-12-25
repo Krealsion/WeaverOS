@@ -3,6 +3,7 @@
 // The terminal: what is typed, the row that says what it comes to, and what came of it. The person
 // speaks in it as You, an ordinary guest of the session.
 
+#include "help_place.hpp"
 #include "actions.hpp"
 #include "again.hpp"
 #include "arrangement.hpp"
@@ -15,6 +16,7 @@
 #include "link.hpp"
 #include "look.hpp"
 #include "outbox.hpp"
+#include "outbox_watch.hpp"
 #include "pane.hpp"
 #include "place.hpp"
 #include "place_view.hpp"
@@ -36,6 +38,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <string>
 #include <thread>
 
@@ -136,6 +139,11 @@ private:
     std::vector<std::string> ids; ///< of its rows, as they were last
     std::chrono::steady_clock::time_point changed{}; ///< and since when
     std::chrono::steady_clock::time_point answered{}; ///< something in it, last
+    // ---- of Decisions alone ----
+    std::vector<std::pair<std::string, int>> held; ///< its rows in their order, each with where it stands: so it stays while a hand is there
+    bool had_keys = false, unfolded = false;
+    std::string stood_for, stood; ///< what a letter would have answered to the chosen one
+    std::chrono::steady_clock::time_point asked{}; ///< and since when it is something else
   };
   struct Arranged {
     Arrangement is;
@@ -159,6 +167,38 @@ private:
   void ask_otherwise();
   void keep_otherwise(const struct AsItWas& was, const std::string& words);
   void choose_row(int place, const std::string& id);
+  // ---- help, over all of them (help_place.cpp) ----
+  static constexpr int over_all = 1000; ///< its number, which no place of an arrangement has
+  std::string what_in(int place) const { return place == over_all ? "help" : arrangement().what(place); }
+  std::unique_ptr<HelpState> _help;
+  Told _detail; ///< of the part that is pointed at or stood on, while a page is made
+  void toggle_help();
+  void close_help();
+  void help_to(HelpState::At at, const std::string& id);
+  void help_back();
+  void open_quest(const std::string& id);
+  void make_room();
+  void room_does(const std::string& line, int step); ///< `step`: of the quest's; -1: as somebody typed it
+  void room_answer(bool yes);
+  void look_at_room();
+  void quest_is_done();
+  void keep_known();
+  void try_step(std::size_t step);
+  void take_tool();
+  void help_chosen(const std::string& id, bool by_mouse);
+  void help_hears(const std::vector<Stroke>& strokes);
+  std::string mark(char letter) const;
+  Page help_page();
+  Page board();
+  Page quest_page();
+  Page word_page();
+  Page words_page();
+  Page keys_page();
+  Page known_page();
+  std::vector<PageRow> known_rows();
+  void put_line(std::vector<PageRow>& rows, const std::string& name, const std::string& line, const std::vector<Told>& told, const std::string& prompt, PageRow::Tone tone);
+  void steps_of(const Quest& q, std::vector<PageRow>& rows);
+  void room_half(const Quest& q, std::vector<PageRow>& rows);
   void look_at_places(double dt);
   bool place_heard(const Arrival& a, const Asked& asked);
   Page page_of(int place);
@@ -170,15 +210,42 @@ private:
   Page how_it_is(int place);
   void face(const std::string& name); ///< the command
   static std::string one_line_of(const std::string& s);
-  struct Given { ///< an answer that is on its way
+  // ---- the talk between the person and who asks ----
+  struct Given { ///< said just now, and to be taken back for some seconds
     Question q;
     std::string words;
+    bool says = false;
+    std::string own, talk; ///< the person's own words, for the line that they come back to
     std::chrono::steady_clock::time_point until{};
-    bool sent = false;
-    std::string wrong; ///< why it did not go
   };
-  void give(const Question& q, const std::string& words, int place);
+  struct Talk { ///< a question with all that its answers raised, as it stands now
+    std::string id;
+    std::vector<const Question*> all;
+    const Question* now = nullptr; ///< the one that it is about
+    Turn turn = Turn::Nobodys;
+    std::int64_t last = 0;  ///< when something was said
+    int size = 0;           ///< how much was
+    bool last_mine = false;
+  };
+  struct Own { ///< words that are not entered yet
+    std::string text;
+    std::optional<Question> of; ///< what they are to, from their first letter on
+  };
+  std::vector<Talk> talks() const;
+  Turn turn_of(const Question& q) const;
+  std::vector<const Sent*> unheard(const Question& q) const;
+  const Question* question(const std::string& id) const;
+  PageRow talk_row(const Talk& t, int place, bool chosen);
+  void open_talk(PageRow& r, const Talk& t, int place);
+  OwnLine own_line(const Talk& t, int place);
+  bool only_says(const Question& q, const std::string& words) const;
+  void saw_talks();
+  void give(const Question& q, const std::string& words, bool says, const std::string& own, const std::string& talk, int place);
   void send_answers(bool at_once);
+  void keep_sent(const Given& g);
+  void look_at_sent(); ///< which of them were heard
+  void post_next();    ///< the first of them that did not go as a letter yet
+  bool words_go() const; ///< something of the person's is on its way, and will not wait for long
   void begin_line(const std::string& line);
   void wake(const std::vector<std::string>& names);
   // ---- the desk, and what it hands to the prompt (desk_door.hpp) ----
@@ -308,6 +375,7 @@ private:
   std::optional<std::chrono::steady_clock::time_point> _letters_since; ///< they are other than the file has them, and it is not said yet
   Aliases _aliases;
   Keys _keys;
+  std::vector<Stroke> _left; ///< keys of the window that came in one step with another, for the next
   std::filesystem::file_time_type _keys_stamp{};
   std::unique_ptr<Panel> _panel;
   std::unique_ptr<Link> _link;
@@ -342,7 +410,7 @@ private:
   std::map<int, InPlace> _in;
   bool _pages_old = true;
   void look_at_rest(std::chrono::steady_clock::time_point now);
-  std::chrono::steady_clock::time_point _stepped{}, _stirred{};
+  std::chrono::steady_clock::time_point _stepped{}, _stirred{}, _mouse_stirred{}; ///< the last: only the mouse
   /// While nothing happens the window rests, and looks around now and then for what comes by no event, such as a file that
   /// somebody saved. Each look takes half a second, in which it is as awake as ever.
   struct Beat {
@@ -355,13 +423,17 @@ private:
   int _alone = 0; ///< the place that has all the room for now, or none
   double _sources = 9, _paged = 9;
   Outbox _outbox;
-  std::string _outbox_at;
-  std::array<std::filesystem::file_time_type, 2> _outbox_stamps{};
+  OutboxWatch _watch{[w = waker()] { w.wake(); }};
   std::vector<Given> _given;
-  struct Sent {
-    std::string words, asked, since;
-  };
-  std::map<std::string, Sent> _answered; ///< by the question's name, until it is asked anew
+  std::vector<Sent> _sent;          ///< the oldest first, each until it is heard
+  std::set<std::string> _changing;  ///< the questions whose answer is about to be another
+  std::map<std::string, Own> _own;  ///< by the talk's name
+  std::map<std::string, int> _talks_seen; ///< how much of each was there when the person looked last
+  bool _talks_known = false;
+  std::uint64_t _post_ask = 0;
+  Sent _posting;
+  std::string _post_wrong; ///< why a letter did not go
+  std::chrono::steady_clock::time_point _post_again{};
   std::optional<loom::Value> _status;
   struct Somebody {
     std::string name, kind, held;

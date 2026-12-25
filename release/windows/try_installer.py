@@ -93,6 +93,9 @@ class Life:
             json.dump({"listen": str(port), "guests": []}, f)
         with open(os.path.join(self.home, "session.args"), "w") as f:
             f.write("--developer\n" if windows else "--headless\n--developer\n")
+        if windows:  # nobody's speakers: the keeper gives a session the person's own environment, and SDL_AUDIO_DRIVER does not come through
+            with open(os.path.join(self.data, "config.txt"), "w") as f:
+                f.write("sound = no\n")
         self.desktop = apart.Desktop("weaveros-installer-%d" % os.getpid())
         self.seat = apart.Seat(os.path.join(self.app, "weaveros.exe"), self.data, self.home, self.desktop)
         self.seat.env["WEAVEROS_MAY_END_WITH_ME"] = "1"

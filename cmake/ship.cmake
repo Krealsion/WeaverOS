@@ -52,11 +52,7 @@ if(FIRST_STEPS) # the tutorial, as a piece that is taken in like any other; the 
   file(COPY_FILE "${FIRST_STEPS}" "${TO}/pieces/first-steps.zip")
 endif()
 # What `help` shows, and what stands in its practice rooms; not what that was built from.
-find_program(python NAMES python3 python)
-execute_process(COMMAND "${python}" "${FROM}/help/rooms/garden/zips.py" RESULT_VARIABLE zips OUTPUT_QUIET)
-if(NOT zips EQUAL 0)
-  message(WARNING "The garden's .zips for help/ could not be made: `python help/rooms/garden/zips.py` says why. Quests that begin with one cannot be done in this folder.")
-endif()
+include("${CMAKE_CURRENT_LIST_DIR}/book_zips.cmake")
 file(COPY "${FROM}/help" DESTINATION "${TO}" PATTERN "*.cpp" EXCLUDE PATTERN "*.hpp" EXCLUDE PATTERN "*.py" EXCLUDE PATTERN "CMakeLists.txt" EXCLUDE PATTERN ".git*" EXCLUDE PATTERN "build-*" EXCLUDE PATTERN "__pycache__" EXCLUDE)
 file(COPY "${FROM}/applications" DESTINATION "${TO}") # where others are to be had, which the terminal shows (terminal/shelf.cpp)
 file(COPY_FILE "${FROM}/${readme}" "${TO}/README.md")

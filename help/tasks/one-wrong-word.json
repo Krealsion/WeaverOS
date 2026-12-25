@@ -1,6 +1,7 @@
 {
  "form": 1,
  "title": "One wrong word",
+ "waits": "It is done with a shell that looks into files, or with an editor, and a room has neither yet.",
  "minutes": 6,
  "after": [],
  "find": ["find in files", "search", "replace", "edit", "change a file", "grep", "text"],

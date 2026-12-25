@@ -150,6 +150,7 @@ Resolved Terminal::resolved_for(const std::string& line) {
 
 void Terminal::put_by_hand(const std::string& line, const std::string& from, std::vector<std::string> rest) {
   if (_front >= 0) to_front(-1);
+  if (from == "help") close_help();
   if (_text != line) put(line, {"", from, line}, true);
   go_to(arrangement().you());
   _chain.reset();
@@ -188,8 +189,10 @@ std::vector<MenuRow> Terminal::menu_of(const Thing& t, const std::vector<std::st
     for (const std::string& each : rest) out.push_back({.words = "then  " + each});
   const auto facts = t.kind == Thing::Kind::File ? _looks->at(t.line) : Looks::Is{};
   bool first = true;
+  const bool example = from == "help"; // no agent can be called so. It speaks of a garden in a practice room, and is not run from there
   for (const char* id : deeds_of(t, !rest.empty() && all_seen)) {
     const std::string is = id;
+    if (example && is != "put-it" && is != "copy-it") continue;
     MenuRow row{.words = action_named(id)->name, .line_before = std::exchange(first, false)};
     if (is == "put-it") row.act = [this, t, rest, from] { _hands.click(t, as_block(t, rest), from); };
     else if (is == "run-it") row.enabled = shown.acts(), row.act = [this, line = t.line, shown, meant] { if (meant()) run_as_shown(line, shown); };

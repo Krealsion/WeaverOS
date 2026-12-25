@@ -6,6 +6,7 @@
 #include "program.hpp"
 
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -16,8 +17,12 @@ namespace terminal {
 class Errand {
 public:
   /// What went wrong with starting it is its only line.
-  Errand(std::string what, const Start& line, const std::filesystem::path& folder);
-  ~Errand(); ///< the program goes on, unheard
+  /// `hears`: it is spoken with, row by row, and is told that it is over by its input's end.
+  Errand(std::string what, const Start& line, const std::filesystem::path& folder, bool hears = false);
+  ~Errand(); ///< the program goes on, unheard; one that is spoken with hears its end
+  void tell(const std::string& row);
+  /// Done on another thread when it said something, so that a window which rests looks.
+  void on_news(std::function<void()> what);
   const std::string& what() const { return _what; }
   std::vector<std::string> said();
   /// Its exit code, once it has ended and all it said was taken.

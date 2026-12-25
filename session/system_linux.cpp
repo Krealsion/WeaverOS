@@ -6,6 +6,7 @@
 #include <time.h>
 #include <sys/stat.h>
 #include <sys/eventfd.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include <atomic>

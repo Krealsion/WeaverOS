@@ -123,7 +123,7 @@ Resolved prose(Resolved r, const std::string& words, const Around& a) {
   r.prose = true;
   if (trimmed(words).empty()) return wrong(std::move(r), "there are no words after the >");
   // Who writes a sentence here without an agent has tried a word, and wants to know which there are.
-  if (a.prose_to.empty()) return wrong(std::move(r), "that is no word WeaverOS knows, and no agent is here yet to read sentences", "help");
+  if (a.prose_to.empty()) return wrong(std::move(r), trimmed(words).find(' ') == std::string::npos ? "WeaverOS does not know this word. To see those it knows, type:" : "WeaverOS knows single words, not sentences yet. To see them, type:", "help");
   if (!a.prose_wrong.empty()) return wrong(std::move(r), a.prose_wrong, a.prose_right);
   if (words.size() > most_text) return wrong(std::move(r), std::format("{} letters are too many for one letter; {} go", words.size(), most_text));
   if (zen::detail::whole_text(words) != words) return wrong(std::move(r), "some of it is no text, and would not arrive as it is");

@@ -27,6 +27,12 @@ void ready_letters(std::string_view words);
 
 /// Text broken into lines that fit so many letters, each a piece of it: [from, to).
 std::vector<std::pair<std::size_t, std::size_t>> broken(const std::string& text, std::size_t across);
+/// The same for a list: a row `word   what it does` that is too long goes on under what it does, and one that is set in under
+/// its own beginning. `in`: so many letters are left free before it.
+struct Hung {
+  std::size_t from = 0, to = 0, in = 0;
+};
+std::vector<Hung> hung(const std::string& text, std::size_t across);
 
 class LineEditor : public zen::Component {
 public:
@@ -37,6 +43,10 @@ public:
   /// A line that somebody else handed in. Ctrl+Z goes no further back than to it, and never has it back once it is gone: it would
   /// stand there as the person's own then.
   void hand(std::string words);
+  /// It is about another text from here on, whose changes are its own: Ctrl+Z never brings one into the other.
+  void turn_to(std::string* text);
+  /// Strokes that came in the same step as the key that brought the keyboard here: they are its next ones.
+  void take(std::vector<Stroke> next) { _waits.insert(_waits.end(), next.begin(), next.end()); }
   zen::Key back_key = zen::Key::Z, forth_key = zen::Key::Y; ///< with Ctrl; which they are goes by the keyboard's letters
   std::size_t caret() const { return _caret; }
   void caret_to(std::size_t at) { _caret = _anchor = std::min(at, _text->size()), _blink = 0, _undo.after(_caret); }
@@ -140,7 +150,7 @@ private:
   void look_for_things();
   bool clicked_only() const;
   struct Row {
-    std::size_t said, from, to;
+    std::size_t said, from, to, in;
     bool first;
   };
   struct Place { ///< a row, and a byte in it
@@ -151,12 +161,15 @@ private:
   Place at(zen::Vector2 where) const;
   double letter() const { return font(mono)->advance(U'0', theme().text_size); }
   double tall() const { return font(mono)->line_height(theme().text_size); }
-  std::size_t in_view() const { return std::size_t(std::max(1.0, box().height / tall())); }
+  /// The last of the window's rows is not theirs while there is more under them: that is said there.
+  std::size_t in_view() const { return std::size_t(std::max(1.0, box().height / tall() - (_up > 0 ? 1 : 0))); }
+  double first_y() const { return box().bottom() - double(std::min(_rows.size() - std::min(_rows.size(), top()), in_view()) + (_up > 0 ? 1 : 0)) * tall(); }
   std::size_t top() const { return _rows.size() > in_view() + _up ? _rows.size() - in_view() - _up : 0; }
 
   std::deque<Said> _all;
   std::vector<Row> _rows;
   std::size_t _laid = 0, _across = 0;
+  std::size_t _who = 10; ///< letters kept for who said it: as many as the longest name wants, within reason
   std::size_t _up = 0; ///< rows up from the end
   Place _from, _to;
   zen::Vector2 _pressed; ///< where the button went down: who hardly moved before it came up clicked, and chose nothing

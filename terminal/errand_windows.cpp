@@ -15,15 +15,19 @@ struct Errand::Impl {
   std::mutex m;
   std::vector<std::string> lines;
   std::optional<unsigned long> code;
+  std::function<void()> news;
+  HANDLE to = nullptr;
 };
 
-Errand::Errand(std::string what, const Start& line, const std::filesystem::path& folder)
+Errand::Errand(std::string what, const Start& line, const std::filesystem::path& folder, bool hears)
     : _what(std::move(what)), _(std::make_shared<Impl>()) {
   SECURITY_ATTRIBUTES handed{sizeof handed, nullptr, TRUE};
   HANDLE read = nullptr, write = nullptr;
   ::CreatePipe(&read, &write, &handed, 0);
   ::SetHandleInformation(read, HANDLE_FLAG_INHERIT, 0);
-  const HANDLE nothing = ::CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &handed, OPEN_EXISTING, 0, nullptr);
+  HANDLE nothing = nullptr;
+  if (hears) ::CreatePipe(&nothing, &_->to, &handed, 1 << 16), ::SetHandleInformation(_->to, HANDLE_FLAG_INHERIT, 0);
+  else nothing = ::CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &handed, OPEN_EXISTING, 0, nullptr);
   // Only these are handed on, whatever else in this program could be.
   HANDLE those[] = {write, nothing};
   SIZE_T room = 0;
@@ -56,6 +60,7 @@ Errand::Errand(std::string what, const Start& line, const std::filesystem::path&
       if (!s.empty() && s.back() == '\r') s.pop_back();
       std::lock_guard lock(state->m);
       if (state->lines.size() < 5000) state->lines.push_back(zen::detail::whole_text(s));
+      if (state->news) state->news();
     };
     char bytes[4096];
     for (DWORD n = 0; ::ReadFile(read, bytes, sizeof bytes, &n, nullptr) && n > 0;) {
@@ -70,9 +75,23 @@ Errand::Errand(std::string what, const Start& line, const std::filesystem::path&
     ::CloseHandle(process), ::CloseHandle(read);
     std::lock_guard lock(state->m);
     state->code = code;
+    if (state->news) state->news();
   }).detach();
 }
-Errand::~Errand() = default;
+Errand::~Errand() {
+  std::lock_guard lock(_->m);
+  _->news = nullptr;
+  if (_->to) ::CloseHandle(std::exchange(_->to, nullptr));
+}
+void Errand::tell(const std::string& row) {
+  const std::string all = row + "\n";
+  DWORD wrote = 0;
+  if (_->to) ::WriteFile(_->to, all.data(), DWORD(all.size()), &wrote, nullptr);
+}
+void Errand::on_news(std::function<void()> what) {
+  std::lock_guard lock(_->m);
+  _->news = std::move(what);
+}
 
 std::vector<std::string> Errand::said() {
   std::lock_guard lock(_->m);

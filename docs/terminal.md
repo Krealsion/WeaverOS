@@ -6,7 +6,7 @@ WeaverOS's window is the one you type in. This page says what a line comes to, w
 something again, have the whole screen with what you want in sight, and make words of your own. Its last sections are about root, and about what the window guards and what it does not.
 
 `Ctrl+Alt` and the key left of the 1 bring it up over whatever has the keyboard, on the screen the mouse is on. The same key, or `Escape`, puts it
-away, and it goes on while it is away. `quit` closes it, and your applications stay open. Opened after your PC was off, it starts all of it
+away, and it goes on while it is away. `quit` closes it, and your applications stay open: WeaverOS runs on without a window, in two programs, until you type `stop`. Opened after your PC was off, it starts all of it
 again; what you ended by `stop` stays so until `start`. The key, the letters, the colours and the place are [yours to set](options.md).
 
 On Linux it is the same, but for [what this page says](linux.md#the-terminal).
@@ -58,7 +58,7 @@ A command in a letter, an answer, the log or a page is not only letters: it has 
 
 ## The words
 
-`help` has those you need first, `help all` has every one, and `help get` says what one wants. Most are the words of the agents' [guest tool](../kit/guest/README.md), whose page says what each does. These are the person's:
+`help` has those you need first, `help get` says what one wants, and `help all`, or `F3`, opens [help](#help). Most are the words of the agents' [guest tool](../kit/guest/README.md), whose page says what each does. These are the person's:
 
 | You type | It does |
 |---|---|
@@ -81,6 +81,28 @@ A command in a letter, an answer, the log or a page is not only letters: it has 
 
 A file that you name without its whole path is looked for in WeaverOS's own folder.
 
+## Help
+
+`F3` opens help over the whole window, wherever you are, and goes back to where you were. When something stands on your line, it opens at that word, and at the
+part of it that the caret is on.
+
+Its first page asks what you want to be able to do. Type a few letters of it, or take one of the quests below. **A quest begins with a wish, and you make it true**
+in a [practice room](room.md): a folder, a session and files of its own, which Windows keeps apart from yours. The page says what is wanted, and not what to type.
+Any way that leads there is a right one, as only what is so in the room counts. `Ctrl+H` gives a hint, then the word, then the steps.
+
+- **Each part of a line has something to say.** Point at it with the mouse, or go from one to the next by `Left` and `Right`.
+- `t` tries a step in the room, and `c` puts its line there for you to change first. The page says whether the same came out as it has.
+- `Ctrl+N` begins the room anew. You can do nothing wrong in there.
+- **While a caret stands somewhere, letters are typed.** `Escape` takes it away, and the letter beside a thing does it; `/` has the caret back.
+
+What you know by a quest is kept, in one sentence, under "What you know". Some have a tool besides: a word of your own, which goes into your file only when you say
+so, under the name you give it.
+
+Under the quests stand every word and every key. The entry of a word says what each of its parts is, what comes of it, and what goes wrong most often. The quests and
+entries are files in `help/`, and [its page](../help/README.md) says how one is written.
+
+On Linux there is no practice room yet: a quest can be read there, and not done.
+
 ## The whole screen
 
 `F11` puts the terminal over the whole screen it is on, and back to the strip; `Shift+F11` takes it to your next one. `full_screen = yes` and
@@ -88,7 +110,7 @@ A file that you name without its whole path is looked for in WeaverOS's own fold
 
 | Place | What stands in it |
 |---|---|
-| Decisions | what an agent of yours asks. A number opens a question, a letter answers it, and for six seconds `u` takes that back. `i` answers in your own words |
+| Decisions | [the talk](#decisions) with an agent of yours: what it asks you, what it has from you, and what came of it. A number opens one, a letter answers |
 | Letters | what was written to you, the newest whole; `r` answers |
 | Agents | who works for you and at what, and how the others ended |
 | Status | the session, what is open and whether something is in trouble, who is here, and what your agent does now |
@@ -96,6 +118,22 @@ A file that you name without its whole path is looked for in WeaverOS's own fold
 Decisions, Agents and Status take most of that from a folder in which an agent keeps it, as `status.json` and `questions.json`: name it after `outbox =` in your file.
 Without one they show what the session knows. What stands in those files is somebody's words, with a bar beside them, and does nothing by itself.
 What WeaverOS asks you in its own window is counted there and decided only in that window.
+
+### Decisions
+
+First stands what waits for you, by what it is about; then what your agent has from you; then what was done since you looked last. The rest is one row, that a click or its number opens.
+
+| Key, in one that is opened | What it does |
+|---|---|
+| `a`, `b` and on | answers. It stands there at once, and for six seconds `u` takes it back |
+| `u`, later | another answer in the place of that one, for as long as nobody has heard it |
+| `i`, `Enter`, or a click on the line under it | your own words, also to one that is over: then it is open again. `Enter` says them, `Escape` leaves them there |
+| `m` | all of a long talk |
+
+The row under your own words says what `Enter` will do with them. Words that end in `?` ask back, and the question stays open. An answer says "heard" once your agent has it. What that raises is asked in the same place, under what
+was said. While your keys are there no row changes its place: what is new comes in at the end.
+
+You need no session to answer. What you say is kept in `terminal\answers.jsonl`, and goes to your agent as a letter once there is one. [How an agent writes its side](agents.md#what-an-agent-asks-you-in-the-terminal) is a page for it.
 
 **The keys are at one place at a time**, and the title of that one has a bright line. `Alt+1` and on goes to a place by its number, `Alt` with an arrow to the one beside it, a click
 too, and `Escape` back to your line. In a place `o` has its options, `w` puts something else there, and `x` closes it.

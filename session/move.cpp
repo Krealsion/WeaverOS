@@ -68,7 +68,7 @@ std::vector<std::string> as_texts(const fs::path& folder) {
 
 /// The first row of a text that names the folder, from 1; 0 when none does. A longer name that begins alike is another.
 int row_with(const std::string& text, const std::vector<std::string>& folder) {
-  const auto low = [](char c) { return c >= 'A' && c <= 'Z' ? char(c + 32) : c; };
+  [[maybe_unused]] const auto low = [](char c) { return c >= 'A' && c <= 'Z' ? char(c + 32) : c; };
   const auto same = [&](char x, char y) {
 #if defined(_WIN32)
     return low(x) == low(y);

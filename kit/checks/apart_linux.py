@@ -21,7 +21,7 @@ D, W_KEY, DOWN, ALT = "d", W, "Down", "alt"
 # A check may name a letter by the number that it has on Windows (apart.py), as both keyboards have the same places.
 BY_NUMBER = {4 + i: c for i, c in enumerate("abcdefghijklmnopqrstuvwxyz")}
 CODES = {**{letter: first + i for first, row in ((16, "qwertyuiop"), (30, "asdfghjkl"), (44, "zxcvbnm")) for i, letter in enumerate(row)},
-         "BackSpace": 14, "F10": 68, "Home": 102, "End": 107, "Left": 105, "Right": 106, "F1": 59, "F2": 60, "F4": 62, "F9": 67, "F11": 87, "minus": 12, "equal": 13, **{str(n): 1 + n for n in range(1, 10)}, "ctrl": 29, "shift": 42, "alt": 56, **unseen.KEYS}
+         "BackSpace": 14, "F10": 68, "Home": 102, "End": 107, "Left": 105, "Right": 106, "F1": 59, "F2": 60, "F3": 61, "F4": 62, "F9": 67, "F11": 87, "minus": 12, "equal": 13, **{str(n): 1 + n for n in range(1, 10)}, "ctrl": 29, "shift": 42, "alt": 56, **unseen.KEYS}
 unseen.KEYS.update(CODES)
 
 
@@ -55,7 +55,7 @@ class Seat:
 
     def start_program(self):
         with open(self.out, "wb") as f:
-            self.process = subprocess.Popen([self.program, "--silent", *self.more], env=self.env, stdin=subprocess.DEVNULL, stdout=f, stderr=f, cwd="/")
+            self.process = subprocess.Popen([self.program, "--silent", *self.more], env={**self.env, **{k: v for k, v in os.environ.items() if k in ("WEAVEROS_CHECK_ROOM", "STAND_IN")}}, stdin=subprocess.DEVNULL, stdout=f, stderr=f, cwd="/")
         self.pid = self.process.pid
         self.until(self.shows, 15)
         if self.title is None:

@@ -242,7 +242,8 @@ void Terminal::look_at_room() {
       if (done && done->as_bool().value_or(false) && !std::exchange(r.done, true)) quest_is_done();
     }
   }
-  if (r.talk->ended()) {
+  // One that says that it cannot be made waits for another row all the same: here there is none.
+  if (r.talk->ended() || (!r.made && !r.why_not.empty())) {
     if (r.why_not.empty()) r.why_not = r.made ? "The room has ended." : "The room could not be made.";
     if (r.runs()) r.did.back().ended = true, r.did.back().ok = false;
     r.talk.reset(), r.waits.clear(), r.asks.reset(), _pages_old = true;

@@ -24,7 +24,7 @@ def main():
             there = quest.get("room", {}).get("files", {})
             if os.environ.get("STAND_IN") == "none":
                 say(**{"not": "There is no fence on this PC, and no room without one."})
-                return
+                continue  # and it goes on, as the real one does, until its input is closed
             say(made=True, seconds=0.1, files=[[f, "there"] for f in there])
             goal()
         elif "answer" in ask:

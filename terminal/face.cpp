@@ -288,7 +288,7 @@ void Terminal::toggle_full() {
 /// In the strip nothing stands there, unless it has buttons: it is what it was.
 void Terminal::draw_head() {
   const bool in_tab = _front >= 0 && at_place() == arrangement().you(), buttons = arrangement().buttons;
-  const std::string is = !_full && !buttons ? "" : std::string(buttons ? "b" : "r") + (in_tab ? "t" : "") + (_full ? "f" : "") + _keys.of("otherwise") + _keys.of("buttons") + _keys.of("full") + std::format("{}", _larger);
+  const std::string is = !_full && !buttons ? "" : std::string(buttons ? "b" : "r") + (in_tab ? "t" : "") + (_full ? "f" : "") + _keys.of("otherwise") + _keys.of("help") + _keys.of("buttons") + _keys.of("full") + std::format("{}", _larger);
   if (is == _bar_is) return;
   _bar_is = is, _bar->clear();
   if (is.empty()) return;
@@ -298,6 +298,7 @@ void Terminal::draw_head() {
     if (const std::string key = _keys.of(id, in_tab); !key.empty() || buttons) deeds.push_back({key, std::move(name), std::move(act)});
   };
   add("otherwise", action_named("otherwise")->name, [this] { ask_otherwise(); });
+  add("help", action_named("help")->name, [this] { toggle_help(); });
   add("buttons", buttons ? "Rows" : "Buttons", [this] { arrangement().buttons = !arrangement().buttons, keep_arrangement(), _pages_old = true; });
   if (buttons) add("split-right", action_named("split-right")->name, [this] {
       if (const int made = arrangement().split(at_place(), false, "choose"); made >= 0) set_up_places(), keep_arrangement(), go_to(made);

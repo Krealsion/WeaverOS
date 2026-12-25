@@ -1,7 +1,7 @@
 """help: the place where one learns by doing: the board, a quest beside its room, the reward, and the entries of words and keys. For
 terminal/help_place, help_book and place_view. In most parts the room only speaks as one (stand_in_room.py); `room` has the real one,
 with the real `move` in it. On a desktop that is not shown (apart.py)."""
-CHECK = {"seconds": 60, "needs": ["desk"], "parts": {"board": {}, "words": {}, "quest": {}, "asks": {}, "mouse": {"needs": ["desk", "windows"]}, "room": {"needs": ["desk", "windows"]}}}
+CHECK = {"seconds": 60, "needs": ["desk"], "parts": {"board": {}, "words": {}, "quest": {}, "asks": {}, "mouse": {"needs": ["desk", "windows"]}, "room": {"needs": ["desk", "windows"]}, "none": {}}}
 
 import json
 import os
@@ -296,6 +296,24 @@ def mouse(p):
     p.that("a click tries the step", click(t, "Try it in the room") and t.until(lambda: "> 1 ✓ First see" in words(t)), words(t))
 
 
+def none(p):
+    """The real program, where it can make none: on Linux there is no fence yet, and on Windows a quest with Git is tried on a PC that
+    has no Git."""
+    os.environ.pop("WEAVEROS_CHECK_ROOM", None)
+    if system.WINDOWS:
+        os.environ["PATH"] = os.pathsep.join(d for d in os.environ["PATH"].split(os.pathsep) if "git" not in d.lower())
+    t = p.begin()
+    t.key(F3)
+    t.until(lambda: page(t))
+    typed(t, "yesterday" if system.WINDOWS else "wrong place")
+    t.until(lambda: "|" in words(t) and "\n> ○ " in words(t))
+    t.key(apart.ENTER)
+    t.until(lambda: "what a practice room is" in words(t))
+    t.key(apart.ENTER)
+    why = "it is not on this PC" if system.WINDOWS else "there is no practice room on Linux yet"
+    p.that("a room that cannot be made says why, in the room's own words, and nothing waits for it", t.until(lambda: why in words(t) and "The page can be read without it." in words(t)) and "being made" not in words(t), words(t))
+
+
 def room(p):
     os.environ.pop("WEAVEROS_CHECK_ROOM", None)
     t = p.begin()
@@ -324,7 +342,7 @@ def room(p):
     p.that("when the terminal ends, the room is gone with all that was in it", until(lambda: not t.running(), 10) and until(lambda: not os.path.isdir(rooms) or not os.listdir(rooms), 15), os.listdir(rooms) if os.path.isdir(rooms) else "")
 
 
-PARTS = {"board": (board, {}), "words": (looked_up, {}), "quest": (quest, {}), "asks": (asks, {}), "mouse": (mouse, {}), "room": (room, {})}
+PARTS = {"board": (board, {}), "words": (looked_up, {}), "quest": (quest, {}), "asks": (asks, {}), "mouse": (mouse, {}), "room": (room, {}), "none": (none, {})}
 
 if __name__ == "__main__":
     sys.exit(own.tried(Part, PARTS))

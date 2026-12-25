@@ -106,7 +106,7 @@ void Terminal::read_answers() {
     if (const auto all = Kept::from_text(row); all && all->map()) {
       const auto text_of = [&](const char* name) { const Kept* v = all->find(name); return v && v->as_text() ? *v->as_text() : std::string{}; };
       if (text_of("instead") == "yes") std::erase_if(_sent, [&](const Sent& s) { return s.question == text_of("question") && !s.says; });
-      _sent.push_back({text_of("question"), text_of("answer"), text_of("kind") == "says", text_of("at"), text_of("asked"), text_of("since"), text_of("letter") != "no", text_of("to"), std::atoi(text_of("had").c_str()), text_of("over")});
+      _sent.push_back({text_of("question"), text_of("answer"), text_of("kind") == "says", text_of("at"), text_of("asked"), text_of("since"), text_of("letter") != "no", text_of("to"), text_of("had").empty() ? -1 : std::atoi(text_of("had").c_str()), text_of("over")});
     }
   if (const auto seen = Kept::from_text(whole_file(Place::here().own() / "talks-seen.json")); seen && seen->map()) {
     _talks_known = true;

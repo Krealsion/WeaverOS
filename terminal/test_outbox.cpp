@@ -121,6 +121,9 @@ ZEN_TEST("what was said here was heard once it stands in the talk, whatever the 
   ZEN_CHECK_SAME(heard(row(1, R"("ask": "So?", "answer": "", "answered": "x", "done": "")"), {sent("q1: a) yes", 0)}), "x");
   ZEN_CHECK_SAME(heard(row(1, R"("ask": "So?", "answer": "", "answered": "", "done": "2026-12-25 00:05")"), {sent("q1: a) yes", 0)}), "x"); // closed since
   ZEN_CHECK_SAME(heard(row(1, R"("ask": "So?", "answer": "yes", "answered": "2026-12-24 08:00", "done": "2026-12-24 09:00")"), {sent("q1 says: and now?", 1, "2026-12-24 09:00")}), "-"); // closed before it was said
+  // Rows from before there was a count: whatever the person was heard to say is all of them, or a question would wait for good.
+  ZEN_CHECK_SAME(heard(talk(""), {sent("q1: a) yes", -1), sent("q1: in other words", -1)}), "xx");
+  ZEN_CHECK_SAME(heard(row(1, R"("ask": "So?", "answer": "", "answered": "", "done": "")"), {sent("q1: a) yes", -1)}), "-");
   std::string much;
   for (int i = 0; i < 300; ++i) much += "," + said("krealsion", "says", "word " + std::to_string(i));
   ZEN_CHECK_SAME(heard(talk(much), {sent("q1 says: word 299", 300), sent("q1 says: one more", 301)}), "x-"); // of a talk that is longer than what is shown

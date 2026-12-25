@@ -34,6 +34,8 @@
 namespace terminal {
 
 namespace {
+std::function<zen::Rectangle()> the_panel_box; ///< the first window's
+
 constexpr UINT show_yourself = WM_APP + 1, quit_yourself = WM_APP + 2;
 constexpr int the_hotkey = 1;
 
@@ -218,6 +220,7 @@ Panel::Panel(const std::filesystem::path& data, std::string title, bool tried) :
   _->ear = ::CreateWindowExW(0, _->name.c_str(), L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, c.hInstance, nullptr);
   if (_->ear) ::SetWindowLongPtrW(_->ear, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(_.get()));
   hear_closing(this);
+  the_panel_box = [this] { return box(); };
 }
 void Panel::on_news(std::function<void()> what) { _->news = std::move(what); }
 void Panel::news() {
@@ -229,7 +232,7 @@ void Panel::put_away() {
 }
 
 Panel::~Panel() {
-  hear_closing(nullptr);
+  hear_closing(nullptr), the_panel_box = nullptr;
   if (_->ear) ::DestroyWindow(_->ear); // its hotkey goes with it
   ::UnregisterClassW(_->name.c_str(), ::GetModuleHandleW(nullptr));
 }
@@ -393,7 +396,24 @@ zen::Sides unseen_of(void* sdl) {
   return {double(seen.left - all.left), double(seen.top - all.top), double(all.right - seen.right), double(all.bottom - seen.bottom)};
 }
 
-double larger() { return 1; }
+/// Letters are as large to the eye on a screen of 150 % as on one of 100 %. The one that the window is on.
+double larger() {
+  static double was = 1;
+  static ULONGLONG looked = 0;
+  if (const ULONGLONG now = ::GetTickCount64(); looked && now - looked < 250) return was;
+  else looked = now;
+  bool said = false;
+  const auto all = screens_said(&said);
+  if (said) {
+    if (const int n = the_panel_box ? screen_with(the_panel_box(), all) : -1; n >= 0) was = all[std::size_t(n)].scale;
+    return was;
+  }
+  const zen::Rectangle at = the_panel_box ? the_panel_box() : zen::Rectangle{};
+  if (at.width <= 0) return was;
+  UINT x = 96, y = 96;
+  if (SUCCEEDED(::GetDpiForMonitor(::MonitorFromPoint({LONG(at.center().x), LONG(at.center().y)}, MONITOR_DEFAULTTONEAREST), MDT_EFFECTIVE_DPI, &x, &y))) was = double(x) / 96;
+  return was;
+}
 bool quit_is_the_systems() { return false; } // SDL says it of the last window that is closed
 std::string Panel::root_trouble() {
   std::lock_guard lock(_->root->m);

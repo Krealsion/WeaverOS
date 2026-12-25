@@ -102,6 +102,8 @@ def screens_(p):
     p.that("where one can use it", "Boxed or native?" in face.words(t, "decisions"), face.words(t, "decisions")[:200])
     screens(p, FIRST, LARGE, UPRIGHT)
     p.that("and it is out there again as soon as the screen is", t.until(lambda: where(t)["decisions"] == 2 and -1080 <= window(t)["box"][0] < 0), (where(t), window(t)))
+    screens(p, "0 0 2880 1620 150 DEL40F4-1", LARGE, UPRIGHT)
+    p.that("the first window's letters go by its screen, too", t.until(lambda: t.shows()["letters"] == 24), t.shows()["letters"])
     p.write("faces/full.txt", file(p).replace("full=no", "full=yes  letters=20"))
     p.that("what one writes into the file counts as it is saved", t.until(lambda: window(t).get("full") and window(t)["letters"] == 20 and window(t)["box"] == [-1080, -300, 1080, 1920]), window(t))
     p.write("faces/full.txt", file(p) + "window 1 screen=1\nwindow 3 at=here\n")

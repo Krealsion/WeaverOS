@@ -1,6 +1,7 @@
 // What a line means: every command against the session's own shapes, prose exactly as it was typed,
 // and each way a line can be wrong, which sends nothing.
 
+#include "keys.hpp"
 #include "line.hpp"
 #include "line_words.hpp"
 
@@ -315,6 +316,16 @@ ZEN_TEST("who knows other words for applications is told the ones here, and writ
   const std::string bare = std::string(folder) + char(std::filesystem::path::preferred_separator) + "garden.zip"; // with no space in it, and no quotes
   ZEN_CHECK_SAME(s.row("take " + bare), "ask @living.desk living.Take path=" + bare);
   ZEN_CHECK_SAME(s.row("take https://example.org/garden.zip"), std::string("ask @living.desk living.Take path=https://example.org/garden.zip"));
+}
+
+ZEN_TEST("a line for a shell goes there as it is, quotes and all, and is not looked into") {
+  Set s;
+  const std::string where = as_on_linux ? "types it in your shell, in a tab, and does not enter it | Enter there runs it, as you" : "types it in PowerShell, in a tab, and does not enter it | Enter there runs it, as you";
+  for (const char* line : {"git commit -m \"one", "echo 'a' | sort > x.txt", "$x = 3; shutdown now"}) {
+    ZEN_CHECK_SAME(s.row("shell " + std::string(line)), where);
+    ZEN_CHECK_SAME(s("shell " + std::string(line)).given.front(), std::string(line));
+  }
+  ZEN_CHECK_SAME(s.row("shell"), std::string("opens a shell in a tab"));
 }
 
 ZEN_TEST("root is opened by its own word alone") {

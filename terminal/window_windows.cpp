@@ -123,15 +123,17 @@ struct Panel::Impl {
       return Beside::keys_to(to);
     } else if (d.dwData == 3) {
       float x = 0, y = 0;
-      int down = -1;
-      std::istringstream(said) >> x >> y >> down;
+      int down = -1, which = SDL_BUTTON_LEFT;
+      std::istringstream parts(said);
+      parts >> x >> y >> down;
+      if (int other = 0; parts >> other) which = other;
       SDL_Window** const every = SDL_GetWindows(nullptr);
       SDL_WindowID w = to;
       for (int i = 0; !w && every && every[i]; ++i)
         if (!Beside::is(SDL_GetWindowID(every[i]))) w = SDL_GetWindowID(every[i]);
       SDL_free(every);
       e.type = SDL_EVENT_MOUSE_MOTION, e.motion.windowID = w, e.motion.x = x, e.motion.y = y;
-      if (down >= 0) SDL_PushEvent(&e), e = {}, e.type = down ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP, e.button.windowID = w, e.button.button = SDL_BUTTON_LEFT, e.button.down = down != 0, e.button.x = x, e.button.y = y;
+      if (down >= 0) SDL_PushEvent(&e), e = {}, e.type = down ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP, e.button.windowID = w, e.button.button = Uint8(which), e.button.down = down != 0, e.button.x = x, e.button.y = y;
     } else {
       int code = 0, down = 0, again = 0, with = 0;
       std::istringstream(said) >> code >> down >> again >> with;
@@ -549,6 +551,14 @@ std::string open_text(const std::filesystem::path& file) {
   // Nothing opens a .txt by itself here: Windows' own editor is there all the same.
   const auto plain = reinterpret_cast<INT_PTR>(::ShellExecuteW(nullptr, L"open", L"notepad.exe", (L"\"" + file.wstring() + L"\"").c_str(), nullptr, SW_SHOWNORMAL));
   return plain > 32 ? std::string{} : std::format("Windows opened nothing for it: error {}", done);
+}
+std::string show_in_folder(const std::filesystem::path& file) {
+  // Its name has no quote in it, as Windows takes none in one.
+  std::filesystem::path whole = file;
+  whole.make_preferred();
+  if (whole.native().find(L'"') != std::wstring::npos) return "that is no name of a file";
+  const auto done = reinterpret_cast<INT_PTR>(::ShellExecuteW(nullptr, L"open", L"explorer.exe", (L"/select,\"" + whole.wstring() + L"\"").c_str(), nullptr, SW_SHOWNORMAL));
+  return done > 32 ? std::string{} : std::format("Windows opened no folder for it: error {}", done);
 }
 std::string begin_apart(const std::vector<std::string>& words) {
   // The last is a program's own line (`--run`), which goes as it is.

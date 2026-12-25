@@ -8,6 +8,7 @@
 
 #include "arrangement.hpp"
 #include "keys.hpp"
+#include "pointing.hpp"
 
 #include <zengine/ui/components.hpp>
 #include <zengine/ui/interface.hpp>
@@ -46,6 +47,7 @@ struct PageRow {
   std::string words;
   Tone tone = Tone::Plain;
   std::string right; ///< at the end of the row, faintly
+  bool example = false; ///< a line of help's that could stand on one's own prompt: the right button offers that
   bool theirs = false; ///< somebody else's words, with a bar beside them that no words can draw
   int rows = 0;     ///< at most so many of the window's, and a sign that there is more; 0: as many as it takes
   std::vector<Deed> deeds = {};
@@ -107,6 +109,9 @@ public:
   const zen::Rectangle& caret() const;
   std::function<void(const std::string& id)> on_choose;
   std::function<void()> on_clicked_in; ///< something in it was done by a click
+  Hands* hands = nullptr; ///< for what is named in somebody's words
+  /// Each thing that is seen in its words, and the middle of it.
+  std::vector<std::pair<Thing, zen::Vector2>> things() const;
   std::vector<Stroke> heard();
   std::function<bool(const Stroke&)> not_mine;
   std::string words() const override; ///< all of it, for a check

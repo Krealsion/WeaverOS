@@ -38,6 +38,25 @@ makes the letters larger or smaller for now, and what you choose with the mouse 
 Every answer has a number: `r3` is the third, and `$r3.name` is its field `name` in a later line. A question that is refused says why. One whose answer never came is **not
 known**: it may have been done. Look, with `status` or `log`, before you do it again.
 
+## What is named can be clicked
+
+A command in a letter, an answer, the log or a page is not only letters: it has a thin line under it, or a rim where there are buttons. So has a line for PowerShell, and a file or a folder that is there.
+
+| | The mouse at it | A click | The right button, beside copying it |
+|---|---|---|---|
+| **A command**: a row in a block, or in `backticks` | what it would do, by the words that the row under the line has | puts it on your line | runs it; says what it does; begins a word or a key of yours with it |
+| **Rows of commands** in one block | which of them it is | puts this one on your line, and the next one once it has gone well | runs them one after the other, until one goes wrong |
+| **A line for a shell** | that it is none of WeaverOS's words | puts it on your line with `shell` before it: `Enter` types it in PowerShell, in a tab, and `Enter` there runs it | types it there and enters it |
+| **A file or a folder** | how large, and from when | shows it: a page is read here, a picture and a folder the system opens; of anything else its folder | opens its folder; for a .zip, `take` with it on your line |
+
+- **A click runs nothing.** `Enter` does, or "Run it" in the menu, which has the whole line as it will be run at its top. If it has come to mean something else by then, nothing is done, and it is said.
+- **What you were writing is kept.** `Ctrl+Z` or `Escape` has it back, and after `Enter` it stands there again by itself. `Escape` also lets go of the rows that were to come.
+- **The words are somebody else's.** A line in which something does not show, letters that look like others, one that goes on far to the right, half of one, and one that names another PC are no things, and stay letters. So does `root`, and all that a program in a tab shows.
+- To choose words with the mouse, drag, also when you begin on one of these.
+- On [help](#help)'s pages a click explains the part that it is at. The right button has the whole example, for your own line.
+
+`shell <line>` is a word of its own: it types the line in PowerShell, or in your shell on Linux, in a tab, and leaves the last `Enter` to you. `shell` alone opens one.
+
 ## The words
 
 `help` has those you need first, `help get` says what one wants, and `help all`, or `F3`, opens [help](#help). Most are the words of the agents' [guest tool](../kit/guest/README.md), whose page says what each does. These are the person's:
@@ -52,6 +71,7 @@ known**: it may have been done. Look, with `status` or `log`, before you do it a
 | `push`, `commit`, `commits`, `pulls` | [your repositories](git.md) |
 | `needs`, `needs agents` | [what WeaverOS wants from outside](setup.md#what-it-wants-from-outside), and getting it |
 | `run <program> ...`, `open <program> ...` | [a program](#programs-in-it), in a tab or in a window of its own |
+| `shell <line>`, `shell` | [a line for PowerShell](#what-is-named-can-be-clicked), typed there and not entered; or only a shell |
 | `desk`, `desk-is <path>` | [your desk](#the-desk), and where it is |
 | `add <name>`, `pass <name>`, `hold <agent>`, `hold all` | [agents](agents.md): let one in, also from another Windows account; turn one away |
 | `prose-to <name>`, `share-log <name>`, `call-me <name>` | who plain words go to; who else may read your own log; another name for you |

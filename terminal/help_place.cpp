@@ -78,6 +78,7 @@ void Terminal::toggle_help() {
   h.book = HelpBook::read(place.source / "help"), h.known = Known::read(place.own() / "quests.json"), h.from = from;
   InPlace& in = _in[over_all];
   in.view = &_places->add<PlaceView>();
+  in.view->hands = &_hands;
   in.view->on_choose = [this](const std::string& id) { help_chosen(id, true); };
   in.view->on_clicked_in = [this] { _pages_old = true; };
   in.view->on_part = [this](const std::string& id) { _help->on = _help->on == id ? "" : id, _help->writes = Writes::None, _pages_old = true; };
@@ -618,7 +619,7 @@ Page Terminal::word_page() {
   }
   const auto step = [&](const HelpStep& s, const std::string& name) {
     if (!s.say.empty()) rows.push_back(sentence(s.say));
-    if (!s.type.empty()) put_line(rows, name, s.type, parts_of(s.type, &s, h.book), "  > ", Tone::Strong);
+    if (!s.type.empty()) put_line(rows, name, s.type, parts_of(s.type, &s, h.book), "  > ", Tone::Strong), rows.back().example = true;
     if (!s.shows.empty()) put_line(rows, name + "-came", as_seen(joined(s.shows)), parts_of_shown(as_seen(joined(s.shows)), s), "", Tone::Faint);
     if (_detail.is.size() && (h.pointed.empty() ? h.on : h.pointed).starts_with(name)) rows.push_back(sentence(_detail.of + ":  " + _detail.is));
     if (!s.so.empty()) rows.push_back(sentence(s.so));

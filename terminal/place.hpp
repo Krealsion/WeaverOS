@@ -56,6 +56,8 @@ void caret_is_at(const zen::Rectangle& where);
 unsigned long own_process();
 /// Have the system open this text in whatever the person opens texts with. What went wrong, or nothing.
 std::string open_text(const std::filesystem::path& file);
+/// Have it show the folder that this is in, with it chosen there where that can be. What went wrong, or nothing.
+std::string show_in_folder(const std::filesystem::path& file);
 /// How large the terminal's window is at first: across the top of the screen on Windows, and as windows are on Linux.
 void first_size(int* wide, int* tall);
 /// This program once more, for itself: it is there when this one is not. What went wrong, or nothing.

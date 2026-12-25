@@ -17,7 +17,8 @@ ZEN_TEST("each action has a name of its own, a sentence, and keys that are some"
   for (const Action& a : actions()) {
     ZEN_CHECK(ids.insert(a.id).second);
     ZEN_CHECK(*a.name && *a.says);
-    ZEN_CHECK_SAME(std::string(a.id) + " " + (Keys().chords(a.id).empty() ? "has none" : "has one"), std::string(a.id) + " has one");
+    const char* wants = a.where == Action::Where::Thing ? " has none" : " has one"; // those are in a menu
+    ZEN_CHECK_SAME(std::string(a.id) + (Keys().chords(a.id).empty() ? " has none" : " has one"), a.id + std::string(wants));
   }
 }
 

@@ -135,6 +135,8 @@ bool Terminal::open_window(int n, const WindowRow& row, const Rectangle& box) {
   own.window = std::move(made), own.box = box, own.is_full = row.full;
   own.places = &own.window->ui().root().add<Places>();
   own.places->boxes = [this, n](const Rectangle& room) { return lay_window(n, room); };
+  own.hands.find = _hands.find, own.hands.click = _hands.click, own.hands.menu = _hands.menu;
+  own.window->ui().root().add<ThingCard>(&own.hands, [this](const Hands::Pointed& p) { return about(p); }).pin(Spot::TopLeft).size(fill(), fill());
   own.window->rests_at([this, n](const Rectangle& hand, std::optional<Moves> x, std::optional<Moves> y) {
     std::vector<Rectangle> others;
     if (_full) others.push_back(_panel->box());
@@ -232,6 +234,7 @@ void Terminal::window_to_next_screen(int n) {
 
 void Terminal::windows_begin(double dt) {
   for (auto& [n, own] : _beside) {
+    own.hands.news = _hands.news, own.hands.rims = _hands.rims;
     own.window->begin(dt);
     // A click on what takes no keys leaves them with nobody: they are the place's that it is in.
     if (std::ranges::none_of(_in, [n](const auto& each) { return each.second.window == n && each.second.view->has_keys(); }))

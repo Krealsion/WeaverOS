@@ -450,6 +450,7 @@ std::string open_text(const fs::path& file) {
   std::thread([id] { (void)::waitpid(id, nullptr, 0); }).detach();
   return {};
 }
+std::string show_in_folder(const fs::path& file) { return open_text(file.parent_path()); }
 std::string begin_apart(const std::vector<std::string>& words) {
   std::vector<std::string> all{Place::here().file.string()};
   all.insert(all.end(), words.begin(), words.end());

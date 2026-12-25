@@ -204,6 +204,7 @@ const std::vector<Command>& commands() {
       {"commit", "what is changed in your repositories and in no commit yet, and the commit of it after your yes, in a tab", "", "", {{"words", What::Rest, "", false}}},
       {"commits", "what is new in your repositories since it was last sent, in a tab; `commits --since yesterday`: since then", "", "", {{"words", What::Rest, "", false}}},
       {"run", "a text program, in a tab of this window", "", "", {{"program", What::Rest}}},
+      {"shell", "a line for PowerShell, or for your own shell on Linux: typed there, in a tab, and not entered. `shell` alone opens one", "", "", {{"line", What::Rest, "", false}}},
       {"open", "the same in a window of its own, which goes on without this one", "", "", {{"program", What::Rest}}},
       {"desk", "your desk, in a tab of its own; Ctrl+Shift+D goes there and back. A line that is picked in it comes to the prompt here", "", "", {}},
       {"desk-is", "where the desk is: its desk.py", "", "", {{"path", What::Rest}}},

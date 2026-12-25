@@ -6,6 +6,7 @@
 
 #include "undo.hpp"
 #include "keys.hpp"
+#include "pointing.hpp"
 
 #include <zengine/ui/components.hpp>
 #include <zengine/ui/interface.hpp>
@@ -48,6 +49,7 @@ public:
   void take(std::vector<Stroke> next) { _waits.insert(_waits.end(), next.begin(), next.end()); }
   zen::Key back_key = zen::Key::Z, forth_key = zen::Key::Y; ///< with Ctrl; which they are goes by the keyboard's letters
   std::size_t caret() const { return _caret; }
+  void caret_to(std::size_t at) { _caret = _anchor = std::min(at, _text->size()), _blink = 0, _undo.after(_caret); }
   /// Enter went down, and was not already down when the window came up.
   std::function<void()> on_enter;
   /// The text was changed by the person.
@@ -105,11 +107,13 @@ struct Said {
   By by = By::Terminal;
   std::string who;   ///< in the margin
   std::string words; ///< may be many lines; no letter in it steers anything
+  std::vector<Thing> things = {}; ///< what in it can be clicked, as it was looked at last
+  std::uint64_t looked = 0;       ///< and when that was, by the number that Hands has
 };
 
 class Scrollback : public zen::Component {
 public:
-  Scrollback() { size(zen::fill(), zen::fill()); }
+  Scrollback();
   void say(Said said);
   void clear();
   const std::deque<Said>& all() const { return _all; }
@@ -119,6 +123,10 @@ public:
   std::size_t most = 5000; ///< things said, the oldest let go of first
   bool ctrl = false; ///< it is held: the wheel then makes the letters larger
   std::function<void(int)> on_larger; ///< by so many; less than 0: smaller
+  Hands* hands = nullptr; ///< for what is named in the words
+  /// Where each thing stands that is seen now: its line, and the middle of its first row. For a check.
+  std::vector<std::pair<Thing, zen::Vector2>> spots() const;
+  const zen::Layout* menu() const { return ui() ? ui()->open_menu_now() : nullptr; } ///< the one that is open in this window, whoever opened it
   std::string words() const override;
 
 protected:
@@ -132,9 +140,15 @@ protected:
   bool covers() const override { return true; }
   bool takes_focus() const override { return true; }
   bool focus_on_click() const override { return false; } // the line keeps the keyboard
-  zen::Cursor cursor(zen::Vector2) const override { return zen::Cursor::Words; }
+  zen::Cursor cursor(zen::Vector2 at) const override { return thing_at(at) ? zen::Cursor::Hand : zen::Cursor::Words; }
+  void update(double dt) override;
 
 private:
+  /// The things in the rows that are seen, row by row: `what(said, thing, box)`, until it says false.
+  template <class F> void each_thing(F what) const;
+  const Thing* thing_at(zen::Vector2 where, const Said** in = nullptr, zen::Rectangle* box = nullptr) const;
+  void look_for_things();
+  bool clicked_only() const;
   struct Row {
     std::size_t said, from, to, in;
     bool first;
@@ -158,6 +172,7 @@ private:
   std::size_t _who = 10; ///< letters kept for who said it: as many as the longest name wants, within reason
   std::size_t _up = 0; ///< rows up from the end
   Place _from, _to;
+  zen::Vector2 _pressed; ///< where the button went down: who hardly moved before it came up clicked, and chose nothing
 };
 
 } // namespace terminal

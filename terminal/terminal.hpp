@@ -13,6 +13,7 @@
 #include "editor.hpp"
 #include "errand.hpp"
 #include "line.hpp"
+#include "looks.hpp"
 #include "link.hpp"
 #include "look.hpp"
 #include "outbox.hpp"
@@ -20,6 +21,7 @@
 #include "pane.hpp"
 #include "place.hpp"
 #include "place_view.hpp"
+#include "pointing.hpp"
 #include "window.hpp"
 
 #include <options.hpp>
@@ -160,6 +162,7 @@ private:
   // ---- places in windows of their own (own_window.cpp) ----
   static constexpr int of_full = 1000; ///< the whole screen's places are counted from there, so that no two have one number
   struct OwnWindow {
+    Hands hands; ///< the same things and deeds as in the first window, and where the mouse is in this one
     std::unique_ptr<Beside> window;
     Places* places = nullptr;
     zen::Rectangle box; ///< where it was put, or came to rest
@@ -305,13 +308,47 @@ private:
     std::string from; ///< whose words it is, as the desk says
     std::string put;  ///< as it came
   };
-  void put(const std::string& line, Stands what);
+  /// `by_hand`: the person clicked for it, so it is their own, and Ctrl+Z has back what stood there.
+  void put(const std::string& line, Stands what, bool by_hand = false);
   void put_back(); ///< what stood there before
   void let_go(const char* what); ///< the desk is told what became of its line, and it is the person's own from here on
   void tell_desk(const std::string& id, const char* is, const std::string& why = {});
-  // ---- lines of the desk's for a shell: typed there, and entered by the person ----
+  // ---- what is named in somebody's words, and can be clicked (things.hpp, clicks.cpp) ----
+  void set_up_hands();
+  void no_card();
+  void look_at_things();
+  std::vector<ThingCard::Row> about(const Hands::Pointed& p);
+  Resolved resolved_for(const std::string& line);
+  void put_by_hand(const std::string& line, const std::string& from, std::vector<std::string> rest);
+  void show_file(const std::string& path);
+  void open_outside(const std::string& path, bool in_its_folder);
+  std::vector<MenuRow> menu_of(const Thing& t, const std::vector<std::string>& rest, const std::string& from);
+  static std::vector<Thing> as_block(const Thing& one, const std::vector<std::string>& rest);
+  static std::string about_shell(const std::string& line);
+  void run_as_shown(const std::string& line, const Resolved& shown);
+  void remember(const std::string& typed); ///< for Up, and for the next time
+  /// Rows of commands that belong together: the next comes once the one before it has ended well.
+  struct Chain {
+    std::string from, now;         ///< `now`: the one that stands on the line, or was done last
+    std::vector<std::string> rest;
+    int many = 0;
+    bool by_itself = false;        ///< each is done without being entered: the person saw them all, and said so
+    bool next = false;             ///< one is to come onto the line
+    std::string waits_for;         ///< the label of its answer
+    const Pane* pane = nullptr;    ///< or the program that it runs
+    bool for_kit = false;          ///< or what the kit does for it
+    bool under_way() const { return !waits_for.empty() || pane || for_kit; }
+  };
+  void look_at_chain();
+  void chain_is_under_way(const Resolved& r);
+  void chain_hears(const std::string& label, bool good);
+  void chain_goes_on(bool good);
+  void chain_ends(bool good);
+  bool chain_let_go();
+  // ---- lines for a shell, the desk's or one's own: typed there, and entered by the person ----
   struct ForShell {
-    std::string id, from, odd;
+    std::string id, from, odd; ///< no id: it is none of the desk's
+    bool enters = false;       ///< the person said "run it": it is entered once it stands there as it was sent
     std::vector<std::string> lines;
     std::size_t at = 0; ///< which of them it is about now
     enum class Is {
@@ -325,6 +362,8 @@ private:
     bool touched = false, as_sent = true;
   };
   void for_shell(const Handed& h);
+  void to_shell(const std::vector<std::string>& lines, const std::string& from, bool enters = false); ///< no lines: only a shell
+  void into_shell(std::optional<ForShell> l, const std::filesystem::path& in);
   void look_at_lines(Tab& tab);
   void shell_hears(Tab& tab, const std::vector<Stroke>& strokes);
   void tell_of(const ForShell& l, const char* is, const std::string& why = {});
@@ -397,6 +436,12 @@ private:
   bool _desk_again = false;
   const Pane* _before_desk = nullptr;                   ///< where Ctrl+Shift+D goes back to; null: You
   Scrollback* _back = nullptr;
+  Hands _hands;
+  std::unique_ptr<Looks> _looks;
+  std::uint64_t _looks_were = 0;
+  std::optional<Chain> _chain;
+  bool _typed_since = false;   ///< on the line, since something was entered
+  bool _errand_failed = false;
   Places* _places = nullptr;
   zen::Layout* _you = nullptr;
   zen::Rectangle _you_box; ///< where that stands in the window

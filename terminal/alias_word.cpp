@@ -63,13 +63,8 @@ const Aliases::Row* row_meant(const Aliases& all, const std::string& name, const
 
 /// A session, programs and a desk: what is wrong with a line even so is wrong with it on any day.
 Around with_all_there(const Around& a, const Aliases& aliases) {
-  Around out;
-  out.aliases = &aliases;
-  out.standing = {true, a.standing.name.empty() ? "you" : a.standing.name, "", 1};
-  out.prose_to = "somebody", out.folder = a.folder, out.key = a.key;
-  out.find = [](const std::string& command) { return Found{std::filesystem::path(command).native(), {}, {}}; };
-  out.desk = [] { return Found{std::filesystem::path("desk").native(), {}, {}}; };
-  return out;
+  Around out = any_day(a);
+  return out.aliases = &aliases, out;
 }
 /// The phrase as somebody would type it: each place with this in it, or with its own name.
 std::string as_said(const Aliases::Row& r, const char* in_places) {

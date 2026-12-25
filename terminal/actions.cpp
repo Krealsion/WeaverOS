@@ -21,7 +21,7 @@ std::size_t at_of(std::string_view id) {
 constexpr std::pair<const char*, Key> named[] = {{"plus", Key::Equals}, {"minus", Key::Minus}, {"pageup", Key::PageUp}, {"pagedown", Key::PageDown}, {"up", Key::Up}, {"down", Key::Down}, {"left", Key::Left},
                                                  {"right", Key::Right}, {"enter", Key::Enter}, {"escape", Key::Escape}, {"tab", Key::Tab}, {"space", Key::Space}, {"home", Key::Home}, {"end", Key::End},
                                                  {"backspace", Key::Backspace}, {"delete", Key::Delete}, {"insert", Key::Insert}};
-constexpr const char* groups[] = {"Everywhere, also in a program's tab", "At your line", "In a program's tab", "In a place beside it", "The line's own"};
+constexpr const char* groups[] = {"Everywhere, also in a program's tab", "At your line", "In a program's tab", "In a place beside it", "The line's own", "With what is named in a letter or an answer: pointed at it says what it is, and a right click has these"};
 } // namespace
 
 const std::vector<Action>& actions() {
@@ -63,6 +63,16 @@ const std::vector<Action>& actions() {
       {"complete", "Complete", "completes the word, or puts a slip right", "Tab", Where::Line},
       {"line-before", "Line before", "a line that you entered before; Down goes on again", "Up", Where::Line},
       {"undo", "Undo", "takes back what was typed over, replaced or entered; Ctrl+Y does it again", "Ctrl+Z", Where::Line},
+      {"put-it", "Put it on my line", "a click on a command does that, and runs nothing: Enter does. Ctrl+Z has back what stood there", "", Where::Thing},
+      {"run-it", "Run it", "just as it is shown", "", Where::Thing},
+      {"run-all", "Run them one after the other", "rows that belong together, until one goes wrong", "", Where::Thing},
+      {"run-in-tab", "Run it in a tab", "a line for a shell: typed there, and entered once it stands there as it was", "", Where::Thing},
+      {"what-is-it", "What does it do?", "what help has about its word", "", Where::Thing},
+      {"name-it", "Make it a word of mine", "begins an alias with it, whose name is yours to write", "", Where::Thing},
+      {"key-it", "Make it a key of mine", "the same for a key with Ctrl", "", Where::Thing},
+      {"show-it", "Show it", "a click on a file or a folder does that: a page is read here, a picture and a folder are opened", "", Where::Thing},
+      {"in-folder", "Open its folder", "with the file chosen in it", "", Where::Thing},
+      {"copy-it", "Copy it", "the whole line, or the whole path", "", Where::Thing},
   };
   return all;
 }
@@ -161,6 +171,10 @@ Keys Keys::from(const std::string& text) {
       wrong("that key is the line's own, and stays");
       continue;
     }
+    if (actions()[which].where == Where::Thing) {
+      wrong("that is done by the mouse, and has no key yet");
+      continue;
+    }
     std::vector<Chord> chords;
     bool good = true;
     for (std::size_t from = 0; good && !keys.empty() && small(keys) != "none" && from <= keys.size();) {
@@ -231,7 +245,7 @@ std::string Keys::shown() const {
   for (int g = 0; g < int(std::size(groups)); ++g) {
     std::string rows;
     for (std::size_t i = 0; i < actions().size(); ++i)
-      if (int(actions()[i].where) == g) rows += std::format("  {:<{}}  {:<14} {}\n", _words[i].empty() ? "(no key)" : _words[i], std::max<std::size_t>(widest, 8), actions()[i].id, actions()[i].says);
+      if (int(actions()[i].where) == g) rows += std::format("  {:<{}}  {:<14} {}\n", actions()[i].where == Where::Thing ? "" : _words[i].empty() ? "(no key)" : _words[i], std::max<std::size_t>(widest, 8), actions()[i].id, actions()[i].says);
     if (!rows.empty()) out += std::string(out.empty() ? "" : "\n") + groups[g] + "\n" + rows;
   }
   return out + "\nThe word in the middle is what keys.txt calls it: `keys open`, and there `desk = Ctrl+Shift+Q`.";
@@ -242,7 +256,7 @@ std::string Keys::made() {
                     "# Ctrl, Alt or Shift, and a letter, a digit, F1 to F12, Plus, Minus, Left, Right, Up, Down, PageUp, PageDown, Space.\n"
                     "# Two keys with a comma between them both do it; `none` takes the key away. It counts as soon as you save.\n";
   for (const Action& a : actions())
-    if (a.where != Where::Line) out += std::format("\n# {}\n#{} = {}\n", a.says, a.id, a.keys);
+    if (a.where != Where::Line && a.where != Where::Thing) out += std::format("\n# {}\n#{} = {}\n", a.says, a.id, a.keys);
   return out;
 }
 

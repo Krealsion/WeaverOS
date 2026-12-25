@@ -278,11 +278,24 @@ class Seat:
     def put_window(self, window, x, y, w, h):
         self.desktop.there.submit(lambda: u.SetWindowPos(W.HWND(window), None, x, y, w, h, 0x14)).result()
 
-    def click(self, x, y):
-        """The left button down and up there, in the window's own pixels."""
+    def click(self, x, y, button=1):
+        """A button down and up there, in the window's own pixels: 1 the left one, 3 the right."""
         for down in (-1, 1, 0):
-            self.send(3, "%d %d %d" % (x, y, down))
+            self.send(3, "%d %d %d %d" % (x, y, down, button))
             time.sleep(0.05)
+
+    def point(self, x, y):
+        self.send(3, "%d %d -1" % (x, y))
+
+    def pull(self, x, y, to_x, to_y):
+        """The left button down there, the mouse to there, and up."""
+        self.send(3, "%d %d -1" % (x, y))
+        self.send(3, "%d %d 1" % (x, y))
+        for i in range(1, 6):
+            time.sleep(0.04)
+            self.send(3, "%d %d -1" % (x + (to_x - x) * i / 5, y + (to_y - y) * i / 5))
+        time.sleep(0.04)
+        self.send(3, "%d %d 0" % (to_x, to_y))
 
     def type(self, words):
         self.send(1, words)

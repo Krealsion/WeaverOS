@@ -158,6 +158,7 @@ void Terminal::set_up_places() {
       if (const auto was = were.find(place); was != were.end()) in = std::move(was->second);
       in.window = n;
       in.view = &(n ? _beside[n].places : _places)->add<PlaceView>();
+      in.view->hands = n ? &_beside[n].hands : &_hands;
       in.view->on_choose = [this, place](const std::string& id) { choose_row(place, id); };
       in.view->on_clicked_in = [this] { _pages_old = true; };
       in.view->not_mine = [this](const Stroke& s) { return _keys.wants(s); };
@@ -963,7 +964,7 @@ bool Terminal::words_go() const {
 /// A line for the person to go on with. What stood there comes back after it.
 void Terminal::begin_line(const std::string& line) {
   if (_front >= 0) to_front(-1);
-  put(line, {"", "", line}), go_to(arrangement().you());
+  _chain.reset(), put(line, {"", "", line}, true), go_to(arrangement().you());
 }
 
 /// An answer of the session's that a place wants. False: it was asked for by somebody else.

@@ -1,4 +1,5 @@
 #include "alias_word.hpp"
+#include "keys.hpp"
 #include "line_words.hpp"
 
 #include <zen/serialize.hpp>
@@ -460,6 +461,13 @@ Resolved resolve(const std::string& typed, const Around& a) {
       r.does = std::move(plan.does), r.note = std::move(plan.then);
       return r;
     }
+    if (first == "shell") { // what is in it is the shell's to read, quotes and all
+      const std::string rest = trimmed(line.substr(words.front().end));
+      r.kind = Kind::Local, r.command = command_named("shell"), r.given = {rest};
+      r.does = rest.empty() ? std::string("opens a shell in a tab") : std::string("types it in ") + (as_on_linux ? "your shell" : "PowerShell") + ", in a tab, and does not enter it";
+      r.note = rest.empty() ? "" : "Enter there runs it, as you";
+      return r;
+    }
     if (open) return wrong(std::move(r), "a quote is opened and not closed", line + "\"");
     if (first == "desk" && words.size() == 1) {
       if (a.desk_runs) return r.kind = Kind::Program, r.desk = true, r.given = {"desk"}, r;
@@ -486,6 +494,16 @@ Resolved resolve(const std::string& typed, const Around& a) {
     }
   }
   return prose(std::move(r), typed, a);
+}
+
+Around any_day(const Around& a) {
+  Around out;
+  out.aliases = a.aliases, out.folder = a.folder, out.key = a.key;
+  out.standing = {true, a.standing.name.empty() ? "you" : a.standing.name, "", 1};
+  out.prose_to = "somebody";
+  out.find = [](const std::string& command) { return Found{zen::detail::path_of(command).native(), {}, {}}; };
+  out.desk = [] { return Found{zen::detail::path_of("desk").native(), {}, {}}; };
+  return out;
 }
 
 bool same(const Resolved& a, const Resolved& b) {

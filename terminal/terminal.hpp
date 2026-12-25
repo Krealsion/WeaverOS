@@ -19,6 +19,7 @@
 #include "pane.hpp"
 #include "place.hpp"
 #include "place_view.hpp"
+#include "steps.hpp"
 #include "window.hpp"
 
 #include <options.hpp>
@@ -145,6 +146,7 @@ private:
   };
   struct Arranged {
     Arrangement is;
+    Steps steps; ///< that led to it
     std::filesystem::file_time_type stamp{};
   };
   Arrangement& arrangement() { return _arranged[_full].is; }
@@ -153,6 +155,14 @@ private:
   void read_arrangements(bool first = false);
   void read_answers();
   void keep_arrangement(); ///< as it is now, in its file
+  // ---- what hands do to them (hands.cpp) ----
+  /// Something in the arrangement is other than it `was`: it is shown so, kept in its file, and can be taken back by that name.
+  void changed(const std::string& name, const Arrangement& was, const std::string& run = {});
+  void take_back();
+  void do_again();
+  void came_back(const Arrangement& was); ///< all is shown as the arrangement is, which was that one
+  void look_at_hands();
+  void notice(std::string words); ///< at the top of the window, for some seconds
   void set_up_places();
   std::vector<std::pair<zen::Component*, zen::Rectangle>> lay_places(const zen::Rectangle& room);
   int at_place() const; ///< the one that has the keys
@@ -364,6 +374,8 @@ private:
   zen::Layout* _you = nullptr;
   zen::Rectangle _you_box; ///< where that stands in the window
   std::array<Arranged, 2> _arranged; ///< the strip's, and the whole screen's
+  std::string _notice;
+  std::chrono::steady_clock::time_point _noticed{};
   std::map<int, InPlace> _in;
   bool _pages_old = true;
   void look_at_rest(std::chrono::steady_clock::time_point now);

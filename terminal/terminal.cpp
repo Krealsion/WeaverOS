@@ -189,6 +189,7 @@ Terminal::Terminal() {
     if (!out.empty() && _front < 0) out += "  \xc2\xb7  " + _keys.of("next-tab");
     return out;
   }).font(mono).name("tabs");
+  head.add<Text>([this] { return _notice; }).color([this] { return amber(theme); }).font(mono).name("notice");
   head.add<Space>().width(fill());
   _bar = &head.add<Layout>().horizontal().spacing(14);
   _places = &root.add<Places>();
@@ -491,6 +492,7 @@ void Terminal::update(double dt) {
   if (!covered) look_at_door();
   look_at_room();
   look_at_places(dt);
+  look_at_hands();
   draw_head();
   look_at_closing();
   if (const std::string wrong = _panel->root_trouble(); !wrong.empty()) say(Said::By::Trouble, "", wrong);
@@ -1677,6 +1679,7 @@ void Terminal::write_told() {
   all["wide"] = width(), all["tall"] = height();
   all["rests"] = rests, all["alone"] = _alone ? arrangement().what(_alone) : "";
   all["line"] = _text;
+  all["notice"] = _notice, all["back"] = _arranged[_full].steps.next_back(), all["forth"] = _arranged[_full].steps.next_forth();
   all["standing"] = root.find("standing")->words();
   all["waiting"] = std::int64_t(_waiting);
   all["enter"] = _panel->enter_counts();

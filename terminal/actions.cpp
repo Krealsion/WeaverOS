@@ -47,6 +47,8 @@ const std::vector<Action>& actions() {
       {"line-down", "Line down", "and down", "Alt+Shift+Down"},
       {"alone", "Alone", "this place over the whole window, and back", "Alt+Enter"},
       {"close-place", "Close it", "closes this place; what is beside it has the room", "Alt+Shift+W"},
+      {"take-back", "Take back", "takes back the last change of how the window is split", "Alt+Shift+Z"},
+      {"do-again", "Do again", "and does again what was taken back", "Alt+Shift+Y"},
       {"end-tab", "End it", "ends the program, and all it started", "Ctrl+Shift+W", Where::Tab},
       {"whole-row", "Whole row", "shows the row under the line whole, however long it is", "Ctrl+E", Where::You},
       {"plain-words", "As a letter", "makes the line plain words, that go to your agent", "Ctrl+Enter", Where::You},
@@ -104,7 +106,9 @@ Chord chord_of(std::string_view words) {
 bool Chord::is(const Stroke& s) const {
   if (key == Key::None || s.ctrl != ctrl || s.shift != shift || s.alt != alt) return false;
   const bool plus = key == Key::Equals, minus = key == Key::Minus;
-  if (s.key == ((plus || minus) && key_of_sign ? key_of_sign(plus ? '+' : '-', key) : key)) return true;
+  // Z and Y have each other's place on many a keyboard, and one of them takes back what the other does again.
+  const char sign = plus ? '+' : minus ? '-' : key == Key::Z ? 'z' : key == Key::Y ? 'y' : 0;
+  if (s.key == (sign && key_of_sign ? key_of_sign(sign, key) : key)) return true;
   return s.key == (plus ? Key::PadPlus : minus ? Key::PadMinus : key == Key::Num0 ? Key::Pad0 : key == Key::Enter ? Key::PadEnter : Key::None) && s.key != Key::None;
 }
 

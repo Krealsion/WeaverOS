@@ -513,6 +513,12 @@ def fresh(p):
         t.type("Hello")
         p.that("01 with nobody chosen prose goes nowhere, and says so", t.until(lambda: "WeaverOS does not know this word" in t.row()), t.row())
         t.clear()
+        t.type("Is the garden all right?")
+        p.that("a sentence is said to have nobody to go to, and which word chooses one", t.until(lambda: "a sentence goes to an agent of yours, and none is chosen yet" in t.row() and "prose-to <name>" in t.row()), t.row())
+        t.clear()
+        p.that("whoever lets the first one in is told how their sentences go there", t.enter("add ada", "`prose-to ada` has your sentences go to ada", 15), t.said()[-300:])
+        p.that("which is so then", t.enter("prose-to ada", "Plain words go to ada now") and (t.type("Is the garden all right?"), t.until(lambda: "goes to ada as a letter: Is the garden" in t.row()))[1], t.row())
+        t.clear()
         p.that("the terminal stops it too", t.enter("stop", "stop: done", 20), t.said()[-300:])
         # Opened anew: who ended the session has it ended, and who only had the PC off has it again.
         until(lambda: "the keeper ends" in p.s.read("keeper.log"), 20)

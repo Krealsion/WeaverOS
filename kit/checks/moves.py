@@ -2,13 +2,14 @@
 
 For session/move.cpp, and what `status` says of a folder that is gone.
 """
-CHECK = {"seconds": 40, "parts": {"gone": {}, "native": {}, "boxed": {"needs": ["box"]}, "seen": {}, "refused": {}, "dragged": {}, "power": {"seconds": 90}}}
+CHECK = {"seconds": 40, "parts": {"gone": {}, "native": {}, "boxed": {"needs": ["box"]}, "seen": {}, "claude": {}, "refused": {}, "dragged": {}, "power": {"seconds": 90}}}
 
 import hashlib
 import json
 import os
 import re
 import shutil
+import subprocess
 import sys
 
 import trial
@@ -160,6 +161,47 @@ def seen(p):
     p.that("and the same line once more does it", "garden is at %s now" % p.at("two") in said and os.path.isdir(p.at("two")), said)
 
 
+def claude(p):
+    """What Claude Code keeps by the folder's place is shown to the person with the whole line to type, and touched by nobody."""
+    s, home = p.s, own.folder("moves-person")
+    s.stop()
+    s.env = {**os.environ, "USERPROFILE": home, "HOME": home}
+    s.env.pop("CLAUDE_CONFIG_DIR", None)
+    s.start()
+    folder, new = p.made(), p.at("tools", "garden")
+    os.makedirs(p.at("tools"))
+    named = lambda f: os.path.join(home, ".claude", "projects", re.sub("[^A-Za-z0-9]", "-", f))  # noqa: E731
+    os.makedirs(os.path.join(named(folder), "memory"))
+    with open(os.path.join(named(folder), "memory", "MEMORY.md"), "w") as f:
+        f.write("the plants want water")
+    tool, it, ahead = os.path.join(folder, "serve it.py"), folder.replace("\\", "/"), p.at("ahead").replace("\\", "/")
+    card = {"projects": {it: {"hasTrustDialogAccepted": True, "mcpServers": {"weaveros": {"type": "stdio", "command": "python", "args": [tool, "--as", "ada"], "env": {"TOKEN": "s3cret"}}}},
+                         ahead: {"mcpServers": {"plants": {"type": "stdio", "command": "python", "args": [tool]}, "other": {"type": "http", "url": "https://example.org/mcp"}}}},
+            "mcpServers": {"all": {"type": "stdio", "command": tool, "args": [], "env": {}}}}
+    s.write(os.path.join(home, ".claude.json"), json.dumps(card))
+    s.write(os.path.join(home, ".claude", "settings.json"), json.dumps({"hooks": {"Stop": [{"hooks": [{"type": "command", "command": tool}]}]}}))
+    before = {os.path.join(d, n): open(os.path.join(d, n), "rb").read() for d, _, names in os.walk(home) for n in names}
+    s.guest("load", "garden", p.library(folder))
+
+    there = os.path.join(new, "serve it.py")
+    line = "Move-Item -LiteralPath %s %s" if trial.system.WINDOWS else "mv %s %s"
+    line %= (named(folder), named(new))
+    plan = s.guest("move", "garden", p.at("tools"), who="joshua")
+    rows = [r.strip() for r in plan.splitlines() if r.startswith("  yours")]
+    p.that("what it remembers of the folder, with the line that takes it along", any("what Claude Code remembers of this folder" in r and r.endswith(line) for r in rows), rows)
+    p.that("its server there, whole, but for what may be a secret", any("server 'weaveros'. In " + new in r and r.endswith("claude mcp add --scope local -e TOKEN=... weaveros -- python '%s' --as ada" % there) for r in rows) and "s3cret" not in plan, rows)
+    p.that("one of another folder that runs from this one", any("In " + p.at("ahead") in r and r.endswith("claude mcp remove --scope local plants; claude mcp add --scope local plants -- python '%s'" % there) for r in rows), rows)
+    p.that("one of every folder", any("In any folder: claude mcp remove --scope user all; claude mcp add --scope user all -- '%s'" % there in r for r in rows), rows)
+    p.that("and a file of its own that names the folder; nothing of what has nothing to do with it", any("settings.json, row 1: " in r for r in rows) and "example.org" not in plan and len(rows) == 5, rows)
+    said = s.guest("move", "garden", p.at("tools"), who="ada")
+    p.that("an agent hears that there is something, and nothing of what", "a person who asks is shown what to type" in said and "serve it" not in said and "TOKEN" not in said, said)
+    said = s.guest("move", "garden", p.at("tools"), "now", who="joshua")
+    p.that("once it is done, what is the person's to do is said again", "garden is at %s now" % new in said and all(r in said for r in rows), said)
+    p.that("and nothing of Claude's was touched", before == {os.path.join(d, n): open(os.path.join(d, n), "rb").read() for d, _, names in os.walk(home) for n in names})
+    subprocess.run(["powershell", "-NoProfile", "-Command", line] if trial.system.WINDOWS else ["sh", "-c", line], capture_output=True)
+    p.that("the line does what it says, as it stands", os.path.isfile(os.path.join(named(new), "memory", "MEMORY.md")) and not os.path.exists(named(folder)), os.listdir(os.path.join(home, ".claude", "projects")))
+
+
 def refused(p):
     """What does not go changes nothing, and is said in words."""
     s, folder = p.s, p.made()
@@ -236,7 +278,7 @@ def power(p):
     p.that("both ends were seen", len(ends) == 2, ends)
 
 
-PARTS = {"gone": (gone, {}), "native": (native, {}), "boxed": (boxed, {"asking": True}), "seen": (seen, {"person": True}), "refused": (refused, {}), "dragged": (dragged, {}), "power": (power, {})}
+PARTS = {"gone": (gone, {}), "native": (native, {}), "boxed": (boxed, {"asking": True}), "seen": (seen, {"person": True}), "claude": (claude, {"person": True}), "refused": (refused, {}), "dragged": (dragged, {}), "power": (power, {})}
 
 if __name__ == "__main__":
     sys.exit(own.tried(Part, PARTS))

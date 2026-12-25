@@ -35,6 +35,7 @@ constexpr const char* about_file[] = {
     "How the whole screen is split. What you do with keys or the mouse is written here, and what you write here counts as soon as you save."};
 
 constexpr auto goes_on = std::chrono::milliseconds(500); ///< a letter that comes so soon after another is of a sentence
+constexpr auto and_words = std::chrono::milliseconds(250); ///< but for `i`: somebody may answer, and go on in their own words at once
 constexpr auto alone = std::chrono::milliseconds(350);   ///< and one that does much waits so long whether one follows
 constexpr const char* earlier = "\x01" "earlier"; ///< the row of Decisions that has all that is over
 
@@ -333,7 +334,7 @@ void Terminal::choose_row(int place, const std::string& id) {
 /// that its letters did is taken back, and it stands on the line for one's own words, where one more Enter is wanted than usual.
 bool Terminal::a_sentence(int place, const Stroke& s, bool key) {
   InPlace::Typed& typed = _in[place].typed;
-  if (Clock::now() - typed.at > goes_on) typed = {};
+  if (Clock::now() - typed.at > (small(s.typed) == "i" && typed.keys ? and_words : goes_on)) typed = {};
   const bool number = s.typed.size() == 1 && s.typed[0] >= '0' && s.typed[0] <= '9';
   if (number && typed.keys) return typed = {}, false; // of the next row, also right after an answer
   typed.text += s.typed, typed.at = Clock::now();

@@ -71,6 +71,10 @@ public:
   zen::ScrollView& body() { return *_body; }
   /// Whether its parts may stand elsewhere than they did a step ago. What nobody touches is laid out once, and not in each step.
   bool lively(const zen::Rectangle& box);
+  /// The mouse has hold of something in the window. What was pressed has to be there still when it is let go.
+  bool pressed() const;
+  /// Its rows and what can be done, with where each stands, for a check.
+  std::vector<std::pair<std::string, zen::Rectangle>> spots() const;
 
 protected:
   bool on_keys(const zen::Input& input) override;

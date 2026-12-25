@@ -392,6 +392,7 @@ void Terminal::look_at_places(double dt) {
   }
   send_answers(false);
   if (!_pages_old && _paged < 1) return; // the times beside things go on by themselves
+  if (_in.begin()->second.view->pressed()) return void(_pages_old = true); // once it is let go
   _pages_old = false, _paged = 0;
   int n = 0;
   for (const auto& p : a.boxes({0, 0, 1000, 1000}, 0)) {

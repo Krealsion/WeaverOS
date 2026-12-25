@@ -334,6 +334,9 @@ void Panel::where(std::int64_t* x, std::int64_t* y) {
   *x = left + wide / 2, *y = top + tall / 2;
 }
 void Panel::on_news(std::function<void()> what) { _->news = std::move(what); }
+void Panel::news() {
+  if (_->news) _->news();
+}
 void Panel::put_away() {
   _->away = true;
   if (_->news) _->news();

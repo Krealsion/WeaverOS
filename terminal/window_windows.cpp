@@ -207,6 +207,9 @@ Panel::Panel(const std::filesystem::path& data, std::string title, bool tried) :
   hear_closing(this);
 }
 void Panel::on_news(std::function<void()> what) { _->news = std::move(what); }
+void Panel::news() {
+  if (_->news) _->news();
+}
 void Panel::put_away() {
   _->away = true;
   if (_->news) _->news();

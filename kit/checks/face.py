@@ -89,6 +89,18 @@ def words(t, kind):
     return next((x["words"] for x in t.shows()["places"] if x["what"] == kind), "")
 
 
+def click(t, kind, says):
+    """One click in the first place of that kind, on what says this."""
+    def spot():
+        return next((s for x in t.shows()["places"] if x["what"] == kind for s in x["spots"] if says in s[0] and s[1] > 0), None)
+    t.until(spot)  # it is known a step after it was made
+    time.sleep(0.2)
+    at = spot()
+    if at:
+        t.click(at[1], at[2])
+    return bool(at)
+
+
 def outbox(p, questions=(), agents=(), **more):
     """What an agent keeps of itself, named in the person's file."""
     box = os.path.join(p.data, "outbox")
@@ -98,7 +110,7 @@ def outbox(p, questions=(), agents=(), **more):
             json.dump(is_, f)
         os.replace(os.path.join(box, name + ".new"), os.path.join(box, name))
     with open(os.path.join(p.data, "config.txt"), "w", encoding="utf-8") as f:
-        f.write("full_screen = yes\nscreen = main\noutbox = %s\n" % box)
+        f.write("full_screen = yes\nscreen = main\noutbox = %s\nsound = no\n" % box)  # which reaches also a session that a keeper starts
     return box
 
 
@@ -256,6 +268,9 @@ def faces(p):
     t.key(LEFT, apart.ALT)
     p.that("and going to another shows all again", t.until(lambda: t.shows()["alone"] == "" and t.shows()["at"] == "you"), t.shows())
     p.that("after a few quiet seconds the window rests", t.until(lambda: t.shows()["rests"], 8), t.shows()["rests"])
+    t.resize(1400, 800)
+    p.that("another size wakes it, and it is drawn in that", until(lambda: (t.shows()["wide"], t.shows()["tall"]) == (1400, 800), 1.5, 0.02), (t.shows()["wide"], t.shows()["tall"])) if system.WINDOWS else None
+    t.until(lambda: t.shows()["rests"], 12)
     p.s.guest("post", "joshua", "Are you awake?", who="ada")
     p.that("and a letter comes up all the same", t.until(lambda: "Are you awake?" in t.said(), 8), t.said()[-200:])
     t.until(lambda: t.shows()["rests"], 12)
@@ -297,10 +312,25 @@ def rows(p):
     p.that("a click on a row takes the keys there", t.until(lambda: t.shows()["at"] == "letters"), t.shows()["at"])
     t.click(w[2] / 2, w[3] - 60)
     p.that("and one at the line back", t.until(lambda: t.shows()["at"] == "you") and t.shows()["line"] == "kept", (t.shows()["at"], t.shows()["line"]))
+    p.s.guest("post", "joshua", "A second letter.", who="grace")
+    t.until(lambda: "grace:  A second letter." in words(t, "letters"), 12)
+    p.that("one click chooses a letter that was not the chosen one", click(t, "letters", "A second letter") and t.until(lambda: "> grace:" in words(t, "letters").replace("\u25cf ", ""), 3), words(t, "letters"))
+    t.key(apart.ESCAPE), t.key(apart.ESCAPE)
+    t.until(lambda: t.shows()["at"] == "you")
+    outbox(p, [asks(7, "Boxed or native?", ["boxed", "native"])])
+    t.until(lambda: "[b] native" in words(t, "decisions"))
+    p.that("one click answers", click(t, "decisions", "[b] native") and t.until(lambda: "You answer: q7: b) native" in words(t, "decisions")), words(t, "decisions"))
+    p.that("and one takes it back", click(t, "decisions", "Take it back") and t.until(lambda: "[b] native" in words(t, "decisions")), words(t, "decisions"))
+    n = len(what(t))
+    p.that("one on `Close it` closes the place that it stands in", click(t, "status", "[x] Close it") and t.until(lambda: len(what(t)) == n - 1 and "status" not in what(t)) and t.running(), what(t))
+    p.that("and through all of it the line is as it was", t.shows()["line"] == "kept", t.shows()["line"])
     bar = t.shows()["bar"]
     b = next(x for x in bar if x["name"] == "Rows")
     t.click(b["x"] + b["wide"] / 2, b["y"] + b["tall"] / 2)
     p.that("a click on a button does what its key does", t.until(lambda: not t.shows()["buttons"]) and t.shows()["line"] == "kept" and t.shows()["at"] == "you", (t.shows()["buttons"], t.shows()["at"]))
+    t.clear()
+    t.enter("face reading")
+    t.until(lambda: "status" in what(t))
     p.s.stop()
     p.that("when the session goes, that is said, with what starts it", t.until(lambda: "no session" in words(t, "status") or "door" in words(t, "status"), 15), words(t, "status"))
 

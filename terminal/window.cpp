@@ -28,6 +28,8 @@ bool SDLCALL change_event(void*, SDL_Event* e) {
     if (e->key.scancode == SDL_SCANCODE_F11) e->key.scancode = SDL_Scancode(f11_as);
     if (e->key.scancode == SDL_SCANCODE_F12) e->key.scancode = SDL_Scancode(f12_as);
   }
+  // A window that rests has to draw itself anew in another size.
+  if (the_panel && (e->type == SDL_EVENT_WINDOW_RESIZED || e->type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED || e->type == SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED || e->type == SDL_EVENT_WINDOW_EXPOSED)) the_panel->news();
   if (closing_hides && (e->type == SDL_EVENT_WINDOW_CLOSE_REQUESTED || (e->type == SDL_EVENT_QUIT && !quit_is_the_systems()))) {
     if (the_panel) the_panel->put_away();
     return false;

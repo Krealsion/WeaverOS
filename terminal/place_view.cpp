@@ -3,6 +3,7 @@
 #include "look.hpp"
 
 #include <zengine/font.hpp>
+#include <zengine/ui/interface.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -222,6 +223,17 @@ PlaceView::PlaceView() {
   _foot->faded([this] { return focused() || hovered() ? 1.0 : 0.0; });
 }
 
+std::vector<std::pair<std::string, Rectangle>> PlaceView::spots() const {
+  std::vector<std::pair<std::string, Rectangle>> out;
+  const auto walk = [&](auto& self, const Layout& l) -> void {
+    for (std::size_t i = 0; i < l.count(); ++i)
+      if (const auto* inner = dynamic_cast<const Layout*>(&l.child(i))) self(self, *inner);
+      else if (const std::string words = l.child(i).words(); !words.empty()) out.emplace_back(words, l.child(i).box());
+  };
+  walk(walk, *this);
+  return out;
+}
+
 std::string PlaceView::words() const {
   std::string out = _page.title + (_page.count.empty() ? "" : " (" + _page.count + ")") + "\n";
   for (const PageRow& r : _page.rows) {
@@ -297,6 +309,8 @@ bool PlaceView::on_keys(const Input& input) {
   _heard = now;
   return std::ranges::none_of(now, [&](const Stroke& s) { return not_mine && not_mine(s); });
 }
+
+bool PlaceView::pressed() const { return ui() && ui()->held(); }
 
 bool PlaceView::lively(const Rectangle& now) {
   const auto at = std::chrono::steady_clock::now();

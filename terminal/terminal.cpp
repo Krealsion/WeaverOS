@@ -1621,6 +1621,10 @@ void Terminal::write_told() {
     Kept one(Kept::Map{});
     const auto in = _in.find(p.place);
     one["what"] = arrangement().what(p.place), one["words"] = in == _in.end() ? "" : in->second.view->words();
+    Kept spots(Kept::List{});
+    if (in != _in.end())
+      for (const auto& [words, box] : in->second.view->spots()) spots.push(Kept::List{Kept(words), Kept(box.x + box.width / 2), Kept(box.y + box.height / 2)});
+    one["spots"] = std::move(spots);
     one["x"] = std::int64_t(p.box.x), one["y"] = std::int64_t(p.box.y), one["wide"] = std::int64_t(p.box.width), one["tall"] = std::int64_t(p.box.height);
     there.push(std::move(one));
   }
@@ -1634,6 +1638,7 @@ void Terminal::write_told() {
     bar.push(std::move(one));
   }
   all["bar"] = std::move(bar);
+  all["wide"] = width(), all["tall"] = height();
   all["rests"] = rests, all["alone"] = _alone ? arrangement().what(_alone) : "";
   all["line"] = _text;
   all["standing"] = root.find("standing")->words();

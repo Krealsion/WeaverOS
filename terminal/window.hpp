@@ -85,6 +85,7 @@ public:
   void put_away();
   /// Called when something of the system's is there to be looked at (to_hide, to_quit): the window may rest.
   void on_news(std::function<void()> what);
+  void news(); ///< there is some
   /// The hotkey was pressed while it was in front: it is to be put away, which is Zengine's to do.
   bool to_hide();
   /// It was asked to quit (quit_the_other).

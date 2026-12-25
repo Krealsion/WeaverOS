@@ -38,6 +38,8 @@ def list_(c):
         "a part of a word that nobody explains": lambda b: b.words[entry]["parts"].clear(),
         "a part that the word does not have": lambda b: b.words[entry]["parts"].update(colour={"is": "red"}),
         "a word that has no home": lambda b: b.shelves[1]["words"].remove("apps"),
+        "a tool that names a folder of somebody's PC": lambda b: b.quests[quest]["tool"].update(line="move {what} C:/apps", blank=""),
+        "a name in what came out, of whom nobody has heard": lambda b: b.quests[quest].update(wish="Your garden stands in the wrong place."),
         "a field that nobody reads": lambda b: b.quests[quest].update(points=100)}
     for what, spoil in spoilt.items():
         b = copy.deepcopy(is_)

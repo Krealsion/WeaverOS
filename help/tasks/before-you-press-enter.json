@@ -4,7 +4,7 @@
  "minutes": 3,
  "after": [],
  "find": ["what will it do", "preview", "mistake", "by accident", "close", "delete", "sure"],
- "wish": "You are done with the garden for today, and want it closed. One word closes it. Another one deletes it, and at first sight it sounds as good.",
+ "wish": "You are Robin here, done with the garden for today, and want it closed. One word closes it. Another one deletes it, and at first sight it sounds as good.",
  "goal": "The garden is closed, and all that grew in it is there tomorrow.",
  "room": {"like": "garden", "before": ["do garden click:Water"]},
  "done": [{"is": "The garden is closed.", "says": "apps garden", "has": "closed since"}, {"is": "What grew in it is still kept.", "says": "apps garden", "has": "keeps"}],

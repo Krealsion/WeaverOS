@@ -48,5 +48,5 @@
    "say": "Out with everything. The garden can come again, but it is a new one.",
    "lines": ["drop garden --delete-kept", {"type": "take post/garden.zip", "answer": "yes"}],
    "done": [true, true, false]}],
- "know": "A program you can have again. What you made with it you cannot.",
+ "know": "You can get a program again. What you made with it, only you have.",
  "then": ["wrong-place"]}

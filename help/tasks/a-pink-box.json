@@ -4,7 +4,7 @@
  "minutes": 5,
  "after": [],
  "find": ["trouble", "broken", "error", "missing", "picture is gone", "something is wrong"],
- "wish": "Where the hedgehog sat, a pink box stands in your garden since yesterday. You tidied up yesterday. Things went into the attic.",
+ "wish": "You are Robin here. Where the hedgehog sat, a pink box stands in your garden since yesterday. You tidied up yesterday, and some things went into the attic.",
  "goal": "The hedgehog sits in the garden again, and nothing is in trouble.",
  "room": {
   "files": {"work/garden/garden.wasm": "piece:garden-1", "attic/hedgehog.png": "piece:hedgehog.png", "attic/old-lamp.txt": "text:It still works.\n"},
@@ -62,4 +62,4 @@
     "Here now: Robin.",
     "What it keeps is in {home}. It is process 20984."]}],
  "ways": [{"say": "Closing and opening alone changes nothing: it looks in the same place again.", "lines": ["close garden", "load garden work/garden/garden.wasm"], "done": [false]}],
- "know": "What went wrong is nearly always written down. Read it before you try something."}
+ "know": "What went wrong is usually written down. Read that first."}

@@ -1,7 +1,7 @@
 {
  "form": 1,
  "word": "load",
- "for": "Open an application from the file that your build made, while you are still at work on it. When it is finished, `take` puts it in for good.",
+ "for": "Open what you are still building, from the file that the build made. The window can take each newer build and go on where it was. When it is finished, `take` puts it in for good.",
  "find": ["develop", "build", "wasm", "library", "watch"],
  "changes": "asks",
  "parts": {
@@ -28,7 +28,8 @@
     "Its files: all in {room}\\work\\garden\\assets",
     "Whose: Robin; asked 2026-12-25 00:01:02",
     "Boxed: it is handed what is in the folder above, up to 8 MB, and can read no other file of yours, reach no network and start no program. It has its window and what it keeps. On the session's bus it may say what its window needs, and no more.",
-    "Deny refuses it, this build and any other, now and after restarts, until you lift it as root: `root`, then `lift garden`."]}],
+    "Deny refuses it, this build and any other, now and after restarts, until you lift it as root: `root`, then `lift garden`."],
+   "parts": [{"of": "Robin", "in": "asks", "is": "Who wants it. In these examples you are Robin; if an agent asks, its name stands here."}]}],
  "wrong": [
   {
    "say": "There is no such file.",

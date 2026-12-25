@@ -1,8 +1,7 @@
 """windows: a place of the terminal in a window of its own: out and back, on any screen, over all of it, when that screen is gone, as a
 hand moves it, and at rest. The screens are only said to be there: 1920x1080 at 100 %, 2560x1440 at 150 %, and one that stands
 upright. For terminal/own_window, beside and windows. On a desktop that is not shown (apart.py)."""
-W = {"needs": ["desk", "windows"]}
-CHECK = {"seconds": 60, "needs": ["desk"], "parts": {"here": {}, "out": W, "screens": W, "keys": W, "hand": W, "again": W, "rest": {"needs": ["desk", "windows"], "alone": True}}}
+CHECK = {"seconds": 60, "needs": ["desk"], "parts": {"here": {}, "out": {"needs": ["desk", "windows"]}, "screens": {"needs": ["desk", "windows"]}, "keys": {"needs": ["desk", "windows"]}, "hand": {"needs": ["desk", "windows"]}, "again": {"needs": ["desk", "windows"]}, "rest": {"needs": ["desk", "windows"], "alone": True}}}
 
 import json
 import os

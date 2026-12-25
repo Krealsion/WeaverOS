@@ -64,7 +64,7 @@ Outbox outbox_of(const std::string& status, const std::string& questions) {
       if (questions.empty())
         each(list(*all, "asks"), [&](const Kept& a) {
           Question q;
-          q.id = text(a, "id"), q.ask = text(a, "words"), q.why = text(a, "why"), q.since = text(a, "since");
+          q.id = text(a, "id"), q.ask = text(a, "words"), q.why = text(a, "why"), q.since = text(a, "since"), q.blocks = text(a, "blocks");
           for (const Kept& c : list(a, "choices"))
             if (const std::string words = c.map() ? text(c, "words") : ""; !words.empty() && q.choices.size() < most_choices + 1) {
               q.choices.push_back(words);
@@ -83,7 +83,7 @@ Outbox outbox_of(const std::string& status, const std::string& questions) {
         Question q;
         const Kept* n = a.find("n");
         q.n = n ? n->as_whole().value_or(0) : 0;
-        q.ask = text(a, "ask"), q.why = text(a, "why"), q.alert = text(a, "kind") == "alert", q.would = text(a, "would");
+        q.ask = text(a, "ask"), q.why = text(a, "why"), q.alert = text(a, "kind") == "alert", q.blocks = text(a, "blocks"), q.would = text(a, "would");
         q.id = "q" + std::to_string(q.n), q.answer = text(a, "answer"), q.answered = !text(a, "answered").empty(), q.done = !text(a, "done").empty();
         for (const Kept& c : list(a, "choices"))
           if (c.as_text() && !c.as_text()->empty() && q.choices.size() < most_choices) q.choices.push_back(harmless(zen::detail::whole_text(c.as_text()->substr(0, most_words))));

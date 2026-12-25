@@ -1,7 +1,7 @@
 """face: the terminal's own window as a person arranges it: its keys, the whole screen, the places it is split into, and what
 stands in them. For terminal/actions, arrangement, places and widgets. On a desktop that is not shown (apart.py)."""
 CHECK = {"seconds": 60, "needs": ["desk"], "parts": {"keys": {}, "full": {"needs": ["desk", "windows"]}, "places": {"needs": ["desk", "windows"]}, "decisions": {"needs": ["desk", "windows"]},
-                                                      "rows": {"needs": ["desk", "windows"]}, "otherwise": {"needs": ["desk", "windows"]}}}
+                                                      "rows": {"needs": ["desk", "windows"]}, "faces": {"needs": ["desk", "windows"]}, "otherwise": {"needs": ["desk", "windows"]}}}
 
 import json
 import os
@@ -158,10 +158,12 @@ def places(p):
 
 
 def decisions(p):
+    os.makedirs(os.path.join(p.data, "terminal", "faces"), exist_ok=True)
+    p.write("faces/full.txt", "split across 27\n  split down 58\n    decisions  first=old\n    letters\n  split across 63\n    you\n    split down 62\n      agents\n      status\n")
     box = outbox(p, [asks(7, "Boxed or native?", ["boxed", "native"]), asks(8, "And what else?"), asks(9, "Look at this", kind="alert"), asks(10, "Tea or coffee?", ["tea", "coffee"]), asks(3, "Long ago?", ["yes"], answered="x", answer="yes")])
     t = p.begin()
     p.that("over the whole screen there are five places from the beginning", t.until(lambda: t.shows()["full"] and what(t) == ["decisions", "letters", "you", "agents", "status"]), t.shows()["places"])
-    p.that("what is open stands there, an alert first, and what was answered does not", t.until(lambda: "Decisions (4 open)" in words(t, "decisions")) and "1 ! Look at this" in words(t, "decisions") and "Long ago" not in words(t, "decisions"), words(t, "decisions"))
+    p.that("what is open stands there, an alert first, and what was answered does not", t.until(lambda: "Decisions (1 of 4)" in words(t, "decisions")) and "1 ! Look at this" in words(t, "decisions") and "Long ago" not in words(t, "decisions"), words(t, "decisions"))
     t.type("half a line")
     t.key(N1, apart.ALT)
     t.until(lambda: t.shows()["at"] == "decisions")
@@ -176,6 +178,8 @@ def decisions(p):
     p.that("in which u takes it back: then it waits again, and nobody hears of it", t.until(lambda: "[b] native" in words(t, "decisions")) and own.stays(lambda: "native" not in letters(p), 6.5, 0.5), words(t, "decisions"))
     t.send(1, "b")
     p.that("one that stays goes as a letter, with its number", t.until(lambda: "You answered: q7: b) native" in words(t, "decisions"), 12) and "joshua -> vision on q7: q7: b) native" in letters(p), (words(t, "decisions"), letters(p)))
+    with open(os.path.join(p.data, "terminal", "answers.jsonl"), encoding="utf-8") as f:
+        p.that("and it is kept, for a terminal that begins anew", json.loads(f.read().splitlines()[-1])["answer"] == "q7: b) native")
     p.that("one letter came of it", letters(p).count("->") == 1, letters(p))
     t.send(1, "4")
     t.until(lambda: "> 4 ? Tea" in words(t, "decisions"))
@@ -217,6 +221,45 @@ def decisions(p):
     p.that("`quit` takes an answer along that could still be taken back", until(lambda: not t.running(), 10) and "q13: a) yes" in letters(p), letters(p)[-200:])
 
 
+def faces(p):
+    """The whole screens to choose from, one place alone, and the window at rest."""
+    outbox(p, [asks(7, "Old?", ["yes", "no"]), asks(8, "New?", ["yes", "no"]), asks(5, "Held up?", ["yes", "no"], blocks="the whole release")],
+           agents=[{"name": "n%d" % i, "job": "", "state": "going" if i < 2 else "done", "since": "2026-12-24T0%d:00:00-07:00" % i if i < 9 else "", "words": ""} for i in range(9)])
+    t = p.begin()
+    p.that("what holds something up comes first, and then the newest", t.until(lambda: "> 1 ? Held up?" in words(t, "decisions")) and "It holds up: the whole release" in words(t, "decisions") and words(t, "decisions").index("New?") < words(t, "decisions").index("Old?"), words(t, "decisions"))
+    p.that("those who are done for long are one row", "7 more are done" in words(t, "agents") and "n5" not in words(t, "agents"), words(t, "agents"))
+    t.key(N1 + 3, apart.ALT)
+    t.until(lambda: t.shows()["at"] == "agents")
+    for _ in range(3):
+        t.key(apart.DOWN)
+    time.sleep(0.3)
+    t.key(apart.ENTER)
+    p.that("that opens", t.until(lambda: "n5" in words(t, "agents")), words(t, "agents"))
+    t.key(apart.ESCAPE), t.key(apart.ESCAPE)
+    t.until(lambda: t.shows()["at"] == "you")
+    t.enter("face", "face quiet")
+    t.enter("face quiet")
+    p.that("`face quiet` splits it so, and it is in the file", t.until(lambda: what(t) == ["you", "decisions"]) and "you\n  decisions" in open(os.path.join(p.data, "terminal", "faces", "full.txt"), encoding="utf-8").read(), what(t))
+    t.key(N1 + 1, apart.ALT)
+    t.until(lambda: t.shows()["at"] == "decisions")
+    t.key(apart.ENTER, apart.ALT)
+    p.that("Alt+Enter has a place over the whole window", t.until(lambda: t.shows()["alone"] == "decisions"), t.shows()["alone"])
+    t.key(LEFT, apart.ALT)
+    p.that("and going to another shows all again", t.until(lambda: t.shows()["alone"] == "" and t.shows()["at"] == "you"), t.shows())
+    p.that("after a few quiet seconds the window rests", t.until(lambda: t.shows()["rests"], 8), t.shows()["rests"])
+    p.s.guest("post", "joshua", "Are you awake?", who="ada")
+    p.that("and a letter comes up all the same", t.until(lambda: "Are you awake?" in t.said(), 8), t.said()[-200:])
+    t.until(lambda: t.shows()["rests"], 12)
+    a = time.monotonic()
+    t.send(1, "x")
+    p.that("a key wakes it at once, and is not lost", until(lambda: t.shows()["line"] == "x", 2, 0.01) and time.monotonic() - a < 0.5 * own.PATIENCE, (t.shows()["line"], time.monotonic() - a))
+    t.clear()
+    t.until(lambda: t.shows()["rests"], 12)
+    a = time.monotonic()
+    t.again("--chore", "quit")  # on the same desktop
+    p.that("and so does a message of the system's, as the hotkey is one: asked to quit, it does at once", until(lambda: not t.running(), 2, 0.01) and time.monotonic() - a < 1.5 * own.PATIENCE, time.monotonic() - a)
+
+
 def rows(p):
     """Agents, letters and status, from the agent's file and from the session alone; and the mouse."""
     t = p.begin()
@@ -241,9 +284,9 @@ def rows(p):
     spot = next(x for x in t.shows()["places"] if x["what"] == "letters")
     w = t.window()[3]
     t.type("kept")
-    t.click(200, w[3] * (spot["y"] / 1000) + 60)
+    t.click(w[2] * (spot["x"] + spot["wide"] / 2) / 1000, w[3] * spot["y"] / 1000 + 74)
     p.that("a click on a row takes the keys there", t.until(lambda: t.shows()["at"] == "letters"), t.shows()["at"])
-    t.click(1000, w[3] - 60)
+    t.click(w[2] / 2, w[3] - 60)
     p.that("and one at the line back", t.until(lambda: t.shows()["at"] == "you") and t.shows()["line"] == "kept", (t.shows()["at"], t.shows()["line"]))
     bar = t.shows()["bar"]
     b = next(x for x in bar if x["name"] == "Rows")
@@ -278,7 +321,7 @@ def otherwise(p):
     p.that("Escape keeps nothing, and the terminal stays", t.until(lambda: not t.shows()["card"]) and t.shown() and len(os.listdir(folder)) == n, os.listdir(folder))
 
 
-PARTS = {"keys": (keys, {}), "full": (full, {}), "places": (places, {}), "decisions": (decisions, {}), "rows": (rows, {}), "otherwise": (otherwise, {})}
+PARTS = {"keys": (keys, {}), "full": (full, {}), "places": (places, {}), "decisions": (decisions, {}), "rows": (rows, {}), "faces": (faces, {}), "otherwise": (otherwise, {})}
 
 if __name__ == "__main__":
     sys.exit(own.tried(Part, PARTS))

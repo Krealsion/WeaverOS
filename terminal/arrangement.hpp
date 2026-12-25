@@ -32,6 +32,12 @@ struct WidgetKind {
 const std::vector<WidgetKind>& widget_kinds();
 const WidgetKind* widget_named(const std::string& id);
 
+/// Whole screens to choose from, by a name; the first is how it is when nobody has said otherwise.
+struct Face {
+  const char *name, *says, *rows;
+};
+const std::vector<Face>& faces();
+
 enum class Way { Left, Right, Up, Down };
 
 class Arrangement {

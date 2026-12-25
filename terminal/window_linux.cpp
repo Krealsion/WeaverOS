@@ -149,6 +149,7 @@ struct Panel::Impl {
   std::string title;
   SDL_WindowID window = 0;
   bool away = false, quit = false, enter_was_down = false;
+  std::function<void()> news;
   Uint64 came_up = 0;
   int times = 0;
   Opening how;
@@ -261,6 +262,7 @@ struct Panel::Impl {
             [](void* given) {
               const std::unique_ptr<std::string> what(static_cast<std::string*>(given));
               if (!up) return;
+              if (up->news) up->news();
               if (what->starts_with("quit")) return void(up->quit = true);
               // SDL gives it to the desktop as the window is shown, and takes it out again.
               if (const std::size_t at = what->find(' ') + 1; at < what->size()) SDL_setenv_unsafe("XDG_ACTIVATION_TOKEN", what->c_str() + at, 1);
@@ -331,7 +333,11 @@ void Panel::where(std::int64_t* x, std::int64_t* y) {
   if (SDL_Window* w = _->the_window()) SDL_GetWindowPosition(w, &left, &top), SDL_GetWindowSize(w, &wide, &tall);
   *x = left + wide / 2, *y = top + tall / 2;
 }
-void Panel::put_away() { _->away = true; }
+void Panel::on_news(std::function<void()> what) { _->news = std::move(what); }
+void Panel::put_away() {
+  _->away = true;
+  if (_->news) _->news();
+}
 bool Panel::to_hide() { return std::exchange(_->away, false); }
 bool Panel::to_quit() { return std::exchange(_->quit, false); }
 void Panel::come_up() {}

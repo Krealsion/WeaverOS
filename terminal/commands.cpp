@@ -233,6 +233,7 @@ const std::vector<Command>& commands() {
       {"clear", "an empty screen", "", "", {}},
       {"quit", "close the terminal; the session goes on. `exit` and `close` are the same word", "", "", {}},
       {"quit now", "the same, and what still runs in its tabs ends", "", "", {}},
+      {"face", "how the whole screen is split; `face reading` and the like: another way", "", "", {{"name", What::Word, "", false}}},
       {"keys", "every key and what it does; `keys open` opens the file in which you change them", "", "", {{"what", What::Word, "", false}}},
       {"help", "the words you need first; about one of them; or `help all` of them", "", "", {{"command", What::Word, "", false}}},
   };

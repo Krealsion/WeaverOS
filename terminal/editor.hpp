@@ -13,6 +13,7 @@
 #include <deque>
 #include <functional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace terminal {
@@ -43,6 +44,7 @@ public:
   std::function<void()> on_change;
   std::function<void()> on_tab;
   std::function<bool(const Stroke&)> not_mine; ///< a key that does something for the whole window
+  bool asleep = false; ///< nobody types: the window rests, and has asked for words itself, so that none is lost
   /// All that came of the keyboard in this step while the line had it, with what was held just then: a Shift that went down
   /// with nothing else is used up by whoever has the keyboard, and the window would not know that it is held.
   std::vector<Stroke> heard() { return std::exchange(_heard, {}); }
@@ -60,7 +62,7 @@ protected:
   bool covers() const override { return true; }
   bool takes_focus() const override { return true; }
   bool focus_on_click() const override { return true; }
-  bool takes_words() const override { return true; }
+  bool takes_words() const override { return !asleep; }
   zen::Cursor cursor(zen::Vector2) const override { return zen::Cursor::Words; }
 
 private:

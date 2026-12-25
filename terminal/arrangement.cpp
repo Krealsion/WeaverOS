@@ -5,6 +5,7 @@
 #include <cmath>
 #include <format>
 #include <sstream>
+#include <utility>
 
 namespace terminal {
 
@@ -15,18 +16,20 @@ const std::vector<WidgetKind>& widget_kinds() {
       {"you", "You", "where you type, and what was said", {}},
       {"decisions", "Decisions", "what waits for a word of yours, with its choices: one letter answers",
        {{"why", "whether the reason stands under each", "chosen", {"chosen", "all", "none"}},
-        {"first", "which come first", "old", {"old", "new"}},
+        {"first", "which come first: what holds something up and then the newest, the newest, or the oldest", "urgent", {"urgent", "new", "old"}},
+        {"rows", "how many rows each has that is not chosen", "1", {"1", "2", "4"}},
         {"show", "how many at most", "20", {"5", "10", "20", "50"}},
         {"answered", "whether those that you answered stay in sight until they are done", "yes", {"yes", "no"}}}},
       {"agents", "Agents", "who works for you, at what, and how it ended",
-       {{"show", "which of them", "recent", {"going", "recent", "all"}},
+       {{"show", "those who work now, those of the last hour besides with the rest as one row, or all", "recent", {"going", "recent", "all"}},
         {"most", "how many at most", "30", {"10", "20", "30", "60"}},
         {"job", "whether what each is at stands beside its name", "yes", {"yes", "no"}},
         {"time", "since when, as a time or as how long ago", "ago", {"ago", "clock", "none"}}}},
       {"letters", "Letters", "what was written to you, the newest first",
        {{"show", "how many at most", "20", {"5", "10", "20", "50"}},
         {"from", "of everybody, or of others alone and not yours", "others", {"others", "all"}},
-        {"rows", "how many rows of each before it is opened", "2", {"1", "2", "4", "8"}},
+        {"newest", "whether the newest stands there whole", "whole", {"whole", "short"}},
+        {"rows", "how many rows the others have before they are opened", "2", {"1", "2", "4", "8"}},
         {"time", "when each came", "clock", {"ago", "clock", "none"}}}},
       {"status", "Status", "how it stands: the session, what is open, who is here, and what your agent does now",
        {{"open", "whether each open application has a row", "yes", {"yes", "no"}},
@@ -43,10 +46,21 @@ const WidgetKind* widget_named(const std::string& id) {
   return at == all.end() ? nullptr : &*at;
 }
 
+const std::vector<Face>& faces() {
+  static const std::vector<Face> all{
+      {"reading", "what was written to you stands large in the middle, over your line", "split across 27\n  decisions\n  split across 66\n    split down 42\n      letters\n      you\n    split down 60\n      agents\n      status\n"},
+      {"tall", "your line has the middle from top to bottom", "split across 27\n  split down 58\n    decisions\n    letters\n  split across 63\n    you\n    split down 62\n      agents\n      status\n"},
+      {"deciding", "what waits for you stands large, with your line under it", "split across 70\n  split down 64\n    decisions why=all\n    you\n  split down 50\n    agents\n    letters\n"},
+      {"quiet", "your line, and beside it only what waits for you", "split across 70\n  you\n  decisions\n"},
+      {"alone", "your line alone", "you\n"},
+  };
+  return all;
+}
+
 Arrangement::Arrangement() : _nodes{Node{.place = 1, .what = "you", .set = {}}}, _next(2) {}
 
 Arrangement Arrangement::usual() {
-  return from_text("split across 27\n  split down 58\n    decisions\n    letters\n  split across 63\n    you\n    split down 62\n      agents\n      status\n", "", nullptr);
+  return from_text(faces().front().rows, "", nullptr);
 }
 
 int Arrangement::find(int place) const {

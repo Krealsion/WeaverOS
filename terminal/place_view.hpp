@@ -12,8 +12,10 @@
 #include <zengine/ui/components.hpp>
 #include <zengine/ui/layout.hpp>
 
+#include <chrono>
 #include <functional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace terminal {
@@ -39,6 +41,7 @@ struct PageRow {
   std::vector<Deed> deeds = {};
   Tone sign_tone = Tone::Faint;
   std::string more = {}; ///< under its words, and what belongs to them
+  bool unmarked = false; ///< others beside it have a mark, and it stands in one column with them
   std::string name = {}; ///< before its words, and plainer to see than they are
 };
 struct Page {
@@ -66,6 +69,8 @@ public:
   std::function<bool(const Stroke&)> not_mine;
   std::string words() const override; ///< all of it, for a check
   zen::ScrollView& body() { return *_body; }
+  /// Whether its parts may stand elsewhere than they did a step ago. What nobody touches is laid out once, and not in each step.
+  bool lively(const zen::Rectangle& box);
 
 protected:
   bool on_keys(const zen::Input& input) override;
@@ -84,6 +89,10 @@ private:
   zen::ScrollView* _body = nullptr;
   zen::Component* _chosen_row = nullptr;
   bool _reveal = false;
+  std::chrono::steady_clock::time_point _until{};
+  zen::Rectangle _laid;
+  zen::Vector2 _scrolled;
+  bool _was_focused = false;
   std::vector<Stroke> _heard;
 };
 

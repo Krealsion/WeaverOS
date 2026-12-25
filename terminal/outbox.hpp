@@ -14,7 +14,7 @@ namespace terminal {
 struct Question {
   std::string id;
   std::int64_t n = 0; ///< its number, or 0
-  std::string ask, why, since;
+  std::string ask, why, since, blocks; ///< `blocks`: what waits for the answer
   std::vector<std::string> choices;
   std::string would; ///< the one that the asker would take
   bool alert = false, answered = false, done = false;

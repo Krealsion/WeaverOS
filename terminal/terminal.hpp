@@ -23,15 +23,19 @@
 #include <zengine.hpp>
 
 #include <array>
+#include <atomic>
 #include <chrono>
+#include <condition_variable>
 #include <places.hpp>
 
 #include <deque>
 #include <filesystem>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <string>
+#include <thread>
 
 namespace terminal {
 
@@ -135,6 +139,7 @@ private:
   const Arrangement& arrangement() const { return _arranged[_full].is; }
   std::filesystem::path arrangement_file(bool full) const;
   void read_arrangements(bool first = false);
+  void read_answers();
   void keep_arrangement(); ///< as it is now, in its file
   void set_up_places();
   std::vector<std::pair<zen::Component*, zen::Rectangle>> lay_places(const zen::Rectangle& room);
@@ -157,6 +162,7 @@ private:
   Page workers(int place);
   Page mail(int place);
   Page how_it_is(int place);
+  void face(const std::string& name); ///< the command
   static std::string one_line_of(const std::string& s);
   struct Given { ///< an answer that is on its way
     Question q;
@@ -287,6 +293,18 @@ private:
   std::array<Arranged, 2> _arranged; ///< the strip's, and the whole screen's
   std::map<int, InPlace> _in;
   bool _pages_old = true;
+  void look_at_rest(std::chrono::steady_clock::time_point now);
+  std::chrono::steady_clock::time_point _stepped{}, _stirred{};
+  /// While nothing happens the window rests, and looks around now and then for what comes by no event, such as a file that
+  /// somebody saved. Each look takes half a second, in which it is as awake as ever.
+  struct Beat {
+    std::atomic<bool> beats = false;
+    std::mutex m;
+    std::condition_variable_any over;
+    std::jthread thread;
+  };
+  std::unique_ptr<Beat> _beat;
+  int _alone = 0; ///< the place that has all the room for now, or none
   double _sources = 9, _paged = 9;
   Outbox _outbox;
   std::string _outbox_at;
@@ -354,6 +372,7 @@ private:
     std::int64_t next = 0;
   };
   std::optional<Following> _follow;
+  std::chrono::steady_clock::time_point _follow_looked{};
   std::deque<std::string> _own_waiting; ///< for that log, until the session is there and has said its shape
   bool _own_refused = false; ///< said once: this person's own log is not kept
   std::uint64_t _letters_ask = 0, _approvals_ask = 0, _follow_ask = 0;

@@ -161,6 +161,7 @@ Terminal::Terminal() {
   window_ways.frameless = window_ways.on_top = Panel::lies_over();
   _settings = Settings::read(place.own() / "settings.json");
   _panel = std::make_unique<Panel>(place.data, title, !place.told.empty());
+  _panel->on_news([w = waker()] { w.wake(); });
   const std::string not_made = make_options();
   std::error_code no_stamp;
   _options_stamp = _options_next = fs::last_write_time(place.options(), no_stamp);
@@ -247,7 +248,7 @@ Terminal::Terminal() {
     }
   }
   _in_history = _history.size();
-  read_arrangements(true);
+  read_arrangements(true), read_answers();
   if (!_settings.wrong.empty()) say(Said::By::Trouble, "", _settings.wrong);
   if (!not_made.empty()) say(Said::By::Trouble, "config", not_made);
   for (const auto& each : _options.troubles()) say(Said::By::Trouble, "config", _options.sentence(each));
@@ -394,7 +395,7 @@ void Terminal::begin_link() {
   _status_ask = _people_ask = _mail_ask = 0, _status.reset(), _pages_old = true;
   for (Given& g : _given) g.sent = false;
   if (_settings.name.empty() || _welcome) return void(_stood = {false, "", "no name yet", 0});
-  _link = std::make_unique<Link>(Link::Setup{Place::here().home, _settings.name, 500, {}});
+  _link = std::make_unique<Link>(Link::Setup{Place::here().home, _settings.name, 500, [w = waker()] { w.wake(); }});
 }
 
 void Terminal::say(Said::By by, std::string who, std::string words) {
@@ -441,6 +442,11 @@ Resolved Terminal::resolved(const std::string& text) {
 }
 
 void Terminal::update(double dt) {
+  // By the clock, and not by how many steps were taken: at rest there are few.
+  const auto now_at = std::chrono::steady_clock::now();
+  if (_stepped != std::chrono::steady_clock::time_point{}) dt = std::clamp(std::chrono::duration<double>(now_at - _stepped).count(), 0.0, 1.0);
+  _stepped = now_at;
+  look_at_rest(now_at);
   if (const double now = drawn_larger(); now != _larger) lay_out(now);
   caret_is_at(_front >= 0 ? _tabs[std::size_t(_front)].pane->caret() : _line->drawn_caret());
   _panel->look();
@@ -479,6 +485,7 @@ void Terminal::update(double dt) {
   const bool beside = place != arrangement().you();
   const std::vector<Stroke> strokes = beside ? _in[place].view->heard() : _line->focused() ? _line->heard() : strokes_of(input);
   _back->ctrl = ctrl;
+  if (!strokes.empty()) _stirred = now_at;
   if (_letters_since && std::chrono::steady_clock::now() - *_letters_since > std::chrono::seconds(1)) {
     _letters_since.reset();
     if (_letters != _options.whole("letters")) say(Said::By::Terminal, "", std::format("The letters are {} large for now. `letters = {}` in your file keeps them so: `config open`.", _letters, _letters));
@@ -621,6 +628,7 @@ void Terminal::do_here(const Resolved& r) {
     const bool open = desk_tab() >= 0;
     return without_desk(word.c_str(), word == "restart now", [this, open, args] { _desk_again = open, then_kit("restart", args); });
   }
+  if (word == "face") return face(r.given.front());
   if (word == "keys") {
     const fs::path file = place.own() / "keys.txt";
     std::error_code none;
@@ -1518,11 +1526,11 @@ void Terminal::put_down_own() {
 }
 
 void Terminal::follow_on() {
-  _followed += 1.0 / 60;
+  _followed = std::chrono::duration<double>(_stepped - _follow_looked).count();
   if (!_follow || !_link || !_stood.connected || _follow_ask || _followed < 1) return;
   const auto shape = _link->shape("living.log.Look", 1);
   if (!shape) return;
-  _followed = 0;
+  _followed = 0, _follow_looked = _stepped;
   loom::Value v(shape);
   v.set("of", loom::Cell::text(_follow->of)).set("words", loom::Cell::text("")).set("since", loom::Cell::integer(_follow->next));
   v.set("most", loom::Cell::integer(200)).set("tag", loom::Cell::integer(0));
@@ -1626,6 +1634,7 @@ void Terminal::write_told() {
     bar.push(std::move(one));
   }
   all["bar"] = std::move(bar);
+  all["rests"] = rests, all["alone"] = _alone ? arrangement().what(_alone) : "";
   all["line"] = _text;
   all["standing"] = root.find("standing")->words();
   all["waiting"] = std::int64_t(_waiting);

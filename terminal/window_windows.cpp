@@ -85,6 +85,7 @@ struct Panel::Impl {
   std::wstring name, title;
   HWND ear = nullptr, window = nullptr;
   bool tried = false;
+  std::function<void()> news;
   std::deque<std::string> typed; ///< by a check; SDL holds on to the letters until they are read
   bool away = false, quit = false, unseen = false, enter_was_down = false;
   ULONGLONG came_up = 0;
@@ -93,6 +94,7 @@ struct Panel::Impl {
 
   static LRESULT CALLBACK hear(HWND w, UINT m, WPARAM a, LPARAM b) {
     auto* self = reinterpret_cast<Impl*>(::GetWindowLongPtrW(w, GWLP_USERDATA));
+    if (self && self->news && (m == WM_HOTKEY || m == show_yourself || m == quit_yourself)) self->news();
     if (self && m == WM_HOTKEY) return self->toggle(), 0;
     if (self && m == show_yourself) return a ? self->toggle() : void(self->show()), 0;
     if (self && m == quit_yourself) return self->asked_to_quit(), 0;
@@ -204,7 +206,11 @@ Panel::Panel(const std::filesystem::path& data, std::string title, bool tried) :
   if (_->ear) ::SetWindowLongPtrW(_->ear, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(_.get()));
   hear_closing(this);
 }
-void Panel::put_away() { _->away = true; }
+void Panel::on_news(std::function<void()> what) { _->news = std::move(what); }
+void Panel::put_away() {
+  _->away = true;
+  if (_->news) _->news();
+}
 
 Panel::~Panel() {
   hear_closing(nullptr);

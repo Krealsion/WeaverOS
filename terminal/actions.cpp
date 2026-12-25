@@ -44,6 +44,7 @@ const std::vector<Action>& actions() {
       {"line-right", "Line right", "and to the right", "Alt+Shift+Right"},
       {"line-up", "Line up", "moves the line between two places up", "Alt+Shift+Up"},
       {"line-down", "Line down", "and down", "Alt+Shift+Down"},
+      {"alone", "Alone", "this place over the whole window, and back", "Alt+Enter"},
       {"close-place", "Close it", "closes this place; what is beside it has the room", "Alt+Shift+W"},
       {"end-tab", "End it", "ends the program, and all it started", "Ctrl+Shift+W", Where::Tab},
       {"whole-row", "Whole row", "shows the row under the line whole, however long it is", "Ctrl+E", Where::You},

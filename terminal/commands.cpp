@@ -263,7 +263,18 @@ std::string usage(const Command& c) {
 
 std::string as_json() {
   using zen::Kept;
-  constexpr const char* kinds[] = {"word", "rest", "each", "path", "number", "flag"};
+  const auto kind_of = [](What what) { // a kind that is new here is a warning of the compiler's, and no crash
+    switch (what) {
+      case What::Word: return "word";
+      case What::Rest: return "rest";
+      case What::Each: return "each";
+      case What::Path: return "path";
+      case What::Place: return "place";
+      case What::Number: return "number";
+      case What::Flag: return "flag";
+    }
+    return "word";
+  };
   Kept::List words;
   for (const Command& c : commands()) {
     Kept one(Kept::Map{});
@@ -271,7 +282,7 @@ std::string as_json() {
     for (const Wants& w : c.wants) {
       if (w.option == "--tag") continue; // for programs, as in `usage`
       Kept part(Kept::Map{});
-      part["name"] = w.field, part["kind"] = kinds[int(w.what)], part["given"] = w.given, part["must"] = w.must, part["option"] = w.option;
+      part["name"] = w.field, part["kind"] = kind_of(w.what), part["given"] = w.given, part["must"] = w.must, part["option"] = w.option;
       parts.push_back(std::move(part));
     }
     one["word"] = c.word, one["help"] = c.help, one["usage"] = usage(c), one["asks_session"] = !c.shape.empty(), one["parts"] = Kept(std::move(parts));

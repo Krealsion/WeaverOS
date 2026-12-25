@@ -198,7 +198,7 @@ class Room:
 
     def __init__(self, program, seconds=60):
         self.p = subprocess.Popen([program, "--chore", "room"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8",
-                                  env={**os.environ, "WEAVEROS_HELP": HELP, "SDL_AUDIO_DRIVER": "dummy"}, **({"creationflags": 0x08000000} if os.name == "nt" else {}))
+                                  env={**os.environ, "SDL_AUDIO_DRIVER": "dummy"}, **({"creationflags": 0x08000000} if os.name == "nt" else {}))
         self.seconds, self.goal = seconds, None
 
     def ask(self, row, answers=()):
@@ -372,7 +372,7 @@ class Run:
 def built():
     """The terminal's program, of this clone's build or of the folder that was handed out."""
     name = "weaveros" + (".exe" if os.name == "nt" else "")
-    return next((p for p in (os.environ.get("WEAVEROS_PROGRAM", ""), os.path.join(REPO, "build", "weaveros", name), os.path.join(REPO, name)) if os.path.isfile(p)), "")
+    return next((p for p in (os.path.join(REPO, "build", "weaveros", name), os.path.join(REPO, name)) if os.path.isfile(p)), "")
 
 
 def main(words):

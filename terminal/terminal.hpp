@@ -97,6 +97,8 @@ private:
   living::Options read_options() const;
   void go_by_options();       ///< all that counts at once
   void lay_out(double larger); ///< than usual, all of it
+  Opening opening() const;    ///< as the file has it, but for what a key made otherwise meanwhile
+  void to_next_screen();
   void letters_for_now(int size); ///< by Ctrl and the wheel, plus, minus or 0; 0: as the person's file has them
   void look_at_options();
   void config(const Resolved& r);
@@ -195,6 +197,10 @@ private:
   std::filesystem::file_time_type _options_stamp{}, _options_next{}; ///< read; and seen, but it may be half written yet
   std::string _hotkey; ///< that is asked of the system
   int _letters = 16; ///< as they are now
+  bool _full_set = false;     ///< as the file had it when it was looked at last
+  std::string _screen_set = "mouse";
+  bool _full = false;         ///< over a whole screen, for now
+  std::string _on_screen;     ///< by its number, when a key brought it there
   std::optional<std::chrono::steady_clock::time_point> _letters_since; ///< they are other than the file has them, and it is not said yet
   Aliases _aliases;
   Keys _keys;

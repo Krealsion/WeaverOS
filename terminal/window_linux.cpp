@@ -194,13 +194,24 @@ struct Panel::Impl {
     away = false, came_up = SDL_GetTicks(), ++times;
     return true;
   }
+  static std::vector<zen::Rectangle> screens() {
+    std::vector<zen::Rectangle> all;
+    int n = 0;
+    SDL_DisplayID* ids = SDL_GetDisplays(&n);
+    for (int i = 0; ids && i < n; ++i)
+      if (SDL_Rect r; SDL_GetDisplayBounds(ids[i], &r)) all.push_back({double(r.x), double(r.y), double(r.w), double(r.h)});
+    SDL_free(ids);
+    in_order(all);
+    return all;
+  }
   void put_at(SDL_Window* w, SDL_Point here) {
-    SDL_DisplayID screen = how.main_screen ? 0 : SDL_GetDisplayForPoint(&here);
+    if (const auto all = screens(); numbered(how.screen, all.size()) >= 0) here = {int(all[std::size_t(numbered(how.screen, all.size()))].center().x), int(all[std::size_t(numbered(how.screen, all.size()))].center().y)};
+    SDL_DisplayID screen = how.screen == "main" ? 0 : SDL_GetDisplayForPoint(&here);
     if (!screen) screen = SDL_GetPrimaryDisplay();
     SDL_Rect r{0, 0, 1280, 800};
-    SDL_GetDisplayUsableBounds(screen, &r);
-    const zen::Rectangle at = place_on({double(r.x), double(r.y), double(r.w), double(r.h)}, how);
-    SDL_SetWindowAlwaysOnTop(w, how.above);
+    how.full ? SDL_GetDisplayBounds(screen, &r) : SDL_GetDisplayUsableBounds(screen, &r);
+    const zen::Rectangle all{double(r.x), double(r.y), double(r.w), double(r.h)}, at = how.full ? all : place_on(all, how);
+    SDL_SetWindowAlwaysOnTop(w, how.above && !how.full);
     // Its frame goes first: as SDL takes one away it gives the window the size back that it last heard of, and with it would
     // undo the one that is said here, now and then (X11_SetWindowBordered, SDL 3.4).
     SDL_SetWindowBordered(w, false), SDL_SyncWindow(w);
@@ -305,6 +316,7 @@ Panel::~Panel() {
 }
 
 std::string Panel::hotkey(const std::string&) { return {}; }
+std::vector<zen::Rectangle> Panel::screens() const { return Impl::screens(); }
 void Panel::opens(const Opening& how) {
   if (std::exchange(_->how, how) == how || !on_x11()) return; // on Wayland no program puts itself anywhere
   std::int64_t x = 0, y = 0;

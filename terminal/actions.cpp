@@ -29,6 +29,8 @@ const std::vector<Action>& actions() {
       {"next-tab", "Next tab", "the next tab; you are one of them", "Ctrl+Tab"},
       {"tab-before", "Tab before", "the tab before", "Ctrl+Shift+Tab"},
       {"desk", "Desk", "to your desk, and back", "Ctrl+Shift+D"},
+      {"full", "Full screen", "over the whole screen, with other things beside your line, and back to the strip", "F11"},
+      {"next-screen", "Next screen", "onto the next of your screens", "Shift+F11"},
       {"end-tab", "End it", "ends the program, and all it started", "Ctrl+Shift+W", Where::Tab},
       {"whole-row", "Whole row", "shows the row under the line whole, however long it is", "Ctrl+E", Where::You},
       {"plain-words", "As a letter", "makes the line plain words, that go to your agent", "Ctrl+Enter", Where::You},
@@ -167,8 +169,13 @@ const std::vector<Chord>& Keys::chords(std::string_view id) const {
   const std::size_t at = at_of(id);
   return at < _chords.size() ? _chords[at] : none;
 }
-bool Keys::pressed(std::string_view id, const std::vector<Stroke>& strokes) const {
-  const auto& mine = chords(id);
+bool Keys::pressed(std::string_view id, const std::vector<Stroke>& strokes, bool in_tab) const {
+  std::vector<Chord> mine = chords(id);
+  if (in_tab) {
+    std::erase_if(mine, [](const Chord& c) { return !c.ctrl && !c.alt && c.shift; });
+    for (Chord& c : mine)
+      if (!c.ctrl && !c.alt) c.ctrl = c.shift = true;
+  }
   return std::ranges::any_of(strokes, [&](const Stroke& s) { return !s.again && std::ranges::any_of(mine, [&](const Chord& c) { return c.is(s); }); });
 }
 bool Keys::wants(const Stroke& s) const {
@@ -176,9 +183,12 @@ bool Keys::wants(const Stroke& s) const {
     if (const Where w = actions()[i].where; (w == Where::Anywhere || w == Where::You) && std::ranges::any_of(_chords[i], [&](const Chord& c) { return c.is(s); })) return true;
   return false;
 }
-std::string Keys::of(std::string_view id) const {
+std::string Keys::of(std::string_view id, bool in_tab) const {
   const std::size_t at = at_of(id);
-  return at < _words.size() ? trimmed(_words[at].substr(0, _words[at].find(','))) : std::string{};
+  if (at >= _words.size() || _chords[at].empty()) return {};
+  const Chord& c = _chords[at].front();
+  const std::string words = trimmed(_words[at].substr(0, _words[at].find(',')));
+  return !in_tab || c.ctrl || c.alt ? words : c.shift ? std::string{} : "Ctrl+Shift+" + words;
 }
 
 std::string Keys::shown() const {

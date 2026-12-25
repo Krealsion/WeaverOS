@@ -97,7 +97,8 @@ Each counts at once, as you save, where nothing else stands there.
 | `opens` | `top` | `top`, `bottom`, `left`, `right`, `middle` | At which edge of the screen the terminal comes up, or in its middle. |
 | `height` | `40` | 20 to 100 | How much of the screen's height it takes, in hundredths. 50 is half of it, 100 is all of it but for the taskbar. |
 | `width` | `100` | 30 to 100 | How much of the screen's width it takes, in hundredths. |
-| `screen` | `mouse` | `mouse`, `main` | With more than one screen: the one that the mouse is on, or always the main one. |
+| `screen` | `mouse` | `mouse`, `main`, `1`, `2`, `3`, `4` | With more than one screen: the one that the mouse is on, always the main one, or one by its number. They are counted from the left, and those above one another from the top. |
+| `full_screen` | `no` | `yes`, `no` | Whether the terminal comes up over a whole screen, with other things beside your line, and not as a strip. The key F11 goes there and back meanwhile. |
 | `stays_above` | `yes` | `yes`, `no` | Whether the terminal stays in front of the other windows until you put it away. With no, a window that you click lies over it. |
 
 ### The session

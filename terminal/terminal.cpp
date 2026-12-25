@@ -217,11 +217,6 @@ Terminal::Terminal() {
   };
   key_of_sign = key_with;
   _line->not_mine = [this](const Stroke& s) { return _keys.wants(s); };
-  _line->on_ctrl_tab = [this](bool shift) {
-    const std::vector<Stroke> it{{.key = Key::Tab, .again = false, .shift = shift, .ctrl = true, .alt = false, .typed = {}, .pasted = {}}};
-    if (_keys.pressed("next-tab", it)) to_next(false);
-    else if (_keys.pressed("tab-before", it)) to_next(true);
-  };
   _line->on_older = [this](int by) { older(by); };
   _line->focus();
 
@@ -305,8 +300,24 @@ void Terminal::go_by_options() {
   lay_out(drawn_larger());
   const bool above = Panel::lies_over() && _options.yes("stays_above");
   window_ways.on_top = above;
-  _panel->opens({_options.words("opens"), int(_options.whole("height")), int(_options.whole("width")), _options.words("screen") == "main", above});
+  if (_options.yes("full_screen") != _full_set || _options.words("screen") != _screen_set) // what the file says anew goes before what a key did
+    _full = _full_set = _options.yes("full_screen"), _screen_set = _options.words("screen"), _on_screen.clear();
+  _panel->opens(opening());
   if (!_hotkey.empty() && _hotkey != _options.words("hotkey")) take_hotkey();
+}
+
+Opening Terminal::opening() const {
+  return {_options.words("opens"), int(_options.whole("height")), int(_options.whole("width")), _on_screen.empty() ? _options.words("screen") : _on_screen, Panel::lies_over() && _options.yes("stays_above"), _full};
+}
+
+void Terminal::to_next_screen() {
+  const auto all = _panel->screens();
+  if (all.size() < 2) return say(Said::By::Terminal, "", "There is one screen, and this is on it.");
+  std::int64_t x = 0, y = 0;
+  _panel->where(&x, &y);
+  const auto here = std::ranges::find_if(all, [&](const Rectangle& r) { return r.contains({double(x), double(y)}); });
+  _on_screen = std::to_string((here == all.end() ? 0 : std::size_t(here - all.begin()) + 1) % all.size() + 1);
+  _panel->opens(opening());
 }
 
 void Terminal::lay_out(double larger) {
@@ -444,7 +455,7 @@ void Terminal::update(double dt) {
   if (const std::string wrong = _panel->root_trouble(); !wrong.empty()) say(Said::By::Trouble, "", wrong);
 
   const bool ctrl = input.ctrl() && !input.alt();
-  const std::vector<Stroke> strokes = strokes_of(input);
+  const std::vector<Stroke> strokes = _line->focused() ? _line->heard() : strokes_of(input);
   _back->ctrl = ctrl;
   if (_letters_since && std::chrono::steady_clock::now() - *_letters_since > std::chrono::seconds(1)) {
     _letters_since.reset();
@@ -452,12 +463,14 @@ void Terminal::update(double dt) {
   }
   // By the list of actions. At the line a row of the person's aliases goes before one that is made for everybody.
   const auto wanted = [&](const char* id) {
-    return _keys.pressed(id, strokes) && (_front >= 0 || std::ranges::none_of(_keys.chords(id), [&](const Chord& c) { return _aliases.for_key(name_of(c)); }));
+    return _keys.pressed(id, strokes, _front >= 0) && (_front >= 0 || std::ranges::none_of(_keys.chords(id), [&](const Chord& c) { return _aliases.for_key(name_of(c)); }));
   };
   if (!covered) {
     if (wanted("next-tab")) return to_next(false), write_told(); // from You it is the line's to say
     if (wanted("tab-before")) return to_next(true), write_told();
     if (wanted("desk")) return to_desk_or_back(), write_told();
+    if (wanted("full")) return _full = !_full, _panel->opens(opening()), write_told();
+    if (wanted("next-screen")) return to_next_screen(), write_told();
   }
   if (_front >= 0) { // every other key is the program's
     Tab& tab = _tabs[std::size_t(_front)];
@@ -1559,6 +1572,7 @@ void Terminal::write_told() {
   Kept marks(Kept::Map{});
   for (const Action& a : actions()) marks[a.id] = _keys.of(a.id);
   all["marks"] = std::move(marks);
+  all["full"] = _full;
   all["line"] = _text;
   all["standing"] = root.find("standing")->words();
   all["waiting"] = std::int64_t(_waiting);

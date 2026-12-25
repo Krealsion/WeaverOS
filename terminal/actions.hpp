@@ -52,12 +52,13 @@ public:
   static Keys from(const std::string& text);
 
   /// Whether this action's key went down in one of these. A key that is held counts once.
-  bool pressed(std::string_view id, const std::vector<Stroke>& strokes) const;
+  /// `in_tab`: a program has the keys. Then one with neither Ctrl nor Alt is the program's, and with Ctrl+Shift it is this.
+  bool pressed(std::string_view id, const std::vector<Stroke>& strokes, bool in_tab = false) const;
   /// Whether it is some action's key at the line, and so not the line's own.
   bool wants(const Stroke& s) const;
   /// The chords of an action, and its first as words for a mark: "F11", or nothing when it has none.
   const std::vector<Chord>& chords(std::string_view id) const;
-  std::string of(std::string_view id) const;
+  std::string of(std::string_view id, bool in_tab = false) const;
   const std::vector<std::string>& troubles() const { return _troubles; }
   /// All of them, for `keys`: in groups, each with its key and its sentence.
   std::string shown() const;

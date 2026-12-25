@@ -39,6 +39,14 @@ ZEN_TEST("a key counts with just what is held, and once") {
   ZEN_CHECK_SAME(keys.of("desk"), "Ctrl+Shift+D");
 }
 
+ZEN_TEST("in a program's tab a key without Ctrl or Alt is the program's, and with Ctrl+Shift it is the terminal's") {
+  const Keys keys;
+  const Key f11 = Key(f11_as);
+  ZEN_CHECK(keys.pressed("full", {stroke(f11)}) && !keys.pressed("full", {stroke(f11)}, true) && keys.pressed("full", {stroke(f11, true, true)}, true));
+  ZEN_CHECK(!keys.pressed("next-screen", {stroke(f11, true, true)}, true));
+  ZEN_CHECK_SAME(keys.of("full") + " " + keys.of("full", true) + " " + keys.of("desk", true), "F11 Ctrl+Shift+F11 Ctrl+Shift+D");
+}
+
 ZEN_TEST("the person's file gives an action another key, two or none, and what is wrong in it is said by its row") {
   const Keys keys = Keys::from("# mine\r\ndesk = Ctrl+Shift+Q, F9\r\nwhole-row = none\n\nfly = F5\ncopy = Ctrl+Moon\nlarger\nenter = F3\nsmaller = Ctrl+Tab\n");
   ZEN_CHECK(keys.pressed("desk", {stroke(Key::Q, true, true)}) && keys.pressed("desk", {stroke(Key(int(Key::F1) + 8))}) && !keys.pressed("desk", {stroke(Key::D, true, true)}));

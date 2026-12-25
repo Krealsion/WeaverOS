@@ -70,6 +70,11 @@ zen::Rectangle place_on(const zen::Rectangle& room, const Opening& how) {
   return {room.x + x, room.y + y, w, h};
 }
 
+void in_order(std::vector<zen::Rectangle>& screens) {
+  std::ranges::sort(screens, [](const zen::Rectangle& a, const zen::Rectangle& b) { return a.x != b.x ? a.x < b.x : a.y < b.y; });
+}
+int numbered(const std::string& screen, std::size_t many) { return screen.size() == 1 && screen[0] >= '1' && std::size_t(screen[0] - '0') <= many ? screen[0] - '1' : -1; }
+
 zen::Key key_with(char letter, zen::Key usual) {
   const SDL_Scancode at = SDL_GetScancodeFromKey(SDL_Keycode(letter), nullptr);
   return at == SDL_SCANCODE_UNKNOWN ? usual : zen::Key(at); // both are numbered as USB does it

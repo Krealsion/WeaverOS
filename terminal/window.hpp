@@ -13,6 +13,7 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace terminal {
 
@@ -45,12 +46,17 @@ inline double drawn_larger() { return larger() * letters_larger; }
 struct Opening {
   std::string at = "top"; ///< or bottom, left, right, middle
   int height = 40, width = 100; ///< in hundredths of the screen
-  bool main_screen = false; ///< and not the one the mouse is on
+  std::string screen = "mouse"; ///< the one the mouse is on, the main one, or "2": by its number, as `screens` has them
   bool above = true;        ///< it stays in front of other windows
+  bool full = false;        ///< over all of that screen, also over what bars it has; and it does not stay above others then
   bool operator==(const Opening&) const = default;
 };
 /// That on a screen, of which `room` is what no bar of the desktop's takes.
 zen::Rectangle place_on(const zen::Rectangle& room, const Opening& how);
+/// The screens in the order in which they are counted: from the left, and those above one another from the top.
+void in_order(std::vector<zen::Rectangle>& screens);
+/// "2" of so many is 1; -1 for a word that names none by its number, or one that is not there.
+int numbered(const std::string& screen, std::size_t many);
 
 class Panel {
 public:
@@ -71,6 +77,8 @@ public:
   /// Over the screen with this point on it: where the terminal was whose place it takes.
   bool show_at(std::int64_t x, std::int64_t y);
   void where(std::int64_t* x, std::int64_t* y); ///< the middle of its window
+  /// All of them, whole, as `in_order` has it.
+  std::vector<zen::Rectangle> screens() const;
   void put_away();
   /// The hotkey was pressed while it was in front: it is to be put away, which is Zengine's to do.
   bool to_hide();

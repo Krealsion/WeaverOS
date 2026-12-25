@@ -152,16 +152,35 @@ struct Panel::Impl {
   }
   bool show_over(POINT here) {
     if (!the_window()) return false;
-    if (how.main_screen) here = {0, 0}; // which is the main one's corner, wherever the others are
-    put_at(here);
+    put_at(on_which(here));
     ::SetForegroundWindow(window);
     away = unseen = false, came_up = ::GetTickCount64(), ++times;
     enter_was_down = ::GetAsyncKeyState(VK_RETURN) < 0;
     return true;
   }
+  static std::vector<zen::Rectangle> screens() {
+    std::vector<zen::Rectangle> all;
+    ::EnumDisplayMonitors(nullptr, nullptr, [](HMONITOR, HDC, LPRECT r, LPARAM to) -> BOOL {
+      reinterpret_cast<std::vector<zen::Rectangle>*>(to)->push_back({double(r->left), double(r->top), double(r->right - r->left), double(r->bottom - r->top)});
+      return TRUE;
+    }, reinterpret_cast<LPARAM>(&all));
+    in_order(all);
+    return all;
+  }
+  /// A point on the screen that the person set, or this one.
+  POINT on_which(POINT here) const {
+    const auto all = screens();
+    if (const int n = numbered(how.screen, all.size()); n >= 0) return {LONG(all[std::size_t(n)].center().x), LONG(all[std::size_t(n)].center().y)};
+    return how.screen == "mouse" ? here : POINT{0, 0}; // which is the main one's corner, wherever the others are
+  }
   void put_at(POINT here) {
     MONITORINFO screen{sizeof screen};
     ::GetMonitorInfoW(::MonitorFromPoint(here, MONITOR_DEFAULTTOPRIMARY), &screen);
+    if (how.full) {
+      const RECT& all = screen.rcMonitor;
+      ::SetWindowPos(window, HWND_NOTOPMOST, all.left, all.top, all.right - all.left, all.bottom - all.top, SWP_SHOWWINDOW);
+      return;
+    }
     const RECT& r = screen.rcWork; // the taskbar stays in sight
     const zen::Rectangle at = place_on({double(r.left), double(r.top), double(r.right - r.left), double(r.bottom - r.top)}, how);
     ::SetWindowPos(window, how.above ? HWND_TOPMOST : HWND_NOTOPMOST, int(at.x), int(at.y), int(at.width), int(at.height), SWP_SHOWWINDOW);
@@ -209,7 +228,7 @@ void Panel::opens(const Opening& how) {
   if (std::exchange(_->how, how) == how || !_->the_window() || !::IsWindowVisible(_->window)) return;
   RECT r{};
   ::GetWindowRect(_->window, &r);
-  _->put_at(how.main_screen ? POINT{0, 0} : POINT{(r.left + r.right) / 2, (r.top + r.bottom) / 2});
+  _->put_at(_->on_which({(r.left + r.right) / 2, (r.top + r.bottom) / 2}));
 }
 bool Panel::show() { return _->show(); }
 bool Panel::show_at(std::int64_t x, std::int64_t y) { return _->show_over({LONG(x), LONG(y)}); }
@@ -218,6 +237,7 @@ void Panel::where(std::int64_t* x, std::int64_t* y) {
   if (_->the_window()) ::GetWindowRect(_->window, &r);
   *x = (r.left + r.right) / 2, *y = (r.top + r.bottom) / 2;
 }
+std::vector<zen::Rectangle> Panel::screens() const { return Impl::screens(); }
 bool Panel::to_hide() { return std::exchange(_->away, false); }
 bool Panel::to_quit() { return std::exchange(_->quit, false); }
 void Panel::come_up() {

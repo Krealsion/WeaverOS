@@ -177,6 +177,7 @@ bool LineEditor::on_keys(const Input& input) {
   // line has not said yet what those come to; and so does what came after it.
   std::vector<Stroke> now = std::exchange(_waits, {});
   const std::vector<Stroke> more = strokes_of(input);
+  _heard = more;
   now.insert(now.end(), more.begin(), more.end());
   if (now.empty()) return !input.ctrl() || input.alt();
   bool all = true, wrote = false; // all of it was the line's
@@ -221,8 +222,7 @@ bool LineEditor::does(const Stroke& s) {
     return !ctrl; // Ctrl+Enter is the window's
   case Key::Tab:
     if (s.again) return true;
-    if (ctrl && on_ctrl_tab) on_ctrl_tab(shift);
-    else if (!ctrl && on_tab) on_tab();
+    if (!ctrl && on_tab) on_tab();
     return true;
   case Key::Escape: case Key::PageUp: case Key::PageDown: return false;
   case Key::Left: move(from != to && !shift ? from : ctrl ? word(*_text, _caret, false) : before(*_text, _caret), shift); break;

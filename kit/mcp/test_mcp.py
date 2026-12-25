@@ -5,8 +5,10 @@ CHECK = {"seconds": 40}
 
 import json
 import os
+import queue
 import subprocess
 import sys
+import threading
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -43,21 +45,37 @@ class Mcp(object):
             [sys.executable, os.path.join(HERE, "loom_mcp.py")] + named + ["--shared", shared,
              "--own", own, "--port", str(port), *more],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-        self.n = 0
+        self.n, self.lines = 0, queue.Queue()
+        threading.Thread(target=lambda: [self.lines.put(line) for line in self.p.stdout], daemon=True).start()
+
+    def raw(self, line):
+        """These bytes, as any client might send them."""
+        self.p.stdin.write(line)
+        self.p.stdin.flush()
+
+    def heard(self, seconds=60):
+        """The next thing it says, or nothing within that time."""
+        try:
+            return json.loads(self.lines.get(timeout=seconds).decode("utf-8"))
+        except queue.Empty:
+            return None
+
+    def begin(self, method, params=None, rid=None):
+        """Asked, and not waited for: the number it goes by."""
+        self.n += 1
+        rid = self.n if rid is None else rid
+        self.raw((json.dumps({"jsonrpc": "2.0", "id": rid, "method": method, "params": {} if params is None else params}) + "\n").encode("utf-8"))
+        return rid
 
     def ask(self, method, params=None):
-        self.n += 1
-        m = {"jsonrpc": "2.0", "id": self.n, "method": method, "params": params or {}}
-        self.p.stdin.write((json.dumps(m) + "\n").encode("utf-8"))
-        self.p.stdin.flush()
-        a = json.loads(self.p.stdout.readline().decode("utf-8"))
-        assert a["id"] == self.n, a
+        rid = self.begin(method, params)
+        a = self.heard()
+        assert a and a["id"] == rid, a
         return a
 
     def tell(self, method, params=None):
         m = {"jsonrpc": "2.0", "method": method, "params": params or {}}
-        self.p.stdin.write((json.dumps(m) + "\n").encode("utf-8"))
-        self.p.stdin.flush()
+        self.raw((json.dumps(m) + "\n").encode("utf-8"))
 
     def tool(self, name, **args):
         r = self.ask("tools/call", {"name": name, "arguments": args})["result"]
@@ -66,6 +84,33 @@ class Mcp(object):
     def close(self):
         self.p.stdin.close()
         self.p.wait(60)
+
+
+def waits(check, ada, grace):
+    """While one call waits for a letter, the server hears the others; and a letter is read once it was handed over, and not before."""
+    ada.tool("inbox"), grace.tool("inbox")
+    call = lambda who, **args: who.begin("tools/call", {"name": "inbox", "arguments": args})  # noqa: E731
+    began, waiting = time.monotonic(), call(grace, wait_seconds=30)
+    ping, status = grace.begin("ping"), grace.begin("tools/call", {"name": "send", "arguments": {"line": "status"}})
+    got = [grace.heard(10), grace.heard(10)]
+    check("while the inbox waits, a ping and another call are answered", [a and a["id"] for a in got] == [ping, status] and its.soon(began, 10), str(got))
+    grace.tell("notifications/cancelled", {"requestId": waiting, "reason": "it took too long"})
+    text, bad = ada.tool("send", line="tell grace after you gave up")
+    late = grace.heard(2)
+    check("a wait that was given up is answered no more", not bad and late is None, str(late))
+    text, _ = grace.tool("inbox")
+    check("and the letter that came after it is there for the next look", "after you gave up" in text, text)
+    waiting = call(grace, wait_seconds=30)
+    ada.tool("send", line="tell grace while you wait")
+    a = grace.heard(10)
+    check("a wait ends with the letter that it waits for", a and a["id"] == waiting and "while you wait" in a["result"]["content"][0]["text"], str(a))
+    call(grace, wait_seconds=600), grace.p.stdin.close()
+    a, began = grace.heard(10), time.monotonic()
+    text = a["result"]["content"][0]["text"] if a else ""
+    check("once nobody asks any more, nothing is waited for; and a wait that is longer than clients allow a call says how long it may be",
+          "no letters" in text and "at most 50 seconds at a time" in text, text)
+    grace.p.wait(60)
+    check("and the server ends", its.soon(began, 5))
 
 
 def main():
@@ -206,6 +251,8 @@ def main():
             check("and keeps its house in the shared one", not bad and "where: in the shared session" in text2, text + text2)
         finally:
             only.close()
+        waits(check, ada, grace)
+        grace = Mcp("grace", shared, os.path.join(homes, "grace"), others)
         anon = Mcp(None, shared, os.path.join(homes, "anon"), others)
         try:
             anon.ask("initialize", {"protocolVersion": "2025-06-18"})

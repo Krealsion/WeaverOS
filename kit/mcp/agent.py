@@ -341,6 +341,8 @@ class Agent(object):
         self.own = os.path.abspath(own or (os.path.join(where.DATA, "own", who) if self.by_pass else os.path.join(self.checkout, ".own", who)))
         self.own_port = own_port or self._own_port()
         self.looms = {}
+        self.owes = None  # where somebody hands the answers on (loom_mcp.py): what is to be marked as read then, as [(how, what)]
+        self.back = {}  # by home: letters that the session counts as handed over, and that were not yet
         self.aliases = Aliases()
         self.aliases.read(os.path.join(HERE, "aliases.txt"), "shared")
         self.aliases.read(os.path.join(self.own, "aliases.txt"), "own")
@@ -716,50 +718,51 @@ class Agent(object):
         except Exception as e:  # a wake missed never stands in the letter's way
             return "\n(no wake: %s)" % e
 
-    def letters(self, home="shared", since=None, about="", move=True):
-        """The letters since `since`, and the next number. By default since last looked: the
-        session keeps that cursor for each reader (moved unless `move` is false); a conversation's
-        is kept here, in the own home's seen.json."""
-        key = "mail:%s:%s" % (self.home_of(home), about)
-        if since is None and not about:
-            if move:
-                a = self.loom(home).call("living.mail.Take", {"since": -1, "about": "", "tag": 0},
-                                         "living.mail")
-            else:
-                a = self.loom(home).call("living.mail.Unread", {"tag": 0}, "living.mail")
-            return a["letters"], a["next"], None, a["words"]
-        start = self._seen().get(key, 0) if since is None else since
-        a = self.loom(home).call("living.mail.Take", {"since": start, "about": about, "tag": 0},
-                                 "living.mail")
-        return a["letters"], a["next"], key, a["words"]
+    def once_handed_over(self, mark, shown):
+        """What was `shown` (letters by their numbers, notes by their names) is marked as read by `mark`: at once, or, where somebody
+        hands the answer on (loom_mcp.py), once it was. A client gives up on a call that takes long, and then nobody has read it."""
+        mark() if self.owes is None else self.owes.append((mark, shown))
 
-    def mail(self, rest="", home="shared", mark=True, others=False):
+    def letters(self, home="shared"):
+        """The letters by others that this agent was not handed yet, the oldest first, and what the session says beside them;
+        nothing is marked as read."""
+        a = self.loom(home).call("living.mail.Unread", {"tag": 0}, "living.mail")
+        return self.back.get(self.home_of(home), []) + a["letters"], a["next"], a["words"]
+
+    def _read(self, home, shown):
+        """The session's cursor for this agent goes past the letters `shown` (their numbers). One that came since the look goes with
+        them there, and is kept here until it is handed over too."""
+        a = self.loom(home).call("living.mail.Take", {"since": -1, "about": "", "tag": 0}, "living.mail")
+        since = [x for x in a["letters"] if x["from"].lower() != self.who.lower()]
+        self.back[self.home_of(home)] = [x for x in self.back.get(self.home_of(home), []) + since if x["n"] not in shown]
+
+    def mail(self, rest="", home="shared", others=False):
+        """The letters since this agent last looked: the session keeps that place for each reader. A conversation's is kept here,
+        in the own home's seen.json."""
         m = re.match(r"^(all)?\s*(?:on\s+(.+))?$", rest.strip())
         if not m:
             raise Said("mail [all] [on <conversation>]")
-        since = 0 if m.group(1) else None
         about = (m.group(2) or "").strip()
-        letters, nxt, key, words = self.letters(home, since, about, move=mark)
-        if mark and key is not None and since is None:
-            seen = self._seen()
-            seen[key] = max(nxt, seen.get(key, 0))
-            self._keep_seen(seen)
+        if m.group(1) or about:
+            key = "mail:%s:%s" % (self.home_of(home), about)
+            a = self.loom(home).call("living.mail.Take", {"since": 0 if m.group(1) else self._seen().get(key, 0), "about": about, "tag": 0}, "living.mail")
+            letters, words = a["letters"], a["words"]
+            if not m.group(1):
+                self.once_handed_over(lambda: self._keep_seen({**self._seen(), key: max(a["next"], self._seen().get(key, 0))}), set())
+        else:
+            letters, past, words = self.letters(home)
+            shown = {x["n"] for x in letters}
+            if not others:  # its own to everyone, too, among them
+                own = self.loom(home).call("living.mail.Take", {"since": past, "about": "", "tag": 0}, "living.mail")["letters"]
+                letters = sorted(letters + [x for x in own if x["n"] not in shown and x["from"].lower() == self.who.lower()], key=lambda x: x["n"])
+            words = "" if words.startswith("sent, not read yet") else words  # which `owed` says
+            self.once_handed_over(lambda: self._read(home, shown), shown)
         if others:
             letters = [x for x in letters if x["from"].lower() != self.who.lower()]
         if not letters:
             return "no letters" + (" on %s" % about if about else "") + " since you last looked"
         lines = [guest.letter_text(x) for x in letters]
         return "\n".join(lines + ([words] if words else []))
-
-    def wait_for_mail(self, seconds, home="shared"):
-        """New letters for this agent, waiting up to `seconds` for one to come."""
-        end = time.monotonic() + max(0.0, seconds)
-        while True:
-            letters, _, _, _ = self.letters(home, move=False)
-            mine = [x for x in letters if x["from"].lower() != self.who.lower()]
-            if mine or time.monotonic() >= end:
-                return self.mail("", home, others=True)
-            time.sleep(0.5)
 
     # ---- talk -------------------------------------------------------------------------------
 
@@ -830,9 +833,7 @@ class Agent(object):
             out.append("==== %s\n%s%s" % (n, "\n".join(lines[:60]),
                                         "\n... %d more lines: talk read %s" % (more, n)
                                         if more > 0 else ""))
-        seen = self._seen()
-        seen["talk"] = self._notes()[-1]
-        self._keep_seen(seen)
+        self.once_handed_over(lambda: self._keep_seen({**self._seen(), "talk": unread[-1]}), set(unread))
         return "\n\n".join(out)
 
     # ---- the lock ---------------------------------------------------------------------------
@@ -1014,10 +1015,9 @@ class Agent(object):
         except (Said, IndexError) as e:
             out.append("Session: not reached (%s)" % e)
         try:
-            letters, _, _, sent = self.letters(move=False)
-            mine = [x for x in letters if x["from"].lower() != self.who.lower()]
+            letters, _, sent = self.letters()
             out.append("Mail: %d new letter(s)%s%s"
-                       % (len(mine), ": `mail` shows them" if mine else "",
+                       % (len(letters), ": `mail` shows them" if letters else "",
                           "; " + sent if sent else ""))
         except (Said, client.NotAnswered, client.UnknownShape, client.SendRefused) as e:
             out.append("Mail: not reached (%s)" % e)
@@ -1043,10 +1043,10 @@ class Agent(object):
         """One line of what this agent owes or has waiting, or nothing when there is none: letters
         and talk by others not read, its own letters not read yet, the lock held, work in its
         checkout not committed or not pushed."""
-        items = []
+        items, shown = [], set().union(*(what for _, what in self.owes or ()))  # what stands in this answer is no more owed
         try:
-            letters, _, _, sent = self.letters(move=False)
-            n = len([x for x in letters if x["from"].lower() != self.who.lower()])
+            letters, _, sent = self.letters()
+            n = len([x for x in letters if x["n"] not in shown])
             if n:
                 items.append("%d letter(s) to read (`mail`)" % n)
             if sent:
@@ -1058,7 +1058,7 @@ class Agent(object):
                              "%d letters of yours not read yet (`context` says which)" % count)
         except Exception:  # the footer never stands in the way of the answer
             pass
-        talk = self.unread_talk()
+        talk = [n for n in self.unread_talk() if n not in shown]
         if talk:
             items.append("%d talk note(s) by others (`talk`)" % len(talk))
         try:

@@ -20,6 +20,7 @@ none, this checkout.
 import argparse
 import json
 import os
+import queue
 import sys
 import threading
 import time
@@ -32,6 +33,9 @@ sys.path.insert(0, HERE)
 import agent  # noqa: E402
 
 PROTOCOL = "2025-06-18"
+#: The longest that `inbox` waits in one call, in seconds. A client gives a call its own time, and gives it up then: 60 s in many
+#: of them, as in Codex and in whatever is made with the TypeScript SDK. An agent that wants to wait on asks again.
+WAIT = 50.0
 
 TOOLS = [
     {
@@ -91,7 +95,7 @@ TOOLS = [
         "inputSchema": {
             "type": "object",
             "properties": {
-                "wait_seconds": {"type": "number", "description": "at most 120"},
+                "wait_seconds": {"type": "number", "description": "at most %d" % WAIT},
                 "home": {"type": "string", "description": "shared (the default), own, or a path"},
             },
         },
@@ -105,26 +109,55 @@ for _t in TOOLS:
     _t["inputSchema"]["properties"]["as"] = AS
 
 
+class Call(object):
+    """A tool that was asked for: whether its asker has given it up since."""
+
+    def __init__(self, rid, args):
+        self.rid, self.args, self.given_up = rid, args, threading.Event()
+
+
 class Server(object):
+    """What is asked is read by one thread, so that a ping, a question what there is, and `cancelled` are heard at any time. The
+    tools work one after another in a second one (`work`), as they were asked for. An inbox that waits has a thread of its own, and
+    holds up nobody; `busy` is held by whoever speaks to a session, as an agent has one connection to it."""
+
     def __init__(self, make, who, out):
         self.make = make  # who -> agent.Agent
         self.only = who  # registered for one agent, it speaks as no other
-        self.agent = make(who) if who else None
-        self.out = out
+        self.agents = {}
+        self.agent = self.known(who) if who else None  # who spoke last
+        self.out, self.writing, self.busy = out, threading.Lock(), threading.RLock()
+        self.asked, self.calls, self.over = queue.Queue(), {}, threading.Event()  # calls: those under way, by their number
+        self.waiting = []
         if self.agent and self.link(self.agent):  # nobody else speaks from here, so it is known at once whom a letter wakes
             threading.Thread(target=self.listen, args=(self.agent,), daemon=True).start()
 
-    def write(self, message):
-        self.out.write((json.dumps(message, ensure_ascii=False) + "\n").encode("utf-8"))
-        self.out.flush()
+    def known(self, who):
+        if who.lower() not in self.agents:
+            self.agents[who.lower()] = self.make(who)
+        return self.agents[who.lower()]
 
-    def answer(self, rid, result=None, error=None):
+    def write(self, message, call=None):
+        """One message, and whether it went. The answer to a `call` that was given up goes nowhere."""
+        with self.writing:
+            if call:
+                self.calls.pop(call.rid, None)
+                if call.given_up.is_set():
+                    return False
+            try:
+                self.out.write((json.dumps(message, ensure_ascii=False) + "\n").encode("utf-8"))
+                self.out.flush()
+            except OSError:  # whoever started this is gone
+                return False
+        return True
+
+    def answer(self, rid, result=None, error=None, call=None):
         m = {"jsonrpc": "2.0", "id": rid}
         if error is not None:
             m["error"] = error
         else:
             m["result"] = result
-        self.write(m)
+        return self.write(m, call)
 
     @staticmethod
     def link(a):
@@ -179,37 +212,124 @@ class Server(object):
                 wake._ran("the listener for %s stumbled: %s: %s" % (a.who, type(e).__name__, e))
             time.sleep(pause)
 
-    def call(self, name, args):
+    def whose(self, args):
+        """The agent that speaks."""
         who = args.get("as")
         if self.only and who and who.lower() != self.only.lower():
             raise agent.Said("this server is %s's (--as %s), and speaks as nobody else" % (self.only, self.only))
         if who and (self.agent is None or self.agent.who.lower() != who.lower()):
-            self.agent = self.make(who)
+            self.agent = self.known(who)
             self.link(self.agent)
         if self.agent is None:
             raise agent.Said("say who you are, with as: as=ada, ... (give it on every "
                              "call: this server was started again, or never told)")
-        a = self.agent
+        return self.agent
+
+    @staticmethod
+    def waits(name, args):
+        """For how long this call waits, where it does nothing else meanwhile."""
+        try:
+            return float(args.get("wait_seconds") or 0) if name == "inbox" else 0.0
+        except (TypeError, ValueError):
+            raise agent.Said("wait_seconds is a number of seconds, at most %d, and not '%s'" % (WAIT, args.get("wait_seconds")))
+
+    def wait(self, a, call):
+        """Until a letter is there, the time is over, or nobody waits for the answer any more. What is to be said of it."""
+        long, home = self.waits("inbox", call.args), call.args.get("home") or "shared"
+        end = time.monotonic() + min(WAIT, long)
+        while True:
+            with self.busy:
+                if a.letters(home)[0]:
+                    return ""
+            if self.over.is_set() or time.monotonic() >= end:
+                return "\n(a call waits at most %d seconds at a time, so that no client gives it up: ask again to wait on)" % WAIT if long > WAIT else ""
+            if call.given_up.wait(0.5):
+                return ""
+
+    def tool(self, name, a, args):
         if name == "send":
             return a.send(str(args.get("line", "")), args.get("home") or "shared",
                           args.get("text"))
         if name == "context":
             return a.context()
         if name == "inbox":
-            try:
-                wait = min(120.0, float(args.get("wait_seconds") or 0))
-            except (TypeError, ValueError):
-                raise agent.Said("wait_seconds is a number of seconds, at most 120, and not '%s'" % args.get("wait_seconds"))
-            home = args.get("home") or "shared"
-            return a.wait_for_mail(wait, home) if wait > 0 else a.mail("", home, others=True)
+            return a.mail("", args.get("home") or "shared", others=True)
         raise agent.Said("no tool called %s" % name)
+
+    def do(self, name, call):
+        """One tool, done and answered."""
+        a = None
+        try:
+            with self.busy:
+                a = self.whose(call.args)
+            more = self.wait(a, call) if self.waits(name, call.args) > 0 else ""
+            with self.busy:
+                self.hand_over(name, a, call, more)
+            return
+        except agent.Said as e:
+            text = str(e)
+        except agent.client.Refused as e:
+            text = "refused: %s" % e.reason
+        except agent.NOT_ANSWERED as e:
+            text = "not answered: %s" % e
+        except PermissionError as e:
+            text = "%s is not yours to write in: nothing was written.%s" % (
+                e.filename or "that folder", " Your notes, your report and the docs you write want a clone of your own: start this server with "
+                "`--checkout <that clone>`" if a and str(e.filename or "").lower().startswith(a.checkout.lower()) else "")
+        except Exception as e:  # the tool's trouble is the agent's to read, not a dead server
+            text = "trouble: %s\n%s" % (e, traceback.format_exc(limit=4))
+        self.answer(call.rid, {"content": [{"type": "text", "text": text}], "isError": True}, call=call)
+
+    def hand_over(self, name, a, call, more):
+        """What the tool says goes out, and only then is what it had the agent read marked as read: not when the call was given
+        up, and nobody has it."""
+        if call.given_up.is_set():
+            return
+        a.owes = []
+        try:
+            text = (self.tool(name, a, call.args) or "(nothing)") + more
+            owed = a.owed() if name != "context" else ""  # what is owed rides on the answer, not elsewhere
+            if not self.answer(call.rid, {"content": [{"type": "text", "text": text + ("\n\n" + owed if owed else "")}], "isError": False}, call=call):
+                return
+            for mark, _ in a.owes:
+                try:
+                    mark()
+                except Exception as e:  # noqa: BLE001 - it is answered already; what is not marked is handed over once more
+                    print("not marked as read: %s" % e, file=sys.stderr)
+        finally:
+            a.owes = None
+
+    def begin(self, rid, name, args):
+        call = self.calls[rid] = Call(rid, args)
+        try:
+            alone = self.waits(name, args) > 0
+        except agent.Said:
+            alone = False  # which its answer says
+        if alone:
+            waiting = threading.Thread(target=self.do, args=(name, call), daemon=True)
+            self.waiting = [t for t in self.waiting if t.is_alive()] + [waiting]
+            waiting.start()
+        else:
+            self.asked.put((name, call))
+
+    def work(self):
+        while True:
+            one = self.asked.get()
+            if one is None:
+                return
+            self.do(*one)
 
     def handle(self, m):
         method, rid = m.get("method"), m.get("id")
         if method is None:
             return  # an answer to something this server never asks
-        if rid is None:
-            return  # a notification: initialized, cancelled; nothing to say back
+        if rid is None:  # a notification: nothing is said back
+            if method == "notifications/cancelled":
+                with self.writing:  # so that its answer is out, or never goes
+                    call = self.calls.pop((m.get("params") or {}).get("requestId"), None)
+                    if call:
+                        call.given_up.set()
+            return
         if method == "initialize":
             asked = (m.get("params") or {}).get("protocolVersion") or PROTOCOL
             return self.answer(rid, {
@@ -229,30 +349,19 @@ class Server(object):
             return self.answer(rid, {"tools": TOOLS})
         if method == "tools/call":
             p = m.get("params") or {}
-            try:
-                text, bad = self.call(p.get("name"), p.get("arguments") or {}), False
-                if p.get("name") != "context" and self.agent is not None:
-                    owed = self.agent.owed()  # what is owed rides on the answer, not elsewhere
-                    if owed:
-                        text = (text or "") + "\n\n" + owed
-            except agent.Said as e:
-                text, bad = str(e), True
-            except agent.client.Refused as e:
-                text, bad = "refused: %s" % e.reason, True
-            except agent.NOT_ANSWERED as e:
-                text, bad = "not answered: %s" % e, True
-            except PermissionError as e:
-                a = self.agent
-                text, bad = "%s is not yours to write in: nothing was written.%s" % (
-                    e.filename or "that folder", " Your notes, your report and the docs you write want a clone of your own: start this server with "
-                    "`--checkout <that clone>`" if a and str(e.filename or "").lower().startswith(a.checkout.lower()) else ""), True
-            except Exception as e:  # the tool's trouble is the agent's to read, not a dead server
-                text, bad = "trouble: %s\n%s" % (e, traceback.format_exc(limit=4)), True
-            return self.answer(rid, {"content": [{"type": "text", "text": text or "(nothing)"}],
-                                     "isError": bad})
+            return self.begin(rid, p.get("name"), p.get("arguments") or {})
         self.answer(rid, error={"code": -32601, "message": "no method %s" % method})
 
     def serve(self, lines):
+        working = threading.Thread(target=self.work, daemon=True)
+        working.start()
+        self.hear(lines)
+        self.over.set()  # nobody asks any more: what was asked is done, and nothing is waited for
+        self.asked.put(None)
+        for t in [working, *self.waiting]:
+            t.join()
+
+    def hear(self, lines):
         for raw in lines:
             raw = raw.strip()
             if not raw:
@@ -265,6 +374,21 @@ class Server(object):
                 continue
             for one in (m if isinstance(m, list) else [m]):
                 self.handle(one)
+
+
+def the_two_pipes():
+    """What the client says, and where it is answered, for this server alone. Whatever else prints goes to stderr, and a program that
+    is started from here has nothing to read: it would read what the client says, and on Windows it does not even begin while somebody
+    reads there."""
+    asks, answers = os.fdopen(os.dup(0), "rb"), os.fdopen(os.dup(1), "wb")
+    nothing = os.open(os.devnull, os.O_RDWR)
+    os.dup2(nothing, 0)
+    try:
+        os.dup2(2, 1)
+    except OSError:  # the client gave it no stderr
+        os.dup2(nothing, 1)
+    sys.stdout = sys.stderr or open(os.devnull, "w")
+    return asks, answers
 
 
 def main(argv=None):
@@ -289,9 +413,8 @@ def main(argv=None):
         a.borrowed = borrowed
         return a
 
-    out = sys.stdout.buffer
-    sys.stdout = sys.stderr  # whatever else prints goes to the log, never into the protocol
-    Server(make, args.who, out).serve(sys.stdin.buffer)
+    asks, answers = the_two_pipes()
+    Server(make, args.who, answers).serve(asks)
     return 0
 
 

@@ -31,7 +31,8 @@ asked about.
 
 - **`context`**: who you are, what to read first, what you keep, new mail and talk, the lock, the
   session, and the top of your report. Read it after your conversation was cut short.
-- **`inbox`**: the letters since you last looked; `wait_seconds` waits for one, at most 120.
+- **`inbox`**: the letters since you last looked; `wait_seconds` waits for one, at most 50: many clients give a call up
+  after 60. What is asked meanwhile is answered, and a letter counts as read once it was handed over.
 - **`send`**: one line. A common phrase is made into a line first ("how is the session?" is `status`).
 
 After every answer comes one more line when something waits on you: letters, notes, the lock you hold,

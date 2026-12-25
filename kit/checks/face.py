@@ -280,6 +280,14 @@ def faces(p):
     t.send(1, "x")
     p.that("a key wakes it at once, and is not lost", until(lambda: t.shows()["line"] == "x", 2, 0.01) and time.monotonic() - a < 0.5 * own.PATIENCE, (t.shows()["line"], time.monotonic() - a))
     t.clear()
+    waits = []
+    for n in range(20, 24):  # read beside the window (outbox_watch.hpp), whose own look around comes only each three seconds
+        t.until(lambda: t.shows()["rests"], 12)
+        outbox(p, [asks(n, "While it rests, %d?" % n, ["yes", "no"])])
+        a = time.monotonic()
+        t.until(lambda: "While it rests, %d?" % n in words(t, "decisions"))  # noqa: B023
+        waits.append(round(time.monotonic() - a, 2))
+    p.that("what an agent asks while the window rests stands there within a moment, each time", max(waits) < 1.5, waits)
     t.until(lambda: t.shows()["rests"], 12)
     a = time.monotonic()
     t.again("--chore", "quit")  # on the same desktop

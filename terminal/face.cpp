@@ -373,17 +373,12 @@ void Terminal::look_at_rest(Clock::time_point now) {
 void Terminal::look_at_places(double dt) {
   const Arrangement& a = arrangement();
   _sources += dt, _paged += dt;
+  if (auto read = _watch.take()) _outbox = std::move(*read), _pages_old = true;
   if (_in.empty()) return;
   const auto shown = [&](const char* what) { return std::ranges::any_of(_in, [&](const auto& each) { return each.first != over_all && a.what(each.first) == what; }); };
   if (_sources > 1) {
     _sources = 0;
-    if (const std::string folder = _options.words("outbox"); !folder.empty()) {
-      std::array<fs::file_time_type, 2> stamps{};
-      std::error_code none;
-      for (std::size_t i = 0; i < 2; ++i)
-        if (const auto t = fs::last_write_time(path_of(folder) / (i ? "questions.json" : "status.json"), none); !none) stamps[i] = t;
-      if (stamps != _outbox_stamps || folder != _outbox_at) _outbox_stamps = stamps, _outbox_at = folder, _outbox = read_outbox(path_of(folder)), _pages_old = true;
-    } else if (!_outbox_at.empty()) _outbox_at.clear(), _outbox = {}, _pages_old = true;
+    _watch.look_in(_options.words("outbox"));
     // What the session knows, asked for only where it is to be seen.
     if (_link && _stood.connected) {
       const auto ask = [&](const char* role, const char* name, std::uint32_t version, Asked::Why why, std::uint64_t& under_way, int every, int& since, auto fill) {

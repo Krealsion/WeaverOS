@@ -15,6 +15,7 @@
 #include "link.hpp"
 #include "look.hpp"
 #include "outbox.hpp"
+#include "outbox_watch.hpp"
 #include "pane.hpp"
 #include "place.hpp"
 #include "place_view.hpp"
@@ -345,8 +346,7 @@ private:
   int _alone = 0; ///< the place that has all the room for now, or none
   double _sources = 9, _paged = 9;
   Outbox _outbox;
-  std::string _outbox_at;
-  std::array<std::filesystem::file_time_type, 2> _outbox_stamps{};
+  OutboxWatch _watch{[w = waker()] { w.wake(); }};
   std::vector<Given> _given;
   struct Sent {
     std::string words, asked, since;

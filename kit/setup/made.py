@@ -83,7 +83,8 @@ def make(folder, repo, native=False, who="", home="", define=()):
             if code:
                 return code
             continue
-        say("See it without a screen:\n     %s weaveros.py try %s" % (PYTHON, folder if " " not in folder else '"%s"' % folder))
+        whole = lambda f: '"%s"' % os.path.abspath(f).replace("\\", "/")  # noqa: E731 - as it can be said from any folder: whoever reads this may be elsewhere by then
+        say("See it without a screen:\n     %s %s try %s" % (PYTHON, whole(os.path.join(HERE, "..", "..", "weaveros.py")), whole(folder)))
         say("Open it while it is being made, in WeaverOS's terminal: its window then changes whenever it is built.\n     " + " ".join('"%s"' % w if re.search(r"[\s\\]", w) else w for w in load))
         say("Put it in once it is finished, there too, or hand it to somebody who does:\n     take \"%s\"" % os.path.join(pieces, name + ".zip"))
     return 0

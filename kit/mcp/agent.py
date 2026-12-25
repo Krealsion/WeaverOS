@@ -77,6 +77,8 @@ LINES = (__doc__.partition("lines.\n\n")[2].partition("\n\n")[0] + "\n    and: %
          ", ".join(n for n in guest.lines() if not re.search(r"\b%s\b" % n, __doc__.partition("lines.\n\n")[2].partition("\n\n")[0])))
 #: The page for who has never been here (learn.md), by its name as a doc.
 LEARN = "kit/mcp/learn.md"
+#: How a line for a shell begins, which a small model says here too.
+SHELL = ("python", "python3", "py", "cmd", "powershell", "pwsh", "bash", "sh", "cd", "ls", "dir", "cat", "mkdir", "git", "npm", "pip", "winget", "sudo")
 
 
 class Said(Exception):
@@ -434,9 +436,16 @@ class Agent(object):
             line += "\n" + text.strip()
         return lead + self._said(line, home)
 
+    def _in_a_clone(self, instead):
+        """For what agents write in the clone that they build in: there is none where WeaverOS was handed out built."""
+        if self.handed_out:
+            raise Said("that is for agents that work in a clone of WeaverOS, and this is WeaverOS as it was handed out, whose whole folder a newer one takes the place of. " + instead)
+
     def docs(self, rest, text=None):
         """The checkout's manuals (docs.py): misses counted in the shared session's home, one
         count for every agent."""
+        if rest.split()[:1] and rest.split()[0] in ("new", "edit", "append", "add"):
+            self._in_a_clone("`keep note <name>: <words>` keeps something for you")
         from docs import Docs, DocsSaid  # noqa: E402 (beside this file)
         docs = Docs(self.checkout, os.path.join(self.shared, "docs-missed.txt"), where.zengine(self.checkout) or where.zengine())
         before = {q for _, q in docs.missed_rows()} if self.by_pass else set()
@@ -454,13 +463,16 @@ class Agent(object):
         what the pages say of it."""
         from docs import Docs, DocsSaid  # noqa: E402 (beside this file)
         page = Docs(where.REPO).doc(LEARN)
+        # Its commands as they are said here, from any folder: a small model does not put a path and a command together by itself.
+        source, python = where.source(self.checkout) or where.source(), "python" if system.WINDOWS else "python3"
+        lines = [re.sub(r"\bpython weaveros\.py\b", lambda _: '%s "%s/weaveros.py"' % (python, source.replace("\\", "/")) if source else python + " weaveros.py", x) for x in page.lines]
         if not about.strip():
-            return "\n".join(self.here() + [""] + page.lines).rstrip()
+            return "\n".join(self.here() + [""] + lines).rstrip()
         try:
             part = page.section(about)
         except DocsSaid:
             return self.docs("search " + about)
-        return "\n".join(page.lines[part.start:part.end] + self.here()).rstrip()
+        return "\n".join(lines[part.start:part.end] + self.here()).rstrip()
 
     def here(self):
         """What a newcomer has to know of this place, a line each: whether it is let in, what is open, and where an application is made."""
@@ -476,8 +488,6 @@ class Agent(object):
         out.append("`weaveros.py` is in %s." % source if source else
                    "`weaveros.py` is not here: this WeaverOS came without its source, and no application can be made with it yet. Your person gets the installer for builders, whose name "
                    "ends with builder-setup.exe, at https://github.com/Krealsion/WeaverOS/releases/latest, or a clone of https://github.com/Krealsion/WeaverOS.")
-        if not system.WINDOWS:
-            out.append("`python` is called `python3` here.")
         return out
 
     def _note_shared(self, words):
@@ -492,6 +502,7 @@ class Agent(object):
         """A talk note: talk/<date>-<HHMM>-<you>-<words>.md, its title `# <you>: <title>`. With
         `write` it goes to the remote `shared`'s main, alone, where there is one (kit/where.py),
         and else is committed here; `draft` leaves it in the checkout."""
+        self._in_a_clone("A letter does as well, `tell all <words>`")
         title = title.strip()
         if not title or not (text or "").strip():
             raise Said("talk write <title>, with the note's words as text")
@@ -561,6 +572,7 @@ class Agent(object):
         <section> <heading>` with text (in your checkout, not committed: a report is true at
         every commit, so it goes with the change it tells of). `report of <who>` reads another's
         "Where I am"."""
+        self._in_a_clone("`keep note <name>: <words>` keeps something for you")
         rest = rest.strip()
         if rest.startswith("of "):
             who = rest[3:].strip()
@@ -590,7 +602,9 @@ class Agent(object):
         if toks and (toks[0] in ("find", "show", "note") or "--of" in toks):
             words = [t for t, _ in _tokens(rest)]
             out, ok = self.loom("shared").guest_line(["log"] + words)
-            return out if ok else "refused or not answered:\n" + out
+            if not ok:
+                raise Said("refused or not answered:\n" + out)
+            return out
         if toks and toks[0] == "follow":
             raise Said("`log` again says what is new since; nothing is followed between two calls")
         which = "session.log"
@@ -620,8 +634,10 @@ class Agent(object):
         try:
             with open(os.path.join(self.shared, which), encoding="utf-8", errors="replace") as f:
                 lines = f.read().splitlines()
+        except FileNotFoundError:
+            raise Said("there is no %s yet" % which)
         except OSError as e:
-            raise Said("no %s: %s" % (which, e))
+            raise Said("%s cannot be read: %s" % (which, e))
         if trouble:
             lines = [l for l in lines if bad.search(l)]
         if words:
@@ -692,15 +708,24 @@ class Agent(object):
         if verb == "on":
             raise Said("on own|shared|<universe>|<home> <line>")
         argv = [t for t, _ in toks]
+        if verb.lower() in SHELL:
+            raise Said("that is a command for a shell, and `send` takes WeaverOS's own lines. Run it with a tool of your own that runs commands. When you have none, say so to your person")
+        # A page that is asked for by its name alone, or as a window is.
+        page = argv[-1] if len(argv) == 1 or verb == "read" and len(argv) == 2 else ""
+        if page.lower().endswith((".md", ".cpp")):
+            return self.docs("read " + page)
         if verb not in guest.lines() and len(argv) > 2:  # words, and no line: the pages may say it
+            from docs import Docs, DocsSaid  # noqa: E402 (beside this file)
             try:
-                found = self.docs("search " + line)
-            except Said:
+                found = Docs(self.checkout, None, where.zengine(self.checkout) or where.zengine()).search(line, keep_missed=False)
+            except DocsSaid:
                 found = ""
             raise Said("WeaverOS does not know '%s' as the beginning of a line: `learn` says how one begins, and `help` which lines there are.%s" % (
                 verb, " Of the pages, these say something about it; `docs read` reads one:\n" + found if found and "#" in found else ""))
         out, ok = self.loom(home).guest_line(argv)
-        return out if ok else "refused or not answered:\n" + out
+        if not ok:
+            raise Said("refused or not answered:\n" + out)
+        return out
 
     def _loom_word(self, verb, rest, home):
         m = re.match(r"@(\S+)\s+(\S+)\s*(.*)$", rest, re.S)
@@ -972,6 +997,7 @@ class Agent(object):
         `universe list`, `universe status|start|stop|drop <name>` (universe.py says what one is)."""
         if self.shared_only:
             raise Said(ONLY_SHARED)
+        self._in_a_clone("`loom start` gives you a session of your own to try things in")
         import universe as u  # noqa: E402 (beside this file)
         words = rest.split()
         if not words or words[0] not in ("make", "list", "status", "start", "stop", "drop"):
@@ -1127,7 +1153,7 @@ class Agent(object):
                 older = _re.search(r"(\d+) older", sent)
                 count = sent.count("#") + (int(older.group(1)) if older else 0)
                 items.append(sent if count == 1 else
-                             "%d letters of yours not read yet (`context` says which)" % count)
+                             "%d letters that you sent have not been read by whom they are for (`context` says which)" % count)
         except Exception:  # the footer never stands in the way of the answer
             pass
         talk = [n for n in self.unread_talk() if n not in shown]

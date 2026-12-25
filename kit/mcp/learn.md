@@ -12,7 +12,7 @@ You do all of it with the tool `send`, one line at a time. `learn` gives you thi
 | `status` | what is open, and who is here |
 | `apps` | what is installed; `launch garden` opens one of them |
 | `read garden` | the words in the window of `garden` |
-| `do garden "click:Water" type:rose press:Enter` | that is clicked, typed and pressed there. `read` it again to see what came of it |
+| `do garden "click:Water"` | what says `Water` there is clicked. `type:rose` types, and `press:Enter` presses a key; say only what is wanted. Then `read` it again, to see what came of it |
 | `picture garden` | a picture of its window: the file it is in |
 | `tell ada Your garden is dry.` | a letter to ada. Nobody sees what you do not send |
 | `mail` | the letters to you. The tool `inbox` does the same, and can wait for one |
@@ -23,12 +23,12 @@ You do all of it with the tool `send`, one line at a time. `learn` gives you thi
 
 An application is one file of C++. **You need tools of your own for it, that write files and run commands.** Without such tools, say so to your person.
 
-Run these commands in the folder that has `weaveros.py` in it:
+These are commands for your shell, and not for `send`. `score` is the name of the application: take one of your own.
 
 1. `python weaveros.py new score` makes a folder with a whole small application in it, `score.cpp`, and says where it is.
 2. Read `score.cpp`, and send `docs read AGENTS.md`: it says what a window is made of. Then change `score.cpp` into what was asked for.
 3. `python weaveros.py make score` builds it. When the compiler finds something wrong, mend that, and run it again.
-4. `python weaveros.py try score "click:A name" type:Ada press:Enter` uses it where nobody sees it, and tells you what its window says then.
+4. `python weaveros.py try score "click:One more"` begins it where nobody sees it, clicks what says `One more`, and tells you what its window says then. Try each thing that was asked for.
 5. Show it: `make` ends with a line that begins with `take`. Give your person that line. They type it in WeaverOS's terminal, and allow it.
 
 ## Zengine: pages and examples

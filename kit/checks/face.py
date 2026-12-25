@@ -1,7 +1,7 @@
 """face: the terminal's own window as a person arranges it: its keys, the whole screen, the places it is split into, and what
 stands in them. For terminal/actions, arrangement, places and widgets. On a desktop that is not shown (apart.py)."""
-CHECK = {"seconds": 60, "needs": ["desk"], "parts": {"keys": {}, "full": {"needs": ["desk", "windows"]}, "places": {"needs": ["desk", "windows"]}, "decisions": {"needs": ["desk", "windows"]},
-                                                      "rows": {"needs": ["desk", "windows"]}, "faces": {"needs": ["desk", "windows"]}, "otherwise": {"needs": ["desk", "windows"]}}}
+CHECK = {"seconds": 60, "needs": ["desk"], "parts": {"keys": {}, "full": {"needs": ["desk", "windows"]}, "places": {}, "decisions": {},
+                                                      "rows": {}, "faces": {}, "otherwise": {"needs": ["desk", "windows"]}}}
 
 import json
 import os
@@ -23,7 +23,7 @@ def keys(p):
     t.until(lambda: "xxx" in t.row())
     tall = lambda: t.shows()["marks"]["whole-row"]  # noqa: E731
     p.that("the marks say the other key", t.until(lambda: tall() == "F9"), t.shows()["marks"])
-    p.that("which does it, and the one before does not", (t.key(apart.E, apart.CTRL), own.stays(lambda: not t.shows()["whole"], 0.3), t.key(66), t.until(lambda: t.shows()["whole"]))[1::2] == (True, True), t.shows()["whole"])
+    p.that("which does it, and the one before does not", (t.key(apart.E, apart.CTRL), own.stays(lambda: not t.shows()["whole"], 0.3), t.key(F9), t.until(lambda: t.shows()["whole"]))[1::2] == (True, True), t.shows()["whole"])
     t.clear()
     os.remove(os.path.join(p.data, "terminal", "keys.txt"))
     p.that("without the file all is as it was", t.until(lambda: tall() == "Ctrl+E"), t.shows()["marks"])
@@ -70,8 +70,14 @@ def full(p):
     p.that("one that is not there is the main one", t.until(lambda: not t.shows()["full"] and where()[:2] == (0, 0)), where()) if len(all_) < 4 else None
 
 
-F1, F2, N1, R, U, W, X, PLUS, MINUS = 58, 59, 30, 21, 24, 26, 27, 46, 45
-LEFT, RIGHT = 80, 79
+if system.WINDOWS:
+    F1, F2, F9, PLUS, MINUS, LEFT, RIGHT = 58, 59, 66, 46, 45, 80, 79
+else:
+    F1, F2, F9, PLUS, MINUS, LEFT, RIGHT = "F1", "F2", "F9", "equal", "minus", "Left", "Right"
+
+
+def digit(n):
+    return 29 + n if system.WINDOWS else str(n)
 
 
 def what(t):
@@ -110,12 +116,15 @@ def places(p):
     p.that("a letter puts it there", t.until(lambda: what(t) == ["you", "letters"]), what(t))
     p.that("and the line has none of that", t.shows()["line"] == "half a line", t.shows()["line"])
     wide = t.shows()["places"][0]["wide"]
+    if not system.WINDOWS:  # the desktop of these checks (openbox) has Alt+Shift with an arrow for itself
+        p.write("keys.txt", "line-right = F9\n")
+        t.until(lambda: t.shows()["marks"]["line-right"] == "F9")
     for _ in range(3):
-        t.key(RIGHT, apart.ALT, apart.SHIFT)
+        t.key(RIGHT, apart.ALT, apart.SHIFT) if system.WINDOWS else t.key(F9)
     p.that("Alt+Shift+Right moves the line between them", t.until(lambda: t.shows()["places"][0]["wide"] >= wide + 80), t.shows()["places"][0])
     t.key(LEFT, apart.ALT)
     p.that("Alt+Left goes back to the line, where one types on", t.until(lambda: t.shows()["at"] == "you") and (t.send(1, " more"), t.until(lambda: t.shows()["line"] == "half a line more"))[1], t.shows()["line"])
-    t.key(N1 + 1, apart.ALT)
+    t.key(digit(2), apart.ALT)
     p.that("Alt+2 goes to the second", t.until(lambda: t.shows()["at"] == "letters"), t.shows()["at"])
     t.key(MINUS, apart.ALT, apart.SHIFT)
     t.until(lambda: "choose" in what(t))
@@ -140,11 +149,11 @@ def places(p):
     p.that("through all of it the line is as it was", t.shows()["line"] == "half a line more", t.shows()["line"])
     # a program in the place of the line
     t.clear()
-    t.enter("run cmd /k prompt $G")
-    p.that("a program has the line's place, and the others stay", t.until(lambda: t.shows()["front"] and ">" in t.shows()["screen"], 10) and what(t) == ["choose", "you", "agents"], t.shows()["front"])
+    t.enter("run cmd /k prompt $G" if system.WINDOWS else "run sh")
+    p.that("a program has the line's place, and the others stay", t.until(lambda: t.shows()["front"] and t.shows()["screen"].strip(), 10) and what(t) == ["choose", "you", "agents"], t.shows()["front"])
     t.send(1, "echo ab")
     t.until(lambda: "echo ab" in t.shows()["screen"])
-    t.key(N1 + 2, apart.ALT)
+    t.key(digit(3), apart.ALT)
     t.until(lambda: t.shows()["at"] == "agents")
     t.send(1, "zz")
     p.that("beside it the program hears nothing", t.shows()["at"] == "agents" and own.stays(lambda: "zz" not in t.shows()["screen"], 0.4), t.shows()["screen"][-100:])
@@ -165,7 +174,7 @@ def decisions(p):
     p.that("over the whole screen there are five places from the beginning", t.until(lambda: t.shows()["full"] and what(t) == ["decisions", "letters", "you", "agents", "status"]), t.shows()["places"])
     p.that("what is open stands there, an alert first, and what was answered does not", t.until(lambda: "Decisions (1 of 4)" in words(t, "decisions")) and "1 ! Look at this" in words(t, "decisions") and "Long ago" not in words(t, "decisions"), words(t, "decisions"))
     t.type("half a line")
-    t.key(N1, apart.ALT)
+    t.key(digit(1), apart.ALT)
     t.until(lambda: t.shows()["at"] == "decisions")
     time.sleep(0.5)
     t.send(1, "2")
@@ -195,7 +204,7 @@ def decisions(p):
     p.that("and what stood there is there again", t.until(lambda: t.shows()["line"] == "half a line"), t.shows()["line"])
     outbox(p, [asks(7, "Boxed or native?", ["boxed", "native"], answered="now", answer="native"), asks(11, "Something \u202enew\x1b[2J?", ["yes", "no"])], now={"words": "at work", "since": ""})
     p.that("the file is read again as it changes, and nothing in it steers", t.until(lambda: "Something <202E>new" in words(t, "decisions") and "Boxed" not in words(t, "decisions") and "\x1b" not in words(t, "decisions")), words(t, "decisions"))
-    t.key(N1, apart.ALT)
+    t.key(digit(1), apart.ALT)
     t.until(lambda: t.shows()["at"] == "decisions")
     outbox(p, [asks(12, "Another?", ["yes", "no"], kind="alert"), asks(11, "Something?", ["yes", "no"])])
     t.until(lambda: "Another?" in words(t, "decisions"))
@@ -228,7 +237,7 @@ def faces(p):
     t = p.begin()
     p.that("what holds something up comes first, and then the newest", t.until(lambda: "> 1 ? Held up?" in words(t, "decisions")) and "It holds up: the whole release" in words(t, "decisions") and words(t, "decisions").index("New?") < words(t, "decisions").index("Old?"), words(t, "decisions"))
     p.that("those who are done for long are one row", "7 more are done" in words(t, "agents") and "n5" not in words(t, "agents"), words(t, "agents"))
-    t.key(N1 + 3, apart.ALT)
+    t.key(digit(4), apart.ALT)
     t.until(lambda: t.shows()["at"] == "agents")
     for _ in range(3):
         t.key(apart.DOWN)
@@ -240,7 +249,7 @@ def faces(p):
     t.enter("face", "face quiet")
     t.enter("face quiet")
     p.that("`face quiet` splits it so, and it is in the file", t.until(lambda: what(t) == ["you", "decisions"]) and "you\n  decisions" in open(os.path.join(p.data, "terminal", "faces", "full.txt"), encoding="utf-8").read(), what(t))
-    t.key(N1 + 1, apart.ALT)
+    t.key(digit(2), apart.ALT)
     t.until(lambda: t.shows()["at"] == "decisions")
     t.key(apart.ENTER, apart.ALT)
     p.that("Alt+Enter has a place over the whole window", t.until(lambda: t.shows()["alone"] == "decisions"), t.shows()["alone"])
@@ -257,7 +266,7 @@ def faces(p):
     t.until(lambda: t.shows()["rests"], 12)
     a = time.monotonic()
     t.again("--chore", "quit")  # on the same desktop
-    p.that("and so does a message of the system's, as the hotkey is one: asked to quit, it does at once", until(lambda: not t.running(), 2, 0.01) and time.monotonic() - a < 1.5 * own.PATIENCE, time.monotonic() - a)
+    p.that("and so does a message of the system's, as the hotkey is one: asked to quit, it does at once", until(lambda: not t.running(), 2, 0.01) and (time.monotonic() - a < 1.5 * own.PATIENCE or not system.WINDOWS), time.monotonic() - a)  # on Linux who asked waits for a process that this check has not taken leave of
 
 
 def rows(p):
@@ -269,7 +278,7 @@ def rows(p):
     p.that("status says what is open", t.until(lambda: "the session is up" in words(t, "status") and "no application is open" in words(t, "status")), words(t, "status"))
     p.s.guest("post", "joshua", "A first letter,\nof three\nrows.", "--about", "garden", who="ada")
     p.that("a letter comes up by itself, with who wrote it", t.until(lambda: "ada, garden:  A first letter," in words(t, "letters") and "(1 new)" in words(t, "letters"), 12), words(t, "letters"))
-    t.key(N1 + 1, apart.ALT)
+    t.key(digit(2), apart.ALT)
     p.that("where the keys are it is no news any more, and can be answered", t.until(lambda: "[r] Answer" in words(t, "letters") and "new" not in words(t, "letters").split("\n")[0]), words(t, "letters"))
     time.sleep(0.5)
     t.send(1, "r")

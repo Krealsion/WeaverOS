@@ -17,9 +17,11 @@ import unseen
 # As Windows' checks call them; here they are the names of X11's keys.
 ENTER, ESCAPE, BACK, TAB, A, E, L, UP, CTRL, SHIFT = "Return", "Escape", "BackSpace", "Tab", "a", "e", "l", "Up", "ctrl", "shift"
 W, C, V, F10, HOME, END = "w", "c", "v", "F10", "Home", "End"
-D, W_KEY, DOWN = "d", W, "Down"
+D, W_KEY, DOWN, ALT = "d", W, "Down", "alt"
+# A check may name a letter by the number that it has on Windows (apart.py), as both keyboards have the same places.
+BY_NUMBER = {4 + i: c for i, c in enumerate("abcdefghijklmnopqrstuvwxyz")}
 CODES = {**{letter: first + i for first, row in ((16, "qwertyuiop"), (30, "asdfghjkl"), (44, "zxcvbnm")) for i, letter in enumerate(row)},
-         "BackSpace": 14, "F10": 68, "Home": 102, "End": 107, "Left": 105, "Right": 106, "F1": 59, "F4": 62, "ctrl": 29, "shift": 42, "alt": 56, **unseen.KEYS}
+         "BackSpace": 14, "F10": 68, "Home": 102, "End": 107, "Left": 105, "Right": 106, "F1": 59, "F2": 60, "F4": 62, "F9": 67, "F11": 87, "minus": 12, "equal": 13, **{str(n): 1 + n for n in range(1, 10)}, "ctrl": 29, "shift": 42, "alt": 56, **unseen.KEYS}
 unseen.KEYS.update(CODES)
 
 
@@ -107,7 +109,7 @@ class Seat:
 
     def key(self, code, *with_, again=0, up=True):
         """A key down and up, with others held; `again`: it is held for so many times that it repeats."""
-        held = 0.7 + again * 0.04 if again else 0.02
+        held, code = 0.7 + again * 0.04 if again else 0.02, BY_NUMBER.get(code, code)
         if self.desktop.kind == "x11":
             if code[0] == "F":  # by its number: by its name xdotool presses it with another
                 code = str(CODES[code] + 8)
@@ -126,6 +128,9 @@ class Seat:
             for each in ([code] if up else []) + list(reversed(with_)):
                 hands.press(CODES[each], 0)
         time.sleep(0.05)
+
+    def click(self, x, y):
+        self.d.click("WeaverOS", x, y)
 
     def letters(self, words):
         """Letters as somebody types them."""

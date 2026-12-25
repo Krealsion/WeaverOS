@@ -1,0 +1,26 @@
+# As far apart as light and dark go: white on black, and every edge a line.
+theme High contrast, white on black
+
+ground: #000000
+panel: #000000
+title: #1f1f1f
+chosen: #333333
+field: #000000
+raised: #242424
+key: #4a4a4a
+
+line: #ffffff
+rim: #ffffff
+
+text: #ffffff
+faint: #e0e0e0
+on-key: accent
+
+accent: #ffd400
+on-accent: #000000
+theirs: #b4b4b4
+ask: #ffb44d
+good: #7dff9a
+danger: #ff9a9a
+
+rounded: 0

@@ -2,7 +2,7 @@
 
 For session/live.cpp and inside.cpp, `may(...)` of Zengine where it is there, and terminal/live_place.cpp.
 """
-CHECK = {"seconds": 60, "parts": {"seen": {}, "changed": {}, "falls": {"needs": ["box"]}, "native": {}, "back": {}, "ends": {}, "waits": {}, "limits": {}, "place": {"needs": ["desk"]}, "hand": {"needs": ["desk"]}}}
+CHECK = {"seconds": 60, "parts": {"seen": {}, "changed": {}, "falls": {"needs": ["box"]}, "native": {}, "back": {}, "ends": {}, "waits": {}, "limits": {}, "place": {"needs": ["desk"]}, "hand": {"needs": ["desk"]}, "arranged": {"needs": ["desk"]}, "out": {"needs": ["desk", "windows"]}}}
 
 import json
 import os
@@ -15,6 +15,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import face  # noqa: E402
+import panels  # noqa: E402
 import terminal  # noqa: E402
 import trial  # noqa: E402
 from terminal import apart  # noqa: E402
@@ -243,7 +244,7 @@ def waits(p):
 
     def look(c, seen):
         began = time.time()
-        a = c.call("living.LookLive", {"name": "lively", "seen": seen}, role="living.desk", timeout=40).fields
+        a = c.call("living.LookLive", {"name": "lively", "seen": seen, "colour": ""}, role="living.desk", timeout=40).fields
         came.append((c, a, time.time() - began))
         return a
 
@@ -418,9 +419,147 @@ def hand(p):
     p.that("a value beside its word is of the same row", face.click(t, "live", "more") and t.until(lambda: "was" in p.row("count")), p.words())
 
 
+def changed_there(p):
+    """The place, with one change that stands in it."""
+    t = p.open()
+    p.choose("count"), t.key(RIGHT), t.until(lambda: p.under("CAREFUL")), t.key(RIGHT)
+    p.that("a change stands", t.until(lambda: "  4" in p.row("count") and "changed live: 1" in p.words().splitlines()[0]), p.words())
+    return t
+
+
+ASKS, GONE = "What is to become of", "What you changed live stands in lively, and no place shows it any more"
+
+
+def arranged(p):
+    """What takes hold of places has this one too, while something stands changed in it."""
+    t = changed_there(p)
+    was = face.what(t)
+    t.key(panels.F4)
+    t.until(lambda: t.shows()["editing"] and t.shows()["chosen"] == "live")
+    t.key(LEFT, apart.SHIFT)
+    p.that("it is moved, and all in it goes along", t.until(lambda: face.what(t) != was) and "  4" in p.row("count") and not p.under(ASKS), (was, face.what(t), p.words()))
+    was, one, other = face.what(t), panels.settled(t, "live"), panels.settled(t, "status")
+    panels.drag(t, panels.inside(t, "live"), panels.inside(t, "status"))
+    p.that("it changes places with another", t.until(lambda: panels.settled(t, "live")[:2] == other[:2] or face.what(t) != was) and "changed live: 1" in p.words().splitlines()[0], (one, other, panels.settled(t, "live"), face.what(t)))
+    t.key(LEFT), t.key(RIGHT)  # an arrow goes to another, which it is not to change
+    panels.mouse(t, *panels.inside(t, "live"), 1), panels.mouse(t, *panels.inside(t, "live"), 0)
+    t.until(lambda: t.shows()["chosen"] == "live")
+    t.send(1, "x")
+    p.that("taken out it asks first, there, and the keys are the question's", t.until(lambda: p.under(ASKS) and not t.shows()["editing"] and t.shows()["at"] == "live"), (t.shows()["editing"], t.shows()["at"], p.words()))
+    time.sleep(0.6)
+    t.send(1, "n")
+    p.that("and stays when it is told so", t.until(lambda: p.row("count")) and "  4" in p.row("count"), p.words())
+    t.key(panels.F4)
+    t.until(lambda: t.shows()["editing"] and t.shows()["chosen"] == "live")
+    panels.drag(t, panels.bar(t, "Letters"), panels.inside(t, "live"))
+    p.that("also where something is let go on it with the mouse", t.until(lambda: p.under(ASKS)) and "live" in face.what(t), (face.what(t), t.shows()["rest_at"]))
+    time.sleep(0.6)
+    t.send(1, "n"), t.until(lambda: p.row("count")), t.key(panels.F4)
+    t.until(lambda: t.shows()["editing"] and t.shows()["chosen"] == "live")
+    t.send(1, "w"), t.until(lambda: panels.bar(t, "Agents")), t.send(1, "s")
+    p.that("so it does where something else is to stand there", t.until(lambda: p.under(ASKS)) and "live" in face.what(t), (face.what(t), t.shows()["edit_bar"]))
+    time.sleep(0.6)
+    n = face.what(t).count("agents")
+    t.send(1, "k")
+    p.that("and once that is settled it stands there, unasked", t.until(lambda: "live" not in face.what(t) and face.what(t).count("agents") == n + 1) and until(lambda: "Count 4" in p.s.guest("read", "lively"), 3), face.what(t))
+    p.that("nothing stands changed any more", "Nothing is changed live" in (t.key(apart.ESCAPE), t.until(lambda: t.shows()["at"] == "you"), t.enter("live"), t.until(lambda: "Nothing is changed live" in t.said()), t.said())[4], t.said()[-300:])
+    t.key(apart.ESCAPE), t.until(lambda: t.shows()["at"] == "you")
+    t.key(Z, apart.ALT, apart.SHIFT)
+    p.that("the step taken back brings it again, with the same application in it", t.until(lambda: "live" in face.what(t) and "  4" in p.row("count")), (face.what(t), p.words(), t.shows()["notice"]))
+    t.key(face.digit(face.what(t).index("live") + 1), apart.ALT)
+    t.until(lambda: t.shows()["at"] == "live")
+    p.choose("count"), t.key(RIGHT)
+    t.until(lambda: "changed live: 1" in p.words().splitlines()[0])
+    t.key(Y, apart.ALT, apart.SHIFT)
+    p.that("where it goes with a step it is said that something stands, and how it is taken back", t.until(lambda: "live" not in face.what(t) and GONE in t.said()), (face.what(t), t.said()[-500:]))
+    t.key(Z, apart.ALT, apart.SHIFT)
+    p.that("and it comes back with it", t.until(lambda: "live" in face.what(t) and "  5" in p.row("count") and "changed live: 1" in p.words().splitlines()[0]), (face.what(t), p.words()))
+    t.key(face.digit(face.what(t).index("live") + 1), apart.ALT)
+    t.until(lambda: t.shows()["at"] == "live")
+    t.key(W, apart.ALT, apart.SHIFT)
+    asked = t.until(lambda: p.under(ASKS))
+    time.sleep(0.6)
+    t.send(1, "b")
+    p.that("closed by its key it asks as well, and only once", asked and t.until(lambda: "live" not in face.what(t)) and until(lambda: "Count 4" in p.s.guest("read", "lively"), 3) and own.stays(lambda: "live" not in face.what(t), 0.6), (asked, face.what(t)))
+    p.that("nor is it said once more that something stands, as nothing does", t.said().count(GONE) == 1, t.said()[-600:])
+
+
+def out(p):
+    """In a window of its own, and under another theme."""
+    import windows
+    t = changed_there(p)
+    t.key(apart.ENTER, apart.ALT, apart.SHIFT)
+    p.that("one key gives it a window of its own", t.until(lambda: windows.where(t).get("live", 0) > 0) and t.until(lambda: "changed live: 1" in p.words().splitlines()[0]), (windows.where(t), p.words()))
+    n = windows.where(t)["live"]
+    t.send(4, str(windows.window(t, n)["id"]))
+    p.choose("count"), t.key(RIGHT)
+    p.that("where its keys are the same", t.until(lambda: "  5" in p.row("count") and "was 3" in p.row("count")), p.words())
+    first = p.row("ball")
+    p.that("and what goes on goes on", t.until(lambda: p.row("ball") != first), first)
+    t.send(1, "x")
+    p.that("it asks there before it goes", t.until(lambda: p.under(ASKS)) and windows.where(t).get("live") == n, (windows.where(t), p.words()))
+    time.sleep(0.6)
+    t.send(1, "n"), t.until(lambda: p.row("count"))
+    time.sleep(0.6)  # what stands there came just now, and a letter for what was there before is none for it
+    t.send(1, "v"), t.until(lambda: windows.where(t).get("live") == 0)
+    t.send(4, "0")
+    p.that("back in the first window it has not to be asked", t.until(lambda: windows.where(t).get("live") == 0) and not p.under(ASKS) and t.until(lambda: "  5" in p.row("count")), (windows.where(t), p.words()))
+    p.s.guest("do", "lively", "press:R")
+
+    def frame():
+        """The colour at the edge of its own window."""
+        file = p.s.guest("picture", "lively").split(".png")[0] + ".png"
+        return colour_at(file, 1, 60)
+    p.that("the frame around its window has the colour that this one has for what is to be looked at", until(lambda: frame() == t.shows()["looks"]["ask"], 5), (frame(), t.shows()["looks"]["ask"]))
+    was = t.shows()["looks"]["ask"]
+    t.key(apart.ESCAPE), t.until(lambda: t.shows()["at"] == "you")
+    t.enter("theme light")
+    p.that("and under another theme that one's", t.until(lambda: t.shows()["looks"]["ask"] != was) and until(lambda: frame() == t.shows()["looks"]["ask"], 6), (was, frame(), t.shows()["looks"]["ask"]))
+    p.s.guest("load", "other", p.s.lib(PIECE, "other" + os.path.splitext(PIECE)[1]))
+    p.s.guest("do", "other", "press:Space")
+    t.enter("live other")
+    p.that("another application stands in the same place", t.until(lambda: p.row("best")) and face.what(t).count("live") == 1, (face.what(t), p.words()))
+    time.sleep(2)
+    n = t.shows()["looked"]
+    p.that("and what was waited for about the one before is not taken for its answer, again and again", own.stays(lambda: t.shows()["looked"] <= n + 2, 4), (n, t.shows()["looked"]))
+
+
+def colour_at(file, x, y):
+    """One pixel of a PNG as "#rrggbb", by the standard alone."""
+    import struct
+    import zlib
+    with open(file, "rb") as f:
+        b = f.read()
+    i, data = 8, b""
+    while i < len(b):
+        n, kind = struct.unpack(">I4s", b[i:i + 8])
+        part = b[i + 8:i + 8 + n]
+        i += 12 + n
+        if kind == b"IHDR":
+            wide, _, _, of = struct.unpack(">IIBB", part[:10])
+        if kind == b"IDAT":
+            data += part
+    each, raw = {2: 3, 6: 4}[of], zlib.decompress(data)
+    size, before = wide * each, bytearray(wide * each)
+    for line in range(y + 1):
+        at = line * (size + 1)
+        how, now = raw[at], bytearray(raw[at + 1:at + 1 + size])
+        for k in range(size):
+            left, up, corner = now[k - each] if k >= each else 0, before[k], before[k - each] if k >= each else 0
+            if how == 4:
+                p = left + up - corner
+                near = min((abs(p - left), 0, left), (abs(p - up), 1, up), (abs(p - corner), 2, corner))[2]
+            else:
+                near = (0, left, up, (left + up) // 2)[how]
+            now[k] = (now[k] + near) & 255
+        before = now
+    return "#%02x%02x%02x" % tuple(before[x * each:x * each + 3])
+
+
 F2 = 59 if system.WINDOWS else "F2"
-PARTS = {"seen": (seen, {}), "changed": (changed, {}), "falls": (falls, {"library": BOXED}), "native": (native, {}), "back": (back, {}), "ends": (ends, {}), "waits": (waits, {}), "limits": (limits, {}), "place": (place, {}), "hand": (hand, {})}
+W, Y, Z = (26, 28, 29) if system.WINDOWS else ("w", "y", "z")
+PARTS = {"seen": (seen, {}), "changed": (changed, {}), "falls": (falls, {"library": BOXED}), "native": (native, {}), "back": (back, {}), "ends": (ends, {}), "waits": (waits, {}), "limits": (limits, {}), "place": (place, {}), "hand": (hand, {}), "arranged": (arranged, {}), "out": (out, {})}
 
 if __name__ == "__main__":
-    kind = Seat if len(sys.argv) > 1 and sys.argv[1] in ("place", "hand") else Part
+    kind = Seat if len(sys.argv) > 1 and sys.argv[1] in ("place", "hand", "arranged", "out") else Part
     sys.exit(own.tried(kind, PARTS))

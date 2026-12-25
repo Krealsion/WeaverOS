@@ -204,6 +204,7 @@ struct Piece {
   bool quits = false;     ///< it asked to end
   bool live = false;      ///< a person looks into it, and its window has the frame for that
   double live_until = 0;
+  std::string live_colour; ///< the frame's, as that person's window has it
   double tried_until = 0; ///< native, and changed live: until then it is not put down, so that a fall by it is not kept
 };
 

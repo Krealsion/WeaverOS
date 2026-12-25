@@ -1,6 +1,7 @@
 // What the terminal's windows do in the same way on each system. The rest is in window_windows.cpp and window_linux.cpp.
 
 #include "window.hpp"
+#include "beside.hpp"
 #include "keys.hpp"
 #include "pane.hpp"
 #include "place.hpp"
@@ -9,8 +10,11 @@
 
 #include <algorithm>
 #include <cmath>
+#include <deque>
 #include <filesystem>
 #include <fstream>
+#include <sstream>
+#include <utility>
 
 namespace terminal {
 
@@ -21,6 +25,23 @@ Panel* the_panel = nullptr;
 
 void hear_closing(Panel* panel) { the_panel = panel; }
 
+// A step knows where the mouse is at its end, and not where it was as a button went down. In a slow one, press, way and release would
+// come together, and a line that is dragged was never taken hold of. So what the mouse does after a button waits for the next step.
+namespace {
+std::deque<SDL_Event> mouse_waits;
+bool button_went = false;
+bool mouse_has_to_wait(const SDL_Event& e) {
+  const bool button = e.type == SDL_EVENT_MOUSE_BUTTON_DOWN || e.type == SDL_EVENT_MOUSE_BUTTON_UP;
+  if (!button && e.type != SDL_EVENT_MOUSE_MOTION && e.type != SDL_EVENT_MOUSE_WHEEL && e.type != SDL_EVENT_WINDOW_MOUSE_ENTER && e.type != SDL_EVENT_WINDOW_MOUSE_LEAVE) return false;
+  if (button_went && mouse_waits.size() < 200) return mouse_waits.push_back(e), true;
+  return button_went = button_went || button, false;
+}
+} // namespace
+void mouse_goes_on() {
+  button_went = false;
+  for (SDL_Event& e : std::exchange(mouse_waits, {})) SDL_PushEvent(&e); // each comes by the filter again, and may wait once more
+}
+
 namespace {
 bool SDLCALL change_event(void*, SDL_Event* e) {
   if (e->type == SDL_EVENT_KEY_DOWN || e->type == SDL_EVENT_KEY_UP) {
@@ -28,6 +49,8 @@ bool SDLCALL change_event(void*, SDL_Event* e) {
     if (e->key.scancode == SDL_SCANCODE_F11) e->key.scancode = SDL_Scancode(f11_as);
     if (e->key.scancode == SDL_SCANCODE_F12) e->key.scancode = SDL_Scancode(f12_as);
   }
+  if (Beside::takes(*e)) return false; // it is of another window of ours, and SDL would give it to the first
+  if (the_panel && mouse_has_to_wait(*e)) return the_panel->news(), false; // at rest no step would come for it
   // A window that rests has to draw itself anew in another size.
   if (the_panel && (e->type == SDL_EVENT_WINDOW_RESIZED || e->type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED || e->type == SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED || e->type == SDL_EVENT_WINDOW_EXPOSED)) the_panel->news();
   if (closing_hides && (e->type == SDL_EVENT_WINDOW_CLOSE_REQUESTED || (e->type == SDL_EVENT_QUIT && !quit_is_the_systems()))) {
@@ -80,6 +103,24 @@ int numbered(const std::string& screen, std::size_t many) { return screen.size()
 zen::Key key_with(char letter, zen::Key usual) {
   const SDL_Scancode at = SDL_GetScancodeFromKey(SDL_Keycode(letter), nullptr);
   return at == SDL_SCANCODE_UNKNOWN ? usual : zen::Key(at); // both are numbered as USB does it
+}
+
+bool alt_is_held() { return (SDL_GetModState() & SDL_KMOD_ALT) != 0; }
+
+std::vector<ScreenIs> screens_said(bool* are) {
+  *are = false;
+  std::vector<ScreenIs> out;
+  if (Place::here().told.empty()) return out;
+  std::ifstream in(Place::here().told.parent_path() / "screens.txt"); // "0 0 1920 1080 100 DEL40F4-1", each a row
+  for (std::string row; std::getline(in, row);) {
+    std::stringstream parts(row);
+    ScreenIs s;
+    if (!(parts >> s.all.x >> s.all.y >> s.all.width >> s.all.height >> s.scale >> s.monitor)) continue;
+    s.scale /= 100, s.room = s.all, s.room.height -= 48 * s.scale;
+    out.push_back(std::move(s));
+  }
+  std::ranges::sort(out, [](const ScreenIs& a, const ScreenIs& b) { return a.all.x != b.all.x ? a.all.x < b.all.x : a.all.y < b.all.y; });
+  return *are = !out.empty(), out;
 }
 
 void copy_words(const std::string& words) { SDL_SetClipboardText(words.c_str()); }

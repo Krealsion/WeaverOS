@@ -7,11 +7,11 @@
   ],
   "options": [
     {"name": "letters", "group": "look", "kind": "whole", "least": 10, "most": 40, "value": "16", "counts": "at once",
-     "says": "How large the letters are, in the terminal and in its tabs.",
+     "says": "How large the letters are, in the terminal and in its tabs, on a screen at 100 %. At 150 % they are half as large again, so that they look the same.",
      "first": 1, "wish": "larger or smaller letters", "such_as": ["letters = 20"]},
-    {"name": "colors", "group": "look", "kind": "choice", "one_of": ["dark", "light", "contrast"], "value": "dark", "counts": "at once",
-     "says": "Light letters on dark, dark letters on light, or white on black as strong as it goes. A program in a tab has its own colours.",
-     "first": 2, "wish": "dark letters on light, as on paper", "such_as": ["colors = light"]},
+    {"name": "colors", "group": "look", "kind": "theme", "one_of": ["dark", "light", "contrast", "ember", "slate", "night", "dark-before"], "value": "dark", "counts": "at once",
+     "says": "How the terminal looks: one of those that come with it, or one of your own, a file in your folder `themes`. `theme` shows them, and `theme new mine` begins one. A program in a tab has its own colours.",
+     "first": 2, "wish": "dark letters on light, as on paper, or other colours", "such_as": ["colors = light", "colors = ember"]},
 
     {"name": "hotkey", "group": "place", "kind": "keys", "value": "Ctrl+Alt+backtick", "counts": "at once", "on": "windows",
      "says": "The keys that bring the terminal up over whatever you are doing, and put it away again. Ctrl, Alt, Shift or Win, and a letter, a digit, F1 to F24, Space or backtick.",

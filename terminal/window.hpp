@@ -6,7 +6,10 @@
 // Linux no program takes a key for itself: the desktop's own settings call `weaveros --show`, and that is heard on a
 // socket (window_linux.cpp).
 
+#include "windows.hpp"
+
 #include <zengine/types.hpp>
+#include <zengine/ui/component.hpp>
 
 #include <cstdint>
 #include <filesystem>
@@ -31,6 +34,8 @@ std::string after_run();
 /// F1, F11 and F12 are Zengine's player's own; from now on they reach the window's state, under other
 /// numbers (keys.hpp). `panel`: closing the window, by Alt+F4 say, only puts it away.
 void take_all_keys(bool panel);
+/// A step of the terminal begins: what the mouse did after a button, and had to wait for that, comes now.
+void mouse_goes_on();
 /// The one that closing puts away: none, or this.
 void hear_closing(class Panel* panel);
 /// What SDL is to be told before it makes any window, and whether its "quit" is the system's word and not a window's.
@@ -58,6 +63,17 @@ void in_order(std::vector<zen::Rectangle>& screens);
 /// "2" of so many is 1; -1 for a word that names none by its number, or one that is not there.
 int numbered(const std::string& screen, std::size_t many);
 
+/// The screens as they are now. A check may say others: three that are not alike, one of them gone.
+std::vector<ScreenIs> screens_now();
+std::vector<ScreenIs> screens_said(bool* are); ///< by a check, when one does
+
+/// A window's frame in these colours, and what is asked as a hand moves it: where it comes to rest. `sdl`: SDL's window.
+void dress_frame(void* sdl, const zen::Color& ground, const zen::Color& text);
+void when_moved(void* sdl, std::function<zen::Rectangle(const zen::Rectangle& hand, std::optional<Moves> x, std::optional<Moves> y)> rests);
+bool alt_is_held(); ///< now, whichever window has the keyboard
+/// As much of its box as nobody sees: Windows' frame has some pixels around it that are only to be taken hold of.
+zen::Sides unseen_of(void* sdl);
+
 class Panel {
 public:
   /// `title`: of the window Zengine makes, on this same thread. `tried`: a check drives it. On Windows that is on a
@@ -83,6 +99,8 @@ public:
   /// on it. Empty where that cannot be had.
   std::string picture() const;
   void put_away();
+  void raise(); ///< to the front, with the keyboard, where it stands
+  zen::Rectangle box() const; ///< its window's
   /// Called when something of the system's is there to be looked at (to_hide, to_quit): the window may rest.
   void on_news(std::function<void()> what);
   void news(); ///< there is some

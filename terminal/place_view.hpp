@@ -11,6 +11,7 @@
 #include "pointing.hpp"
 
 #include <zengine/ui/components.hpp>
+#include <zengine/ui/interface.hpp>
 #include <zengine/ui/layout.hpp>
 
 #include <chrono>
@@ -104,13 +105,17 @@ class PlaceView : public zen::Layout {
 public:
   PlaceView();
   /// `at`: the number by which one gets there. Built anew only when something is other than it was.
-  void show(Page page, const std::string& chosen, const std::string& at, bool buttons);
+  /// Whether it is.
+  bool show(Page page, const std::string& chosen, const std::string& at, bool buttons);
   const Page& page() const { return _page; }
   const std::string& at() const { return _at; } ///< the number by which one gets there
   /// The keys are in it: its own, or those of the line for the person's own words.
   bool has_keys() const { return focused() || writing(); }
   bool writing() const;
   void write(std::vector<Stroke> next = {}); ///< takes the keys to that line, when there is one, and what came with them
+  /// The keys are in another window of ours: nothing here looks as if they were here. Whether that is new.
+  bool elsewhere(bool now);
+  bool lit() const { return has_keys() && !_elsewhere; }
   void sleeps(bool now);
   const zen::Rectangle& caret() const;
   std::function<void(const std::string& id)> on_choose;
@@ -122,6 +127,9 @@ public:
   std::function<bool(const Stroke&)> not_mine;
   std::string words() const override; ///< all of it, for a check
   zen::ScrollView& body() { return *_body; }
+  /// Its title alone, where there is no room for more.
+  void fold(bool now) { _folded = now; }
+  bool folded() const { return _folded; }
   /// Whether its parts may stand elsewhere than they did a step ago. What nobody touches is laid out once, and not in each step.
   bool lively(const zen::Rectangle& box);
   /// The mouse has hold of something in the window. What was pressed has to be there still when it is let go.
@@ -131,6 +139,8 @@ public:
   /// So many letters stand beside each other in it.
   double letters_wide();
   std::function<void(const std::string& id)> on_part;
+  /// What of a theme is seen at this spot, by its names: the ground first (themes.hpp).
+  std::vector<std::string> colours_at(zen::Vector2 at) const;
   /// Its rows and what can be done, with where each stands, for a check.
   std::vector<std::pair<std::string, zen::Rectangle>> spots() const;
 
@@ -143,6 +153,7 @@ protected:
   void update(double dt) override;
 
 private:
+  bool _elsewhere = false;
   void add_row(zen::Layout& to, const PageRow& r, bool buttons, double w, double gap);
   Page _page;
   std::string _chosen, _at, _sign;
@@ -165,7 +176,7 @@ private:
   zen::Layout* _below = nullptr;
   zen::Component* _chosen_row = nullptr;
   zen::Component* _chosen_last = nullptr; ///< of what belongs to it
-  bool _reveal = false;
+  bool _reveal = false, _folded = false;
   std::chrono::steady_clock::time_point _until{};
   zen::Rectangle _laid;
   zen::Vector2 _scrolled;
@@ -180,7 +191,9 @@ public:
   /// What stands in which box, asked each time the window is laid out.
   std::function<std::vector<std::pair<zen::Component*, zen::Rectangle>>(const zen::Rectangle& room)> boxes;
   std::vector<zen::Rectangle> lines; ///< between them, and the focused one's edge last
+  std::vector<zen::Rectangle> surfaces; ///< the ground that each stands on
   zen::Rectangle edge;
+  zen::Assets* assets() const { return ui() ? ui()->assets() : nullptr; } ///< for another window of the same program
 
 protected:
   void place(const zen::Rectangle& box) override;

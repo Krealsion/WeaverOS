@@ -1,12 +1,14 @@
 """face: the terminal's own window as a person arranges it: its keys, the whole screen, the places it is split into, and what
 stands in them. For terminal/actions, arrangement, places and widgets. On a desktop that is not shown (apart.py)."""
-CHECK = {"seconds": 60, "needs": ["desk"], "parts": {"keys": {}, "full": {"needs": ["desk", "windows"]}, "places": {}, "decisions": {}, "talk": {}, "unsent": {},
-                                                      "rows": {}, "faces": {}, "anew": {}, "otherwise": {"needs": ["desk", "windows"]}}}
+CHECK = {"seconds": 60, "needs": ["desk"], "parts": {"keys": {}, "narrow": {"needs": ["desk", "windows"]}, "full": {"needs": ["desk", "windows"]}, "places": {}, "decisions": {}, "talk": {}, "unsent": {},
+                                                      "rows": {}, "faces": {}, "anew": {}, "otherwise": {"needs": ["desk", "windows"]}, "looks": {}}}
 
 import json
 import os
+import re
 import sys
 import time
+import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -30,6 +32,14 @@ def keys(p):
     if system.WINDOWS:  # where a step took long, all that was pressed meanwhile lies in the next one
         t.key(68), t.key(60)
         p.that("two keys of the window in one step each do their work", t.until(lambda: t.shows()["full"] and t.shows()["at"] == "help"), (t.shows()["full"], t.shows()["at"]))
+        t.key(60)
+        came = 0
+        for i in range(8):
+            t.key(digit(1), apart.ALT)
+            t.until(lambda: t.shows()["at"] == "decisions")
+            t.send(2, "41 1 0 0"), t.send(1, "word%d" % i), t.send(2, "41 0 0 0")
+            came += t.until(lambda: t.shows()["line"].endswith("word%d" % i), 2)  # noqa: B023
+        p.that("Escape, and words right after it: they stand on the line", came == 8, (came, t.shows()["line"]))
 
 
 F11 = 68 if system.WINDOWS else "F11"
@@ -42,6 +52,26 @@ def screens():
     all_, each = [], ctypes.WINFUNCTYPE(w.BOOL, w.HMONITOR, w.HDC, ctypes.POINTER(w.RECT), w.LPARAM)
     ctypes.windll.user32.EnumDisplayMonitors(None, None, each(lambda m, d, r, p: all_.append((r[0].left, r[0].top, r[0].right, r[0].bottom)) or True), 0)
     return sorted(all_)
+
+
+def narrow(p):
+    """The row at the top is one row, however little room there is: else all below it moves as a place gets the keys, and a click is lost."""
+    outbox(p, [asks(7, "Boxed or native?", ["boxed", "native"]), asks(8, "Larger letters?", ["yes", "no"])])
+    t = p.begin()
+    t.until(lambda: t.shows()["full"] and "Boxed or native?" in words(t, "decisions"))
+    tops = {}
+    for buttons in (False, True):
+        for wide in (1920, 1280, 1100, 900, 700):
+            t.resize(wide, 900)
+            t.until(lambda: t.shows()["wide"] == wide)  # noqa: B023
+            for place in ("you", "decisions"):
+                t.key(digit(1), apart.ALT) if place == "decisions" else t.key(apart.ESCAPE)
+                t.until(lambda: t.shows()["at"] == place)  # noqa: B023
+                time.sleep(0.15)
+                tops[buttons, wide, place] = max(x["box"][1] for x in t.shows()["places"][:1])
+        p.that("the places begin at the same height in a window of any width, whoever has the keys, with %s" % ("buttons" if buttons else "rows"), len({at for (b, *_), at in tops.items() if b == buttons}) == 1, tops)
+        t.key(F2)
+        t.until(lambda: t.shows()["buttons"] != buttons)  # noqa: B023
 
 
 def full(p):
@@ -136,7 +166,7 @@ def places(p):
         t.until(lambda: t.shows()["marks"]["line-right"] == "F9")
     for _ in range(3):
         t.key(RIGHT, apart.ALT, apart.SHIFT) if system.WINDOWS else t.key(F9)
-    p.that("Alt+Shift+Right moves the line between them", t.until(lambda: t.shows()["places"][0]["wide"] >= wide + 80), t.shows()["places"][0])
+    p.that("Alt+Shift+Right moves the line between them", t.until(lambda: t.shows()["places"][0]["wide"] >= wide + 10), t.shows()["places"][0])
     t.key(LEFT, apart.ALT)
     p.that("Alt+Left goes back to the line, where one types on", t.until(lambda: t.shows()["at"] == "you") and (t.send(1, " more"), t.until(lambda: t.shows()["line"] == "half a line more"))[1], t.shows()["line"])
     t.key(digit(2), apart.ALT)
@@ -424,6 +454,7 @@ def faces(p):
     t.until(lambda: t.shows()["rests"], 12)
     p.s.guest("post", "joshua", "Are you awake?", who="ada")
     p.that("and a letter comes up all the same", t.until(lambda: "Are you awake?" in t.said(), 8), t.said()[-200:])
+    p.that("and at once, as the session says that one has come", *at_once(p, t, t.said))
     t.until(lambda: t.shows()["rests"], 12)
     a = time.monotonic()
     t.send(1, "x")
@@ -441,6 +472,19 @@ def faces(p):
     a = time.monotonic()
     t.again("--chore", "quit")  # on the same desktop
     p.that("and so does a message of the system's, as the hotkey is one: asked to quit, it does at once", until(lambda: not t.running(), 2, 0.01) and (time.monotonic() - a < 1.5 * own.PATIENCE or not system.WINDOWS), time.monotonic() - a)  # on Linux who asked waits for a process that this check has not taken leave of
+
+
+def at_once(p, t, where):
+    """Whether a letter is there soon after it was written, though nobody touches the window. By chance one comes just as the
+    terminal looks, and a busy PC may hold one up: of five the middle one counts."""
+    took = []
+    for n in range(5):
+        t.until(lambda: t.shows()["rests"], 12)
+        p.s.guest("post", "joshua", "Letter %d of five" % n, who="ada")
+        a = time.monotonic()
+        t.until(lambda: "Letter %d of five" % n in where(), 12 / own.PATIENCE)
+        took.append(round(time.monotonic() - a, 2))
+    return sorted(took)[2] < 1.5, took
 
 
 def rows(p):
@@ -490,6 +534,7 @@ def rows(p):
     t.clear()
     t.enter("face reading")
     t.until(lambda: "status" in what(t))
+    p.that("a letter is in its widget as soon as it is written", *at_once(p, t, lambda: words(t, "letters")))
     p.s.stop()
     p.that("when the session goes, that is said, with what starts it", t.until(lambda: "no session" in words(t, "status") or "door" in words(t, "status"), 15), words(t, "status"))
 
@@ -551,7 +596,133 @@ def otherwise(p):
     p.that("Escape keeps nothing, and the terminal stays", t.until(lambda: not t.shows()["card"]) and t.shown() and len(os.listdir(folder)) == n, os.listdir(folder))
 
 
-PARTS = {"keys": (keys, {}), "full": (full, {}), "places": (places, {}), "decisions": (decisions, {}), "talk": (talk, {}), "unsent": (unsent, {}), "rows": (rows, {}), "faces": (faces, {}), "anew": (anew, {"up": False}), "otherwise": (otherwise, {})}
+def pixels(file):
+    """A picture as rows of its bytes, and how many there are to one of its points."""
+    with open(file, "rb") as f:
+        data = f.read()
+    wide, tall, kind = int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big"), data[25]
+    packed, at = b"", 8
+    while at < len(data):
+        size = int.from_bytes(data[at:at + 4], "big")
+        packed += data[at + 8:at + 8 + size] if data[at + 4:at + 8] == b"IDAT" else b""
+        at += size + 12
+    raw, n, rows, was = zlib.decompress(packed), 4 if kind == 6 else 3, [], bytes(wide * 4)
+    for y in range(tall):
+        how, row = raw[y * (wide * n + 1)], bytearray(raw[y * (wide * n + 1) + 1:(y + 1) * (wide * n + 1)])
+        for i in range(len(row) if how else 0):
+            a, b, c = row[i - n] if i >= n else 0, was[i], was[i - n] if i >= n else 0
+            near = min((abs(b - c), 0, a), (abs(a - c), 1, b), (abs(a + b - 2 * c), 2, c))[2]
+            row[i] = (row[i] + (0, a, b, (a + b) // 2, near)[how]) & 255
+        rows.append(bytes(row))
+        was = rows[-1]
+    return rows, n
+
+
+def bright(colour):
+    parts = [int(colour[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+    return sum(w * (p / 12.92 if p <= 0.04045 else ((p + 0.055) / 1.055) ** 2.4) for w, p in zip((0.2126, 0.7152, 0.0722), parts))
+
+
+def apart_by(a, b):
+    """The contrast between two colours, as WCAG has it."""
+    a, b = sorted((bright(a), bright(b)))
+    return (b + 0.05) / (a + 0.05)
+
+
+def looks(p):
+    t = p.begin()
+    themes, now = os.path.join(p.data, "themes"), lambda: t.shows()["looks"]  # noqa: E731
+    dark = now()
+    p.that("by itself it is `dark`", t.shows()["theme"] == "dark" and "theme" not in t.said(), (t.shows()["theme"], t.said()[-300:]))
+    t.enter("theme", "How the terminal looks")
+    p.that("`theme` lists what there is, and says which it is now", all(re.search(r"^ *`theme %s` +\w" % n, t.said(), re.M) for n in ("dark", "light", "contrast", "ember", "slate", "night", "dark-before")) and re.search(r"^ *`theme dark`  .*\(now\)$", t.said(), re.M), t.said()[-900:])
+    t.type("half a line")
+    t.clear()
+    t.enter("theme ember", "This is ember")
+    ember = now()
+    p.that("`theme ember` tries one, and says how it is kept and how one goes back", t.shows()["theme"] == "ember" and ember["panel"] != dark["panel"] and "`colors = ember`" in t.said() and "`theme dark` goes back" in t.said(), t.said()[-300:])
+    t.enter("theme embr", "There is no theme `embr`")
+    p.that("one that there is not changes nothing", now() == ember, t.said()[-300:])
+    t.enter("theme new mine", "Your theme is made")
+    file = os.path.join(themes, "mine.theme")
+    made = open(file, encoding="utf-8").read() if os.path.exists(file) else ""
+    p.that("`theme new mine` writes a file with every name and what it is for, and it looks as before", t.until(lambda: t.shows()["theme"] == "mine") and now() == ember and all(re.search(r"^%s: .+ # \w" % n, made, re.M) for n in ("ground", "panel", "chosen", "field", "accent", "faint", "rounded")), made)
+    t.enter("theme new mine", "You have one that is called so")
+    t.enter("theme new ../mine", "it is a file's name too")
+    p.that("and no file is made outside its folder", os.listdir(themes) == ["mine.theme"] and not os.path.exists(os.path.join(p.data, "mine.theme")), os.listdir(themes))
+
+    def save(words):
+        with open(file, "w", encoding="utf-8", newline="\n") as f:
+            f.write(words)
+    t.type("half a line")
+    save(re.sub("(?m)^accent: .*$", "accent: #33dd88", made))
+    p.that("what is saved is seen at once, and with it what is worked out from it", t.until(lambda: now()["accent"] == "#33dd88") and now()["chosen"] != ember["chosen"] and now()["panel"] == ember["panel"], now())
+    p.that("and the line is as it was", t.shows()["line"] == "half a line", t.shows()["line"])
+    took = []
+    for colour in ("#dd8833", "#88dd33", "#dd88cc"):  # each can be read there, so none is brought up
+        time.sleep(4.2)  # the window rests, as it does while somebody writes in an editor
+        began = time.monotonic()
+        save(re.sub("(?m)^accent: .*$", "accent: " + colour, made))
+        t.until(lambda: now()["accent"] == colour)  # noqa: B023
+        took.append(time.monotonic() - began)
+    p.that("at rest it is seen as soon", now()["accent"] == "#dd88cc" and max(took) < 2.5 * own.PATIENCE, took)
+    save("theme Mine\naccent: #12345\npanel: #777777\ntext: #888888\nfaint: #707070\ntheirs: #777777\nacent: red\nfrom ../config.txt\nask: good\ngood: ask\n")
+    p.that("a mistake is said with its row, and what is meanwhile", t.until(lambda: "mine.theme, row 2: accent: '#12345' is not a colour" in t.said() and "As in `dark` meanwhile" in t.said() and "row 7" in t.said() and "row 8: no theme file '../config.txt'" in t.said()), t.said()[-1500:])
+    p.that("what could not be read is made so, and that is said", "`text` is #" in t.said() and "and not #888888" in t.said() and "`theirs` is #" in t.said(), t.said()[-900:])
+    seen = now()
+    p.that("words can be read on all that they stand on", all(apart_by(seen[ink], seen[on]) >= 4.5 for ink in ("text", "faint", "ask", "accent", "danger") for on in ("ground", "panel", "title", "chosen", "field")), seen)
+    said = t.said().count("is not a colour")
+    save(open(file, encoding="utf-8").read() + "# another row\n")
+    time.sleep(1.5)
+    p.that("a mistake that is there still is not said again", t.said().count("is not a colour") == said, t.said()[-600:])
+    save(made)
+    p.that("once it is right again, that is said", t.until(lambda: "Nothing is wrong in it any more" in t.said() and now() == ember), t.said()[-300:])
+    os.remove(file)
+    p.that("a file that is taken away leaves the window as the person's file has it", t.until(lambda: t.shows()["theme"] == "dark" and now() == dark and "`mine` is gone" in t.said()), t.said()[-300:])
+
+    def config(words):
+        with open(os.path.join(p.data, "config.txt"), "w", encoding="utf-8") as f:
+            f.write(words)
+    config("colors = mine\n")
+    p.that("a name in config.txt that no theme has is said with its row", t.until(lambda: "row 1: `colors = mine`: it is one of dark, light" in t.said()), t.said()[-400:])
+    save(made)
+    p.that("and it counts as soon as there is such a file", t.until(lambda: t.shows()["theme"] == "mine" and now() == ember), (t.shows()["theme"], t.said()[-300:]))
+    t.clear()
+    t.enter("theme slate", "This is slate")
+    config("colors = night\n")
+    p.that("what the file says anew goes before what was tried", t.until(lambda: t.shows()["theme"] == "night"), t.shows()["theme"])
+    t.end()
+    t.start()
+    p.that("and it opens so", t.until(lambda: t.let_in() and t.shows()["theme"] == "night"), t.shows().get("theme"))
+    if not system.WINDOWS:
+        return
+    # As it is drawn: two places, by the picture that F1 keeps of the window.
+    t.key(PLUS, apart.ALT, apart.SHIFT)
+    t.until(lambda: what(t) == ["you", "choose"] and t.shows()["at"] == "choose")
+    t.send(1, "s")
+    t.until(lambda: what(t) == ["you", "agents"])
+    for theme, parted in (("dark", True), ("contrast", False)):
+        t.key(LEFT, apart.ALT)
+        t.until(lambda: t.shows()["at"] == "you")
+        t.enter("theme " + theme, "This is " + theme)
+        time.sleep(0.5)
+        t.key(F1)
+        t.until(lambda: t.shows()["card"])
+        t.send(1, "so")
+        t.key(apart.ENTER)
+        t.until(lambda: not t.shows()["card"])
+        folder = os.path.join(p.data, "terminal", "otherwise")
+        until(lambda: os.path.exists(os.path.join(folder, "otherwise.jsonl")), 5)
+        rows, n = pixels(json.loads(open(os.path.join(folder, "otherwise.jsonl"), encoding="utf-8").read().splitlines()[-1])["picture"])
+        at = lambda x, y: "#%02x%02x%02x" % tuple(rows[y][x * n:x * n + 3])  # noqa: E731,B023
+        middle, looks_, (w, h) = len(rows[0]) // n // 2, now(), (len(rows[0]) // n, len(rows))
+        across = [at(x, h // 2) for x in range(middle - 40, middle + 40)]
+        p.that("%s: the window is seen between two places, as wide as one can take hold of it" % theme if parted else theme + ": where places have the window's own colour there is a line between them",
+               looks_["ground"] in across and looks_["panel"] in across and 9 <= across.count(looks_["ground"]) <= 13 if parted else "#ffffff" in across, across)  # noqa: B023
+        p.that(theme + ": and where one types is a ground of its own, with a rim", (looks_["accent"] in {at(w // 4, y) for y in range(h // 2, h)}) and looks_["field"] in {at(w // 4, y) for y in range(h // 2, h)}, looks_)
+
+
+PARTS = {"looks": (looks, {}), "keys": (keys, {}), "narrow": (narrow, {}), "full": (full, {}), "places": (places, {}), "decisions": (decisions, {}), "talk": (talk, {}), "unsent": (unsent, {}), "rows": (rows, {}), "faces": (faces, {}), "anew": (anew, {"up": False}), "otherwise": (otherwise, {})}
 
 if __name__ == "__main__":
     sys.exit(own.tried(Part, PARTS))

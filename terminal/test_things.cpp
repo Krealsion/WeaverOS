@@ -63,6 +63,7 @@ ZEN_TEST("a command in backticks or in a block is a thing, and so is what a shel
            {"Type `take field.zip` when you like.", "command: take field.zip"},
            {"First `restart`, then `launch field`.", "command: restart | command: launch field"},
            {"`pass Vision`", "command: pass Vision"},
+           {"Look at `live garden`; `live garden watered 7` and `live garden back` are the way there and back.", "command: live garden | command: live garden watered 7 | command: live garden back"},
            {"It goes by `tidy` too.", "command: tidy"}, // one's own word is a command
            {"The way back: `git status`, or `Get-ChildItem -Force`.", "shell: git status | shell: Get-ChildItem -Force"},
            {"`run git status`", "command: run git status"}, // and that is ours

@@ -142,11 +142,27 @@ string keys_in(const string& said) {
   return string(ctrl ? "Ctrl+" : "") + (alt ? "Alt+" : "") + (shift ? "Shift+" : "") + (win ? "Win+" : "") + key;
 }
 
+/// The themes that there are: those that come with WeaverOS, and the person's own, each a file in that folder (terminal/themes.hpp).
+std::vector<string> themes(const Option& o, const fs::path& folder) {
+  const std::vector<string> came = parts(o.one_of, '|');
+  std::vector<string> own;
+  std::error_code none, bad;
+  for (const auto& e : fs::directory_iterator(folder, none)) {
+    const string name = text(e.path().filename());
+    if (e.symlink_status(bad).type() != fs::file_type::regular || !small(name).ends_with(".theme") || name.size() == 6 || !whole_text(name) || std::ranges::any_of(name, [](char c) { return std::uint8_t(c) < 0x20; })) continue;
+    if (const string is = name.substr(0, name.size() - 6); std::ranges::find(came, small(is)) == came.end()) own.push_back(is);
+  }
+  std::ranges::sort(own);
+  own.insert(own.begin(), came.begin(), came.end());
+  return own;
+}
+
 struct Taken {
   std::optional<string> value;
   string wrong;
 };
-Taken fits(const Option& o, const string& said) {
+/// `folder`: where the person's themes are.
+Taken fits(const Option& o, const string& said, const fs::path& folder) {
   const string kind = o.kind;
   if (kind == "words") return letters(said) > most_words ? Taken{{}, std::format("it is longer than {} letters", most_words)} : Taken{said, {}};
   if (said.empty() && kind != "folder") return {{}, "nothing stands after the ="};
@@ -163,13 +179,17 @@ Taken fits(const Option& o, const string& said) {
     if (n < o.least || n > o.most) return {{}, std::format("it goes from {} to {}", o.least, o.most)};
     return {std::to_string(n), {}};
   }
-  if (kind == "choice") {
-    const std::vector<string> all = parts(o.one_of, '|');
-    if (std::ranges::find(all, small(said)) != all.end()) return {small(said), {}};
+  if (kind == "choice" || kind == "theme") {
+    const std::vector<string> all = kind == "theme" ? themes(o, folder) : parts(o.one_of, '|');
+    const string name = kind == "theme" && small(said).ends_with(".theme") ? said.substr(0, said.size() - 6) : said;
+    if (std::ranges::find(all, name) != all.end()) return {name, {}};
+    if (const auto at = std::ranges::find(all, small(name), &small); at != all.end()) return {*at, {}};
     string out = "it is one of ";
     for (const string& each : all) out += (&each == &all.front() ? "" : ", ") + each;
-    const string near = nearest(small(said), all);
-    return {{}, out + (near.empty() ? "" : ". `" + near + "` perhaps?")};
+    std::vector<string> plain;
+    for (const string& each : all) plain.push_back(small(each));
+    const string near = nearest(small(said), plain);
+    return {{}, out + (near.empty() ? "" : ". `" + all[std::size_t(std::ranges::find(plain, near) - plain.begin())] + "` perhaps?")};
   }
   if (kind == "keys") {
     const string keys = keys_in(said);
@@ -213,10 +233,10 @@ string row_of(const string& name, const string& value) { return trimmed(name + "
 string about(const Option& o) {
   const string kind = o.kind, on = o.on;
   string out = kind == "whole" ? std::format("From {} to {}. ", o.least, o.most) : kind == "yes-no" ? "yes or no. " : kind == "folder" ? "The whole path of a folder. " : "";
-  if (kind == "choice") {
+  if (kind == "choice" || kind == "theme") {
     const std::vector<string> all = parts(o.one_of, '|');
-    for (std::size_t i = 0; i < all.size(); ++i) out += (i == 0 ? "" : i + 1 == all.size() ? " or " : ", ") + all[i];
-    out += ". ";
+    for (std::size_t i = 0; i < all.size(); ++i) out += (i == 0 ? "" : kind == "choice" && i + 1 == all.size() ? " or " : ", ") + all[i];
+    out += kind == "theme" ? ", or one of yours. " : ". ";
   }
   return out + "Counts " + o.counts + "." + (on.empty() ? "" : on == "windows" ? " On Windows alone." : " On Linux alone.");
 }
@@ -267,7 +287,7 @@ Options Options::read(const fs::path& file, const std::vector<string>& switches)
   out._in = out._values;
   const auto set = [&](std::size_t at, const string& said, From from, const string& by) {
     const Option& o = list::options[at];
-    const Taken t = fits(o, trimmed(said));
+    const Taken t = fits(o, trimmed(said), out._file.parent_path() / "themes");
     if (t.value) out._values[at] = {*t.value, from, 0, {}};
     else out._troubles.push_back({0, by + ": " + wrong_value(o.name, said, t.wrong, out._values[at].words)});
   };
@@ -321,7 +341,7 @@ void Options::take_row(int row, const string& words) {
     _in_file[at] = true;
     string value;
     const Option& o = list::options[at];
-    if (value_in(s.substr(eq + 1), &value) && fits(o, value).value.value_or(value) != o.value)
+    if (value_in(s.substr(eq + 1), &value) && fits(o, value, _file.parent_path() / "themes").value.value_or(value) != o.value)
       _behind[at] = {row, quoted(name + " = " + value) + " stands behind a #, so it does nothing. Take the # away if you mean it"};
     return;
   }
@@ -340,7 +360,7 @@ void Options::take_row(int row, const string& words) {
   const Option& o = list::options[at];
   string value;
   if (!value_in(s.substr(eq + 1), &value)) return wrong(wrong_value(name, value, "the quote at its beginning has none at its end", _values[at].words));
-  const Taken t = fits(o, value);
+  const Taken t = fits(o, value, _file.parent_path() / "themes");
   if (!t.value) return wrong(wrong_value(name, value, t.wrong, _values[at].words));
   if (_values[at].from == From::File) _hints.push_back({row, "`" + name + std::format("` stands in row {} too: this one counts, as it is the later", _values[at].row)});
   _values[at] = {*t.value, From::File, row, {}};

@@ -60,7 +60,7 @@ ZEN_TEST("what is wrong is said with its row, what was perhaps meant and what co
   for (const auto& t : o.troubles()) said.push_back(o.sentence(t));
   const std::vector<std::string> wanted{
       "config.txt, row 1: there is no option `leters`. `letters` perhaps?", "config.txt, row 2: `letters = 200`: it goes from 10 to 40. 16 counts meanwhile.",
-      "config.txt, row 3: `colors = lihgt`: it is one of dark, light, contrast. `light` perhaps? dark counts meanwhile.", "config.txt, row 4: there is no = in it: `letters = 20` perhaps? 16 counts meanwhile.",
+      "config.txt, row 3: `colors = lihgt`: it is one of dark, light, contrast, ember, slate, night, dark-before. `light` perhaps? dark counts meanwhile.", "config.txt, row 4: there is no = in it: `letters = 20` perhaps? 16 counts meanwhile.",
       "config.txt, row 5: `hello there` is no option: one is written as `name = value`, and a row of words begins with a #.",
       "config.txt, row 7: `height = \"50`: the quote at its beginning has none at its end. 40 counts meanwhile.", "config.txt, row 8: `opens = `: nothing stands after the =. top counts meanwhile."};
   ZEN_CHECK_SAME(said.size(), wanted.size());
@@ -104,6 +104,19 @@ ZEN_TEST("made anew it has all that was set, and what was not understood behind 
   ZEN_CHECK_SAME(first(now), "");
   ZEN_CHECK_SAME(now.whole("letters"), 20);
   ZEN_CHECK(now.newer().empty() && was.made_anew().ends_with("# frobnicate = 3\n"));
+}
+
+ZEN_TEST("a theme is one that comes with it, or a file in the folder themes, and nothing else") {
+  namespace fs = std::filesystem;
+  fs::create_directories(folder() / "themes" / "deep.theme");
+  for (const char* name : {"Mine.theme", "dark.theme", "notes.txt", ".theme"}) std::ofstream(folder() / "themes" / name) << "accent: #fff\n";
+  for (const auto& [said, is] : {std::pair{"mine", "Mine"}, {"MINE.THEME", "Mine"}, {"Ember", "ember"}, {"dark", "dark"}}) {
+    const Options o = of(std::string("colors = ") + said);
+    ZEN_CHECK_SAME(first(o) + o.words("colors"), is);
+  }
+  ZEN_CHECK_SAME(first(of("colors = mien")), "config.txt, row 1: `colors = mien`: it is one of dark, light, contrast, ember, slate, night, dark-before, Mine. `Mine` perhaps? dark counts meanwhile.");
+  for (const char* no : {"deep", "notes", "../themes/Mine", "themes/Mine"}) ZEN_CHECK_SAME(of(std::string("colors = ") + no).words("colors"), "dark");
+  fs::remove_all(folder() / "themes");
 }
 
 ZEN_TEST("a session has the file beside it, and one in a home elsewhere has none") {

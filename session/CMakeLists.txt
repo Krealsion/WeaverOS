@@ -7,7 +7,7 @@ add_library(living-core SHARED core.cpp core_api.h session.cpp store.cpp mail.cp
             turns.cpp stand_ins.cpp speech.cpp boxed.cpp root.cpp root.hpp root_pipe.hpp decide.cpp system.hpp logs.cpp holds.cpp apps.cpp get.cpp move.cpp live.cpp inside.cpp inside.hpp small.hpp pace.hpp session.hpp living.hpp weaves.hpp approvals.cpp first_look.cpp
             asker.cpp approvals.hpp)
 target_link_libraries(living-core PRIVATE zengine-player living-held living-store living-mail living-log living-apps living-places
-                      living-home living-options living-secret living-door loom::bridge loom::host-policy loom::console terminal-line
+                      living-home living-options living-secret living-door living-theme loom::bridge loom::host-policy loom::console terminal-line
                       zengine-warnings)
 # What is asked of the system has a half for each: the person's dialog, the way into root, and the rest.
 if(WIN32)

@@ -252,7 +252,7 @@ def the_logs(p):
     # Another log: nothing of this one stays, not even for a moment.
     seen = []
     t.key(apart.TAB)
-    t.until(lambda: seen.append(shows()) or "lantern" in shows())
+    t.until(lambda: seen.append(shows()) or "lantern" in seen[-1])
     own = [x for x in seen if "JOSHUA'S OWN LOG" in x]
     p.that("Tab goes to their own, which says so", own and "lantern" in own[-1] and "THE SHARED LOG" not in own[-1], shows())
     p.that("nothing of the shared one stays on the screen", not any("flood" in x for x in own), len(own))

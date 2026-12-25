@@ -99,8 +99,19 @@ def keys_in(said):
     return "+".join([k for k in ("Ctrl", "Alt", "Shift", "Win") if k in held] + [key]) if key and held else ""
 
 
-def _fits(o, said):
-    """(the value, "") or (None, what is wrong with it)."""
+def themes(o, folder):
+    """The themes that there are: those that come with WeaverOS, and the person's own, each a file in that folder (terminal/themes.hpp)."""
+    own = []
+    try:
+        with os.scandir(folder) as all_:
+            own = [e.name[:-6] for e in all_ if _small(e.name).endswith(".theme") and len(e.name) > 6 and e.is_file(follow_symlinks=False)]
+    except OSError:
+        pass
+    return o["one_of"] + sorted((n for n in own if not any(ord(c) < 32 or 0xD800 <= ord(c) < 0xE000 for c in n) and _small(n) not in o["one_of"]), key=lambda n: n.encode("utf-8", "replace"))
+
+
+def _fits(o, said, folder=""):
+    """(the value, "") or (None, what is wrong with it). `folder`: where the person's themes are."""
     kind = o["kind"]
     if kind == "words":
         return (None, "it is longer than 1000 letters") if len(said) > 1000 else (said, "")
@@ -114,11 +125,14 @@ def _fits(o, said):
             return None, "it wants a whole number from %d to %d" % (o["least"], o["most"])
         n = int(said) if len(said) < 17 else o["most"] + 1
         return (str(n), "") if o["least"] <= n <= o["most"] else (None, "it goes from %d to %d" % (o["least"], o["most"]))
-    if kind == "choice":
-        if _small(said) in o["one_of"]:
-            return _small(said), ""
-        near = _nearest(_small(said), o["one_of"])
-        return None, "it is one of " + ", ".join(o["one_of"]) + (". `%s` perhaps?" % near if near else "")
+    if kind in ("choice", "theme"):
+        all_ = themes(o, folder) if kind == "theme" else o["one_of"]
+        name = said[:-6] if kind == "theme" and _small(said).endswith(".theme") else said
+        for each in [n for n in all_ if n == name] + [n for n in all_ if _small(n) == _small(name)]:
+            return each, ""
+        near = _nearest(_small(said), [_small(n) for n in all_])
+        near = next((n for n in all_ if _small(n) == near), "")
+        return None, "it is one of " + ", ".join(all_) + (". `%s` perhaps?" % near if near else "")
     if kind == "keys":
         keys = keys_in(said)
         return (keys, "") if keys else (None, "it wants Ctrl, Alt, Shift or Win, and one key: a letter, a digit, F1 to F24, Space or backtick")
@@ -158,6 +172,8 @@ def about(o):
     out = {"whole": "From %s to %s. " % (o.get("least"), o.get("most")), "yes-no": "yes or no. ", "folder": "The whole path of a folder. "}.get(kind, "")
     if kind == "choice":
         out = ", ".join(o["one_of"][:-1]) + " or " + o["one_of"][-1] + ". "
+    if kind == "theme":
+        out = ", ".join(o["one_of"]) + ", or one of yours. "
     return out + "Counts " + o["counts"] + "." + ({"windows": " On Windows alone.", "linux": " On Linux alone."}[on] if on else "")
 
 
@@ -214,8 +230,11 @@ class Options:
             else:
                 self._set(name, said, SWITCH, "--set " + each)
 
+    def _themes(self):
+        return os.path.join(os.path.dirname(self.file), "themes") if self.file else ""
+
     def _set(self, name, said, source, by):
-        value, wrong = _fits(OPTIONS[name], said.strip(_BLANK))
+        value, wrong = _fits(OPTIONS[name], said.strip(_BLANK), self._themes())
         if value is not None:
             self.values[name] = (value, source, 0)
         else:
@@ -257,7 +276,7 @@ class Options:
             if o and eq:
                 self._in_file.add(name)
                 value, closed = _value_in(right)
-                fits = _fits(o, value)[0]
+                fits = _fits(o, value, self._themes())[0]
                 if closed and (value if fits is None else fits) != o["value"]:
                     self._behind[name] = (n, _quoted(name + " = " + value) + " stands behind a #, so it does nothing. Take the # away if you mean it")
             return None
@@ -271,7 +290,7 @@ class Options:
             return wrong("there is no option " + _quoted(name) + _perhaps(_nearest(name, OPTIONS)))
         self._in_file.add(name)
         value, closed = _value_in(right)
-        fits, why = _fits(o, value) if closed else (None, "the quote at its beginning has none at its end")
+        fits, why = _fits(o, value, self._themes()) if closed else (None, "the quote at its beginning has none at its end")
         if fits is None:
             return wrong(_wrong_value(name, value, why, self.values[name][0]))
         if self.values[name][1] == FILE:
@@ -404,7 +423,7 @@ def _table(what):
             out += "### %s\n\n| Option | By itself | It may be | What it does |\n|---|---|---|---|\n" % g["title"]
             for o in OPTIONS.values():
                 if o["group"] == g["id"]:
-                    may = {"whole": "%s to %s" % (o.get("least"), o.get("most")), "yes-no": "`yes`, `no`", "keys": "keys, with `+` between them", "folder": "a folder's whole path", "words": "words"}.get(o["kind"]) or ", ".join("`%s`" % c for c in o["one_of"])
+                    may = {"whole": "%s to %s" % (o.get("least"), o.get("most")), "yes-no": "`yes`, `no`", "keys": "keys, with `+` between them", "folder": "a folder's whole path", "words": "words"}.get(o["kind"]) or ", ".join("`%s`" % c for c in o["one_of"]) + (", or one of yours" if o["kind"] == "theme" else "")
                     more = ("" if o["counts"] == "at once" else " Counts %s." % o["counts"]) + {"windows": " On Windows alone.", "linux": " On Linux alone."}.get(o.get("on"), "")
                     out += "| `%s` | %s | %s | %s |\n" % (o["name"], "`%s`" % o["value"] if o["value"] else "nothing", may, _cell(o["says"] + more))
             out += "\n"

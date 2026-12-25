@@ -7,7 +7,7 @@
    "says": "What this window understands, and how you see it before it is done.",
    "quests": ["before-you-press-enter", "own-word"],
    "later": [],
-   "words": ["help", "status", "config", "keys", "alias", "face", "clear", "quit", "send", "ask"]},
+   "words": ["help", "status", "config", "theme", "keys", "alias", "face", "clear", "quit", "send", "ask"]},
   {
    "id": "have",
    "title": "Have things, and keep them",

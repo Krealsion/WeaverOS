@@ -47,35 +47,54 @@ std::optional<double> number(const std::string& s) {
 
 } // namespace
 
-/// `live garden`: in the place that shows such things, or in one that is made beside the line.
+/// `live garden`: in the place that shows such things, in whichever window that stands, or in one that is made beside the line.
 void Terminal::live(const std::string& name) {
-  Arrangement& a = arrangement();
-  if (small(_live.of) != small(name)) _live = {}, _live.of = name;
+  if (small(_live.of) != small(name)) look_into(name);
   int at = 0;
-  for (const auto& p : a.boxes({0, 0, 1000, 1000}, 0))
-    if (a.what(p.place) == "live") at = p.place;
+  for (const int place : places_in_order())
+    if (holds(place).what(place) == "live") at = place;
   if (!at) {
+    Arrangement& a = arrangement();
+    const Arrangement was = a;
     at = a.split(a.you(), false, "live");
-    if (at < 0) return say(Said::By::Terminal, "", std::format("A window has {} places at most. Close one, or have `live` in one of them: its W is for something else.", Arrangement::most));
-    set_up_places(), keep_arrangement();
+    if (at < 0) return say(Said::By::Terminal, "", std::format("There are {} places at most. Close one, or have `live` in one of them: its W is for something else.", Arrangement::most));
+    changed("Live beside your line", was);
   }
-  _in[at].settings = false;
+  if (_in.contains(at)) _in[at].settings = false;
   go_to(at);
+}
+/// Another application, or none: what is still on its way about the one before is nobody's any more. Were it heard, it would be
+/// taken for the answer that is waited for now, and be asked for again, and so on.
+void Terminal::look_into(const std::string& name) {
+  _asked.erase(_live.ask), _asked.erase(_live.change);
+  _live = {}, _live.of = name;
 }
 
 bool Terminal::live_shown() const {
-  return std::ranges::any_of(_in, [&](const auto& each) { return each.first != over_all && arrangement().what(each.first) == "live"; });
+  return std::ranges::any_of(_in, [&](const auto& each) { return each.first != over_all && holds(each.first).what(each.first) == "live"; });
+}
+/// The places are others than they were. What stands changed live is asked about where one is closed; where it goes with a step
+/// that is taken back, or with another way to split the screen, it is said that it stands, once.
+void Terminal::live_places_changed() {
+  if (_live.leaving >= 0 && holds(_live.leaving).what(_live.leaving) != "live") _live.leaving = -1;
+  const bool there = std::ranges::any_of(_arranged, [](const Arranged& each) { return std::ranges::any_of(each.is.places(), [&](int place) { return each.is.what(place) == "live"; }); });
+  if (there) _live.said_gone = false;
+  else if (!_live.changed.empty() && !std::exchange(_live.said_gone, true))
+    say(Said::By::Terminal, "", std::format("What you changed live stands in {}, and no place shows it any more: `live {}` does, and `live {} back --all` takes it back.", one_line_of(_live.of), _live.of, _live.of));
 }
 
 void Terminal::look_at_live(double dt) {
   _live.since += dt;
   if (!live_shown() || _live.of.empty() || !_link || !_stood.connected) return;
   send_live();
+  // The frame around the application has the colour of this window's theme: with another one it is asked anew.
+  if (_live.ask && _live.look != look().n) _asked.erase(std::exchange(_live.ask, 0)), _live.since = 9;
   if (_live.ask || _live.since < (_live.fields.empty() ? 1.0 : 0.08)) return;
   const auto shape = _link->shape("living.LookLive", 1);
   if (!shape) return;
   loom::Value v(shape);
-  v.set("name", loom::Cell::text(_live.of)).set("seen", loom::Cell::text(_live.seen));
+  v.set("name", loom::Cell::text(_live.of)).set("seen", loom::Cell::text(_live.seen)).set("colour", loom::Cell::text(living::theme::hex_of(look().ask)));
+  _live.look = look().n, ++_live_looks;
   _live.since = 0, _asked[_live.ask = _link->ask({"living.desk"}, v, 60)] = {"", nullptr, Asked::Why::Live, {}};
 }
 
@@ -133,10 +152,9 @@ void Terminal::live_heard(const Arrival& a, const Asked& asked) {
     _live.wrong = !good, _live.said = good ? "" : harmless(a.words), _live.said_of = _live.about;
     if (!good) _live.hand = {}, _live.wants.reset(), _live.sure_of = _live.ending, _live.sure_until = Clock::now() + std::chrono::seconds(12);
     const bool all = std::exchange(_live.ending, -1) == 0;
-    if (good && all && _live.leaving >= 0) { // what stood is settled, and the place goes as it was told
-      const int place = _live.leaving, how = _live.leaving_to;
-      _live.leaving = -1;
-      how == 0 ? close_place(place) : how == 1 ? (void)(arrangement().put(place, "choose"), keep_arrangement()) : void(_live = {});
+    if (good && all && _live.leaving >= 0) { // what stood is settled, and the place goes as it was told, unasked
+      _live.leaving = -1, _live.changed.clear(), _live.seen.clear();
+      if (const auto then = std::exchange(_live.then, nullptr)) then();
       return;
     }
     return send_live();
@@ -206,7 +224,7 @@ Page Terminal::living_data(int place) {
   }
   if (_live.fields.empty()) {
     page.calm = _live.words.empty() ? !_stood.connected ? "no session is up here" : "one moment" : _live.words;
-    page.deeds.push_back({"g", "Another application", [this] { _live = {}; }});
+    page.deeds.push_back({"g", "Another application", [this] { look_into(""); }});
     return page;
   }
   page.rows.push_back({.words = "What stands in a box can be changed: drag it, or go to it with the arrows. It counts at once in " + one_line_of(_live.of) + " itself.", .tone = Tone::Faint});
@@ -305,17 +323,19 @@ Page Terminal::living_data(int place) {
   if (_live.more) page.rows.push_back({.words = "There is more than is shown here.", .tone = Tone::Faint});
   if (!_live.changed.empty() && std::ranges::none_of(_live.changed, [&](const LiveChange& c) { return c.path == in.chosen; }))
     page.deeds.push_back({"b", "Take back the last", [this] { end_live(_live.changed.back().n, false, false); }, false, harmless(_live.changed.back().path)});
-  page.deeds.push_back({"g", "Another application", [this, place] { leave_live(place, 2); }});
+  page.deeds.push_back({"g", "Another application", [this, place] { if (!leave_live(place, [this] { look_into(""); })) look_into(""); }});
   return page;
 }
 
-/// The place is about to be something else. What stands changed is asked about first, once.
-bool Terminal::leave_live(int place, int to) {
-  if (_live.changed.empty()) {
-    if (to == 2) _live = {};
-    return false;
-  }
-  return _live.leaving = place, _live.leaving_to = to, _live.said.clear(), _live.writes.clear(), _pages_old = true;
+/// Before a place goes, or is for something else: whether what stands changed has to be asked about there first. `then` is what was
+/// meant, and is done once that is settled. Nothing is asked while another place shows the same.
+bool Terminal::leave_live(int place, std::function<void()> then) {
+  if (holds(place).what(place) != "live" || _live.changed.empty()) return false;
+  if (std::ranges::any_of(_in, [&](const auto& each) { return each.first != place && each.first != over_all && holds(each.first).what(each.first) == "live"; })) return false;
+  _live.leaving = place, _live.then = std::move(then), _live.said.clear(), _live.writes.clear();
+  if (_edit) leave_edit(); // the keys are the question's
+  if (_in.contains(place)) _in[place].settings = false;
+  return go_to(place), true;
 }
 
 void Terminal::step_live(const std::string& path, long long by) {
@@ -330,7 +350,7 @@ void Terminal::write_live(int place, const std::string& path) {
   if (!v || v->fixed || v->group()) return;
   InPlace& in = _in[place];
   in.chosen = path, _live.writes = path, _live.text = live_now(*v), _live.said.clear();
-  in.view->show(page_of(place), path, in.view->at(), arrangement().buttons);
+  (void)in.view->show(page_of(place), path, in.view->at(), arrangement().buttons);
   in.view->write();
 }
 

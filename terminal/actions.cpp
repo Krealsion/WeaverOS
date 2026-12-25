@@ -34,6 +34,7 @@ const std::vector<Action>& actions() {
       {"buttons", "Buttons", "buttons, or rows with the same marks: there and back", "F2"},
       {"otherwise", "Otherwise?", "asks what you would have otherwise, and keeps it with how it was just then", "F1"},
       {"help", "Help", "help over the whole window: about what stands on your line, or the board of quests; and back", "F3"},
+      {"edit", "Arrange", "takes hold of the places: move them, put others in, take them out, and see their options; and back", "F4"},
       {"split-right", "Split", "another place to the right of this one", "Alt+Shift+Plus"},
       {"split-down", "Split below", "another place under this one", "Alt+Shift+Minus"},
       {"to-place", "Go to a place", "to the place with that number: Alt+2, Alt+3 and so on", "Alt+1"},
@@ -46,7 +47,10 @@ const std::vector<Action>& actions() {
       {"line-up", "Line up", "moves the line between two places up", "Alt+Shift+Up"},
       {"line-down", "Line down", "and down", "Alt+Shift+Down"},
       {"alone", "Alone", "this place over the whole window, and back", "Alt+Enter"},
+      {"own-window", "Own window", "this place in a window of its own, and back to where it was", "Alt+Shift+Enter"},
       {"close-place", "Close it", "closes this place; what is beside it has the room", "Alt+Shift+W"},
+      {"take-back", "Take back", "takes back the last change of how the window is split", "Alt+Shift+Z"},
+      {"do-again", "Do again", "and does again what was taken back", "Alt+Shift+Y"},
       {"end-tab", "End it", "ends the program, and all it started", "Ctrl+Shift+W", Where::Tab},
       {"whole-row", "Whole row", "shows the row under the line whole, however long it is", "Ctrl+E", Where::You},
       {"plain-words", "As a letter", "makes the line plain words, that go to your agent", "Ctrl+Enter", Where::You},
@@ -114,7 +118,9 @@ Chord chord_of(std::string_view words) {
 bool Chord::is(const Stroke& s) const {
   if (key == Key::None || s.ctrl != ctrl || s.shift != shift || s.alt != alt) return false;
   const bool plus = key == Key::Equals, minus = key == Key::Minus;
-  if (s.key == ((plus || minus) && key_of_sign ? key_of_sign(plus ? '+' : '-', key) : key)) return true;
+  // Z and Y have each other's place on many a keyboard, and one of them takes back what the other does again.
+  const char sign = plus ? '+' : minus ? '-' : key == Key::Z ? 'z' : key == Key::Y ? 'y' : 0;
+  if (s.key == (sign && key_of_sign ? key_of_sign(sign, key) : key)) return true;
   return s.key == (plus ? Key::PadPlus : minus ? Key::PadMinus : key == Key::Num0 ? Key::Pad0 : key == Key::Enter ? Key::PadEnter : Key::None) && s.key != Key::None;
 }
 
@@ -221,6 +227,10 @@ bool Keys::pressed(std::string_view id, const std::vector<Stroke>& strokes, bool
   return std::ranges::any_of(strokes, [&](const Stroke& s) { return !s.again && std::ranges::any_of(mine, [&](const Chord& c) { return c.is(s); }); });
 }
 bool Keys::wants(const Stroke& s) const {
+  if (const auto& to = chords("to-place"); !to.empty() && s.key >= Key::Num1 && s.key <= Key::Num9) { // each of the digits, and not the first alone
+    Chord c = to.front();
+    if (c.key = s.key; c.is(s)) return true;
+  }
   for (std::size_t i = 0; i < _chords.size(); ++i)
     if (const Where w = actions()[i].where; (w == Where::Anywhere || w == Where::You) && std::ranges::any_of(_chords[i], [&](const Chord& c) { return c.is(s); })) return true;
   return false;

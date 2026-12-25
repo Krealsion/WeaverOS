@@ -1,3 +1,4 @@
+#include "beside.hpp"
 #include "window.hpp"
 #include "keys.hpp"
 #include "place.hpp"
@@ -10,6 +11,8 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#include <shellscalingapi.h>
+#include <dwmapi.h>
 
 #include <lm.h>
 #include <objbase.h>
@@ -22,6 +25,8 @@
 #include <thread>
 #include <deque>
 #include <sstream>
+#include <map>
+#include <optional>
 #include <utility>
 
 #include <SDL3/SDL.h>
@@ -29,6 +34,8 @@
 namespace terminal {
 
 namespace {
+std::function<zen::Rectangle()> the_panel_box; ///< the first window's
+
 constexpr UINT show_yourself = WM_APP + 1, quit_yourself = WM_APP + 2;
 constexpr int the_hotkey = 1;
 
@@ -87,6 +94,7 @@ struct Panel::Impl {
   bool tried = false;
   std::function<void()> news;
   std::deque<std::string> typed; ///< by a check; SDL holds on to the letters until they are read
+  SDL_WindowID to = 0; ///< the window that a check's mouse is in; its keys go where the program thinks they are
   bool away = false, quit = false, unseen = false, enter_was_down = false;
   ULONGLONG came_up = 0;
   int times = 0;
@@ -109,21 +117,28 @@ struct Panel::Impl {
     if (d.dwData == 1) {
       typed.push_back(said);
       if (typed.size() > 1000) typed.pop_front();
-      e.type = SDL_EVENT_TEXT_INPUT, e.text.text = typed.back().c_str();
+      e.type = SDL_EVENT_TEXT_INPUT, e.text.windowID = Beside::id_with_keys(), e.text.text = typed.back().c_str();
+    } else if (d.dwData == 4) { // from now on the keys and the mouse are for this one; 0: the first
+      to = SDL_WindowID(std::strtoul(said.c_str(), nullptr, 10));
+      return Beside::keys_to(to);
     } else if (d.dwData == 3) {
       float x = 0, y = 0;
       int down = -1, which = SDL_BUTTON_LEFT;
-      std::istringstream all(said);
-      all >> x >> y >> down;
-      if (int other = 0; all >> other) which = other;
-      SDL_Window* const w = SDL_GetWindows(nullptr) ? SDL_GetWindows(nullptr)[0] : nullptr;
-      e.type = SDL_EVENT_MOUSE_MOTION, e.motion.windowID = SDL_GetWindowID(w), e.motion.x = x, e.motion.y = y;
-      if (down >= 0) SDL_PushEvent(&e), e = {}, e.type = down ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP, e.button.windowID = SDL_GetWindowID(w), e.button.button = Uint8(which), e.button.down = down != 0, e.button.x = x, e.button.y = y;
+      std::istringstream parts(said);
+      parts >> x >> y >> down;
+      if (int other = 0; parts >> other) which = other;
+      SDL_Window** const every = SDL_GetWindows(nullptr);
+      SDL_WindowID w = to;
+      for (int i = 0; !w && every && every[i]; ++i)
+        if (!Beside::is(SDL_GetWindowID(every[i]))) w = SDL_GetWindowID(every[i]);
+      SDL_free(every);
+      e.type = SDL_EVENT_MOUSE_MOTION, e.motion.windowID = w, e.motion.x = x, e.motion.y = y;
+      if (down >= 0) SDL_PushEvent(&e), e = {}, e.type = down ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP, e.button.windowID = w, e.button.button = Uint8(which), e.button.down = down != 0, e.button.x = x, e.button.y = y;
     } else {
       int code = 0, down = 0, again = 0, with = 0;
       std::istringstream(said) >> code >> down >> again >> with;
       e.type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
-      e.key.scancode = SDL_Scancode(code), e.key.down = down != 0, e.key.repeat = again != 0, e.key.mod = SDL_Keymod(with);
+      e.key.windowID = Beside::id_with_keys(), e.key.scancode = SDL_Scancode(code), e.key.down = down != 0, e.key.repeat = again != 0, e.key.mod = SDL_Keymod(with);
     }
     SDL_PushEvent(&e);
   }
@@ -207,6 +222,7 @@ Panel::Panel(const std::filesystem::path& data, std::string title, bool tried) :
   _->ear = ::CreateWindowExW(0, _->name.c_str(), L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, c.hInstance, nullptr);
   if (_->ear) ::SetWindowLongPtrW(_->ear, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(_.get()));
   hear_closing(this);
+  the_panel_box = [this] { return box(); };
 }
 void Panel::on_news(std::function<void()> what) { _->news = std::move(what); }
 void Panel::news() {
@@ -218,7 +234,7 @@ void Panel::put_away() {
 }
 
 Panel::~Panel() {
-  hear_closing(nullptr);
+  hear_closing(nullptr), the_panel_box = nullptr;
   if (_->ear) ::DestroyWindow(_->ear); // its hotkey goes with it
   ::UnregisterClassW(_->name.c_str(), ::GetModuleHandleW(nullptr));
 }
@@ -285,7 +301,121 @@ void Panel::look() {
 int Panel::times_up() const { return _->times; }
 bool Panel::lies_over() { return true; }
 void before_windows(bool) {}
-double larger() { return 1; }
+std::vector<ScreenIs> screens_now() {
+  bool said = false;
+  if (auto all = screens_said(&said); said) return all;
+  std::vector<ScreenIs> out;
+  ::EnumDisplayMonitors(nullptr, nullptr, [](HMONITOR m, HDC, LPRECT, LPARAM to) -> BOOL {
+    MONITORINFOEXW info{};
+    info.cbSize = sizeof info;
+    if (!::GetMonitorInfoW(m, &info)) return TRUE;
+    const auto box = [](const RECT& r) { return zen::Rectangle{double(r.left), double(r.top), double(r.right - r.left), double(r.bottom - r.top)}; };
+    ScreenIs s{box(info.rcMonitor), box(info.rcWork), 1, {}};
+    UINT x = 96, y = 96;
+    if (SUCCEEDED(::GetDpiForMonitor(m, MDT_EFFECTIVE_DPI, &x, &y))) s.scale = double(x) / 96;
+    // "\\?\DISPLAY#DEL40F4#5&2c2a9f&0&UID4353#{...}": its make, and which one at which socket.
+    DISPLAY_DEVICEW which{};
+    which.cb = sizeof which;
+    if (::EnumDisplayDevicesW(info.szDevice, 0, &which, EDD_GET_DEVICE_INTERFACE_NAME)) {
+      std::string id;
+      for (const wchar_t* c = which.DeviceID; *c; ++c) id += *c < 128 ? char(*c) : '-';
+      const std::size_t make = id.find('#'), one = id.find('#', make + 1), end = id.find('#', one + 1);
+      if (end != std::string::npos) s.monitor = id.substr(make + 1, one - make - 1) + "-" + id.substr(id.rfind('&', end) + 1, end - id.rfind('&', end) - 1);
+    }
+    reinterpret_cast<std::vector<ScreenIs>*>(to)->push_back(std::move(s));
+    return TRUE;
+  }, reinterpret_cast<LPARAM>(&out));
+  std::ranges::sort(out, [](const ScreenIs& a, const ScreenIs& b) { return a.all.x != b.all.x ? a.all.x < b.all.x : a.all.y < b.all.y; });
+  return out;
+}
+void Panel::raise() {
+  if (_->tried) Beside::keys_to(0);
+  if (_->the_window() && ::IsWindowVisible(_->window)) ::SetForegroundWindow(_->window); // put away, it does not take the keys unseen
+}
+zen::Rectangle Panel::box() const {
+  RECT r{};
+  if (_->the_window()) ::GetWindowRect(_->window, &r);
+  return {double(r.left), double(r.top), double(r.right - r.left), double(r.bottom - r.top)};
+}
+namespace {
+HWND window_of(void* sdl) { return static_cast<HWND>(SDL_GetPointerProperty(SDL_GetWindowProperties(static_cast<SDL_Window*>(sdl)), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr)); }
+zen::Rectangle as_box(const RECT& r) { return {double(r.left), double(r.top), double(r.right - r.left), double(r.bottom - r.top)}; }
+/// While Windows moves a window by its title, or by an edge, it asks at each step where it is to be.
+struct Moving {
+  WNDPROC before = nullptr;
+  std::function<zen::Rectangle(const zen::Rectangle&, std::optional<Moves>, std::optional<Moves>)> rests;
+  POINT hand{}; ///< where it took hold,
+  RECT was{};   ///< and of what. Each step is worked out from there, so that nothing sticks
+};
+std::map<HWND, Moving>& moving() {
+  static std::map<HWND, Moving> all;
+  return all;
+}
+LRESULT CALLBACK hear_moving(HWND w, UINT m, WPARAM a, LPARAM b) {
+  const auto at = moving().find(w);
+  if (at == moving().end()) return ::DefWindowProcW(w, m, a, b);
+  Moving& now = at->second;
+  const WNDPROC before = now.before;
+  if (m == WM_ENTERSIZEMOVE) ::GetCursorPos(&now.hand), ::GetWindowRect(w, &now.was);
+  if ((m == WM_MOVING || m == WM_SIZING) && now.rests) {
+    RECT& r = *reinterpret_cast<RECT*>(b);
+    POINT here{};
+    ::GetCursorPos(&here);
+    const LONG dx = here.x - now.hand.x, dy = here.y - now.hand.y;
+    const bool left = a == WMSZ_LEFT || a == WMSZ_TOPLEFT || a == WMSZ_BOTTOMLEFT, right = a == WMSZ_RIGHT || a == WMSZ_TOPRIGHT || a == WMSZ_BOTTOMRIGHT;
+    const bool top = a == WMSZ_TOP || a == WMSZ_TOPLEFT || a == WMSZ_TOPRIGHT, bottom = a == WMSZ_BOTTOM || a == WMSZ_BOTTOMLEFT || a == WMSZ_BOTTOMRIGHT;
+    std::optional<Moves> x = Moves::Both, y = Moves::Both;
+    if (m == WM_MOVING) r = {now.was.left + dx, now.was.top + dy, now.was.right + dx, now.was.bottom + dy};
+    else x = left ? std::optional(Moves::Low) : right ? std::optional(Moves::High) : std::nullopt, y = top ? std::optional(Moves::Low) : bottom ? std::optional(Moves::High) : std::nullopt;
+    const zen::Rectangle at_last = now.rests(as_box(r), x, y);
+    r = {LONG(std::lround(at_last.x)), LONG(std::lround(at_last.y)), LONG(std::lround(at_last.right())), LONG(std::lround(at_last.bottom()))};
+    return TRUE;
+  }
+  if (m == WM_NCDESTROY) moving().erase(at), ::SetWindowLongPtrW(w, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(before));
+  return ::CallWindowProcW(before, w, m, a, b);
+}
+} // namespace
+void when_moved(void* sdl, std::function<zen::Rectangle(const zen::Rectangle&, std::optional<Moves>, std::optional<Moves>)> rests) {
+  const HWND w = window_of(sdl);
+  if (!w) return;
+  Moving& now = moving()[w];
+  now.rests = std::move(rests);
+  if (!now.before) now.before = reinterpret_cast<WNDPROC>(::SetWindowLongPtrW(w, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(hear_moving)));
+}
+void dress_frame(void* sdl, const zen::Color& ground, const zen::Color& text) {
+  const HWND w = window_of(sdl);
+  if (!w) return;
+  const auto as = [](const zen::Color& c) { return RGB(BYTE(std::lround(c.red * 255)), BYTE(std::lround(c.green * 255)), BYTE(std::lround(c.blue * 255))); };
+  // By their numbers, as an older Windows has none of these, says so, and has its own frame then.
+  const BOOL dark = ground.brightness() < 0.5;
+  const COLORREF title = as(ground), words = as(text);
+  (void)::DwmSetWindowAttribute(w, 20, &dark, sizeof dark), (void)::DwmSetWindowAttribute(w, 35, &title, sizeof title), (void)::DwmSetWindowAttribute(w, 36, &words, sizeof words);
+}
+zen::Sides unseen_of(void* sdl) {
+  const HWND w = window_of(sdl);
+  RECT all{}, seen{};
+  if (!w || !::GetWindowRect(w, &all) || FAILED(::DwmGetWindowAttribute(w, DWMWA_EXTENDED_FRAME_BOUNDS, &seen, sizeof seen)) || seen.right <= seen.left) return {};
+  return {double(seen.left - all.left), double(seen.top - all.top), double(all.right - seen.right), double(all.bottom - seen.bottom)};
+}
+
+/// Letters are as large to the eye on a screen of 150 % as on one of 100 %. The one that the window is on.
+double larger() {
+  static double was = 1;
+  static ULONGLONG looked = 0;
+  if (const ULONGLONG now = ::GetTickCount64(); looked && now - looked < 250) return was;
+  else looked = now;
+  bool said = false;
+  const auto all = screens_said(&said);
+  if (said) {
+    if (const int n = the_panel_box ? screen_with(the_panel_box(), all) : -1; n >= 0) was = all[std::size_t(n)].scale;
+    return was;
+  }
+  const zen::Rectangle at = the_panel_box ? the_panel_box() : zen::Rectangle{};
+  if (at.width <= 0) return was;
+  UINT x = 96, y = 96;
+  if (SUCCEEDED(::GetDpiForMonitor(::MonitorFromPoint({LONG(at.center().x), LONG(at.center().y)}, MONITOR_DEFAULTTONEAREST), MDT_EFFECTIVE_DPI, &x, &y))) was = double(x) / 96;
+  return was;
+}
 bool quit_is_the_systems() { return false; } // SDL says it of the last window that is closed
 std::string Panel::root_trouble() {
   std::lock_guard lock(_->root->m);

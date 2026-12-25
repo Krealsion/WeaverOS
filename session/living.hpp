@@ -267,9 +267,10 @@ struct Launch {
 /// person's: it may be more than its window shows. `seen`: as the last answer had it. While it still is so, the answer waits for
 /// some twenty seconds until it is not, and is `same` then: so nobody has to ask again and again. No name: all that was
 /// changed live, in any of them.
+/// `colour`: of the frame that its window has while a person looks, "#f2b84b", as their own window has it; none: amber.
 struct LookLive {
-  std::string name, seen;
-  ZENGINE_SHAPE(LookLive, "living.LookLive", 1, ZEN_FIELDS(name, seen));
+  std::string name, seen, colour;
+  ZENGINE_SHAPE(LookLive, "living.LookLive", 1, ZEN_FIELDS(name, seen, colour));
 };
 /// `kind`: "whole number", "number", "yes or no", "words", "colour", and "list" or "group", which have others under them.
 /// `fixed`: it cannot be changed here, and `why`. `by`: who changed it live, while that stands. What its maker said that it may

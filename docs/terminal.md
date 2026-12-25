@@ -7,7 +7,7 @@ something again, have the whole screen with what you want in sight, and make wor
 
 `Ctrl+Alt` and the key left of the 1 bring it up over whatever has the keyboard, on the screen the mouse is on. The same key, or `Escape`, puts it
 away, and it goes on while it is away. `quit` closes it, and your applications stay open: WeaverOS runs on without a window, in two programs, until you type `stop`. Opened after your PC was off, it starts all of it
-again; what you ended by `stop` stays so until `start`. The key, the letters, the colours and the place are [yours to set](options.md).
+again; what you ended by `stop` stays so until `start`. The key, the letters and the place are [yours to set](options.md), and so is [how it looks](themes.md).
 
 On Linux it is the same, but for [what this page says](linux.md#the-terminal).
 
@@ -67,6 +67,7 @@ A command in a letter, an answer, the log or a page is not only letters: it has 
 | `status`, `who`, `who <name>` | what runs, and how it is; who is here, and what one may say |
 | `live <name>`, `live <name> <field> <value>`, `live <name> back` | [what an application keeps](#live), seen and changed while it runs |
 | `config`, `config <option>`, `config open` | [what you can set](options.md) |
+| `theme`, `theme <name>`, `theme new <name>`, `theme open <name>` | [how it looks](themes.md) |
 | `face`, `face <name>`, `keys`, `keys open` | [the whole screen](#the-whole-screen), and every key |
 | `log`, `log find <words>`, `log follow`, `log note <words>`, `logs` | [the logs](#the-logs); with `--of me` before the words your own, with `--of root` what was done as root |
 | `push`, `commit`, `commits`, `pulls` | [your repositories](git.md) |
@@ -140,8 +141,8 @@ You need no session to answer. What you say is kept in `terminal\answers.jsonl`,
 
 ### Live
 
-`live garden` shows what the garden keeps, as it is now, in a place beside your line. An amber frame with the word *live* lies on the garden's own window as long as you look. Both are drawn by WeaverOS, and nothing
-has to be built into an application for it: what it keeps over a restart has names, and those are what you see.
+`live garden` shows what the garden keeps, as it is now, in a place beside your line. A frame with the word *live* lies on the garden's own window as long as you look, in the colour that
+[your theme](themes.md) has for what you had better look at. Both are drawn by WeaverOS, and nothing has to be built into an application for it: what it keeps over a restart has names, and those are what you see.
 
 What stands in a box can be changed, and it counts at once in the application itself. Drag a number to the right for more and to the left for less, or go to it with the arrows:
 
@@ -154,7 +155,7 @@ What stands in a box can be changed, and it counts at once in the application it
 | `k` | keeps it: it goes from the list, and is the application's own from then on |
 
 **What you changed stands in the title**, "changed live: 2", until you take it back or keep it, also after a restart. `live` alone lists all of it, in any application, with when and by whom. A place that you close while
-something stands asks you which of the two it is to be. When the application has made something else of a value since, `b` says so first, and does it when you press it once more.
+something stands asks you which of the two it is to be, also while you [arrange](#the-whole-screen) them and in [a window of its own](#a-window-of-its-own). When the application has made something else of a value since, `b` says so first, and does it when you press it once more.
 
 **A value that does not fit** is refused, and the row says why. The application itself may say what fits: one of these names, from 0 to 4, only to be read. Where it does not, "no limits are said for it" stands there, and
 WeaverOS tries the value: when a [boxed](start.md#boxed-and-native) application falls by it, within the first seconds too, it has the value from before again and goes on. **A native one can take the whole session down that
@@ -162,13 +163,35 @@ way**, with every window, until that is back some seconds later. You are told so
 
 An agent hears which fields there are and of which kind. It hears no value, and changes none.
 
+**The lines between places are dragged with the mouse.** Over one the pointer changes and the line lights up. `Escape` while you hold it leaves it as it was, and a double click gives what stands beside it
+as much room on each side. Within eight pixels it comes to rest where it is in line with another line, or at a half or a third, and a line across the window shows that; `Alt` or `Ctrl` lets go of it, and
+keys are never caught. In a window that is too small for all of them, places fold to their titles and open again when there is room; your line always keeps some. Nothing of that is written into your file.
+
+**A line that you let go on another one is one with it.** From then on they move together, in a window of any size, and rings show where they meet while the mouse is on one of them. Dragged with `Alt` a line goes
+by itself again. In the file both have `joint=1` behind their share, and two others would have `joint=2`.
+
+**A place is moved by its title.** Drag it onto another one: near an edge it comes beside that, near the edge of the window beside all of them, and in the middle the two change places. What comes of it is shown
+before you let go. A double click on a title has that place over the whole window, and back.
+
+**`F4` takes hold of all of it.** The window draws in a little, its frame changes its colour, and the top says `ARRANGING`. Then
+
+- a place is dragged from anywhere in it, and what can stand in one is dragged in from the row below, or put in by `r` and `b`;
+- a click, an arrow, a number or `Tab` chooses a place or a line, and the row below says what can be done with that one: its options, something else there, taking it out;
+- `Shift` with an arrow moves the place, and an arrow the line, with `Shift` by one pixel;
+- `j` makes a line one with the nearest that it can be in line with, and takes them apart;
+- a right click, or `c`, changes [a colour](themes.md#change-a-colour-where-you-see-it) of what stands there;
+- `z` takes back and `y` does again, `0` has all as it was when you came in, and `F4` or `Escape` leaves.
+
+The place where you type stays, whatever you do: it is not taken, closed or covered, and the others are put around it.
+
 **The keys are at one place at a time**, and the title of that one has a bright line. `Alt+1` and on goes to a place by its number, `Alt` with an arrow to the one beside it, a click
 too, and `Escape` back to your line. In a place `o` has its options, `w` puts something else there, and `x` closes it.
 
 | Key | What it does |
 |---|---|
 | `Alt+Shift+Plus`, `Alt+Shift+Minus` | another place to the right of this one, or under it |
-| `Alt+Shift` with an arrow | moves the line between two places |
+| `Alt+Shift` with an arrow | moves the line between two places by a few pixels, and goes on while it is held |
+| `Alt+Shift+Z`, `Alt+Shift+Y` | takes back the last change of all this, and does it again. The top of the window says which that was. `Ctrl+Z` stays your line's |
 | `Alt+Enter` | this place over all of the window, and back |
 | `F2` | buttons, or rows with the same marks on them: the same places, and nothing is lost |
 | `F1` | asks what you would have otherwise. It is kept in `terminal\otherwise` with a picture of this window alone, and your agent gets it as a letter |
@@ -183,6 +206,36 @@ split across 27
     letters
     you
 ```
+
+### A window of its own
+
+With three screens, Decisions can stand large on the left one all day while you type in the middle. `Alt+Shift+Enter` takes the place that has the keys out into a window of its own; the same
+key there brings it back to where it was, and so does closing that window. With buttons shown, each place has one for it.
+
+| Key, in that window | What it does |
+|---|---|
+| `F11` | the whole screen for this window, and back |
+| `Shift+F11` | takes it to your next screen |
+| `Escape` | goes to your line, which stays in the first window |
+| `Alt+1` and on | goes to a place by its number, in whichever window it stands |
+
+In a window of its own `x` takes the place away with its window. `Alt+Shift+Z` brings it back, in its window, where that stood; it takes back as well that a place went out or came home.
+
+A window that you move by hand comes to rest at the edges and the middle of a screen and at your other windows; hold `Alt` and it goes where you like. It is kept with the places,
+through `restart` too, in hundredths of its screen, so that it is right on a screen of another size:
+
+```text
+split across 27
+  decisions  window=2
+  split down 42
+    letters
+    you
+
+window 2  screen=3  full=yes  letters=20
+```
+
+A screen is known by its monitor. While that one is not there, what stood on it stands in the first window, where it was; once it is there again, so is the window.
+On Linux with Wayland no program may place its own window: there the desktop says where it opens.
 
 `keys` says every key there is. `keys open` opens the file in which you give any of them another one. In a program's tab a key without `Ctrl` or `Alt` is the program's; with
 `Ctrl+Shift` before it, as `Ctrl+Shift+F11`, it is the terminal's.

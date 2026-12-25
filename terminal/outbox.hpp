@@ -72,7 +72,7 @@ struct Sent {
   std::string to = {};
   /// How the question stood as it was said: how much of the person's was in its talk, and when it had been closed. By these it is
   /// told whether it was heard, and never by the time: two clocks need not agree, and a letter may be written down much later.
-  int had = 0;
+  int had = 0; ///< less than 0: nobody counted
   std::string over = {};
 };
 /// Which of these, all to this question and in their order, were heard.

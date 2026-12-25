@@ -15,6 +15,8 @@
 #include "session.hpp"
 #include "small.hpp"
 
+#include <theme.hpp>
+
 #include <algorithm>
 #include <format>
 
@@ -29,6 +31,12 @@ constexpr double tried_for = 3000;  ///< how long after a change a fall is taken
 constexpr double one_gesture = 700; ///< changes of one field that come so soon after each other are one, also where it goes on by itself meanwhile
 constexpr double looks_again = 120; ///< who waits for what is new hears of it so often at most, in milliseconds
 constexpr double waits_for = 20000; ///< and hears after so long that nothing was
+
+/// "#f2b84b", as a person's window says it; anything else is the amber that WeaverOS has by itself.
+zen::Color colour_said(const std::string& s) {
+  const bool is = s.size() == 7 && s[0] == '#' && std::ranges::all_of(s.substr(1), [](unsigned char c) { return std::isxdigit(c) != 0; });
+  return zen::Color::hex(is ? std::uint32_t(std::stoul(s.substr(1), nullptr, 16)) : 0xf2b84b);
+}
 
 } // namespace
 
@@ -53,6 +61,7 @@ msg::LiveFields Session::look_live(const msg::LookLive& m, bool person) {
   if (!p) return out.words = "nothing called '" + one_line(m.name, 60) + "' is open", out;
   out.name = p->name, out.native = !p->boxed;
   if (person) p->live_until = now_ms() + 1500;
+  if (person && p->live_colour != m.colour) p->live_colour = m.colour, p->live = false; // it is drawn anew
   const auto all = kept_of(*p);
   const zen::Kept* states = all ? all->find("states") : nullptr;
   if (!states || !states->list() || states->list()->empty()) return out.words = "'" + p->name + "' does not say what it keeps", out;
@@ -267,11 +276,12 @@ std::vector<zen::Mark> Session::live_mark(const Piece& p) const {
   if (!p.live || !p.screen->wished()) return {};
   const zen::Vector2 size = p.screen->size() / p.screen->density();
   zen::Graphics g(size, p.assets.get());
-  const zen::Color amber(245, 178, 70), ink(30, 22, 8);
-  g.draw_rectangle({1.5, 1.5, size.x - 3, size.y - 3}, amber, 3);
+  const zen::Color colour = colour_said(p.live_colour), ink = living::theme::contrast(zen::colors::white, colour) > living::theme::contrast(zen::colors::black, colour) ? zen::colors::white : zen::colors::black;
+  g.draw_rectangle({0, 0, size.x, size.y}, colour, 3);
+  g.draw_rectangle({3, 3, size.x - 6, size.y - 6}, ink.faded(0.45), 1); // so that it is seen on a picture of that very colour
   const std::string word = "live";
   const zen::Vector2 wide = zen::Font::basic()->measure(word, 13);
-  g.fill_rectangle({size.x - wide.x - 19, 0, wide.x + 19, wide.y + 7}, amber, 4);
+  g.fill_rectangle({size.x - wide.x - 19, 0, wide.x + 19, wide.y + 7}, colour, 4);
   g.draw_text(word, {size.x - wide.x - 10, 2}, 13, ink);
   return zen::read_ink(g.take_ink());
 }

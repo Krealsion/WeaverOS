@@ -289,7 +289,9 @@ def files(p):
     for name, says in (("long.txt", "Its folder is open, with it chosen: "), ("run.exe", "Its folder is open, with it chosen: "), ("field.zip", "Its folder is open, with it chosen: ")):
         p.click(name)
         p.that("of %s only the folder is opened, and nothing is run" % name, t.until(lambda: says + at(name) in t.said()), t.said()[-200:])  # noqa: B023
-    folder = next(x for x in t.shows()["things"] if x[1] == top)
+    p.reads("Its folder is `%s`." % top)  # said once more, as the first may be out of sight by now
+    t.until(lambda: any(x[1] == top for x in t.shows()["things"]))
+    folder = [x for x in t.shows()["things"] if x[1] == top][-1]
     t.click(folder[2], folder[3])
     p.that("a folder is opened", t.until(lambda: "Open: " + top in t.said()), t.said()[-200:])
     p.click("field.zip", 3)
@@ -378,7 +380,8 @@ def hostile(p):
     time.sleep(0.5)
     named = [x[1] for x in t.shows()["things"] if x[4] == "you"]
     at = max(i for i, n in enumerate(named) if n == "status")
-    p.that("what an eye would miss, root, and what is on another PC are no things", named[at:] == ["status"], named)
+    # On Linux a path is this machine's, whatever is mounted there (outside_linux.cpp).
+    p.that("what an eye would miss, root, and what is on another PC are no things", named[at:] == ["status"] + ([] if system.WINDOWS else ["take " + share]), named)
     p.reads("%s\nstatus\nshutdown now \\\nand more\nwho ada\n%s\nthe end" % (TICKS, TICKS), wants=2)
     t.until(lambda: "the end" in t.said())
     a = [x for x in t.shows()["things"] if x[1] == "status"][-1]

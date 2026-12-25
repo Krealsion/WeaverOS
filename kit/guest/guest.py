@@ -363,7 +363,7 @@ def run(c, args):
         elif args.path and args.to is not None:
             print(said(ask(c, "living.ChangeLive", {"name": args.name, "path": args.path, "to": args.to, "sure": args.sure}, t)))
         else:
-            a = ask(c, "living.LookLive", {"name": args.name, "seen": ""}, t)
+            a = ask(c, "living.LookLive", {"name": args.name, "seen": "", "colour": ""}, t)
             for f in a["fields"]:
                 if not args.path or f["path"].startswith(args.path):
                     may = ("one of " + ", ".join(f["names"]) if f["names"] else "%s to %s" % (f["low"], f["high"]) if f["low"] else "")

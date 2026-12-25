@@ -27,7 +27,8 @@ runs in a box: it has its window and what it keeps, and cannot see your files, u
 |---|---|
 | have applications, get newer ones, be rid of them | [Your applications](docs/your-applications.md) |
 | know the window you type in | [The terminal](docs/terminal.md) |
-| have larger letters, other colours, another key, sound | [What you can set](docs/options.md) |
+| have larger letters, another key, sound | [What you can set](docs/options.md) |
+| have it look otherwise, or make a look of your own | [How it looks](docs/themes.md) |
 | know what runs on your PC, and what to do when something is wrong | [What runs](docs/keeper.md) |
 | build an application, or have your agent build it | [For an agent](AGENTS.md), which is the shortest way for a person too; then [Building applications](docs/start.md) |
 | let an agent in, and know what it can do and what it cannot | [Agents, and what asks you](docs/agents.md) |

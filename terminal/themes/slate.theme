@@ -1,0 +1,26 @@
+# Grey, and not so deep: for a room with some light in it. Sea green where you are.
+theme Slate, grey and softer
+
+ground: #1b1d20
+panel: #282b2f
+title: panel mixed text 0.06
+chosen: panel mixed accent 0.12 lighter 0.02
+field: ground
+raised: #43474d
+key: raised lighter 0.08
+
+line: #4c5157
+rim: raised mixed text 0.22
+
+text: #eceeef
+faint: #bcc1c6
+on-key: text
+
+accent: #5fd0c0
+on-accent: readable(accent)
+theirs: #84a29d
+ask: #f5c26b
+good: #9ad68c
+danger: #ff9c98
+
+rounded: 4

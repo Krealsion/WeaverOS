@@ -161,7 +161,7 @@ constexpr const char *desk = "living.desk", *mail = "living.mail", *store = "liv
 } // namespace
 
 const Command& live_line(LiveLine what) {
-  static const Command all{"live", "all that was changed live, in any application", desk, "living.LookLive", {{"name", What::Word, "", false}}, show_live, 30, 1, {{"seen", ""}}};
+  static const Command all{"live", "all that was changed live, in any application", desk, "living.LookLive", {{"name", What::Word, "", false}}, show_live, 30, 1, {{"seen", ""}, {"colour", ""}}};
   static const Command change{"live", "one value of it is to be another, while it runs", desk, "living.ChangeLive", {{"name"}, {"path"}, {"sure", What::Flag, "", false, "--sure"}, {"to", What::Rest}}, nullptr, 60};
   static const Command end{"live", "what was changed live is taken back, or kept", desk, "living.EndLive",
                            {{"name"}, {"n", What::Number, "0", false}, {"keep", What::Flag, "", false, "--keep"}, {"all", What::Flag, "", false, "--all"}, {"sure", What::Flag, "", false, "--sure"}}, nullptr, 60};
@@ -251,6 +251,9 @@ const std::vector<Command>& commands() {
       {"config", "what you can set, what is set and what is wrong in your config.txt; or all about one", "", "", {{"option", What::Rest, "", false}}},
       {"config open", "your config.txt, to write in: every option is in it with its sentence. What you save counts at once", "", "", {}},
       {"config renew", "the same file made anew, when there are options that it does not have yet: what you set is in it, and the old one is kept", "", "", {}},
+      {"theme", "how the terminal looks: `theme` alone lists what there is, `theme ember` tries one", "", "", {{"name", What::Rest, "", false}}},
+      {"theme new", "begin a theme of your own from what you see now: a file with every colour and what it is for, which is opened. What you save is seen at once", "", "", {{"name", What::Rest}}},
+      {"theme open", "open one of yours again, to write in", "", "", {{"name", What::Rest}}},
       {"share-log", "let someone else read your own log", "", "", {{"name"}}},
       {"log stop", "stop following a log", "", "", {}},
       {"clear", "an empty screen", "", "", {}},

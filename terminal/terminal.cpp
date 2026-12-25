@@ -3,6 +3,7 @@
 #include "line_words.hpp"
 #include "outside.hpp"
 #include "shelf.hpp"
+#include "themes.hpp"
 #include "welcome.hpp"
 #include "program_window.hpp"
 
@@ -162,6 +163,7 @@ Terminal::Terminal() {
   _settings = Settings::read(place.own() / "settings.json");
   _panel = std::make_unique<Panel>(place.data, title, !place.told.empty());
   _panel->on_news([w = waker()] { w.wake(); });
+  Beside::on_news([w = waker()] { w.wake(); }), Beside::tried = !place.told.empty() && !as_on_linux; // there a check has a desktop on which windows do have the keyboard
   const std::string not_made = make_options();
   std::error_code no_stamp;
   _options_stamp = _options_next = fs::last_write_time(place.options(), no_stamp);
@@ -169,15 +171,14 @@ Terminal::Terminal() {
   _options = read_options();
 
   go_by_options();
-  auto& head = root.add<Layout>().horizontal().spacing(18).width(fill());
+  auto& head = root.add<Layout>().horizontal().spacing(head_between).width(fill());
   // Whose the keys are now, in the terminal's own look: no program can draw up here.
   head.add<Text>([this] {
-    if (const int at = at_place(); at != arrangement().you()) return "YOU, in " + std::string(at == over_all ? "Help" : widget_named(arrangement().what(at))->name);
+    if (_edit && !window_with_keys()) return std::string("ARRANGING");
+    if (const int at = at_place(); at != arrangement().you()) return "YOU, in " + std::string(at == over_all ? "Help" : widget_named(holds(at).what(at))->name);
     return _front < 0 ? std::string("YOU") : std::string("PROGRAM");
-  }).font("machine:monospace bold").color([this] { return _front < 0 || at_place() != arrangement().you() ? theme.text : theme.accent; }).name("voice");
-  head.add<Text>([this] {
-    return _stood.connected ? _stood.name + "  \xc2\xb7  connected" : _settings.name + "  \xc2\xb7  " + _stood.words;
-  }).faint().font(mono).name("standing");
+  }).font("machine:monospace bold").color([this] { return _edit && !window_with_keys() ? amber(theme) : _front < 0 || at_place() != arrangement().you() ? theme.text : theme.accent; }).name("voice");
+  head.add<Text>([this] { return _standing_fits ? standing() : std::string{}; }).faint().font(mono).name("standing");
   head.add<Text>([this] {
     return _waiting == 0 ? std::string{} : std::format("{} {} for your answer, in the session's own dialog", _waiting, _waiting == 1 ? "waits" : "wait");
   }).color([this] { return theme.accent; }).font(mono).name("waiting");
@@ -189,10 +190,15 @@ Terminal::Terminal() {
     if (!out.empty() && _front < 0) out += "  \xc2\xb7  " + _keys.of("next-tab");
     return out;
   }).font(mono).name("tabs");
+  head.add<Text>([this] { return _notice; }).color([this] { return amber(theme); }).font(mono).name("notice");
   head.add<Space>().width(fill());
   _bar = &head.add<Layout>().horizontal().spacing(14);
-  _places = &root.add<Places>();
+  auto& over_another = root.add<Layout>().stacked().size(fill(), fill());
+  _places = &over_another.add<Places>();
   _places->boxes = [this](const Rectangle& room) { return lay_places(room); };
+  _grasp = &over_another.add<Grasp>();
+  _grasp->boxes = [this](const Rectangle& room) { return lay_hands(room); };
+  _edit_bar = &root.add<Layout>().width(fill()).shown_when([this] { return _edit.has_value(); });
   auto& you = _places->add<Layout>().width(fill()).height(fill()).spacing(6).shown_when([this] { return _front < 0; });
   _you = &you;
   _back = &you.add<Scrollback>();
@@ -203,7 +209,9 @@ Terminal::Terminal() {
     for (const std::string& o : _offers) out += (out.empty() ? "" : "   ") + o;
     return out;
   }).faint().font(mono).shown_when([this] { return !_offers.empty(); }).name("offers");
-  auto& line = you.add<Layout>().horizontal().spacing(10).width(fill()).padding({0, 6});
+  // Where one types is sunk in, with a rim that says whether the keys are there: it is found at a glance in any arrangement.
+  auto& line = you.add<Layout>().horizontal().spacing(10).width(fill()).background([] { return look().field; }).border([this] { return _line->focused() && !_line->elsewhere ? theme.accent : look().rim; }, 1).rounded(4);
+  (_where = &line)->padding({10 * _larger, 6 * _larger});
   // Who a line is from stands before it for as long as it is there: the desk says who, and that it does is said too.
   line.add<Text>([this] { return _stands.id.empty() ? std::string("you >") : "you, from " + (_stands.from.empty() ? "" : _stands.from + " by ") + "the desk >"; })
       .color([this] { return _stands.id.empty() ? theme.accent : amber(theme); })
@@ -310,8 +318,8 @@ living::Options Terminal::read_options() const {
 void Terminal::go_by_options() {
   _letters = int(_options.whole("letters")), _letters_since.reset();
   letters_larger = _letters / letters;
-  theme = look_of(_options.words("colors"));
-  lay_out(drawn_larger());
+  if (_colors_set != _options.words("colors")) _colors_set = _options.words("colors"), _tried.clear(); // what the file says anew goes before what was tried
+  wear_theme();
   const bool above = Panel::lies_over() && _options.yes("stays_above");
   window_ways.on_top = above;
   if (_options.yes("full_screen") != _full_set || _options.words("screen") != _screen_set) // what the file says anew goes before what a key did
@@ -337,6 +345,7 @@ void Terminal::to_next_screen() {
 void Terminal::lay_out(double larger) {
   _larger = larger, theme.text_size = letters * larger;
   root.padding({14 * larger, 8 * larger}).spacing(6 * larger);
+  if (_where) _where->padding({10 * larger, 6 * larger});
 }
 
 void Terminal::letters_for_now(int size) {
@@ -352,7 +361,7 @@ void Terminal::look_at_options() {
   const auto stamp = fs::last_write_time(Place::here().options(), none);
   const auto now = none ? fs::file_time_type{} : stamp;
   if (now == _options_stamp) return;
-  if (now != _options_next) return void(_options_next = now); // an editor may still be at it: the next look tells
+  if (now != _options_next) return void((_options_next = now, _stirred = std::chrono::steady_clock::now())); // an editor may still be at it: the next look tells, and is soon
   _options_stamp = now;
   living::Options read = read_options();
   const std::vector<std::string> other = read.since(_options);
@@ -362,6 +371,97 @@ void Terminal::look_at_options() {
   for (const auto& each : _options.hints()) say(Said::By::Terminal, "config", _options.sentence(each));
   if (other.empty() && _options.troubles().empty() && _options.hints().empty()) say(Said::By::Terminal, "config", "saved, and nothing is other than it was");
   go_by_options();
+}
+
+// ---- how it looks ----
+
+fs::path themes_folder() { return Place::here().data / "themes"; }
+
+void Terminal::wear_theme(bool by_hand) {
+  const Themes themes(themes_folder());
+  if (!_tried.empty() && !themes.has(_tried)) say(Said::By::Terminal, "theme", "`" + _tried + "` is gone, and it is as your file says again."), _tried.clear();
+  Themes::Read read = themes.read(theme_now());
+  _theme_files = {themes.folder()};
+  _theme_files.insert(_theme_files.end(), read.from.begin(), read.from.end());
+  _theme_stamps = _theme_next = Themes::stamps_of(_theme_files);
+  watch_theme();
+  std::vector<std::string> said = read.troubles;
+  for (const std::string& each : read.look.mended) said.push_back(theme_now() + ".theme: " + each);
+  wear(std::move(read.look));
+  theme = look().zen;
+  lay_out(drawn_larger());
+  for (const auto& [n, _] : _beside) dress_window(n);
+  _pages_old = true;
+  if (said == _theme_said) return;
+  if (by_hand) return _theme_said = std::move(said), _theme_said_of = theme_now(), void(); // `theme` says it, for who asks
+  for (const std::string& each : said) say(Said::By::Trouble, "theme", each + (each.ends_with('?') ? "" : "."));
+  if (said.empty() && _theme_said_of == theme_now()) say(Said::By::Terminal, "theme", "Nothing is wrong in it any more.");
+  _theme_said = std::move(said), _theme_said_of = theme_now();
+}
+
+void Terminal::watch_theme() {
+  if (!_beat) return;
+  const std::lock_guard lock(_beat->m);
+  _beat->files = _theme_files.size() > 1 ? _theme_files : std::vector<fs::path>{}, _beat->stamps = _theme_stamps;
+}
+
+void Terminal::look_at_theme() {
+  const std::string now = Themes::stamps_of(_theme_files);
+  if (now == _theme_stamps) return;
+  _stirred = std::chrono::steady_clock::now(); // so that the next look is soon, also where nobody touches the window
+  if (now != _theme_next) return void(_theme_next = now); // an editor may still be at it: the next look tells
+  if (const std::string is = read_options().words("colors"); is != _options.words("colors")) return _theme_stamps = now, _options_stamp = _options_next = {}, void(); // the one that the file names came, or went
+  wear_theme();
+}
+
+void Terminal::theme_word(const Resolved& r) {
+  const Themes themes(themes_folder());
+  const std::string& word = r.command->word;
+  const std::string name = r.given.empty() ? "" : trimmed(r.given.front());
+  const std::vector<ThemeThere> all = themes.all();
+  const auto called = [&](const std::string& which) {
+    const auto at = std::ranges::find(all, small(which), [](const ThemeThere& t) { return small(t.name); });
+    return at == all.end() ? std::string{} : at->name;
+  };
+  if (word == "theme" && name.empty()) {
+    std::size_t wide = 0;
+    for (const ThemeThere& t : all) wide = std::max(wide, t.name.size());
+    std::string out = "How the terminal looks. Each of these tries one, and `theme new mine` begins one of your own from what you see now.";
+    for (const ThemeThere& t : all) out += std::format("\n  `theme {}`{}  {}{}{}", t.name, std::string(wide - t.name.size(), ' '), t.title, t.own ? t.title.empty() ? "yours" : ", yours" : "", small(t.name) == small(theme_now()) ? _tried.empty() ? "  (now)" : "  (now, tried)" : "");
+    if (!_tried.empty()) out += "\nTo keep it: `config open`, and write `colors = " + _tried + "`. " + theme_back();
+    say(Said::By::Terminal, "", out + "\nYours are files in " + utf8(themes.folder()) + ". What you save in one is seen at once.");
+    for (const std::string& each : _theme_said) say(Said::By::Trouble, "", each + (each.ends_with('?') ? "" : "."));
+    return;
+  }
+  if (word == "theme") {
+    const std::string is = called(small(name).ends_with(".theme") ? name.substr(0, name.size() - 6) : name);
+    if (is.empty()) {
+      std::string list;
+      for (const ThemeThere& t : all) list += (list.empty() ? "" : ", ") + t.name;
+      return say(Said::By::Trouble, "", "There is no theme `" + harmless(name) + "`. There are " + list + ". `theme new " + (Themes::wrong_name(name).empty() ? name : "mine") + "` would begin one.");
+    }
+    _tried = small(is) == small(_options.words("colors")) ? "" : is;
+    wear_theme();
+    return say(Said::By::Terminal, "", _tried.empty() ? "This is " + is + ", as your file has it." : "This is " + is + ", for as long as this window is there. To keep it: `config open`, and write `colors = " + is + "`. " + theme_back());
+  }
+  const bool fresh = word == "theme new";
+  if (const std::string wrong = Themes::wrong_name(name); fresh && !wrong.empty()) return say(Said::By::Trouble, "", wrong + ".");
+  fs::path file = themes.file_of(name);
+  if (fresh && !file.empty()) return say(Said::By::Trouble, "", "You have one that is called so: `theme open " + name + "` opens it.");
+  if (!fresh && file.empty())
+    return say(Said::By::Trouble, "", !came_with(small(name)).empty() ? "`" + small(name) + "` came with WeaverOS, and no file has it. `theme " + small(name) + "`, and then `theme new mine`, begins one of your own from it." : "You have no theme that is called `" + harmless(name) + "`. `theme` lists them, and `theme new " + (Themes::wrong_name(name).empty() ? name : "mine") + "` begins one.");
+  if (fresh) {
+    std::error_code none;
+    fs::create_directories(themes.folder(), none);
+    file = themes.folder() / path_of(name + ".theme");
+    if (!write_text(file, themes.fresh(name, theme_now()))) return say(Said::By::Trouble, "", utf8(file) + " could not be made.");
+  }
+  if (const std::string is = utf8(file.stem()); small(is) != small(theme_now())) _tried = small(is) == small(_options.words("colors")) ? "" : is;
+  wear_theme();
+  // A check looks at what is said, and has nobody to close an editor.
+  if (const std::string wrong = Place::here().told.empty() && !Place::unseen ? open_text(file) : ""; !wrong.empty()) return say(Said::By::Trouble, "", wrong + ". The file is " + utf8(file));
+  say(Said::By::Terminal, "", (fresh ? "Your theme is made, and open: " : "It is open: ") + utf8(file) + ". What you save is seen here at once, and a mistake is said with its row." + (_tried.empty() ? "" : " To keep it: `config open`, and write `colors = " + _tried + "`. " + theme_back()));
+  window_ways.hide = _full && !Place::unseen && Panel::lies_over() && _options.yes("stays_above"); // it would lie over the editor; a strip leaves room, and shows what is saved
 }
 
 void Terminal::alias(const Resolved& r) {
@@ -467,6 +567,13 @@ Resolved Terminal::resolved(const std::string& text) {
 }
 
 void Terminal::update(double dt) {
+  mouse_goes_on();
+  windows_begin(dt);
+  step(dt);
+  look_at_windows(std::chrono::steady_clock::now());
+  windows_end(dt);
+}
+void Terminal::step(double dt) {
   // By the clock, and not by how many steps were taken: at rest there are few.
   const auto now_at = std::chrono::steady_clock::now();
   if (_stepped != std::chrono::steady_clock::time_point{}) dt = std::clamp(std::chrono::duration<double>(now_at - _stepped).count(), 0.0, 1.0);
@@ -484,8 +591,10 @@ void Terminal::update(double dt) {
   const bool covered = !card.empty();
   if (_next) return look_at_next(), void(_panel->to_hide()); // the other one is coming up over it: it stays until then
   if (!covered && (_panel->to_hide() || std::exchange(_room, false))) window_ways.hide = true;
+  if (_asked_at && !covered)
+    if (const int at = std::exchange(_asked_at, 0); window_of(at)) go_to(at); // F1 was pressed in a window of its own, and one goes on there
   _looked += dt, _by_itself += dt;
-  if (_looked > 0.5) _looked = 0, look_at_files(), look_at_options(), look_at_keeper();
+  if (_looked > 0.5) _looked = 0, look_at_files(), look_at_options(), look_at_theme(), look_at_keeper();
   look_at_arrivals();
   look_at_errands();
   ask_by_itself();
@@ -497,21 +606,22 @@ void Terminal::update(double dt) {
   look_at_room();
   look_at_places(dt);
   look_at_things();
+  look_at_hands(dt);
   draw_head();
   look_at_closing();
   if (const std::string wrong = _panel->root_trouble(); !wrong.empty()) say(Said::By::Trouble, "", wrong);
 
   const bool ctrl = input.ctrl() && !input.alt();
   // Where the keys are: at the line, in a program's tab, or in one of the places beside them.
-  if (!covered && _front < 0 && !_line->focused() && std::ranges::none_of(_in, [](const auto& each) { return each.second.view->has_keys(); })) { // a click on what takes no keys
+  if (!covered && _front < 0 && !_drag && !_edit && !_line->focused() && std::ranges::none_of(_in, [](const auto& each) { return each.second.window == 0 && each.second.view->has_keys(); }) && !window_with_keys()) { // a click on what takes no keys
     int there = arrangement().you();
     for (const auto& [place, in] : _in)
-      if (in.view->box().contains(input.mouse())) there = place;
+      if (in.window == 0 && in.view->box().contains(input.mouse())) there = place;
     go_to(there);
   }
   const int place = at_place();
   const bool beside = place != arrangement().you();
-  std::vector<Stroke> strokes = beside ? _in[place].view->heard() : _line->focused() ? _line->heard() : strokes_of(input);
+  std::vector<Stroke> strokes = _edit ? _grasp->heard() : beside ? _in[place].view->heard() : _line->focused() ? _line->heard() : strokes_of(input);
   // Where a step took long, more than one key of the window's lies in the next: each does its work, one in a step and in their
   // order. Letters are none of these: whoever has the keys took them already.
   strokes.insert(strokes.begin(), _left.begin(), _left.end()), _left.clear();
@@ -531,27 +641,34 @@ void Terminal::update(double dt) {
   const auto wanted = [&](const char* id) {
     return _keys.pressed(id, strokes, _front >= 0 && !beside) && (_front >= 0 || beside || std::ranges::none_of(_keys.chords(id), [&](const Chord& c) { return _aliases.for_key(name_of(c)); }));
   };
+  if (_drag) { // it is put down first
+    if (_drag->by->escaped()) let_go_of_it(true);
+    return;
+  }
   if (!covered) {
-    if (wanted("next-tab")) return to_next(false), write_told(); // from You it is the line's to say
-    if (wanted("tab-before")) return to_next(true), write_told();
-    if (wanted("desk")) return to_desk_or_back(), write_told();
-    if (wanted("full")) return toggle_full(), write_told();
-    if (wanted("otherwise")) return ask_otherwise(), write_told();
-    if (wanted("next-screen")) return to_next_screen(), write_told();
-    if (wanted("help")) return toggle_help(), write_told();
-    if (places_hear(wanted, strokes)) return write_told();
-    if (beside) return place == over_all ? help_hears(strokes) : place_hears(place, strokes), write_told();
+    if (wanted("next-tab")) return to_next(false); // from You it is the line's to say
+    if (wanted("tab-before")) return to_next(true);
+    if (wanted("desk")) return to_desk_or_back();
+    const int window = window_with_keys();
+    if (wanted("full")) return window ? full_window(window) : toggle_full();
+    if (wanted("otherwise")) return ask_otherwise();
+    if (wanted("next-screen")) return window ? window_to_next_screen(window) : to_next_screen();
+    if (wanted("help")) return toggle_help();
+    if (wanted("edit")) return toggle_edit();
+    if (_edit && !window && !wanted("take-back") && !wanted("do-again") && !wanted("buttons") && !wanted("help")) return edit_hears(strokes);
+    if (places_hear(wanted, strokes)) return;
+    if (beside) return place == over_all ? help_hears(strokes) : place_hears(place, strokes);
   }
   if (_front >= 0) { // every other key is the program's
     Tab& tab = _tabs[std::size_t(_front)];
     if (tab.door && (std::ranges::any_of(strokes, [](const Stroke& s) { return !s.again; }) || input.pressed(Mouse::Left))) _desk_heard = std::chrono::steady_clock::now();
-    if (wanted("end-tab")) return close_tab(std::size_t(_front)), write_told();
+    if (wanted("end-tab")) return close_tab(std::size_t(_front));
     if (tab.pane->ended()) {
       if (input.pressed(Key::Enter) || input.pressed(Key::Escape)) close_tab(std::size_t(_front));
     } else if (!covered && tab.lines) shell_hears(tab, strokes);
     else if (!covered) tab.pane->hears(input);
     if (_front >= 0) clip(*tab.pane);
-    return write_told();
+    return;
   }
   // Keys that are not the line's.
   if (wanted("away")) {
@@ -591,7 +708,6 @@ void Terminal::update(double dt) {
   else if (_row.kind == Kind::Wrong && !_row.right.empty()) row.faint = one_line(_row.right);
   if (_changed) row.does = "CHANGED, look again: " + row.does, row.color = theme.accent;
   if (!_row.through.empty() && _row.acts()) row.faint = "by '" + one_line(_row.through.front()) + "'" + (row.faint.empty() ? "" : "; " + row.faint);
-  write_told();
 }
 
 void Terminal::enter() {
@@ -743,6 +859,7 @@ void Terminal::do_here(const Resolved& r) {
     return set_name(name);
   }
   if (word.starts_with("config")) return config(r);
+  if (word.starts_with("theme")) return theme_word(r);
   if (word == "log stop") return _follow.reset(), say(Said::By::Terminal, "", "No log is followed now.");
   // The rest is done in another process of this program's (chore.hpp).
   std::vector<std::string> args{word == "share-log" ? "add" : word};
@@ -1250,6 +1367,7 @@ void Terminal::tell_desk(const std::string& id, const char* is, const std::strin
 }
 
 void Terminal::draw(Graphics& g) {
+  write_told(); // once all of it is laid out: before that, what there is and where it stands are of two steps
   if (_front < 0 || _front >= int(_tabs.size()) || _in.contains(over_all)) return;
   const Pane& pane = *_tabs[std::size_t(_front)].pane;
   const zen::Rectangle box = area();
@@ -1420,6 +1538,12 @@ void Terminal::look_at_arrivals() {
   }
   if (!now.connected && _todo.empty() && _errands.empty() && now.words == "no session is up here" && _stood.words != now.words) say(Said::By::Terminal, "", "No session is up here: `start` starts one.");
   _stood = now;
+  // Letters are asked for every few seconds. A session that says when one comes spares the person that wait.
+  if (const auto listen = now.connected && _listens != now.session ? _link->shape("living.mail.Listen", 1) : nullptr) {
+    loom::Value v(listen);
+    v.set("wakes", loom::Cell::boolean(false)).set("tag", loom::Cell::integer(0));
+    _asked[_link->ask({"living.mail"}, v)] = {"", nullptr, Asked::Why::Listens, {}}, _listens = now.session;
+  }
   std::size_t lost = 0;
   for (const Arrival& a : _link->take(&lost)) {
     const auto asked = _asked.find(a.ask);
@@ -1432,6 +1556,8 @@ void Terminal::look_at_arrivals() {
         const loom::Cell* ok = a.value ? a.value->get("ok") : nullptr;
         chain_hears(it.label, a.kind == Arrival::Kind::Done || (a.kind == Arrival::Kind::Refused && std::ranges::any_of(_awaited, [&](const auto& w) { return w.first == it.label; })) || (a.kind == Arrival::Kind::Answer && !(ok && ok->is(loom::Kind::Bool) && !ok->as_bool())));
       }
+    } else if (a.value && a.value->schema().name() == "living.mail.Arrived" && a.as_role == "living.mail") {
+      _letter_came = true, _mail_since = 9, _sources = 9; // it is asked for as ever: what is shown is what the post office has
     } else if (a.value && a.value->schema().name() == "living.OnItsWay") {
       say(Said::By::Session, "", a.value->get("words")->as_text());
     } else if (a.value) {
@@ -1461,6 +1587,7 @@ void Terminal::wake(const std::vector<std::string>& names) {
 void Terminal::ended(const Arrival& a, const Asked& asked) {
   using Kind = Arrival::Kind;
   if (place_heard(a, asked)) return;
+  if (asked.why == Asked::Why::Listens) return; // a session that knows no such thing is asked every few seconds, as before
   if (asked.why == Asked::Why::Letters) {
     _letters_ask = 0;
     const loom::Cell* all = a.value ? a.value->get("letters") : nullptr;
@@ -1567,11 +1694,12 @@ void Terminal::ended(const Arrival& a, const Asked& asked) {
 
 void Terminal::ask_by_itself() {
   // Letters for the person come up by themselves, and so does that something waits for them.
-  if (!_link || !_stood.connected || _by_itself < 3) return;
+  if (!_link || !_stood.connected || (_by_itself < 3 && !(_letter_came && !_letters_ask))) return;
   const auto take = _link->shape("living.mail.Take", 1), look = _link->shape("living.LookApprovals", 1);
   if (!take || !look) return;
   _by_itself = 0;
   if (!_letters_ask) {
+    _letter_came = false;
     loom::Value v(take);
     v.set("since", loom::Cell::integer(-1)).set("about", loom::Cell::text("")).set("tag", loom::Cell::integer(0));
     _asked[_letters_ask = _link->ask({"living.mail"}, v)] = {"", nullptr, Asked::Why::Letters, {}};
@@ -1700,15 +1828,20 @@ void Terminal::write_told() {
   all["marks"] = std::move(marks);
   all["full"] = _full, all["buttons"] = arrangement().buttons, all["at"] = what_in(at_place());
   Kept there(Kept::List{});
-  for (const auto& p : arrangement().boxes({0, 0, 1000, 1000}, 0)) {
+  const auto in_first = arrangement().boxes({0, 0, 1000, 1000}, 0);
+  for (const int place : places_in_order()) {
     Kept one(Kept::Map{});
-    const auto in = _in.find(p.place);
-    one["what"] = arrangement().what(p.place), one["words"] = in == _in.end() ? "" : in->second.view->words();
+    const auto in = _in.find(place);
+    const auto of = std::ranges::find(in_first, place, &Arrangement::Put::place);
+    const Rectangle box = of == in_first.end() ? Rectangle{0, 0, 1000, 1000} : of->box;
+    one["what"] = holds(place).what(place), one["words"] = in == _in.end() ? "" : in->second.view->words(), one["window"] = std::int64_t(window_of(place)), one["lit"] = in == _in.end() ? _line->focused() && !_line->elsewhere : in->second.view->lit();
     Kept spots(Kept::List{});
     if (in != _in.end())
-      for (const auto& [words, box] : in->second.view->spots()) spots.push(Kept::List{Kept(words), Kept(box.x + box.width / 2), Kept(box.y + box.height / 2)});
+      for (const auto& [words, at] : in->second.view->spots()) spots.push(Kept::List{Kept(words), Kept(at.x + at.width / 2), Kept(at.y + at.height / 2)});
     one["spots"] = std::move(spots);
-    one["x"] = std::int64_t(p.box.x), one["y"] = std::int64_t(p.box.y), one["wide"] = std::int64_t(p.box.width), one["tall"] = std::int64_t(p.box.height);
+    one["x"] = std::int64_t(box.x), one["y"] = std::int64_t(box.y), one["wide"] = std::int64_t(box.width), one["tall"] = std::int64_t(box.height);
+    const Rectangle& is = in == _in.end() ? _you_box : in->second.box; // in its window's own pixels
+    one["box"] = Kept::List{Kept(is.x), Kept(is.y), Kept(is.width), Kept(is.height)}, one["folded"] = in != _in.end() && in->second.view->folded();
     there.push(std::move(one));
   }
   if (const auto in = _in.find(over_all); in != _in.end()) {
@@ -1720,6 +1853,15 @@ void Terminal::write_told() {
     there.push(std::move(one));
   }
   all["places"] = std::move(there);
+  Kept windows(Kept::Map{});
+  for (const auto& [n, own] : _beside) {
+    const Rectangle b = own.window->box();
+    Kept one(Kept::Map{});
+    one["names"] = names_in(n), one["id"] = std::int64_t(own.window->id()), one["full"] = own.is_full, one["shown"] = own.window->shown(), one["letters"] = own.window->theme.text_size, one["ground"] = living::theme::hex_of(own.window->theme.ground), one["panel"] = living::theme::hex_of(own.window->theme.panel);
+    one["box"] = Kept::List{Kept(std::int64_t(b.x)), Kept(std::int64_t(b.y)), Kept(std::int64_t(b.width)), Kept(std::int64_t(b.height))};
+    windows[std::to_string(n)] = std::move(one);
+  }
+  all["windows"] = std::move(windows), all["keys_in"] = std::int64_t(window_with_keys());
   Kept bar(Kept::List{});
   for (std::size_t i = 0; _bar && i < _bar->count(); ++i) {
     const Rectangle& b = _bar->child(i).box();
@@ -1729,8 +1871,34 @@ void Terminal::write_told() {
     bar.push(std::move(one));
   }
   all["bar"] = std::move(bar);
+  Kept lines(Kept::List{});
+  for (const Arrangement::Line& l : _lines) {
+    Kept one(Kept::Map{});
+    one["between"] = arrangement().between(l.id), one["down"] = l.down, one["share"] = arrangement().share(l.id), one["joined"] = int(arrangement().joined(l.id).size());
+    one["x"] = l.gap.x, one["y"] = l.gap.y, one["wide"] = l.gap.width, one["tall"] = l.gap.height;
+    lines.push(std::move(one));
+  }
+  all["lines"] = std::move(lines), all["held"] = _drag && _drag->goes, all["rest_at"] = _grasp->seen.says;
+  Kept goes(Kept::List{});
+  for (const Rectangle& r : _grasp->seen.goes) goes.push(Kept::List{Kept(r.x), Kept(r.y), Kept(r.width), Kept(r.height)});
+  Kept joints(Kept::List{});
+  for (const auto& j : _grasp->seen.joints) joints.push(Kept::List{Kept(j.a.x), Kept(j.a.y), Kept(j.b.x), Kept(j.b.y)});
+  all["joints"] = std::move(joints), all["goes"] = std::move(goes), all["editing"] = _edit.has_value(), all["voice"] = root.find("voice")->words();
+  Kept bar_of_edit(Kept::List{});
+  if (_edit) {
+    all["chosen"] = _edit->line >= 0 ? "the line between " + arrangement().between(_edit->line) : arrangement().what(_edit->chosen);
+    const auto walk = [&](auto& self, const Layout& l) -> void {
+      for (std::size_t i = 0; i < l.count(); ++i)
+        if (const auto* inner = dynamic_cast<const Layout*>(&l.child(i))) self(self, *inner);
+        else if (const std::string says = l.child(i).words(); !says.empty() && l.child(i).box().width > 0) bar_of_edit.push(Kept::List{Kept(says), Kept(l.child(i).box().center().x), Kept(l.child(i).box().center().y)});
+    };
+    walk(walk, *_edit_bar);
+  }
+  all["edit_bar"] = std::move(bar_of_edit);
+  const Cursor pointer = _grasp->pointer();
+  all["pointer"] = pointer == Cursor::Across ? "across" : pointer == Cursor::Down ? "down" : pointer == Cursor::Hand ? "hand" : pointer == Cursor::Words ? "words" : "arrow";
   all["wide"] = width(), all["tall"] = height();
-  all["rests"] = rests, all["alone"] = _alone ? arrangement().what(_alone) : "";
+  all["rests"] = rests, all["alone"] = _alone ? holds(_alone).what(_alone) : "";
   all["line"] = _text;
   Kept named(Kept::List{});
   const auto name = [&](const std::vector<std::pair<Thing, Vector2>>& these, const std::string& where) {
@@ -1746,7 +1914,8 @@ void Terminal::write_told() {
       if (const std::string words = open->child(i).words(); !words.empty()) menu.push(Kept::List{Kept(words), Kept(open->child(i).box().x + open->child(i).box().width / 2), Kept(open->child(i).box().y + open->child(i).box().height / 2), Kept(open->child(i).enabled())});
   all["menu"] = std::move(menu);
   all["comes"] = _chain ? Kept::List{Kept(_chain->now), Kept(std::int64_t(_chain->rest.size())), Kept(_chain->by_itself)} : Kept::List{};
-  all["standing"] = root.find("standing")->words();
+  all["notice"] = _notice, all["back"] = _arranged[_full].steps.next_back(), all["forth"] = _arranged[_full].steps.next_forth();
+  all["standing"] = standing();
   all["waiting"] = std::int64_t(_waiting);
   all["enter"] = _panel->enter_counts();
   all["said"] = _back->words();
@@ -1758,6 +1927,11 @@ void Terminal::write_told() {
   all["screen"] = _front < 0 ? "" : _tabs[std::size_t(_front)].pane->screen().words();
   all["tabs"] = root.find("tabs")->words();
   all["letters"] = theme.text_size, all["colors"] = std::format("{:.0f} on {:.0f}", theme.text.brightness() * 100, theme.ground.brightness() * 100);
+  all["theme"] = theme_now();
+  Kept looks(Kept::Map{});
+  for (const Ground& each : grounds_of(terminal::look())) looks[each.name] = living::theme::hex_of(each.color);
+  for (const Ink& each : inks_of(terminal::look())) looks[each.name] = living::theme::hex_of(each.color);
+  all["looks"] = std::move(looks), all["looked"] = std::int64_t(_live_looks);
   if (_front >= 0) {
     const Pane& pane = *_tabs[std::size_t(_front)].pane;
     all["up"] = std::int64_t(pane.up()), all["cell"] = Kept::List{Kept(pane.letter().y), Kept(pane.letter().x)};

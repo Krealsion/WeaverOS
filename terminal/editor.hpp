@@ -4,6 +4,7 @@
 // typed or pasted as it is, several lines too, and the scrollback, whose words can be chosen and
 // copied across lines. Both are in a font whose letters are all as wide.
 
+#include "undo.hpp"
 #include "keys.hpp"
 
 #include <zengine/ui/components.hpp>
@@ -29,7 +30,12 @@ class LineEditor : public zen::Component {
 public:
   explicit LineEditor(std::string* text) : _text(text) { width(zen::fill()); }
   const zen::Rectangle& drawn_caret() const { return _drawn; }
+  /// Other words in the place of these, which Ctrl+Z has back.
   void set(std::string words);
+  /// A line that somebody else handed in. Ctrl+Z goes no further back than to it, and never has it back once it is gone: it would
+  /// stand there as the person's own then.
+  void hand(std::string words);
+  zen::Key back_key = zen::Key::Z, forth_key = zen::Key::Y; ///< with Ctrl; which they are goes by the keyboard's letters
   std::size_t caret() const { return _caret; }
   /// Enter went down, and was not already down when the window came up.
   std::function<void()> on_enter;
@@ -68,8 +74,12 @@ private:
   void move(std::size_t to, bool choosing);
   void changed();
 
+  Undo::State state() const { return {*_text, _caret, _anchor}; }
+
   std::string* _text;
   std::size_t _caret = 0, _anchor = 0;
+  Undo _undo;
+  bool _handed = false;
   double _blink = 0;
 };
 

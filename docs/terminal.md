@@ -32,7 +32,7 @@ letter wakes, who reads it when they next look, and who is not here. **What an a
 **When what it comes to changes under you**, because an alias was edited, the session became another, or an
 answer you named is a new one, the row says `CHANGED`, and the next Enter only says that you saw it.
 
-`Tab` completes a word, a name or a file. `Up` brings back a line, `Shift+Enter` begins another, and what you paste only fills the line. `PageUp` and the wheel go back, `Ctrl` with the wheel
+`Tab` completes a word, a name or a file. `Up` brings back a line, `Shift+Enter` begins another, `Ctrl+Z` has back what was there before, also a line that you entered or typed over, and `Ctrl+Y` takes that back; and what you paste only fills the line. `PageUp` and the wheel go back, `Ctrl` with the wheel
 makes the letters larger or smaller for now, and what you choose with the mouse is copied by `Ctrl+C`. `Ctrl+E` shows a long row whole.
 
 Every answer has a number: `r3` is the third, and `$r3.name` is its field `name` in a later line. A question that is refused says why. One whose answer never came is **not

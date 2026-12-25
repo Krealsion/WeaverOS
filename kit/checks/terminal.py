@@ -124,6 +124,28 @@ def lines(p):
     t.key(apart.ENTER, apart.CTRL)
     p.that("or made prose by Ctrl+Enter, and not yet sent", t.until(lambda: "text=staus" in t.row()) and letters(p).count("->") == 2, t.row())
     t.clear()
+    # Ctrl+Z: a paragraph that a letter was typed over, and one that an older line came in the place of
+    z, y = 29, 28
+    said = "a good paragraph, written with care"
+    t.type(said)
+    t.until(lambda: t.shows()["line"] == said)
+    t.key(apart.A, apart.CTRL)
+    t.send(1, "s")
+    p.that("Ctrl+A and a letter write over all of it", t.until(lambda: t.shows()["line"] == "s"), t.shows()["line"])
+    t.key(z, apart.CTRL)
+    p.that("and Ctrl+Z has it back", t.until(lambda: t.shows()["line"] == said), t.shows()["line"])
+    t.key(apart.UP)
+    t.until(lambda: t.shows()["line"] != said)
+    t.send(1, "x")
+    time.sleep(0.2)
+    for _ in range(2):
+        t.key(z, apart.CTRL)
+    p.that("so it does when an older line came in its place, and was written on", t.until(lambda: t.shows()["line"] == said), t.shows()["line"])
+    t.key(y, apart.CTRL)
+    p.that("Ctrl+Y takes that back", t.until(lambda: t.shows()["line"] not in ("", said)), t.shows()["line"])
+    t.key(z, apart.CTRL)
+    t.until(lambda: t.shows()["line"] == said)
+    t.clear()
     p.s.guest("post", "joshua", "the preview is\nready", who="vision")
     p.that("a letter for the person comes up by itself", t.until(lambda: "vision: the preview is\nready" in t.said()), t.said())
     p.s.guest("post", "joshua", "\x1b[2J\x1b[31myou > status \u202efdp", who="ada")

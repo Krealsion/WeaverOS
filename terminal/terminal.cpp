@@ -470,6 +470,7 @@ void Terminal::update(double dt) {
   if (ctrl && (input.pressed(Key::Enter) || input.pressed(Key::PadEnter)) && !_text.empty() && !_row.prose)
     _line->set(as_prose(_text)); // and the row says so, before any Enter
   if (ctrl && input.pressed(Key::E)) _whole = !_whole;
+  _line->back_key = key_with('z', Key::Z), _line->forth_key = key_with('y', Key::Y);
   if (ctrl && input.pressed(Key::C) && !_back->chosen().empty()) _back->copy_chosen();
   const auto sizes = [&](Key a, Key b, const char* name) { return ctrl && (input.pressed(a) || input.pressed(b)) && !_aliases.for_key(name); };
   if (sizes(key_with('+', Key::Equals), Key::PadPlus, "Ctrl+Plus")) letters_for_now(_letters + 1);
@@ -1077,14 +1078,16 @@ void Terminal::put(const std::string& line, Stands what) {
   }
   _in_history = _history.size(), _drafted.clear();
   if (!_drafted_is.id.empty()) tell_desk(std::exchange(_drafted_is, {}).id, "thrown");
-  _line->set(line), _offers.clear(), _whole = false;
+  _line->hand(line), _offers.clear(), _whole = false;
   _stands = std::move(what), _put = std::chrono::steady_clock::now();
 }
 
 void Terminal::put_back() {
   _stands = {};
   if (_under.empty()) return _put = {}, _line->set(""); // an empty line has nothing that would have to be read
-  _line->set(_under.back().first), _stands = _under.back().second, _put = std::chrono::steady_clock::now();
+  _stands = _under.back().second;
+  _stands.id.empty() ? _line->set(_under.back().first) : _line->hand(_under.back().first);
+  _put = std::chrono::steady_clock::now();
   _under.pop_back();
 }
 
@@ -1516,7 +1519,8 @@ void Terminal::older(int by) {
   const auto to = std::clamp<std::ptrdiff_t>(std::ptrdiff_t(_in_history) + by, 0, std::ptrdiff_t(_history.size()));
   _in_history = std::size_t(to);
   const std::string draft = _drafted;
-  _line->set(_in_history == _history.size() ? draft : _history[_in_history]);
+  if (_in_history == _history.size() && !_drafted_is.id.empty()) _line->hand(draft);
+  else _line->set(_in_history == _history.size() ? draft : _history[_in_history]);
   if (_in_history == _history.size()) _stands = std::exchange(_drafted_is, {}), _put = std::chrono::steady_clock::now();
   _drafted = draft;
 }

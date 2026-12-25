@@ -242,7 +242,7 @@ def back(p):
     p.that("a press on `Back into the first window` brings it back", t.until(lambda: where(t)["decisions"] == 0 and not t.shows()["windows"]), where(t))
     t.key(apart.ESCAPE)
     t.type("goes on")
-    p.that("and the terminal goes on", t.until(lambda: t.shows()["line"] == "goes on"), t.shows()["line"])
+    p.that("and the terminal goes on", t.until(lambda: t.shows()["line"] == "goes on"), (t.shows()["line"], t.shows()["at"], t.shows()["keys_in"], face.words(t, "decisions")[:200]))
 
 
 def hand(p):

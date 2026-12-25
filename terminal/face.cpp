@@ -341,7 +341,11 @@ void Terminal::place_hears(int place, const std::vector<Stroke>& strokes) {
       _pages_old = true;
       if (in.settings) in.settings = false;
       else if (!in.open.empty() && !talks) in.open.clear();
-      else return go_to(arrangement().you());
+      else { // what was typed after it in this same step is typed there
+        const std::vector<Stroke> rest(strokes.begin() + (&s - strokes.data()) + 1, strokes.end());
+        go_to(arrangement().you());
+        return _front < 0 ? _line->take(rest) : void();
+      }
       continue;
     }
     if ((s.key == Key::Enter || s.key == Key::PadEnter) && talks) {

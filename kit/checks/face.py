@@ -30,6 +30,14 @@ def keys(p):
     if system.WINDOWS:  # where a step took long, all that was pressed meanwhile lies in the next one
         t.key(68), t.key(60)
         p.that("two keys of the window in one step each do their work", t.until(lambda: t.shows()["full"] and t.shows()["at"] == "help"), (t.shows()["full"], t.shows()["at"]))
+        t.key(60)
+        came = 0
+        for i in range(8):
+            t.key(digit(1), apart.ALT)
+            t.until(lambda: t.shows()["at"] == "decisions")
+            t.send(2, "41 1 0 0"), t.send(1, "word%d" % i), t.send(2, "41 0 0 0")
+            came += t.until(lambda: t.shows()["line"].endswith("word%d" % i), 2)  # noqa: B023
+        p.that("Escape, and words right after it: they stand on the line", came == 8, (came, t.shows()["line"]))
 
 
 F11 = 68 if system.WINDOWS else "F11"

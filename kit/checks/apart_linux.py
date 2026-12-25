@@ -154,6 +154,7 @@ class Seat:
     def pull(self, x, y, to_x, to_y):
         """The left button down there, the mouse to there, and up."""
         self.point(x, y)
+        time.sleep(0.05)  # no hand presses before it is there
         self.button(1, True)
         for i in range(1, 6):
             time.sleep(0.04)
@@ -202,10 +203,6 @@ class Seat:
     def drag(self, name, x, y, to_x, to_y):
         """The left button down at one place of the window, and let go at another."""
         self.d.drag(name, x, y, to_x, to_y)
-
-    def pull(self, x, y, to_x, to_y):
-        """The same in the terminal's own, as apart.py has it."""
-        self.d.drag("WeaverOS", x, y, to_x, to_y)
 
     def middle(self, name, x, y):
         self.d.click(name, x, y, button=2)

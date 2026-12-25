@@ -100,7 +100,7 @@ protected:
   }
   /// There is no room for both halves in one line, and what is taken back by what stands in the second: then each has one, whatever is
   /// typed, so that nothing moves with a letter.
-  bool narrow(double width) const { return width < letter() * 140; }
+  bool narrow(double width) const { return width < letter() * 130; }
   void draw(Graphics& g) override {
     const auto only = g.clipped(box());
     const auto fixed = g.font(mono);

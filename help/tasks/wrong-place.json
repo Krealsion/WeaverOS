@@ -108,7 +108,11 @@
    "say": "Drag the folder, as everybody does. Its window stays open, and nobody has been told.",
    "lines": [
     {"say": "Drag it over to apps/tools.", "drag": "downloads/garden", "to": "apps/tools"},
-    {"say": "Ask how things are.", "type": "status", "so": "The garden runs on, for today. After a restart nobody would find it: WeaverOS still looks in the old place."}],
+    {
+     "say": "Ask how things are.",
+     "type": "status",
+     "so": "It has noticed, and says what is wrong and what to do. Nothing is lost yet: it runs on until the next restart.",
+     "parts": [{"of": "tells whoever has to know", "in": "shows", "is": "Moving the files was the smaller half. This is the other."}]}],
    "done": [true, true, false, true]},
   {
    "say": "It is dragged already? `move` puts that right as well.",

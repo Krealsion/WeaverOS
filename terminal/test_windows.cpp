@@ -73,7 +73,8 @@ ZEN_TEST("over a whole screen it keeps the place that it goes back to") {
   r.full = true;
   moved_to(r, three[1].all, three);
   ZEN_CHECK(r.screen == 2 && r.x == was.x && r.w == was.w);
-  ZEN_CHECK(free_number({}) == 2 && free_number({WindowRow{.number = 2}, WindowRow{.number = 4}}) == 3);
+  const std::vector<WindowRow> none, two{{.number = 2}, {.number = 4}};
+  ZEN_CHECK(free_number(none) == 2 && free_number(two) == 3);
 }
 
 ZEN_TEST("a window that is moved comes to rest at a screen's edge, at its middle, and at another window") {

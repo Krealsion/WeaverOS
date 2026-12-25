@@ -29,6 +29,7 @@ struct Practice {
   };
   struct Asks {
     std::string about, says, yes, no;
+    std::string yes_is = {}, no_is = {}; ///< what each means, said behind it
   };
   std::string quest;
   std::unique_ptr<Errand> talk;

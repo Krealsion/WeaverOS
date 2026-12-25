@@ -48,9 +48,14 @@ std::string joined(const std::vector<std::string>& rows) {
   for (const std::string& r : rows) out += (out.empty() ? "" : "\n") + r;
   return out;
 }
+/// Words, or rows of words, as the practice room says both.
 std::string text(const Kept& in, const char* name) {
   const Kept* v = in.find(name);
-  return v && v->as_text() ? harmless(*v->as_text(), true) : std::string{};
+  if (!v || !v->list()) return v && v->as_text() ? harmless(*v->as_text(), true) : std::string{};
+  std::string all;
+  for (const Kept& each : *v->list())
+    if (each.as_text()) all += (all.empty() ? "" : "\n") + *each.as_text();
+  return harmless(all, true);
 }
 std::vector<std::string> rows_of(const std::string& all) {
   std::vector<std::string> out;
@@ -216,9 +221,15 @@ void Terminal::look_at_room() {
       if (const Kept* buttons = asks->find("buttons"); buttons && buttons->list()) {
         const auto name = [&](std::size_t i, const std::string& usual) {
           const auto& all_of = *buttons->list();
-          return i < all_of.size() && all_of[i].list() && all_of[i].list()->size() > 1 && (*all_of[i].list())[1].as_text() ? harmless(*(*all_of[i].list())[1].as_text()) : usual;
+          return i < all_of.size() && all_of[i].list() && all_of[i].list()->size() > 1 && (*all_of[i].list())[1].as_text() ? harmless(*(*all_of[i].list())[1].as_text(), true) : usual;
         };
         r.asks->yes = name(0, "Yes"), r.asks->no = name(buttons->list()->size() - 1, "No");
+        // A button's first row is its name, and what comes after that says what it means.
+        for (const auto& [named, is] : {std::pair{&r.asks->yes, &r.asks->yes_is}, std::pair{&r.asks->no, &r.asks->no_is}})
+          if (const std::size_t end = named->find('\n'); end != std::string::npos) {
+            *is = named->substr(end + 1), named->resize(end);
+            std::ranges::replace(*is, '\n', ' ');
+          }
       }
       if (h.writes == Writes::None || h.writes == Writes::Room) h.before_asked = h.writes; // one is there again after the answer
       h.writes = Writes::None, h.quiet = Clock::now() + std::chrono::milliseconds(500);
@@ -562,7 +573,7 @@ void Terminal::room_half(const Quest& q, std::vector<PageRow>& rows) {
   if (r.asks) {
     rows.push_back(heading("The practice room asks. This decides nothing outside it.", Tone::Ask));
     if (!r.asks->says.empty()) rows.push_back({.words = r.asks->says, .shape = Shape::Sheet});
-    rows.push_back({.deeds = {{"y", r.asks->yes, [this] { room_answer(true); }}, {"n", r.asks->no, [this] { room_answer(false); }}}, .shape = Shape::Sentence});
+    rows.push_back({.deeds = {{"y", r.asks->yes, [this] { room_answer(true); }, false, r.asks->yes_is}, {"n", r.asks->no, [this] { room_answer(false); }, false, r.asks->no_is}}, .shape = Shape::Sentence});
   } else if (r.talk) {
     rows.push_back({.words = h.line.text, .tone = Tone::Strong, .sign_tone = Tone::Ask, .shape = Shape::Sheet, .prompt = "room > ", .caret = h.writes == Writes::Room ? std::ptrdiff_t(h.line.caret) : -1, .apart = true});
     for (const auto& [line, _] : r.waits) rows.push_back(sentence("then: " + line, Tone::Faint));

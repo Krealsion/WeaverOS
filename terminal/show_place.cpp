@@ -194,7 +194,7 @@ Page Terminal::shown_page() {
     if (before) page.rows.push_back(in_a_list(*before)), page.rows.back().mark = "b";
     page.rows.push_back(std::move(head));
     PageRow it{.words = w.text, .theirs = !mine};
-    it.whose = who(w);
+    it.whose = who(w), it.dressed = true;
     page.rows.push_back(std::move(it));
     if (after) page.rows.push_back(in_a_list(*after)), page.rows.back().mark = "n";
     page.deeds.push_back({"r", mine ? "Write on" : "Answer", [this, to = other_in(w, me), about = w.about] { begin_line("post " + (to.find(' ') == std::string::npos ? to : "\"" + to + "\"") + (about.empty() ? "" : " --about " + (about.find(' ') == std::string::npos ? about : "\"" + about + "\"")) + " "); }, true});

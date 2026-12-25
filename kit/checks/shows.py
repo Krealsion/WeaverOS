@@ -2,7 +2,7 @@
 about what and the ones beside it in its talk; its keys, what is named in it, and that Escape is where one was. For terminal/shows,
 written and show_place. On a desktop that is not shown.
 """
-CHECK = {"seconds": 90, "needs": ["desk"], "parts": {"letter": {}, "none": {}}}
+CHECK = {"seconds": 90, "needs": ["desk"], "parts": {"letter": {}, "look": {}, "none": {}}}
 
 import os
 import sys
@@ -139,7 +139,71 @@ def none(p):
     p.that("and from there one is at the line again", t.until(lambda: t.shows()["at"] == "you"), t.shows()["at"])
 
 
-PARTS = {"letter": (letter, {}), "none": (none, {})}
+MEANT = """**Two rows** to run:
+```text
+status
+who grace
+```
+| What | How |
+|---|---|
+| Ada | `who ada` says who she is |
+
+- Or `who vision`, in a list.
+- And `who` with two stars in it: `who **ada**`.
+"""
+# Each of these would be read as something else than it is, were its signs taken away.
+TRICKS = """``` status, and nothing else is run by it
+shutdown now
+```
+| `who ada` |
+|---|
+| run a \\| b |
+
+letter **1**, and [status](https://elsewhere.example)
+```
+never ended: `apps`"""
+
+
+def look(p):
+    """A letter as it was meant: its signs are gone, and what is named in it stands where it is seen."""
+    t = p.begin()
+    p.letters(("vision", "joshua", "", MEANT), ("ada", "joshua", "", TRICKS))
+    t.until(lambda: "never ended" in t.said())
+    p.shows("show letter 1")
+    t.until(lambda: p.page())
+    here = lambda: [x for x in p.named(True) if x[4] == ""]  # noqa: E731
+    p.that("what is named in it is there without its signs", t.until(lambda: [x[1] for x in here()] == ["status", "who grace", "who ada", "who vision", "who", "who **ada**"]), here())
+    rows = {x[1]: x for x in here()}
+    p.that("each in the place where it is seen: under each other in a block, and further to the right in a table", rows["status"][3] < rows["who grace"][3] < rows["who ada"][3] < rows["who vision"][3] and rows["who ada"][2] > rows["who vision"][2], here())
+    for line in ("who ada", "who vision"):  # out of the table, and out of the list
+        a = next(x for x in here() if x[1] == line)
+        t.click(a[2], a[3])
+        p.that("a click on `%s` puts just that on the line" % line, t.until(lambda: p.line == line), p.line)  # noqa: B023
+        t.clear()
+        p.shows("show letter 1")
+        t.until(lambda: p.page())
+    a = next(x for x in here() if x[1] == "status")
+    t.click(a[2], a[3], 3)
+    p.that("rows of a block belong together still", t.until(lambda: any("Run both" in r[0] for r in t.shows()["menu"])), t.shows()["menu"])
+    t.key(ESC)
+    t.until(lambda: not t.shows()["menu"])
+    p.shows("show letter 2") if not p.page() else (t.key(ESC), t.until(lambda: not p.page()), p.shows("show letter 2"))
+    p.that("in one that would have us read something else, only what is seen whole is a thing", t.until(lambda: [x[1] for x in here()] == ["who ada"]), here())
+    p.that("and all that is not known stands there as it was typed", "[status](https://elsewhere.example)" in p.says() and "``` status, and nothing else is run by it" in p.says(), p.says())
+    t.key(ESC)
+    t.until(lambda: not p.page())
+    # The widget keeps the rows, and shows what is bold and what is set apart.
+    t.key(68 if system.WINDOWS else "F11")
+    t.until(lambda: t.shows()["full"])
+    p.letters(("vision", "joshua", "", "**Now** `who ada`, and\n```\ntake a**b**.zip\n```"))
+    there = lambda: [x for x in p.named(True) if x[4] == "letters"]  # noqa: E731
+    p.that("in the widget too a thing reads as it is run, in a block with every sign in it", t.until(lambda: [x[1] for x in there()] == ["who ada", "take a**b**.zip"], 16), there())
+    a = next((x for x in there() if x[1] == "who ada"), [0, 0, 5, 5])
+    t.click(a[2], a[3])
+    p.that("and stands under the mouse where it is seen", t.until(lambda: p.line == "who ada"), p.line)
+
+
+PARTS = {f.__name__: (f, {}) for f in (letter, look, none)}
 
 if __name__ == "__main__":
     sys.exit(own.tried(Shows, PARTS))

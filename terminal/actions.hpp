@@ -44,6 +44,10 @@ Chord chord_of(std::string_view words);
 /// As a row of an alias's names it: "Ctrl+Shift+D", by the place on the keyboard.
 std::string name_of(const Chord& chord);
 
+/// Whether a person's own line can stand on a key (aliases.hpp): the key by its name here, or why none can; and what it does at the
+/// line until then, for them to know that it would not do that any more.
+struct KeyForLine { std::string name, wrong, now; };
+
 class Keys {
 public:
   Keys() { settle(); }
@@ -60,6 +64,7 @@ public:
   const std::vector<Chord>& chords(std::string_view id) const;
   std::string of(std::string_view id, bool in_tab = false) const;
   const std::vector<std::string>& troubles() const { return _troubles; }
+  KeyForLine for_line(const std::string& key) const;
   /// All of them, for `keys`: in groups, each with its key and its sentence.
   std::string shown() const;
   /// The file as it is made: every action with its sentence, behind a #.

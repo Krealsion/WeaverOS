@@ -8,33 +8,30 @@
 
 namespace terminal {
 
-namespace {
-bool takes_one(const std::string& w) { return w.size() > 2 && w.front() == '{' && w.back() == '}' && !w.ends_with("...}"); }
-bool takes_rest(const std::string& w) { return w.size() > 5 && w.front() == '{' && w.ends_with("...}"); }
-
-/// Two phrases that take the same things typed: alike but for what their places are called.
-bool same_phrase(const Aliases::Row& a, const Aliases::Row& b) {
+bool Aliases::takes_one(const std::string& w) { return w.size() > 2 && w.front() == '{' && w.back() == '}' && !w.ends_with("...}"); }
+bool Aliases::takes_rest(const std::string& w) { return w.size() > 5 && w.front() == '{' && w.ends_with("...}"); }
+bool Aliases::same_phrase(const Row& a, const Row& b) {
   return a.key == b.key && std::ranges::equal(a.words, b.words, [](const std::string& x, const std::string& y) {
     return x == y || (takes_one(x) && takes_one(y)) || (takes_rest(x) && takes_rest(y));
   });
 }
-} // namespace
 
 void Aliases::add(const std::string& text, const std::string& from, bool tools) {
   std::size_t number = 0;
   for (std::size_t at = 0; at < text.size();) {
     const std::size_t end = std::min(text.find('\n', at), text.size());
     std::string row = trimmed(text.substr(at, end - at));
+    std::size_t begin = text.find(row, at);
     at = end + 1, ++number;
     const auto complain = [&](const std::string& why) { _complaints.push_back(std::format("{}, row {}: {}", from, number, why)); };
-    if (row.starts_with("\xef\xbb\xbf")) row.erase(0, 3); // a mark some editors begin a file with
+    if (row.starts_with("\xef\xbb\xbf")) row = trimmed(row.erase(0, 3)), begin = text.find(row, begin + 3); // a mark some editors begin a file with
     if (row.empty() || row.front() == '#') continue;
     const std::size_t eq = row.find(" = ");
     if (eq == std::string::npos) {
       complain("it is not `phrase = line`");
       continue;
     }
-    Row r{trimmed(row.substr(0, eq)), trimmed(row.substr(eq + 3)), from, false, {}};
+    Row r{trimmed(row.substr(0, eq)), trimmed(row.substr(eq + 3)), from, false, {}, begin, begin + row.size(), !tools};
     if (r.phrase.empty() || r.line.empty()) {
       complain("one side of it is empty");
       continue;
@@ -126,6 +123,14 @@ std::optional<Aliases::Fit> Aliases::fit(const std::string& typed) const {
 const Aliases::Row* Aliases::for_key(const std::string& key) const {
   const auto at = std::ranges::find_if(_rows, [&](const Row& r) { return r.key && small(r.phrase) == small(key); });
   return at == _rows.end() ? nullptr : &*at;
+}
+
+Aliases Aliases::with(Row row) const {
+  Aliases out = *this;
+  const auto at = std::ranges::find_if(out._rows, [&](const Row& r) { return r.own && same_phrase(r, row); });
+  if (at != out._rows.end()) *at = std::move(row);
+  else out._rows.insert(std::ranges::find_if(out._rows, [](const Row& r) { return !r.own; }), std::move(row));
+  return out;
 }
 
 bool Aliases::operator==(const Aliases& o) const {

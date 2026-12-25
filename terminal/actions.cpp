@@ -122,6 +122,18 @@ void Keys::settle() {
   }
 }
 
+KeyForLine Keys::for_line(const std::string& key) const {
+  const Chord c = chord_of(key);
+  if (c.key == Key::None) return {"", "'" + harmless(key) + "' is no key that is known here", ""};
+  const std::string name = name_of(c);
+  if (!c.ctrl || c.alt) return {"", "a key for a line begins with Ctrl, and may have Shift too: " + name + " is none of these", ""};
+  for (const auto& [mine, does] : {std::pair{Key::A, "chooses all of the line"}, {Key::C, "copies"}, {Key::V, "pastes"}, {Key::X, "cuts"}, {Key::Y, "does again what was taken back"}, {Key::Z, "takes back"}})
+    if (c.key == mine && !c.shift) return {"", name + " " + does + " here, as everywhere", ""};
+  for (std::size_t i = 0; i < _chords.size(); ++i)
+    if (std::ranges::find(_chords[i], c) != _chords[i].end()) return {name, "", "at the line that key is `" + std::string(actions()[i].name) + "` until then"};
+  return {name, "", ""};
+}
+
 Keys Keys::from(const std::string& text) {
   Keys out;
   std::size_t row = 0;

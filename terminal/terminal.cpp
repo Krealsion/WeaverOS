@@ -360,6 +360,22 @@ void Terminal::look_at_options() {
   go_by_options();
 }
 
+void Terminal::alias(const Resolved& r) {
+  using What = AliasWish::What;
+  const std::string& what = r.given[0];
+  if (what == "list" || what == "show") return say(Said::By::Terminal, "", said_of_aliases(planned({what == "list" ? What::List : What::Show, r.given[1], {}}, around()), around()));
+  const AliasDone done = put_or_drop_alias({what == "put" ? What::Put : What::Drop, r.given[1], r.given[2]});
+  say(done.ok ? Said::By::Terminal : Said::By::Trouble, "", done.words);
+}
+
+AliasDone Terminal::put_or_drop_alias(AliasWish wish) {
+  const AliasPlan plan = planned(std::move(wish), around());
+  if (!plan.can()) return {false, plan.wrong + "."};
+  const AliasDone done = carry_out(plan, Place::here().own() / "aliases.txt", &write_whole);
+  if (done.ok) _stamps.clear(), look_at_files(); // so that it is one for the very next line
+  return done;
+}
+
 void Terminal::config(const Resolved& r) {
   const Place& place = Place::here();
   const std::string& word = r.command->word;
@@ -404,7 +420,7 @@ void Terminal::say(Said::By by, std::string who, std::string words) {
 
 // ---- each update ----
 
-Resolved Terminal::resolved(const std::string& text) {
+Around Terminal::around(const std::string& text) {
   Around a;
   a.aliases = &_aliases;
   a.standing = _stood;
@@ -416,6 +432,10 @@ Resolved Terminal::resolved(const std::string& text) {
   a.desk = [this] { return the_desk().found; };
   a.desk_runs = desk_tab() >= 0;
   if (!a.desk_runs && trimmed(text) == "desk") a.desk_beware = the_desk().beware, a.desk_note = the_desk().note;
+  a.key = [this](const std::string& key) {
+    KeyForLine is = _keys.for_line(key);
+    return Around::KeyIs{std::move(is.name), std::move(is.wrong), std::move(is.now)};
+  };
   a.installed = [](const std::string& name) {
     const auto all = installed();
     return std::ranges::any_of(all, [&](const std::string& each) { return small(each) == small(name); });
@@ -429,16 +449,19 @@ Resolved Terminal::resolved(const std::string& text) {
     const auto at = _answers.find(label);
     return at == _answers.end() ? nullptr : &at->second;
   };
-  if (!_stands.id.empty()) { // somebody else's words: what is looked for because of them is looked for on this PC alone
+  if (!_stands.id.empty()) a.find = [](const std::string& command) { return of_another_pc(command).empty() ? program_of(command) : Found{{}, "it is on another PC, and is not looked for there", {}}; };
+  return a;
+}
+
+Resolved Terminal::resolved(const std::string& text) {
+  if (!_stands.id.empty()) // somebody else's words: what is looked for because of them is looked for on this PC alone
     if (const std::string there = of_another_pc(text); !there.empty()) {
       Resolved r;
       r.kind = Resolved::Kind::Wrong, r.typed = text, r.wrong = "it names a place on another PC, " + there + ", and only a look there tells that PC of you";
       r.right = "type it yourself, if you mean it";
       return r;
     }
-    a.find = [](const std::string& command) { return of_another_pc(command).empty() ? program_of(command) : Found{{}, "it is on another PC, and is not looked for there", {}}; };
-  }
-  return resolve(text, a);
+  return resolve(text, around(text));
 }
 
 void Terminal::update(double dt) {
@@ -629,6 +652,7 @@ void Terminal::do_here(const Resolved& r) {
     return without_desk(word.c_str(), word == "restart now", [this, open, args] { _desk_again = open, then_kit("restart", args); });
   }
   if (word == "face") return face(r.given.front());
+  if (word.starts_with("alias")) return alias(r);
   if (word == "keys") {
     const fs::path file = place.own() / "keys.txt";
     std::error_code none;

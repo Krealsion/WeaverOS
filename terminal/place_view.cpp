@@ -651,6 +651,7 @@ bool PlaceView::writing() const { return _own_line->focused(); }
 void PlaceView::write(std::vector<Stroke> next) {
   if (!_page.own.to.empty()) _own_line->focus(), _own_line->take(std::move(next)), _reveal = true;
 }
+void PlaceView::put(std::string words) { _own_line->set(std::move(words)); }
 void PlaceView::sleeps(bool now) { _own_line->asleep = now; }
 bool PlaceView::elsewhere(bool now) { return _own_line->elsewhere = now, std::exchange(_elsewhere, now) != now; }
 const Rectangle& PlaceView::caret() const { return _own_line->drawn_caret(); }

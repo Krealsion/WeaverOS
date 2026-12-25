@@ -158,6 +158,14 @@ private:
     bool had_keys = false, unfolded = false;
     std::string changing; ///< the question to which another answer is about to be given; the one that went stands until then
     std::string kept;     ///< and one to which none was given after all: that is said
+    struct Typed { ///< the letters that came right after each other, last
+      std::string text;
+      bool keys = true; ///< each of them had something to do when it came
+      std::chrono::steady_clock::time_point at{};
+      std::vector<std::function<void()>> back; ///< takes back what each of them did
+      std::string later; ///< one that is for the place itself, and waits whether another follows
+    } typed;
+    std::vector<Stroke> next; ///< came in the same step as one that did something: they are heard once that is to be seen
     std::string stood_for, stood; ///< what a letter would have answered to the chosen one
     std::chrono::steady_clock::time_point asked{}; ///< and since when it is something else
   };
@@ -278,6 +286,7 @@ private:
   void go_to(int place);
   bool places_hear(const std::function<bool(const char*)>& wanted, const std::vector<Stroke>& strokes);
   void place_hears(int place, const std::vector<Stroke>& strokes);
+  bool a_sentence(int place, const Stroke& s, bool key); ///< it goes on, and none of its letters was meant as a key
   void close_place(int place);
   void toggle_full();
   void draw_head(); ///< what can be done with the window, at its top
@@ -406,6 +415,7 @@ private:
   struct Own { ///< words that are not entered yet
     std::string text;
     std::optional<Question> of; ///< what they are to, from their first letter on
+    bool caught = false;        ///< they were typed where letters are keys: the first Enter does not send them
   };
   std::vector<Talk> talks() const;
   Turn turn_of(const Question& q) const;

@@ -34,6 +34,8 @@ constexpr const char* about_file[] = {
     "How the strip is split. What you do with keys or the mouse is written here, and what you write here counts as soon as you save.",
     "How the whole screen is split. What you do with keys or the mouse is written here, and what you write here counts as soon as you save."};
 
+constexpr auto goes_on = std::chrono::milliseconds(500); ///< a letter that comes so soon after another is of a sentence
+constexpr auto alone = std::chrono::milliseconds(350);   ///< and one that does much waits so long whether one follows
 constexpr const char* earlier = "\x01" "earlier"; ///< the row of Decisions that has all that is over
 
 std::string text(const loom::Value& v, const char* field) {
@@ -325,11 +327,38 @@ void Terminal::choose_row(int place, const std::string& id) {
   go_to(place);
 }
 
+/// In Decisions a letter does something, and it is where one is asked: so somebody types a sentence there that was meant for a
+/// line. A letter answers at once all the same. When others follow right after it, they are keys for as long as each has
+/// something to do just then (`key`), as `u` has after an answer; with the first that has nothing it was a sentence. Then all
+/// that its letters did is taken back, and it stands on the line for one's own words, where one more Enter is wanted than usual.
+bool Terminal::a_sentence(int place, const Stroke& s, bool key) {
+  InPlace::Typed& typed = _in[place].typed;
+  if (Clock::now() - typed.at > goes_on) typed = {};
+  const bool number = s.typed.size() == 1 && s.typed[0] >= '0' && s.typed[0] <= '9';
+  if (number && typed.keys) return typed = {}, false; // of the next row, also right after an answer
+  typed.text += s.typed, typed.at = Clock::now();
+  const bool same = std::ranges::all_of(typed.text, [&](char c) { return c == typed.text[0]; }); // one key, pressed again
+  typed.keys = typed.keys && (key || (same && typed.text.size() > 1));
+  if (typed.keys || same) return false;
+  for (auto back = typed.back.rbegin(); back != typed.back.rend(); ++back) (*back)();
+  typed.back.clear(), typed.later.clear(), _pages_old = true;
+  const OwnLine& line = _in[place].view->page().own;
+  if (line.to.empty()) return true; // there is nothing that it could be said to
+  Own& own = _own[line.to];
+  _in[place].view->put(own.text + (own.text.empty() || own.text.ends_with(' ') ? "" : " ") + std::exchange(typed, {}).text);
+  if (line.changed) line.changed();
+  own.caught = true;
+  return true;
+}
+
 /// The keys of a place that has them: its rows are gone through, and each thing that can be done has its letter.
-void Terminal::place_hears(int place, const std::vector<Stroke>& strokes) {
+void Terminal::place_hears(int place, const std::vector<Stroke>& came) {
   InPlace& in = _in[place];
+  std::vector<Stroke> strokes = std::exchange(in.next, {});
+  strokes.insert(strokes.end(), came.begin(), came.end());
   const Page& page = in.view->page();
   if (in.view->writing()) { // all but these is the line's, and Enter too
+    in.typed = {};
     for (const Stroke& s : strokes)
       if (s.key == Key::Escape && !s.ctrl && !s.alt) return _live.writes.clear(), go_to(place);
     return;
@@ -339,6 +368,13 @@ void Terminal::place_hears(int place, const std::vector<Stroke>& strokes) {
   std::vector<std::string> ids;
   for (const PageRow& r : page.rows)
     if (!r.id.empty()) ids.push_back(r.id);
+  if (!talks) in.typed = {};
+  else if (!in.typed.later.empty() && strokes.empty() && Clock::now() - in.typed.at > alone) {
+    const auto is = std::ranges::find(page.deeds, std::exchange(in.typed, {}).later, &Deed::mark);
+    if (is == page.deeds.end() || !is->act) return;
+    const auto act = is->act;
+    return act(), void(_pages_old = true);
+  }
   for (const Stroke& s : strokes) {
     if (s.ctrl || s.alt) continue;
     if (live && live_hears(place, s)) {
@@ -373,12 +409,19 @@ void Terminal::place_hears(int place, const std::vector<Stroke>& strokes) {
       return in.chosen == earlier ? choose_row(place, earlier) : in.view->write({strokes.begin() + (&s - strokes.data()) + 1, strokes.end()}), void(_pages_old = true);
     }
     if ((s.key == Key::Enter || s.key == Key::PadEnter) && !in.chosen.empty()) return in.open = in.open == in.chosen ? "" : in.chosen, void(_pages_old = true);
+    const auto has = [&](const PageRow& r) { return std::ranges::contains(r.deeds, small(s.typed), &Deed::mark); };
+    if (talks && !s.typed.empty() && a_sentence(place, s, std::ranges::any_of(page.rows, [&](const PageRow& r) { return r.id == in.chosen && (has(r) || std::ranges::any_of(r.talk, has)); }))) {
+      if (!page.own.to.empty()) return in.view->write({strokes.begin() + (&s - strokes.data()) + 1, strokes.end()});
+      continue;
+    }
     if (s.typed.size() != 1) continue;
+    if (talks) in.next.assign(strokes.begin() + (&s - strokes.data()) + 1, strokes.end()); // one letter does one thing, in each step
     // What came under the finger just now was not meant: the key was on its way before it stood there.
     // But what was just answered can be taken back at once.
     const std::string mark = small(s.typed);
     // Nor is `i` ever lost: the letters after it would each do something else.
-    if (mark == "i" && !page.own.to.empty()) return in.view->write({strokes.begin() + (&s - strokes.data()) + 1, strokes.end()}), void(_pages_old = true);
+    if (talks && s.typed == "I") return; // nobody holds Shift for a key: so a sentence begins
+    if (mark == "i" && !page.own.to.empty()) return in.view->write(talks ? std::exchange(in.next, {}) : std::vector<Stroke>(strokes.begin() + (&s - strokes.data()) + 1, strokes.end())), void(_pages_old = true);
     if (Clock::now() - in.changed < unread && mark != "u") return;
     if (Clock::now() - in.asked < unread && mark >= "a" && mark <= "h") return;
     const bool just_answered = Clock::now() - in.answered < unread && mark != "u";
@@ -388,7 +431,21 @@ void Terminal::place_hears(int place, const std::vector<Stroke>& strokes) {
       const auto is = std::ranges::find(deeds, mark, &Deed::mark);
       if (is == deeds.end() || !is->act) return false;
       const auto act = is->act; // the page may be another once it is done
-      return act(), _pages_old = true;
+      if (!talks) return act(), _pages_old = true;
+      const std::vector<Given> given = _given;
+      const auto was = std::tuple{in.changing, in.kept, in.open};
+      act();
+      in.typed.back.push_back([this, place, given, was] {
+        const auto in_it = [](const std::vector<Given>& all, const Given& g) { return std::ranges::any_of(all, [&](const Given& each) { return each.q.id == g.q.id && each.words == g.words && each.until == g.until; }); };
+        std::erase_if(_given, [&](const Given& g) { return !in_it(given, g); });
+        for (const Given& g : given) { // what was taken back by it is said again, but for what has gone meanwhile
+          if (in_it(_given, g) || g.until <= Clock::now() || std::ranges::any_of(_sent, [&](const Sent& s) { return s.question == g.q.id && s.words == g.words; })) continue;
+          if (!g.own.empty()) _own[g.talk] = {};
+          _given.push_back(g);
+        }
+        std::tie(_in[place].changing, _in[place].kept, _in[place].open) = was;
+      });
+      return _pages_old = true;
     };
     for (const PageRow& r : page.rows) {
       if ((!r.id.empty() && r.id != in.chosen) || just_answered) continue;
@@ -396,7 +453,8 @@ void Terminal::place_hears(int place, const std::vector<Stroke>& strokes) {
         if (among(t.deeds)) return;
       if (among(r.deeds)) return;
     }
-    (void)among(page.deeds);
+    if (talks) in.typed.later = std::ranges::contains(page.deeds, mark, &Deed::mark) ? mark : "";
+    else (void)among(page.deeds);
     return; // one letter does one thing, whatever came with it
   }
 }
@@ -749,6 +807,7 @@ Page Terminal::decisions(int place) {
   if (!_talks_known) saw_talks(); // what was over before anybody looked is no news
   const bool keys = in.view && in.view->has_keys(), hand = keys || (in.view && in.view->hovered() && Clock::now() - _mouse_stirred < std::chrono::seconds(3)), left = std::exchange(in.had_keys, keys) && !keys;
   if (left) saw_talks();
+  if (!keys) in.typed = {}, in.next.clear();
   const std::vector<Talk> all = talks();
   // Another answer is about to be given only while the keys are there, to the one that is open, and as long as nobody heard the first.
   if (!in.changing.empty()) {
@@ -986,7 +1045,7 @@ OwnLine Terminal::own_line(const Talk& t, int place) {
   // What one began to write about one question is not an answer to another that came in meanwhile.
   line.changed = [this, id = t.id, q] {
     Own& mine = _own[id];
-    if (mine.text.empty()) mine.of.reset();
+    if (mine.text.empty()) mine.of.reset(), mine.caught = false;
     else if (!mine.of) mine.of = q;
   };
   const auto to = [this, id = t.id, now = q.id] {
@@ -994,7 +1053,7 @@ OwnLine Terminal::own_line(const Talk& t, int place) {
     const Question* is = question(mine.of ? mine.of->id : now);
     return is ? *is : mine.of ? *mine.of : Question{};
   };
-  line.does = [this, id = t.id, now = q.id, to, place] {
+  const auto does = [this, id = t.id, now = q.id, to, place] {
     const Question is = to();
     const std::string which = is.id == now ? "" : ", to " + is.id;
     const std::string& words = _own[id].text;
@@ -1004,7 +1063,9 @@ OwnLine Terminal::own_line(const Talk& t, int place) {
     if (only_says(is, words, place)) return "Enter asks back" + which + (instead ? "; your answer stands" : "; the question stays open");
     return "Enter: your answer" + which + (instead ? ", in the place of the last" : "");
   };
+  line.does = [this, id = t.id, does] { return _own[id].caught ? "This was typed here, and not at your line. The second " + does() : does(); };
   line.enter = [this, id = t.id, to, place] {
+    if (std::exchange(_own[id].caught, false)) return;
     const std::string words = trimmed(_own[id].text);
     if (words.empty()) return;
     const Question is = to();

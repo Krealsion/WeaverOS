@@ -1,6 +1,6 @@
 """face: the terminal's own window as a person arranges it: its keys, the whole screen, the places it is split into, and what
 stands in them. For terminal/actions, arrangement, places and widgets. On a desktop that is not shown (apart.py)."""
-CHECK = {"seconds": 60, "needs": ["desk"], "parts": {"keys": {}, "narrow": {"needs": ["desk", "windows"]}, "full": {"needs": ["desk", "windows"]}, "places": {}, "decisions": {}, "talk": {}, "stands": {}, "back": {}, "unsent": {},
+CHECK = {"seconds": 60, "needs": ["desk"], "parts": {"keys": {}, "narrow": {"needs": ["desk", "windows"]}, "full": {"needs": ["desk", "windows"]}, "places": {}, "decisions": {}, "talk": {}, "stands": {}, "back": {}, "sentence": {}, "unsent": {},
                                                       "rows": {}, "faces": {}, "anew": {}, "otherwise": {"needs": ["desk", "windows"]}, "looks": {}}}
 
 import json
@@ -431,17 +431,15 @@ def stands(p):
     t.send(1, next(x[2] for x in here().split("\n") if "Wall" in x))
     t.until(lambda: "[u] Answer otherwise" in here())
     time.sleep(0.6)
-    t.send(1, "u")
-    t.until(lambda: "[b] no" in here())
-    time.sleep(0.6)
-    t.send(1, "b")
-    p.that("the other answer stands alone while it can be taken back", t.until(lambda: "you:  no  | just now" in here()) and "you:  yes" not in here(), here())
+    t.send(1, "u"), t.send(1, "b")
+    p.that("two keys, however quick, and the other answer stands alone while it can be taken back", t.until(lambda: "you:  no  | just now" in here()) and "you:  yes" not in here(), here())
     t.send(1, "u")
     p.that("taken back, the first one stands", t.until(lambda: "Your answer stands: yes" in here()) and "you:  yes" in here() and "instead" not in letters(p), here())
     t.send(1, "u")
     t.until(lambda: "[b] no" in here())
     time.sleep(0.6)
     t.send(1, "b")
+    t.until(lambda: "[u] Take it back" not in here(), 12)
     p.that("and one that stays goes in its place", t.until(lambda: "on q32: q32 instead: b) no" in letters(p), 12) and "(1 open)" in here(), (here(), letters(p)))
 
 
@@ -470,6 +468,54 @@ def back(p):
     time.sleep(0.6)
     t.send(1, "b")
     p.that("one can answer without waiting for that", t.until(lambda: "you:  no  | just now" in here()) and t.until(lambda: "on q32: q32: b) no" in letters(p), 12) and "\u2713 Wall" in here() and "(1 open)" in here(), (here(), letters(p)))
+
+
+def by_hand(t, what, gap=0.07):
+    """Letter by letter, as a hand types them."""
+    for c in what:
+        t.send(1, c)
+        time.sleep(gap)
+
+
+def sentence(p):
+    """A sentence that was meant for another line does nothing here, whatever its letters are, and one letter still answers at once."""
+    t, here = two(p)
+    before = here()
+    by_hand(t, "status please")
+    p.that("a sentence answers nothing, and stands where one's own words do", t.until(lambda: "[i] status please" in here()) and "just now" not in here() and "(1 of 2)" in here() and t.until(lambda: "typed here, and not at your line. The second Enter: your answer" in hints(t)), (here(), hints(t)))
+    t.key(apart.ENTER)
+    p.that("the Enter that belongs to it sends nothing", own.stays(lambda: "[i] status please" in here() and "just now" not in here(), 0.6) and "->" not in letters(p), here())
+    p.that("and the row under it says what the next one does", "Enter: your answer" in hints(t) and "second" not in hints(t), hints(t))
+    t.key(apart.A, apart.CTRL), t.key(apart.BACK)
+    t.key(apart.ESCAPE)
+    for words_ in ("are you there", "bad idea", "what do you mean", "open the door", "x marks it", "visit me", "undo that", "aardvark"):
+        time.sleep(0.8)
+        by_hand(t, words_)
+        p.that("nor does `%s`" % words_, t.until(lambda: "[i] " + words_ in here()) and "just now" not in here() and what(t) == ["decisions", "you"] and here().split("\n")[1] == before.split("\n")[1], (what(t), here()))
+        t.key(apart.A, apart.CTRL), t.key(apart.BACK)
+        t.until(lambda: "[i] or in your own words" in here())
+        t.key(apart.ESCAPE)
+        t.until(lambda: "Enter answers" not in hints(t))
+    time.sleep(0.8)
+    a = time.monotonic()
+    t.send(1, "a")
+    p.that("one letter by itself answers at once", until(lambda: "you:  yes  | just now" in here(), 2, 0.01) and time.monotonic() - a < 0.3 * own.PATIENCE, time.monotonic() - a)
+    t.send(1, "2")
+    t.until(lambda: "> 2 ? End" in here())
+    p.that("and a number right after it goes to the next", "> 2 ? End" in here() and "\u2713 Wall  you: yes  | just now" in here(), here())
+    time.sleep(0.5)
+    t.send(1, "b"), t.send(1, "u")
+    p.that("u right after a letter takes it back", t.until(lambda: "> 2 ? End" in here()) and own.stays(lambda: "you:  never" not in here() and "[i] or in your own words" in here(), 0.6), here())
+    time.sleep(0.8)
+    t.send(1, "a"), t.send(1, "r"), t.send(1, "e")
+    p.that("a sentence that comes all at once, as when the PC was busy, does no more than one that comes slowly", t.until(lambda: "[i] are" in here()) and "you:  yes  | just now" not in here().split("> 2")[1], here())
+    t.key(apart.A, apart.CTRL), t.key(apart.BACK)
+    t.until(lambda: "[i] or in your own words" in here())
+    t.key(apart.ESCAPE)
+    t.until(lambda: "Enter answers" not in hints(t))
+    time.sleep(0.8)
+    t.send(1, "x")
+    p.that("a letter for the place itself does what it says, a moment later", t.until(lambda: what(t) == ["you"]), what(t))
 
 
 def unsent(p):
@@ -803,7 +849,7 @@ def looks(p):
         p.that(theme + ": and where one types is a ground of its own, with a rim", (looks_["accent"] in {at(w // 4, y) for y in range(h // 2, h)}) and looks_["field"] in {at(w // 4, y) for y in range(h // 2, h)}, looks_)
 
 
-PARTS = {"looks": (looks, {}), "keys": (keys, {}), "narrow": (narrow, {}), "full": (full, {}), "places": (places, {}), "decisions": (decisions, {}), "talk": (talk, {}), "stands": (stands, {}), "back": (back, {}), "unsent": (unsent, {}), "rows": (rows, {}), "faces": (faces, {}), "anew": (anew, {"up": False}), "otherwise": (otherwise, {})}
+PARTS = {"looks": (looks, {}), "keys": (keys, {}), "narrow": (narrow, {}), "full": (full, {}), "places": (places, {}), "decisions": (decisions, {}), "talk": (talk, {}), "stands": (stands, {}), "back": (back, {}), "sentence": (sentence, {}), "unsent": (unsent, {}), "rows": (rows, {}), "faces": (faces, {}), "anew": (anew, {"up": False}), "otherwise": (otherwise, {})}
 
 if __name__ == "__main__":
     sys.exit(own.tried(Part, PARTS))

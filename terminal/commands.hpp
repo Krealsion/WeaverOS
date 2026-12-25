@@ -47,6 +47,8 @@ const std::vector<Command>& commands();
 const Command* command_named(const std::string& word);
 /// "load <name> <path> [--assets <folder>] [--watch]"
 std::string usage(const Command& c);
+/// All of them with their parts as JSON, for what holds help/ against them (kit/checks/book.py).
+std::string as_json();
 /// Any value as lines, for an answer no command has a way of its own to show.
 std::vector<std::string> shown(const loom::Value& v);
 

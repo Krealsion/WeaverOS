@@ -1,0 +1,6 @@
+{
+ "form": 1,
+ "is": "Grace's garden is put in, and open. In post lies what came for you.",
+ "files": {"post/garden.zip": "piece:garden.zip", "post/garden-2.zip": "piece:garden-2.zip", "post/letter.txt": "text:Here is my garden, with five plants. All of it is in garden.zip.\n\nGrace\n"},
+ "session": true,
+ "before": ["take post/garden.zip"]}

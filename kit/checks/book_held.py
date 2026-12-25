@@ -1,0 +1,80 @@
+"""book_held: help's quests and the entries of its words (help/). Each names only what is there, and explains all of it; each of
+their examples is run in a practice room, and says there what the page says that it does; a quest is not done before it was
+begun, is done by its own steps, and its other ways lead where the page says. For help/, kit/book.py, and every word that has an entry.
+
+When a page is red because the program says something better now: `python kit/book.py write`, and then `git diff help`.
+"""
+CHECK = {"seconds": 120, "parts": {"list": {"seconds": 10}, "run": {"seconds": 120, "needs": ["windows"]}}}
+
+import copy
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import own  # noqa: E402,F401
+from own import REPO, Check  # noqa: E402
+
+import book  # noqa: E402  (kit/book.py)
+
+
+def list_(c):
+    words, is_ = book.words_of(book.built()), book.Book()
+    c.that("the terminal says which words it has, and their parts", "apps" in words and [p["name"] for p in words["load"]["parts"]] == ["name", "path", "assets", "watch"], list(words)[:9])
+    c.that("every page holds: what it names is there, and what is there is explained", not book.faults(is_, words), book.faults(is_, words))
+    files = [(where, n) for where in ("tasks", "words", "rooms") for n in is_.names(where)]
+    c.that("and is written as the tool writes it, so that what changes in one is all that a person sees", not [n for where, n in files if as_it_is(where, n) != book.text_of(is_.read(where + "/" + n))],
+           [n for where, n in files if as_it_is(where, n) != book.text_of(is_.read(where + "/" + n))])
+    # Each of these is seen when it is wrong.
+    quest, entry = "wrong-place", "apps"
+    spoilt = {
+        "an example whose words are explained and are not there": lambda b: b.quests[quest]["steps"][0]["parts"].append({"of": "a giraffe", "is": "tall"}),
+        "a word that the terminal does not have": lambda b: b.quests[quest]["steps"][0].update(type="appz garden"),
+        "something that `done` looks at and the page does not say": lambda b: b.quests[quest]["done"][0].pop("is"),
+        "a `done` that does more than look": lambda b: b.quests[quest]["done"][2].update(says="drop garden --delete-kept"),
+        "a third hint that is written twice": lambda b: b.quests[quest]["hints"].append("move garden apps/tools now"),
+        "a quest on no shelf": lambda b: b.shelves[1]["quests"].remove(quest),
+        "a sentence that nobody reads once": lambda b: b.quests[quest].update(know="It is so. " * 12),
+        "a part of a word that nobody explains": lambda b: b.words[entry]["parts"].clear(),
+        "a part that the word does not have": lambda b: b.words[entry]["parts"].update(colour={"is": "red"}),
+        "a word that has no home": lambda b: b.shelves[1]["words"].remove("apps"),
+        "a field that nobody reads": lambda b: b.quests[quest].update(points=100)}
+    for what, spoil in spoilt.items():
+        b = copy.deepcopy(is_)
+        spoil(b)
+        c.that("it is red for %s" % what, len(book.faults(b, words)) > len(book.faults(is_, words)))
+
+
+def as_it_is(where, name):
+    with open(os.path.join(book.HELP, where, name), encoding="utf-8", newline="") as f:
+        return f.read().replace("\r\n", "\n")
+
+
+def run(c):
+    sys.path.insert(0, os.path.join(book.HELP, "rooms", "garden"))
+    import zips
+    c.that("the garden is there as somebody gets it", not zips.made(), zips.made())
+    b, one = book.Book(), book.Run(book.built(), c.that)
+    for pages, how in ((b.quests, one.quest), (b.words, one.entry)):
+        for name, page in pages.items():
+            try:
+                how(name, page)
+            except book.No as e:
+                c.that("%s: a room for it" % name, False, str(e))
+    # And what is not so is seen.
+    seen = []
+    q = copy.deepcopy(b.quests["one-wrong-word"])
+    q["steps"][0]["shows"][0] = "notes\\bread.txt:1:Ask Joanna."
+    q["ways"][0]["done"] = [True, True, True]
+    book.Run(book.built(), lambda holds, *said: holds or seen.append(said[0])).quest("spoilt", q)
+    c.that("a page that says what does not come is red, and so is a way that leads elsewhere", len(seen) == 2, seen)
+
+
+def main():
+    c = Check()
+    {"list": list_, "run": run}[sys.argv[1] if len(sys.argv) > 1 else "list"](c)
+    return c.done()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

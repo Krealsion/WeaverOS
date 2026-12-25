@@ -1,0 +1,24 @@
+{
+ "form": 1,
+ "word": "status",
+ "for": "What is open just now, whether something is in trouble, and who is here. It is the first thing to type when you wonder whether all is well.",
+ "find": ["what is running", "is it up", "overview"],
+ "changes": "looks",
+ "room": "garden",
+ "comes": [
+  {
+   "say": "Ask how it is.",
+   "type": "status",
+   "parts": [
+    {"of": "asks you before anything new runs", "in": "shows", "is": "How it is set. In developer mode it says here that what is loaded runs without asking."},
+    {"of": "open", "in": "shows", "is": "How that one is: open, paused, put away (its window was closed by its cross, and it stands still), or in trouble."},
+    {"of": "Here now", "in": "shows", "is": "You, and the agents that are connected."}],
+   "so": "A row that says TROUBLE is the one to read next: `notes <name>` has all of it.",
+   "shows": [
+    "WeaverOS runs since 2026-12-25 00:01:07, and asks you before anything new runs.",
+    "In it:",
+    "  garden           open",
+    "Here now: Robin.",
+    "What it keeps is in {home}. It is process 47992."]}],
+ "wrong": [],
+ "see": {"apps": "all that you have, open or not", "who": "who may be here, and what each may do", "log": "what happened before now"}}

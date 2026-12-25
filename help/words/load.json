@@ -1,0 +1,39 @@
+{
+ "form": 1,
+ "word": "load",
+ "for": "Open an application from the file that your build made, while you are still at work on it. When it is finished, `take` puts it in for good.",
+ "find": ["develop", "build", "wasm", "library", "watch"],
+ "changes": "asks",
+ "parts": {
+  "name": {"is": "What it is called here from now on. What it keeps is found again by this name, so leave it as it is once you use it."},
+  "path": {"is": "The file that the build made: a .wasm, or a .dll of Windows'. The last lines of `make` have it whole."},
+  "assets": {"is": "The folder of its pictures and sounds.", "without": "The folder `assets` beside its file, when there is one."},
+  "watch": {"is": "Each newer build is taken as soon as it is made, and the window goes on where it was.", "without": "It stays as it was loaded, until you type `reload`."}},
+ "room": "work",
+ "comes": [
+  {
+   "say": "Open your garden, and have each newer build at once.",
+   "type": "load garden work/garden/garden.wasm --watch",
+   "answer": "yes",
+   "so": "Leave it open while you work. Build again, and look at the window.",
+   "shows": [
+    "'garden' waits for the person's decision about its build 6750e4bd, new: nothing about it is decided yet; boxed: held as request #1, asked of the person in the session's own dialog. It loads by itself when the person allows it",
+    "the person allowed this build (build 6750e4bd): 'garden' is loaded from {room}\\work\\garden\\garden.wasm"],
+   "asks": [
+    "Robin asks to run the piece 'garden', which is BOXED",
+    "What: a piece, with a window of its own",
+    "Build: 6750e4bd314fca552bcffb81e090b6ae",
+    "      (build 6750e4bd, new: nothing about it is decided yet; boxed)",
+    "File: {room}\\work\\garden\\garden.wasm",
+    "Its files: all in {room}\\work\\garden\\assets",
+    "Whose: Robin; asked 2026-12-25 00:01:02",
+    "Boxed: it is handed what is in the folder above, up to 8 MB, and can read no other file of yours, reach no network and start no program. It has its window and what it keeps. On the session's bus it may say what its window needs, and no more.",
+    "Deny refuses it, this build and any other, now and after restarts, until you lift it as root: `root`, then `lift garden`."]}],
+ "wrong": [
+  {
+   "say": "There is no such file.",
+   "type": "load garden work/gardn.wasm",
+   "so": "Has it been built? `make` says where the file is.",
+   "shows": ["refused: there is no library at {room}\\work\\gardn.wasm"],
+   "refused": true}],
+ "see": {"take": "put in what is finished", "reload": "take the newer build now", "move": "put its folder elsewhere"}}

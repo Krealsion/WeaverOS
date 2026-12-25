@@ -1426,6 +1426,12 @@ void Terminal::look_at_arrivals() {
   }
   if (!now.connected && _todo.empty() && _errands.empty() && now.words == "no session is up here" && _stood.words != now.words) say(Said::By::Terminal, "", "No session is up here: `start` starts one.");
   _stood = now;
+  // Letters are asked for every few seconds. A session that says when one comes spares the person that wait.
+  if (const auto listen = now.connected && _listens != now.session ? _link->shape("living.mail.Listen", 1) : nullptr) {
+    loom::Value v(listen);
+    v.set("wakes", loom::Cell::boolean(false)).set("tag", loom::Cell::integer(0));
+    _asked[_link->ask({"living.mail"}, v)] = {"", nullptr, Asked::Why::Listens, {}}, _listens = now.session;
+  }
   std::size_t lost = 0;
   for (const Arrival& a : _link->take(&lost)) {
     const auto asked = _asked.find(a.ask);
@@ -1438,6 +1444,8 @@ void Terminal::look_at_arrivals() {
         const loom::Cell* ok = a.value ? a.value->get("ok") : nullptr;
         chain_hears(it.label, a.kind == Arrival::Kind::Done || (a.kind == Arrival::Kind::Refused && std::ranges::any_of(_awaited, [&](const auto& w) { return w.first == it.label; })) || (a.kind == Arrival::Kind::Answer && !(ok && ok->is(loom::Kind::Bool) && !ok->as_bool())));
       }
+    } else if (a.value && a.value->schema().name() == "living.mail.Arrived" && a.as_role == "living.mail") {
+      _letter_came = true, _mail_since = 9, _sources = 9; // it is asked for as ever: what is shown is what the post office has
     } else if (a.value && a.value->schema().name() == "living.OnItsWay") {
       say(Said::By::Session, "", a.value->get("words")->as_text());
     } else if (a.value) {
@@ -1467,6 +1475,7 @@ void Terminal::wake(const std::vector<std::string>& names) {
 void Terminal::ended(const Arrival& a, const Asked& asked) {
   using Kind = Arrival::Kind;
   if (place_heard(a, asked)) return;
+  if (asked.why == Asked::Why::Listens) return; // a session that knows no such thing is asked every few seconds, as before
   if (asked.why == Asked::Why::Letters) {
     _letters_ask = 0;
     const loom::Cell* all = a.value ? a.value->get("letters") : nullptr;
@@ -1573,11 +1582,12 @@ void Terminal::ended(const Arrival& a, const Asked& asked) {
 
 void Terminal::ask_by_itself() {
   // Letters for the person come up by themselves, and so does that something waits for them.
-  if (!_link || !_stood.connected || _by_itself < 3) return;
+  if (!_link || !_stood.connected || (_by_itself < 3 && !(_letter_came && !_letters_ask))) return;
   const auto take = _link->shape("living.mail.Take", 1), look = _link->shape("living.LookApprovals", 1);
   if (!take || !look) return;
   _by_itself = 0;
   if (!_letters_ask) {
+    _letter_came = false;
     loom::Value v(take);
     v.set("since", loom::Cell::integer(-1)).set("about", loom::Cell::text("")).set("tag", loom::Cell::integer(0));
     _asked[_letters_ask = _link->ask({"living.mail"}, v)] = {"", nullptr, Asked::Why::Letters, {}};

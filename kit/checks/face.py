@@ -424,6 +424,7 @@ def faces(p):
     t.until(lambda: t.shows()["rests"], 12)
     p.s.guest("post", "joshua", "Are you awake?", who="ada")
     p.that("and a letter comes up all the same", t.until(lambda: "Are you awake?" in t.said(), 8), t.said()[-200:])
+    p.that("and at once, as the session says that one has come", *at_once(p, t, t.said))
     t.until(lambda: t.shows()["rests"], 12)
     a = time.monotonic()
     t.send(1, "x")
@@ -441,6 +442,19 @@ def faces(p):
     a = time.monotonic()
     t.again("--chore", "quit")  # on the same desktop
     p.that("and so does a message of the system's, as the hotkey is one: asked to quit, it does at once", until(lambda: not t.running(), 2, 0.01) and (time.monotonic() - a < 1.5 * own.PATIENCE or not system.WINDOWS), time.monotonic() - a)  # on Linux who asked waits for a process that this check has not taken leave of
+
+
+def at_once(p, t, where):
+    """Whether a letter is there soon after it was written, though nobody touches the window. By chance one comes just as the
+    terminal looks, and a busy PC may hold one up: of five the middle one counts."""
+    took = []
+    for n in range(5):
+        t.until(lambda: t.shows()["rests"], 12)
+        p.s.guest("post", "joshua", "Letter %d of five" % n, who="ada")
+        a = time.monotonic()
+        t.until(lambda: "Letter %d of five" % n in where(), 12 / own.PATIENCE)
+        took.append(round(time.monotonic() - a, 2))
+    return sorted(took)[2] < 1.5, took
 
 
 def rows(p):
@@ -490,6 +504,7 @@ def rows(p):
     t.clear()
     t.enter("face reading")
     t.until(lambda: "status" in what(t))
+    p.that("a letter is in its widget as soon as it is written", *at_once(p, t, lambda: words(t, "letters")))
     p.s.stop()
     p.that("when the session goes, that is said, with what starts it", t.until(lambda: "no session" in words(t, "status") or "door" in words(t, "status"), 15), words(t, "status"))
 

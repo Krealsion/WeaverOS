@@ -1,6 +1,6 @@
 """panels: the window's places as hands move them: taken back and done again, lines and places dragged, caught by others, and the
 mode in which all of it is shown. For terminal/hands, steps, snap and arrangement. On a desktop that is not shown (apart.py)."""
-CHECK = {"seconds": 60, "needs": ["desk"], "parts": {"undo": {}, "lines": {}, "small": {}, "snap": {}, "titles": {}, "arrange": {}}}
+CHECK = {"seconds": 60, "needs": ["desk"], "parts": {"undo": {}, "lines": {}, "small": {}, "snap": {}, "titles": {}, "arrange": {}, "joint": {}}}
 
 import os
 import sys
@@ -290,7 +290,7 @@ def snap(p):
         drag(t, a, (other - 9, a[1]), let_go=False)
         p.that(name + "nine pixels from the other line it goes with the hand", t.until(lambda: at(UPPER)[0] == other - 9) and not says(), (other, at(UPPER), says()))  # noqa: B023
         mouse(t, other - 8, a[1])
-        p.that("  eight from it, it is in line with it", t.until(lambda: at(UPPER)[0] == other) and says() == "in line with " + LOWER, (other, at(UPPER), says()))  # noqa: B023
+        p.that("  eight from it, it is in line with it", t.until(lambda: at(UPPER)[0] == other) and says() == "one with " + LOWER, (other, at(UPPER), says()))  # noqa: B023
         mouse(t, other + 8, a[1])
         time.sleep(0.2)
         p.that("  and so it is from the other side", at(UPPER)[0] == other, (other, at(UPPER)))
@@ -392,7 +392,9 @@ def titles(p):
             for _ in range(4):
                 t.key(Z, apart.ALT, apart.SHIFT)
             p.that("  and all of it comes back", t.until(lambda: rows(p) == USUAL.strip()) and t.until(lambda: what(t) == ["decisions", "letters", "you", "agents", "status"]), rows(p))
-    drag(t, title(t, "letters"), inside(t, "status"), let_go=False)
+    drag(t, title(t, "letters"), inside(t, "you", 0.5, 0.1), let_go=False)
+    p.that("where it stands already nothing is shown to come of it", t.until(lambda: t.shows()["rest_at"] == "Letters") and not t.shows()["goes"], (t.shows()["rest_at"], t.shows()["goes"]))
+    mouse(t, *inside(t, "status"))
     t.until(lambda: t.shows()["goes"])
     t.key(apart.ESCAPE)
     mouse(t, *inside(t, "status"), 0)
@@ -543,7 +545,87 @@ def arrange(p):
     p.that("through all of it the line is as it was, and one types on", t.shows()["line"] == "half a line!" and (t.send(1, "?"), t.until(lambda: t.shows()["line"] == "half a line!?"))[1], t.shows()["line"])
 
 
-PARTS = {"undo": (undo, {}), "lines": (lines, {}), "small": (small, {}), "snap": (snap, {}), "titles": (titles, {}), "arrange": (arrange, {})}
+def joint(p):
+    """Two lines that are one, from the moment one of them is put on the other."""
+    write_face(p, GRID, full=True)
+    t = p.begin()
+    t.type("half a line")
+    t.key(F11)
+    t.until(lambda: t.shows()["full"] and line(t, UPPER))
+    at = lambda which: middle(line(t, which))[0]  # noqa: E731
+    one = lambda n=1: line(t, UPPER)["joined"] == n and line(t, LOWER)["joined"] == n  # noqa: E731
+    back = "the line between %s %s"
+    for size in ((1920, 1080), (2560, 1440)) if system.WINDOWS else ((0, 0),):
+        for look in ("rows", "buttons"):
+            if t.shows()["buttons"] != (look == "buttons"):
+                t.key(F2)
+            t.resize(*size) if size[0] else None
+            t.until(lambda: t.shows()["buttons"] == (look == "buttons") and (not size[0] or t.shows()["wide"] == size[0]))  # noqa: B023
+            time.sleep(0.3)
+            name = "%d by %d, in %s: " % (*size, look)
+            other, a = at(LOWER), middle(line(t, UPPER))
+            p.that(name + "at first each goes by itself, and nothing says otherwise", one(0) and not t.shows()["joints"] and "joint" not in rows(p), (t.shows()["lines"], rows(p)))
+            drag(t, a, (other - 5, a[1]), let_go=False)
+            p.that("  on the other one it says and shows, before one lets go, that they will be one", t.until(lambda: t.shows()["rest_at"] == "one with " + LOWER and len(t.shows()["joints"]) == 1) and one(0) and "joint" not in rows(p), (t.shows()["rest_at"], t.shows()["joints"]))
+            mouse(t, other - 5, a[1], 0)
+            p.that("  and then they are, in the file too", t.until(lambda: one() and at(UPPER) == other) and until(lambda: rows(p).count("joint=1") == 2, 5) and t.shows()["back"] == back % (UPPER, "is one with " + LOWER), (rows(p), t.shows()["back"]))  # noqa: B023
+            mouse(t, 5, 300)
+            p.that("  at rest nothing is drawn of it", t.until(lambda: not t.shows()["joints"]), t.shows()["joints"])
+            b = middle(line(t, LOWER))
+            mouse(t, *b)
+            p.that("  under the mouse it is", t.until(lambda: len(t.shows()["joints"]) == 1), t.shows()["joints"])
+            drag(t, b, (b[0] + 151, b[1]), let_go=False)
+            p.that("  whichever one takes, the other goes along, pixel by pixel", t.until(lambda: at(LOWER) == b[0] + 151 and at(UPPER) == b[0] + 151) and fills(t), (b, at(UPPER), at(LOWER)))  # noqa: B023
+            holding(t, apart.ALT, True)
+            p.that("  with Alt it goes alone, and the other is where it was", t.until(lambda: at(LOWER) == b[0] + 151 and at(UPPER) == b[0]), (b, at(UPPER), at(LOWER)))  # noqa: B023
+            holding(t, apart.ALT, False)
+            p.that("  without it they are one again", t.until(lambda: at(UPPER) == b[0] + 151), (b, at(UPPER), at(LOWER)))  # noqa: B023
+            mouse(t, b[0] + 151, b[1], 0)
+            t.until(lambda: not t.shows()["held"])
+            if size[0]:
+                t.resize(1500, 900)
+                p.that("  in a window of another size they are in line as well", t.until(lambda: t.shows()["wide"] == 1500) and own.stays(lambda: at(UPPER) == at(LOWER) and fills(t), 0.4), t.shows()["lines"])
+                t.resize(*size)
+                t.until(lambda: t.shows()["wide"] == size[0] and at(UPPER) == b[0] + 151)  # noqa: B023
+            c = middle(line(t, LOWER))
+            drag(t, c, (c[0] - 90, c[1]), free=True)
+            p.that("  let go with Alt they are two, and the file says so", t.until(lambda: one(0) and at(LOWER) == c[0] - 90 and at(UPPER) == c[0]) and until(lambda: "joint" not in rows(p), 5) and t.shows()["back"] == back % (LOWER, "goes by itself"), (t.shows()["lines"], rows(p), t.shows()["back"]))  # noqa: B023
+            t.key(Z, apart.ALT, apart.SHIFT)
+            p.that("  which is taken back like anything else", t.until(lambda: one() and at(LOWER) == at(UPPER) == c[0]) and until(lambda: rows(p).count("joint=1") == 2, 5), (t.shows()["lines"], rows(p)))  # noqa: B023
+            for _ in range(6):
+                t.key(Z, apart.ALT, apart.SHIFT)
+            t.until(lambda: rows(p) == GRID.strip() and not t.shows()["back"])
+    # by keys, while they are arranged
+    t.key(F4)
+    t.until(lambda: t.shows()["editing"])
+    for _ in range(9):
+        if t.shows()["chosen"] == "the line between " + UPPER:
+            break
+        was = t.shows()["chosen"]
+        t.key(TAB)
+        t.until(lambda: t.shows()["chosen"] != was, 2)  # noqa: B023
+    p.that("a line that is chosen can be made one with the nearest", t.until(lambda: bar(t, "[j] Join") or bar(t, "Join")), t.shows()["edit_bar"])
+    other = at(LOWER)
+    t.send(1, "j")
+    p.that("by a key, and in the mode one sees where they meet", t.until(lambda: one() and at(UPPER) == other and len(t.shows()["joints"]) == 1 and bar(t, "Take it apart")), (t.shows()["lines"], t.shows()["joints"]))
+    if system.WINDOWS:
+        t.key(RIGHT, apart.SHIFT)
+        p.that("an arrow moves both", t.until(lambda: at(UPPER) == other + 1 and at(LOWER) == other + 1), (other, at(UPPER), at(LOWER)))
+    t.send(1, "j")
+    p.that("the same key takes them apart, and neither moves by that", t.until(lambda: one(0) and not t.shows()["joints"]) and at(UPPER) == at(LOWER) == other + (1 if system.WINDOWS else 0), (t.shows()["lines"], t.shows()["joints"]))
+    t.key(Z, apart.CTRL)
+    t.until(one)
+    drag(t, inside(t, "decisions"), inside(t, "status", 0.5, 0.9))
+    p.that("what is moved so that they cannot be in line is no joint any more", t.until(lambda: "joint" not in rows(p)) and fills(t) and not t.shows()["joints"], (rows(p), t.shows()["joints"]))
+    t.key(apart.ESCAPE)
+    t.until(lambda: not t.shows()["editing"])
+    time.sleep(1.1)
+    write_face(p, "split across 40 joint=1\n  you\n  letters\n", full=True)
+    p.that("a joint with no other in the file is said, and the rest holds", t.until(lambda: what(t) == ["you", "letters"]) and t.until(lambda: "joint=1" in t.said()), (what(t), t.said()[-300:]))
+    p.that("through all of it the line is as it was", t.shows()["line"] == "half a line", t.shows()["line"])
+
+
+PARTS = {"undo": (undo, {}), "lines": (lines, {}), "small": (small, {}), "snap": (snap, {}), "titles": (titles, {}), "arrange": (arrange, {}), "joint": (joint, {})}
 
 if __name__ == "__main__":
     sys.exit(own.tried(Part, PARTS))

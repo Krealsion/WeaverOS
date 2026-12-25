@@ -3,10 +3,20 @@
 
 #include <zengine/rehearsal.hpp>
 
+#include <algorithm>
 #include <random>
 
 using namespace terminal;
 using namespace std::chrono_literals;
+
+namespace {
+/// The line that lies nearest that way from a place, moved by so many tens of pixels in a window of a thousand.
+bool move_line(Arrangement& a, int place, Way way, double by) {
+  const auto lines = a.lines({0, 0, 1000, 1000}, 0, Arrangement::Least{});
+  const auto is = std::ranges::find(lines, a.line_of(place, way), &Arrangement::Line::id);
+  return is != lines.end() && a.line_to(lines, is->id, is->at() + (way == Way::Right || way == Way::Down ? by : -by) * 10);
+}
+} // namespace
 
 ZEN_TEST("a step has a name, and goes back and forth") {
   Arrangement a;
@@ -66,7 +76,7 @@ ZEN_TEST("a key pressed again and again is one step, until one stops or does som
   auto now = Steps::Clock::now();
   const auto nudge = [&](std::chrono::milliseconds after, const char* run) {
     const Arrangement was = a;
-    (void)a.move_line(a.you(), Way::Right, 1);
+    (void)move_line(a, a.you(), Way::Right, 1);
     s.did("the line moved", was, a, run, now += after);
   };
   nudge(0ms, "line"), nudge(100ms, "line"), nudge(1400ms, "line");
@@ -94,7 +104,7 @@ ZEN_TEST("whatever was done, all of it comes back, the last hundred of it") {
     switch (any() % 5) {
     case 0: (void)a.split(place, any() % 2, kinds[any() % 5]); break;
     case 1: (void)a.close(place); break;
-    case 2: (void)a.move_line(place, Way(any() % 4), double(any() % 40)); break;
+    case 2: (void)move_line(a, place, Way(any() % 4), double(any() % 40)); break;
     case 3: a.put(place, kinds[any() % 6]); break;
     default: a.set(place, "show", std::to_string(any() % 50));
     }

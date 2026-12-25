@@ -197,7 +197,9 @@ private:
   void take_line(std::size_t which, zen::Vector2 at);
   void even_line(std::size_t which);
   void drag_on(zen::Vector2 at);
-  std::vector<Stop> stops_for(const Arrangement::Line& line) const;
+  std::vector<Stop> stops_for(const Arrangement& a, const std::vector<Arrangement::Line>& lines, const Arrangement::Line& line) const;
+  void see_joints();
+  std::vector<Arrangement::Line>::const_iterator nearest_to(int line) const;
   void let_go_of_it(bool as_it_was); ///< `as_it_was`: nothing comes of it
   std::vector<std::pair<zen::Component*, zen::Rectangle>> lay_hands(const zen::Rectangle& room);
   void came_back(const Arrangement& was); ///< all is shown as the arrangement is, which was that one
@@ -426,6 +428,7 @@ private:
     Arrangement was;
     bool goes = false; ///< it is no click any more
     std::optional<Stop> met; ///< where it came to rest
+    bool parted = false;     ///< it was one with another, and goes by itself now
     int place = 0;           ///< no line, but a place, by its title
     std::string what;        ///< or something new, that is put in
     std::optional<Arrangement::Drop> drop; ///< where it would come to when it is let go now

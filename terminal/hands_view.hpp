@@ -59,6 +59,12 @@ public:
     bool held = false;
     zen::Rectangle rest;       ///< what it came to rest at, through the whole window
     std::string says;          ///< and what that is, or what comes of it when one lets go
+    std::vector<zen::Rectangle> along; ///< the lines that go along with it, and itself
+    struct Joint { ///< two lines that are one: from the end of the one to the beginning of the other
+      zen::Vector2 a, b;
+      bool operator==(const Joint&) const = default;
+    };
+    std::vector<Joint> joints;
     std::vector<zen::Rectangle> goes; ///< where what is held would stand, and what it would push away
     zen::Rectangle from;       ///< where it is taken from
     // ---- while the places are arranged ----

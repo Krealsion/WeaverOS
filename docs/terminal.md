@@ -120,6 +120,9 @@ You need no session to answer. What you say is kept in `terminal\answers.jsonl`,
 as much room on each side. Within eight pixels it comes to rest where it is in line with another line, or at a half or a third, and a line across the window shows that; `Alt` or `Ctrl` lets go of it, and
 keys are never caught. In a window that is too small for all of them, places fold to their titles and open again when there is room; your line always keeps some. Nothing of that is written into your file.
 
+**A line that you let go on another one is one with it.** From then on they move together, in a window of any size, and rings show where they meet while the mouse is on one of them. Dragged with `Alt` a line goes
+by itself again. In the file both have `joint=1` behind their share, and two others would have `joint=2`.
+
 **A place is moved by its title.** Drag it onto another one: near an edge it comes beside that, near the edge of the window beside all of them, and in the middle the two change places. What comes of it is shown
 before you let go. A double click on a title has that place over the whole window, and back.
 
@@ -128,6 +131,7 @@ before you let go. A double click on a title has that place over the whole windo
 - a place is dragged from anywhere in it, and what can stand in one is dragged in from the row below, or put in by `r` and `b`;
 - a click, an arrow, a number or `Tab` chooses a place or a line, and the row below says what can be done with that one: its options, something else there, taking it out;
 - `Shift` with an arrow moves the place, and an arrow the line, with `Shift` by one pixel;
+- `j` makes a line one with the nearest that it can be in line with, and takes them apart;
 - `z` takes back and `y` does again, `0` has all as it was when you came in, and `F4` or `Escape` leaves.
 
 The place where you type stays, whatever you do: it is not taken, closed or covered, and the others are put around it.

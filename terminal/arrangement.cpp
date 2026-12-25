@@ -5,6 +5,8 @@
 #include <charconv>
 #include <cmath>
 #include <format>
+#include <map>
+#include <tuple>
 #include <sstream>
 #include <utility>
 
@@ -123,6 +125,7 @@ bool Arrangement::close(int place) {
       if (*each >= 0) *each = to[std::size_t(*each)];
   anew._nodes = std::move(kept), anew._root = to[std::size_t(_root)];
   *this = std::move(anew);
+  tidy_joints();
   return true;
 }
 
@@ -209,26 +212,77 @@ int Arrangement::line_of(int place, Way way) const {
     if (const Node& n = _nodes[std::size_t(at)]; n.place == 0 && n.down == down) return at;
   return -1;
 }
-bool Arrangement::move_line(int place, Way way, double by) {
-  const int at = line_of(place, way);
-  if (at < 0) return false;
-  double& share = _nodes[std::size_t(at)].share;
-  const double was = share;
-  share = share_as_kept(share + (way == Way::Right || way == Way::Down ? by : -by));
-  return share != was;
+bool Arrangement::line_to(const std::vector<Line>& lines, int line, double at) {
+  const auto mine = std::ranges::find(lines, line, &Line::id);
+  if (mine == lines.end() || line < 0 || std::size_t(line) >= _nodes.size() || _nodes[std::size_t(line)].place > 0) return false;
+  const Arrangement was = *this;
+  std::vector<int> all = joined(line);
+  all.push_back(line);
+  const double goes = std::clamp(at, mine->from, std::max(mine->from, mine->to));
+  for (const Line& l : lines) {
+    if (std::ranges::find(all, l.id) == all.end()) continue;
+    const double room = l.down ? l.room.height - l.gap.height : l.room.width - l.gap.width, to = std::clamp(goes, l.from, std::max(l.from, l.to)) - (l.down ? l.room.y : l.room.x);
+    if (room <= 0) continue;
+    double& share = _nodes[std::size_t(l.id)].share;
+    share = share_as_kept(to / room * 100);
+    for (const double meant : {50.0, 100.0 / 3, 200.0 / 3}) // where that is this very pixel, it is so in a window of another size too
+      if (std::round(room * meant / 100) == to) share = share_as_kept(meant);
+  }
+  return !(*this == was);
 }
-bool Arrangement::line_to(const Line& line, double at) {
-  if (line.id < 0 || std::size_t(line.id) >= _nodes.size() || _nodes[std::size_t(line.id)].place > 0) return false;
-  const double start = line.down ? line.room.y : line.room.x, all = (line.down ? line.room.height - line.gap.height : line.room.width - line.gap.width);
-  if (all <= 0) return false;
-  double& share = _nodes[std::size_t(line.id)].share;
-  const double was = share;
-  const double to = std::clamp(at, line.from, std::max(line.from, line.to)) - start;
-  share = share_as_kept(to / all * 100);
-  for (const double meant : {50.0, 100.0 / 3, 200.0 / 3}) // where that is this very pixel, it is so in a window of another size too
-    if (std::round(all * meant / 100) == to) share = share_as_kept(meant);
-  return share != was;
+
+std::vector<int> Arrangement::joined(int line) const {
+  std::vector<int> out;
+  if (line < 0 || std::size_t(line) >= _nodes.size() || !_nodes[std::size_t(line)].joint) return out;
+  for (std::size_t i = 0; i < _nodes.size(); ++i)
+    if (int(i) != line && _nodes[i].joint == _nodes[std::size_t(line)].joint) out.push_back(int(i));
+  return out;
 }
+bool Arrangement::can_join(int line, int other) const {
+  std::vector<int> mine = joined(line), theirs = joined(other);
+  if (line == other || std::ranges::find(mine, other) != mine.end()) return false;
+  mine.push_back(line), theirs.push_back(other);
+  // Each of them with each of the others: two that are in line with a third can lie beside one another for good.
+  for (const int a : mine) {
+    const std::vector<int> can = in_reach_of(a);
+    for (const int b : theirs)
+      if (std::ranges::find(can, b) == can.end()) return false;
+  }
+  return true;
+}
+bool Arrangement::join(int line, int other) {
+  if (!can_join(line, other)) return false;
+  int most_joint = 0;
+  for (const Node& n : _nodes) most_joint = std::max(most_joint, n.joint);
+  const int mine = _nodes[std::size_t(line)].joint, theirs = _nodes[std::size_t(other)].joint, now = theirs ? theirs : mine ? mine : most_joint + 1;
+  for (Node& n : _nodes)
+    if (mine && n.joint == mine) n.joint = now; // those that were joined to it come along
+  _nodes[std::size_t(line)].joint = _nodes[std::size_t(other)].joint = now;
+  return true;
+}
+bool Arrangement::part(const std::vector<Line>& lines, int line) {
+  if (joined(line).empty()) return false;
+  // Only the first of them says where they stand, so the others are told first; else one would jump as it is let go.
+  if (const auto mine = std::ranges::find(lines, line, &Line::id); mine != lines.end()) (void)line_to(lines, line, mine->at());
+  _nodes[std::size_t(line)].joint = 0;
+  return tidy_joints(), true;
+}
+void Arrangement::tidy_joints() {
+  for (std::size_t i = 0; i < _nodes.size(); ++i) {
+    if (!_nodes[i].joint) continue;
+    if (_nodes[i].place > 0) _nodes[i].joint = 0;
+    // Each has to be able to stand in line with all that are in it before it.
+    const std::vector<int> can = in_reach_of(int(i));
+    for (std::size_t k = 0; k < i; ++k)
+      if (_nodes[k].joint == _nodes[i].joint && std::ranges::find(can, int(k)) == can.end()) {
+        _nodes[i].joint = 0;
+        break;
+      }
+  }
+  for (Node& n : _nodes)
+    if (n.joint && std::ranges::count(_nodes, n.joint, &Node::joint) < 2) n.joint = 0;
+}
+
 bool Arrangement::even(int line) {
   if (line < 0 || std::size_t(line) >= _nodes.size() || _nodes[std::size_t(line)].place > 0) return false;
   const bool down = _nodes[std::size_t(line)].down;
@@ -239,9 +293,14 @@ bool Arrangement::even(int line) {
   };
   Node& n = _nodes[std::size_t(line)];
   const int a = many(many, n.a), b = many(many, n.b);
-  const double was = n.share;
+  const Arrangement was = *this;
+  // By itself for a moment, to see where that is; and then those that are joined to it are there too.
+  const int joint = std::exchange(n.joint, 0);
   n.share = share_as_kept(100.0 * a / (a + b));
-  return n.share != was;
+  const std::vector<Line> all = lines({0, 0, 1e6, 1e6}, 0, Least{});
+  n.joint = joint;
+  if (joint) (void)line_to(all, line, std::ranges::find(all, line, &Line::id)->at());
+  return !(*this == was);
 }
 std::vector<int> Arrangement::in_reach_of(int line) const {
   std::vector<int> out;
@@ -289,6 +348,7 @@ struct Arrangement::Laid {
   Least least;
   std::vector<Put>* places = nullptr;
   std::vector<Line>* lines = nullptr;
+  std::map<int, double> joints = {}; ///< where those that are joined stand
 };
 
 zen::Vector2 Arrangement::need(int node, const Laid& with) const {
@@ -314,7 +374,8 @@ void Arrangement::lay(int node, const Rectangle& room, Laid& out, bool away) con
     return lay(n.a, b_has_it ? nowhere : room, out, b_has_it), lay(n.b, b_has_it ? room : nowhere, out, !b_has_it);
   }
   double at = std::clamp(std::round(all * n.share / 100), from, to);
-  if (n.down) { // one that would show no row is its title alone; of two such the second
+  if (const auto joint = out.joints.find(n.joint); n.joint && joint != out.joints.end()) at = std::clamp(joint->second - (n.down ? room.y : room.x), from, to);
+  else if (n.down) { // one that would show no row is its title alone; of two such the second
     const auto folds = [&](int child, double tall) { return _nodes[std::size_t(child)].place > 0 && _nodes[std::size_t(child)].what != "you" && tall < out.least.open; };
     if (folds(n.b, all - at)) at = std::max(at, all - out.least.title.y);
     else if (folds(n.a, at)) at = std::min(at, out.least.title.y);
@@ -325,17 +386,48 @@ void Arrangement::lay(int node, const Rectangle& room, Laid& out, bool away) con
   if (out.lines) out.lines->push_back({node, n.down, gap, room, (n.down ? room.y : room.x) + from, (n.down ? room.y : room.x) + to});
   lay(n.a, a, out), lay(n.b, b, out);
 }
+void Arrangement::lay_all(const Rectangle& room, double between, const Least& least, std::vector<Put>* places, std::vector<Line>* lines) const {
+  // Lines that are joined stand where the first of them does, as near to it as all of them may. The room of one can hang on
+  // where another joint is, so it is looked at until nothing moves any more. Where another line leaves no spot that all of them
+  // can have, each goes as near as it may, and they are in line again when there is one.
+  std::vector<Line> all;
+  Laid laid{between, least, nullptr, &all, {}};
+  for (int round = 0; round < 60; ++round) { // one at a time: two whose limits hang on each other would swing for ever
+    all.clear();
+    lay(_root, room, laid);
+    std::map<int, double> want;
+    std::map<int, std::pair<double, double>> may;
+    for (const Line& l : all)
+      if (const int joint = _nodes[std::size_t(l.id)].joint) {
+        const auto [it, first] = may.try_emplace(joint, l.from, l.to);
+        it->second = {std::max(it->second.first, l.from), std::min(it->second.second, l.to)};
+        if (first) want[joint] = (l.down ? l.room.y : l.room.x) + std::round((l.down ? l.room.height - l.gap.height : l.room.width - l.gap.width) * _nodes[std::size_t(l.id)].share / 100);
+      }
+    std::erase_if(may, [](const auto& each) { return each.second.first > each.second.second; });
+    for (auto& [joint, at] : want)
+      if (const auto is = may.find(joint); is != may.end()) at = std::clamp(at, is->second.first, is->second.second);
+    for (Line& l : all)
+      if (const auto is = may.find(_nodes[std::size_t(l.id)].joint); is != may.end()) std::tie(l.from, l.to) = is->second;
+    bool still = true;
+    for (const Line& l : all) {
+      const auto is = want.find(_nodes[std::size_t(l.id)].joint);
+      if (is == want.end()) continue;
+      if (const auto had = laid.joints.find(is->first); had != laid.joints.end() && had->second == is->second) continue;
+      laid.joints[is->first] = is->second, still = false;
+      break;
+    }
+    if (still) break;
+  }
+  if (lines) *lines = std::move(all);
+  if (places) laid.places = places, laid.lines = nullptr, lay(_root, room, laid);
+}
 std::vector<Arrangement::Put> Arrangement::boxes(const Rectangle& room, double between, const Least& least) const {
   std::vector<Put> out;
-  Laid laid{between, least, &out, nullptr};
-  lay(_root, room, laid);
-  return out;
+  return lay_all(room, between, least, &out, nullptr), out;
 }
 std::vector<Arrangement::Line> Arrangement::lines(const Rectangle& room, double between, const Least& least) const {
   std::vector<Line> out;
-  Laid laid{between, least, nullptr, &out};
-  lay(_root, room, laid);
-  return out;
+  return lay_all(room, between, least, nullptr, &out), out;
 }
 
 int Arrangement::beside(int place, Way way) const {
@@ -394,7 +486,19 @@ void Arrangement::write(int node, int deep, std::string& out) const {
     out += "\n";
     return;
   }
-  out += std::format("split {} {:.6g}\n", n.down ? "down" : "across", n.share);
+  out += std::format("split {} {:.6g}", n.down ? "down" : "across", n.share);
+  if (n.joint) { // numbered as one comes to them, so that the same arrangement is the same file
+    std::vector<int> seen;
+    const auto look = [&](auto& self, int at) -> void {
+      const Node& each = _nodes[std::size_t(at)];
+      if (each.place > 0) return;
+      if (each.joint && std::ranges::find(seen, each.joint) == seen.end()) seen.push_back(each.joint);
+      self(self, each.a), self(self, each.b);
+    };
+    look(look, _root);
+    out += std::format("  joint={}", std::ranges::find(seen, n.joint) - seen.begin() + 1);
+  }
+  out += "\n";
   write(n.a, deep + 1, out), write(n.b, deep + 1, out);
 }
 std::string Arrangement::to_text(const std::string& about) const {
@@ -463,6 +567,12 @@ Arrangement Arrangement::from_text(const std::string& text, const std::string& n
       if (r.words.size() > 2 && !number_of(r.words[2], &share)) wrong(r.number, "`" + harmless(r.words[2]) + "` is no number"), share = 50;
       else if (share < least_share || share > most_share) wrong(r.number, "the first of two has from 1 to 99 of a hundred");
       n.share = share_as_kept(share);
+      for (std::size_t i = 3; i < r.words.size(); ++i) {
+        double joint = 0;
+        const std::string said = small(r.words[i]);
+        if (said.starts_with("joint=") && number_of(said.substr(6), &joint) && joint >= 1 && joint <= 99 && joint == std::floor(joint)) n.joint = int(joint);
+        else wrong(r.number, "behind the share of a `split` stands `joint=1`, or nothing: `" + harmless(r.words[i]) + "` is neither");
+      }
       out._nodes.push_back(n);
       const int me = int(out._nodes.size()) - 1;
       const int a = self(self, me, r.deep + 1, false), b = self(self, me, r.deep + 1, false);
@@ -504,6 +614,13 @@ Arrangement Arrangement::from_text(const std::string& text, const std::string& n
     out._nodes.push_back(Node{.place = out._next++, .up = me, .what = "you", .set = {}});
     out._root = me;
   }
+  const std::vector<Node> said = out._nodes;
+  out.tidy_joints();
+  for (std::size_t i = 0; i < said.size(); ++i)
+    if (said[i].joint && !out._nodes[i].joint) {
+      wrong(0, std::format("no other line stands in line with the one that has joint={}", said[i].joint));
+      break;
+    }
   return out;
 }
 

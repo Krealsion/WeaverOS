@@ -1,6 +1,7 @@
 // A window's places: split, closed, gone through and written down.
 #include "arrangement.hpp"
 
+#include <algorithm>
 #include <zengine/rehearsal.hpp>
 
 #include <format>
@@ -10,6 +11,12 @@
 using namespace terminal;
 
 namespace {
+/// The line that lies nearest that way from a place, moved by so many tens of pixels in a window of a thousand.
+bool move_line(Arrangement& a, int place, Way way, double by) {
+  const auto lines = a.lines({0, 0, 1000, 1000}, 0, Arrangement::Least{});
+  const auto is = std::ranges::find(lines, a.line_of(place, way), &Arrangement::Line::id);
+  return is != lines.end() && a.line_to(lines, is->id, is->at() + (way == Way::Right || way == Way::Down ? by : -by) * 10);
+}
 const zen::Rectangle room{0, 0, 1920, 1040};
 bool sound(const Arrangement& a) {
   double all = 0;
@@ -35,7 +42,7 @@ ZEN_TEST("a place is split, gone to, made wider and closed, and the room is alwa
   ZEN_CHECK_SAME(std::int64_t(a.beside(a.you(), Way::Right)), std::int64_t(right));
   ZEN_CHECK_SAME(std::int64_t(a.beside(right, Way::Down)), std::int64_t(under));
   ZEN_CHECK_SAME(std::int64_t(a.beside(under, Way::Left)), std::int64_t(a.you()));
-  ZEN_CHECK(a.move_line(under, Way::Left, 10));
+  ZEN_CHECK(move_line(a, under, Way::Left, 10));
   ZEN_CHECK_SAME(a.boxes(room, 0)[0].box.width, 768.0);
   ZEN_CHECK(a.close(right) && sound(a) && a.count() == 2 && a.what(under) == "letters" && a.beside(a.you(), Way::Right) == under);
   a.put(under, "you"); // they change places
@@ -83,11 +90,12 @@ ZEN_TEST("whatever is done to it, there is one line to type at, and no room is l
     const auto all = a.boxes(room, 0);
     const int place = all[any() % all.size()].place;
     const char* kinds[] = {"agents", "letters", "status", "decisions", "choose", "you"};
-    switch (any() % 6) {
+    switch (any() % 7) {
     case 0: case 1: (void)a.split(place, any() % 2, kinds[any() % 5]); break;
     case 2: (void)a.close(place); break;
-    case 3: (void)a.move_line(place, Way(any() % 4), double(any() % 40)); break;
+    case 3: (void)move_line(a, place, Way(any() % 4), double(any() % 40)); break;
     case 4: a.put(place, kinds[any() % 6]); break;
+    case 5: if (const auto lines = a.lines(room, 0, {}); !lines.empty()) (void)a.join(lines[any() % lines.size()].id, lines[any() % lines.size()].id); break;
     default: if (const int to = a.beside(place, Way(any() % 4)); to >= 0) ZEN_CHECK(a.has(to));
     }
     if (!sound(a)) return ZEN_CHECK(!"it is whole");
@@ -112,7 +120,7 @@ ZEN_TEST("a line stands at each pixel that a hand puts it on, and does so again 
     const zen::Rectangle all{0, 0, wide, 1040};
     for (double at = 200; at < wide * 0.5; at += 1) {
       const auto line = a.lines(all, 11, least)[0];
-      (void)a.line_to(line, at);
+      (void)a.line_to({line}, line.id, at);
       if (a.lines(all, 11, least)[0].at() != at) return ZEN_CHECK_SAME(a.lines(all, 11, least)[0].at(), at);
       if (int(at) % 50 == 0) ZEN_CHECK_SAME(Arrangement::from_text(a.to_text(), "", nullptr).lines(all, 11, least)[0].at(), at);
     }
@@ -124,9 +132,9 @@ ZEN_TEST("a line put on the very pixel of a half or a third is that, and so it i
     Arrangement a = Arrangement::from_text("split across 40\n  you\n  letters\n", "", nullptr);
     const auto line = a.lines({0, 0, wide, 900}, 11, least)[0];
     for (const auto& [part, share] : {std::pair{0.5, 50.0}, {1.0 / 3, 33.33}, {2.0 / 3, 66.67}}) {
-      (void)a.line_to(line, std::round((wide - 11) * part));
+      (void)a.line_to({line}, line.id, std::round((wide - 11) * part));
       ZEN_CHECK_SAME(a.share(line.id), share);
-      (void)a.line_to(line, std::round((wide - 11) * part) + 1);
+      (void)a.line_to({line}, line.id, std::round((wide - 11) * part) + 1);
       ZEN_CHECK(a.share(line.id) > share);
     }
   }
@@ -137,11 +145,11 @@ ZEN_TEST("a line goes no further than its sides can give, and none of that is in
   const auto line = a.lines(room, 11, least)[0];
   ZEN_CHECK_SAME(line.from, 130.0); // Letters' title
   ZEN_CHECK_SAME(line.to, room.width - 11 - 320 - 11 - 130); // You, and Status' title
-  (void)a.line_to(line, 5000);
+  (void)a.line_to({line}, line.id, 5000);
   ZEN_CHECK_SAME(a.lines(room, 11, least)[0].at(), line.to);
   ZEN_CHECK_SAME(box_of(a.boxes(room, 11, least), a, "you").width, 320.0);
   ZEN_CHECK(std::abs(a.share(line.id) - line.to / (room.width - 11) * 100) < 0.01); // so that it is here when the hand comes back
-  (void)a.line_to(a.lines(room, 11, least)[0], -5000);
+  (void)a.line_to(a.lines(room, 11, least), line.id, -5000);
   ZEN_CHECK_SAME(a.lines(room, 11, least)[0].at(), 130.0);
 }
 
@@ -173,7 +181,7 @@ ZEN_TEST("in a small window places fold to their titles, one types all the same,
     const int place = all[any() % all.size()].place;
     if (any() % 3) (void)tight.split(place, any() % 2, "status");
     else (void)tight.close(place);
-    for (const auto& line : tight.lines(room, 11, least)) (void)tight.line_to(line, double(any() % 2000));
+    for (const auto& line : tight.lines(room, 11, least)) (void)tight.line_to({line}, line.id, double(any() % 2000));
     const zen::Rectangle you = box_of(tight.boxes(room, 11, least), tight, "you");
     if (you.width < 319.5 || you.height < 149.5 || you.right() > 1920.5 || you.bottom() > 1040.5) return ZEN_CHECK_SAME(std::format("{} by {}", you.width, you.height), "room to type, always");
   }
@@ -215,6 +223,183 @@ ZEN_TEST("a line can stand in line with those that are parted from it the other 
   ZEN_CHECK_SAME(of(2), "You and Agents: Status, an empty place and Decisions");
   ZEN_CHECK_SAME(of(3), "Status, an empty place and Decisions: Letters and You; You and Agents");
   ZEN_CHECK_SAME(of(4), "Status and an empty place: ");
+}
+
+namespace {
+/// Two rows of three, so that lines meet: each is called by the letters beside it.
+const char* grid = "split down 50\n  split across 30\n    letters\n    split across 50\n      you\n      agents\n  split across 60\n    split across 50\n      status\n      choose\n    decisions\n";
+int line_named(const Arrangement& a, const std::string& between) {
+  for (const auto& l : a.lines(room, 0, {}))
+    if (a.between(l.id) == between) return l.id;
+  return -1;
+}
+double stands_at(const Arrangement& a, int line, const zen::Rectangle& in, double between = 11, const Arrangement::Least& with = least) {
+  const auto all = a.lines(in, between, with);
+  const auto is = std::ranges::find(all, line, &Arrangement::Line::id);
+  return is == all.end() ? -1 : is->at();
+}
+const char *letters_you = "Letters and You", *you_agents = "You and Agents", *status_empty = "Status and an empty place", *empty_decisions = "an empty place and Decisions";
+} // namespace
+
+ZEN_TEST("lines that are one stand in line and move together, in a window of any size, and so from the file") {
+  Arrangement a = Arrangement::from_text(grid, "", nullptr);
+  const int top = line_named(a, letters_you), low = line_named(a, status_empty), top2 = line_named(a, you_agents), low2 = line_named(a, empty_decisions);
+  ZEN_CHECK(top >= 0 && low >= 0 && top2 >= 0 && low2 >= 0);
+  const auto lines = a.lines(room, 11, least);
+  ZEN_CHECK(stands_at(a, top, room) != stands_at(a, low, room));
+  ZEN_CHECK(a.join(top, low) && a.join(low2, top2) && !a.join(low, top));
+  ZEN_CHECK_SAME(std::int64_t(a.joined(top).size()), std::int64_t(1));
+  ZEN_CHECK(a.joined(low) == std::vector<int>{top});
+  for (const int moved : {top, low, top2, low2}) {
+    const auto now = a.lines(room, 11, least);
+    const double to = moved == top ? 700 : moved == low ? 640 : moved == top2 ? 1300 : 1240;
+    ZEN_CHECK(a.line_to(now, moved, to));
+    for (const int each : {moved, a.joined(moved)[0]}) ZEN_CHECK_SAME(stands_at(a, each, room), to);
+  }
+  const Arrangement again = Arrangement::from_text(a.to_text(), "", nullptr);
+  ZEN_CHECK_SAME(again.to_text(), a.to_text());
+  ZEN_CHECK(a.to_text().contains("joint=1") && a.to_text().contains("joint=2") && !a.to_text().contains("joint=3"));
+  for (const Arrangement* each : std::initializer_list<const Arrangement*>{&a, &again})
+    for (double wide = 1000; wide <= 3840; wide += 7) {
+      const zen::Rectangle in{3, 5, wide, 900};
+      const double one = stands_at(*each, line_named(*each, letters_you), in), two = stands_at(*each, line_named(*each, you_agents), in);
+      if (one != stands_at(*each, line_named(*each, status_empty), in) || two != stands_at(*each, line_named(*each, empty_decisions), in) || two < one + 11) return ZEN_CHECK_SAME(std::format("{}: {} {}", wide, one, two), "in line");
+    }
+}
+
+ZEN_TEST("lines that are one go no further than each of them may") {
+  Arrangement a = Arrangement::from_text(grid, "", nullptr);
+  const int top = line_named(a, letters_you), low = line_named(a, status_empty);
+  const auto alone = a.lines(room, 11, least);
+  const auto to_of = [&](const std::vector<Arrangement::Line>& all, int line) { return std::ranges::find(all, line, &Arrangement::Line::id)->to; };
+  const double least_to = std::min(to_of(alone, top), to_of(alone, low));
+  ZEN_CHECK(to_of(alone, top) != to_of(alone, low));
+  (void)a.join(top, low);
+  const auto lines = a.lines(room, 11, least);
+  ZEN_CHECK_SAME(to_of(lines, top), least_to);
+  ZEN_CHECK_SAME(to_of(lines, low), least_to);
+  (void)a.line_to(lines, top, 5000);
+  ZEN_CHECK_SAME(stands_at(a, top, room), least_to);
+  ZEN_CHECK_SAME(stands_at(a, low, room), least_to);
+}
+
+ZEN_TEST("where another line leaves them no spot in common they give way, can still be moved, and are in line again afterwards") {
+  Arrangement a = Arrangement::from_text(grid, "", nullptr);
+  const int top2 = line_named(a, you_agents), low = line_named(a, status_empty), low2 = line_named(a, empty_decisions);
+  ZEN_CHECK(a.join(top2, low) && a.line_to(a.lines(room, 11, least), top2, 1000));
+  const std::string was = a.to_text();
+  ZEN_CHECK(a.line_to(a.lines(room, 11, least), low2, 600));
+  ZEN_CHECK_SAME(stands_at(a, top2, room), 1000.0);
+  ZEN_CHECK(stands_at(a, low, room) < 600 && stands_at(a, low, room) > 400 && !a.joined(low).empty());
+  Arrangement moved = a;
+  ZEN_CHECK(moved.line_to(moved.lines(room, 11, least), top2, 1200));
+  ZEN_CHECK_SAME(stands_at(moved, top2, room), 1200.0);
+  (void)a.line_to(a.lines(room, 11, least), low2, 1400);
+  ZEN_CHECK_SAME(stands_at(a, low, room), 1000.0);
+  ZEN_CHECK_SAME(stands_at(a, top2, room), 1000.0);
+}
+
+ZEN_TEST("only what can stand in line is made one, each with each of the others") {
+  Arrangement a = Arrangement::from_text(grid, "", nullptr);
+  const std::string was = a.to_text();
+  const int top = line_named(a, letters_you), low = line_named(a, status_empty), top2 = line_named(a, you_agents), low2 = line_named(a, empty_decisions);
+  ZEN_CHECK(!a.join(top, top2) && !a.join(low, low2) && !a.join(top, top) && !a.join(top, -1) && !a.join(-1, top) && !a.join(99, top) && !a.join(0, top));
+  ZEN_CHECK_SAME(a.to_text(), was);
+  ZEN_CHECK(a.join(top, low));
+  const std::string now = a.to_text();
+  ZEN_CHECK(!a.can_join(top2, low) && !a.join(top2, low) && !a.join(low, top2) && a.can_join(top2, low2)); // it lies beside the one that this is one with
+  ZEN_CHECK_SAME(a.to_text(), now);
+}
+
+ZEN_TEST("one that is taken out of a joint stays where it stands, and two that were one are both free") {
+  Arrangement a = Arrangement::from_text(grid, "", nullptr);
+  const int top = line_named(a, letters_you), low = line_named(a, status_empty);
+  (void)a.join(top, low);
+  (void)a.line_to(a.lines(room, 11, least), top, 612);
+  const zen::Rectangle other{0, 0, 1311, 900};
+  const double at = stands_at(a, low, other);
+  ZEN_CHECK(a.part(a.lines(other, 11, least), low) && a.joined(low).empty() && a.joined(top).empty());
+  ZEN_CHECK_SAME(stands_at(a, low, other), at);
+  ZEN_CHECK_SAME(stands_at(a, top, other), at);
+  ZEN_CHECK(!a.to_text().contains("joint") && !a.part(a.lines(other, 11, least), low));
+  (void)a.line_to(a.lines(other, 11, least), low, at + 50);
+  ZEN_CHECK_SAME(stands_at(a, top, other), at);
+  // of three, the two others stay one
+  Arrangement b = Arrangement::from_text("split down 30\n  split across 40  joint=4\n    letters\n    agents\n  split down 50\n    split across 45  joint=4\n      you\n      status\n    split across 50  joint=4\n      decisions\n      choose\n", "", nullptr);
+  const int mid = line_named(b, "You and Status"), end = line_named(b, "Decisions and an empty place"), first = line_named(b, "Letters and Agents");
+  ZEN_CHECK_SAME(std::int64_t(b.joined(mid).size()), std::int64_t(2));
+  ZEN_CHECK(b.part(b.lines(room, 11, least), mid) && b.joined(mid).empty() && b.joined(end) == std::vector<int>{first});
+}
+
+ZEN_TEST("two joints that are made one are all of them one, and have a number in the file by where they stand") {
+  Arrangement a = Arrangement::from_text("split down 25\n  split across 40  joint=9\n    letters\n    agents\n  split down 33\n    split across 45  joint=9\n      you\n      status\n    split down 50\n      split across 50  joint=3\n        decisions\n        choose\n      split across 55  joint=3\n        agents\n        letters\n", "", nullptr);
+  const std::string text = a.to_text();
+  ZEN_CHECK(text.contains("across 40  joint=1") && text.contains("across 45  joint=1") && text.contains("across 50  joint=2") && text.contains("across 55  joint=2"));
+  const int first = line_named(a, "Letters and Agents"), last = line_named(a, "Agents and Letters");
+  ZEN_CHECK(a.join(first, last));
+  for (const auto& l : a.lines(room, 11, least))
+    if (!l.down) ZEN_CHECK(a.joined(l.id).size() == 3 && l.at() == stands_at(a, first, room));
+}
+
+ZEN_TEST("even room for one of them is where the others are as well") {
+  Arrangement a = Arrangement::from_text(grid, "", nullptr);
+  const int top = line_named(a, letters_you), low = line_named(a, status_empty);
+  (void)a.join(top, low);
+  ZEN_CHECK(a.even(top) && !a.even(top) && a.share(top) == 33.33);
+  ZEN_CHECK_SAME(stands_at(a, low, room), stands_at(a, top, room));
+  (void)a.line_to(a.lines(room, 11, least), top, 500);
+  ZEN_CHECK(a.even(low)); // of its own room, and that is another half than the upper one's
+  const double half = std::round((stands_at(a, line_named(a, empty_decisions), room) - 11) / 2);
+  ZEN_CHECK(std::abs(stands_at(a, low, room) - half) <= 6 && stands_at(a, top, room) == stands_at(a, low, room));
+}
+
+ZEN_TEST("whatever is done to it, what is one can be one, and stands in line where there is room") {
+  std::mt19937 any(11);
+  Arrangement a = Arrangement::from_text(grid, "", nullptr);
+  int joints = 0, in_line = 0;
+  for (int i = 0; i < 20'000; ++i) {
+    const auto lines = a.lines(room, 0, {});
+    const auto all = a.boxes(room, 0);
+    const int place = all[any() % all.size()].place, other = all[any() % all.size()].place;
+    const auto line = [&] { return lines.empty() ? -1 : lines[any() % lines.size()].id; };
+    switch (any() % 10) {
+    case 0: case 1: (void)a.split(place, any() % 2, "status"); break;
+    case 2: (void)a.close(place); break;
+    case 3: (void)a.move(place, other, Side(any() % 5)); break;
+    case 4: (void)a.line_to(lines, line(), double(any() % 1920)); break;
+    case 5: if (any() % 3 == 0) (void)a.part(lines, line()); break;
+    case 6: (void)a.even(line()); break;
+    default: (void)a.join(line(), line());
+    }
+    if (!sound(a)) return ZEN_CHECK(!"it is whole");
+    for (const auto& l : a.lines(room, 0, {}))
+      for (const int with : a.joined(l.id)) {
+        ++joints;
+        const auto can = a.in_reach_of(l.id);
+        if (std::ranges::find(can, with) == can.end()) return ZEN_CHECK_SAME(a.to_text(), "one only with what it can stand in line with");
+        const auto now = a.lines(room, 0, {});
+        const auto its = std::ranges::find(now, with, &Arrangement::Line::id);
+        if (l.from == its->from && l.to == its->to && ++in_line && stands_at(a, with, room, 0, {}) != l.at()) return ZEN_CHECK_SAME(std::format("{} {}\n{}", l.at(), stands_at(a, with, room, 0, {}), a.to_text()), "in line");
+      }
+    std::vector<std::string> t;
+    if (i % 53 == 0 && (Arrangement::from_text(a.to_text(), "", &t).to_text() != a.to_text() || !t.empty())) return ZEN_CHECK_SAME(a.to_text(), "the same from the file");
+    const zen::Rectangle you = box_of(a.boxes(room, 11, least), a, "you");
+    if (you.width < 319.5 || you.height < 149.5) return ZEN_CHECK_SAME(std::format("{} by {}\n{}", you.width, you.height, a.to_text()), "room to type, always");
+  }
+  ZEN_CHECK(joints > 5000 && in_line > joints / 2);
+}
+
+ZEN_TEST("a joint in the file that cannot be is said, and all the rest holds") {
+  const auto said = [](const std::string& rows) {
+    std::vector<std::string> t;
+    const Arrangement a = Arrangement::from_text(rows, "full.txt", &t);
+    ZEN_CHECK(sound(a));
+    return std::to_string(t.size()) + (a.to_text().contains("joint") ? " kept" : " gone");
+  };
+  ZEN_CHECK_SAME(said("split across 40 joint=1\n  you\n  letters\n"), "1 gone"); // with no other
+  ZEN_CHECK_SAME(said("split across 40 joint=1\n  letters\n  split across 40 joint=1\n    you\n    status\n"), "1 gone"); // beside one another for good
+  for (const char* no : {"joint=", "joint=0", "joint=-1", "joint=1.5", "joint=x", "joint=100", "joined", "50"}) ZEN_CHECK_SAME(no + (" " + said("split across 40 " + std::string(no) + "\n  you\n  letters\n")), std::string(no) + " 1 gone");
+  ZEN_CHECK_SAME(said("split down 50\n  split across 40 joint=7\n    you\n    letters\n  split across 60 joint=7\n    status\n    agents\n"), "0 kept");
 }
 
 ZEN_TEST("a line is called by what touches it") {
@@ -317,6 +502,23 @@ ZEN_TEST("where it comes to is told by where the mouse is") {
   ZEN_CHECK_SAME(says(240, 520, "letters"), "nowhere");
   ZEN_CHECK_SAME(says(-3, 520), "nowhere");
   ZEN_CHECK_SAME(says(10, 520, "letters"), "left of all");
+  const Arrangement two = Arrangement::from_text("split across 50\n  letters\n  you\n", "", nullptr); // all of them is that one other
+  ZEN_CHECK(two.drop_at({1900, 520}, room, 11, least, 24, named(two, "letters")) == Arrangement::Drop{two.you(), Side::Right});
+  // One that has no room in a small window is not met there, wherever the mouse is.
+  const Arrangement all = Arrangement::usual();
+  bool some = false;
+  for (const double tall : {150.0, 170.0, 200.0, 230.0}) {
+    const zen::Rectangle small{0, 0, 700, tall};
+    const auto puts = all.boxes(small, 11, least);
+    for (double x = 0; x < 700; x += 5)
+      for (double y = 0; y < tall; y += 5)
+        if (const auto d = all.drop_at({x, y}, small, 11, least, 0); d && d->onto) {
+          const auto is = std::ranges::find(puts, d->onto, &Arrangement::Put::place);
+          if (is->away) return ZEN_CHECK_SAME(std::format("{} {} in {}", x, y, tall), "over one that is there");
+        }
+    some = some || std::ranges::any_of(puts, &Arrangement::Put::away);
+  }
+  ZEN_CHECK(some);
 }
 
 ZEN_TEST("wherever places are put, all of them are there, one types, and nothing lies over anything") {

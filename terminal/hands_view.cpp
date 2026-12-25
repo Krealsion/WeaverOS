@@ -54,12 +54,25 @@ void Hands::draw(Graphics& g) {
     g.fill_rectangle(seen.goes[i], t.accent.faded(i ? 0.10 : 0.22), 4);
     g.draw_rectangle(seen.goes[i], t.accent.faded(i ? 0.6 : 1), i ? 1 : 2, 4);
   }
+  for (const Rectangle& l : seen.along) // what goes along, fainter than the one under the mouse
+    if (!(l == seen.line)) {
+      if (l.width > l.height) g.fill_rectangle({l.x, std::round(l.center().y - 1), l.width, 2}, t.accent.faded(0.6));
+      else g.fill_rectangle({std::round(l.center().x - 1), l.y, 2, l.height}, t.accent.faded(0.6));
+    }
   if (seen.rest.width > 0 && seen.rest.height > 0) g.fill_rectangle(seen.rest, amber(t));
   if (const Rectangle& l = seen.line; l.width > 0 && l.height > 0) { // brighter where it can be taken, and bright while it is
     const double thick = seen.held ? 3 : 2;
     const Color c = seen.held ? t.accent : t.accent.faded(0.75);
     if (l.width > l.height) g.fill_rectangle({l.x, std::round(l.center().y - thick / 2), l.width, thick}, c);
     else g.fill_rectangle({std::round(l.center().x - thick / 2), l.y, thick, l.height}, c);
+  }
+  for (const Seen::Joint& j : seen.joints) {
+    const double r = std::round(row() * 0.36);
+    if (!(j.a == j.b)) g.draw_line(j.a, j.b, amber(t).faded(0.6), 2);
+    for (const Vector2 at : {j.a, j.b}) {
+      g.fill_circle(at, r, amber(t)), g.fill_circle(at, r * 0.5, t.ground);
+      if (j.a == j.b) break;
+    }
   }
   if (!seen.says.empty() && ui()) tag(g, t, seen.says, ui()->mouse(), box(), letter(), row());
 }

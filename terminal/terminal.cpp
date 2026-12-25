@@ -1692,14 +1692,16 @@ void Terminal::write_told() {
   Kept lines(Kept::List{});
   for (const Arrangement::Line& l : _lines) {
     Kept one(Kept::Map{});
-    one["between"] = arrangement().between(l.id), one["down"] = l.down, one["share"] = arrangement().share(l.id);
+    one["between"] = arrangement().between(l.id), one["down"] = l.down, one["share"] = arrangement().share(l.id), one["joined"] = int(arrangement().joined(l.id).size());
     one["x"] = l.gap.x, one["y"] = l.gap.y, one["wide"] = l.gap.width, one["tall"] = l.gap.height;
     lines.push(std::move(one));
   }
   all["lines"] = std::move(lines), all["held"] = _drag && _drag->goes, all["rest_at"] = _hands->seen.says;
   Kept goes(Kept::List{});
   for (const Rectangle& r : _hands->seen.goes) goes.push(Kept::List{Kept(r.x), Kept(r.y), Kept(r.width), Kept(r.height)});
-  all["goes"] = std::move(goes), all["editing"] = _edit.has_value(), all["voice"] = root.find("voice")->words();
+  Kept joints(Kept::List{});
+  for (const auto& j : _hands->seen.joints) joints.push(Kept::List{Kept(j.a.x), Kept(j.a.y), Kept(j.b.x), Kept(j.b.y)});
+  all["joints"] = std::move(joints), all["goes"] = std::move(goes), all["editing"] = _edit.has_value(), all["voice"] = root.find("voice")->words();
   Kept bar_of_edit(Kept::List{});
   if (_edit) {
     all["chosen"] = _edit->line >= 0 ? "the line between " + arrangement().between(_edit->line) : arrangement().what(_edit->chosen);

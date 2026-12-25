@@ -10,7 +10,7 @@
 //         letters  show=20
 //       you
 //
-// `you` is where one types; there is always one, and one alone.
+// Two lines with `joint=1` behind their share are one. `you` is where one types; there is always one, and one alone.
 
 #include <zengine/types.hpp>
 
@@ -76,12 +76,22 @@ public:
     bool down = false;    ///< its sides are one above the other, so that it goes across and is moved down and up
     zen::Rectangle gap;   ///< between its sides
     zen::Rectangle room;  ///< of both
-    double from = 0, to = 0; ///< where the gap may begin
+    double from = 0, to = 0; ///< where the gap may begin; of lines that are joined, where all of them may, if there is such a spot
     double at() const { return down ? gap.y : gap.x; }
   };
   std::vector<Line> lines(const zen::Rectangle& room, double between, const Least& least) const;
-  /// The gap of this line begins there from now on, as near as it may. Whether that is another share than it was.
-  bool line_to(const Line& line, double at);
+  /// The gap of this line begins there from now on, as near as it may, and so does that of each that is joined to it. `lines`: all
+  /// of them, as they stand. Whether anything is other than it was.
+  bool line_to(const std::vector<Line>& lines, int line, double at);
+
+  // ---- joints ----
+  /// Two lines or more that are one: they stand in line and move together, also in a window of another size, because it says so
+  /// and not because their shares happen to fit. Whether it is another arrangement by that.
+  bool join(int line, int other);
+  bool can_join(int line, int other) const; ///< not those that are one already
+  /// It goes by itself again, from where it stands; two that were joined are both free.
+  bool part(const std::vector<Line>& lines, int line);
+  std::vector<int> joined(int line) const; ///< with this one; empty when it goes by itself
   /// As much room for each of those beside one another that way.
   bool even(int line);
   /// The other lines that can stand in line with this one: they go the same way, and neither is inside a side of the other.
@@ -114,8 +124,6 @@ public:
   };
   std::optional<Drop> drop_at(zen::Vector2 at, const zen::Rectangle& room, double between, const Least& least, double rim, int moving = 0) const;
   static constexpr double least_share = 1, most_share = 99; ///< hundredths
-  /// The line that lies nearest that way moves that way, by so many hundredths.
-  bool move_line(int place, Way way, double by);
   /// The place one comes to from here, going that way; -1 when there is none.
   int beside(int place, Way way) const;
 
@@ -132,12 +140,15 @@ private:
     int place = 0;      ///< its number; 0: it is a split
     bool down = false;  ///< one above the other
     double share = 50;  ///< of the first, in hundredths
+    int joint = 0;      ///< the same number as those that this line is joined to
     int a = -1, b = -1, up = -1;
     std::string what;
     std::map<std::string, std::string> set;
     bool operator==(const Node&) const = default;
   };
   int find(int place) const;
+  void tidy_joints(); ///< what is split otherwise by now may have parted some
+  void lay_all(const zen::Rectangle& room, double between, const Least& least, std::vector<Put>* places, std::vector<Line>* lines) const;
   void set_beside(int node, Node leaf, Side side, double share);
   bool stands(int place, int onto, Side side) const; ///< it is there already
   struct Laid;

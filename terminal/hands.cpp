@@ -111,6 +111,7 @@ std::vector<std::pair<Component*, Rectangle>> Terminal::lay_hands(const Rectangl
     }
   }
   if (_drag && _drag->goes && _drag->line < 0) see_drag();
+  else see_joints();
   return out;
 }
 
@@ -119,7 +120,7 @@ void Terminal::move_line(int line, Way way, double by) {
   if (is == _lines.end()) return;
   Arrangement& a = arrangement();
   const Arrangement was = a;
-  if (a.line_to(*is, is->at() + (way == Way::Right || way == Way::Down ? by : -by))) changed("the line between " + a.between(line) + " moved", was, "line " + std::to_string(line));
+  if (a.line_to(_lines, line, is->at() + (way == Way::Right || way == Way::Down ? by : -by))) changed("the line between " + a.between(line) + " moved", was, "line " + std::to_string(line));
 }
 
 /// They are where they were before the mouse went down.
@@ -148,23 +149,29 @@ void Terminal::drag_on(Vector2 at) {
     if (int place = 0; _drag->drop && as_dropped(&place) == arrangement()) _drag->drop.reset(); // it stands there already
     return;
   }
-  const auto is = std::ranges::find(_lines, _drag->line, &Arrangement::Line::id);
-  if (is == _lines.end()) return;
+  // From how it was when the button went down, so that what lets go can be taken hold of again.
+  const bool free = _drag->by->lets_go();
+  Arrangement a = _drag->was;
+  auto lines = a.lines(_all_places, line_wide(), least_room());
+  _drag->parted = free && a.part(lines, _drag->line);
+  if (_drag->parted) lines = a.lines(_all_places, line_wide(), least_room());
+  const auto is = std::ranges::find(lines, _drag->line, &Arrangement::Line::id);
+  if (is == lines.end()) return;
   double to = std::clamp((is->down ? at.y : at.x) - _drag->off, is->from, std::max(is->from, is->to));
   _drag->met.reset();
-  if (!_drag->by->lets_go()) {
-    Rests found = come_to_rest(to, 0, Moves::Both, stops_for(*is), std::round(8 * _larger), {.from = is->from, .to = is->to});
+  if (!free) {
+    Rests found = come_to_rest(to, 0, Moves::Both, stops_for(a, lines, *is), std::round(8 * _larger), {.from = is->from, .to = is->to});
     to = found.at, _drag->met = std::move(found.met);
   }
-  (void)arrangement().line_to(*is, to);
+  (void)a.line_to(lines, _drag->line, to);
+  arrangement() = std::move(a);
 }
 
 /// Where this line can come to rest: in line with another, and where it halves or thirds its own room or the window.
-std::vector<Stop> Terminal::stops_for(const Arrangement::Line& line) const {
+std::vector<Stop> Terminal::stops_for(const Arrangement& a, const std::vector<Arrangement::Line>& lines, const Arrangement::Line& line) const {
   std::vector<Stop> out;
-  const std::vector<int> others = arrangement().in_reach_of(line.id);
-  for (const Arrangement::Line& l : _lines)
-    if (std::ranges::find(others, l.id) != others.end()) out.push_back({l.at(), "in line with " + arrangement().between(l.id), l.id});
+  for (const Arrangement::Line& l : lines) // those that it is one with come along, and are no place to rest at
+    if (a.can_join(line.id, l.id)) out.push_back({l.at(), "one with " + a.between(l.id), l.id});
   const auto parts = [&](double from, double all, const char* of) {
     for (const auto& [share, name] : {std::pair{0.5, "half"}, {1.0 / 3, "a third"}, {2.0 / 3, "two thirds"}}) out.push_back({from + std::round((all - line_wide()) * share), std::string(name) + of, -1});
   };
@@ -196,7 +203,48 @@ void Terminal::let_go_of_it(bool as_it_was) {
     if (_edit) choose_thing(place);
     return;
   }
-  changed("the line between " + arrangement().between(was.line) + " moved", was.was);
+  Arrangement& a = arrangement();
+  const std::string mine = "the line between " + a.between(was.line);
+  if (was.met && was.met->line >= 0 && a.join(was.line, was.met->line)) changed(mine + " is one with " + a.between(was.met->line), was.was);
+  else changed(mine + (was.parted ? " goes by itself" : " moved"), was.was);
+}
+
+/// Lines that are one, shown where they meet: always while the places are arranged, and else while the mouse has one of them.
+/// One that would come of it when one lets go now is shown as well.
+void Terminal::see_joints() {
+  const Arrangement& a = arrangement();
+  Hands::Seen& seen = _hands->seen;
+  std::vector<int> done;
+  for (std::size_t i = 0; i < _lines.size(); ++i) {
+    std::vector<int> all = a.joined(_lines[i].id);
+    if (_drag && _drag->line == _lines[i].id && _drag->met && _drag->met->line >= 0) {
+      for (const int more : a.joined(_drag->met->line)) all.push_back(more);
+      all.push_back(_drag->met->line);
+    }
+    if (all.empty()) continue;
+    all.push_back(_lines[i].id);
+    std::vector<const Arrangement::Line*> these;
+    bool held = false, near = false;
+    for (std::size_t k = 0; k < _lines.size(); ++k) {
+      if (std::ranges::find(all, _lines[k].id) == all.end()) continue;
+      these.push_back(&_lines[k]);
+      if (_drag && _drag->line == _lines[k].id) held = true;
+      if (!_drag && _grips[k]->hovered()) near = true;
+    }
+    if (these.size() < 2 || !(held || near || _edit)) continue;
+    const bool down = these.front()->down;
+    const auto from = [&](const Arrangement::Line* l) { return down ? l->gap.x : l->gap.y; };
+    std::ranges::sort(these, {}, from);
+    for (std::size_t k = 0; k < these.size(); ++k) {
+      if (held || near) seen.along.push_back(these[k]->gap);
+      if (!k) continue;
+      const Vector2 a1 = these[k - 1]->gap.center(), b1 = these[k]->gap.center();
+      const double end = down ? these[k - 1]->gap.right() : these[k - 1]->gap.bottom(), start = from(these[k]);
+      Hands::Seen::Joint one = down ? Hands::Seen::Joint{{end, a1.y}, {start, b1.y}} : Hands::Seen::Joint{{a1.x, end}, {b1.x, start}};
+      if (start - end < line_wide() * 2) one.a = one.b = (one.a + one.b) * 0.5; // with one line between them it is one spot
+      if (std::ranges::find(seen.joints, one) == seen.joints.end()) seen.joints.push_back(one);
+    }
+  }
 }
 
 void Terminal::even_line(std::size_t which) {
@@ -340,6 +388,16 @@ void Terminal::move_chosen(Way way) {
   changed(name, was);
 }
 
+/// The line that this one is joined to by a key: the nearest of those it can be one with.
+std::vector<Arrangement::Line>::const_iterator Terminal::nearest_to(int line) const {
+  const auto mine = std::ranges::find(_lines, line, &Arrangement::Line::id);
+  auto best = _lines.end();
+  if (mine == _lines.end()) return best;
+  for (auto l = _lines.begin(); l != _lines.end(); ++l)
+    if (arrangement().can_join(line, l->id) && (best == _lines.end() || std::abs(l->at() - mine->at()) < std::abs(best->at() - mine->at()))) best = l;
+  return best;
+}
+
 std::vector<Deed> Terminal::deeds_of_chosen() {
   using Asks = Editing::Asks;
   std::vector<Deed> out;
@@ -348,6 +406,19 @@ std::vector<Deed> Terminal::deeds_of_chosen() {
                      const Arrangement was = arrangement();
                      if (arrangement().even(_edit->line)) changed("even room for " + arrangement().between(_edit->line), was);
                    }, false, "as much room on both sides"});
+    const int line = _edit->line;
+    if (!arrangement().joined(line).empty())
+      out.push_back({"j", "Take it apart", [this, line] {
+                       const Arrangement was = arrangement();
+                       if (arrangement().part(_lines, line)) changed("the line between " + was.between(line) + " goes by itself", was);
+                     }, false, "from the lines that it is one with"});
+    else if (const auto other = nearest_to(line); other != _lines.end())
+      out.push_back({"j", "Join", [this, line, id = other->id, at = other->at()] {
+                       Arrangement& a = arrangement();
+                       const Arrangement was = a;
+                       (void)a.line_to(_lines, line, at);
+                       if (a.join(line, id)) changed("the line between " + a.between(line) + " is one with " + a.between(id), was);
+                     }, false, "with the line between " + arrangement().between(other->id)});
     return out;
   }
   const int place = _edit->chosen;

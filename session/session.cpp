@@ -1512,6 +1512,17 @@ bool Session::picture(Piece& p, msg::Pictured* out, std::string* trouble) {
   return true;
 }
 
+namespace {
+/// Said of one that runs, while the folder that its library came from is not there: it runs a copy, so nothing else shows it.
+/// Nothing for one on another PC, which may take its time to answer.
+std::string folder_gone(const std::string& name, const fs::path& library) {
+  std::error_code none;
+  const fs::path folder = library.parent_path();
+  if (!on_a_disk_here(utf8(library)) || fs::exists(folder, none) || none) return {};
+  return "its folder is not there any more: " + utf8(folder) + ". It runs on, and does not come back after a restart. Where you moved it, `unload " + name + "`, and `load` it from there";
+}
+} // namespace
+
 msg::Status Session::status() const {
   msg::Status s;
   s.home = utf8(_options.home);
@@ -1521,10 +1532,10 @@ msg::Status Session::status() const {
   s.pid = own_number();
   s.developer = _options.developer;
   for (const auto& w : _weaves)
-    s.weaves.push_back(std::format("{} at {}, {}'s{}", w->name, w->role, w->owner, w->watch ? ", watched" : ""));
+    s.weaves.push_back(std::format("{} at {}, {}'s{}{}", w->name, w->role, w->owner, w->watch ? ", watched" : "", [&] { const std::string gone = folder_gone(w->name, w->file); return gone.empty() ? "" : "; " + gone; }()));
   for (const auto& p : _pieces) {
     s.pieces.push_back({p->name, p->owner, utf8(p->file), utf8(p->assets_folder), p->step, p->paused,
-                        p->screen->game.picture.rests, p->watch, !p->screen->hidden(), p->trouble});
+                        p->screen->game.picture.rests, p->watch, !p->screen->hidden(), p->trouble.empty() ? folder_gone(p->name, p->file) : p->trouble});
   }
   for (const Absent& a : _absent) {
     if (a.weave) s.weaves.push_back(std::format("{} at {}, {}'s, NOT RUNNING: {}", a.load.name, a.role, a.owner, a.why));

@@ -1,7 +1,7 @@
 """help: the place where one learns by doing: the board, a quest beside its room, the reward, and the entries of words and keys. For
 terminal/help_place, help_book and place_view. In most parts the room only speaks as one (stand_in_room.py); `room` has the real one,
 with the real `move` in it. On a desktop that is not shown (apart.py)."""
-CHECK = {"seconds": 60, "needs": ["desk"], "parts": {"board": {}, "words": {}, "quest": {}, "asks": {}, "mouse": {"needs": ["desk", "windows"]}, "room": {"needs": ["desk", "windows"]}, "none": {}}}
+CHECK = {"seconds": 60, "needs": ["desk"], "parts": {"board": {}, "words": {}, "quest": {}, "asks": {}, "mouse": {"needs": ["desk", "windows"]}, "room": {"needs": ["desk", "windows"]}, "none": {}, "beside": {"needs": ["desk", "windows"]}}}
 
 import json
 import os
@@ -314,6 +314,41 @@ def none(p):
     p.that("a room that cannot be made says why, in the room's own words, and nothing waits for it", t.until(lambda: why in words(t) and "The page can be read without it." in words(t)) and "being made" not in words(t), words(t))
 
 
+def beside(p):
+    """Help over the places: what stands or goes on in them is as it was when one comes back."""
+    import face
+    os.environ["WEAVEROS_CHECK_ROOM"], os.environ["STAND_IN"] = STAND_IN, ""
+    face.outbox(p, [face.asks(7, "Boxed or native?", ["boxed", "native"]), face.asks(8, "Larger letters?", ["yes", "no"])])
+    t = p.begin()
+    decisions = lambda: face.words(t, "decisions")  # noqa: E731
+    p.that("Decisions stands there", t.until(lambda: "Boxed or native?" in decisions()), t.shows()["places"])
+    t.key(face.digit(1), apart.ALT)
+    t.until(lambda: t.shows()["at"] == "decisions")
+    time.sleep(0.6)
+    typed(t, "i")
+    time.sleep(0.3)
+    typed(t, "Boxed, as long as")
+    p.that("a sentence is begun there", t.until(lambda: "[i] Boxed, as long as" in decisions()), decisions())
+    t.key(F3)
+    p.that("F3 opens help over it", t.until(lambda: "What do you want" in words(t)) and t.shows()["at"] == "help", t.shows()["at"])
+    typed(t, "zebra")
+    p.that("what one types is the finder's", t.until(lambda: "find > zebra|" in words(t)), words(t)[:300])
+    t.key(F3)
+    p.that("F3 goes back to Decisions, and the sentence stands there still", t.until(lambda: t.shows()["at"] == "decisions" and "[i] Boxed, as long as" in decisions()) and "zebra" not in decisions(), decisions())
+    typed(t, "i")
+    time.sleep(0.3)
+    typed(t, " it is quick")
+    p.that("and goes on", t.until(lambda: "[i] Boxed, as long as it is quick" in decisions()), decisions())
+    t.key(apart.ENTER)
+    t.key(F3)
+    t.until(lambda: page(t))
+    p.that("what was said goes its way while help lies over it, once", t.until(lambda: "it is quick" in p.s.guest("mail", who="vision"), 14) and p.s.guest("mail", who="vision").count("it is quick") == 1, p.s.guest("mail", who="vision")[-400:])
+    t.key(F3)
+    t.until(lambda: t.shows()["at"] == "decisions")
+    t.key(apart.ESCAPE), t.key(apart.ESCAPE)
+    p.that("and Escape leads from there to the line, as ever", t.until(lambda: t.shows()["at"] == "you"), t.shows()["at"])
+
+
 def room(p):
     os.environ.pop("WEAVEROS_CHECK_ROOM", None)
     t = p.begin()
@@ -342,7 +377,7 @@ def room(p):
     p.that("when the terminal ends, the room is gone with all that was in it", until(lambda: not t.running(), 10) and until(lambda: not os.path.isdir(rooms) or not os.listdir(rooms), 15), os.listdir(rooms) if os.path.isdir(rooms) else "")
 
 
-PARTS = {"board": (board, {}), "words": (looked_up, {}), "quest": (quest, {}), "asks": (asks, {}), "mouse": (mouse, {}), "room": (room, {}), "none": (none, {})}
+PARTS = {"board": (board, {}), "words": (looked_up, {}), "quest": (quest, {}), "asks": (asks, {}), "mouse": (mouse, {}), "room": (room, {}), "none": (none, {}), "beside": (beside, {})}
 
 if __name__ == "__main__":
     sys.exit(own.tried(Part, PARTS))

@@ -404,7 +404,7 @@ void PlaceView::add_row(Layout& to, const PageRow& r, bool buttons, double w, do
   row.add<RowLine>(r, live);
   if (!r.more.empty()) {
     auto& more = row.add<Layout>().width(fill()).padding({w * 2, 0, 0, 0}).add<Words>(r.more);
-    more.tone = r.more.starts_with("NOT SENT") ? PageRow::Tone::Bad : r.more_good ? PageRow::Tone::Good : PageRow::Tone::Faint;
+    more.tone = r.more.starts_with("NOT SENT") ? PageRow::Tone::Bad : PageRow::Tone::Faint;
   }
   if (!r.talk.empty()) {
     auto& talk = row.add<Layout>().width(fill()).spacing(gap).padding({w * 1.5, gap * 0.4, 0, gap * 0.4});
@@ -501,7 +501,12 @@ void PlaceView::sleeps(bool now) { _own_line->asleep = now; }
 const Rectangle& PlaceView::caret() const { return _own_line->drawn_caret(); }
 std::vector<Stroke> PlaceView::heard() {
   std::vector<Stroke> own = _own_line->heard(), mine = std::exchange(_heard, {});
-  return writing() ? own : mine;
+  if (writing()) return own;
+  // What came in one step with the Enter that ended it: a key of the whole window does its work all the same, and a letter is
+  // nobody's, as here it would be a mark.
+  std::erase_if(own, [&](const Stroke& s) { return !not_mine || !not_mine(s); });
+  own.insert(own.end(), mine.begin(), mine.end());
+  return own;
 }
 
 /// A row whose words have a shape of their own: a title, a sentence, what was typed. What can be done with it stands under it.

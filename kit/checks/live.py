@@ -473,6 +473,8 @@ def arranged(p):
     t.until(lambda: "changed live: 1" in p.words().splitlines()[0])
     t.key(Y, apart.ALT, apart.SHIFT)
     p.that("where it goes with a step it is said that something stands, and how it is taken back", t.until(lambda: "live" not in face.what(t) and GONE in t.said()), (face.what(t), t.said()[-500:]))
+    for full in (False, True):  # the places are set up anew each time, and it has been said
+        t.key(face.F11), t.until(lambda: t.shows()["full"] == full)  # noqa: B023
     t.key(Z, apart.ALT, apart.SHIFT)
     p.that("and it comes back with it", t.until(lambda: "live" in face.what(t) and "  5" in p.row("count") and "changed live: 1" in p.words().splitlines()[0]), (face.what(t), p.words()))
     t.key(face.digit(face.what(t).index("live") + 1), apart.ALT)
@@ -506,6 +508,7 @@ def out(p):
     t.send(4, "0")
     p.that("back in the first window it has not to be asked", t.until(lambda: windows.where(t).get("live") == 0) and not p.under(ASKS) and t.until(lambda: "  5" in p.row("count")), (windows.where(t), p.words()))
     p.s.guest("do", "lively", "press:R")
+    time.sleep(2.5)  # it rests by then, and what is asked about it waits
 
     def frame():
         """The colour at the edge of its own window."""
@@ -515,7 +518,11 @@ def out(p):
     was = t.shows()["looks"]["ask"]
     t.key(apart.ESCAPE), t.until(lambda: t.shows()["at"] == "you")
     t.enter("theme light")
-    p.that("and under another theme that one's", t.until(lambda: t.shows()["looks"]["ask"] != was) and until(lambda: frame() == t.shows()["looks"]["ask"], 6), (was, frame(), t.shows()["looks"]["ask"]))
+    other = t.until(lambda: t.shows()["looks"]["ask"] != was)
+    began = time.time()
+    same = until(lambda: frame() == t.shows()["looks"]["ask"], 6)
+    took = time.time() - began
+    p.that("and under another theme that one's, without waiting for something in it to change", other and same and took < 10, (was, frame(), t.shows()["looks"]["ask"], took))
     p.s.guest("load", "other", p.s.lib(PIECE, "other" + os.path.splitext(PIECE)[1]))
     p.s.guest("do", "other", "press:Space")
     t.enter("live other")

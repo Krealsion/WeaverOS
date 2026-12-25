@@ -201,6 +201,29 @@ ZEN_TEST("a line that is nearly a command is asked about, and goes nowhere") {
   }
 }
 
+ZEN_TEST("a word of every day is no slip of a command, and what begins with it is a letter") {
+  Set s;
+  for (const char* words : {"make the letters larger", "give me the last three", "there is a hole in it", "these are fine", "list what you did today", "more of that, please", "need a break", "like this one", "love it", "most of it works",
+                            "mend the lamp first", "left of the line, please", "real progress, thanks", "ready when you are", "told you so", "clean this up", "pull the line down", "make"})
+    ZEN_CHECK_SAME(s.letter(words), std::string("vision: ") + words);
+}
+
+ZEN_TEST("a line for a shell is no letter, and one with > before it is") {
+  Set s;
+  const std::string there = as_on_linux ? "your shell" : "PowerShell";
+  ZEN_CHECK_SAME(s.row(" git status "), "that is for a shell, as `shell git status`: types it in " + there + ", in a tab, and does not enter it | with > before it, it is a letter");
+  ZEN_CHECK(s("git status").kind == Kind::Local && s("git status").command->word == "shell" && s("git status").given.front() == "git status" && !same(s("git status"), s("git stash")));
+  ZEN_CHECK_SAME(s.letter("> git status"), std::string("vision: git status"));
+  ZEN_CHECK_SAME(s.letter("ls\ndir"), std::string("vision: ls\ndir"));
+  ZEN_CHECK_SAME(s.letter("terraform plan"), std::string("vision: terraform plan"));
+  s.around.program = [](const std::string& name) { return name == "terraform"; };
+  ZEN_CHECK(s("terraform plan").guessed && !s("terraform is slow").guessed);
+  s.around.standing = {false, "joshua", "no session is up here", 7};
+  ZEN_CHECK(s("git status").acts()); // it needs none
+  s.aliases.add("st = git status\n", "aliases.txt", false);
+  ZEN_CHECK(s("st").kind == Kind::Wrong);
+}
+
 ZEN_TEST("a command that is not whole sends nothing, and never becomes prose") {
   Set s;
   for (const auto& [typed, wrong] : {std::pair{"load", "'load' wants a name"}, {"load counter", "'load' wants a path"},

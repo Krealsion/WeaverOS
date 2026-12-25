@@ -22,11 +22,13 @@ Under the line stands what Enter will do, from the first letter on, and Enter do
 | an alias | what it comes down to in the end | does that |
 | `Can you check "blue" and $r3.field?` | "goes to vision as a letter:" and your words | one letter, every character as you typed it |
 | `staus` | that it is nearly `status` | nothing; `Tab` puts it right, `Ctrl+Enter` makes it plain words |
+| `git status` | "that is for a shell, as `shell git status`" | types it in PowerShell, in a tab, and does not enter it; `Ctrl+Enter` makes it plain words |
 | `launch` | what is missing | nothing |
 | `do you agree?` | "does in you, as hands would: agree?": `do` is a command | asks for an application called `you`, and hears there is none |
 
 **Plain words** are a letter to the agent you chose, and nothing else goes with them. `prose-to <name>` chooses one. A line is plain words when its
-first word is no command and not nearly one. So is a sentence that begins with a large letter, and any line that begins with `>`: `> do you agree?`. The answer says who the
+first word is no command and not nearly one. So is a sentence that begins with a large letter, and any line that begins with `>`: `> do you agree?`.
+A line that begins as only a shell's does, or with the name of a program that is on your PC, is for a shell, unless it reads as a sentence: `find . -name x` is, and "find the letter from ada" is not. In doubt it is plain words. The answer says who the
 letter wakes, who reads it when they next look, and who is not here. **What an agent writes back comes up by itself**, under its name. It has to have been
 [let in](agents.md#let-one-in), and to run.
 

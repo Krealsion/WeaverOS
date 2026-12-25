@@ -126,6 +126,20 @@ def lines(p):
     t.key(apart.ENTER, apart.CTRL)
     p.that("or made prose by Ctrl+Enter, and not yet sent", t.until(lambda: "as a letter: staus" in t.row()) and letters(p).count("->") == 2, t.row())
     t.clear()
+    for line in ("git status", "ls", "cd ..", "find . -name x"):
+        t.type(line)
+        p.that("`%s` is for a shell, and the row says so before any Enter" % line, t.until(lambda: t.row().startswith("that is for a shell, as `shell %s`" % line)), t.row())  # noqa: B023
+        t.clear()
+    for line in ("find the letter from ada", "sort this out for me", "more of that, please", "git is broken again, can you look?"):
+        t.type(line)
+        p.that("`%s` is a sentence" % line, t.until(lambda: t.row().startswith("goes to vision as a letter: " + line)), t.row())  # noqa: B023
+        t.clear()
+    t.type("git status")
+    t.until(lambda: "for a shell" in t.row())
+    t.key(apart.ENTER, apart.CTRL)
+    p.that("and whoever wants to write just that to somebody presses Ctrl+Enter", t.until(lambda: t.shows()["line"] == "> git status" and t.row().startswith("goes to vision as a letter: git status")), (t.shows()["line"], t.row()))
+    t.clear()
+    p.that("no letter came of any of these", letters(p).count("->") == 2, letters(p))
     # Ctrl+Z: a paragraph that a letter was typed over, and one that an older line came in the place of
     z, y = 29, 28
     said = "a good paragraph, written with care"

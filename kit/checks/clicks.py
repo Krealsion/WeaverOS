@@ -262,6 +262,17 @@ def shell(p):
     p.that("`Run it in a tab` enters it once it stands there as it was", t.until(lambda: "git version" in t.shows()["screen"], 40) and t.shows()["foot"] == "", (t.shows()["foot"], t.shows()["screen"]))
     t.key(43, apart.CTRL)
     t.until(lambda: t.shows()["front"] == "")
+    # Typed by hand, and nobody said that it is for a shell.
+    t.type("git --exec-path")
+    p.that("a shell's line that somebody types is said to be one", t.until(lambda: t.row().startswith("that is for a shell, as `shell git --exec-path`: types it in PowerShell") and "Ctrl+Enter" in t.row()), t.row())
+    time.sleep(0.5)
+    t.key(apart.ENTER)
+    p.that("Enter types it in one, and does not enter it", t.until(lambda: t.shows()["front"] == "powershell" and "is typed and not entered" in t.shows()["foot"] and "git --exec-path" in t.shows()["screen"], 40) and "git-core" not in t.shows()["screen"], (t.shows()["foot"], t.shows()["screen"][-300:]))
+    p.that("and nobody had a letter by it", "->" not in letters(p, "vision").replace("vision -> joshua", ""), letters(p, "vision"))
+    t.key(ESC)
+    t.until(lambda: not t.shows()["foot"])
+    t.key(43, apart.CTRL)
+    t.until(lambda: t.shows()["front"] == "")
     p.that("`shell` alone opens one", (t.type("shell"), t.until(lambda: "opens a shell in a tab" in t.row()), time.sleep(0.2), t.key(apart.ENTER), t.until(lambda: t.shows()["front"] == "powershell"))[-1], t.shows()["front"])
 
 

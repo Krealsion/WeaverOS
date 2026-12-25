@@ -531,6 +531,7 @@ Around Terminal::around(const std::string& text) {
   else if (_reader.known && !_reader.let_in) a.prose_wrong = "no " + a.prose_to + " is let in here, so nobody would read it", a.prose_right = "add " + a.prose_to;
   a.folder = Place::here().source;
   a.find = program_of;
+  a.program = [this](const std::string& name) { return _on_path.has(name); };
   a.desk = [this] { return the_desk().found; };
   a.desk_runs = desk_tab() >= 0;
   if (!a.desk_runs && trimmed(text) == "desk") a.desk_beware = the_desk().beware, a.desk_note = the_desk().note;
@@ -706,6 +707,7 @@ void Terminal::step(double dt) {
   if (_whole && _row.message && _row.command) row.faint += (row.faint.empty() ? "" : "   ") + one_line(as_spoken(_row).does); // what goes out by it, for who wants to know
   row.color = _row.kind == Kind::Wrong ? theme.danger : _row.kind == Kind::Near || !_row.beware.empty() ? theme.accent : theme.text;
   if (_row.kind == Kind::Near) row.does += ". Tab: " + one_line(_row.right), row.faint = "Ctrl+Enter: send it as plain words";
+  else if (_row.guessed) row.faint = _keys.of("plain-words") + ": send it as plain words";
   else if (_row.kind == Kind::Wrong && !_row.right.empty()) row.faint = one_line(_row.right);
   if (_changed) row.does = "CHANGED, look again: " + row.does, row.color = theme.accent;
   if (!_row.through.empty() && _row.acts()) row.faint = "by '" + one_line(_row.through.front()) + "'" + (row.faint.empty() ? "" : "; " + row.faint);

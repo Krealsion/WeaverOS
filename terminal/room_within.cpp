@@ -177,6 +177,7 @@ private:
 
   /// Why a line that would do something at the person's own prompt does nothing in here.
   static std::string not_here(const Resolved& r) {
+    if (r.kind == Resolved::Kind::Local && r.command->word == "shell") return "that is for a shell, and there is none in a practice room yet";
     if (r.kind == Resolved::Kind::Program) return "a program is not run in a practice room yet";
     if (r.kind == Resolved::Kind::Local && !r.command->word.starts_with("alias")) return "`" + r.command->word + "` is done by the window itself, and a practice room has none";
     return {};

@@ -43,6 +43,7 @@ struct Resolved {
   double seconds = 30;
   std::vector<std::string> left;    ///< fields nobody gave, at their default
   bool prose = false;
+  bool guessed = false;             ///< `shell`, and nobody wrote that: the line looks as if it were for one
   bool installed = false;           ///< what it names is an application that is installed
   bool own_window = false;          ///< a program: `open` and not `run`
   Start start;                      ///< a program: what is started for it, whole
@@ -67,6 +68,7 @@ struct Around {
   std::string prose_wrong, prose_right; ///< why nobody would read them there, and what would mend it
   std::filesystem::path folder;                                      ///< paths are from here
   std::function<Found(const std::string& command)> find;             ///< the program a command names
+  std::function<bool(const std::string& name)> program = {};         ///< whether one is on the PATH; none: nobody knows
   std::function<bool(const std::string& name)> installed;            ///< whether an application is called so
   std::function<bool(const std::string& name)> offered;              ///< whether the list of what can be had has it
   std::function<Found()> desk;                                       ///< what `desk` starts

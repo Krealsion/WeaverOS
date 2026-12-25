@@ -1,4 +1,5 @@
 #include "alias_word.hpp"
+#include "for_a_shell.hpp"
 #include "keys.hpp"
 #include "line_words.hpp"
 
@@ -499,9 +500,16 @@ Resolved resolve(const std::string& typed, const Around& a) {
   }
   if (through.empty() && small(first) == "unalias" && words.size() > 1) return nearly(std::move(r), "an alias is taken out by `alias drop`", "alias drop " + trimmed(line.substr(words[1].begin)));
   if (!r.through.empty()) return wrong(std::move(r), "'" + r.through.back() + "' comes down to '" + line + "', which is no command", {});
+  // Neither is it a letter. Nothing runs by this either: it stands in a shell then, and the last Enter is there.
+  if (!said && is_for_a_shell(line, a.program)) {
+    r.kind = Kind::Local, r.command = command_named("shell"), r.given = {trimmed(line)}, r.guessed = true;
+    r.does = "that is for a shell, as `shell " + trimmed(line) + "`: types it in " + (as_on_linux ? "your shell" : "PowerShell") + ", in a tab, and does not enter it";
+    r.note = "with > before it, it is a letter";
+    return r;
+  }
   // A sentence begins with a large letter, and a command never does.
   const bool sentence = words.size() > 1 && !first.empty() && first[0] >= 'A' && first[0] <= 'Z';
-  if (!first.empty() && !sentence && !said) {
+  if (!first.empty() && !sentence && !said && !is_of_every_day(first)) {
     if (const std::string word = meant(first, words.size() == 1, words.size() > 1 && words[1].text.starts_with('@'), aliases); !word.empty()) {
       return nearly(std::move(r), "'" + first + "' is no command, and nearly one", word + line.substr(words.front().end));
     }

@@ -434,9 +434,16 @@ class Agent(object):
             line += "\n" + text.strip()
         return lead + self._said(line, home)
 
+    def _in_a_clone(self, instead):
+        """For what agents write in the clone that they build in: there is none where WeaverOS was handed out built."""
+        if self.handed_out:
+            raise Said("that is for agents that work in a clone of WeaverOS, and this is WeaverOS as it was handed out, whose whole folder a newer one takes the place of. " + instead)
+
     def docs(self, rest, text=None):
         """The checkout's manuals (docs.py): misses counted in the shared session's home, one
         count for every agent."""
+        if rest.split()[:1] and rest.split()[0] in ("new", "edit", "append", "add"):
+            self._in_a_clone("`keep note <name>: <words>` keeps something for you")
         from docs import Docs, DocsSaid  # noqa: E402 (beside this file)
         docs = Docs(self.checkout, os.path.join(self.shared, "docs-missed.txt"), where.zengine(self.checkout) or where.zengine())
         before = {q for _, q in docs.missed_rows()} if self.by_pass else set()
@@ -492,6 +499,7 @@ class Agent(object):
         """A talk note: talk/<date>-<HHMM>-<you>-<words>.md, its title `# <you>: <title>`. With
         `write` it goes to the remote `shared`'s main, alone, where there is one (kit/where.py),
         and else is committed here; `draft` leaves it in the checkout."""
+        self._in_a_clone("A letter does as well, `tell all <words>`")
         title = title.strip()
         if not title or not (text or "").strip():
             raise Said("talk write <title>, with the note's words as text")
@@ -561,6 +569,7 @@ class Agent(object):
         <section> <heading>` with text (in your checkout, not committed: a report is true at
         every commit, so it goes with the change it tells of). `report of <who>` reads another's
         "Where I am"."""
+        self._in_a_clone("`keep note <name>: <words>` keeps something for you")
         rest = rest.strip()
         if rest.startswith("of "):
             who = rest[3:].strip()
@@ -620,8 +629,10 @@ class Agent(object):
         try:
             with open(os.path.join(self.shared, which), encoding="utf-8", errors="replace") as f:
                 lines = f.read().splitlines()
+        except FileNotFoundError:
+            raise Said("there is no %s yet" % which)
         except OSError as e:
-            raise Said("no %s: %s" % (which, e))
+            raise Said("%s cannot be read: %s" % (which, e))
         if trouble:
             lines = [l for l in lines if bad.search(l)]
         if words:
@@ -972,6 +983,7 @@ class Agent(object):
         `universe list`, `universe status|start|stop|drop <name>` (universe.py says what one is)."""
         if self.shared_only:
             raise Said(ONLY_SHARED)
+        self._in_a_clone("`loom start` gives you a session of your own to try things in")
         import universe as u  # noqa: E402 (beside this file)
         words = rest.split()
         if not words or words[0] not in ("make", "list", "status", "start", "stop", "drop"):

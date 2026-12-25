@@ -1,7 +1,7 @@
 """test_learn: what an agent is told that has never been here, by the server's first words, its tools and nothing else: in a
 clone, in the folder that is handed out, and before it is let in. Each line and each page that it is sent to is there.
 """
-CHECK = {"seconds": 30}
+CHECK = {"seconds": 60}
 
 import json
 import os
@@ -106,6 +106,20 @@ def main():
         got = new.ask("docs read AGENTS.md", *lines)
         c.that("each page that it is sent to is there", len(lines) >= 2 and not [x for x in got if x[1]], got)
         c.that("nothing is written into that folder, which the next version takes the place of", not os.path.exists(os.path.join(folder, ".own")), os.listdir(folder))
+        lines = ["apps", "apps nothing", "launch nothing", "read nothing", "do nothing press:Space", "tell nobody hello", "mail all", "mail on x", "talk all", "talk read x", "lock take trying", "lock release", "log", "log 3 trouble", "log find x",
+                 "log keeper", "log lock", "report", "report toc", "docs toc start", "docs missed", "missing a line that sings", "missing", "who", "alias greet = status", "greet", "loom", "universe list", "universe make u branch main",
+                 "universe make u from shared", "load x C:/nothing.wasm", "get nothing", "take C:/nothing.zip", "live", "approvals list", "store-put a b", "ask @living.desk living.AskStatus", "frobnicate", "what is a weave", "on nowhere status"]
+        texts = [("send", {"line": x, "text": "words"}) for x in ("talk write A note", "talk draft A note", "report append x", "docs new docs/mine Mine", "docs append docs/start#summary")]
+        new = Newcomer(folder, s.home, "grace", data, port)
+        new.env["PATH"] = nowhere
+        before = sorted(os.listdir(folder)) + sorted(os.listdir(os.path.join(folder, "docs")))
+        got = new.ask(*lines, *texts)
+        odd = [(x, t[-300:]) for x, (t, _) in zip([*lines, *texts], got) if re.search(r"Traceback|trouble: |Errno|WinError", t)]
+        c.that("with Python and that folder alone each line does it, or says in words why not", not odd, odd)
+        kept = [t for t, bad in got[-5:]] + [got[lines.index("report")][0], got[lines.index("universe make u branch main")][0]]
+        c.that("and what is written in a clone is not written there: it says so, and what does instead", all("as it was handed out" in t and "`" in t for t in kept) and
+               before == sorted(os.listdir(folder)) + sorted(os.listdir(os.path.join(folder, "docs"))), kept)
+        shutil.rmtree(os.path.join(data, "own"), ignore_errors=True)
         os.makedirs(os.path.join(data, "own", "grace")), os.makedirs(os.path.join(folder, "source", "WeaverOS", "docs")), os.makedirs(os.path.join(folder, "source", "zengine", "docs"))
         for name in ("source/WeaverOS/weaveros.py", "source/WeaverOS/docs/agents.md", "source/zengine/docs/input.md"):
             with open(os.path.join(folder, name), "w") as f:

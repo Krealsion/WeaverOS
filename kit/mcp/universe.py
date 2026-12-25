@@ -292,8 +292,9 @@ class Universes(object):
                     raise
 
     def _pieces(self, home, source, pieces):
-        with open(os.path.join(self.shared, "pieces.json"), encoding="utf-8") as f:
-            listed = json.load(f)
+        listed = {}
+        with contextlib.suppress(FileNotFoundError), open(os.path.join(self.shared, "pieces.json"), encoding="utf-8") as f:
+            listed = json.load(f)  # there is none before anything was open there
         chosen = None if pieces == "all" else set(p for p in pieces.split(",") if p and
                                                    p != "none")
         mine = self._own_libraries() if source == "own" else {}

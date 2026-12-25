@@ -171,7 +171,7 @@ struct Layers::Impl {
   static void CALLBACK hear_of(HWINEVENTHOOK, DWORD what, HWND w, LONG object, LONG child, DWORD, DWORD) {
     if (!the || !w || object != OBJID_WINDOW || child != CHILDID_SELF || (what != EVENT_OBJECT_DESTROY && ::GetAncestor(w, GA_ROOT) != w)) return;
     if (what == EVENT_OBJECT_CREATE) return the->dress(w); // before it can be seen
-    if (what == EVENT_OBJECT_SHOW) the->came(w);
+    if (what == EVENT_OBJECT_SHOW) the->dress(w), the->came(w); // once more, as SDL has the system's dark or light by then
     ++the->came_and_went;
     if (the->news) the->news();
   }

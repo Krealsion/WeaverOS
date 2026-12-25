@@ -405,7 +405,7 @@ void dress_frame(void* sdl, const zen::Color& ground, const zen::Color& text) { 
 void dress_frame(std::uintptr_t window, const zen::Color& ground, const zen::Color& text) {
   const HWND w = reinterpret_cast<HWND>(window);
   if (!w) return;
-  const auto as = [](const zen::Color& c) { return RGB(BYTE(std::lround(c.red * 255)), BYTE(std::lround(c.green * 255)), BYTE(std::lround(c.blue * 255))); };
+  const auto as = [](const zen::Color& c) { return RGB(c.red, c.green, c.blue); };
   // By their numbers, as an older Windows has none of these, says so, and has its own frame then.
   const BOOL dark = ground.brightness() < 0.5;
   const COLORREF title = as(ground), words = as(text);

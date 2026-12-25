@@ -246,15 +246,16 @@ def with_windows(clone, dist, name, log):
     return "It was started ten times with an application's window open, on a PC with a graphics card of %s, and held; other makers' cards were not tried." % (whose[0] if whose else "a maker that is not known here")
 
 
-def notes(v, found, linux, tried, to):
-    with open(os.path.join(HERE, "notes.md"), encoding="utf-8") as f:
+def notes(v, found, linux, tried, to, of=REPO):
+    """`of`: the source that they are about, as its commit has it. What lies in this clone may be another by now."""
+    with open(os.path.join(of, "release", "notes.md"), encoding="utf-8") as f:
         text = f.read()
-    with open(os.path.join(REPO, "kit", "options.json"), encoding="utf-8") as f:
+    with open(os.path.join(of, "kit", "options.json"), encoding="utf-8") as f:
         silent = next(o["value"] for o in json.load(f)["options"] if o["name"] == "sound") == "no"
     sound = "It makes no sound until you want it to: type `config open`, change `#sound = no` into `sound = yes`, save that, and type `restart`." if silent else (
         "You hear it as well. You would rather not? Press `Sound on` at the top of its window, and it says `Sound off`. For all that runs in WeaverOS, type `config open` into the strip, and Enter: a file opens. "
         "In it change `#sound = yes` into `sound = no`, save it, and type `restart` into the strip.")
-    with open(os.path.join(REPO, "applications", "places.json"), encoding="utf-8") as f:
+    with open(os.path.join(of, "applications", "places.json"), encoding="utf-8") as f:
         listed = json.load(f)["all"]
     there, later = ([r for r in listed if bool(r.get("soon")) == soon] for soon in (False, True))
     each = lambda rows: "\n\n" + "".join("- **%s.** %s\n" % (r["title"], r["is"]) for r in rows)  # noqa: E731
@@ -394,7 +395,7 @@ def make(a):
             if f != "install.sh" and v not in f:
                 raise No("%s in %s is not of version %s" % (f, a.linux, v))
             shutil.copyfile(os.path.join(a.linux, f), os.path.join(dist, f))
-    notes(v, found, linux, tried, os.path.join(dist, "RELEASE-NOTES.md"))
+    notes(v, found, linux, tried, os.path.join(dist, "RELEASE-NOTES.md"), clone)
     made = sorted(f for f in os.listdir(dist) if ours(f) and f != "SHA256SUMS")
     with open(os.path.join(dist, "SHA256SUMS"), "w", encoding="utf-8", newline="\n") as f:
         f.writelines("%s  %s\n" % (sha(os.path.join(dist, x)), x) for x in made)

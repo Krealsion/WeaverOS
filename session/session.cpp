@@ -213,7 +213,7 @@ void Desk::on(const msg::Do& m, loom::Mail& mail) {
   std::string trouble;
   const std::int64_t at = _s->give(*p, m.doing, &trouble);
   if (!trouble.empty()) return (void)mail.answer(loom::Refused{trouble});
-  if (p->paused || p->screen->hidden()) {
+  if (p->paused || p->out_of_sight()) {
     // Nothing moves it now; the answer says when it will have seen them, counted from here.
     return (void)mail.answer(msg::Done{p->name, p->step + 1});
   }
@@ -236,10 +236,10 @@ void Desk::on(const Stepped& m, loom::Mail& mail) {
 void Desk::on(const msg::Drive& m, loom::Mail& mail) {
   Piece* p = _s->piece_named(m.piece);
   if (!p) return (void)mail.answer(loom::Refused{_s->no_piece(m.piece)});
-  static const std::set<std::string> known{"pause", "play", "again", "show", "step"};
+  static const std::set<std::string> known{"pause", "play", "again", "show", "put-away", "step"};
   if (!known.contains(m.what))
-    return (void)mail.answer(loom::Refused{"'" + m.what + "' is not pause, play, again, show or step"});
-  if (p->stopped && m.what != "show")
+    return (void)mail.answer(loom::Refused{"'" + m.what + "' is not pause, play, again, show, put-away or step"});
+  if (p->stopped && m.what != "show" && m.what != "put-away")
     return (void)mail.answer(loom::Refused{"'" + m.piece + "' is stopped: " + p->trouble + ". `reload " + m.piece + "` begins it anew"});
   _s->drive(*p, m.what);
   (void)mail.answer(loom::Result{m.piece + ": " + m.what});
@@ -327,6 +327,7 @@ Session::Session(Options options)
   _core_started = local_time();
   _started = since != nullptr && *since != 0 ? since : _core_started;
   for (const char* sub : {"running", "held", "saves", "pictures"}) fs::create_directories(_options.home / sub);
+  look_for_windows();
   // What earlier runs left loaded: nothing holds those copies now.
   std::error_code ignored;
   for (const auto& old : fs::directory_iterator(_options.home / "running", ignored))
@@ -401,6 +402,7 @@ Session::Session(Options options)
 }
 
 Session::~Session() {
+  look_no_more();
   _root.reset();
   _asker.reset(); // a question still open is closed unanswered
   for (auto& p : _pieces) unmount(*p);
@@ -1494,6 +1496,11 @@ void Session::drive(Piece& p, const std::string& what) {
   if (what == "pause") p.paused = true;
   else if (what == "play") p.paused = p.quits = false;
   else if (what == "show") p.screen->reveal();
+  else if (what == "put-away") {
+    SDL_Event closes{};
+    closes.type = SDL_EVENT_WINDOW_CLOSE_REQUESTED, closes.window.windowID = p.window;
+    (void)p.screen->take(closes);
+  }
   else if (what == "step") p.paused = true, step(p, 1);
   else if (what == "again") {
     forget_files(p); // it begins with them as they are now, and in no trouble for what was before
@@ -1699,7 +1706,7 @@ int Session::run() {
 
     const double now = now_ms(), gone = now - std::exchange(last, now);
     played += gone / 1000;
-    if (now - last_look > 250) look_for_new_code(), look_for_new_files(), last_look = now;
+    if (now - last_look > 250) look_for_new_code(), look_for_new_files(), look_at_windows(), last_look = now;
     beat(gone / 1000);
     lock_turn(gone / 1000);
     if (const double t = now_ms(); t - _guests_looked > 1000) _guests_looked = t, read_guests(true);
@@ -1725,7 +1732,7 @@ int Session::run() {
       const bool still = p.screen->game.picture.rests && p.screen->game.events.empty() && p.later.empty() && !p.fresh;
       const bool minute = still && p.clock.news(running_for()); // one at rest is told the time, and rests on
       if (minute) times = 1;
-      if (p.paused || p.screen->hidden()) {
+      if (p.paused || p.out_of_sight()) {
         p.screen->game.events.clear();
         p.pace.rest();
       } else if (!still || minute) {
@@ -1746,7 +1753,7 @@ int Session::run() {
 
     bool drew = false;
     for (auto& p : _pieces) {
-      if (p->screen->changed() && !p->screen->hidden()) {
+      if (p->screen->changed() && !p->out_of_sight()) {
         drew = true;
         const Worked work;
         try {

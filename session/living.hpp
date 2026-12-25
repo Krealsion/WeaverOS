@@ -76,7 +76,8 @@ struct Done {
   ZENGINE_SHAPE(Done, "living.Done", 1, ZEN_FIELDS(piece, step));
 };
 
-/// "pause", "play", "again" (start the piece over), "show" (bring its window back) or "step".
+/// "pause", "play", "again" (start the piece over), "show" (bring its window back), "put-away" (its window goes out of sight, as by
+/// its cross, and it rests until then) or "step".
 struct Drive {
   std::string piece, what;
   ZENGINE_SHAPE(Drive, "living.Drive", 1, ZEN_FIELDS(piece, what));
@@ -121,6 +122,21 @@ struct ReadNotes {
   std::string piece; ///< empty: every piece's and the session's
   std::int64_t since = 0;
   ZENGINE_SHAPE(ReadNotes, "living.ReadNotes", 1, ZEN_FIELDS(piece, since));
+};
+
+/// Which windows the pieces have. Which lies over which is the system's to say, and whoever shows them on a desk asks that.
+struct LookWindows {
+  ZENGINE_SHAPE(LookWindows, "living.LookWindows", 1);
+};
+struct Window {
+  std::string piece, title;
+  std::int64_t number = 0; ///< as Windows counts them; 0 where there is none, or it has no number
+  bool away = false;       ///< it was put away or minimised, by itself
+  ZENGINE_SHAPE(Window, "living.Window", 1, ZEN_FIELDS(piece, title, number, away));
+};
+struct Windows {
+  std::vector<Window> all; ///< in the order in which they were opened
+  ZENGINE_SHAPE(Windows, "living.Windows", 1, ZEN_FIELDS(all));
 };
 
 struct Note {

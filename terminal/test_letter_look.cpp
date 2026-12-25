@@ -50,6 +50,7 @@ std::string left_out(const std::string& s, const std::vector<LookRow>& rows) {
 
 ZEN_TEST("each sign makes how it looks, and is not seen itself") {
   ZEN_CHECK_SAME(drawn("A **bold** word, `set apart`, and **both `at once`**."), std::string("A <bold> word, [set apart], and <both ><[at once]>."));
+  ZEN_CHECK_SAME(drawn("In `**these**` and `a ** b` they are none, **though `it **is**` here**.", 80), std::string("In [**these**] and [a ** b] they are none, <though ><[it **is**]>< here>.")); // it is run with them
   ZEN_CHECK_SAME(drawn("## A heading\nwords"), std::string("#<A heading>\nwords"));
   ZEN_CHECK_SAME(drawn("Before\n```text\ntake a.zip\n  **as it is** `too`\n```\nafter"), std::string("Before\n| take a.zip\n|   **as it is** `too`\nafter"));
   ZEN_CHECK_SAME(drawn("```\n```"), std::string(""));

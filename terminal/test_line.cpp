@@ -431,6 +431,17 @@ ZEN_TEST("root is opened by its own word alone") {
   ZEN_CHECK(!s("admin").acts());
 }
 
+ZEN_TEST("show has what it knows, and leaves a sentence alone") {
+  Set s;
+  ZEN_CHECK(s("show letter 174").kind == Kind::Local && s("show letter 174").given == std::vector<std::string>{"letter 174"});
+  ZEN_CHECK_SAME(row_of(s("show letter 174")).does, std::string("shows letter 174 whole, with the ones before and after it in its talk"));
+  ZEN_CHECK(s("show").kind == Kind::Local && s("show me the last letter").kind == Kind::Local);
+  ZEN_CHECK(s("show leter 174").kind == Kind::Near && s("show leter 174").right == "show letter 174");
+  for (const char* words : {"show me what you did", "show letter 174 to ada", "Show me the way", "show the ropes to whoever is new"}) ZEN_CHECK(s(words).prose);
+  s.around.standing = {false, "joshua", "no session is up here", 0};
+  ZEN_CHECK(s("show letter 174").kind == Kind::Wrong && s("show").kind == Kind::Local); // it is the session that has the letters
+}
+
 ZEN_TEST("live looks, changes, takes back and keeps") {
   Set s;
   ZEN_CHECK(s("live garden").kind == Kind::Local && s("live garden").given == std::vector<std::string>{"garden"});

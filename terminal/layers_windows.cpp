@@ -1,4 +1,5 @@
 #include "layers.hpp"
+#include "window.hpp"
 
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -77,6 +78,9 @@ struct Layers::Impl {
   HWND before_click = nullptr; ///< who had them until the click that is worked at
   bool clicked = false;
   ULONGLONG awaited = 0;
+  zen::Color ground, text;
+  bool coloured = false;
+  int came_and_went = 0;
 
   HWND front() const { return tried ? given : ::GetForegroundWindow(); }
   /// This program's, also of another that runs it (`--run`), and the session's.
@@ -114,7 +118,7 @@ struct Layers::Impl {
   }
 
   void fetch() {
-    same.clear();
+    same.clear(), before_click = nullptr;
     std::vector<HWND> all = ours(), below, late;
     for (const HWND w : std::exchange(with_it, {}))
       if (::IsWindow(w) && !::IsWindowVisible(w)) all.push_back(w);
@@ -137,14 +141,26 @@ struct Layers::Impl {
   /// A window of the session's is there now. Windows puts that of a program that is not in front below the one that is.
   void came(HWND w) {
     if (!desk || lifts || !::IsWindowVisible(desk) || !::IsWindowVisible(w) || !by_itself(w)) return;
-    if (std::exchange(awaited, 0) > ::GetTickCount64() && front() == desk) give(w);
+    if (awaits() && front() == desk) awaited = 0, give(w);
     if (!lies_over(w, desk)) {
       ++lifts;
       const HWND above = next_above(desk);
       if (!put(w, above ? above : HWND_TOP) || !lies_over(w, desk)) ::SetWindowPos(desk, w, 0, 0, 0, 0, stays);
       --lifts;
     }
-    if (news) news();
+  }
+  bool awaits() const { return awaited > ::GetTickCount64(); }
+  /// Zengine makes all its windows by one class; the session's dialog has another, and colours of its own.
+  void dress(HWND w) const {
+    wchar_t its[80] = {};
+    if (coloured && ::GetClassNameW(w, its, 80) && std::wstring(its) == L"SDL_app") dress_frame(reinterpret_cast<Window>(w), ground, text);
+  }
+  void dress_all() const {
+    if (session) ::EnumWindows([](HWND w, LPARAM me) -> BOOL {
+      const Impl& self = *reinterpret_cast<const Impl*>(me);
+      if (process_of(w) == self.session) self.dress(w);
+      return TRUE;
+    }, reinterpret_cast<LPARAM>(this));
   }
   void give(HWND w) {
     const Quiet quiet;
@@ -152,8 +168,12 @@ struct Layers::Impl {
     else ::SetForegroundWindow(w);
   }
 
-  static void CALLBACK hear_of(HWINEVENTHOOK, DWORD, HWND w, LONG object, LONG child, DWORD, DWORD) {
-    if (the && w && object == OBJID_WINDOW && child == CHILDID_SELF && ::GetAncestor(w, GA_ROOT) == w) the->came(w);
+  static void CALLBACK hear_of(HWINEVENTHOOK, DWORD what, HWND w, LONG object, LONG child, DWORD, DWORD) {
+    if (!the || !w || object != OBJID_WINDOW || child != CHILDID_SELF || (what != EVENT_OBJECT_DESTROY && ::GetAncestor(w, GA_ROOT) != w)) return;
+    if (what == EVENT_OBJECT_CREATE) return the->dress(w); // before it can be seen
+    if (what == EVENT_OBJECT_SHOW) the->came(w);
+    ++the->came_and_went;
+    if (the->news) the->news();
   }
   static LRESULT CALLBACK hear(HWND w, UINT m, WPARAM a, LPARAM b) {
     Impl* const self = the;
@@ -199,7 +219,8 @@ bool Layers::is_desk() const { return _->desk != nullptr; }
 void Layers::session(unsigned long process) {
   if (std::exchange(_->session, process) == process) return;
   if (_->hook) ::UnhookWinEvent(std::exchange(_->hook, nullptr));
-  if (process) _->hook = ::SetWinEventHook(EVENT_OBJECT_SHOW, EVENT_OBJECT_SHOW, nullptr, Impl::hear_of, process, 0, WINEVENT_OUTOFCONTEXT);
+  if (process) _->hook = ::SetWinEventHook(EVENT_OBJECT_CREATE, EVENT_OBJECT_HIDE, nullptr, Impl::hear_of, process, 0, WINEVENT_OUTOFCONTEXT);
+  _->dress_all(), ++_->came_and_went;
 }
 
 void Layers::fetch() { _->fetch(); }
@@ -215,6 +236,16 @@ bool Layers::in_front() {
 void Layers::awaits() {
   _->awaited = ::GetTickCount64() + 20000;
   if (_->session) ::AllowSetForegroundWindow(_->session);
+}
+bool Layers::awaiting() const { return _->awaits(); }
+void Layers::colours(const zen::Color& ground, const zen::Color& text) {
+  _->ground = ground, _->text = text, _->coloured = true;
+  _->dress_all();
+}
+int Layers::news() const { return _->came_and_went; }
+bool Layers::is_down(Window w) const {
+  const HWND it = reinterpret_cast<HWND>(w);
+  return ::IsIconic(it) || (!::IsWindowVisible(it) && std::ranges::find(_->with_it, it) == _->with_it.end());
 }
 Layers::Window Layers::with_keys() {
   const HWND w = _->front();

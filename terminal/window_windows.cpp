@@ -120,6 +120,8 @@ struct Panel::Impl {
       typed.push_back(said);
       if (typed.size() > 1000) typed.pop_front();
       e.type = SDL_EVENT_TEXT_INPUT, e.text.windowID = Beside::id_with_keys(), e.text.text = typed.back().c_str();
+    } else if (d.dwData == 5) { // who has the keys, as far as Windows would know
+      return layers->front_is(Layers::Window(std::strtoull(said.c_str(), nullptr, 10)));
     } else if (d.dwData == 4) { // from now on the keys and the mouse are for this one; 0: the first
       to = SDL_WindowID(std::strtoul(said.c_str(), nullptr, 10));
       return Beside::keys_to(to);
@@ -399,8 +401,9 @@ void when_moved(void* sdl, std::function<zen::Rectangle(const zen::Rectangle&, s
   now.rests = std::move(rests);
   if (!now.before) now.before = reinterpret_cast<WNDPROC>(::SetWindowLongPtrW(w, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(hear_moving)));
 }
-void dress_frame(void* sdl, const zen::Color& ground, const zen::Color& text) {
-  const HWND w = window_of(sdl);
+void dress_frame(void* sdl, const zen::Color& ground, const zen::Color& text) { dress_frame(reinterpret_cast<std::uintptr_t>(window_of(sdl)), ground, text); }
+void dress_frame(std::uintptr_t window, const zen::Color& ground, const zen::Color& text) {
+  const HWND w = reinterpret_cast<HWND>(window);
   if (!w) return;
   const auto as = [](const zen::Color& c) { return RGB(BYTE(std::lround(c.red * 255)), BYTE(std::lround(c.green * 255)), BYTE(std::lround(c.blue * 255))); };
   // By their numbers, as an older Windows has none of these, says so, and has its own frame then.

@@ -356,6 +356,7 @@ zen::Rectangle Panel::box() const {
 }
 // The frame is the desktop's there, in its own colours, and what a hand does with it is the desktop's too.
 void dress_frame(void*, const zen::Color&, const zen::Color&) {}
+void dress_frame(std::uintptr_t, const zen::Color&, const zen::Color&) {}
 void when_moved(void*, std::function<zen::Rectangle(const zen::Rectangle&, std::optional<Moves>, std::optional<Moves>)>) {}
 zen::Sides unseen_of(void*) { return {}; }
 

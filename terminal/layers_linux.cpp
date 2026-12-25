@@ -17,6 +17,10 @@ void Layers::fetch() {}
 void Layers::put_away() {}
 bool Layers::in_front() { return false; }
 void Layers::awaits() {}
+bool Layers::awaiting() const { return false; }
+void Layers::colours(const zen::Color&, const zen::Color&) {}
+int Layers::news() const { return 0; }
+bool Layers::is_down(Window) const { return false; }
 Layers::Window Layers::with_keys() { return 0; }
 void Layers::forward(Window) {}
 void Layers::front_is(Window) {}

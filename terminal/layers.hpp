@@ -8,6 +8,8 @@
 // It is this program that does so, and not the session: whoever pressed the key has the front, and Windows lets nobody else
 // give it away. Windows does it by itself on Linux, where no program says how windows lie (layers_linux.cpp).
 
+#include <zengine/types.hpp>
+
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -33,11 +35,16 @@ public:
   bool in_front(); ///< whether the person is at WeaverOS: the hotkey puts it away then, and fetches it else
   /// Something was asked for that has a window: the first that comes gets the keys, if nothing is typed until then.
   void awaits();
+  bool awaiting() const; ///< and nothing was typed or clicked here since
+  /// The frames of the session's windows are in these from now on, as this program's own are.
+  void colours(const zen::Color& ground, const zen::Color& text);
+  int news() const; ///< goes up when one of the session's windows came, went, or was shown or hidden
 
   using Window = std::uintptr_t; ///< a window's number, as the system has it, whichever program it is of
   /// The one with the keys. While a click in the desk is worked at, the one that had them until then.
   Window with_keys();
   void forward(Window w); ///< over all others, with the keys
+  bool is_down(Window w) const; ///< it is minimised or put away by itself, and not with all the others
   void front_is(Window w); ///< a check says it
 
   /// While there is one of these the terminal itself gives the keys from one window to another, or closes one: nobody asked

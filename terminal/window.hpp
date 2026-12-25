@@ -69,6 +69,7 @@ std::vector<ScreenIs> screens_said(bool* are); ///< by a check, when one does
 
 /// A window's frame in these colours, and what is asked as a hand moves it: where it comes to rest. `sdl`: SDL's window.
 void dress_frame(void* sdl, const zen::Color& ground, const zen::Color& text);
+void dress_frame(std::uintptr_t window, const zen::Color& ground, const zen::Color& text); ///< by the system's number
 void when_moved(void* sdl, std::function<zen::Rectangle(const zen::Rectangle& hand, std::optional<Moves> x, std::optional<Moves> y)> rests);
 bool alt_is_held(); ///< now, whichever window has the keyboard
 /// As much of its box as nobody sees: Windows' frame has some pixels around it that are only to be taken hold of.

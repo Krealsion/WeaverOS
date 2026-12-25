@@ -392,6 +392,7 @@ void Terminal::wear_theme(bool by_hand) {
   wear(std::move(read.look));
   theme = look().zen;
   lay_out(drawn_larger());
+  if (_panel) _panel->layers().colours(theme.ground, theme.text);
   for (const auto& [n, _] : _beside) dress_window(n);
   _pages_old = true;
   if (said == _theme_said) return;
@@ -606,6 +607,7 @@ void Terminal::step(double dt) {
   if (!covered) look_at_door();
   look_at_room();
   look_at_places(dt);
+  look_at_app_windows(dt);
   look_at_things();
   look_at_hands(dt);
   draw_head();
@@ -763,7 +765,10 @@ void Terminal::do_it(const Resolved& r) {
   // The row under the line has just said what it comes to. It is said again where that is another word than the one that was typed.
   if (!r.command || !r.through.empty()) say(Said::By::Terminal, label, row_of(r).does);
   keep_own("> " + r.typed + "\n" + label + ": " + row_of(r).does);
-  if (const std::string what = r.message->schema().name(); what == "living.Launch" || what == "living.Load" || what == "living.Drive") _panel->layers().awaits();
+  if (const std::string what = r.message->schema().name(); what == "living.Launch" || what == "living.Load" || (what == "living.Drive" && r.message->get("what")->as_text() == "show")) {
+    _panel->layers().awaits();
+    _brings = r.message->get(what == "living.Drive" ? "piece" : "name")->as_text();
+  }
   const std::uint64_t ask = r.kind == Kind::Ask ? _link->ask(r.to, *r.message, r.seconds) : _link->send(r.to, *r.message);
   Asked& it = _asked[ask] = {label, r.command, Asked::Why::Person, {}, r.prose};
   // Whom a letter is for is woken for it, as the agents' own `tell` does.
@@ -1589,7 +1594,7 @@ void Terminal::wake(const std::vector<std::string>& names) {
 
 void Terminal::ended(const Arrival& a, const Asked& asked) {
   using Kind = Arrival::Kind;
-  if (place_heard(a, asked)) return;
+  if (place_heard(a, asked) || app_windows_heard(a, asked)) return;
   if (asked.why == Asked::Why::Listens) return; // a session that knows no such thing is asked every few seconds, as before
   if (asked.why == Asked::Why::Letters) {
     _letters_ask = 0;
@@ -1671,7 +1676,7 @@ void Terminal::ended(const Arrival& a, const Asked& asked) {
     say(Said::By::Session, asked.label, words);
     keep_own(asked.label + ": " + words.substr(0, 4000));
     if (!_goes_for.empty() && words.find("'" + _goes_for + "'") != std::string::npos && words.find(" open") != std::string::npos && words.find("waits for") == std::string::npos)
-      _goes_for.clear(), _room = true; // it lies over the whole width, and would hide what was just opened
+      _goes_for.clear(), _room = !_full; // the strip lies over the whole width, and would hide what was just opened
     if (a.value->schema().name() == "living.RootOpens" && asked.command && asked.command->word == "root")
       _panel->open_root(Place::here().beside, a.value->get("pipe")->as_text(), a.value->get("process")->as_int());
     if (asked.command && asked.command->word == "log follow" && a.value->get("ok")->as_bool()) _follow = {a.value->get("of")->as_text(), a.value->get("next")->as_int()};
@@ -1920,6 +1925,9 @@ void Terminal::write_told() {
   all["notice"] = _notice, all["back"] = _arranged[_full].steps.next_back(), all["forth"] = _arranged[_full].steps.next_forth();
   all["standing"] = standing();
   all["waiting"] = std::int64_t(_waiting);
+  Kept::List over;
+  for (const OpenThing& t : open_applications()) over.push_back(Kept(Kept::List{t.id, t.name, t.down, t.front}));
+  all["over"] = std::move(over);
   all["enter"] = _panel->enter_counts();
   all["said"] = _back->words();
   all["card"] = card;

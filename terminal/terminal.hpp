@@ -17,6 +17,7 @@
 #include "looks.hpp"
 #include "link.hpp"
 #include "look.hpp"
+#include "open_things.hpp"
 #include "outbox.hpp"
 #include "outbox_watch.hpp"
 #include "pane.hpp"
@@ -99,7 +100,7 @@ private:
   struct Asked {
     std::string label;
     const Command* command = nullptr;
-    enum class Why { Person, Letters, Approvals, Own, Follow, Reader, Fell, Status, People, Mail, Answer, Otherwise, Listens, Live, LiveDone, LiveAll } why = Why::Person;
+    enum class Why { Person, Letters, Approvals, Own, Follow, Reader, Fell, Status, People, Mail, Answer, Otherwise, Listens, Live, LiveDone, LiveAll, Windows } why = Why::Person;
     std::vector<std::string> wake; ///< whom a letter is for
     bool prose = false;
   };
@@ -116,6 +117,15 @@ private:
   living::Options read_options() const;
   void go_by_options();       ///< all that counts at once
   void lay_out(double larger); ///< than usual, all of it
+  // ---- the applications' windows, over the desk (over_desk.cpp) ----
+  /// Those of the applications, for whoever shows what is open. It is what is known, and asks nobody.
+  std::vector<OpenThing> open_applications();
+  /// "app garden" or "window 2"; "" for the desk, and for another program's. At a click in the desk: who was it until then.
+  std::string who_is_in_front();
+  void look_at_app_windows(double dt);
+  bool app_windows_heard(const Arrival& a, const Asked& asked);
+  void drive_app(const std::string& piece, const char* what);
+  void bring_app(const std::string& piece); ///< over all others, with the keys
   bool would_cover() const;   ///< what comes up elsewhere now
   Opening opening() const;    ///< as the file has it, but for what a key made otherwise meanwhile
   void to_next_screen();
@@ -609,6 +619,16 @@ private:
   std::array<Arranged, 2> _arranged; ///< the strip's, and the whole screen's
   std::map<int, OwnWindow> _beside; ///< the strip's from 102 on
   std::vector<std::map<int, OwnWindow>::node_type> _shut; ///< until this step is over
+  struct AppWindow {
+    std::string piece, title;
+    std::uintptr_t number = 0; ///< as the system has it; 0 where there is none
+    bool away = false;
+  };
+  std::vector<AppWindow> _app_windows; ///< in the order in which they were opened, as the session last said
+  std::uint64_t _app_windows_ask = 0;
+  int _app_windows_news = -1;
+  double _app_windows_since = 0;
+  std::string _brings; ///< it was asked for, and may be there already, under something else
   std::vector<ScreenIs> _screens;
   std::chrono::steady_clock::time_point _screens_looked{};
   bool _windows_old = true;

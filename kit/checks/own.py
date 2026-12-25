@@ -16,6 +16,7 @@ one is a word in its file, which is read and never run:
 
 A check takes no port, folder or hotkey that it chose: two runs at once would meet on it.
 """
+import functools
 import os
 import socket
 import sys
@@ -105,11 +106,23 @@ def number():
     return (int((os.environ.get("WEAVEROS_CHECK_PORTS") or str(port())).split(",")[0]) // EACH) % 180
 
 
+def _is_taken(with_, key):
+    import ctypes
+    u = ctypes.WinDLL("user32")
+    got = u.RegisterHotKey(None, 99, with_, 0x6F + key)
+    if got:
+        u.UnregisterHotKey(None, 99)
+    return not got
+
+
+@functools.cache  # one check has one, also while a terminal of its own holds it
 def hotkey():
-    """A hotkey for a terminal that is tried: Windows has each once for a whole desk."""
-    n = number()
-    held = [w for i, w in enumerate(("Ctrl", "Alt", "Shift", "Win")) if (n // 12 + 1) >> i & 1]
-    return "+".join(held + ["F%d" % (13 + n % 12)])
+    """A hotkey for a terminal that is tried: Windows has each once for a whole desk, and some for itself, as Shift+Win+F23."""
+    for n in range(number(), number() + 180):
+        with_, key = n % 180 // 12 + 1, 13 + n % 12
+        if not WINDOWS or not _is_taken(sum(is_ for i, is_ in enumerate((2, 1, 4, 8)) if with_ >> i & 1), key):
+            break
+    return "+".join([w for i, w in enumerate(("Ctrl", "Alt", "Shift", "Win")) if with_ >> i & 1] + ["F%d" % key])
 
 
 def folder(name):

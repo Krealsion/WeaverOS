@@ -368,7 +368,7 @@ def terminal(c):
             other = "Ctrl+Alt+Shift+Win+9"
             p.that("the hotkey is the terminal's, and another one is not", taken(key) and not taken(other), (key, taken(key), taken(other)))
             save("hotkey = win + shift + alt + ctrl + 9")
-            p.that("one that is saved is asked for at once, and the one before let go", t.until(lambda: taken(other) and not taken(key)), t.said()[-300:])
+            p.that("one that is saved is asked for at once, and the one before let go", t.until(lambda: taken(other) and not taken(key)), (key, taken(key), taken(other), t.said()[-300:]))
         t.end()
 
         # ---- and without a hotkey in it, for which the usual one would be asked: that is somebody's who works here ----

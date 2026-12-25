@@ -122,6 +122,7 @@ ZEN_TEST("a connection that stands is known by whoever took it, and not by who l
 #endif
   const Door door{file.path, there.port, std::to_string(me()), living::began(me())};
   ZEN_CHECK_SAME(living::not_its_door(door, from), std::string());
+  ZEN_CHECK(!living::in_a_fence()); // so what cannot be told is refused, as the next one is
   ZEN_CHECK(living::not_its_door(door, std::uint16_t(from - 1)).find("nothing was said") != std::string::npos); // another's, which nobody has
   (void)closesocket(taken), (void)closesocket(mine);
 }

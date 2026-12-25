@@ -404,6 +404,7 @@ def hand(p):
     for _ in range(10):
         t.key(RIGHT)
     p.that("a key that is pressed fast counts each time, also before the session has answered", t.until(lambda: "  50" in p.row("count")), p.row("count"))
+    p.choose("ball"), time.sleep(0.3)  # so that it is in sight, on a small screen too
     x, y = p.box("ball")
     t.pull(x, y, x + 40, y)
     p.that("also one that goes on under the hand, and that is one change too", t.until(lambda: "by you" in p.row("ball")) and "changed live: 2" in p.words().splitlines()[0], p.words())

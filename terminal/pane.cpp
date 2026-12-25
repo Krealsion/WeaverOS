@@ -183,6 +183,10 @@ void Pane::types(const std::string& words) {
   if (_program) _up = 0, _program->type(bytes_pasted(words, _screen));
 }
 
+void Pane::enters() {
+  if (_program) _used = true, _up = 0, _program->type(bytes_of(Key::Enter, false, false, false, _screen));
+}
+
 std::string Pane::before_cursor(bool* behind) const {
   const Screen::Cursor& at = _screen.cursor();
   const auto words = [](const CellRow& row, int to) {

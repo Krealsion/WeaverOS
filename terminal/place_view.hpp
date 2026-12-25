@@ -8,6 +8,7 @@
 
 #include "arrangement.hpp"
 #include "keys.hpp"
+#include "pointing.hpp"
 
 #include <zengine/ui/components.hpp>
 #include <zengine/ui/layout.hpp>
@@ -65,6 +66,9 @@ public:
   const Page& page() const { return _page; }
   std::function<void(const std::string& id)> on_choose;
   std::function<void()> on_clicked_in; ///< something in it was done by a click
+  Hands* hands = nullptr; ///< for what is named in somebody's words
+  /// Each thing that is seen in its words, and the middle of it.
+  std::vector<std::pair<Thing, zen::Vector2>> things() const;
   std::vector<Stroke> heard() { return std::exchange(_heard, {}); }
   std::function<bool(const Stroke&)> not_mine;
   std::string words() const override; ///< all of it, for a check

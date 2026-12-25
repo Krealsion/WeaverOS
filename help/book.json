@@ -21,7 +21,7 @@
    "says": "Where did I put it, and how do I change it in more than one place?",
    "quests": ["one-wrong-word"],
    "later": ["Where did I put it?"],
-   "words": ["run", "open"]},
+   "words": ["run", "shell", "open"]},
   {
    "id": "talk",
    "title": "Talk",

@@ -130,6 +130,7 @@ void Terminal::set_up_places() {
     InPlace& in = _in[p.place];
     in.full = _full;
     in.view = &_places->add<PlaceView>();
+    in.view->hands = &_hands;
     in.view->on_choose = [this, place = p.place](const std::string& id) { choose_row(place, id); };
     in.view->on_clicked_in = [this] { _pages_old = true; };
     in.view->not_mine = [this](const Stroke& s) { return _keys.wants(s); };
@@ -548,7 +549,7 @@ void Terminal::send_answers(bool at_once) {
 /// A line for the person to go on with. What stood there comes back after it.
 void Terminal::begin_line(const std::string& line) {
   if (_front >= 0) to_front(-1);
-  put(line, {"", "", line}), go_to(arrangement().you());
+  _chain.reset(), put(line, {"", "", line}, true), go_to(arrangement().you());
 }
 
 /// An answer of the session's that a place wants. False: it was asked for by somebody else.

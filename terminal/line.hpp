@@ -78,6 +78,8 @@ struct Around {
 };
 
 Resolved resolve(const std::string& typed, const Around& around);
+/// The same surroundings with a session there, every program and a desk: what is wrong with a line even so is wrong with it on any day.
+Around any_day(const Around& around);
 /// Whether Enter would do the same thing.
 bool same(const Resolved& a, const Resolved& b);
 

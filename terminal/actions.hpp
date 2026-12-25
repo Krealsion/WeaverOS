@@ -19,7 +19,8 @@ struct Action {
     You,      ///< at the line
     Tab,      ///< in a program's tab
     Place,    ///< in a place with something of WeaverOS's own in it
-    Line      ///< the line's own, which no other key does: said here, and not to be changed
+    Line,     ///< the line's own, which no other key does: said here, and not to be changed
+    Thing     ///< with something that is named in a letter or an answer (things.hpp): by the mouse, and in its menu
   };
   const char* id;    ///< by which keys.txt names it
   const char* name;  ///< as a button has it

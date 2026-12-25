@@ -296,6 +296,85 @@ void LineEditor::draw(Graphics& g) {
 
 // ---- the scrollback ----
 
+constexpr std::size_t who_room = 10; // letters kept for who said it
+
+Scrollback::Scrollback() {
+  size(fill(), fill());
+  on_click([this] {
+    if (!hands || !clicked_only()) return;
+    const Said* said = nullptr;
+    const Thing* one = thing_at(_pressed, &said);
+    if (!one || one != thing_at(ui()->mouse())) return;
+    _to = _from; // nothing is chosen by it
+    hands->click(*one, said->things, said->who);
+  });
+  on_context([this](Vector2 at) {
+    const Said* said = nullptr;
+    const Thing* one = hands ? thing_at(at, &said) : nullptr;
+    std::vector<MenuRow> rows = one ? hands->menu(*one, said->things, said->who) : std::vector<MenuRow>{};
+    if (const std::string words = chosen(); !words.empty()) rows.push_back({.words = "Copy what you chose", .act = [this, words] { ui()->copy(words); }});
+    if (!rows.empty()) Hands::open(*ui(), std::move(rows), at);
+  });
+}
+
+bool Scrollback::clicked_only() const { return _from == _to || (ui()->mouse() - _pressed).length() < 4; }
+
+template <class F> void Scrollback::each_thing(F what) const {
+  if (!hands || _rows.empty()) return;
+  const std::size_t from = top(), rows = std::min(_rows.size() - std::min(_rows.size(), from), in_view());
+  const double w = letter(), h = tall(), size = theme().text_size, left = box().x + w * double(who_room);
+  double y = box().bottom() - double(rows) * h;
+  for (std::size_t i = from; i < from + rows; ++i, y += h) {
+    const Row& r = _rows[i];
+    const Said& s = _all[r.said];
+    for (const Thing& t : s.things) {
+      const std::size_t a = std::max(t.at, r.from), b = std::min(t.at + t.size, r.to);
+      if (a >= b) continue;
+      const auto x_of = [&](std::size_t at) { return left + font(mono)->width(std::string_view(s.words).substr(r.from, at - r.from), size); };
+      if (!what(s, t, Rectangle{x_of(a), y, x_of(b) - x_of(a), h})) return;
+    }
+  }
+}
+
+const Thing* Scrollback::thing_at(Vector2 where, const Said** in, Rectangle* at) const {
+  const Thing* out = nullptr;
+  each_thing([&](const Said& s, const Thing& t, const Rectangle& b) {
+    if (!b.contains(where)) return true;
+    out = &t;
+    if (in) *in = &s;
+    if (at) *at = b;
+    return false;
+  });
+  return out;
+}
+
+std::vector<std::pair<Thing, Vector2>> Scrollback::spots() const {
+  std::vector<std::pair<Thing, Vector2>> out;
+  const Thing* last = nullptr;
+  each_thing([&](const Said&, const Thing& t, const Rectangle& b) {
+    if (&t != last) out.emplace_back(t, Vector2{b.x + b.width / 2, b.y + b.height / 2});
+    return last = &t, true;
+  });
+  return out;
+}
+
+void Scrollback::look_for_things() {
+  if (!hands || _rows.empty()) return;
+  // Only of what is seen: thousands of things may have been said, and looking takes a moment for each.
+  const std::size_t from = top(), rows = std::min(_rows.size() - std::min(_rows.size(), from), in_view());
+  for (std::size_t i = from; i < from + rows; ++i)
+    if (Said& s = _all[_rows[i].said]; s.looked != hands->news) s.looked = hands->news, s.things = hands->find(s.words, s.by == Said::By::Person);
+}
+
+void Scrollback::update(double) {
+  look_for_things();
+  if (!hands || !hovered() || ui()->held()) return;
+  const Said* said = nullptr;
+  Rectangle at;
+  const Thing* one = thing_at(ui()->mouse(), &said, &at);
+  hands->at(one, said ? said->things : std::vector<Thing>{}, said ? said->who : "", at);
+}
+
 void Scrollback::say(Said said) {
   ready_letters(said.words);
   if (_all.size() == most) {
@@ -316,8 +395,6 @@ std::string Scrollback::words() const {
   return out;
 }
 
-constexpr std::size_t who_room = 10; // letters kept for who said it
-
 void Scrollback::lay_rows() {
   const auto across = std::size_t(std::max(20.0, box().width / letter() - double(who_room) - 1));
   if (across != _across) _across = across, _laid = 0;
@@ -337,7 +414,7 @@ Scrollback::Place Scrollback::at(Vector2 where) const {
   const double x = where.x - box().x - letter() * double(who_room);
   return {row, nearest(_all[r.said].words, r.from, r.to, x, *font(mono), theme().text_size)};
 }
-void Scrollback::on_press(Vector2 where) { _from = _to = at(where); }
+void Scrollback::on_press(Vector2 where) { _from = _to = at(where), _pressed = where; }
 void Scrollback::on_drag(Vector2 where) { _to = at(where); }
 bool Scrollback::on_wheel(Vector2 by) {
   if (ctrl && on_larger) return on_larger(by.y > 0 ? 1 : by.y < 0 ? -1 : 0), true;
@@ -371,6 +448,7 @@ void Scrollback::draw(Graphics& g) {
   const std::size_t from = top(), rows = std::min(_rows.size() - std::min(_rows.size(), from), in_view());
   // Few enough for the window: they stand on the line, and not up at the top.
   double y = box().bottom() - double(rows) * h;
+  each_thing([&](const Said& s, const Thing& one, const Rectangle& b) { return hands->draw(g, t, b, hands->is_at(one, s.who)), true; });
   for (std::size_t i = from; i < from + rows; ++i, y += h) {
     const Row& r = _rows[i];
     const Said& s = _all[r.said];

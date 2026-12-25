@@ -1,0 +1,361 @@
+"""clicks: what is named in a letter, an answer or a page, with real clicks: what the mouse at it says, that a click puts it on the
+line and runs nothing, that nothing typed is lost, its menu, rows that belong together, lines for a shell, files. For
+terminal/things, pointing and clicks, and for where words are drawn (editor, place_view). On a desktop that is not shown.
+"""
+CHECK = {"seconds": 60, "needs": ["desk"], "parts": {"line": {}, "menu": {}, "rows": {"seconds": 90}, "shell": {"needs": ["desk", "windows"]}, "files": {}, "places": {}, "hostile": {}}}
+
+import os
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+from terminal import LIB, PIECE, Part, apart, letters  # noqa: E402
+from trial import own, system, until  # noqa: E402
+
+Z, ESC = 29, 41
+TICKS = "```"
+
+
+class Clicks(Part):
+    def reads(self, words, who="vision", wants=1):
+        """A letter comes, and what is named in it is found."""
+        had, last = len(self.t.said()), words.strip().split("\n")[-1][-20:]
+        self.s.guest("post", "joshua", words, who=who)
+        self.t.until(lambda: last in self.t.said()[had:], 10)
+        self.t.until(lambda: len([t for t in self.named(still=True) if t[4] == "you"]) >= wants)
+
+    def named(self, still=False):
+        """What is seen: [[kind, line, x, y, where]]. `still`: once nothing of it moves any more."""
+        all_ = self.t.shows().get("things", [])
+        while still:
+            time.sleep(0.12)
+            was, all_ = all_, self.t.shows().get("things", [])
+            still = was != all_
+        return all_
+
+    def thing(self, words, where="you"):
+        """The last one that is seen with these words in its line."""
+        it = lambda t: t[4] == where and (words == t[1] if " " in words or "." not in words else words in t[1])  # noqa: E731
+        self.t.until(lambda: any(it(t) for t in self.named()))
+        return next((t for t in reversed(self.named(still=True)) if it(t)), [None, "", 5, 5, where])
+
+    def row_before(self, words):
+        """The row right before this one: of two that are alike it is the one in that block."""
+        all_ = [t for t in self.named(still=True) if t[4] == "you"]
+        return all_[max((i for i, t in enumerate(all_) if t[1] == words), default=1) - 1]
+
+    def click(self, words, button=1, where="you"):
+        t = self.thing(words, where)
+        self.t.click(t[2], t[3], button)
+        return t
+
+    def chooses(self, words):
+        """A row of the menu that is open, by its words, clicked where it stands."""
+        self.t.until(lambda: any(words in r[0] for r in self.t.shows().get("menu", [])))
+        time.sleep(0.45)  # one that came with the menu itself is none
+        row = next((r for r in self.t.shows().get("menu", []) if words in r[0]), None)
+        if row:
+            self.t.click(row[1], row[2])
+        return row
+
+    line = property(lambda self: self.t.shows()["line"])
+
+    def quiet(self, what):
+        """Nothing was said or done meanwhile."""
+        before = self.t.said()
+        what()
+        time.sleep(0.4)
+        return self.t.said() == before
+
+
+def line(p):
+    t = p.begin()
+    p.reads("Look first: `status`, and then `who ada`. `status` is a word, `garden` is none, and `launch <name>` has a blank.", wants=6)
+    named = [x[1] for x in t.shows()["things"] if x[4] == "you"]
+    p.that("in a letter each command in backticks is a thing, and no other word", named[-3:] == ["status", "who ada", "status"], named)
+    a = p.thing("who ada")
+    t.point(a[2], a[3])
+    p.that("the mouse at it says what it would do, by the words of the row under the line", t.until(lambda: "ask @living.desk living.Who name=ada" in t.shows()["about"]), t.shows()["about"])
+    p.that("and runs nothing, nor writes on the line", p.quiet(lambda: None) and p.line == "", (p.line, t.said()[-200:]))
+    t.point(5, 300)
+    p.that("and says no more when it is elsewhere", t.until(lambda: not t.shows()["about"]), t.shows()["about"])
+
+    quiet = p.quiet(lambda: p.click("who ada"))
+    p.that("a click puts it on the line, and the row says what Enter does", t.until(lambda: p.line == "who ada" and "living.Who" in t.row()), (p.line, t.row()))
+    p.that("and nothing is run", quiet, t.said()[-300:])
+    t.clear()
+    p.click("who ada")
+    t.key(apart.ENTER)
+    p.that("nor by an Enter that was on its way", own.stays(lambda: "joshua: who ada" not in t.said() and p.line == "who ada", 0.3), (p.line, t.said()[-200:]))
+    time.sleep(0.3)
+    t.key(apart.ENTER)
+    p.that("the next Enter does it", t.until(lambda: "ada" in t.said().split("who ada")[-1]) and t.until(lambda: p.line == ""), t.said()[-300:])
+
+    # What somebody was writing.
+    mine = "a long paragraph,\nwritten with care"
+    t.type(mine)
+    p.click("who ada")
+    p.that("a click keeps what stood there", t.until(lambda: p.line == "who ada"), p.line)
+    t.key(Z, apart.CTRL)
+    p.that("Ctrl+Z has it back, whole", t.until(lambda: p.line == mine), p.line)
+    p.click("who ada")
+    t.until(lambda: p.line == "who ada")
+    p.click("status")
+    p.that("a second click takes the place of the first", t.until(lambda: p.line == "status"), p.line)
+    t.key(ESC)
+    p.that("Escape has back what was written, and not the first", t.until(lambda: p.line == mine), p.line)
+    p.click("status")
+    t.until(lambda: "AskStatus" in t.row())
+    time.sleep(0.5)
+    t.key(apart.ENTER)
+    p.that("after Enter it stands there again by itself", t.until(lambda: "Here now" in t.said()) and t.until(lambda: p.line == mine), p.line)
+    t.key(Z, apart.CTRL)
+    t.key(Z, apart.CTRL)
+    p.that("and no line is there twice", mine not in t.said() and letters(p, "ada").count("->") == 0, t.said()[-300:])
+    t.clear()
+
+    # A drag is for the words, also when it begins on a thing.
+    a = p.thing("who ada")
+    before = p.line
+    t.pull(a[2], a[3], a[2] + 260, a[3])
+    b = p.thing("who ada")
+    t.click(b[2], b[3], 3)
+    p.that("a drag that begins on it chooses words, and is no click", t.until(lambda: any(r[0] == "Copy what you chose" for r in t.shows()["menu"])) and p.line == before, (p.line, t.shows()["menu"]))
+    t.key(ESC)
+    p.that("Escape closes the menu, and does nothing else", t.until(lambda: not t.shows()["menu"]) and p.line == before and t.shown(), (t.shows()["menu"], p.line))
+
+
+def menu(p):
+    t = p.begin()
+    p.reads("Ask who is here by `who ada`, or have a look with `status`.", wants=2)
+    p.click("who ada", 3)
+    p.that("the right button opens what can be done with it, the whole line first and then what it does",
+           t.until(lambda: [r[0] for r in t.shows()["menu"]] == ["who ada", "ask @living.desk living.Who name=ada", "Put it on my line", "Run it", "What does it do?", "Make it a word of mine", "Make it a key of mine", "Copy it"]), t.shows()["menu"])
+    p.that("and that alone does nothing", p.line == "" and "kind" not in t.said().split("`who ada`")[-1], t.said()[-200:])
+    row = next(r for r in t.shows()["menu"] if r[0] == "Run it")
+    t.click(row[1], row[2])
+    p.that("a press that came with the menu runs nothing", own.stays(lambda: "> who ada" not in t.said() and t.said().count("joshua: who ada") == 0, 0.3), t.said()[-200:])
+    p.click("who ada", 3)
+    before = len(t.said())
+    p.chooses("Run it")
+    p.that("`Run it` does just what it showed", t.until(lambda: "joshua: who ada\n" in t.said()[before:] and "ada " in t.said()[before + 20:]), t.said()[before:])
+    p.that("and the line is as it was", p.line == "", p.line)
+    t.key(82)
+    p.that("Up has it, as if it had been typed", t.until(lambda: p.line == "who ada"), p.line)
+    t.clear()
+    p.click("status", 3)
+    p.chooses("What does it do?")
+    p.that("what it does is help's own page of its word", t.until(lambda: "what runs, how it is, and who is here" in t.said()[-300:]), t.said()[-300:])
+    p.click("status", 3)
+    p.chooses("Make it a word of mine")
+    p.that("a word of one's own begins on the line, and its name is still to be written", t.until(lambda: p.line == "alias  = status" and "it has no name yet" in t.row()), (p.line, t.row()))
+    t.send(1, "how-goes-it")
+    p.that("where the caret stands already", t.until(lambda: p.line == "alias how-goes-it = status"), p.line)
+    time.sleep(0.45)
+    t.key(apart.ENTER)
+    p.that("and it is one then", t.until(lambda: "'how-goes-it' stands for `status` now" in t.said()), t.said()[-300:])
+    p.reads("Then `how-goes-it` will do.", wants=1)
+    a = p.thing("how-goes-it")
+    t.point(a[2], a[3])
+    p.that("one's own word is a thing too, and says whose it is", t.until(lambda: "AskStatus" in t.shows()["about"] and "a word of yours" in t.shows()["about"]), t.shows()["about"])
+    # Its meaning is another by the time that it is run.
+    p.click("how-goes-it", 3)
+    t.until(lambda: t.shows()["menu"])
+    p.write("aliases.txt", "how-goes-it = keep\n")
+    time.sleep(1.2)
+    before = len(t.said())
+    p.chooses("Run it")
+    p.that("what has come to mean something else meanwhile is not run", t.until(lambda: "Nothing was done: what the line comes to had changed" in t.said()[before:]) and "living.Keep" not in t.said()[before:] and p.line == "how-goes-it", t.said()[before:])
+    t.clear()
+    p.click("status", 3)
+    t.until(lambda: t.shows()["menu"])
+    t.click(5, 300)
+    p.that("a press beside it closes it, and nothing else", t.until(lambda: not t.shows()["menu"]) and p.line == "", (t.shows()["menu"], p.line))
+
+
+def rows(p):
+    t = p.begin()
+    p.reads("In this order:\n%s\nstatus\nwho ada\napps\n%s\nand these:\n%s\nstatus\nlaunch nothing-here\nwho grace\n%s" % ((TICKS,) * 4), wants=6)
+    first = p.row_before("who ada")
+    t.point(first[2], first[3])
+    p.that("of rows that belong together it is said which this is", t.until(lambda: "1 of 3 that belong together" in t.shows()["about"]), t.shows()["about"])
+    t.type("half a sentence")
+    t.click(first[2], first[3])
+    t.until(lambda: p.line == "status" and "AskStatus" in t.row())
+    time.sleep(0.5)
+    p.that("a click puts the first on the line, and no more than that", p.line == "status" and t.shows()["comes"][:2] == ["status", 2] and "Here now" not in t.said(), (p.line, t.shows()["comes"]))
+    t.key(apart.ENTER)
+    p.that("once it has run, the next comes, and is not run", t.until(lambda: "Here now" in t.said() and p.line == "who ada") and own.stays(lambda: "joshua: who ada" not in t.said(), 0.5), (p.line, t.said()[-200:]))
+    t.key(apart.ENTER)
+    p.that("and then the last", t.until(lambda: p.line == "apps"), (p.line, t.said()[-200:]))
+    time.sleep(0.5)
+    t.key(apart.ENTER)
+    p.that("after which there stands what had been written", t.until(lambda: p.line == "half a sentence" and t.shows()["comes"] == []), (p.line, t.shows()["comes"]))
+    t.clear()
+
+    p.reads("Once more:\n%s\nstatus\nlaunch nothing-here\nwho grace\n%s" % (TICKS, TICKS), wants=3)
+    second = p.row_before("launch nothing-here")
+    t.click(second[2], second[3], 3)
+    p.that("the menu has all of them, whole", t.until(lambda: [r[0] for r in t.shows()["menu"]][:4] == ["status", "ask @living.desk living.AskStatus", "then  launch nothing-here", "then  who grace"]), t.shows()["menu"])
+    before = len(t.said())
+    p.chooses("Run all 3, one after the other, until one goes wrong")
+    p.that("which run one after the other, until one goes wrong", t.until(lambda: "That went wrong, so what was to come after it is let go: `who grace`" in t.said()[before:]), t.said()[before:])
+    now = t.said()[before:]
+    p.that("each once, and what comes after that is not done", now.count("joshua: status") == 1 and now.count("joshua: launch nothing-here") == 1 and "joshua: who grace" not in now, now)
+
+    # One that waits for the person's yes has not ended with that.
+    lib = p.s.lib(PIECE, "check-piece" + LIB)
+    p.reads("Two more:\n%s\nload counter %s\nread counter\n%s" % (TICKS, lib, TICKS), wants=2)
+    p.click("load counter " + lib)
+    t.until(lambda: "living.Load" in t.row())
+    time.sleep(0.5)
+    t.key(apart.ENTER)
+    p.that("while the session asks, the next does not come", until(lambda: "counter" in p.s.asked()) and own.stays(lambda: p.line == "", 0.8), (p.line, t.said()[-300:]))
+    p.s.answer("counter", "allow")
+    p.that("and once the person said yes, it does", t.until(lambda: p.line == "read counter", 15), (p.line, t.said()[-300:]))
+    t.key(ESC)
+    t.until(lambda: p.line == "")
+
+    again = [x for x in t.shows()["things"] if x[1] == "status"]
+    if again:
+        a = again[0]
+        t.click(a[2], a[3])
+        t.until(lambda: p.line == "status")
+        time.sleep(0.5)
+        t.key(ESC)
+        p.that("Escape lets go of them all", t.until(lambda: p.line == "" and t.shows()["comes"] == []), (p.line, t.shows()["comes"]))
+
+
+def shell(p):
+    t = p.begin()
+    p.reads("In PowerShell:\n%spowershell\ncmd /c echo first-%s\ncmd /c echo second\n%s\nor `git --version` alone." % (TICKS, "one", TICKS), wants=6)
+    a = p.thing("cmd /c echo first-one")
+    t.point(a[2], a[3])
+    p.that("a line for a shell is said to be none of ours", a[0] == "shell" and t.until(lambda: "a line for PowerShell, and none of WeaverOS's words" in t.shows()["about"]), (a, t.shows()["about"]))
+    t.click(a[2], a[3])
+    p.that("a click puts it on the line, for a shell", t.until(lambda: p.line == "shell cmd /c echo first-one" and "types it in PowerShell, in a tab, and does not enter it" in t.row()), (p.line, t.row()))
+    p.that("and opens none", t.shows()["front"] == "" and "powershell" not in t.shows()["tabs"], t.shows()["tabs"])
+    time.sleep(0.5)
+    t.key(apart.ENTER)
+    p.that("Enter types it there, and it is not entered", t.until(lambda: "is typed and not entered" in t.shows()["foot"], 40) and "cmd /c echo first-one" in t.shows()["screen"] and "\nfirst-one" not in t.shows()["screen"], (t.shows()["foot"], t.shows()["screen"]))
+    p.that("with the one that belongs to it behind it", "(1 of 2)" in t.shows()["foot"], t.shows()["foot"])
+    time.sleep(0.5)
+    t.key(apart.ENTER)
+    p.that("Enter there runs it, and the next stands there then", t.until(lambda: "\nfirst-one" in t.shows()["screen"] and "(2 of 2) is typed" in t.shows()["foot"], 30), (t.shows()["foot"], t.shows()["screen"]))
+    t.key(ESC)
+    t.until(lambda: not t.shows()["foot"])
+    p.that("nothing in a program's tab is a thing of ours", not [x for x in t.shows()["things"] if x[4] == "you"], t.shows()["things"])
+    t.key(43, apart.CTRL)
+    t.until(lambda: t.shows()["front"] == "")
+    p.click("git --version", 3)
+    p.that("its menu has the line, and what can be done with it", t.until(lambda: [r[0] for r in t.shows()["menu"]] == ["git --version", "Put it on my line", "Run it in a tab", "What does it do?", "Make it a word of mine", "Copy it"]), t.shows()["menu"])
+    p.chooses("Run it in a tab")
+    p.that("`Run it in a tab` enters it once it stands there as it was", t.until(lambda: "git version" in t.shows()["screen"], 40) and t.shows()["foot"] == "", (t.shows()["foot"], t.shows()["screen"]))
+    t.key(43, apart.CTRL)
+    t.until(lambda: t.shows()["front"] == "")
+    p.that("`shell` alone opens one", (t.type("shell"), t.until(lambda: "opens a shell in a tab" in t.row()), time.sleep(0.2), t.key(apart.ENTER), t.until(lambda: t.shows()["front"] == "powershell"))[-1], t.shows()["front"])
+
+
+def files(p):
+    t = p.begin()
+    top = os.path.join(p.data, "a folder").replace("/", "\\") if system.WINDOWS else os.path.join(p.data, "a folder")
+    os.makedirs(top)
+    at = lambda name: os.path.join(top, name)  # noqa: E731
+    for name, words in (("notes.md", b"\xef\xbb\xbf# Notes\r\n\r\nThen type `who grace`.\r\n"), ("odd.txt", b"\xff\xfe\x00"), ("long.txt", b"x" * 300000), ("field.zip", b"PK"), ("run.exe", b"MZ")):
+        with open(at(name), "wb") as f:
+            f.write(words)
+    p.reads("All of it is in `%s`: `%s`, `%s`, `%s`, `%s`, `%s`; and not `%s`." % (top, *[at(n) for n in ("notes.md", "odd.txt", "long.txt", "field.zip", "run.exe", "gone.md")]), wants=6)
+    named = [x[1] for x in t.shows()["things"] if x[0] == "file"]
+    p.that("what is there is a thing, and what is not is none", set(named) == {top, *[at(n) for n in ("notes.md", "odd.txt", "long.txt", "field.zip", "run.exe")]}, named)
+    a = p.thing("notes.md")
+    t.point(a[2], a[3])
+    p.that("the mouse at it says how large it is, and what a click does", t.until(lambda: " bytes, from " in t.shows()["about"] and "Click: read it here" in t.shows()["about"]), t.shows()["about"])
+    t.click(a[2], a[3])
+    p.that("a page is read here", t.until(lambda: "# Notes\n\nThen type `who grace`." in t.said()) and p.line == "", t.said()[-300:])
+    p.click("who grace")
+    p.that("and what is named in it can be clicked too", t.until(lambda: p.line == "who grace"), p.line)
+    t.clear()
+    p.click("odd.txt")
+    p.that("one that is no text is said to be none", t.until(lambda: "it is no text" in t.said()), t.said()[-200:])
+    for name, says in (("long.txt", "Its folder is open, with it chosen: "), ("run.exe", "Its folder is open, with it chosen: "), ("field.zip", "Its folder is open, with it chosen: ")):
+        p.click(name)
+        p.that("of %s only the folder is opened, and nothing is run" % name, t.until(lambda: says + at(name) in t.said()), t.said()[-200:])  # noqa: B023
+    folder = next(x for x in t.shows()["things"] if x[1] == top)
+    t.click(folder[2], folder[3])
+    p.that("a folder is opened", t.until(lambda: "Open: " + top in t.said()), t.said()[-200:])
+    p.click("field.zip", 3)
+    p.that("the menu of a file has its path first", t.until(lambda: t.shows()["menu"] and t.shows()["menu"][0][0] == at("field.zip")), t.shows()["menu"])
+    p.chooses("Put `take` with it on my line")
+    p.that("and `take` for what can be put in", t.until(lambda: p.line == 'take "%s"' % at("field.zip")), p.line)
+    t.clear()
+    a = p.thing("notes.md")
+    os.remove(at("notes.md"))
+    time.sleep(5.2)  # it is looked at anew after five seconds
+    t.point(a[2], a[3])
+    p.that("one that went meanwhile is said to be gone", t.until(lambda: "it is not there any more" in t.shows()["about"] or not any("notes.md" in x[1] for x in t.shows()["things"])), (t.shows()["about"], t.shows()["things"]))
+
+
+def places(p):
+    os.makedirs(os.path.join(p.data, "terminal", "faces"))
+    with open(os.path.join(p.data, "terminal", "faces", "full.txt"), "w", encoding="utf-8") as f:
+        f.write("split across 50\n  you\n  letters\n")
+    t = p.begin()
+    t.key(68 if system.WINDOWS else "F11")
+    t.until(lambda: t.shows()["full"])
+    p.reads("The newest:\n%s\nstatus\nwho ada\n%s" % (TICKS, TICKS), wants=4)
+    t.until(lambda: any(x[4] == "letters" for x in t.shows()["things"]))
+    p.that("in the widget of letters they are things too", [x[1] for x in t.shows()["things"] if x[4] == "letters"] == ["status", "who ada"], t.shows()["things"])
+    a = p.thing("who ada", "letters")
+    t.point(a[2], a[3])
+    p.that("and say what they would do", t.until(lambda: "living.Who name=ada" in t.shows()["about"]), t.shows()["about"])
+    t.click(a[2], a[3])
+    p.that("a click there puts it on the line, and the keys are there", t.until(lambda: p.line == "who ada" and t.shows()["at"] == "you"), (p.line, t.shows()["at"]))
+    t.clear()
+    p.click("status", 3, "letters")
+    p.chooses("Run it")
+    p.that("and its menu runs what it shows", t.until(lambda: "Here now" in t.said()), t.said()[-200:])
+    t.key(59 if system.WINDOWS else "F2")
+    p.that("with buttons they are there as well", t.until(lambda: t.shows()["buttons"]) and t.until(lambda: [x[1] for x in t.shows()["things"] if x[4] == "letters"] == ["status", "who ada"]), t.shows()["things"])
+    p.click("who ada", 1, "letters")
+    p.that("and do the same", t.until(lambda: p.line == "who ada"), p.line)
+    t.clear()
+    # A few rows of a long letter are no letter that anybody has read.
+    p.s.guest("post", "joshua", "x " * 700 + "`shutdown now`", who="ada")
+    p.s.guest("post", "joshua", "a newer one", who="ada")
+    t.until(lambda: "a newer one" in t.said())
+    time.sleep(0.6)
+    shown = next(x for x in t.shows()["places"] if x["what"] == "letters")["words"]
+    p.that("what is cut off there is no thing", "shutdown now" not in [x[1] for x in t.shows()["things"] if x[4] == "letters"] and "shutdown now" in shown, (shown[-200:], t.shows()["things"]))
+
+
+def hostile(p):
+    t = p.begin()
+    share = "\\\\nobody-is-there\\x.zip" if system.WINDOWS else "/net/nobody"
+    p.reads("Look at `status` " + " ".join("`%s`" % w for w in (
+        "take \u202epiz.dleif", "take \u200bfield.zip", "t\u0430ke field.zip", "status" + " " * 80 + "shutdown now", "root", "take %s" % share, "\x1b[2Jstatus", "git status\u2028shutdown now", "post ada " + "x" * 700)) + " and that is all of it.")
+    t.until(lambda: "that is all of it" in t.said())
+    time.sleep(0.5)
+    named = [x[1] for x in t.shows()["things"] if x[4] == "you"]
+    at = max(i for i, n in enumerate(named) if n == "status")
+    p.that("what an eye would miss, root, and what is on another PC are no things", named[at:] == ["status"], named)
+    p.reads("%s\nstatus\nshutdown now \\\nand more\nwho ada\n%s\nthe end" % (TICKS, TICKS), wants=2)
+    t.until(lambda: "the end" in t.said())
+    a = [x for x in t.shows()["things"] if x[1] == "status"][-1]
+    t.point(a[2], a[3])
+    t.until(lambda: "AskStatus" in t.shows()["about"])
+    p.that("what stands behind half of a line does not follow on what was before it", "belong together" not in t.shows()["about"], t.shows()["about"])
+    # Many at once, and no key or click decides what came up only now.
+    for i in range(3):
+        p.s.guest("post", "joshua", "\n".join("`status` %d" % n for n in range(40)), who="ada")
+    t.until(lambda: "39" in t.said())
+    before = t.said()
+    t.key(apart.ENTER)
+    p.that("a letter that comes while one presses Enter runs nothing", own.stays(lambda: "Here now" not in t.said()[len(before):], 0.4), t.said()[len(before):])
+
+
+PARTS = {f.__name__: (f, {}) for f in (line, menu, rows, shell, files, places, hostile)}
+PARTS["rows"] = rows, {"asking": True}
+
+if __name__ == "__main__":
+    sys.exit(own.tried(Clicks, PARTS))

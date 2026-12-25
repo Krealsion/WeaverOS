@@ -43,6 +43,7 @@ public:
   void paste(const std::string& words);
   /// Words typed for the person, as a line that they did not enter; it does not count as used by them for that.
   void types(const std::string& words);
+  void enters(); ///< Enter, for the person who said so
   /// What stands before its cursor in the line that it is in, however many rows that takes; and whether anything stands behind it.
   std::string before_cursor(bool* behind = nullptr) const;
   const Program* program() const { return _program.get(); }

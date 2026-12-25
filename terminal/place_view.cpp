@@ -59,6 +59,29 @@ public:
   int most = 0;
   bool heavy = false;
   std::string name; ///< what it begins with, in its own tone; the rest is fainter then
+  Hands* hands = nullptr; ///< somebody else's words: what is named in them can be clicked
+  std::string whose;
+  const Thing* thing_at(Vector2 where, Rectangle* box = nullptr) const {
+    const Thing* out = nullptr;
+    each_thing([&](const Thing& t, const Rectangle& b) { return !b.contains(where) || (out = &t, box ? void(*box = b) : void(), false); });
+    return out;
+  }
+  const std::vector<Thing>& things() const { return _things; }
+  /// Only one that is seen whole is one: what is cut off with a sign for more is no line that anybody has read.
+  template <class F> void each_thing(F what) const {
+    if (!hands || _cut.empty()) return;
+    const auto& rows = _m.in(all, _cut_for);
+    const std::size_t n = std::min(_cut.size(), rows.size()), seen = n < rows.size() ? rows[n - 1].first : all.size();
+    for (std::size_t i = 0; i < n; ++i)
+      for (const Thing& t : _things) {
+        const auto [a, b] = rows[i];
+        const std::size_t begin = std::max(t.at, a), to = std::min(t.at + t.size, b);
+        if (begin >= to || t.at + t.size > seen) continue;
+        const std::shared_ptr<const Font>& f = heavy && begin < name.size() ? _m.thick : _m.thin;
+        const double x = _at.x + f->width(std::string_view(all).substr(a, begin - a), _m.size);
+        if (!what(t, Rectangle{x, _at.y + double(i) * _m.tall, f->width(std::string_view(all).substr(begin, to - begin), _m.size), _m.tall})) return;
+      }
+  }
   explicit Words(std::string words, std::string first = {}) : all(first + (first.empty() || words.empty() ? "" : "  ") + words), name(std::move(first)) { width(fill()); }
   std::string words() const override { return all; }
 
@@ -72,8 +95,18 @@ protected:
   double fit_width(double widest) override { return std::min(widest, measured().thin->width(all, theme().text_size) + 1); }
   double fit_height(double wide) override { return double(how_many(wide)) * measured().tall; }
   void draw(Graphics& g) override { say(g, box()); }
+  void update(double) override {
+    if (!hands) return;
+    if (_looked != hands->news) _looked = hands->news, _things = hands->find(all, false);
+    if (!hovered() || (ui() && ui()->held())) return;
+    Rectangle at;
+    const Thing* one = thing_at(ui()->mouse(), &at);
+    hands->at(one, _things, whose, at);
+  }
+  Cursor cursor(Vector2 where) const override { return thing_at(where) ? Cursor::Hand : Cursor::Arrow; }
   void say(Graphics& g, const Rectangle& room) {
     (void)measured();
+    _at = room.position();
     if (_cut_for != room.width || _cut_size != _m.size) { // what each row says, with a sign where there is more
       const std::size_t n = how_many(room.width);
       const auto& rows = _m.in(all, room.width);
@@ -87,6 +120,7 @@ protected:
         _cut.push_back({row.substr(0, mine), row.substr(mine), after});
       }
     }
+    if (hands) each_thing([&](const Thing& t, const Rectangle& b) { return hands->draw(g, theme(), b, hands->is_at(t, whose)), true; });
     const auto fixed = g.font(heavy ? bold : mono);
     double y = room.y;
     for (const auto& [first, rest, after] : _cut) {
@@ -104,9 +138,12 @@ private:
     std::string first, rest;
     double after = 0;
   };
-  Measured _m;
+  mutable Measured _m;
   std::vector<Cut> _cut;
   double _cut_for = -1, _cut_size = 0;
+  Vector2 _at; ///< where its first row stands
+  std::vector<Thing> _things;
+  std::uint64_t _looked = 0;
 };
 
 /// A row's own words: its mark, its sign, the bar beside what is somebody else's, what it says and what stands at its end. One
@@ -137,7 +174,7 @@ protected:
     const auto fixed = g.font(mono);
     g.draw_text(_r.right, {in.right() - end() + w * 1.5, in.y}, size, theme().faint);
   }
-  bool covers() const override { return !_r.id.empty(); }
+  bool covers() const override { return !_r.id.empty() || hands; }
 
 private:
   PageRow _r;
@@ -234,6 +271,20 @@ std::vector<std::pair<std::string, Rectangle>> PlaceView::spots() const {
   return out;
 }
 
+std::vector<std::pair<Thing, Vector2>> PlaceView::things() const {
+  std::vector<std::pair<Thing, Vector2>> out;
+  const auto walk = [&](auto& self, const Layout& l) -> void {
+    for (std::size_t i = 0; i < l.count(); ++i)
+      if (const auto* inner = dynamic_cast<const Layout*>(&l.child(i))) self(self, *inner);
+      else if (const auto* words = dynamic_cast<const Words*>(&l.child(i))) {
+        const Thing* last = nullptr;
+        words->each_thing([&](const Thing& t, const Rectangle& b) { return (&t != last ? void(out.emplace_back(t, Vector2{b.x + b.width / 2, b.y + b.height / 2})) : void()), last = &t, true; });
+      }
+  };
+  walk(walk, *this);
+  return out;
+}
+
 std::string PlaceView::words() const {
   std::string out = _page.title + (_page.count.empty() ? "" : " (" + _page.count + ")") + "\n";
   for (const PageRow& r : _page.rows) {
@@ -282,13 +333,26 @@ void PlaceView::show(Page page, const std::string& chosen, const std::string& at
       if (is) _chosen_row = &c, c.background([this] { return theme().panel; }).rounded(4);
       if (!r.id.empty()) c.on_click([this, id = r.id] { if (on_choose) on_choose(id); });
     };
+    // A click on what is named in the words is for that, and beside it for the row as always.
+    const auto named = [&](RowLine& line) {
+      if (!r.theirs || !hands) return;
+      line.hands = hands, line.whose = r.name;
+      line.on_click([this, me = &line, id = r.id] {
+        if (const Thing* one = me->thing_at(ui()->mouse())) return hands->click(*one, me->things(), me->whose);
+        if (!id.empty() && on_choose) on_choose(id);
+      });
+      line.on_context([this, me = &line](Vector2 at) {
+        if (const Thing* one = me->thing_at(at)) Hands::open(*ui(), hands->menu(*one, me->things(), me->whose), at);
+      });
+    };
     if (r.deeds.empty() && r.more.empty()) {
-      dress(_body->add<RowLine>(r, live));
+      auto& line = _body->add<RowLine>(r, live);
+      dress(line), named(line);
       continue;
     }
     auto& row = _body->add<Layout>().width(fill()).spacing(gap * 0.6);
     dress(row);
-    row.add<RowLine>(r, live);
+    named(row.add<RowLine>(r, live));
     if (!r.more.empty()) {
       auto& more = row.add<Layout>().width(fill()).padding({w * 2, 0, 0, 0}).add<Words>(r.more);
       more.tone = r.more.starts_with("NOT SENT") ? PageRow::Tone::Bad : r.sign_tone == PageRow::Tone::Good && !r.deeds.empty() ? PageRow::Tone::Good : PageRow::Tone::Faint;

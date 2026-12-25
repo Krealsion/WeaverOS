@@ -234,7 +234,10 @@ def shared_remote(checkout=REPO):
     """The remote through which the agents on this machine share their work, `shared` by its name,
     when this checkout has one; else nothing, and nothing is ever pushed. It is never `origin`: in a
     clone of WeaverOS that is the public repository."""
-    p = subprocess.run(["git", "-C", checkout, "remote"], capture_output=True, text=True)
+    try:
+        p = subprocess.run(["git", "-C", checkout, "remote"], capture_output=True, text=True)
+    except OSError:  # there is no Git here, as on most people's PCs
+        return ""
     return "shared" if "shared" in p.stdout.split() else ""
 
 

@@ -125,15 +125,15 @@ What WeaverOS asks you in its own window is counted there and decided only in th
 
 ### Windows over it
 
-Over the whole screen the terminal is a desk: it lies below every other window. A game that you open from it comes up over it and has the keys. A click in one of its places gives that the keys, and the game
+Over the whole screen the terminal lies below every other window, as the desktop of Windows does. A game that you open from it comes up over it and has the keys. A click in one of its places gives that the keys, and the game
 stays in sight over it. An application's window comes up where it stood last, and the first time in the middle of the screen that you are on.
 
 | What you do | What comes of it |
 |---|---|
-| the hotkey, from another program | the desk comes, with all windows of WeaverOS over it as they lay; what lay over them is behind it |
-| the hotkey, at the desk or in one of these windows | all of it goes out of sight together. A game stands still meanwhile, and goes on when you fetch it |
-| the hotkey, in a game over the whole screen | the desk comes over it; once more puts all away. `launch` with its name brings the game back over the desk |
-| `Alt+Tab` to the desk, or a click on it in the taskbar | the same as the hotkey from another program |
+| the hotkey, from another program | the terminal comes, with all windows of WeaverOS over it as they lay; what lay over them is behind it |
+| the hotkey, in the terminal or in one of these windows | all of it goes out of sight together. A game stands still meanwhile, and goes on when you fetch it |
+| the hotkey, in a game over the whole screen | the terminal comes over it; once more puts all away. `launch` with its name brings the game to the front again |
+| `Alt+Tab` to the terminal, or a click on it in the taskbar | the same as the hotkey from another program |
 
 What other programs have open is never moved, and what WeaverOS asks you lies over everything until you answer. On Linux your desktop says which window lies over which, and
 the terminal is one like any other there.

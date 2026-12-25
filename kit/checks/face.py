@@ -136,7 +136,7 @@ def places(p):
         t.until(lambda: t.shows()["marks"]["line-right"] == "F9")
     for _ in range(3):
         t.key(RIGHT, apart.ALT, apart.SHIFT) if system.WINDOWS else t.key(F9)
-    p.that("Alt+Shift+Right moves the line between them", t.until(lambda: t.shows()["places"][0]["wide"] >= wide + 80), t.shows()["places"][0])
+    p.that("Alt+Shift+Right moves the line between them", t.until(lambda: t.shows()["places"][0]["wide"] >= wide + 10), t.shows()["places"][0])
     t.key(LEFT, apart.ALT)
     p.that("Alt+Left goes back to the line, where one types on", t.until(lambda: t.shows()["at"] == "you") and (t.send(1, " more"), t.until(lambda: t.shows()["line"] == "half a line more"))[1], t.shows()["line"])
     t.key(digit(2), apart.ALT)

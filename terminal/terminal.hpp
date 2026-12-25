@@ -18,6 +18,7 @@
 #include "outbox_watch.hpp"
 #include "pane.hpp"
 #include "place.hpp"
+#include "hands_view.hpp"
 #include "place_view.hpp"
 #include "steps.hpp"
 #include "window.hpp"
@@ -133,6 +134,8 @@ private:
   struct InPlace {
     PlaceView* view = nullptr;
     bool full = false;      ///< of the whole screen's arrangement
+    zen::Rectangle box;     ///< where it stands
+    bool away = false;      ///< the window is too small for it
     std::string chosen, open;
     bool settings = false;  ///< its options stand there instead
     std::vector<std::string> ids; ///< of its rows, as they were last
@@ -160,6 +163,15 @@ private:
   void changed(const std::string& name, const Arrangement& was, const std::string& run = {});
   void take_back();
   void do_again();
+  double line_wide() const;               ///< from place to place, with the line in the middle of it
+  Arrangement::Least least_room() const; ///< for the letters as they are now
+  void move_line(int line, Way way, double by); ///< by a key, exactly so many pixels
+  void keys_back();
+  void take_line(std::size_t which, zen::Vector2 at);
+  void even_line(std::size_t which);
+  void drag_on(zen::Vector2 at);
+  void let_go_of_it(bool as_it_was); ///< `as_it_was`: nothing comes of it
+  std::vector<std::pair<zen::Component*, zen::Rectangle>> lay_hands(const zen::Rectangle& room);
   void came_back(const Arrangement& was); ///< all is shown as the arrangement is, which was that one
   void look_at_hands();
   void notice(std::string words); ///< at the top of the window, for some seconds
@@ -374,6 +386,20 @@ private:
   zen::Layout* _you = nullptr;
   zen::Rectangle _you_box; ///< where that stands in the window
   std::array<Arranged, 2> _arranged; ///< the strip's, and the whole screen's
+  Hands* _hands = nullptr;
+  std::vector<Arrangement::Line> _lines; ///< as they stand in the window now
+  std::vector<Hold*> _grips;             ///< one for each
+  struct Drag {
+    Hold* by = nullptr;
+    int line = -1;
+    zen::Vector2 from; ///< where the button went down: each movement is worked out from there
+    double off = 0;    ///< of the mouse in the line, then
+    Arrangement was;
+    bool goes = false; ///< it is no click any more
+  };
+  std::optional<Drag> _drag;
+  int _keys_at = 0; ///< the place that had them before the mouse went down
+  bool _wrote = false; ///< and it was one's own line in it
   std::string _notice;
   std::chrono::steady_clock::time_point _noticed{};
   std::map<int, InPlace> _in;

@@ -2,6 +2,7 @@
 #include "line_words.hpp"
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <format>
 #include <sstream>
@@ -125,34 +126,125 @@ bool Arrangement::close(int place) {
   return true;
 }
 
-bool Arrangement::move_line(int place, Way way, double by) {
+namespace {
+/// Two places behind the point: on a screen of 5000 pixels that is a quarter of one, so that each pixel can be meant.
+double share_as_kept(double share) { return std::clamp(std::round(share * 100) / 100, Arrangement::least_share, Arrangement::most_share); }
+} // namespace
+
+int Arrangement::line_of(int place, Way way) const {
   const bool down = way == Way::Up || way == Way::Down;
-  for (int at = find(place); at >= 0; at = _nodes[std::size_t(at)].up) {
-    Node& n = _nodes[std::size_t(at)];
-    if (n.place > 0 || n.down != down) continue;
-    const double was = n.share;
-    n.share = std::clamp(std::round(n.share + (way == Way::Right || way == Way::Down ? by : -by)), 10.0, 90.0);
-    return n.share != was;
+  for (int at = find(place); at >= 0; at = _nodes[std::size_t(at)].up)
+    if (const Node& n = _nodes[std::size_t(at)]; n.place == 0 && n.down == down) return at;
+  return -1;
+}
+bool Arrangement::move_line(int place, Way way, double by) {
+  const int at = line_of(place, way);
+  if (at < 0) return false;
+  double& share = _nodes[std::size_t(at)].share;
+  const double was = share;
+  share = share_as_kept(share + (way == Way::Right || way == Way::Down ? by : -by));
+  return share != was;
+}
+bool Arrangement::line_to(const Line& line, double at) {
+  if (line.id < 0 || std::size_t(line.id) >= _nodes.size() || _nodes[std::size_t(line.id)].place > 0) return false;
+  const double start = line.down ? line.room.y : line.room.x, all = (line.down ? line.room.height - line.gap.height : line.room.width - line.gap.width);
+  if (all <= 0) return false;
+  double& share = _nodes[std::size_t(line.id)].share;
+  const double was = share;
+  share = share_as_kept((std::clamp(at, line.from, std::max(line.from, line.to)) - start) / all * 100);
+  return share != was;
+}
+bool Arrangement::even(int line) {
+  if (line < 0 || std::size_t(line) >= _nodes.size() || _nodes[std::size_t(line)].place > 0) return false;
+  const bool down = _nodes[std::size_t(line)].down;
+  // Three side by side are a split in a split: how many stand on each side of this line, so many parts it has.
+  const auto many = [&](auto& self, int node) -> int {
+    const Node& n = _nodes[std::size_t(node)];
+    return n.place > 0 || n.down != down ? 1 : self(self, n.a) + self(self, n.b);
+  };
+  Node& n = _nodes[std::size_t(line)];
+  const int a = many(many, n.a), b = many(many, n.b);
+  const double was = n.share;
+  n.share = share_as_kept(100.0 * a / (a + b));
+  return n.share != was;
+}
+double Arrangement::share(int line) const { return line >= 0 && std::size_t(line) < _nodes.size() ? _nodes[std::size_t(line)].share : 0; }
+
+void Arrangement::touching(int node, bool down, bool last, std::string& out) const {
+  const Node& n = _nodes[std::size_t(node)];
+  if (n.place > 0) {
+    const WidgetKind* kind = widget_named(n.what);
+    out += (out.empty() ? "" : ", ") + std::string(n.what == "choose" || !kind ? "an empty place" : kind->name);
+    return;
   }
-  return false;
+  if (n.down != down || !last) touching(n.a, down, last, out);
+  if (n.down != down || last) touching(n.b, down, last, out);
+}
+std::string Arrangement::between(int line) const {
+  if (line < 0 || std::size_t(line) >= _nodes.size() || _nodes[std::size_t(line)].place > 0) return {};
+  const Node& n = _nodes[std::size_t(line)];
+  std::string a, b;
+  touching(n.a, n.down, true, a), touching(n.b, n.down, false, b);
+  return a + " and " + b;
 }
 
-void Arrangement::lay(int node, const Rectangle& room, double between, std::vector<Put>& out) const {
+bool Arrangement::has_you(int node) const {
   const Node& n = _nodes[std::size_t(node)];
-  if (n.place > 0) return void(out.push_back({n.place, room}));
-  Rectangle a = room, b = room;
-  if (n.down) {
-    a.height = std::round((room.height - between) * n.share / 100);
-    b.y = a.bottom() + between, b.height = std::max(0.0, room.bottom() - b.y);
-  } else {
-    a.width = std::round((room.width - between) * n.share / 100);
-    b.x = a.right() + between, b.width = std::max(0.0, room.right() - b.x);
-  }
-  lay(n.a, a, between, out), lay(n.b, b, between, out);
+  return n.place > 0 ? n.what == "you" : has_you(n.a) || has_you(n.b);
 }
-std::vector<Arrangement::Put> Arrangement::boxes(const Rectangle& room, double between) const {
+
+/// A window that is laid out: what it is laid out with, and what comes of it.
+struct Arrangement::Laid {
+  double between = 0;
+  Least least;
+  std::vector<Put>* places = nullptr;
+  std::vector<Line>* lines = nullptr;
+};
+
+zen::Vector2 Arrangement::need(int node, const Laid& with) const {
+  const Node& n = _nodes[std::size_t(node)];
+  if (n.place > 0) return n.what == "you" ? with.least.you : with.least.title;
+  const zen::Vector2 a = need(n.a, with), b = need(n.b, with);
+  return n.down ? zen::Vector2{std::max(a.x, b.x), a.y + with.between + b.y} : zen::Vector2{a.x + with.between + b.x, std::max(a.y, b.y)};
+}
+
+void Arrangement::lay(int node, const Rectangle& room, Laid& out, bool away) const {
+  const Node& n = _nodes[std::size_t(node)];
+  if (n.place > 0) {
+    if (out.places) out.places->push_back({n.place, room, n.what != "you" && room.height < out.least.open, away});
+    return;
+  }
+  if (away) return lay(n.a, room, out, true), lay(n.b, room, out, true);
+  const zen::Vector2 need_a = need(n.a, out), need_b = need(n.b, out);
+  const double all = std::max(0.0, (n.down ? room.height : room.width) - out.between);
+  double from = n.down ? need_a.y : need_a.x, to = all - (n.down ? need_b.y : need_b.x);
+  if (from > to) { // there is no room for both: who types has it, and else the first
+    const Rectangle nowhere{room.x, room.y, 0, 0};
+    const bool b_has_it = has_you(n.b);
+    return lay(n.a, b_has_it ? nowhere : room, out, b_has_it), lay(n.b, b_has_it ? room : nowhere, out, !b_has_it);
+  }
+  double at = std::clamp(std::round(all * n.share / 100), from, to);
+  if (n.down) { // one that would show no row is its title alone; of two such the second
+    const auto folds = [&](int child, double tall) { return _nodes[std::size_t(child)].place > 0 && _nodes[std::size_t(child)].what != "you" && tall < out.least.open; };
+    if (folds(n.b, all - at)) at = std::max(at, all - out.least.title.y);
+    else if (folds(n.a, at)) at = std::min(at, out.least.title.y);
+  }
+  Rectangle a = room, b = room, gap = room;
+  if (n.down) a.height = at, gap.y = a.bottom(), gap.height = out.between, b.y = gap.y + out.between, b.height = std::max(0.0, room.bottom() - b.y);
+  else a.width = at, gap.x = a.right(), gap.width = out.between, b.x = gap.x + out.between, b.width = std::max(0.0, room.right() - b.x);
+  if (out.lines) out.lines->push_back({node, n.down, gap, room, (n.down ? room.y : room.x) + from, (n.down ? room.y : room.x) + to});
+  lay(n.a, a, out), lay(n.b, b, out);
+}
+std::vector<Arrangement::Put> Arrangement::boxes(const Rectangle& room, double between, const Least& least) const {
   std::vector<Put> out;
-  lay(_root, room, between, out);
+  Laid laid{between, least, &out, nullptr};
+  lay(_root, room, laid);
+  return out;
+}
+std::vector<Arrangement::Line> Arrangement::lines(const Rectangle& room, double between, const Least& least) const {
+  std::vector<Line> out;
+  Laid laid{between, least, nullptr, &out};
+  lay(_root, room, laid);
   return out;
 }
 
@@ -195,6 +287,14 @@ void Arrangement::set(int place, const std::string& name, const std::string& val
 
 // ---- as a file ----
 
+namespace {
+/// "26" or "26.4", whatever a PC's own way of writing numbers is.
+bool number_of(const std::string& words, double* out) {
+  const auto [end, wrong] = std::from_chars(words.data(), words.data() + words.size(), *out);
+  return wrong == std::errc{} && end == words.data() + words.size() && std::isfinite(*out);
+}
+} // namespace
+
 void Arrangement::write(int node, int deep, std::string& out) const {
   const Node& n = _nodes[std::size_t(node)];
   out += std::string(std::size_t(deep) * 2, ' ');
@@ -204,7 +304,7 @@ void Arrangement::write(int node, int deep, std::string& out) const {
     out += "\n";
     return;
   }
-  out += std::format("split {} {:.0f}\n", n.down ? "down" : "across", n.share);
+  out += std::format("split {} {:.6g}\n", n.down ? "down" : "across", n.share);
   write(n.a, deep + 1, out), write(n.b, deep + 1, out);
 }
 std::string Arrangement::to_text(const std::string& about) const {
@@ -269,9 +369,10 @@ Arrangement Arrangement::from_text(const std::string& text, const std::string& n
       const std::string way = r.words.size() > 1 ? small(r.words[1]) : "";
       if (way != "across" && way != "down") wrong(r.number, "`split` is `split across 50` or `split down 50`");
       n.down = way == "down";
-      const double share = r.words.size() > 2 ? std::atof(r.words[2].c_str()) : 50;
-      if (share < 10 || share > 90) wrong(r.number, "the first of two has from 10 to 90 of a hundred");
-      n.share = std::clamp(share >= 1 ? std::round(share) : 50, 10.0, 90.0);
+      double share = 50;
+      if (r.words.size() > 2 && !number_of(r.words[2], &share)) wrong(r.number, "`" + harmless(r.words[2]) + "` is no number"), share = 50;
+      else if (share < least_share || share > most_share) wrong(r.number, "the first of two has from 1 to 99 of a hundred");
+      n.share = share_as_kept(share);
       out._nodes.push_back(n);
       const int me = int(out._nodes.size()) - 1;
       const int a = self(self, me, r.deep + 1, false), b = self(self, me, r.deep + 1, false);

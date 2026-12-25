@@ -192,8 +192,11 @@ Terminal::Terminal() {
   head.add<Text>([this] { return _notice; }).color([this] { return amber(theme); }).font(mono).name("notice");
   head.add<Space>().width(fill());
   _bar = &head.add<Layout>().horizontal().spacing(14);
-  _places = &root.add<Places>();
+  auto& over_another = root.add<Layout>().stacked().size(fill(), fill());
+  _places = &over_another.add<Places>();
   _places->boxes = [this](const Rectangle& room) { return lay_places(room); };
+  _hands = &over_another.add<Hands>();
+  _hands->boxes = [this](const Rectangle& room) { return lay_hands(room); };
   auto& you = _places->add<Layout>().width(fill()).height(fill()).spacing(6).shown_when([this] { return _front < 0; });
   _you = &you;
   _back = &you.add<Scrollback>();
@@ -527,6 +530,10 @@ void Terminal::update(double dt) {
   const auto wanted = [&](const char* id) {
     return _keys.pressed(id, strokes, _front >= 0 && !beside) && (_front >= 0 || beside || std::ranges::none_of(_keys.chords(id), [&](const Chord& c) { return _aliases.for_key(name_of(c)); }));
   };
+  if (_drag) { // it is put down first
+    if (std::ranges::any_of(strokes, [](const Stroke& s) { return s.key == Key::Escape; })) let_go_of_it(true);
+    return write_told();
+  }
   if (!covered) {
     if (wanted("next-tab")) return to_next(false), write_told(); // from You it is the line's to say
     if (wanted("tab-before")) return to_next(true), write_told();
@@ -1656,6 +1663,8 @@ void Terminal::write_told() {
       for (const auto& [words, box] : in->second.view->spots()) spots.push(Kept::List{Kept(words), Kept(box.x + box.width / 2), Kept(box.y + box.height / 2)});
     one["spots"] = std::move(spots);
     one["x"] = std::int64_t(p.box.x), one["y"] = std::int64_t(p.box.y), one["wide"] = std::int64_t(p.box.width), one["tall"] = std::int64_t(p.box.height);
+    const Rectangle& is = in == _in.end() ? _you_box : in->second.box; // in the window's own pixels
+    one["box"] = Kept::List{Kept(is.x), Kept(is.y), Kept(is.width), Kept(is.height)}, one["folded"] = in != _in.end() && in->second.view->folded();
     there.push(std::move(one));
   }
   if (const auto in = _in.find(over_all); in != _in.end()) {
@@ -1676,6 +1685,16 @@ void Terminal::write_told() {
     bar.push(std::move(one));
   }
   all["bar"] = std::move(bar);
+  Kept lines(Kept::List{});
+  for (const Arrangement::Line& l : _lines) {
+    Kept one(Kept::Map{});
+    one["between"] = arrangement().between(l.id), one["down"] = l.down, one["share"] = arrangement().share(l.id);
+    one["x"] = l.gap.x, one["y"] = l.gap.y, one["wide"] = l.gap.width, one["tall"] = l.gap.height;
+    lines.push(std::move(one));
+  }
+  all["lines"] = std::move(lines), all["held"] = _drag && _drag->goes;
+  const Cursor pointer = _hands->pointer();
+  all["pointer"] = pointer == Cursor::Across ? "across" : pointer == Cursor::Down ? "down" : pointer == Cursor::Hand ? "hand" : pointer == Cursor::Words ? "words" : "arrow";
   all["wide"] = width(), all["tall"] = height();
   all["rests"] = rests, all["alone"] = _alone ? arrangement().what(_alone) : "";
   all["line"] = _text;

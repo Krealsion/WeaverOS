@@ -90,7 +90,7 @@ void Terminal::read_arrangements(bool first) {
     const auto t = fs::last_write_time(file, none);
     const auto stamp = none ? fs::file_time_type{} : t;
     Arranged& it = _arranged[full];
-    if (!first && stamp == it.stamp) continue;
+    if (!first && (stamp == it.stamp || _drag)) continue; // what a hand holds is not taken out of it
     it.stamp = stamp;
     std::vector<std::string> troubles;
     const Arrangement was = it.is;
@@ -156,6 +156,7 @@ int Terminal::at_place() const {
 }
 void Terminal::go_to(int place) {
   if (_alone && _alone != place) _alone = 0; // one that has the keys is in sight
+  if (const auto at = _in.find(place); at != _in.end() && at->second.away) _alone = place; // also where the window has no room for it
   if (const auto at = _in.find(place); at != _in.end()) at->second.view->focus();
   else if (_front < 0) _line->focus();
   else // a program has the keys, once nothing of ours has
@@ -165,9 +166,10 @@ void Terminal::go_to(int place) {
 }
 
 std::vector<std::pair<Component*, Rectangle>> Terminal::lay_places(const Rectangle& room) {
-  const double between = std::round(11 * _larger);
+  const double between = line_wide();
+  const Arrangement::Least least = least_room();
   std::vector<std::pair<Component*, Rectangle>> out;
-  _places->lines.clear();
+  _places->lines.clear(), _lines.clear();
   if (const auto help = _in.find(over_all); help != _in.end()) {
     // Over all of them: they are there still, and out of sight.
     const Rectangle away{room.x, room.bottom() + 5000, 10, 10};
@@ -178,19 +180,16 @@ std::vector<std::pair<Component*, Rectangle>> Terminal::lay_places(const Rectang
     return out;
   }
   if (!arrangement().has(_alone)) _alone = 0;
-  for (auto p : arrangement().boxes(room, between)) {
+  if (!_alone) _lines = arrangement().lines(room, between, least);
+  for (const Arrangement::Line& l : _lines)
+    _places->lines.push_back(l.down ? Rectangle{l.gap.x, std::round(l.gap.center().y), l.gap.width, 1} : Rectangle{std::round(l.gap.center().x), l.gap.y, 1, l.gap.height});
+  for (auto p : arrangement().boxes(room, between, least)) {
     if (_alone && p.place != _alone) p.box = {room.x, room.bottom() + 5000, 10, 10}; // it is there still, and out of sight
     else if (_alone) p.box = room;
+    else if (p.away) p.box = {room.x, room.bottom() + 5000, std::max(200.0, room.width), 200};
     const Rectangle& b = p.box;
-    if (_alone) {
-      if (arrangement().what(p.place) == "you") _you_box = b, out.emplace_back(_you, b);
-      else if (const auto at = _in.find(p.place); at != _in.end()) out.emplace_back(at->second.view, b);
-      continue;
-    }
-    if (b.right() < room.right() - 2) _places->lines.push_back({std::round(b.right() + between / 2), b.y, 1, b.height});
-    if (b.bottom() < room.bottom() - 2) _places->lines.push_back({b.x, std::round(b.bottom() + between / 2), b.width, 1});
     if (arrangement().what(p.place) == "you") _you_box = b, out.emplace_back(_you, b);
-    else if (const auto at = _in.find(p.place); at != _in.end()) out.emplace_back(at->second.view, b);
+    else if (const auto at = _in.find(p.place); at != _in.end()) at->second.view->fold(p.folded && !_alone), at->second.box = b, at->second.away = p.away && !_alone, out.emplace_back(at->second.view, b);
   }
   return out;
 }
@@ -219,10 +218,8 @@ bool Terminal::places_hear(const std::function<bool(const char*)>& wanted, const
       if (const int to = a.beside(here, way); to >= 0) go_to(to);
       return true;
     }
-    if (wanted(line)) {
-      const Arrangement was = a;
-      return (void)(a.move_line(here, way, 3) && (changed("the line beside " + called(a, here) + " moved", was, "line"), true)), true;
-    }
+    for (const Stroke& s : strokes) // held, it goes on
+      if (std::ranges::any_of(_keys.chords(line), [&](const Chord& c) { return c.is(s); })) return move_line(a.line_of(here, way), way, std::round(8 * _larger)), true;
   }
   if (wanted("close-place")) return close_place(here), true;
   // Alt+1 and on: by the number that stands at its title.

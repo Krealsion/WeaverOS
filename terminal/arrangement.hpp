@@ -4,7 +4,7 @@
 // is in here, so a test reaches all of it. As a file it is rows, each a place, and what stands deeper is in it:
 //
 //     buttons = no
-//     split across 26        left of the line are 26 of a hundred
+//     split across 26.4      left of the line are 26.4 of a hundred
 //       split down 60
 //         decisions
 //         letters  show=20
@@ -51,13 +51,42 @@ public:
   static Arrangement from_text(const std::string& text, const std::string& name, std::vector<std::string>* troubles);
   std::string to_text(const std::string& about = {}) const;
 
+  /// What places take at least, in the window's own pixels, so that in a small one there is a line to type at all the same.
+  /// It goes before the shares for as long as it has to, and nothing of it is ever written down.
+  struct Least {
+    zen::Vector2 title{}; ///< one that is folded to its title
+    double open = 0;      ///< one that is lower than this is folded, and what is beside it has the rest
+    zen::Vector2 you{};   ///< where one types
+  };
   struct Put {
     int place = 0;
     zen::Rectangle box;
+    bool folded = false; ///< to its title
+    bool away = false;   ///< there is not even room for that
   };
   /// Each place and where it is in this room, in the order in which one reads: `between` is left between two.
-  std::vector<Put> boxes(const zen::Rectangle& room, double between) const;
-  /// The lines between places, for who drags one: along which way, and the room on both sides of it.
+  std::vector<Put> boxes(const zen::Rectangle& room, double between, const Least& least) const;
+  std::vector<Put> boxes(const zen::Rectangle& room, double between) const { return boxes(room, between, Least{}); }
+
+  /// A line between two sides, each a place or several of them. Its number holds until something is split, moved or closed.
+  struct Line {
+    int id = -1;
+    bool down = false;    ///< its sides are one above the other, so that it goes across and is moved down and up
+    zen::Rectangle gap;   ///< between its sides
+    zen::Rectangle room;  ///< of both
+    double from = 0, to = 0; ///< where the gap may begin
+    double at() const { return down ? gap.y : gap.x; }
+  };
+  std::vector<Line> lines(const zen::Rectangle& room, double between, const Least& least) const;
+  /// The gap of this line begins there from now on, as near as it may. Whether that is another share than it was.
+  bool line_to(const Line& line, double at);
+  /// As much room for each of those beside one another that way.
+  bool even(int line);
+  /// The line that a key of this place moves: the nearest one that lies that way across, or -1.
+  int line_of(int place, Way way) const;
+  /// "Decisions and Letters": the places that touch it.
+  std::string between(int line) const;
+  double share(int line) const;
   std::size_t count() const;
   int you() const;
   bool has(int place) const;
@@ -66,6 +95,7 @@ public:
   /// A place split in two: what it holds stays left or on top, and `what` comes in the other. Its number, or -1.
   int split(int place, bool down, const std::string& what);
   bool close(int place); ///< never the one with `you`
+  static constexpr double least_share = 1, most_share = 99; ///< hundredths
   /// The line that lies nearest that way moves that way, by so many hundredths.
   bool move_line(int place, Way way, double by);
   /// The place one comes to from here, going that way; -1 when there is none.
@@ -90,7 +120,11 @@ private:
     bool operator==(const Node&) const = default;
   };
   int find(int place) const;
-  void lay(int node, const zen::Rectangle& room, double between, std::vector<Put>& out) const;
+  struct Laid;
+  void lay(int node, const zen::Rectangle& room, Laid& out, bool away = false) const;
+  zen::Vector2 need(int node, const Laid& with) const;
+  bool has_you(int node) const;
+  void touching(int node, bool down, bool last, std::string& out) const; ///< the names along that side of it
   void write(int node, int deep, std::string& out) const;
   std::vector<Node> _nodes;
   int _root = 0, _next = 1;

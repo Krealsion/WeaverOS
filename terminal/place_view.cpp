@@ -330,7 +330,7 @@ void add_deeds(Layout& to, const std::vector<Deed>& deeds, bool buttons, std::fu
 PlaceView::PlaceView() {
   size(fill(), fill());
   _head = &add<Layout>().horizontal().width(fill());
-  _middle = &add<Layout>().horizontal().size(fill(), fill());
+  _middle = &add<Layout>().horizontal().size(fill(), fill()).shown_when([this] { return !_folded; });
   _body = &_middle->add<ScrollView>();
   _body->size(fill(), fill());
   _side = &_middle->add<ScrollView>();
@@ -349,7 +349,8 @@ PlaceView::PlaceView() {
   _own->add<Text>([this] { return _page.own.does ? _page.own.does() : std::string(); }).font(mono).faint().width(fill()).shown_when([this] { return writing() || !_own_line->text().empty(); });
   _below = &_body->add<Layout>().width(fill());
   // What can be done with the place itself is there where the keys or the mouse are, and its room is always kept.
-  _foot = &add<Layout>().wrap().width(fill());
+  // Where there is little room the rows have it.
+  _foot = &add<Layout>().wrap().width(fill()).shown_when([this] { return !_folded && (box().height <= 0 || box().height > font(mono)->line_height(theme().text_size) * 11); });
   _foot->faded([this] { return has_keys() || hovered() ? 1.0 : 0.0; });
 }
 
@@ -576,7 +577,7 @@ void PlaceView::draw(Graphics& g) {
   // Under the title, brighter where the keys are.
   const double y = _head->box().bottom() + std::round(theme().text_size * 0.12);
   g.fill_rectangle({box().x, y, box().width, has_keys() ? 2.0 : 1.0}, has_keys() ? theme().accent : theme().line);
-  if (_page.beside.empty()) return;
+  if (_page.beside.empty() || _folded) return;
   const Rectangle &a = _body->box(), &b = _side->box(); // between the two halves
   if (b.x > a.x) g.fill_rectangle({std::round((a.right() + b.x) / 2), a.y, 1, a.height}, theme().line);
   else g.fill_rectangle({a.x, std::round((a.bottom() + b.y) / 2), a.width, 1}, theme().line);

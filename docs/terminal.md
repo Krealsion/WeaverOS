@@ -116,13 +116,16 @@ was said. While your keys are there no row changes its place: what is new comes 
 
 You need no session to answer. What you say is kept in `terminal\answers.jsonl`, and goes to your agent as a letter once there is one. [How an agent writes its side](agents.md#what-an-agent-asks-you-in-the-terminal) is a page for it.
 
+**The lines between places are dragged with the mouse.** Over one the pointer changes and the line lights up. `Escape` while you hold it leaves it as it was, and a double click gives what stands beside it
+as much room on each side. In a window that is too small for all of them, places fold to their titles and open again when there is room; your line always keeps some. Nothing of that is written into your file.
+
 **The keys are at one place at a time**, and the title of that one has a bright line. `Alt+1` and on goes to a place by its number, `Alt` with an arrow to the one beside it, a click
 too, and `Escape` back to your line. In a place `o` has its options, `w` puts something else there, and `x` closes it.
 
 | Key | What it does |
 |---|---|
 | `Alt+Shift+Plus`, `Alt+Shift+Minus` | another place to the right of this one, or under it |
-| `Alt+Shift` with an arrow | moves the line between two places |
+| `Alt+Shift` with an arrow | moves the line between two places by a few pixels, and goes on while it is held |
 | `Alt+Shift+Z`, `Alt+Shift+Y` | takes back the last change of all this, and does it again. The top of the window says which that was. `Ctrl+Z` stays your line's |
 | `Alt+Enter` | this place over all of the window, and back |
 | `F2` | buttons, or rows with the same marks on them: the same places, and nothing is lost |

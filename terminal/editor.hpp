@@ -42,6 +42,10 @@ public:
   /// A line that somebody else handed in. Ctrl+Z goes no further back than to it, and never has it back once it is gone: it would
   /// stand there as the person's own then.
   void hand(std::string words);
+  /// It is about another text from here on, whose changes are its own: Ctrl+Z never brings one into the other.
+  void turn_to(std::string* text);
+  /// Strokes that came in the same step as the key that brought the keyboard here: they are its next ones.
+  void take(std::vector<Stroke> next) { _waits.insert(_waits.end(), next.begin(), next.end()); }
   zen::Key back_key = zen::Key::Z, forth_key = zen::Key::Y; ///< with Ctrl; which they are goes by the keyboard's letters
   std::size_t caret() const { return _caret; }
   /// Enter went down, and was not already down when the window came up.

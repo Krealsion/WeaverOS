@@ -97,7 +97,7 @@ ZEN_TEST("what an answer raised stands with it, and nothing goes round in a ring
   ZEN_CHECK_SAME(as_text(of(asks(1, 2) + "," + asks(2, 1) + "," + asks(3, 3) + "," + asks(4, 99) + "," + asks(6, -1))), "1 2 |3 |4 |6 |");
 }
 
-ZEN_TEST("what was said here was heard once it stands in the talk") {
+ZEN_TEST("what was said here was heard once it stands in the talk, whatever the clocks say") {
   const auto heard = [](const std::string& row_is, std::vector<Sent> all) {
     const Outbox o = of(row_is);
     std::vector<const Sent*> to;
@@ -107,17 +107,23 @@ ZEN_TEST("what was said here was heard once it stands in the talk") {
       for (const bool is : heard_of(o.questions[0], to)) out += is ? "x" : "-";
     return out;
   };
-  const auto sent = [](const char* words, const char* at = "2026-12-25 00:20:41") { return Sent{.question = "q1", .words = words, .at = at, .asked = {}, .since = {}}; };
+  const auto sent = [](const char* words, int had, const char* over = "") { return Sent{.question = "q1", .words = words, .at = "2026-12-25 00:20:41", .asked = {}, .since = {}, .had = had, .over = over}; };
   const auto talk = [](const std::string& more) { return row(1, "\"ask\": \"So?\", \"talk\": [" + said("vision", "asks", "So?") + "," + said("krealsion", "answers", "yes") + "," + said("vision", "asks", "Sure?", "2026-12-25 00:16") + more + "]"); };
-  ZEN_CHECK_SAME(heard(talk(""), {sent("q1: a) yes")}), "-"); // that one is from before
-  ZEN_CHECK_SAME(heard(talk("," + said("krealsion", "answers", "yes", "2026-12-25 00:20")), {sent("q1: a) yes")}), "x");
-  ZEN_CHECK_SAME(heard(talk("," + said("krealsion", "answers", "yes", "2026-12-25 00:20")), {sent("q1: a) yes"), sent("q1 says: and the garden")}), "x-");
-  ZEN_CHECK_SAME(heard(talk("," + said("krealsion", "answers", "they want it", "2026-12-25 00:21")), {sent("q1: a) yes")}), "x"); // written down in other words
-  ZEN_CHECK_SAME(heard(talk("," + said("krealsion", "answers", "the second", "2026-12-25 00:21")), {sent("q1: the first"), sent("q1: the second")}), "-x");
-  ZEN_CHECK_SAME(heard(row(1, R"("ask": "So?", "answer": "", "answered": "", "done": "")"), {sent("q1: a) yes")}), "-");
-  ZEN_CHECK_SAME(heard(row(1, R"("ask": "So?", "answer": "yes", "answered": "2026-12-25 00:20", "done": "")"), {sent("q1: a) yes")}), "x");
-  ZEN_CHECK_SAME(heard(row(1, R"("ask": "So?", "answer": "", "answered": "", "done": "2026-12-25 00:30")"), {sent("q1: a) yes")}), "x"); // closed since
-  ZEN_CHECK_SAME(heard(row(1, R"("ask": "So?", "answer": "yes", "answered": "2026-12-24 08:00", "done": "2026-12-24 09:00")"), {sent("q1 says: and now?")}), "-"); // closed before it was said
+  ZEN_CHECK_SAME(heard(talk(""), {sent("q1: a) yes", 1)}), "-"); // that one is from before
+  for (const char* at : {"2026-12-25 00:10", "2026-12-25 00:20", "2026-12-25 00:30", "", "soon"}) { // ten minutes off, both ways, and no time at all
+    ZEN_CHECK_SAME(heard(talk("," + said("krealsion", "answers", "yes", at)), {sent("q1: a) yes", 1)}), "x");
+    ZEN_CHECK_SAME(heard(talk("," + said("krealsion", "answers", "no", at)), {sent("q1: a) yes", 1), sent("q1 instead: b) no", 1)}), "-x");
+    ZEN_CHECK_SAME(heard(talk("," + said("krealsion", "answers", "yes", at)), {sent("q1: a) yes", 1), sent("q1 says: and the garden", 1)}), "x-");
+    ZEN_CHECK_SAME(heard(talk("," + said("krealsion", "answers", "they want it", at)), {sent("q1: a) yes", 1)}), "x"); // written down in other words
+  }
+  ZEN_CHECK_SAME(heard(row(1, R"("ask": "So?", "answer": "", "answered": "", "done": "")"), {sent("q1: a) yes", 0)}), "-");
+  ZEN_CHECK_SAME(heard(row(1, R"("ask": "So?", "answer": "yes", "answered": "2026-12-25 00:05", "done": "")"), {sent("q1: a) yes", 0)}), "x");
+  ZEN_CHECK_SAME(heard(row(1, R"("ask": "So?", "answer": "", "answered": "x", "done": "")"), {sent("q1: a) yes", 0)}), "x");
+  ZEN_CHECK_SAME(heard(row(1, R"("ask": "So?", "answer": "", "answered": "", "done": "2026-12-25 00:05")"), {sent("q1: a) yes", 0)}), "x"); // closed since
+  ZEN_CHECK_SAME(heard(row(1, R"("ask": "So?", "answer": "yes", "answered": "2026-12-24 08:00", "done": "2026-12-24 09:00")"), {sent("q1 says: and now?", 1, "2026-12-24 09:00")}), "-"); // closed before it was said
+  std::string much;
+  for (int i = 0; i < 300; ++i) much += "," + said("krealsion", "says", "word " + std::to_string(i));
+  ZEN_CHECK_SAME(heard(talk(much), {sent("q1 says: word 299", 300), sent("q1 says: one more", 301)}), "x-"); // of a talk that is longer than what is shown
   ZEN_CHECK_SAME(bare_words("q12: b) no, never"), "no, never");
   ZEN_CHECK_SAME(bare_words("q12 instead: b) no"), "no");
   ZEN_CHECK_SAME(bare_words("q12 says: what?"), "what?");

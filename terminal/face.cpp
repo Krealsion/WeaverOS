@@ -32,6 +32,8 @@ constexpr const char* about_file[] = {
     "How the strip is split. What you do with keys or the mouse is written here, and what you write here counts as soon as you save.",
     "How the whole screen is split. What you do with keys or the mouse is written here, and what you write here counts as soon as you save."};
 
+constexpr const char* earlier = "\x01" "earlier"; ///< the row of Decisions that has all that is over
+
 std::string text(const loom::Value& v, const char* field) {
   const loom::Cell* c = v.get(field);
   return c && c->is(loom::Kind::Text) ? c->as_text() : std::string{};
@@ -103,8 +105,13 @@ void Terminal::read_answers() {
   for (const std::string& row : rows)
     if (const auto all = Kept::from_text(row); all && all->map()) {
       const auto text_of = [&](const char* name) { const Kept* v = all->find(name); return v && v->as_text() ? *v->as_text() : std::string{}; };
-      _answered[text_of("question")] = {text_of("answer"), text_of("asked"), text_of("since")};
+      if (text_of("instead") == "yes") std::erase_if(_sent, [&](const Sent& s) { return s.question == text_of("question") && !s.says; });
+      _sent.push_back({text_of("question"), text_of("answer"), text_of("kind") == "says", text_of("at"), text_of("asked"), text_of("since"), text_of("letter") != "no", text_of("to"), std::atoi(text_of("had").c_str()), text_of("over")});
     }
+  if (const auto seen = Kept::from_text(whole_file(Place::here().own() / "talks-seen.json")); seen && seen->map()) {
+    _talks_known = true;
+    for (const auto& [name, n] : *seen->map()) _talks_seen[name] = int(n.as_whole().value_or(0));
+  }
 }
 
 void Terminal::keep_arrangement() {
@@ -120,7 +127,7 @@ void Terminal::set_up_places() {
   const Arrangement& a = arrangement();
   for (auto it = _in.begin(); it != _in.end();)
     if (!a.has(it->first) || a.what(it->first) == "you" || it->second.full != _full) {
-      const bool had = it->second.view->focused();
+      const bool had = it->second.view->has_keys();
       it->second.view->remove();
       it = _in.erase(it);
       if (had) _line->focus();
@@ -139,7 +146,7 @@ void Terminal::set_up_places() {
 
 int Terminal::at_place() const {
   for (const auto& [place, in] : _in)
-    if (in.view->focused()) return place;
+    if (in.view->has_keys()) return place;
   return arrangement().you();
 }
 void Terminal::go_to(int place) {
@@ -148,7 +155,7 @@ void Terminal::go_to(int place) {
   else if (_front < 0) _line->focus();
   else // a program has the keys, once nothing of ours has
     for (const auto& [_, in] : _in)
-      if (in.view->focused()) _places->focus();
+      if (in.view->has_keys()) _places->focus();
   _pages_old = true;
 }
 
@@ -218,7 +225,8 @@ void Terminal::close_place(int place) {
 
 void Terminal::choose_row(int place, const std::string& id) {
   InPlace& in = _in[place];
-  if (in.chosen == id) in.open = in.open == id ? "" : id;
+  if (id == earlier) in.unfolded = !in.unfolded;
+  else if (in.chosen == id && arrangement().what(place) != "decisions") in.open = in.open == id ? "" : id;
   in.chosen = id;
   go_to(place);
 }
@@ -227,6 +235,12 @@ void Terminal::choose_row(int place, const std::string& id) {
 void Terminal::place_hears(int place, const std::vector<Stroke>& strokes) {
   InPlace& in = _in[place];
   const Page& page = in.view->page();
+  if (in.view->writing()) { // all but these is the line's, and Enter too
+    for (const Stroke& s : strokes)
+      if (s.key == Key::Escape && !s.ctrl && !s.alt) return go_to(place);
+    return;
+  }
+  const bool talks = arrangement().what(place) == "decisions" && !in.settings;
   std::vector<std::string> ids;
   for (const PageRow& r : page.rows)
     if (!r.id.empty()) ids.push_back(r.id);
@@ -243,16 +257,22 @@ void Terminal::place_hears(int place, const std::vector<Stroke>& strokes) {
     if (s.key == Key::Escape) {
       _pages_old = true;
       if (in.settings) in.settings = false;
-      else if (!in.open.empty()) in.open.clear();
+      else if (!in.open.empty() && !talks) in.open.clear();
       else return go_to(arrangement().you());
       continue;
+    }
+    if ((s.key == Key::Enter || s.key == Key::PadEnter) && talks) {
+      return in.chosen == earlier ? choose_row(place, earlier) : in.view->write({strokes.begin() + (&s - strokes.data()) + 1, strokes.end()}), void(_pages_old = true);
     }
     if ((s.key == Key::Enter || s.key == Key::PadEnter) && !in.chosen.empty()) return in.open = in.open == in.chosen ? "" : in.chosen, void(_pages_old = true);
     if (s.typed.size() != 1) continue;
     // What came under the finger just now was not meant: the key was on its way before it stood there.
     // But what was just answered can be taken back at once.
     const std::string mark = small(s.typed);
+    // Nor is `i` ever lost: the letters after it would each do something else.
+    if (mark == "i" && !page.own.to.empty()) return in.view->write({strokes.begin() + (&s - strokes.data()) + 1, strokes.end()}), void(_pages_old = true);
     if (Clock::now() - in.changed < unread && mark != "u") return;
+    if (Clock::now() - in.asked < unread && mark >= "a" && mark <= "h") return;
     const bool just_answered = Clock::now() - in.answered < unread && mark != "u";
     for (const PageRow& r : page.rows)
       if (!r.mark.empty() && r.mark == mark) return choose_row(place, r.id), void(_pages_old = true);
@@ -262,8 +282,12 @@ void Terminal::place_hears(int place, const std::vector<Stroke>& strokes) {
       const auto act = is->act; // the page may be another once it is done
       return act(), _pages_old = true;
     };
-    for (const PageRow& r : page.rows)
-      if ((r.id.empty() || r.id == in.chosen) && !just_answered && among(r.deeds)) return;
+    for (const PageRow& r : page.rows) {
+      if ((!r.id.empty() && r.id != in.chosen) || just_answered) continue;
+      for (const PageRow& t : r.talk)
+        if (among(t.deeds)) return;
+      if (among(r.deeds)) return;
+    }
     (void)among(page.deeds);
     return; // one letter does one thing, whatever came with it
   }
@@ -342,10 +366,12 @@ void Terminal::keep_otherwise(const AsItWas& was, const std::string& words) {
 void Terminal::look_at_rest(Clock::time_point now) {
   (void)input.typed(); // words are wanted always, and asked for here, as the line does not while it sleeps
   if (!input.happened().empty() || input.mouse_moved() != Vector2{} || _stirred == Clock::time_point{}) _stirred = now;
+  if (input.mouse_moved() != Vector2{} || input.held(Mouse::Left)) _mouse_stirred = now;
   const bool busy = _updates < 3 || !card.empty() || _next || _before || _closing || !_todo.empty() || !_errands.empty() || !_given.empty() || _letters_since || !_asked.empty() ||
                     std::ranges::any_of(_tabs, [](const Tab& t) { return !t.shown || t.lines.has_value(); });
   const bool still = !busy && now - _stirred > std::chrono::seconds(3);
   rests = _line->asleep = still;
+  for (const auto& [_, in] : _in) in.view->sleeps(still);
   if (!_beat) {
     _beat = std::make_unique<Beat>();
     _beat->thread = std::jthread([beat = _beat.get(), wake = waker()](std::stop_token over) {
@@ -362,7 +388,7 @@ void Terminal::look_at_rest(Clock::time_point now) {
 void Terminal::look_at_places(double dt) {
   const Arrangement& a = arrangement();
   _sources += dt, _paged += dt;
-  if (_in.empty()) return;
+  if (_in.empty()) return send_answers(false);
   const auto shown = [&](const char* what) { return std::ranges::any_of(_in, [&](const auto& each) { return a.what(each.first) == what; }); };
   if (_sources > 1) {
     _sources = 0;
@@ -394,6 +420,7 @@ void Terminal::look_at_places(double dt) {
   if (!_pages_old && _paged < 1) return; // the times beside things go on by themselves
   if (_in.begin()->second.view->pressed()) return void(_pages_old = true); // once it is let go
   _pages_old = false, _paged = 0;
+  look_at_sent();
   int n = 0;
   for (const auto& p : a.boxes({0, 0, 1000, 1000}, 0)) {
     ++n;
@@ -410,7 +437,17 @@ void Terminal::look_at_places(double dt) {
       in.chosen = ids.empty() ? "" : ids[std::min<std::size_t>(was == in.ids.end() ? 0 : std::size_t(was - in.ids.begin()), ids.size() - 1)];
       page = page_of(p.place);
     }
-    if (ids != in.ids && !in.ids.empty()) in.changed = Clock::now(); // rows came or went under who looks at them
+    if (!in.ids.empty() && (ids.size() < in.ids.size() || !std::equal(in.ids.begin(), in.ids.end(), ids.begin()))) in.changed = Clock::now(); // rows came or went under who looks at them
+    if (a.what(p.place) == "decisions") { // nor is it meant for what was asked under it just now
+      std::string stands = page.own.to;
+      for (const PageRow& r : page.rows)
+        if (r.id == in.chosen)
+          for (const Deed& d : r.deeds)
+            if (d.mark <= "h") stands += "\x01" + d.mark + d.name;
+      if (stands != in.stood && in.stood_for == in.chosen) in.asked = Clock::now();
+      in.stood = std::move(stands), in.stood_for = in.chosen;
+    }
+    if (in.view->writing() && page.own.to != in.view->page().own.to) continue; // what one writes about is gone from the file: it is written to its end, and said all the same
     in.ids = std::move(ids);
     const bool buttons = a.buttons;
     const std::string way = _keys.of("to-place");
@@ -473,76 +510,384 @@ Page Terminal::settings_of(int place) {
   return page;
 }
 
-// ---- decisions ----
+// ---- decisions: the talk between the person and who asks ----
+
+std::vector<const Sent*> Terminal::unheard(const Question& q) const {
+  std::vector<const Sent*> out;
+  for (const Sent& s : _sent)
+    if (s.question == q.id) out.push_back(&s);
+  return out;
+}
+/// By the file, and by what was said here since.
+Turn Terminal::turn_of(const Question& q) const {
+  if (std::ranges::any_of(_given, [&](const Given& g) { return g.q.id == q.id; })) return Turn::Theirs;
+  if (_changing.contains(q.id)) return Turn::Yours;
+  return unheard(q).empty() ? q.turn() : Turn::Theirs;
+}
+const Question* Terminal::question(const std::string& id) const {
+  const auto at = std::ranges::find(_outbox.questions, id, &Question::id);
+  return at == _outbox.questions.end() ? nullptr : &*at;
+}
+
+std::vector<Terminal::Talk> Terminal::talks() const {
+  std::vector<Talk> out;
+  for (const auto& each : talks_of(_outbox.questions)) {
+    Talk t;
+    const Question *given = nullptr, *asked = nullptr, *latest = nullptr;
+    bool theirs = false;
+    for (const std::size_t i : each) {
+      const Question& q = _outbox.questions[i];
+      t.all.push_back(&q), t.size += int(q.talk.size()) + q.done;
+      if (std::ranges::any_of(_given, [&](const Given& g) { return g.q.id == q.id; })) given = &q;
+      const Turn turn = turn_of(q);
+      if (turn == Turn::Yours && (!asked || (q.alert && !asked->alert))) asked = &q;
+      theirs |= turn == Turn::Theirs;
+      std::int64_t last = q.talk.empty() ? 0 : moment_of(q.talk.back().at);
+      bool mine = !q.talk.empty() && q.talk.back().mine;
+      for (const Sent* s : unheard(q)) last = std::max(last, moment_of(s->at)), mine = true;
+      if (!latest || turn == Turn::Theirs || turn_of(*latest) != Turn::Theirs) latest = &q; // what the other has, or else what was asked last
+      if (last >= t.last) t.last = last, t.last_mine = mine;
+    }
+    t.id = t.all.front()->id;
+    t.now = given ? given : asked ? asked : latest;
+    t.turn = asked ? Turn::Yours : theirs ? Turn::Theirs : Turn::Nobodys;
+    out.push_back(std::move(t));
+  }
+  return out;
+}
+
+/// All that is over has been in sight now, and is no news the next time.
+void Terminal::saw_talks() {
+  if (_outbox.questions.empty()) return;
+  std::map<std::string, int> now;
+  for (const Talk& t : talks()) now[t.id] = t.size;
+  if (now == _talks_seen && _talks_known) return;
+  _talks_seen = std::move(now), _talks_known = true;
+  Kept all(Kept::Map{});
+  for (const auto& [name, n] : _talks_seen) all[name] = std::int64_t(n);
+  (void)write_whole(Place::here().own() / "talks-seen.json", all.to_text());
+}
 
 Page Terminal::decisions(int place) {
+  enum { Waits, Theirs, News, Over, Came };
   const Arrangement& a = arrangement();
   InPlace& in = _in[place];
   Page page;
   if (_waiting > 0) page.rows.push_back({.sign = "!", .words = std::format("The session asks you about {}, in its own dialog. Only there it is decided.", _waiting == 1 ? "one thing" : std::to_string(_waiting) + " things"), .tone = Tone::Ask, .sign_tone = Tone::Ask});
-  std::vector<const Question*> open;
-  for (const Question& q : _outbox.questions)
-    if (!q.answered && !q.done) open.push_back(&q);
-  const std::string first = a.option(place, "first");
-  if (first != "old") std::ranges::stable_sort(open, std::greater{}, [](const Question* q) { return moment_of(q->since); });
-  std::ranges::stable_sort(open, {}, [&](const Question* q) { return q->alert ? 0 : first == "urgent" && !q->blocks.empty() ? 1 : 2; }); // what something waits for goes first
-  const std::string who = _outbox.who.empty() ? "your agent" : _outbox.who, why = a.option(place, "why");
-  int n = 0, left = 0, at = 0;
-  for (const Question* q : open) {
-    const auto given = std::ranges::find(_given, q->id, [](const Given& g) { return g.q.id; });
-    const auto sent = _answered.find(q->id);
-    const bool pending = given != _given.end(), gone = !pending && sent != _answered.end() && sent->second.asked == q->ask && sent->second.since == q->since;
-    left += !pending && !gone;
-    if (gone && a.option(place, "answered") == "no") continue;
-    if (++n > a.number(place, "show")) continue;
-    PageRow r;
-    r.id = q->id, r.mark = n < 10 ? std::to_string(n) : "", r.unmarked = n > 9, r.sign = q->alert ? "!" : "?", r.sign_tone = q->alert || !q->blocks.empty() || q->id == in.chosen ? Tone::Ask : Tone::Faint, r.words = q->ask, r.right = q->n ? about_of(*q) : "", r.theirs = true;
-    const bool chosen = q->id == in.chosen;
-    if (chosen) at = n;
-    r.rows = chosen ? 0 : a.number(place, "rows"), r.tone = chosen ? Tone::Strong : Tone::Plain;
-    if (!q->why.empty() && (why == "all" || (why == "chosen" && chosen))) r.more = q->why;
-    if (chosen && !q->blocks.empty()) r.more = "It holds up: " + q->blocks + (r.more.empty() ? "" : "\n" + r.more);
-    if (pending) {
-      const auto seconds = std::max<std::int64_t>(1, std::chrono::ceil<std::chrono::seconds>(given->until - Clock::now()).count());
-      r.sign = "\xe2\x9c\x93", r.sign_tone = Tone::Good, r.more = (given->wrong.empty() ? "You answer: " : "NOT SENT, " + given->wrong + ": ") + given->words;
-      r.deeds.push_back({"u", "Take it back", [this, id = q->id] { std::erase_if(_given, [&](const Given& g) { return g.q.id == id; }); }, false,
-                         given->sent ? "it is on its way" : given->wrong.empty() ? std::format("it goes to {} in {} s", who, seconds) : "or leave it: it is tried again"});
-    } else if (gone) r.sign = "\xe2\x9c\x93", r.sign_tone = Tone::Good, r.tone = Tone::Faint, r.more = "You answered: " + sent->second.words + ". " + who + " has not said yet that it was heard.", r.rows = 1;
-    else if (chosen) {
-      for (std::size_t c = 0; c < q->choices.size(); ++c)
-        r.deeds.push_back({std::string(1, char('a' + c)), q->choices[c], [this, q = *q, c, place] { give(q, answer_of(q, c), place); }, q->choices[c] == q->would, q->choices[c] == q->would ? "(" + who + " would)" : ""});
-      if (q->choices.empty() && q->alert) r.deeds.push_back({"a", "Seen", [this, q = *q, place] { give(q, answer_of(q, 0), place); }, true});
-      if (q->choices.size() < 9) r.deeds.push_back({"i", "In your own words", [this, q = *q, who] { begin_line("post " + who + " --about " + about_of(q) + " " + (q.n ? about_of(q) + ": " : "")); }, q->choices.empty() && !q->alert});
-    }
-    page.rows.push_back(std::move(r));
+  if (!_talks_known) saw_talks(); // what was over before anybody looked is no news
+  const bool keys = in.view && in.view->has_keys(), hand = keys || (in.view && in.view->hovered() && Clock::now() - _mouse_stirred < std::chrono::seconds(3)), left = std::exchange(in.had_keys, keys) && !keys;
+  if (left) saw_talks();
+  const std::vector<Talk> all = talks();
+  const std::string first = a.option(place, "first"), who = _outbox.who.empty() ? "your agent" : _outbox.who;
+
+  // In their order: what waits, by what it is about; what the other has; what came of the rest since one looked.
+  std::vector<const Talk*> order;
+  for (const Talk& t : all) order.push_back(&t);
+  const auto stands = [&](const Talk& t) {
+    if (t.turn == Turn::Yours) return Waits;
+    if (t.turn == Turn::Theirs) return Theirs;
+    const auto seen = _talks_seen.find(t.id);
+    return !t.last_mine && (seen == _talks_seen.end() || seen->second != t.size) ? News : Over;
+  };
+  if (first != "old") std::ranges::stable_sort(order, std::greater{}, [&](const Talk* t) { return stands(*t) == Waits ? moment_of(t->now->since) : t->last; });
+  std::ranges::stable_sort(order, {}, [&](const Talk* t) { return stands(*t) != Waits ? 3 : t->now->alert ? 0 : first == "urgent" && !t->now->blocks.empty() ? 1 : 2; }); // what something waits for goes first
+  const auto about = [](const Talk& t) { return !t.now->about.empty() ? t.now->about : t.all.front()->about; };
+  std::map<std::string, std::size_t> subjects;
+  for (std::size_t i = 0; i < order.size(); ++i)
+    if (const std::string is = small(about(*order[i])); !is.empty() && stands(*order[i]) == Waits) subjects.emplace(is, i);
+  std::vector<std::pair<std::size_t, const Talk*>> by;
+  for (std::size_t i = 0; i < order.size(); ++i) {
+    const auto with = subjects.find(small(about(*order[i])));
+    by.emplace_back(stands(*order[i]) == Waits && with != subjects.end() ? with->second : i, order[i]);
   }
-  page.count = !left ? "" : at && n > 1 ? std::format("{} of {}", at, n) : std::format("{} open", left), page.loud = left > 0 || _waiting > 0;
-  if (n > a.number(place, "show")) page.rows.push_back({.words = std::format("and {} more", n - a.number(place, "show")), .tone = Tone::Faint});
+  std::ranges::stable_sort(by, {}, [&](const auto& each) { return std::pair{int(stands(*each.second)), each.first}; });
+
+  // While a hand is there everything stays where it is, whatever comes of it, and what is new comes in under it.
+  std::vector<std::pair<const Talk*, int>> rows;
+  if (hand && !in.held.empty())
+    for (const auto& [id, where] : in.held)
+      if (const auto is = std::ranges::find(all, id, &Talk::id); is != all.end()) rows.emplace_back(&*is, where);
+  for (const auto& [_, t] : by) {
+    const auto had = std::ranges::find(rows, t, [](const auto& each) { return each.first; });
+    if (rows.empty() || !hand || in.held.empty()) rows.emplace_back(t, stands(*t));
+    else if (had == rows.end()) rows.emplace_back(t, Came);
+    else if (had->second == Over && !in.unfolded && stands(*t) != Over) rows.erase(had), rows.emplace_back(t, Came);
+  }
+  in.held.clear();
+  for (const auto& [t, where] : rows) in.held.emplace_back(t->id, where);
+
+  const int waits = int(std::ranges::count(all, Turn::Yours, &Talk::turn)), came = int(std::ranges::count(rows, int(Came), [](const auto& each) { return each.second; })), most = a.number(place, "show");
+  if (!hand && waits) // what waits is opened for whoever looks over
+    if (const auto is = std::ranges::find(all, in.chosen, &Talk::id); is == all.end() || is->turn != Turn::Yours) in.chosen = rows.front().first->id;
+  if (!waits && !rows.empty()) page.rows.push_back({.words = "Nothing waits for a word of yours.", .tone = Tone::Faint});
+  int n = 0, at = 0, of_these = 0, section = -1, mine = 0;
+  const auto more = [&] {
+    if (of_these > most) page.rows.push_back({.words = std::format("and {} more", of_these - most), .tone = Tone::Faint});
+  };
+  for (const auto& [t, where] : rows) {
+    if (where != section) {
+      more(), section = where, of_these = 0;
+      if (where == Theirs && a.option(place, "answered") != "no") page.rows.push_back({.words = who + " has these", .tone = Tone::Faint});
+      if (where == News) page.rows.push_back({.words = "since you looked", .tone = Tone::Faint});
+      if (where == Came) page.rows.push_back({.words = "just come in", .tone = Tone::Ask});
+      if (where == Over) {
+        const auto over = std::ranges::count(rows, int(Over), [](const auto& each) { return each.second; });
+        page.rows.push_back({.id = earlier, .mark = ++n < 10 ? std::to_string(n) : "", .sign = in.unfolded ? "\xe2\x96\xbe" : "\xe2\x96\xb8", .words = std::format("{} earlier", over), .tone = Tone::Faint, .unmarked = n > 9});
+      }
+    }
+    const bool chosen = t->id == in.chosen;
+    mine += t->turn == Turn::Yours;
+    if (chosen && t->turn == Turn::Yours) at = mine;
+    if ((where == Over && !in.unfolded) || (where == Theirs && a.option(place, "answered") == "no" && !chosen) || ++of_these > most) continue;
+    PageRow r = talk_row(*t, place, chosen);
+    r.mark = ++n < 10 ? std::to_string(n) : "", r.unmarked = n > 9;
+    page.rows.push_back(std::move(r));
+    if (chosen) page.own = own_line(*t, place);
+  }
+  more();
+  page.count = (!waits ? "" : at && waits > 1 ? std::format("{} of {}", at, waits) : std::format("{} open", waits)) + (came ? std::format("{}{} new", waits ? ", " : "", came) : "");
+  page.loud = waits > 0 || _waiting > 0;
   page.calm = !_outbox.wrong.empty() ? _outbox.wrong : _outbox.there ? "Nothing waits for a word of yours." :
               "Nothing waits here. When an agent of yours keeps what it asks in a folder, name that in your file: `config open`, `outbox = ...`.";
   return page;
 }
 
+/// What stands for one of them in the list: what it is about, and what is asked, or what was said last.
+PageRow Terminal::talk_row(const Talk& t, int place, bool chosen) {
+  const Arrangement& a = arrangement();
+  const Question& q = *t.now;
+  PageRow r;
+  r.id = t.id, r.right = q.n ? about_of(q) : "";
+  r.name = !q.about.empty() ? q.about : t.all.front()->about;
+  if (t.turn == Turn::Yours) r.sign = q.alert ? "!" : "?", r.sign_tone = q.alert || !q.blocks.empty() || chosen ? Tone::Ask : Tone::Faint;
+  else r.sign = t.turn == Turn::Theirs ? "\xe2\x9c\x93" : "\xc2\xb7", r.sign_tone = t.turn == Turn::Theirs ? Tone::Good : Tone::Faint;
+  if (chosen) return open_talk(r, t, place), r;
+  r.rows = a.number(place, "rows");
+  if (t.turn == Turn::Yours) {
+    r.words = q.bare, r.theirs = true, r.tone = r.name.empty() ? Tone::Plain : Tone::Strong;
+    if (a.option(place, "why") == "all") r.more = q.why;
+    return r;
+  }
+  if (r.name.empty()) r.name = t.all.front()->bare;
+  r.tone = Tone::Faint, r.spare = true;
+  const auto sent = unheard(q);
+  const auto given = std::ranges::find(_given, q.id, [](const Given& g) { return g.q.id; });
+  if (given != _given.end()) r.words = "you: " + harmless(bare_words(given->words)), r.right = "just now";
+  else if (!sent.empty()) r.words = "you: " + harmless(bare_words(sent.back()->words)), r.right = sent.back()->letter ? "not heard yet" : "not sent yet";
+  else if (!q.talk.empty()) {
+    const Remark& last = q.talk.back();
+    r.words = (last.mine ? "you: " : "") + harmless(last.words), r.right = trimmed((last.mine ? "heard " : "") + clock(moment_of(last.at), now_is())), r.theirs = !last.mine;
+    const auto seen = _talks_seen.find(t.id);
+    if (!last.mine && (seen == _talks_seen.end() || seen->second != t.size)) r.tone = Tone::Strong, r.sign = "\xe2\x97\x8f", r.sign_tone = Tone::Good;
+  }
+  if (t.turn == Turn::Nobodys && r.tone == Tone::Faint) r.rows = 1;
+  return r;
+}
+
+/// The whole talk, as between two people, and under it what can be answered. One that is only asked yet stands in its row.
+void Terminal::open_talk(PageRow& r, const Talk& t, int place) {
+  constexpr std::size_t some = 6;
+  const Question& q = *t.now;
+  const std::int64_t now = now_is();
+  const std::string who = _outbox.who.empty() ? "your agent" : _outbox.who, why = arrangement().option(place, "why");
+  const auto given = std::ranges::find(_given, q.id, [](const Given& g) { return g.q.id; });
+  const bool yours = given == _given.end() && turn_of(q) == Turn::Yours, whole = _in[place].open == t.id;
+  r.tone = Tone::Strong;
+
+  // All that was said, one question after the other, each with its own words; the one that it is about now goes last. By no
+  // clock: the person's and that of who asks need not agree.
+  struct Line {
+    bool asks = false;
+    PageRow row;
+  };
+  std::vector<Line> lines;
+  std::string then;
+  std::vector<const Question*> order = t.all;
+  std::ranges::stable_partition(order, [&](const Question* each) { return each != &q; });
+  for (const Question* each : order) {
+    std::size_t asked = each->talk.size();
+    for (std::size_t i = each->talk.size(); i-- > 0 && asked == each->talk.size();)
+      if (each->talk[i].kind == Remark::Kind::Asks && !each->talk[i].mine) asked = i;
+    const Turn turn = turn_of(*each);
+    const bool waits = turn == Turn::Yours;
+    const auto last_mine = std::ranges::find_if(each->talk.rbegin(), each->talk.rend(), &Remark::mine);
+    for (std::size_t i = 0; i < each->talk.size(); ++i) {
+      const Remark& m = each->talk[i];
+      if (waits && each != &q && i >= asked) {
+        if (i == asked) then += (then.empty() ? "" : "\n") + std::string("after this one: ") + harmless(m.words);
+        continue;
+      }
+      Line l{m.kind == Remark::Kind::Asks && waits && i == asked, {.spare = true}};
+      l.row.theirs = !m.mine, l.row.words = m.words + (m.with.empty() ? "" : (m.words.empty() ? "" : "\n") + m.with), l.row.right = clock(moment_of(m.at), now);
+      if (m.mine) l.row.name = "you:", l.row.tone = Tone::Mine;
+      if (m.mine && &m == &*last_mine && turn == Turn::Theirs) l.row.right = trimmed("heard " + l.row.right);
+      if (m.kind == Remark::Kind::Did && !m.mine) l.row.name = "done:", l.row.tone = Tone::Good;
+      if (l.asks) l.row.tone = Tone::Strong;
+      lines.push_back(std::move(l));
+    }
+    const auto add = [&](const std::string& words, const std::string& at) { lines.push_back({false, {.words = harmless(bare_words(words), true), .tone = Tone::Mine, .right = at, .name = "you:", .spare = true}}); };
+    for (const Sent* s : unheard(*each)) add(s->words, clock(moment_of(s->at), now));
+    for (const Given& g : _given)
+      if (g.q.id == each->id) add(g.words, "just now");
+  }
+
+  const std::string reason = std::string(yours && !q.blocks.empty() ? "It holds up: " + q.blocks : "") + (why != "none" && !q.why.empty() ? (yours && !q.blocks.empty() ? "\n" : "") + q.why : "");
+  if (lines.size() <= 1) r.words = q.bare, r.theirs = true, r.more = reason;
+  else {
+    if (r.name.empty()) { // then it is called by what was asked first
+      r.words = t.all.front()->bare, r.theirs = true;
+      if (!lines.front().asks && lines.front().row.theirs) lines.erase(lines.begin());
+    }
+    const std::size_t cut = !whole && lines.size() > some ? lines.size() - some : 0;
+    bool shorter = lines.size() > some;
+    for (std::size_t i = cut; i < lines.size(); ++i) {
+      PageRow& row = lines[i].row;
+      if (lines[i].asks) row.more = reason;
+      if (i + 3 < lines.size() && !lines[i].asks) row.rows = whole ? 0 : 3, shorter |= row.words.size() > 120;
+      r.talk.push_back(std::move(row));
+    }
+    if (shorter) {
+      PageRow row;
+      row.deeds.push_back({"m", whole ? "Less of it" : cut ? std::format("{} said before", cut) : "All of it", [this, place, id = t.id, whole] { _in[place].open = whole ? "" : id; }});
+      r.talk.insert(r.talk.begin(), std::move(row));
+    }
+  }
+  if (!then.empty()) r.talk.push_back({.words = then, .tone = Tone::Faint, .theirs = true});
+
+  // And whose turn it is.
+  const auto sent = unheard(q);
+  if (given != _given.end()) {
+    const auto seconds = std::max<std::int64_t>(1, std::chrono::ceil<std::chrono::seconds>(given->until - Clock::now()).count());
+    r.deeds.push_back({"u", "Take it back", [this, id = q.id, place] {
+                         const auto g = std::ranges::find(_given, id, [](const Given& each) { return each.q.id; });
+                         if (g == _given.end()) return;
+                         if (Own& own = _own[g->talk]; own.text.empty() && !g->own.empty()) own = {g->own, g->q};
+                         _given.erase(g), _in[place].stood_for.clear();
+                       }, false, std::format("it goes to {} in {} s", who, seconds)});
+    return;
+  }
+  if (yours) {
+    for (std::size_t c = 0; c < q.choices.size(); ++c)
+      r.deeds.push_back({std::string(1, char('a' + c)), q.choices[c], [this, q, c, place, talk = t.id] { give(q, answer_of(q, c), false, "", talk, place); }, q.choices[c] == q.would, q.choices[c] == q.would ? "(" + who + " would)" : ""});
+    if (q.choices.empty() && q.alert) r.deeds.push_back({"a", "Seen", [this, q, place, talk = t.id] { give(q, answer_of(q, 0), false, "", talk, place); }, true});
+    if (_changing.contains(q.id)) r.deeds.push_back({"u", "Leave it as it is", [this, id = q.id, place] { _changing.erase(id), _in[place].stood_for.clear(); }});
+    return;
+  }
+  if (!sent.empty()) {
+    const Sent& s = *sent.back();
+    PageRow row{.words = s.letter ? "It is with " + who + ", who has not heard it yet." : !_post_wrong.empty() ? "NOT SENT as a letter: " + _post_wrong + ". It is kept, and tried again." : "It is kept, and goes to " + who + " once the session is there.", .tone = s.letter || _post_wrong.empty() ? Tone::Faint : Tone::Bad};
+    r.talk.push_back(std::move(row));
+    if (std::ranges::any_of(sent, [](const Sent* each) { return !each->says; }) && !q.done)
+      r.deeds.push_back({"u", "Answer otherwise", [this, id = q.id, place] { _changing.insert(id), _in[place].stood_for.clear(); }});
+  } else if (t.turn == Turn::Theirs) r.talk.push_back({.words = who + " heard it. What comes of it will stand here.", .tone = Tone::Faint});
+}
+
+/// Whether these words decide nothing: when nothing is asked, and when they ask something themselves.
+bool Terminal::only_says(const Question& q, const std::string& words) const { return turn_of(q) != Turn::Yours || trimmed(words).ends_with('?'); }
+
+OwnLine Terminal::own_line(const Talk& t, int place) {
+  Own& own = _own[t.id];
+  const Question& q = *t.now;
+  OwnLine line;
+  line.to = t.id, line.words = &own.text;
+  line.hint = turn_of(q) == Turn::Yours ? q.choices.empty() ? "your answer" : "or in your own words" : t.turn == Turn::Nobodys ? "say something, and it is open again" : "say more";
+  // What one began to write about one question is not an answer to another that came in meanwhile.
+  line.changed = [this, id = t.id, q] {
+    Own& mine = _own[id];
+    if (mine.text.empty()) mine.of.reset();
+    else if (!mine.of) mine.of = q;
+  };
+  const auto to = [this, id = t.id, now = q.id] {
+    const Own& mine = _own[id];
+    const Question* is = question(mine.of ? mine.of->id : now);
+    return is ? *is : mine.of ? *mine.of : Question{};
+  };
+  line.does = [this, id = t.id, now = q.id, to] {
+    const Question is = to();
+    const std::string which = is.id == now ? "" : ", to " + is.id;
+    const std::string& words = _own[id].text;
+    const bool asked = turn_of(is) == Turn::Yours;
+    if (words.empty()) return asked ? std::string("Enter answers; with ? at its end it asks back") : std::string("Enter says it");
+    if (!asked) return is.turn() == Turn::Nobodys ? "Enter says it, and this is open again" + which : "Enter says it" + which;
+    return only_says(is, words) ? "Enter asks back" + which + "; the question stays open" : "Enter: your answer" + which;
+  };
+  line.enter = [this, id = t.id, to, place] {
+    const std::string words = trimmed(_own[id].text);
+    if (words.empty()) return;
+    const Question is = to();
+    const bool says = only_says(is, words);
+    _own[id] = {};
+    give(is, words_to(is, words, says ? "says" : ""), says, words, id, place);
+    go_to(place);
+  };
+  return line;
+}
+
 /// It is on its way with that one key, as nobody looks for a second one; and for some seconds it can be taken back.
-void Terminal::give(const Question& q, const std::string& words, int place) {
-  if (std::ranges::any_of(_given, [&](const Given& g) { return g.q.id == q.id; })) return;
-  _given.push_back({q, words, Clock::now() + take_back_for, false, ""});
-  _in[place].answered = Clock::now(); // the same letter, pressed once more, is not for the next one
+void Terminal::give(const Question& q, const std::string& words, bool says, const std::string& own, const std::string& talk, int place) {
+  if (const auto before = std::ranges::find(_given, q.id, [](const Given& g) { return g.q.id; }); before != _given.end()) {
+    if (own.empty()) return;
+    const Given g = *before; // one says more at once: what was said before goes now
+    _given.erase(before), keep_sent(g);
+  }
+  _given.push_back({q, words, says, own, talk, Clock::now() + take_back_for});
+  _in[place].answered = Clock::now(), _in[place].stood_for.clear(), _pages_old = true; // the same letter, pressed once more, is not for the next one
 }
 
 void Terminal::send_answers(bool at_once) {
-  for (Given& g : _given) {
-    if (g.sent || (!at_once && Clock::now() < g.until)) continue;
-    const auto shape = _link && _stood.connected ? _link->shape("living.mail.Post", 1) : nullptr;
-    if (!shape || _outbox.who.empty()) {
-      g.wrong = _outbox.who.empty() ? "nobody says who asks" : "the session is not there", g.until = Clock::now() + std::chrono::seconds(3), _pages_old = true;
-      continue;
-    }
-    loom::Value v(shape);
-    v.set("to", loom::Cell::text(_outbox.who)).set("about", loom::Cell::text(about_of(g.q))).set("text", loom::Cell::text(g.words)).set("tag", loom::Cell::integer(0));
-    _asked[_link->ask({"living.mail"}, v)] = {g.q.id, nullptr, Asked::Why::Answer, {_outbox.who}};
-    g.sent = true, _pages_old = true;
+  while (!_given.empty() && (at_once || Clock::now() >= _given.front().until)) {
+    const Given g = _given.front();
+    _given.erase(_given.begin()), keep_sent(g);
   }
+  post_next();
+}
+
+/// Into the file, which who asks can read without a session, and from where it is taken again when this begins anew.
+void Terminal::keep_sent(const Given& g) {
+  Sent s{g.q.id, g.words, g.says, living::local_time(), g.q.ask, g.q.since, false, _outbox.who, g.q.mine, g.q.over};
+  const bool instead = !g.says && _changing.erase(g.q.id) > 0;
+  if (instead) {
+    std::erase_if(_sent, [&](const Sent& each) { return each.question == s.question && !each.says; });
+    if (g.q.n > 0) s.words = about_of(g.q) + " instead" + s.words.substr(about_of(g.q).size());
+  }
+  const fs::path file = Place::here().own() / "answers.jsonl";
+  std::ofstream out(file, std::ios::binary | std::ios::app);
+  if (!(out << row_of_words({{"at", s.at}, {"question", s.question}, {"kind", s.says ? "says" : "answers"}, {"instead", instead ? "yes" : "no"}, {"to", s.to}, {"answer", s.words}, {"asked", s.asked}, {"since", s.since}, {"had", std::to_string(s.had)}, {"over", s.over}, {"letter", "no"}}) << "\n").flush())
+    say(Said::By::Trouble, "", utf8(file) + " cannot be written, so what you said goes as a letter alone: " + s.words);
+  _sent.push_back(std::move(s)), _pages_old = true;
+  if (_sent.size() > 300) _sent.erase(_sent.begin());
+}
+
+/// What was heard stands in the talk itself from then on.
+void Terminal::look_at_sent() {
+  if (_sent.empty() && _changing.empty()) return;
+  for (const Question& q : _outbox.questions) {
+    const std::vector<const Sent*> all = unheard(q);
+    if (all.empty()) continue;
+    const std::vector<bool> heard = heard_of(q, all);
+    std::vector<const Sent*> gone;
+    for (std::size_t i = 0; i < all.size(); ++i)
+      if (heard[i] || (!q.told && all[i]->since != q.since)) gone.push_back(all[i]);
+    std::erase_if(_sent, [&](const Sent& s) { return std::ranges::find(gone, &s) != gone.end(); });
+  }
+  std::erase_if(_changing, [&](const std::string& id) { return std::ranges::none_of(_sent, [&](const Sent& s) { return s.question == id && !s.says; }); });
+}
+
+/// One after the other, in the order in which they were said. Without a session they wait.
+void Terminal::post_next() {
+  if (_post_ask || Clock::now() < _post_again) return;
+  const auto next = std::ranges::find(_sent, false, &Sent::letter);
+  if (next == _sent.end()) return;
+  if (next->to.empty()) next->to = _outbox.who;
+  const auto shape = _link && _stood.connected && !next->to.empty() ? _link->shape("living.mail.Post", 1) : nullptr;
+  if (!shape) return;
+  loom::Value v(shape);
+  v.set("to", loom::Cell::text(next->to)).set("about", loom::Cell::text(next->question)).set("text", loom::Cell::text(next->words)).set("tag", loom::Cell::integer(0));
+  _posting = *next, _post_ask = _link->ask({"living.mail"}, v);
+  _asked[_post_ask] = {next->question, nullptr, Asked::Why::Answer, {next->to}};
+}
+bool Terminal::words_go() const {
+  return !_given.empty() || _post_ask || (_link && _stood.connected && _post_wrong.empty() && std::ranges::any_of(_sent, [](const Sent& s) { return !s.letter && !s.to.empty(); }));
 }
 
 /// A line for the person to go on with. What stood there comes back after it.
@@ -584,21 +929,31 @@ bool Terminal::place_heard(const Arrival& a, const Asked& asked) {
     return true;
   }
   if (asked.why != Why::Answer) return false;
-  const auto g = std::ranges::find(_given, asked.label, [](const Given& each) { return each.q.id; });
-  if (g == _given.end()) return true;
-  _pages_old = true;
-  if (good && yes(*a.value, "ok")) {
-    _answered[g->q.id] = {g->words, g->q.ask, g->q.since};
-    // Also for a terminal that begins anew before the agent has said that it was heard.
-    std::ofstream(Place::here().own() / "answers.jsonl", std::ios::binary | std::ios::app)
-        << row_of_words({{"at", living::local_time()}, {"question", g->q.id}, {"to", _outbox.who}, {"answer", g->words}, {"asked", g->q.ask}, {"since", g->q.since}}) << "\n";
-    keep_own("answered " + _outbox.who + ": " + g->words), wake(asked.wake);
-    say(Said::By::Terminal, "", "Your answer is with " + _outbox.who + ": " + g->words);
-    _given.erase(g);
-  } else {
-    g->sent = false, g->until = Clock::now() + std::chrono::seconds(20);
-    g->wrong = good ? one_line_of(text(*a.value, "words")) : one_line_of(a.words);
+  _post_ask = 0, _pages_old = true;
+  if (!good || !yes(*a.value, "ok")) {
+    _post_wrong = one_line_of(good ? text(*a.value, "words") : a.words), _post_again = Clock::now() + std::chrono::seconds(20);
+    return true;
   }
+  _post_wrong.clear();
+  const auto same = [&](const Sent& s) { return s.question == _posting.question && s.words == _posting.words && s.at == _posting.at; };
+  if (const auto s = std::ranges::find_if(_sent, same); s != _sent.end()) s->letter = true;
+  // Its row says so too: else the next terminal would send it once more.
+  const fs::path file = Place::here().own() / "answers.jsonl";
+  std::string all = whole_file(file), row = row_of_words({{"answer", _posting.words}}), at = row_of_words({{"at", _posting.at}});
+  row = row.substr(1, row.size() - 2), at = at.substr(1, at.size() - 2);
+  for (std::size_t from = 0; from < all.size();) {
+    const std::size_t end = std::min(all.find('\n', from), all.size());
+    const std::string is = all.substr(from, end - from), no = R"("letter": "no")", no_too = R"("letter":"no")";
+    const std::size_t here = std::min(is.rfind(no), is.rfind(no_too));
+    if (is.find(row) != std::string::npos && is.find(at) != std::string::npos && here != std::string::npos) {
+      all.replace(from + is.find("no", here + 8), 2, "yes");
+      (void)write_whole(file, all);
+      break;
+    }
+    from = end + 1;
+  }
+  keep_own("to " + _posting.to + ": " + _posting.words), wake(asked.wake);
+  say(Said::By::Terminal, "", "This is with " + _posting.to + ": " + harmless(_posting.words));
   return true;
 }
 std::string Terminal::one_line_of(const std::string& s) { return harmless(s); }

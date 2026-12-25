@@ -31,6 +31,7 @@ struct Question {
   std::string answer, over; ///< `over`: when it was done
   std::int64_t after = 0;   ///< the number of the one whose answer raised it, or 0
   std::vector<Remark> talk; ///< the oldest first; made of the rest where the file has none
+  int mine = 0;             ///< how many of all that was said the person said, also of what is too old to be shown
   bool told = false;        ///< the file has one
   /// Whose turn it is, by what was said last. What was asked and never answered stays the person's, also once something was
   /// explained about it.
@@ -68,6 +69,11 @@ struct Sent {
   bool says = false;           ///< it decides nothing
   std::string at, asked, since;
   bool letter = false;         ///< it went as a letter as well, and does not wait for the session
+  std::string to = {};
+  /// How the question stood as it was said: how much of the person's was in its talk, and when it had been closed. By these it is
+  /// told whether it was heard, and never by the time: two clocks need not agree, and a letter may be written down much later.
+  int had = 0;
+  std::string over = {};
 };
 /// Which of these, all to this question and in their order, were heard.
 std::vector<bool> heard_of(const Question& q, const std::vector<const Sent*>& sent);
@@ -77,6 +83,9 @@ std::string bare_words(const std::string& words);
 /// What an answer is called in a letter: `q7`, and with its letter `q7: a) Yes`.
 std::string about_of(const Question& q);
 std::string answer_of(const Question& q, std::size_t choice);
+/// Any words to it: `q7: ...`, or with how they are meant, `q7 says: ...` for what decides nothing and `q7 instead: ...` for an
+/// answer in the place of the last.
+std::string words_to(const Question& q, const std::string& words, const std::string& how = {});
 /// The choice that is always there besides: to compare them first.
 inline constexpr const char* compare = "Compare them first: try or look into each, and show me";
 

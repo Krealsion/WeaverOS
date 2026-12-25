@@ -409,7 +409,7 @@ void Terminal::begin_link() {
   _asked.clear(), _letters_ask = _approvals_ask = _follow_ask = 0;
   _reader = {}, _reader_ask = 0;
   _status_ask = _people_ask = _mail_ask = 0, _status.reset(), _pages_old = true;
-  for (Given& g : _given) g.sent = false;
+  _post_ask = 0, _post_wrong.clear(), _post_again = {};
   if (_settings.name.empty() || _welcome) return void(_stood = {false, "", "no name yet", 0});
   _link = std::make_unique<Link>(Link::Setup{Place::here().home, _settings.name, 500, [w = waker()] { w.wake(); }});
 }
@@ -471,7 +471,8 @@ void Terminal::update(double dt) {
   _stepped = now_at;
   look_at_rest(now_at);
   if (const double now = drawn_larger(); now != _larger) lay_out(now);
-  caret_is_at(_front >= 0 ? _tabs[std::size_t(_front)].pane->caret() : _line->drawn_caret());
+  const auto writes = std::ranges::find_if(_in, [](const auto& each) { return each.second.view->writing(); });
+  caret_is_at(writes != _in.end() ? writes->second.view->caret() : _front >= 0 ? _tabs[std::size_t(_front)].pane->caret() : _line->drawn_caret());
   _panel->look();
   if (_before && waits_for_the_one_before()) return;
   const bool away = Place::out_of_sight && !_welcome; // who has no name here yet is asked, also at the start of the day
@@ -498,7 +499,7 @@ void Terminal::update(double dt) {
 
   const bool ctrl = input.ctrl() && !input.alt();
   // Where the keys are: at the line, in a program's tab, or in one of the places beside them.
-  if (!covered && _front < 0 && !_line->focused() && std::ranges::none_of(_in, [](const auto& each) { return each.second.view->focused(); })) { // a click on what takes no keys
+  if (!covered && _front < 0 && !_line->focused() && std::ranges::none_of(_in, [](const auto& each) { return each.second.view->has_keys(); })) { // a click on what takes no keys
     int there = arrangement().you();
     for (const auto& [place, in] : _in)
       if (in.view->box().contains(input.mouse())) there = place;
@@ -1000,7 +1001,7 @@ void Terminal::desk_again() {
 void Terminal::without_desk(const char* word, bool anyway, std::function<void()> then) {
   const int there = desk_tab();
   send_answers(true); // one that could still be taken back goes now
-  if (there < 0 && _given.empty()) return then();
+  if (there < 0 && !words_go()) return then();
   if (there >= 0) _tabs[std::size_t(there)].door->say(row_of_words({{"close", "1"}}));
   _closing = {word, anyway, std::move(then), std::chrono::steady_clock::now() + std::chrono::seconds(anyway ? 2 : 5)};
 }
@@ -1008,7 +1009,7 @@ void Terminal::without_desk(const char* word, bool anyway, std::function<void()>
 void Terminal::look_at_closing() {
   if (!_closing) return;
   const int there = desk_tab();
-  if ((there >= 0 || !_given.empty()) && std::chrono::steady_clock::now() < _closing->until) return;
+  if ((there >= 0 || words_go()) && std::chrono::steady_clock::now() < _closing->until) return;
   const Closing c = *std::exchange(_closing, std::nullopt);
   if (there >= 0 && !c.anyway)
     return _panel->come_up(), say(Said::By::Trouble, "", "The desk is still open: something in it is not done yet, and it says what. `" + c.word + "` is not done. Close it there, or `" + (c.word == "quit" ? "quit now" : "restart now") + "`, which ends it.");

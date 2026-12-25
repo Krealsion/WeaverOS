@@ -60,7 +60,7 @@ void tell(const Kept& in, Question& q, const std::string& who) {
   q.after = after ? after->as_whole().value_or(0) : 0;
   if (q.after < 0 || q.after >= q.n) q.after = 0; // what raised it was there before it: so no talk goes round in a ring
   const auto& said = list(in, "talk");
-  for (std::size_t i = said.size() > most_said ? said.size() - most_said : 0; i < said.size(); ++i) {
+  for (std::size_t i = 0; i < said.size(); ++i) {
     if (!said[i].map()) continue;
     Remark r;
     const std::string kind = text(said[i], "kind"), by = text(said[i], "who");
@@ -69,10 +69,13 @@ void tell(const Kept& in, Question& q, const std::string& who) {
     r.mine = by.empty() ? r.kind == Kind::Answers : small(by) != small(who.empty() ? "vision" : who);
     r.words = text(said[i], "words", true), r.at = text(said[i], "at"), r.with = text(said[i], "with");
     if (r.kind == Kind::Asks && !r.mine) r.words = without(q.about, r.words);
-    if (!trimmed(r.words).empty() || !r.with.empty()) q.talk.push_back(std::move(r));
+    if (trimmed(r.words).empty() && r.with.empty()) continue;
+    q.mine += r.mine, q.talk.push_back(std::move(r));
   }
+  if (q.talk.size() > most_said) q.talk.erase(q.talk.begin(), q.talk.end() - most_said);
   q.told = !q.talk.empty();
   if (q.told) return;
+  q.mine = !q.answer.empty();
   q.talk.push_back({Remark::Kind::Asks, false, q.bare, q.since, {}});
   if (!q.answer.empty()) q.talk.push_back({Remark::Kind::Answers, true, q.answer, text(in, "answered"), {}});
   if (const std::string came = text(in, "came", true); q.done && !came.empty()) q.talk.push_back({Remark::Kind::Did, false, came, q.over, {}});
@@ -188,30 +191,34 @@ std::string bare_words(const std::string& words) {
 }
 
 std::vector<bool> heard_of(const Question& q, const std::vector<const Sent*>& sent) {
-  std::vector<bool> out(sent.size(), false), used(q.talk.size(), false);
-  // The file has minutes; one without a time that can be read is any.
-  const auto since = [](const std::string& later, const std::string& at) {
-    const std::int64_t m = moment_of(later);
-    return m == 0 || m >= moment_of(at) / 60 * 60;
-  };
+  std::vector<bool> out(sent.size(), false);
   const auto plain = [](const std::string& s) {
     std::string t;
     for (const char c : harmless(s, true))
       if (c != ' ' && c != '\n') t += c;
     return small(t.substr(0, most_words / 2));
   };
+  struct Mine {
+    int at = 0; ///< the how manieth it is of all that the person said to it
+    std::string words;
+    bool used = false;
+  };
+  std::vector<Mine> mine;
+  int at = q.mine - int(std::ranges::count(q.talk, true, &Remark::mine));
+  for (const Remark& r : q.talk)
+    if (r.mine) mine.push_back({at++, plain(r.words)});
   for (std::size_t i = 0; i < sent.size(); ++i) {
     const std::string words = plain(bare_words(sent[i]->words));
-    if (!q.told && q.answered && !q.done) out[i] = true;
-    if (q.done && since(q.over, sent[i]->at)) out[i] = true;
+    if (q.done && q.over != sent[i]->over) out[i] = true; // closed since then
+    if (!q.told && q.answered && q.mine == 0) out[i] = true; // and answered, though it does not say how
     if (!q.talk.empty() && q.talk.back().mine && plain(q.talk.back().words) == words) out[i] = true; // the same once more is written down once
-    for (std::size_t k = 0; k < q.talk.size(); ++k)
-      if (q.talk[k].mine && since(q.talk[k].at, sent[i]->at) && plain(q.talk[k].words) == words) out[i] = used[k] = true;
+    for (Mine& m : mine)
+      if (m.at >= sent[i]->had && m.words == words) out[i] = m.used = true;
   }
   // Who hears it may write down the sense of it: one that came since then is it.
   for (std::size_t i = 0; i < sent.size(); ++i)
-    for (std::size_t k = 0; k < q.talk.size() && !out[i]; ++k)
-      if (!used[k] && q.talk[k].mine && since(q.talk[k].at, sent[i]->at)) out[i] = used[k] = true;
+    for (Mine& m : mine)
+      if (!out[i] && !m.used && m.at >= sent[i]->had) out[i] = m.used = true;
   return out;
 }
 
@@ -265,6 +272,7 @@ std::string clock(std::int64_t moment, std::int64_t now) {
 }
 
 std::string about_of(const Question& q) { return q.n > 0 ? "q" + std::to_string(q.n) : q.id; }
+std::string words_to(const Question& q, const std::string& words, const std::string& how) { return q.n > 0 ? about_of(q) + (how.empty() ? "" : " " + how) + ": " + words : words; }
 std::string answer_of(const Question& q, std::size_t choice) {
   if (q.alert || choice >= q.choices.size()) return (q.n > 0 ? about_of(q) + ": " : "") + "seen";
   return q.n > 0 ? std::format("{}: {}) {}", about_of(q), char('a' + choice), q.choices[choice]) : q.choices[choice];

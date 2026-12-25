@@ -95,8 +95,12 @@ protected:
   double fit_width(double widest) override { return widest; }
   double fit_height(double width) override {
     const double h = font(mono)->line_height(theme().text_size);
-    return whole ? h * double(std::min<std::size_t>(12, broken(words(), std::size_t(std::max(8.0, width / letter()))).size())) : h;
+    const double lines = whole ? double(std::min<std::size_t>(12, broken(words(), std::size_t(std::max(8.0, width / letter()))).size())) : 1;
+    return h * std::max(lines, narrow(width) ? 2.0 : 1.0);
   }
+  /// There is no room for both halves in one line, and what is taken back by what stands in the second: then each has one, whatever is
+  /// typed, so that nothing moves with a letter.
+  bool narrow(double width) const { return width < letter() * 140; }
   void draw(Graphics& g) override {
     const auto only = g.clipped(box());
     const auto fixed = g.font(mono);
@@ -113,7 +117,11 @@ protected:
     g.draw_text(first, box().position(), size, color);
     const double end = box().x + font(mono)->width(first, size);
     if (cut) g.draw_text("\xe2\x80\xa6 " + whole_key + " shows it whole", {end, box().y}, size, theme().accent);
-    else g.draw_text(faint, {end + w * 2, box().y}, size, theme().faint);
+    if (narrow(box().width)) {
+      const bool more = broken(faint, across - 1).size() > 1;
+      const std::string rest = faint.substr(0, more ? broken(faint, across - 2).front().second : faint.size());
+      g.draw_text(rest + (more ? "\xe2\x80\xa6" : ""), {box().x, box().y + h}, size, theme().faint);
+    } else if (!cut) g.draw_text(faint, {end + w * 2, box().y}, size, theme().faint);
   }
 };
 
@@ -1832,6 +1840,8 @@ void Terminal::write_told() {
   Kept all(Kept::Map{});
   all["process"] = std::int64_t(own_process());
   all["row"] = root.find("row")->words(), all["whole"] = _whole;
+  const Rectangle& under = root.find("row")->box();
+  all["row_box"] = Kept::List{Kept(under.x), Kept(under.y), Kept(under.width), Kept(under.height)};
   Kept marks(Kept::Map{});
   for (const Action& a : actions()) marks[a.id] = _keys.of(a.id);
   all["marks"] = std::move(marks);

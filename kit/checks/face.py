@@ -72,6 +72,18 @@ def narrow(p):
         p.that("the places begin at the same height in a window of any width, whoever has the keys, with %s" % ("buttons" if buttons else "rows"), len({at for (b, *_), at in tops.items() if b == buttons}) == 1, tops)
         t.key(F2)
         t.until(lambda: t.shows()["buttons"] != buttons)  # noqa: B023
+    t.key(apart.ESCAPE)
+    t.resize(1920, 1080)
+    t.until(lambda: t.shows()["wide"] == 1920 and t.shows()["at"] == "you")
+    time.sleep(0.3)
+    before = t.shows()["row_box"]
+    t.type("drop garden")
+    t.until(lambda: "takes garden out" in t.row())
+    p.that("in the narrow place in the middle the row under the line has room for both halves, and nothing moves as one types", before[3] > 30 and t.shows()["row_box"] == before, (before, t.shows()["row_box"], t.row()))
+    t.key(F11)
+    t.until(lambda: not t.shows()["full"])
+    time.sleep(0.3)
+    p.that("in the wide strip one line has both", t.shows()["row_box"][3] < 30, t.shows()["row_box"])
 
 
 def full(p):

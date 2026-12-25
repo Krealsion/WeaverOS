@@ -590,7 +590,7 @@ void Terminal::room_half(const Quest& q, std::vector<PageRow>& rows) {
   } else if (r.talk) {
     rows.push_back({.words = h.line.text, .tone = Tone::Strong, .sign_tone = Tone::Ask, .shape = Shape::Sheet, .prompt = "room > ", .caret = h.writes == Writes::Room ? std::ptrdiff_t(h.line.caret) : -1, .apart = true});
     // What it comes to, before Enter, as under one's own line. Its room is always kept: nothing moves with a letter.
-    rows.push_back(sentence(r.means.does.empty() ? " " : r.means.does, Tone::Plain, 2)), rows.push_back(sentence(r.means.faint.empty() ? " " : r.means.faint, Tone::Faint, 2));
+    rows.push_back(sentence(r.means.does.empty() ? " " : r.means.does)), rows.push_back(sentence(r.means.faint.empty() ? " " : r.means.faint, Tone::Faint, 2));
     for (const auto& [line, _] : r.waits) rows.push_back(sentence("then: " + line, Tone::Faint));
   }
 }

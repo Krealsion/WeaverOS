@@ -1,3 +1,4 @@
+#include "alias_word.hpp"
 #include "aliases.hpp"
 #include "line.hpp"
 #include "line_words.hpp"
@@ -58,7 +59,7 @@ std::string slashes(std::string s) { return std::ranges::replace(s, '\\', '/'), 
 /// The words that look and change nothing: only these are asked to see whether a goal is reached.
 bool only_looks(const Resolved& r) {
   static const std::set<std::string> words{"apps", "status", "who", "approvals", "approvals list", "notes", "read", "log", "log find", "log show", "store-get", "store-keys"};
-  return r.command && r.kind == Resolved::Kind::Ask && words.contains(r.command->word);
+  return only_looks_at_aliases(r) || (r.command && r.kind == Resolved::Kind::Ask && words.contains(r.command->word));
 }
 
 class Within {
@@ -192,6 +193,13 @@ private:
       return out;
     }
     if (r.kind == Kind::Program) return out.not_here = "a program is not run in a practice room yet", out;
+    if (r.kind == Kind::Local && r.command->word.starts_with("alias")) { // their file is one of the room's: nobody's own aliases are here
+      const fs::path file = _in / "data" / "terminal" / "aliases.txt";
+      const AliasDone done = done_by(r, around(), file, &write_whole);
+      _aliases = Aliases::read(file, {});
+      for (const std::string& row : rows_of(done.words)) out.rows.push_back(named(row));
+      return out.ok = done.ok, out;
+    }
     if (r.kind == Kind::Local) return out.not_here = "`" + r.command->word + "` is done by the window itself, and a practice room has none", out;
 
     const auto add = [&](const std::string& words) {

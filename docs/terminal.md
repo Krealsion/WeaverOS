@@ -196,7 +196,7 @@ too, and `Escape` back to your line. In a place `o` has its options, `w` puts so
 |---|---|
 | `Alt+Shift+Plus`, `Alt+Shift+Minus` | another place to the right of this one, or under it |
 | `Alt+Shift` with an arrow | moves the line between two places by a few pixels, and goes on while it is held |
-| `Alt+Shift+Z`, `Alt+Shift+Y` | takes back the last change of all this, and does it again. The top of the window says which that was. `Ctrl+Z` stays your line's |
+| `Alt+Shift+Z`, `Alt+Shift+Y` | takes back the last change of all this, and does it again. The top of the window says which that was; and after each change it says for a moment what was done, and this key. `Ctrl+Z` stays your line's |
 | `Alt+Enter` | this place over all of the window, and back |
 | `F2` | buttons, or rows with the same marks on them: the same places, and nothing is lost |
 | `F1` | asks what you would have otherwise. It is kept in `terminal\otherwise` with a picture of this window alone, and your agent gets it as a letter |

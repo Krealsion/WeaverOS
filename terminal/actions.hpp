@@ -27,6 +27,7 @@ struct Action {
   const char* says;
   const char* keys;  ///< with a comma between two
   Where where = Where::Anywhere;
+  const char* other = ""; ///< what somebody looks for who calls it otherwise
 };
 const std::vector<Action>& actions();
 const Action* action_named(std::string_view id);

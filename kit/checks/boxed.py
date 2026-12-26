@@ -336,10 +336,10 @@ def files_of_a_kind(c, boxed_from):
             to.write("what is in " + at[-1])
         return f
 
-    def reads(n, who="ada"):
+    def reads(n, who=""):
         s.guest("do", n, "press:R", who=who)
         time.sleep(0.4)
-        return (s.guest("read", n, who=who).splitlines() + ["", ""])[1]
+        return (s.guest("read", n, who=who or "ada").splitlines() + ["", ""])[1]
 
     def has(n, words):
         """Whether that is what it reads, once it has read."""

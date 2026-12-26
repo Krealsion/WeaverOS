@@ -150,11 +150,11 @@ class Trial:
         self.proc.kill()
         self.proc.wait()
 
-    def guest(self, *args, who="ada", more=(), seconds=120):
-        """What the guest tool said. One that goes on for longer is ended, and that is said: a check that
+    def guest(self, *args, who="", more=(), seconds=120):
+        """What the guest tool said. By ada, where nobody says by whom; but what a check does in an application, it does as the person there would. One that goes on for longer is ended, and that is said: a check that
         waits for ever is no red one. One that the door never answered, as it does not for a while where a session on a busy
         PC brings back what it had, has done nothing: it is said once more."""
-        said = [""]
+        said, who = [""], who or (self.person() if args and args[0] in ("do", "drive") else "ada")
 
         def heard():
             try:

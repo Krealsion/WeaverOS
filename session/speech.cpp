@@ -129,6 +129,14 @@ std::string Session::may_say(loom::WeaveId id) const {
   return std::format("{} (since {}{})", out, at->second.since, artifact.empty() ? "" : rule == nullptr ? ", by developer mode" : rule->note.empty() ? "" : ": " + rule->note);
 }
 
+bool Session::first_in_a_while(const std::string& what) {
+  const double now = double(std::time(nullptr));
+  if (const auto was = _refused.find(what); was != _refused.end() && now - was->second < 60) return false;
+  if (_refused.size() > 500) _refused.clear();
+  _refused[what] = now;
+  return true;
+}
+
 void Session::watch_refusals() {
   (void)_bus.add_observer([this](const loom::BusEvent& e) {
     if (e.kind == loom::EventKind::HandlerFailed) return _trapped.push_back(e.target);
@@ -138,10 +146,7 @@ void Session::watch_refusals() {
     const bool guest = artifact_of(e.sender).empty();
     const std::string to = !e.addressed_role.empty() ? "'" + e.addressed_role + "'" : e.target.valid() ? who(e.target) : "everyone";
     const std::string what = by + "\n" + e.schema_name + "\n" + to;
-    const double now = double(std::time(nullptr));
-    if (const auto was = _refused.find(what); was != _refused.end() && now - was->second < 60) return; // one that goes on trying fills no log
-    if (_refused.size() > 500) _refused.clear();
-    _refused[what] = now;
+    if (!first_in_a_while(what)) return;
     // Not from here into the log at once: this is told inside the delivery that was refused.
     _to_note.push_back(guest ? std::format("refused {}'s {} v{} to {}: a guest speaks to the session's desk, mail, log, lock and store, and to what is loaded, each at its role; the rest is root's",
                                            by, e.schema_name, e.schema_version, to)

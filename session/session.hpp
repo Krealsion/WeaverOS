@@ -849,6 +849,8 @@ private:
   void regrant_guests();                     ///< something was loaded, or went
   loom::Grant guests_grant() const;          ///< what a guest may say from the start
   void watch_refusals();
+  /// Whether this was not refused in the last minute: one that goes on trying fills no log.
+  bool first_in_a_while(const std::string& what);
   void say_refusals();
   template <class M>
   void tell(loom::WeaveId to, const M& m) {

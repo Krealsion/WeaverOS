@@ -130,6 +130,9 @@ who::Standing Session::standing(loom::WeaveId sender) {
 }
 
 void Session::keep_turned_away(who::Rule rule, loom::WeaveId sender) {
+  const who::Row& row = who::row(rule);
+  if (const std::string by = who(sender); first_in_a_while(by + "\n" + std::string(row.word) + "\n" + std::string(row.what)))
+    note("", std::format("refused {}'s {}: to {} is {}", by, row.word, row.what, row.who == who::Who::person || row.who == who::Who::named ? "a person's" : "not for a guest from another account"), false);
   if (rule == who::Rule::open_root) root_log().write(local_time(), "root", "TURNED AWAY: " + who(sender) + " asked for root, and is no person of this session", true);
 }
 

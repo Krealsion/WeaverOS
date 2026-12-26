@@ -98,6 +98,11 @@ def piece_of_its_own():
     return shutil.copy(PIECE, os.path.join(folder, system.library("runs")))
 
 
+def every_rule(every):
+    """The rules that these are about."""
+    return {r for r, by in TRIED.items() if by in every}
+
+
 def core_of(s):
     """The core that this session runs, by its path."""
     return s.guest("status").split("in the core ")[1].split(", running since")[0]
@@ -139,6 +144,9 @@ def main():
                 other = {"move now": "is not for a guest from another account to ask"}.get(what) if who == "grace" else None
                 c.that("%s says `%s`, and is refused with why" % (who, what), said.startswith("Refused") and (other or words) in said, said)
         c.that("nothing came of any of it", s.runs("runs") and s.asked() == ["runs"] and "held by" not in s.guest("who"), (s.guest("status"), s.asked()))
+        log = s.read("session.log")
+        lost = [r for r in table() if r[4] == "first" and r[0] in every_rule(every) and "refused ada's %s: to %s is a person's" % (r[1], r[5]) not in log]
+        c.that("each stands in the shared log, with the rule", not lost, (lost, log[-600:]))
         root = s.read(os.path.join("private", "root.log"))
         c.that("that an agent asked for root stands in root's own log", "TURNED AWAY" in root and "ada" in root, root[-300:])
         for what, (shape, fields, words) in every.items():

@@ -412,10 +412,11 @@ def hand(p):
     p.that("which goes on from there", t.until(lambda: p.row("ball") != still), still)
     p.choose("dry"), time.sleep(0.5)  # so that it is in sight
     at = next(s for x in t.shows()["places"] if x["what"] == "live" for s in x["spots"] if re.match(r"\W*dry  ", s[0]) and not s[0].startswith("["))
-    for _ in range(3):
-        t.click(p.box("dry")[0] + 0.55 * (2 * at[1] - p.box("dry")[0] - 30), at[2])  # far from its box, and still in its row
-        time.sleep(0.4)
-    p.that("a click on the row of a yes or no changes nothing in what runs", "  yes" in p.row("dry") and p.row("dry").startswith(">"), p.row("dry"))
+    p.choose("count"), t.until(lambda: p.row("count").startswith(">")), time.sleep(0.3)
+    for n in range(3):
+        at = next(s for x in t.shows()["places"] if x["what"] == "live" for s in x["spots"] if re.match(r"\W*dry  ", s[0]) and not s[0].startswith("["))
+        t.click(p.box("dry")[0] + 120, at[2])  # beside its box, and still in its row: the click chooses it
+        p.that("a click on the row of a yes or no chooses it, and changes nothing in what runs", t.until(lambda: p.row("dry").startswith(">")) and own.stays(lambda: "  yes" in p.row("dry"), 0.5), p.row("dry")) if n in (0, 2) else time.sleep(0.5)
     t.click(*p.box("dry"))
     p.that("and one in its box does", t.until(lambda: "  no" in p.row("dry")), p.row("dry"))
     p.choose("lies"), time.sleep(0.3)  # so that it is in sight

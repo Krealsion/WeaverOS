@@ -355,7 +355,8 @@ private:
   void leave_marks();
   void look_at_marks();
   void marks_hear(const std::vector<Stroke>& strokes);
-  int _menu_of = -1; ///< the place that a menu is open for: it has the keys again afterwards
+  bool _menu_was = false; ///< a menu was open a step ago
+  int _keys_were = -1;    ///< the place that had the keys before it was, and has them again afterwards
   // ---- help, over all of them (help_place.cpp) ----
   static constexpr int over_all = 1000000; ///< its number, which no place of an arrangement has
   std::string what_in(int place) const { return place == over_all ? _shown.open ? "shown" : "help" : holds(place).what(place); }

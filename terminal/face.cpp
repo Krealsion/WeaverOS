@@ -417,7 +417,7 @@ void Terminal::row_menu(int place, const std::string& id, Vector2 at) {
     rows.push_back({.words = name, .strong = true, .line_before = !rows.empty()}), line = true, add(page.deeds);
   }
   if (rows.empty()) return;
-  _menu_of = place, in.view->open_menu(std::move(rows), at);
+  _keys_were = place, in.view->open_menu(std::move(rows), at);
 }
 
 /// In Decisions a letter does something, and it is where one is asked: so somebody types a sentence there that was meant for a

@@ -645,8 +645,17 @@ void Terminal::step(double dt) {
   if (const std::string wrong = _panel->root_trouble(); !wrong.empty()) say(Said::By::Trouble, "", wrong);
 
   const bool ctrl = input.ctrl() && !input.alt();
+  // While a menu is open all keys are its own, and in the step in which it closes too: the one that closed it, or chose in it, is for
+  // nothing else. Then they go back to who had them.
+  const bool menu = _back->menu() || std::ranges::any_of(_in, [](const auto& each) { return each.second.view->menu_open(); });
+  const bool keys_of_menu = menu || _menu_was;
+  if (!menu && std::exchange(_menu_was, menu) && (_keys_were == arrangement().you() || _in.contains(_keys_were))) {
+    const auto at = _in.find(_keys_were);
+    if (at == _in.end() ? !_line->focused() && _front < 0 && std::ranges::none_of(_in, [](const auto& each) { return each.second.view->has_keys(); }) : at->second.view->nobody_has_keys()) go_to(_keys_were);
+  }
+  _menu_was = menu;
   // Where the keys are: at the line, in a program's tab, or in one of the places beside them.
-  if (!covered && _front < 0 && !_drag && !_edit && !_block && !_line->focused() && std::ranges::none_of(_in, [](const auto& each) { return each.second.window == 0 && each.second.view->has_keys(); }) && !window_with_keys()) { // a click on what takes no keys
+  if (!menu && !covered && _front < 0 && !_drag && !_edit && !_block && !_line->focused() && std::ranges::none_of(_in, [](const auto& each) { return each.second.window == 0 && each.second.view->has_keys(); }) && !window_with_keys()) { // a click on what takes no keys
     int there = arrangement().you();
     for (const auto& [place, in] : _in)
       if (in.window == 0 && in.view->box().contains(input.mouse())) there = place;
@@ -654,6 +663,7 @@ void Terminal::step(double dt) {
   }
   const int place = at_place();
   const bool beside = place != arrangement().you();
+  if (!menu) _keys_were = place;
   // What lies over the first window has the keys while that is there. A further one goes on without it.
   const bool gone = is_away();
   if (_drag && gone) let_go_of_it(true);
@@ -687,6 +697,7 @@ void Terminal::step(double dt) {
     if (_drag->by->escaped()) let_go_of_it(true);
     return;
   }
+  if (keys_of_menu) return void(_left.clear());
   if (!_taking.empty()) { // the letters are in the first window, and lie over all but a card
     if (covered || window_with_keys() || input.pressed(Mouse::Left) || input.pressed(Mouse::Right) || input.wheel() != Vector2{}) leave_marks();
     else return marks_hear(strokes);

@@ -120,7 +120,7 @@ void Mail::keep(const mail::Post& m, bool alert, loom::Mail& mail) {
     if (theirs && reader != name && _listening.contains(id.value))
       (void)mail.as_role(mail::role).send(id, mail::Arrived{n, name, m.about, m.text, kind == "guests" && _s->is_person(name)});
   }
-  if (alert) tell_of_alert(mail::names_in(t.to), mail::AlertCame{n, name}, mail);
+  if (alert) tell_of_alert(mail::names_in(t.to), mail::AlertCame{n, name, m.text}, mail);
   const mail::Kept kept{n, name, t.to, m.about};
   if (mail.as_role(mail::role).publish(kept).recipients == 0)
     return respond(mail, kind, told(n, t));

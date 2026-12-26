@@ -90,8 +90,8 @@ struct Alerts {
 
 struct AlertCame {
   std::int64_t n = 0;
-  std::string from;
-  ZENGINE_SHAPE(AlertCame, "living.mail.AlertCame", 1, ZEN_FIELDS(n, from));
+  std::string from, text;
+  ZENGINE_SHAPE(AlertCame, "living.mail.AlertCame", 1, ZEN_FIELDS(n, from, text));
 };
 
 /// From one whom alert `n` names: it was seen. Answered by Posted.

@@ -31,7 +31,7 @@ Please say so to whoever gave you the file.
 
 1. WeaverOS opens as a dark strip across the top of your screen, and asks your name. Enter takes the one that your PC calls you by.
    In this strip you type what you want; under your line stands, before you press Enter, what Enter will do.
-2. It shows what there is to begin with. Choose **Grow a plant**: six small things to do, and you know how it all works.
+2. It shows what there is to begin with. **A tour of the house** shows you around in ten minutes, with one game. **Grow a plant** is slower: six small things to do, and you know how it all works.
 3. WeaverOS asks you before anything from others runs. Press `Yes, put it in`.
    {sound}
 4. `Escape` puts the strip away, and `Ctrl+Alt+W` brings it back. Whatever you typed there and lost, `Ctrl+Z` brings back.

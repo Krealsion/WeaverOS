@@ -21,7 +21,7 @@ struct ToHave {
   std::filesystem::path zip;   ///< it is here already, or
   std::string from;            ///< it is had from there: "github.com/krealsion/realm"
 };
-/// All of it, the tutorial first. `source`: WeaverOS's own folder.
+/// All of it, the tour first and then the tutorial. `source`: WeaverOS's own folder.
 std::vector<ToHave> what_there_is(const std::filesystem::path& source);
 
 class Shelf : public zen::GameState {

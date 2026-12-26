@@ -28,7 +28,7 @@
      "so": "What runs can be changed while it runs. `live field back`, if you have a conscience."},
     {
      "opens": "towers/0/kind",
-     "say": "Now without typing. Beside your line stands all that the game keeps. Drag the box of \"kind\" a little to the right, and look at your first archer.",
+     "say": "Now without typing. Beside your line stands what the game keeps. Drag the box of \"kind\" a little to the right, and look at your first archer.",
      "done": {"live": "towers/0/kind", "other": true},
      "so": "It is somebody else now, and fights on. Nothing was begun anew."}]},
   {

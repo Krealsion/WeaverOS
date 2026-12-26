@@ -127,6 +127,7 @@ Whose alerts you see is yours to say: `alerts = ada, grace` in [your file](optio
 | You type | It does |
 |---|---|
 | `begin`, `apps`, `get`, `take`, `launch`, `close`, `back`, `drop` | [your applications](your-applications.md) |
+| `tour`, `tour 4`, `tour restart` | [the house, shown](#the-tour): from where you were in it, or that room |
 | `status`, `who`, `who <name>` | what runs, and how it is; who is here, and what one may say |
 | `live <name>`, `live <name> <field> <value>`, `live <name> back` | [what an application keeps](#live), seen and changed while it runs |
 | `show letter 174`, `show last letter`, `show letters from ada` | [one thing whole](#one-thing-whole), on a page over the window |
@@ -170,6 +171,20 @@ Under the quests stand every word and every key. The entry of a word says what e
 entries are files in `help/`, and [its page](../help/README.md) says how one is written.
 
 On Linux there is no practice room yet: a quest can be read there, and not done.
+
+### The tour
+
+`tour` shows you the house: seven rooms, ten minutes, and one game all the way through. In each room you do one thing with your own hands, and one sentence
+says afterwards what that was. It stands beside the applications under `begin` as well, and on the first page of help.
+
+- It goes on over the whole screen, in three rows at its foot. A line in them comes onto your prompt by a click. The game stands clear of your line and of those rows, on a small screen too, and
+  goes back to its own size when you leave.
+- **A room is done by what is so, and not by what you typed.** Then `Enter` goes on. `Right` passes a room by, `Escape` leaves the tour, and `tour` goes on where you were: also after `restart`,
+  which is one of its rooms. Each means that only while nothing stands on your line.
+- It is played in your own WeaverOS, with a game that comes from GitHub, after your yes. Without a network it says so, and waits.
+- `Delete` in the last room takes away what the tour left, once you say yes: the game with its run, how the places stand, and the colours. A game that you had before stays.
+
+There is no tour on Linux yet, as no program says there how the windows lie.
 
 ## The whole screen
 

@@ -250,6 +250,7 @@ const std::vector<Command>& commands() {
 
       // What needs no session, done here or by weaveros.py.
       {"begin", "what there is to begin with: the tutorial, and applications you could have, to choose from", "", "", {}},
+      {"tour", "the house, shown in seven rooms: ten minutes, and one game all the way through. `tour` goes on where you were, `tour 4` goes into that room", "", "", {{"room", What::Word, "", false}}},
       {"start", "start the session, and its keeper", "", "", {}},
       {"stop", "end all of WeaverOS: your applications, the session they run in, and its keeper. `start` begins it again, with what you had", "", "", {}},
       {"restart", "begin the session and this terminal anew, with what they keep: the newest of each runs then", "", "", {}},

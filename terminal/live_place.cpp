@@ -20,6 +20,7 @@ using Clock = std::chrono::steady_clock;
 
 namespace {
 
+constexpr const char* the_others = "\x01the others"; ///< the row that has them all in sight again
 constexpr auto held_for = std::chrono::milliseconds(900); ///< what was set stands here until the session has said it too
 
 std::string text(const loom::Value& v, const char* field) {
@@ -236,12 +237,18 @@ Page Terminal::living_data(int place) {
     page.deeds.push_back({"g", "Another application", [this] { look_into(""); }});
     return page;
   }
-  page.rows.push_back({.words = "What stands in a box can be changed: drag it, or go to it with the arrows. It counts at once in " + one_line_of(_live.of) + " itself.", .tone = Tone::Faint});
+  const LiveValue* const only = live_value(_live.only);
+  if (!only) page.rows.push_back({.words = "What stands in a box can be changed: drag it, or go to it with the arrows. It counts at once in " + one_line_of(_live.of) + " itself.", .tone = Tone::Faint});
 
   int widest = 8;
   std::vector<const LiveValue*> seen;
   int shut = 99; // what lies in a group that is folded is not shown
+  int others = 0;
   for (const LiveValue& v : _live.fields) {
+    if (only && !(&v == only || (!v.head() && only->path.starts_with(v.path + "/")))) {
+      others += !v.head() && !v.group();
+      continue;
+    }
     if (!v.head() && v.deep > shut) continue;
     shut = v.group() && !_live.open.contains(v.path) ? v.deep : 99;
     seen.push_back(&v);
@@ -321,9 +328,11 @@ Page Terminal::living_data(int place) {
         };
       }
     }
+    if (&v == only && changed == _live.changed.end()) r.sign = "\xe2\x86\x92", r.sign_tone = Tone::Ask, r.tone = Tone::Strong;
     if (!_live.said.empty() && _live.said_of == v.path) r.talk.push_back({.sign = "\xc3\x97", .words = _live.said, .tone = Tone::Bad, .sign_tone = Tone::Bad});
     page.rows.push_back(std::move(r));
   }
+  if (only) page.rows.push_back({.id = the_others, .sign = "\xe2\x96\xb8", .words = std::format("and {} other values that it keeps", others), .tone = Tone::Faint, .apart = true});
   // One that is no row now: its group was folded, or it is gone.
   if (!_live.said.empty() && std::ranges::none_of(page.rows, [&](const PageRow& r) { return r.id == _live.said_of && !r.id.empty(); }))
     page.rows.push_back({.sign = "\xc3\x97", .words = _live.said, .tone = Tone::Bad, .sign_tone = Tone::Bad, .apart = true});
@@ -366,6 +375,7 @@ void Terminal::write_live(int place, const std::string& path) {
 /// A key in such a place that is no letter. Whether it was one of its own.
 bool Terminal::live_hears(int place, const Stroke& s) {
   InPlace& in = _in[place];
+  if (in.chosen == the_others && !s.again && (s.key == Key::Enter || s.key == Key::PadEnter || s.key == Key::Space || s.key == Key::Right)) return in.chosen = std::exchange(_live.only, {}), _pages_old = true;
   const LiveValue* v = live_value(in.chosen);
   if (!v || _live.leaving >= 0) return false;
   const bool side = s.key == Key::Left || s.key == Key::Right;
@@ -391,6 +401,7 @@ bool Terminal::live_hears(int place, const Stroke& s) {
 /// A click on a row: a group opens and closes, and of a value it stands there what can be done with it. Nothing that runs is changed
 /// by that. In the box that has the value the click is for that: it is written there, and a yes becomes a no.
 void Terminal::live_clicked(int place, const std::string& path) {
+  if (path == the_others) return _in[place].chosen = std::exchange(_live.only, {}), go_to(place);
   const LiveValue* v = live_value(path);
   InPlace& in = _in[place];
   if (v && v->group()) _live.open.contains(path) ? void(_live.open.erase(path)) : void(_live.open.insert(path));

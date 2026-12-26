@@ -142,6 +142,7 @@ def main(words=None):
         t.until(lambda: "What is your name?" in t.shows().get("card", "") and "(waits)" not in t.shows()["card"], 10)
         t.key(apart.ENTER)
         t.until(lambda: "Where do you want to begin?" in t.shows()["card"] and "(waits)" not in t.shows()["card"], 20)
+        t.key(apart.TAB), t.until(lambda: "| first-steps |" in t.shows()["card"])  # past the tour
         t.key(apart.ENTER)
         for n in range(a.times):
             since = 0

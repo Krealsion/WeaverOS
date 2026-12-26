@@ -24,9 +24,11 @@ std::vector<ToHave> what_there_is(const fs::path& source) {
     const fs::path file = folder / (name + ".png");
     return fs::is_regular_file(file, none) ? living::utf8(file) : std::string{};
   };
+  // It is no application, and nothing is put in for it: to choose it is to type `tour`.
+  if (const Tour tour = Tour::read(source / "help" / "tour.json"); tour.wrong.empty() && !as_on_linux) out.push_back({"tour", tour.title, tour.says, picture("tour"), {}, {}});
   // Beside the program where it was handed out, and with what is built in a clone.
   for (const fs::path& zip : {source / "pieces" / "first-steps.zip", source / "build" / "pieces" / "first-steps.zip"})
-    if (out.empty() && fs::is_regular_file(zip, none)) out.push_back({"first-steps", living::places::tutorial_title, living::places::tutorial_is, picture("first-steps"), zip, {}});
+    if (std::ranges::none_of(out, [](const ToHave& one) { return one.name == "first-steps"; }) && fs::is_regular_file(zip, none)) out.push_back({"first-steps", living::places::tutorial_title, living::places::tutorial_is, picture("first-steps"), zip, {}});
   for (const living::places::Place& each : places_known())
     if (!each.soon && std::ranges::none_of(out, [&](const ToHave& one) { return one.name == each.name; }))
       out.push_back({each.name, each.title.empty() ? each.name : each.title, each.is, picture(each.name), {}, living::places::shown(each.repo)});
@@ -78,13 +80,15 @@ void Shelf::lay_out(double k) {
     tile.add<Text>(one.is).text_size(13.5 * k).faint().width(fill());
     tile.on_click([this, i] { _at = i, choose(i); });
   }
-  card.add<Text>([this] {
+  card.add<Text>([this]() -> std::string {
     const Terminal* t = below<Terminal>();
     if (!t || _all.empty()) return std::string{};
     const ToHave& one = _all[std::size_t(_at)];
     const std::string away = std::string(" This window goes away then: ") + had_back();
+    if (_waits && one.name == "tour") return "One moment.";
     if (_waits) return one.zip.empty() ? std::string("One moment: it is looked for.") : std::string("One moment. Say yes in the window that asks you.");
     if (!_why.empty()) return _why;
+    if (one.name == "tour") return "Enter begins it, and Escape leaves it at any moment. `tour` goes on where you were.";
     if (t->has_it(one.name)) return "Enter opens it." + away;
     if (one.zip.empty()) return "Enter looks for it at " + one.from + ". WeaverOS asks you before it runs.";
     return "Enter puts it in: WeaverOS asks you once whether it may run, and it opens." + away;

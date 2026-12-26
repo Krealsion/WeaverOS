@@ -223,6 +223,7 @@ Terminal::Terminal() {
   _palette = &over_hands.add<Palette>();
   over_hands.boxes = [this](const Rectangle&) { return std::vector<std::pair<Component*, Rectangle>>{{_palette, !_edit || _palette_is.empty() ? Rectangle{-5000, -5000, 10, 10} : palette_box()}}; };
   _edit_bar = &root.add<Layout>().width(fill()).shown_when([this] { return _edit.has_value(); });
+  _tour_bar = &root.add<Layout>().width(fill()).shown_when([this] { return _tour_bar->count() > 0; });
   auto& foot = root.add<Dressed>().horizontal().width(fill()).shown_when([this] { return _desk_bar->count() > 0; });
   edge(foot, Arrangement::foot_bar), _desk_bar = &foot;
   auto& you = _places->add<Dressed>().width(fill()).height(fill()).spacing(6).shown_when([this] { return _front < 0; });
@@ -671,6 +672,8 @@ void Terminal::step(double dt) {
   look_at_app_windows(dt);
   look_at_things();
   look_at_hands(dt);
+  look_at_tour(dt);
+  if (!_tour) draw_tour();
   draw_head(), draw_titles(), draw_bar();
   look_at_closing();
   if (const std::string wrong = _panel->root_trouble(); !wrong.empty()) say(Said::By::Trouble, "", wrong);
@@ -753,6 +756,7 @@ void Terminal::step(double dt) {
     // Either may lie there since before it was put away: then that is what was asked for, and it is not closed unseen.
     if (wanted("help")) return gone && _help && _in.contains(over_all) && !_shown.open ? go_to(over_all) : toggle_help();
     if (wanted("edit")) return gone && _edit ? void() : toggle_edit();
+    if (!window && tour_hears(strokes, place)) return;
     if (_edit && !window && !wanted("take-back") && !wanted("do-again") && !wanted("buttons") && !wanted("help")) return edit_hears(strokes);
     if (places_hear(wanted, strokes)) return;
     if (beside) return place != over_all ? place_hears(place, strokes) : _shown.open ? shown_hears(strokes) : help_hears(strokes);
@@ -842,6 +846,7 @@ void Terminal::enter() {
   if (!_drafted_is.id.empty()) tell_desk(std::exchange(_drafted_is, {}).id, "thrown");
   put_back();
   _typed_since = false, _errand_failed = false;
+  if (_tour) _tour->quiet = std::chrono::steady_clock::now() + std::chrono::milliseconds(900); // this Enter was for the line
   do_it(r);
   if (of_chain) chain_is_under_way(r);
 }
@@ -863,6 +868,7 @@ void Terminal::remember(const std::string& typed) {
 void Terminal::do_it(const Resolved& r) {
   using Kind = Resolved::Kind;
   say(Said::By::Person, _settings.name, r.typed);
+  if (_tour) _tour->no_net = false; // it may be there by now
   if (r.kind == Kind::Program) return run(r);
   if (r.kind == Kind::Local) return do_here(r);
   const std::string label = "r" + std::to_string(++_next_label);
@@ -926,6 +932,7 @@ void Terminal::do_here(const Resolved& r) {
     window_ways.hide = place.told.empty() && would_cover(); // it would lie over the editor
     return say(Said::By::Terminal, "", "Your keys are open: " + utf8(file) + ". What you change counts as soon as you save.");
   }
+  if (word == "tour") return tour(trimmed(r.given.front()));
   if (word == "begin") return void((_shelf = true, _new = false));
   if (word == "help") {
     std::string out;
@@ -1046,6 +1053,7 @@ std::vector<living::places::Place> places_known() {
 bool Terminal::has_it(const std::string& name) const { return std::ranges::contains(installed(), name); }
 
 void Terminal::have(const ToHave& one) {
+  if (one.name == "tour") return _why_not.clear(), tour("");
   _wants = has_it(one.name) ? "launch " + one.name : one.zip.empty() ? "get " + one.name : "take \"" + utf8(one.zip) + "\"";
   _goes_for = one.name, _why_not.clear();
 }
@@ -1883,6 +1891,7 @@ void Terminal::ended(const Arrival& a, const Asked& asked) {
   using Kind = Arrival::Kind;
   if (place_heard(a, asked) || app_windows_heard(a, asked)) return;
   if (asked.why == Asked::Why::Alerts || asked.why == Asked::Why::AlertSeen) return alerts_heard(a, asked);
+  if (asked.why == Asked::Why::TourLive) return tour_heard(a);
   if (asked.why == Asked::Why::Listens) return; // a session that knows no such thing is asked every few seconds, as before
   if (asked.why == Asked::Why::Letters) {
     _letters_ask = 0;
@@ -1984,6 +1993,7 @@ void Terminal::ended(const Arrival& a, const Asked& asked) {
   }
   keep_own(asked.label + (a.kind == Kind::Refused ? ": refused: " : ": not known: ") + a.words);
   const bool fetched = asked.command && asked.command->word == "get"; // where the web is in the way, nobody here refused anything
+  if (fetched && _tour) _tour->no_net = a.words.find("could not be reached") != std::string::npos;
   if (a.kind == Kind::Refused) return say(Said::By::Trouble, asked.label, (fetched ? "" : "refused: ") + a.words);
   say(Said::By::Trouble, asked.label, "NOT KNOWN whether it was done: " + a.words + ". See `status` or `log` before doing it again.");
 }
@@ -2242,6 +2252,18 @@ void Terminal::write_told() {
   Kept grounds(Kept::Map{});
   for (const int place : arrangement().places()) grounds[arrangement().what(place)] = living::theme::hex_of(ground_of(place).value_or(look().zen.panel));
   all["grounds"] = std::move(grounds);
+  Kept of_tour(Kept::List{});
+  if (_tour) {
+    const auto words_in = [&](auto& self, const Layout& l) -> void {
+      for (std::size_t i = 0; i < l.count(); ++i)
+        if (const std::string says = l.child(i).words(); !trimmed(says).empty()) of_tour.push(Kept::List{Kept(says), Kept(l.child(i).box().center().x), Kept(l.child(i).box().center().y), Kept(l.child(i).box().height)});
+        else if (const auto* inner = dynamic_cast<const Layout*>(&l.child(i))) self(self, *inner);
+    };
+    words_in(words_in, *_tour_bar);
+    all["tour_room"] = _tour->kept.room, all["tour_step"] = std::int64_t(_tour->kept.step), all["tour_done"] = _tour->kept.done;
+    all["tour_game"] = Kept::List{Kept(_tour->put.x), Kept(_tour->put.y), Kept(_tour->put.width), Kept(_tour->put.height)}, all["tour_top"] = _tour_bar->box().y;
+  }
+  all["tour"] = std::move(of_tour);
   const Cursor pointer = _grasp->pointer();
   all["pointer"] = pointer == Cursor::Across ? "across" : pointer == Cursor::Down ? "down" : pointer == Cursor::Hand ? "hand" : pointer == Cursor::Words ? "words" : "arrow";
   all["wide"] = width(), all["tall"] = height();

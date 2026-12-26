@@ -400,6 +400,10 @@ Page Terminal::board() {
   }
   if (h.book.quests.empty()) page.rows.push_back(sentence("No quests came with this WeaverOS. Its words and keys are here all the same.", Tone::Faint));
   if (!shelves.empty()) page.rows.push_back(heading("Later")), page.rows.push_back({.sign = " ", .words = shelves, .tone = Tone::Faint, .unmarked = true});
+  if (const Tour is = Tour::read(tour_file()); is.wrong.empty() && !as_on_linux) {
+    page.rows.push_back(heading("To be shown around"));
+    page.rows.push_back({.id = "tour", .words = is.says + " `tour` on your line begins it too.", .tone = chosen == "tour" ? Tone::Strong : Tone::Plain, .name = is.title, .column = 26});
+  }
   page.rows.push_back(heading("To look up"));
   const auto more = [&](const char* id, const char* name, std::string says) { page.rows.push_back({.id = id, .words = std::move(says), .name = name, .column = 20}); };
   if (!h.known.did.empty()) more("known", "What you know", std::format("{} {} worth keeping", h.known.did.size(), h.known.did.size() == 1 ? "sentence" : "sentences"));
@@ -755,6 +759,7 @@ void Terminal::help_chosen(const std::string& id, bool by_mouse) {
     return enter();
   }
   if (id == "words") return help_to(At::Words, "");
+  if (id == "tour") return tour("");
   if (id == "keys" || id.starts_with("key:")) return h.at == At::Keys ? void(in.chosen = id) : help_to(At::Keys, "");
   if (id == "known") return help_to(At::Known, "");
   if (id == "options") return close_help(), begin_line("config");

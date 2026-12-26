@@ -34,6 +34,7 @@
 #include "show_place.hpp"
 #include "snap.hpp"
 #include "steps.hpp"
+#include "tour.hpp"
 #include "window.hpp"
 
 #include <options.hpp>
@@ -108,7 +109,7 @@ private:
   struct Asked {
     std::string label;
     const Command* command = nullptr;
-    enum class Why { Person, Letters, Approvals, Own, Follow, Reader, Fell, Status, People, Mail, Answer, Otherwise, Listens, Live, LiveDone, LiveAll, Shown, Windows, Alerts, AlertSeen } why = Why::Person;
+    enum class Why { Person, Letters, Approvals, Own, Follow, Reader, Fell, Status, People, Mail, Answer, Otherwise, Listens, Live, LiveDone, LiveAll, Shown, Windows, Alerts, AlertSeen, TourLive } why = Why::Person;
     std::vector<std::string> wake; ///< whom a letter is for
     bool prose = false;
   };
@@ -505,6 +506,7 @@ private:
     std::vector<LiveValue> fields;
     std::vector<LiveChange> changed;
     std::string seen, words;
+    std::string only; ///< this value alone is in sight, and what it is in: the tour asks for it, and nobody is to look for it among all the others
     bool native = false, more = false;
     std::set<std::string> open; ///< the groups that are unfolded
     struct Hand { ///< what was set here just now, which stands until the session has said it too
@@ -556,6 +558,50 @@ private:
   void live_clicked(int place, const std::string& path);
   void face(const std::string& name); ///< the command
   static std::string one_line_of(const std::string& s);
+  // ---- the house tour (tour_place.cpp) ----
+  struct TourHere {
+    Tour book;
+    TourKept kept;
+    int goes_to = -1;    ///< the room that is entered as soon as the window is over the whole screen
+    std::map<std::string, std::string> live; ///< what the game keeps, by its paths
+    std::string seen;
+    bool knows = false;  ///< the session has said it once
+    std::uint64_t ask = 0;
+    double since = 9;
+    bool no_net = false; ///< the game could not be fetched
+    bool asks = false;   ///< whether all that it left is to go
+    int live_place = 0;  ///< the place Live, where the tour put it there
+    int live_shown = 0;  ///< the one that this step opened, whoever put it there
+    bool opened = false; ///< and its value is chosen in it
+    bool aside = false;  ///< the game is put away for this room
+    std::uintptr_t window = 0; ///< the game's, and where it was put
+    zen::Rectangle put;
+    std::chrono::steady_clock::time_point quiet{};
+  };
+  std::unique_ptr<TourHere> _tour; ///< while one is in it
+  bool _tour_looked = false;
+  zen::Layout* _tour_bar = nullptr;
+  std::string _tour_is; ///< as it was made last
+  void tour(const std::string& called); ///< the command
+  const TourRoom* tour_room() const;
+  const TourStep* tour_step() const;
+  TourSees tour_sees() const;
+  void enter_room(int at);
+  void begin_step(int n);
+  void leave_room();
+  void keep_tour();
+  void tour_goes_on();
+  void tour_passes(); ///< to the next room, whatever was done in this one
+  void leave_tour(bool through);
+  void tour_takes_away();
+  void look_at_tour(double dt);
+  void tour_heard(const Arrival& a);
+  void stand_game(bool as_it_was);
+  std::string tour_words(std::string say) const;
+  std::string tour_says() const;
+  std::vector<Deed> deeds_of_tour();
+  bool tour_hears(const std::vector<Stroke>& strokes, int place);
+  void draw_tour();
   // ---- what an agent calls the person for (alerts_here.cpp) ----
   static constexpr auto waits_long = std::chrono::minutes(3); ///< then it stands first in Decisions as well
   std::vector<Alert> _alerts_all, _alerts; ///< for this person and not seen yet; and those of them that they want to see as alerts

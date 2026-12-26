@@ -402,10 +402,10 @@ def garden(p):
 
 
 def to_begin_with():
-    """What there is to choose from then: the tutorial where the build has it, each place that is public (applications/places.json), and those two."""
+    """What there is to choose from then: the tour, which there is on Windows, the tutorial where the build has it, each place that is public (applications/places.json), and those two."""
     with open(os.path.join(REPO, "applications", "places.json"), encoding="utf-8") as f:
         listed = [each["name"] for each in json.load(f)["all"] if not each.get("soon")]
-    return ["first-steps"] * os.path.isfile(os.path.join(REPO, "build", "pieces", "first-steps.zip")) + listed + OWN
+    return ["tour"] * system.WINDOWS + ["first-steps"] * os.path.isfile(os.path.join(REPO, "build", "pieces", "first-steps.zip")) + listed + OWN
 
 
 def tiles_of(p):

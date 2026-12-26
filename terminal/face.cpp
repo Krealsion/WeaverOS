@@ -368,7 +368,7 @@ void Terminal::close_place(int place) {
 
 void Terminal::choose_row(int place, const std::string& id) {
   InPlace& in = _in[place];
-  if (place != over_all && holds(place).what(place) == "live" && !in.settings && live_value(id)) return live_clicked(place, id);
+  if (place != over_all && holds(place).what(place) == "live" && !in.settings && (live_value(id) || !_live.only.empty())) return live_clicked(place, id);
   if (id.starts_with("alert:")) return show_alert(std::atoll(id.c_str() + 6));
   if (id == earlier) in.unfolded = !in.unfolded;
   if (!_by_letter) _shown.clicked = Clock::now(), _shown.clicked_at = in.view->mouse_at(); // for what may come up under it
@@ -675,7 +675,7 @@ void Terminal::look_at_rest(Clock::time_point now) {
   if (!input.happened().empty() || input.mouse_moved() != Vector2{} || _stirred == Clock::time_point{}) _stirred = now;
   if (input.mouse_moved() != Vector2{} || input.held(Mouse::Left)) _mouse_stirred = now;
   // The answer about what a running application keeps waits until that is another, and wakes the window then.
-  const bool awaits = std::ranges::any_of(_asked, [](const auto& each) { return each.second.why != Asked::Why::Live; });
+  const bool awaits = std::ranges::any_of(_asked, [](const auto& each) { return each.second.why != Asked::Why::Live && each.second.why != Asked::Why::TourLive; });
   const bool busy = _updates < 3 || (_help && _help->room.talk && (!_help->room.made || _help->room.runs())) || !card.empty() || _next || _before || _closing || !_todo.empty() || !_errands.empty() || !_given.empty() || _letters_since || !_notice.empty() || awaits ||
                     std::ranges::any_of(_tabs, [](const Tab& t) { return !t.shown || t.lines.has_value(); });
   const bool still = !busy && now - _stirred > std::chrono::seconds(3);

@@ -27,6 +27,22 @@ person will read it. `kit/checks/book_held.py` runs all of it.
 - **`know`** holds outside of WeaverOS too, if it can. A `tool` is an alias, and there only when one would really use it. It names no place on a PC; for that
   its line has one blank, `<folder>`, and `blank` is the sentence that asks the person for it.
 
+## The tour
+
+`tour.json` has [the house tour](../docs/terminal.md#the-tour): its rooms in their order, each with a `title` and its `steps`, and `rows` in the last, which say where one goes on. It is played in the person's own WeaverOS, so there is no practice room,
+and nothing in it is worth a fault. `game` is the one application that all of it is played with. A line stands between two strokes, as `` `get field` ``, and a key between two stars; `{hotkey}` and `{take-back}` become the keys that the person has.
+
+| Field | What it is |
+|---|---|
+| `say` | what one does, in one sentence that is read beside a game |
+| `had`, `lacks` | said instead: while the game is there and not open, and while it does not keep the value that is looked at |
+| `done` | what has to be so: `open`, the game runs; `live` with `is`, `least` or `other`, a value that the game keeps; `away`, all was put away and is back; `anew`, another session, with the game in it; `moved` and `back`, the places; `looks`, the colours |
+| `so` | the one sentence after it. A step without one goes on by itself |
+| `opens` | a value of the game's: the place Live comes up beside the line, with that one chosen |
+| `away` | what stands on the screen while everything else is away |
+
+A room with `"game": "aside"` has the game put away meanwhile. `kit/checks/tour.py` walks through all of it.
+
 ## A step
 
 | Field | What it is |

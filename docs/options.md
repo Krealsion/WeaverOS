@@ -230,6 +230,7 @@ You never need these. They are here so that nobody has to wonder.
 | `WEAVEROS_MAY_END_WITH_ME` | Who starts a session where all that is started is held, as in an agent's shell, knows that it ends with that. |
 | `WEAVEROS_NEEDS_LIST` | Another list than `needs.json` for `needs`. |
 | `WEAVEROS_CHECK_ROOM` | The check of help: a Python program that speaks as a practice room does, in its place. |
+| `WEAVEROS_CHECK_TOUR` | The check of the house tour: a file with its rooms, in the place of `help/tour.json`. |
 | `WEAVEROS_CHECK_PORTS` | The ports that the runner gave to a check. |
 | `WEAVEROS_TEST_PORTS` | Among which ports the runner finds some: `21000-21899`. |
 | `WEAVEROS_CHECK_GH` | The check of the git windows: a stand-in for GitHub's own program, `gh`. |

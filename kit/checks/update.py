@@ -113,6 +113,11 @@ def by_itself(p):
     p.that("once one has looked it is gone", own.stays(lambda: not word(), 2), word())
     c.goes_on("And another")
     p.that("something newer still is said again", t.until(word, 30), t.shows().get("newer"))
+    # What stands at the top can be clicked, and takes no key: those are the line's again as soon as one is back from a program.
+    t.gives("run cmd /k prompt $G" if system.WINDOWS else "run sh")
+    t.until(lambda: t.shows()["front"], 20), t.key(apart.TAB, apart.CTRL), t.until(lambda: not t.shows()["front"])
+    p.that("back from a program in a tab, what one types is on the line, and Enter enters that", t.enter("status", "Here now") and not p.page(), (t.shows()["line"], p.page(), t.said()[-300:]))
+    t.key(ESC) if p.page() else None
     p.opens(), t.key(ESC), t.until(lambda: not p.page())
     c.t.commit("agent", "On the web", {"terminal/c.cpp": "1\n"}), c.t.git("agent", "push", "-q", c.t.path("web.git"), "main")
     p.that("the web is not asked by itself", own.stays(lambda: not word(), 2), word())

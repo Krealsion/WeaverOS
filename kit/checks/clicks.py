@@ -2,7 +2,7 @@
 line and runs nothing, that nothing typed is lost, its menu, rows that belong together, lines for a shell, files. For
 terminal/things, pointing and clicks, and for where words are drawn (editor, place_view). On a desktop that is not shown.
 """
-CHECK = {"seconds": 60, "needs": ["desk"], "parts": {"line": {}, "menu": {}, "rows": {"seconds": 90}, "shell": {"needs": ["desk", "windows"]}, "files": {}, "places": {}, "help": {}, "hostile": {}}}
+CHECK = {"seconds": 60, "needs": ["desk"], "parts": {"line": {}, "menu": {}, "rows": {"seconds": 90}, "shell": {"needs": ["desk", "windows"]}, "files": {}, "places": {}, "help": {}, "hostile": {}, "beside": {}}}
 
 import os
 import sys
@@ -399,7 +399,21 @@ def hostile(p):
     p.that("a letter that comes while one presses Enter runs nothing", own.stays(lambda: "Here now" not in t.said()[len(before):], 0.4), t.said()[len(before):])
 
 
-PARTS = {f.__name__: (f, {}) for f in (line, menu, rows, shell, files, places, hostile)}
+def beside(p):
+    """All that can be clicked beside the places: the row at the top, what stands there while one arranges, the bar at the foot. The keys belong to the
+    line, to a place or to a program: whatever takes them here has Tab end at itself, and Enter press it, and nothing shows that
+    (terminal/head_word.hpp)."""
+    t = p.begin()
+    F4, F11 = (61, 68) if system.WINDOWS else ("F4", "F11")
+    t.key(F11), t.until(lambda: t.shows()["full"]), t.key(F4), t.until(lambda: t.shows()["editing"])
+    t.until(lambda: any("Done" in words for words, _ in t.shows()["clicked"]))
+    all_ = t.shows()["clicked"]
+    seen = " ".join(words for words, _ in all_)
+    p.that("everything there is gone through: the keys at the top, what one arranges with, the bar at the foot", len(all_) > 8 and "Done" in seen and "Otherwise?" in seen and "[+]" in seen, all_)
+    p.that("none of it takes the keys", not [words for words, takes in all_ if takes], [words or "one that has no words now" for words, takes in all_ if takes])
+
+
+PARTS = {f.__name__: (f, {}) for f in (line, menu, rows, shell, files, places, hostile, beside)}
 PARTS["rows"], PARTS["help"] = (rows, {"asking": True}), (help_, {})
 
 if __name__ == "__main__":

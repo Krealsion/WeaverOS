@@ -1,6 +1,7 @@
 #include "terminal.hpp"
 #include "bar_view.hpp"
 #include "chore.hpp"
+#include "head_word.hpp"
 #include "layers.hpp"
 #include "line_words.hpp"
 #include "outside.hpp"
@@ -190,7 +191,7 @@ Terminal::Terminal() {
     return _front < 0 ? std::string("YOU") : std::string("PROGRAM");
   }).font("machine:monospace bold").color([this] { return _edit && !window_with_keys() ? amber(theme) : _front < 0 || at_place() != arrangement().you() ? theme.text : theme.accent; }).name("voice");
   head.add<Text>([this] { return _standing_fits ? standing() : std::string{}; }).faint().font(mono).name("standing");
-  head.add<Text>([this] { return newer_word(); }).faint().font(mono).on_click([this] { update_word("update", ""); }).name("newer");
+  head.add<HeadWord>([this] { return newer_word(); }, [this] { update_word("update", ""); }).faint().font(mono).name("newer");
   head.add<Text>([this] {
     return _waiting == 0 ? std::string{} : std::format("{} {} for your answer, in the session's own dialog", _waiting, _waiting == 1 ? "waits" : "wait");
   }).color([this] { return theme.accent; }).font(mono).name("waiting");
@@ -2099,6 +2100,21 @@ void Terminal::write_told() {
       one["x"] = b.center().x, one["y"] = b.center().y, one["wide"] = b.width, one["tall"] = b.height;
       desk.push(std::move(one));
     }
+  // All that can be clicked beside the places, and whether it would take the keys from the line: none of it may (head_word.hpp).
+  Kept clicked(Kept::List{});
+  const auto walk = [&](auto& self, const Layout& l) -> void {
+    struct Asks : Component {
+      static bool of(const Component& c) { return (c.*&Asks::takes_focus)(); }
+    };
+    for (std::size_t i = 0; i < l.count(); ++i) {
+      const Component& c = l.child(i);
+      if (&c == _places) continue;
+      if (c.clickable() || Asks::of(c)) clicked.push(Kept::List{Kept(c.words()), Kept(Asks::of(c))});
+      if (const auto* inner = dynamic_cast<const Layout*>(&c)) self(self, *inner);
+    }
+  };
+  walk(walk, root);
+  all["clicked"] = std::move(clicked);
   all["desk_bar"] = std::move(desk), all["bar_top"] = _desk_bar->count() ? _desk_bar->box().y : height();
   Kept lines(Kept::List{});
   for (const Arrangement::Line& l : _lines) {

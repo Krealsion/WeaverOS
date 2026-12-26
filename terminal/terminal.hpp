@@ -5,6 +5,7 @@
 
 #include "beside.hpp"
 #include "help_place.hpp"
+#include "alerts.hpp"
 #include "actions.hpp"
 #include "again.hpp"
 #include "arrangement.hpp"
@@ -103,7 +104,7 @@ private:
   struct Asked {
     std::string label;
     const Command* command = nullptr;
-    enum class Why { Person, Letters, Approvals, Own, Follow, Reader, Fell, Status, People, Mail, Answer, Otherwise, Listens, Live, LiveDone, LiveAll, Shown, Windows } why = Why::Person;
+    enum class Why { Person, Letters, Approvals, Own, Follow, Reader, Fell, Status, People, Mail, Answer, Otherwise, Listens, Live, LiveDone, LiveAll, Shown, Windows, Alerts, AlertSeen } why = Why::Person;
     std::vector<std::string> wake; ///< whom a letter is for
     bool prose = false;
   };
@@ -205,6 +206,7 @@ private:
     Places* places = nullptr;
     zen::Rectangle box; ///< where it was put, or came to rest
     bool is_full = false;
+    bool room = false; ///< for the button of an alert, over its places
   };
   Arrangement& holds(int place);
   const Arrangement& holds(int place) const;
@@ -461,6 +463,25 @@ private:
   void live_clicked(int place, const std::string& path);
   void face(const std::string& name); ///< the command
   static std::string one_line_of(const std::string& s);
+  // ---- what an agent calls the person for (alerts_here.cpp) ----
+  static constexpr auto waits_long = std::chrono::minutes(3); ///< then it stands first in Decisions as well
+  std::vector<Alert> _alerts_all, _alerts; ///< for this person and not seen yet; and those of them that they want to see as alerts
+  std::set<std::int64_t> _alerts_seen, _alerts_unsaid; ///< here; and those of which the session does not know it yet
+  std::string _alerts_whose;
+  bool _alerts_old = true, _alerts_known = false;
+  std::uint64_t _alerts_ask = 0;
+  std::chrono::steady_clock::time_point _alert_shown{}, _steps_looked{};
+  Pulse _pulse;
+  double _pulse_is = 1;
+  std::int64_t _pulses = 0, _steps = 0; ///< for a check: how often it was another red, and how many steps were taken
+  std::pair<std::int64_t, double> _steps_said{};
+  void look_at_alerts();
+  void alerts_heard(const Arrival& a, const Asked& asked);
+  void settle_alerts();
+  void show_alert(std::int64_t n = 0); ///< 0: the first of them
+  void saw_letter(std::int64_t n);
+  AlertButton::Shows alert_shows();
+  void look_at_pulse(std::chrono::steady_clock::time_point now);
   // ---- the talk between the person and who asks ----
   struct Given { ///< said just now, and to be taken back for some seconds
     Question q;

@@ -37,6 +37,7 @@ struct Look {
   zen::Color good;   ///< done, and as it should be
   zen::Color theirs; ///< the bar beside what somebody else wrote
   zen::Color on_key; ///< the letter on a key's cap
+  zen::Color calls, calls_dark, on_calls; ///< the button of an alert, which goes from the one to the other and back, and its words
   zen::Color rim;    ///< around what is raised, and around where one types
   bool parted = true; ///< a place can be told from the window by its ground: no line is wanted between two
   int n = 0;          ///< another one with each look

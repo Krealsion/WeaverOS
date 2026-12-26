@@ -36,6 +36,9 @@
 
     {"name": "outbox", "group": "session", "kind": "folder", "value": "", "counts": "at once",
      "says": "A folder in which an agent of yours keeps what it does and what it asks you, as status.json and questions.json. The places Decisions, Agents and Status show it. Without one they show what the session knows. `update` looks there for a newer WeaverOS, too."},
+    {"name": "alerts", "group": "session", "kind": "words", "value": "", "counts": "at once",
+     "says": "Who may call you: an agent can mark a letter as an alert, and a red button at the top of the terminal shows it until you saw it. Their names, with commas between them, or nobody. While none is named it is the agent that your sentences go to. Everybody else's alert is a letter like any other.",
+     "wish": "another agent to be able to call you, or none", "such_as": ["alerts = ada, grace", "alerts = nobody"]},
     {"name": "sound", "group": "session", "kind": "yes-no", "value": "yes", "counts": "after `restart`",
      "says": "Whether you hear the sounds of what runs in WeaverOS, such as a game's.",
      "first": 9, "wish": "to hear nothing of the games and the other applications", "such_as": ["sound = no"]},

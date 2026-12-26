@@ -29,6 +29,7 @@ const std::vector<Action>& actions() {
       {"next-tab", "Next tab", "the next tab; you are one of them", "Ctrl+Tab"},
       {"tab-before", "Tab before", "the tab before", "Ctrl+Shift+Tab"},
       {"desk", "Desk", "to your desk, and back", "Ctrl+Shift+D"},
+      {"alert", "Alert", "shows what an agent calls you for, the letter whole; its button is red until you saw it", "Ctrl+Shift+A", Where::Anywhere, "notification urgent"},
       {"full", "Full screen", "over the whole screen, with other things beside your line, and back to the strip", "F11", Where::Anywhere, "windows monitor maximize"},
       {"next-screen", "Next screen", "onto the next of your screens", "Shift+F11", Where::Anywhere, "windows monitor"},
       {"buttons", "Buttons", "buttons, or rows with the same marks: there and back", "F2"},

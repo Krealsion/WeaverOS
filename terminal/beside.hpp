@@ -42,6 +42,7 @@ public:
   void stirs();
   const zen::Input& input() const; ///< all that was done in it, in this step
   bool stirred() const;            ///< something was
+  bool hovered() const;            ///< the mouse is in it
 
   void title(const std::string& words);
   void dress(); ///< its frame, as `theme` is

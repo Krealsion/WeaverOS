@@ -57,12 +57,12 @@ const std::vector<LookName>& look_names() {
 }
 
 std::vector<Ink> inks_of(const Look& l) {
-  return {{"text", l.zen.text}, {"faint", l.zen.faint}, {"ask", l.ask}, {"accent", l.zen.accent}, {"good", l.good}, {"danger", l.zen.danger}, {"on-key", l.on_key}};
+  return {{"text", l.zen.text}, {"faint", l.zen.faint}, {"ask", l.ask}, {"accent", l.zen.accent}, {"good", l.good}, {"danger", l.zen.danger}, {"on-key", l.on_key}, {"on-calls", l.on_calls}};
 }
 std::vector<Ground> grounds_of(const Look& l) {
   const std::vector<std::size_t> most{0, 1, 2, 3, 4, 5}, all{0, 1, 2, 3, 4, 5, 6}, few{0, 1, 2};
   return {{"panel", l.zen.panel, most}, {"ground", l.zen.ground, most}, {"title", l.title, most}, {"chosen", l.chosen, most}, {"field", l.field, all}, {"key", l.key, {6}},
-          {"raised", l.zen.raised, few}, {"hover", l.hover, few}, {"picked", l.picked, most}, {"kept", l.kept, few}};
+          {"raised", l.zen.raised, few}, {"hover", l.hover, few}, {"picked", l.picked, most}, {"kept", l.kept, few}, {"calls", l.calls, {7}}, {"calls-dark", l.calls_dark, {7}}};
 }
 
 Look look_from(const living::theme::Theme& t) {
@@ -125,6 +125,12 @@ Look look_from(const living::theme::Theme& t) {
 
   // What is made out of these by us goes by them.
   l.hover = suits(l.zen.raised.mixed(l.zen.text, 0.1), said_so[7].inks), l.picked = suits(l.field.mixed(l.zen.accent, 0.35), said_so[8].inks), l.kept = suits(panel.mixed(l.good, 0.12), said_so[9].inks);
+  // An alert is red as what is wrong is, though never pale, and so dark that white can be read on it, also at its brightest.
+  living::colour::Three red = as_oklch(of("danger"));
+  red[0] = std::min(red[0], 0.62), red[1] = std::max(red[1], 0.19);
+  while (contrast(zen::colors::white, of_oklch(red)) < to_read) red[0] -= 0.01;
+  l.calls = of_oklch(red), l.on_calls = zen::colors::white;
+  l.calls_dark = of_oklch({red[0] * 0.68, red[1] * 0.75, red[2]});
   // Of white and black, one is always read on it.
   Color on_it = of("on-accent");
   if (contrast(on_it, l.zen.accent) < to_read) on_it = contrast(zen::colors::white, l.zen.accent) >= contrast(zen::colors::black, l.zen.accent) ? zen::colors::white : zen::colors::black;

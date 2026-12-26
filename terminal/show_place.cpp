@@ -99,6 +99,7 @@ void Terminal::shown_is(ToShow t) {
   in.chosen = _shown.is.what == What::Letter ? top : "", in.ids.clear(), in.view->body().scroll_to({});
   if (_shown.is.what != What::Letter) return;
   const Written& w = _box.all.at(_shown.is.n);
+  saw_letter(w.n);
   // In the widget too it is no news any more, once nothing older is.
   if (_mail_seen < w.n && std::ranges::none_of(_mail, [&](const Letter& l) { return l.n > _mail_seen && l.n < w.n && small(l.from) != small(_settings.name); })) _mail_seen = w.n;
   if (!w.about.empty()) ask_for_letters(w.about); // others wrote in that talk as well

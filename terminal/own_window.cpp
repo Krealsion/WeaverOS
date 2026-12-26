@@ -96,6 +96,7 @@ void Terminal::look_at_windows(Clock::time_point now) {
       own.box = own.window->box(), remember_windows(), keep_arrangement(n < of_strip);
       dress_window(n);
     }
+    if (own.room != !_alerts.empty() && (!own.window->hovered() || now - _mouse_stirred > std::chrono::milliseconds(1500))) own.room = !own.room, own.window->stirs();
     own.window->title(names_in(n) + "  \xc2\xb7  WeaverOS");
   }
 }
@@ -151,6 +152,13 @@ bool Terminal::open_window(int n, const WindowRow& row, const Rectangle& box) {
   }
   OwnWindow& own = _beside[n];
   own.window = std::move(made), own.box = box, own.is_full = row.full;
+  // An alert's button has a row of its own over them, which comes and goes while no hand is there: else what one is about to press
+  // would move away under it.
+  auto& alert = own.window->ui().root().add<Layout>().horizontal().width(fill()).shown_when([this, n] { return _beside.contains(n) && _beside.at(n).room; });
+  alert.add<Space>().width(fill());
+  AlertButton::Shows shows = alert_shows();
+  shows.key = [this] { return arrangement().buttons ? _keys.of("alert") : std::string{}; };
+  alert.add<AlertButton>(std::move(shows)).name("alert");
   own.places = &own.window->ui().root().add<Places>();
   own.places->boxes = [this, n](const Rectangle& room) { return lay_window(n, room); };
   own.hands.find = _hands.find, own.hands.click = _hands.click, own.hands.menu = _hands.menu;

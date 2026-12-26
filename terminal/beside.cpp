@@ -124,6 +124,7 @@ const std::string& Beside::wrong() const { return _->wrong; }
 Interface& Beside::ui() { return _->ui; }
 const Input& Beside::input() const { return _->raw; }
 bool Beside::stirred() const { return _->stirred; }
+bool Beside::hovered() const { return _->over; }
 unsigned Beside::id() const { return _->window ? SDL_GetWindowID(_->window) : 0; }
 std::int64_t Beside::shown() const { return _->shown; }
 

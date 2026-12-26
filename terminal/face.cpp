@@ -343,6 +343,7 @@ void Terminal::close_place(int place) {
 void Terminal::choose_row(int place, const std::string& id) {
   InPlace& in = _in[place];
   if (place != over_all && holds(place).what(place) == "live" && !in.settings && live_value(id)) return live_clicked(place, id);
+  if (id.starts_with("alert:")) return show_alert(std::atoll(id.c_str() + 6));
   if (id == earlier) in.unfolded = !in.unfolded;
   else if (in.chosen == id && holds(place).what(place) != "decisions") in.open = in.open == id ? "" : id;
   in.chosen = id;
@@ -513,7 +514,7 @@ void Terminal::draw_head() {
   double room = (width() - 28 - head_between * double(_head->count() - 1)) / _grasp->letter(), who = 0;
   for (const WidgetKind& k : widget_kinds()) who = std::max(who, letters("YOU, in " + std::string(k.name)));
   room -= who;
-  for (const char* other : {"waiting", "tabs", "under way", "notice"})
+  for (const char* other : {"waiting", "tabs", "under way", "notice", "alert"})
     if (const std::string is = root.find(other)->words(); !is.empty()) room -= letters(is) + 2;
   const auto wide = [&] {
     double all = 0;
@@ -842,6 +843,13 @@ Page Terminal::decisions(int place) {
   InPlace& in = _in[place];
   Page page;
   if (_waiting > 0) page.rows.push_back({.sign = "!", .words = std::format("The session asks you about {}, in its own dialog. Only there it is decided.", _waiting == 1 ? "one thing" : std::to_string(_waiting) + " things"), .tone = Tone::Ask, .sign_tone = Tone::Ask});
+  for (const Alert& call : _alerts)
+    if (Clock::now() - call.since >= waits_long) {
+      PageRow r{.id = "alert:" + std::to_string(call.n), .sign = "!", .words = call_in_a_row(call.text), .tone = Tone::Strong, .theirs = true, .rows = 2, .sign_tone = Tone::Bad};
+      r.name = harmless(call.from) + " calls you:";
+      if (in.view && in.view->has_keys() && in.chosen == r.id) r.deeds.push_back({"Enter", "Show it", [this, n = call.n] { show_alert(n); }, true});
+      page.rows.push_back(std::move(r));
+    }
   if (!_talks_known) saw_talks(); // what was over before anybody looked is no news
   const bool keys = in.view && in.view->has_keys(), hand = keys || (in.view && in.view->hovered() && Clock::now() - _mouse_stirred < std::chrono::seconds(3)), left = std::exchange(in.had_keys, keys) && !keys;
   if (left) saw_talks();
@@ -922,7 +930,7 @@ Page Terminal::decisions(int place) {
   }
   more();
   page.count = (!open ? "" : at && open > 1 ? std::format("{} of {}", at, open) : std::format("{} open", open)) + (came ? std::format("{}{} new", open ? ", " : "", came) : "");
-  page.loud = waits > 0 || _waiting > 0;
+  page.loud = waits > 0 || _waiting > 0 || (!page.rows.empty() && page.rows.front().id.starts_with("alert:"));
   page.calm = !_outbox.wrong.empty() ? _outbox.wrong : _outbox.there ? "Nothing waits for a word of yours." :
               "Nothing waits here. When an agent of yours keeps what it asks in a folder, name that in your file: `config open`, `outbox = ...`.";
   return page;
@@ -1347,6 +1355,7 @@ Page Terminal::mail(int place) {
     PageRow r;
     r.id = id, r.sign = is_new ? "\xe2\x97\x8f" : "", r.sign_tone = Tone::Ask, r.name = (mine ? "you to " + l->to : l->from) + (l->about.empty() ? "" : ", " + l->about) + ":", r.words = l->text;
     r.dressed = true, r.theirs = !mine, r.rows = open ? 0 : a.number(place, "rows"), r.tone = is_new || chosen || open ? Tone::Strong : Tone::Faint, r.right = when(time, l->at);
+    if (open && in.view && in.view->focused()) saw_letter(l->n);
     if (chosen && !mine) r.deeds.push_back({"r", "Answer", [this, to = l->from, about = l->about] { begin_line("post " + to + (about.empty() || about.find(' ') != std::string::npos ? "" : " --about " + about) + " "); }});
     if (chosen) r.deeds.push_back({"Enter", open ? "Shut it" : "Open it", [&in, id, open] { in.open = open ? "" : id; }});
     page.rows.push_back(std::move(r));

@@ -204,7 +204,8 @@ Terminal::Terminal() {
   head.add<Text>([this] { return _under_way; }).color([this] { return theme.accent; }).font(mono).name("under way");
   head.add<Text>([this] { return _notice; }).color([this] { return amber(theme); }).font(mono).name("notice");
   head.add<Space>().width(fill());
-  _bar = &head.add<Layout>().horizontal().spacing(14);
+  head.add<AlertButton>(alert_shows()).name("alert");
+  _bar = &head.add<Layout>().horizontal().spacing(14).shown_when([this] { return _bar && _bar->count() > 0; });
   auto& over_another = root.add<Layout>().stacked().size(fill(), fill());
   _places = &over_another.add<Places>();
   _places->boxes = [this](const Rectangle& room) { return lay_places(room); };
@@ -597,6 +598,7 @@ void Terminal::step(double dt) {
   if (_stepped != std::chrono::steady_clock::time_point{}) dt = std::clamp(std::chrono::duration<double>(now_at - _stepped).count(), 0.0, 1.0);
   _stepped = now_at;
   look_at_rest(now_at);
+  look_at_pulse(now_at);
   if (const double now = drawn_larger(); now != _larger) lay_out(now);
   const auto writes = std::ranges::find_if(_in, [](const auto& each) { return each.second.view->writing(); });
   caret_is_at(writes != _in.end() ? writes->second.view->caret() : _front >= 0 ? _tabs[std::size_t(_front)].pane->caret() : _line->drawn_caret());
@@ -614,6 +616,7 @@ void Terminal::step(double dt) {
   _looked += dt, _by_itself += dt;
   if (_looked > 0.5) _looked = 0, look_at_files(), look_at_options(), look_at_theme(), look_at_keeper();
   look_at_arrivals();
+  look_at_alerts();
   look_at_errands();
   look_at_newer();
   ask_by_itself();
@@ -679,6 +682,7 @@ void Terminal::step(double dt) {
     if (wanted("full")) return window ? full_window(window) : toggle_full();
     if (wanted("otherwise")) return ask_otherwise();
     if (wanted("next-screen")) return window ? window_to_next_screen(window) : to_next_screen();
+    if (wanted("alert")) return show_alert();
     if (wanted("help")) return toggle_help();
     if (wanted("edit")) return toggle_edit();
     if (_edit && !window && !wanted("take-back") && !wanted("do-again") && !wanted("buttons") && !wanted("help")) return edit_hears(strokes);
@@ -1734,6 +1738,7 @@ void Terminal::look_at_arrivals() {
     _by_itself = 9;
     _who_fell = now.connected && now.session > 1 ? 4 : 0, _fell_since = 0;
     if (!now.connected) _waiting = 0;
+    _alerts_old = true, _alerts_ask = 0;
   }
   if (!now.connected && _todo.empty() && _errands.empty() && now.words == "no session is up here" && _stood.words != now.words) say(Said::By::Terminal, "", "No session is up here: `start` starts one.");
   _stood = now;
@@ -1758,6 +1763,8 @@ void Terminal::look_at_arrivals() {
       }
     } else if (a.value && a.value->schema().name() == "living.mail.Arrived" && a.as_role == "living.mail") {
       _letter_came = true, _mail_since = 9, _sources = 9; // it is asked for as ever: what is shown is what the post office has
+    } else if (a.value && a.as_role == "living.mail" && (a.value->schema().name() == "living.mail.AlertCame" || a.value->schema().name() == "living.mail.AlertSeen")) {
+      _alerts_old = true;
     } else if (a.value && a.value->schema().name() == "living.OnItsWay") {
       say(Said::By::Session, "", a.value->get("words")->as_text());
     } else if (a.value) {
@@ -1787,6 +1794,7 @@ void Terminal::wake(const std::vector<std::string>& names) {
 void Terminal::ended(const Arrival& a, const Asked& asked) {
   using Kind = Arrival::Kind;
   if (place_heard(a, asked) || app_windows_heard(a, asked)) return;
+  if (asked.why == Asked::Why::Alerts || asked.why == Asked::Why::AlertSeen) return alerts_heard(a, asked);
   if (asked.why == Asked::Why::Listens) return; // a session that knows no such thing is asked every few seconds, as before
   if (asked.why == Asked::Why::Letters) {
     _letters_ask = 0;
@@ -2067,6 +2075,7 @@ void Terminal::write_told() {
     Kept one(Kept::Map{});
     one["names"] = names_in(n), one["id"] = std::int64_t(own.window->id()), one["full"] = own.is_full, one["shown"] = own.window->shown(), one["letters"] = own.window->theme.text_size, one["ground"] = living::theme::hex_of(own.window->theme.ground), one["panel"] = living::theme::hex_of(own.window->theme.panel);
     one["box"] = Kept::List{Kept(std::int64_t(b.x)), Kept(std::int64_t(b.y)), Kept(std::int64_t(b.width)), Kept(std::int64_t(b.height))};
+    if (const Component* calls = own.window->ui().root().find("alert")) one["alert"] = Kept::List{Kept(own.room ? calls->words() : ""), Kept(calls->box().center().x), Kept(calls->box().center().y)}, one["room"] = own.room;
     windows[std::to_string(n)] = std::move(one);
   }
   all["windows"] = std::move(windows), all["keys_in"] = std::int64_t(window_with_keys());
@@ -2138,6 +2147,11 @@ void Terminal::write_told() {
   Kept::List over;
   for (const OpenThing& t : open_applications()) over.push_back(Kept(Kept::List{t.id, t.name, t.down, t.front}));
   all["over"] = std::move(over);
+  Kept called(Kept::List{});
+  for (const Alert& a : _alerts) called.push(Kept::List{Kept(a.n), Kept(a.from), Kept(a.text)});
+  const Component& alert = *root.find("alert");
+  all["alerts"] = std::move(called), all["alert"] = Kept::List{Kept(alert.words()), Kept(alert.box().center().x), Kept(alert.box().center().y), Kept(alert.box().width), Kept(alert.box().height)};
+  all["pulses"] = _pulses, all["pulse"] = _pulse_is, all["steps"] = Kept::List{Kept(_steps_said.first), Kept(_steps_said.second)};
   all["enter"] = _panel->enter_counts();
   all["said"] = _back->words();
   all["card"] = card;

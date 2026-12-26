@@ -99,6 +99,14 @@ link shows where it leads. What can be clicked reads there exactly as it is run.
 `show last letter` is the last that came to you, and `show last letter from ada` hers. `show letters` lists them, the newest first, `show letters from ada` what went between you, and `show letters about realm` that talk.
 `show` alone says what it can show. A sentence stays one: "show me what you did" goes to your agent.
 
+## Alerts
+
+An agent can mark a letter as an alert: something you have to know now, and not when you next look. Then a red button stands at the top of the terminal, in each of its windows, and pulses calmly: `1 alert · grace`. It covers nothing,
+leaves the keyboard where it is and makes no sound. A click on it, or `Ctrl+Shift+A`, shows that letter whole, and with it the button is gone; the agent hears that you saw it, and when. A letter that you open in another way was seen as well. With more than
+one the button shows the oldest first, and one that has waited for some minutes stands first in [Decisions](#decisions) too.
+
+Whose alerts you see is yours to say: `alerts = ada, grace` in [your file](options.md). While you say nothing it is the agent that your sentences go to. Everybody else's alert is a letter like any other, and with `alerts = nobody` all are.
+
 ## The words
 
 `help` has those you need first, `help get` says what one wants, `help all` has every one of them, and `F3` opens [help](#help). Most are the words of the agents' [guest tool](../kit/guest/README.md), whose page says what each does. These are the person's:
@@ -329,6 +337,7 @@ The top row is the terminal's, and no program can draw there. It says **YOU** wh
 |---|---|
 | `Ctrl+Tab`, with `Shift` the other way | the next tab; you are one of them |
 | `Ctrl+Shift+D` | to [the desk](#the-desk), and back |
+| `Ctrl+Shift+A` | shows what an agent [calls you for](#alerts) |
 | `Ctrl+Shift+W` | ends the program, and all it started |
 | `Ctrl+Shift+C`, `Ctrl+V` | copies what you chose with the mouse; pastes |
 | `Shift+PageUp`, `Shift+PageDown`, the wheel | back through what it wrote |

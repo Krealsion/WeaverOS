@@ -106,6 +106,7 @@ Each counts at once, as you save, where nothing else stands there.
 | Option | By itself | It may be | What it does |
 |---|---|---|---|
 | `outbox` | nothing | a folder's whole path | A folder in which an agent of yours keeps what it does and what it asks you, as status.json and questions.json. The places Decisions, Agents and Status show it. Without one they show what the session knows. `update` looks there for a newer WeaverOS, too. |
+| `alerts` | nothing | words | Who may call you: an agent can mark a letter as an alert, and a red button at the top of the terminal shows it until you saw it. Their names, with commas between them, or nobody. While none is named it is the agent that your sentences go to. Everybody else's alert is a letter like any other. |
 | `sound` | `yes` | `yes`, `no` | Whether you hear the sounds of what runs in WeaverOS, such as a game's. Counts after `restart`. |
 | `start_session` | `yes` | `yes`, `no` | Whether the terminal starts the session when it opens and none runs, as after your PC was off. With no, you type start when you want it. Counts the next time it opens. |
 

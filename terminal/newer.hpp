@@ -26,7 +26,7 @@ struct Newer {
   std::string commit;  ///< what is shown, and so the one that is taken
   std::string version; ///< where it is another than here
   std::string branch;  ///< of what is here
-  std::string words;   ///< how it is, where nothing is new in it
+  std::string words;   ///< how it is, where nothing is new in it; of what is here: the line by which the web would be a place, too, where it is none
   std::string why_not; ///< it cannot go in as things are; empty: it can
   std::int64_t at = 0;
   int commits = 0;

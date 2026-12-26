@@ -1,7 +1,7 @@
 """test_newer: what `update` finds that is newer, and how it comes into a clone: from an agent's folder, from the web, and back; what it
 refuses, and that nothing was changed then. On repositories made for it, with nobody asked outside of their folder.
 """
-CHECK = {"seconds": 60, "needs": ["git"], "parts": {"found": {}, "taken": {}, "refused": {}, "harm": {}, "back": {}, "built": {}}}
+CHECK = {"seconds": 60, "needs": ["git"], "parts": {"found": {}, "peeked": {}, "taken": {}, "refused": {}, "harm": {}, "back": {}, "built": {}}}
 
 import contextlib
 import io
@@ -127,7 +127,30 @@ def found(c):
     rows = c.look()
     c.that("a place that cannot be looked at says so, and holds up no other", rows["web"]["state"] == rows["agent"]["state"] == "trouble" and "could not be looked at" in rows["web"]["words"] and rows["folder"]["state"] == "newer", rows)
     c.t.git("clone", "remote", "remove", "web"), c.t.write("data/config.txt", "")
-    c.that("one that is nowhere is no row", set(c.look()) == {"here", "folder"}, c.said)
+    rows = c.look()
+    c.that("one that is nowhere is no row, and how the web would be one is said", set(rows) == {"here", "folder"} and "remote add origin https://github.com/" in rows["here"]["words"], c.said)
+
+
+def peeked(c):
+    """What says by itself that there is something newer: it changes nothing at all, and asks nobody but the folder."""
+    everything = lambda: (c.t.git("clone", "for-each-ref"), c.t.git("clone", "count-objects", "-v"), c.t.git("clone", "status", "--porcelain"))  # noqa: E731
+    c.t.git("clone", "remote", "set-url", "web", c.t.path("gone.git"))
+    c.that("where nothing lies it says nothing", c.run("peek") == (0, ""), c.run("peek"))
+    c.lays(c.start)
+    c.that("nor where the same lies", c.run("peek") == (0, ""), c.run("peek"))
+    new, was = c.goes_on(), everything()
+    code, said = c.run("peek", "--agent", "Ada")
+    c.that("something newer is told by its number and by whose it is", code == 0 and json.loads(said or "{}") == {"place": "agent", "name": "Ada", "state": "newer", "commit": new}, said)
+    c.that("and nothing was brought here for that", everything() == was, everything())
+    c.run("take", "agent")
+    c.that("once it is here, it is none", c.run("peek") == (0, ""), c.run("peek"))
+    c.t.git("clone", "remote", "set-url", "web", c.t.path("web.git"))
+    c.that("the web is asked where that is said, and only there", c.run("peek") == (0, "") and c.run("peek", "agent", "web") == (0, ""), c.run("peek", "web"))
+    two, was = c.t.commit("agent", "On the web", {"terminal/c.cpp": "1\n"}), everything()
+    c.t.git("agent", "push", "-q", c.t.path("web.git"), "main")
+    c.that("and what it has is told by its number, and not brought here", '"place": "web"' in c.run("peek", "agent", "web")[1] and two in c.run("peek", "web")[1] and c.run("peek") == (0, "") and everything() == was, c.run("peek", "web"))
+    c.t.write("outbox/next/ready.bundle", "no bundle")
+    c.that("what is no bundle is nothing, and holds up no other place", c.run("peek")[1] == "" and two in c.run("peek", "agent", "web")[1], c.run("peek", "agent", "web"))
 
 
 def taken(c):

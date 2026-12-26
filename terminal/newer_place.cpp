@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <ctime>
 #include <format>
+#include <fstream>
 
 namespace terminal {
 
@@ -53,7 +54,7 @@ void Terminal::update_word(const std::string& word, const std::string& given) {
 
 void Terminal::look_for_newer() {
   const Place& place = Place::here();
-  _newer.all.clear(), _newer.here = {}, _newer.said.clear(), _newer.by_hand = _newer.whole = false;
+  _newer.all.clear(), _newer.here = {}, _newer.said.clear(), _newer.by_hand = false, _newer.whole.reset();
   _newer.look = std::make_unique<Errand>("newer", start_of(python(), {"-B", utf8(place.source / "kit" / "newer" / "newer.py"), "look", "--agent", my_agent()}), place.source);
   _newer.look->on_news([w = waker()] { w.wake(); });
   _pages_old = true;
@@ -65,7 +66,10 @@ void Terminal::look_at_newer() {
     _pages_old = true;
     if (auto n = newer_of(row); !n) _newer.said = row; // it was no row: why it went wrong, the last of it
     else if (n->state == Newer::State::Here) _newer.here = std::move(*n);
-    else _newer.all.push_back(std::move(*n));
+    else {
+      if (n->state == Newer::State::Newer && !n->commit.empty()) newer_is_seen(n->commit);
+      _newer.all.push_back(std::move(*n));
+    }
   }
   if (const auto code = _newer.look->ended()) _newer.look.reset(), _newer.looked = now_is(), _newer.wrong = *code != 0, _pages_old = true;
   if (!_pages_old || !_shown.open || _shown.is.what != What::Newer || _newer.by_hand) return;
@@ -97,6 +101,10 @@ Page Terminal::newer_page() {
     if (!_newer.look) r.right = "looked " + day_and_time(_newer.looked);
     page.rows.push_back(std::move(r));
   }
+  // What is new in the only one there is stands there at once, where all of it has room.
+  bool whole = _newer.whole.value_or(false);
+  if (!_newer.whole && some && std::ranges::count(_newer.all, Newer::State::Newer, &Newer::state) == 1 && _newer.all.front().place == chosen && _newer.all.front().place != "folder")
+    whole = double(_newer.all.front().all.size() + _newer.all.size() + 5) * theme.text_size * 1.5 < _in[over_all].view->body().box().height;
   std::size_t wide = 0;
   const auto called = [](const Newer& n) { return n.place == "folder" || n.place == "back" ? n.name : "from " + n.name; };
   for (const Newer& n : _newer.all) wide = std::max(wide, called(n).size());
@@ -116,15 +124,17 @@ Page Terminal::newer_page() {
     page.rows.push_back(std::move(r));
     if (!is) continue;
     if (!n.why_not.empty()) page.rows.push_back({.words = "Not yet: " + n.why_not + ".", .tone = Tone::Ask, .with_it = true});
-    if (_newer.whole)
+    if (whole)
       for (std::size_t i = n.place == "folder" ? 1 : 0; i < n.all.size(); ++i)
         page.rows.push_back({.words = n.all[i].whole.empty() ? n.all[i].words : n.all[i].whole, .tone = n.all[i].head ? Tone::Strong : Tone::Plain, .theirs = n.place == "agent" || n.place == "web", .with_it = true, .apart = n.all[i].head});
   }
   if (some && _newer.look) page.rows.push_back({.words = "Still looking elsewhere\xe2\x80\xa6", .tone = Tone::Faint});
+  if (whole && !here.words.empty())
+    page.rows.push_back({.words = "Your clone knows no place on the web. This line, in a shell, has `update` look there, too: " + here.words, .tone = Tone::Faint, .apart = true});
   const Newer* n = chosen_newer();
   if (n && (n->state == Newer::State::Newer || n->state == Newer::State::Back)) {
     page.deeds.push_back({"Enter", n->state == Newer::State::Back ? "Go back to it" : n->place == "folder" ? "Build it, and go on in it" : "Have it", [this] { enter_newer(); }, true});
-    if (!n->all.empty()) page.deeds.push_back({"Space", _newer.whole ? "Less" : n->place == "back" ? "What that takes away" : n->place == "folder" ? "Which files" : "All that is new in it", [this] { _newer.whole = !_newer.whole, _pages_old = true; }});
+    if (!n->all.empty()) page.deeds.push_back({"Space", whole ? "Less" : n->place == "back" ? "What that takes away" : n->place == "folder" ? "Which files" : "All that is new in it", [this, whole] { _newer.whole = !whole, _pages_old = true; }});
   } else if (!_newer.look) page.deeds.push_back({"Enter", "Look again", [this] { look_for_newer(); }, true});
   if (n && !_newer.look) page.deeds.push_back({"r", "Look again", [this] { look_for_newer(); }});
   page.deeds.push_back({"Escape", "Leave it", [this] { close_shown(); }});
@@ -140,6 +150,50 @@ void Terminal::enter_newer() {
   if (is.place == "folder") return then_kit("update", {"update", "--as", _settings.name, "--why", "what is in my folder"});
   have_newer(is.place, is.commit, is.place == "back" ? "back to " + first_seven(is.commit) : "from " + is.name + ", " + first_seven(is.commit));
 }
+
+// ---- the word at the top ----
+
+/// Whether something newer lies there, asked for behind the window: the agent's folder by the time of its bundle, each few minutes, and
+/// the web a few times a day, where the person's file says so. Nothing is brought here for it.
+void Terminal::whether_newer() {
+  const bool checked = !Place::here().told.empty();
+  if (_newer.peek) {
+    for (const std::string& row : _newer.peek->said())
+      if (auto n = newer_of(row); n && n->state == Newer::State::Newer && n->commit != _newer.seen) _newer.lies = std::move(*n);
+    if (_newer.peek->ended()) _newer.peek.reset();
+    return;
+  }
+  const auto now = Clock::now();
+  if (_newer.next == Clock::time_point{}) { // not in its first seconds, in which there is enough to do
+    _newer.next = now + std::chrono::seconds(checked ? 0 : 20);
+    if (std::ifstream in(Place::here().own() / "newer.txt"); in) in >> _newer.seen >> _newer.web;
+  }
+  if (now < _newer.next || _newer.look || !_errands.empty()) return;
+  _newer.next = now + (checked ? std::chrono::milliseconds(300) : std::chrono::milliseconds(std::chrono::minutes(3)));
+  std::vector<std::string> args{"-B", utf8(Place::here().source / "kit" / "newer" / "newer.py"), "peek", "--agent", my_agent()};
+  const std::size_t none = args.size();
+  if (const std::string folder = _options.words("outbox"); !folder.empty()) {
+    const Looks::Is is = _looks->at(utf8(zen::detail::path_of(folder) / "next" / "ready.bundle"));
+    if (!is.known) _newer.next = now + std::chrono::seconds(checked ? 0 : 2); // it is looked at behind this
+    const std::string from = is.there ? std::format("{} {} {}", folder, is.size, is.when.time_since_epoch().count()) : "";
+    if (is.known && from != _newer.from) {
+      _newer.from = from;
+      if (is.there) args.push_back("agent");
+    }
+  }
+  constexpr std::int64_t each_so_often = 6 * 3600;
+  if (_options.yes("newer_from_web") && now_is() - _newer.web >= each_so_often) _newer.web = now_is(), keep_newer(), args.push_back("web");
+  if (args.size() == none || !is_clone() || python().empty()) return;
+  _newer.peek = std::make_unique<Errand>("newer", start_of(python(), args), Place::here().source);
+  _newer.peek->on_news([w = waker()] { w.wake(); });
+}
+void Terminal::newer_is_seen(const std::string& commit) {
+  _newer.lies = {};
+  if (_newer.seen == commit) return;
+  _newer.seen = commit, keep_newer();
+}
+void Terminal::keep_newer() const { (void)write_whole(Place::here().own() / "newer.txt", std::format("{}\n{}\n", _newer.seen.empty() ? "none" : _newer.seen, _newer.web)); }
+std::string Terminal::newer_word() const { return _newer.lies.commit.empty() || !_under_way.empty() || _shown.open ? "" : "a newer WeaverOS: `update`"; }
 
 /// `commit` empty: whatever lies there, for who typed the place.
 void Terminal::have_newer(const std::string& place, const std::string& commit, const std::string& why) {

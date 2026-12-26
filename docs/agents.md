@@ -203,6 +203,17 @@ What you say comes to the agent as a letter about `q32`: `q32: b) blue` answers,
 `q32 back: ` says that there is to be no answer after all: then the agent puts that into the talk, as `says`, and empties `answered`, by which the question is open again.
 It stands in `terminal\answers.jsonl` as well, a row for each. The agent puts it into the talk, and by that you see that it was heard.
 
+## A newer WeaverOS from an agent
+
+An agent that works on WeaverOS itself lays what it has made into the same folder, and `update` in your terminal [shows it](terminal.md#a-newer-weaveros) and has it by one Enter:
+
+| File | What it is |
+|---|---|
+| `next/ready.bundle` | the commits, on a branch `ready`: `git bundle create ready.bundle ready`. They go on from what you have |
+| `next/WHAT-IS-NEW.md` | what is new in it, the newest first: headings with `##`, and rows that begin in bold. What stands in bold is a sentence by itself, as it stands alone where there is little room |
+
+What begins with "Being built" or "Not yet" is not shown, as it is not in it.
+
 ## An agent with a Windows account of its own
 
 Everything that runs as you can read your files, your own log and the other agents' secrets. An agent whose files the others are not to read, or that is not to

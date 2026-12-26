@@ -190,6 +190,7 @@ Terminal::Terminal() {
     return _front < 0 ? std::string("YOU") : std::string("PROGRAM");
   }).font("machine:monospace bold").color([this] { return _edit && !window_with_keys() ? amber(theme) : _front < 0 || at_place() != arrangement().you() ? theme.text : theme.accent; }).name("voice");
   head.add<Text>([this] { return _standing_fits ? standing() : std::string{}; }).faint().font(mono).name("standing");
+  head.add<Text>([this] { return newer_word(); }).faint().font(mono).on_click([this] { update_word("update", ""); }).name("newer");
   head.add<Text>([this] {
     return _waiting == 0 ? std::string{} : std::format("{} {} for your answer, in the session's own dialog", _waiting, _waiting == 1 ? "waits" : "wait");
   }).color([this] { return theme.accent; }).font(mono).name("waiting");
@@ -615,7 +616,7 @@ void Terminal::step(double dt) {
   if (_asked_at && !covered)
     if (const int at = std::exchange(_asked_at, 0); window_of(at)) go_to(at); // F1 was pressed in a window of its own, and one goes on there
   _looked += dt, _by_itself += dt;
-  if (_looked > 0.5) _looked = 0, look_at_files(), look_at_options(), look_at_theme(), look_at_keeper();
+  if (_looked > 0.5) _looked = 0, look_at_files(), whether_newer(), look_at_options(), look_at_theme(), look_at_keeper();
   look_at_arrivals();
   look_at_alerts();
   look_at_errands();
@@ -2142,7 +2143,7 @@ void Terminal::write_told() {
       if (const std::string words = open->child(i).words(); !words.empty()) menu.push(Kept::List{Kept(words), Kept(open->child(i).box().x + open->child(i).box().width / 2), Kept(open->child(i).box().y + open->child(i).box().height / 2), Kept(open->child(i).enabled())});
   all["menu"] = std::move(menu);
   all["comes"] = _chain ? Kept::List{Kept(_chain->now), Kept(std::int64_t(_chain->rest.size())), Kept(_chain->by_itself)} : Kept::List{};
-  all["under_way"] = _under_way, all["notice"] = _notice, all["back"] = _arranged[_full].steps.next_back(), all["forth"] = _arranged[_full].steps.next_forth();
+  all["under_way"] = _under_way, all["newer"] = newer_word(), all["notice"] = _notice, all["back"] = _arranged[_full].steps.next_back(), all["forth"] = _arranged[_full].steps.next_forth();
   all["standing"] = standing();
   all["waiting"] = std::int64_t(_waiting);
   Kept::List over;

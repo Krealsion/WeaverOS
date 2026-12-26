@@ -2,7 +2,7 @@
 without that; how far it is stands in one row, and the newer terminal opens by itself. The clone, the agent and the web are made for it
 (kit/newer/test_newer.py), and what builds there is a stand-in. For terminal/newer and newer_place. On a desktop that is not shown.
 """
-CHECK = {"seconds": 60, "needs": ["desk", "git"], "parts": {"had": {}, "nothing": {}, "not_yet": {}, "typed": {}}}
+CHECK = {"seconds": 60, "needs": ["desk", "git"], "parts": {"had": {}, "by_itself": {}, "nothing": {}, "not_yet": {}, "typed": {}}}
 
 import json
 import os
@@ -92,6 +92,33 @@ def had(p):
     p.that("the newer terminal opens by itself, with what was said", t.became_another(40) and t.until(t.let_in, 20) and "the new core runs" in t.said(), t.said()[-400:])
     said = p.opens()
     p.that("then there is something newer again, and the way back", "Another, while one looks" in c.t.git("agent", "log", "-1", "--format=%s") and "> from vision" in said and "  back" in said, said)
+
+
+def by_itself(p):
+    """What says by itself that there is something newer: one word at the top, until one has looked."""
+    c, t = p.c, p.t
+    word = lambda: t.shows().get("newer", "")  # noqa: E731
+    c.goes_on()
+    refs = c.t.git("clone", "for-each-ref")
+    p.begin()
+    p.that("beside one's name stands that there is something newer, and by which word", t.until(lambda: word() == "a newer WeaverOS: `update`", 30), t.shows())
+    p.that("and nothing was brought here for it", c.t.git("clone", "for-each-ref") == refs and c.head() == c.start, c.t.git("clone", "for-each-ref"))
+    t.resize(1400, 900)
+    said = p.opens()
+    p.that("where there is room for it, all that is new stands there at once", t.until(lambda: "headings, 'lists'." in p.page()) and "Less" in p.page(), said)
+    t.send(1, " ")
+    p.that("and Space puts it away", t.until(lambda: "This evening" not in p.page()), p.page())
+    t.key(ESC)
+    t.until(lambda: not p.page())
+    p.that("once one has looked it is gone", own.stays(lambda: not word(), 2), word())
+    c.goes_on("And another")
+    p.that("something newer still is said again", t.until(word, 30), t.shows().get("newer"))
+    p.opens(), t.key(ESC), t.until(lambda: not p.page())
+    c.t.commit("agent", "On the web", {"terminal/c.cpp": "1\n"}), c.t.git("agent", "push", "-q", c.t.path("web.git"), "main")
+    p.that("the web is not asked by itself", own.stays(lambda: not word(), 2), word())
+    with open(os.path.join(p.data, "config.txt"), "a", encoding="utf-8") as f:
+        f.write("newer_from_web = yes\n")
+    p.that("unless the person's file says so", t.until(word, 30), t.shows().get("newer"))
 
 
 def nothing(p):

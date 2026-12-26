@@ -412,6 +412,8 @@ opens by itself. You can go on meanwhile: the row at the top says how far it is.
 
 The newest stands first and is chosen. `Space` shows all that is new in it. With nothing newer anywhere it says that, and `Enter` only looks again. A place that cannot be reached says so and holds up no other.
 
+- **It says so by itself, in one word:** when an agent has laid something newer into that folder, "a newer WeaverOS: `update`" stands beside your name at the top, until you have looked. The web is asked only when you type
+  `update`, unless your file says `newer_from_web = yes`: then at most four times a day.
 - **Nothing comes by itself.** Before your `Enter` nothing is changed in your files, built or put in. What comes is what stood there when you pressed it, whatever lies there by then.
 - **It runs with your own rights once you have it**, whoever wrote it, an agent too.
 - **It only goes forward.** Not over what you changed and put into no commit, not when you have commits that it does not know, and not with another Loom or Zengine than it was made with. It says which of these it is.

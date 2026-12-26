@@ -387,8 +387,19 @@ private:
     std::string said;
     std::int64_t looked = 0;
     bool by_hand = false;     ///< the person chose, and what comes in meanwhile chooses nothing else
-    bool whole = false;       ///< all that is new in the chosen one is shown
+    std::optional<bool> whole; ///< all that is new in the chosen one is shown, or not, as the person had it; else where there is room for it
+    // What says by itself that there is something.
+    std::unique_ptr<Errand> peek;
+    Newer lies;               ///< there, and not looked at yet
+    std::string seen;         ///< the commit of the last one that was looked at
+    std::string from;         ///< the bundle, as it was the last time
+    std::int64_t web = 0;     ///< when the web was asked by itself
+    std::chrono::steady_clock::time_point next{};
   } _newer;
+  void whether_newer();
+  void newer_is_seen(const std::string& commit);
+  void keep_newer() const;
+  std::string newer_word() const; ///< for the row at the top
   std::string my_agent() const;
   bool is_clone() const;
   void update_word(const std::string& word, const std::string& given);

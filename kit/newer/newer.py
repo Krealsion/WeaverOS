@@ -1,6 +1,7 @@
 """newer: what there is that is newer than the WeaverOS of this clone, and how it comes into it. `update` in the terminal is its page.
 
     python newer.py look [--agent <name>]      a row of JSON for each place, as soon as that one has answered
+    python newer.py peek [agent] [web]         only whether something lies there that is not here yet: nothing at all is changed by it
     python newer.py take <place> [<commit>]    that commit into this clone, and nothing is built by it
 
 The places are the folder in which an agent of yours lays things for you (`outbox` in config.txt), the repository on the web that this
@@ -10,6 +11,15 @@ beside your branches (`refs/weaveros/`).
 It goes forward and nowhere else: never over what you changed and did not commit, never when you have commits that the newer one does not
 know, and never onto another Loom or Zengine than the ones it was made with. What is taken is the commit that was shown, however the place
 looks by then. The one before stays at hand (`refs/weaveros/before`), and `take back` goes there.
+
+What an agent lays ready, in the folder that `outbox` names:
+
+    next/ready.bundle        a Git bundle with the branch `ready`: `git bundle create ready.bundle ready`
+    next/WHAT-IS-NEW.md      what is new in it, for its person, the newest first
+
+Of that page `update` shows each heading (`## This evening`), and each row that begins in bold, also in a list. **What stands in bold is a
+sentence by itself**, as it stands alone where there is little room; the words behind it are shown with it where there is more. What begins
+with "Being built" or "Not yet" is left out, as it is not in it. Without the page, the titles of the commits stand there.
 """
 import argparse
 import concurrent.futures
@@ -28,6 +38,7 @@ BEFORE = "refs/weaveros/before"
 OLDER_BEFORE = "refs/vision/before"      # as it was called until this was here
 FROM = "refs/weaveros/from-"
 LONG = 25                                # seconds that a place may take: one that does not answer holds up no other
+HOME = "https://github.com/Krealsion/WeaverOS.git"      # where a clone could look that knows no place on the web
 MOST = 40                                # rows of what is new
 LARGE = 1 << 30                          # bytes of a bundle
 PAGE = 200 * 1024
@@ -147,6 +158,10 @@ def offered(clone, place, name, new, page=""):
 
 # ---- the places ----
 
+def typed(folder):
+    return '"%s"' % folder if " " in folder else folder
+
+
 def option(name):
     data = os.environ.get("WEAVEROS_DATA") or os.path.join(os.path.expanduser("~"), ".weaveros")
     try:
@@ -178,6 +193,21 @@ def from_agent(clone, name):
         page = ""
     clone.git("-c", "fetch.fsckObjects=true", "fetch", "-q", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head", bundle, "+refs/heads/ready:%sagent" % FROM, seconds=120)
     return offered(clone, "agent", name, clone.there(FROM + "agent"), page)
+
+
+def peek(places, agent="", say=lambda row: print(json.dumps(row, ensure_ascii=False), flush=True)):
+    """For the row that says that there is something: by its number alone, as nothing is brought here for that."""
+    clone, folder, web = Clone(), option("outbox"), the_web(Clone()) if "web" in places else None
+    bundle = os.path.join(folder, "next", "ready.bundle") if folder and "agent" in places else ""
+    for place, name, lies in (("agent", agent or "your agent", lambda: re.search(r"(?m)^([0-9a-f]{40}|[0-9a-f]{64}) refs/heads/ready$", clone.git("bundle", "list-heads", bundle)) if os.path.isfile(bundle) else None),
+                              ("web", "GitHub", lambda: re.search(r"(?m)^([0-9a-f]{40}|[0-9a-f]{64})\s+HEAD$", clone.git("ls-remote", web[0], "HEAD")) if web else None)):
+        try:
+            new = lies()
+        except Not:
+            continue      # `update` says why
+        if new and not (clone.there(new[1]) and clone.in_it(new[1], clone.sha)):
+            say({"place": place, "name": name, "state": "newer", "commit": new[1]})
+    return 0
 
 
 def the_web(clone):
@@ -284,7 +314,7 @@ PLACES = {"agent": from_agent, "web": from_web, "folder": from_here, "back": bac
 
 def look(agent="", only="", say=lambda row: print(json.dumps(row, ensure_ascii=False), flush=True)):
     clone = Clone()
-    say({"place": "here", "commit": clone.sha, "branch": clone.branch, "at": int(os.path.getmtime(_program())) if os.path.exists(_program()) else 0})
+    say({"place": "here", "commit": clone.sha, "branch": clone.branch, "words": "" if the_web(clone) else "git -C %s remote add %s %s" % (typed(clone.folder), "github" if "origin" in clone.git("remote").split() else "origin", HOME), "at": int(os.path.getmtime(_program())) if os.path.exists(_program()) else 0})
 
     def asked(place):
         try:
@@ -344,6 +374,9 @@ def main(words):
     s = sub.add_parser("look")
     s.add_argument("--agent", default="")
     s.add_argument("--only", default="", choices=["", *PLACES])
+    s = sub.add_parser("peek")
+    s.add_argument("places", nargs="*", default=["agent"], choices=["agent", "web"])
+    s.add_argument("--agent", default="")
     s = sub.add_parser("take")
     s.add_argument("place", choices=["agent", "web", "back"])
     s.add_argument("commit", nargs="?", default="")
@@ -351,6 +384,8 @@ def main(words):
     try:
         if a.what == "look":
             return look(a.agent, a.only)
+        if a.what == "peek":
+            return peek(a.places, a.agent)
         take(a.place, a.commit)
         return 0
     except Not as e:

@@ -768,6 +768,7 @@ def anew(p):
         t.until(lambda: "restart" in t.row())
         t.key(apart.ENTER)
         p.that("`restart` sends an answer that could still be taken back, and opens the terminal anew", t.became_another(40) and t.until(t.let_in, 15), t.said()[-300:])
+        p.that("that the session ended meanwhile is no trouble: it was asked for", "everything ends, and begins anew" in t.said() and "closed its door" not in t.said(), t.said()[-500:])
         p.that("it is over the whole screen still, split as it was, with its buttons", t.until(lambda: t.shows()["full"] and what(t) == ["you", "decisions"] and t.shows()["buttons"]), t.shows()["places"])
         p.that("and knows what was answered", t.until(lambda: "you:  boxed" in words(t, "decisions") and "just now" not in words(t, "decisions")), words(t, "decisions"))
         letter = p.s.guest("mail", who="vision")

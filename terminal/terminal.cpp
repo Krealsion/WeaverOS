@@ -1830,6 +1830,7 @@ void Terminal::look_at_arrivals() {
   const Standing now = _link->standing();
   if (now.connected != _stood.connected || now.session != _stood.session) {
     if (now.connected) say(Said::By::Terminal, "", "the session let you in as " + now.name + (now.session == 1 ? ". `help` lists what you can type here, and `apps` your applications, and those you could have" : ""));
+    else if (_stood.connected && std::ranges::any_of(_errands, [](const auto& e) { return e && e->what() == "restart"; })) say(Said::By::Terminal, "", "everything ends, and begins anew"); // which is what was asked for
     else if (_stood.connected) say(Said::By::Trouble, "", now.words);
     _by_itself = 9;
     _who_fell = now.connected && now.session > 1 ? 4 : 0, _fell_since = 0;

@@ -155,6 +155,14 @@ def hostile(p):
     p.opens("9977")
     t.key(apart.ENTER)
     p.that("a mark that a program writes is nobody's word", t.until(lambda: "Step 2 of 3 went wrong: it ended with 5" in p.foot, 40) and "\nnever-seen" not in p.screen, (p.foot, p.screen))
+    time.sleep(0.4)
+    t.key(ESC)
+    t.until(lambda: p.front == "")
+    # A shell that makes something else of what is typed: it is looked at before each Enter.
+    p.block("Set-PSReadLineKeyHandler -Chord z -ScriptBlock { [Microsoft.PowerShell.PSConsoleReadLine]::Insert('y') }", "cmd /c echo za-%d" % 1, "cmd /c echo not-this", before="Eight:")
+    p.opens("not-this")
+    t.key(apart.ENTER)
+    p.that("what does not stand there as it was seen is not entered", t.until(lambda: "IT DOES NOT STAND THERE AS IT WAS SENT" in p.foot, 40) and "echo ya-1" in p.screen and own.stays(lambda: "\nya-1" not in p.screen, 0.5), (p.foot, p.screen))
 
 
 def escape(p):
@@ -173,6 +181,12 @@ def escape(p):
     t.key(ESC)
     p.that("and ends nothing", own.stays(lambda: p.front == "powershell", 0.8), p.front)
     p.that("when that has ended, it is enough", t.until(lambda: p.foot == "Escape: done", 12), (p.foot, p.screen))
+    t.send(1, "Start-Process -WindowStyle Hidden cmd -ArgumentList '/c ping -n 6 127.0.0.1'")
+    t.key(apart.ENTER)
+    p.that("what was begun there and runs on is not ended by it", t.until(lambda: "What was begun here runs on" in p.foot), p.foot)
+    t.key(ESC)
+    p.that("nor by an Escape", own.stays(lambda: p.front == "powershell", 0.8), p.front)
+    t.until(lambda: p.foot == "Escape: done", 15)
     t.send(1, "function prompt { 'mine> ' }")
     t.key(apart.ENTER)
     t.until(lambda: "\nmine>" in p.screen)

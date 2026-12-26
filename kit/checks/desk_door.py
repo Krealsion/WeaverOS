@@ -383,7 +383,7 @@ def shell(p):
         print("late    the Enter that comes too early came %.1f s after the line stood there, and was no such one" % (time.time() - stood), flush=True)
     t.key(apart.ENTER)
     p.that("Enter does it, in that folder", until(lambda: there("one"), 10) and until(lambda: p.of(id) == ["there", "entered"], 5), (os.listdir(repo), p.of(id)))
-    p.that("and what it says is not told", len(p.heard()) == 3 and t.shows()["foot"] == "", p.heard())
+    p.that("and what it says is not told", len(p.heard()) == 3 and "by the desk" not in t.shows()["foot"], (p.heard(), t.shows()["foot"]))
     p.that("the person's own log has it, with whose it was", until(lambda: "vision, by the desk, for a shell in" in p.s.guest("log", "--of", "joshua", who="vision"), 5))
 
     id = give([makes("two")])

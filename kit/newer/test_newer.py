@@ -1,9 +1,10 @@
 """test_newer: what `update` finds that is newer, and how it comes into a clone: from an agent's folder, from the web, and back; what it
 refuses, and that nothing was changed then. On repositories made for it, with nobody asked outside of their folder.
 """
-CHECK = {"seconds": 60, "needs": ["git"], "parts": {"found": {}, "peeked": {}, "taken": {}, "refused": {}, "harm": {}, "back": {}, "built": {}}}
+CHECK = {"seconds": 60, "needs": ["git"], "parts": {"found": {}, "peeked": {}, "taken": {}, "refused": {}, "harm": {}, "back": {}, "built": {}, "changes": {}}}
 
 import contextlib
+import datetime
 import io
 import json
 import os
@@ -19,16 +20,19 @@ sys.path[:0] = [os.path.join(REPO, "kit", "git"), os.path.join(REPO, "kit", "che
 import own  # noqa: E402
 import toys  # noqa: E402
 
-PAGE = """# What is new
+PAGE = """# Changelog
 
-## This evening
+What is new.
 
-**A key brings the terminal up,** wherever your keyboard is.
-- However often you press.
+## Not released yet
 
-**Letters look as they were meant:** headings, `lists`.
+### Mended
 
-**Being built now, not in it yet:** a chain of commands.
+- **Letters look as they were meant.** Headings, `lists`.
+
+### New
+
+- **A key brings the terminal up.** Wherever your keyboard is.
 """
 
 
@@ -43,7 +47,7 @@ class Clone(own.Check):
         self.env = {**t.env, "WEAVEROS_DATA": t.path("data"), "PYTHONDONTWRITEBYTECODE": "1"}
         self.first = self.a_part("loom")
         t.git("", "init", "-q", "agent")
-        for f in ("weaveros.py", "kit/where.py", "kit/system.py", "kit/newer/newer.py", "kit/checks/built.py"):
+        for f in ("weaveros.py", "kit/where.py", "kit/system.py", "kit/newer/newer.py", "kit/newer/changes.py", "kit/checks/built.py"):
             os.makedirs(os.path.dirname(t.path("agent", f)), exist_ok=True)
             shutil.copyfile(os.path.join(REPO, *f.split("/")), t.path("agent", f))
         self.start = t.commit("agent", "The one that somebody has", {"CMakeLists.txt": "project(weaveros VERSION 0.1.0)\n", "terminal/a.cpp": "1\n", ".gitignore": "/build/\n/weaveros.local.json\n", "weaveros.json": self.made_with(self.first)})
@@ -72,15 +76,13 @@ class Clone(own.Check):
 
     def goes_on(self, title="A key brings it up", files=None, page=PAGE):
         """The agent does something more, and lays it ready."""
-        new = self.t.commit("agent", title, files or {"terminal/a.cpp": title})
-        self.lays(new, page)
+        new = self.t.commit("agent", title, {**(files or {"terminal/a.cpp": title}), **({"CHANGELOG.md": page} if page else {})})
+        self.lays(new)
         return new
 
-    def lays(self, new, page=PAGE):
+    def lays(self, new):
         self.t.git("agent", "branch", "-f", "ready", new)
         self.t.git("agent", "bundle", "create", "-q", self.t.path("outbox/next/ready.bundle"), "ready")
-        if page:
-            self.t.write("outbox/next/WHAT-IS-NEW.md", page)
 
     def run(self, *words, tool="kit/newer/newer.py"):
         r = subprocess.run([sys.executable, "-B", self.t.path("clone", *tool.split("/")), *words], capture_output=True, text=True, encoding="utf-8", errors="replace", env=self.env, stdin=subprocess.DEVNULL)
@@ -109,10 +111,8 @@ def found(c):
     rows = c.look()
     it = rows["agent"]
     c.that("what an agent laid ready is newer, and has the agent's name", it["state"] == "newer" and it["commit"] == new and it["name"] == "Ada" and it["commits"] == 1 and it["version"] == "0.1.1" and it["why_not"] == "", it)
-    c.that("what is new in it are the sentences of its page, and what is not in it yet is none", it["new"] == [["head", "This evening"], ["", "A key brings the terminal up", "A key brings the terminal up, wherever your keyboard is."], ["", "Letters look as they were meant", "Letters look as they were meant: headings, 'lists'."]], it["new"])
+    c.that("what is new in it are the rows of its changelog, by their kind", it["new"] == [["head", "New"], ["", "A key brings the terminal up", "A key brings the terminal up. Wherever your keyboard is."], ["head", "Mended"], ["", "Letters look as they were meant", "Letters look as they were meant. Headings, 'lists'."]], it["new"])
     c.that("looking changes nothing here", c.head() == c.start and c.t.git("clone", "status", "--porcelain") == "" and c.t.git("clone", "branch", "--format=%(refname:short)").split() == ["main", "mine"], c.t.git("clone", "status"))
-    os.remove(c.t.path("outbox/next/WHAT-IS-NEW.md"))
-    c.that("with no page, it is what the commits are called", c.look()["agent"]["new"] == [["", "A key brings it up"]], c.said)
     two = c.t.commit("agent", "Three mends", {"terminal/b.cpp": "1\n"})
     c.t.git("agent", "push", "-q", c.t.path("web.git"), "main")
     rows = c.look()
@@ -166,7 +166,7 @@ def taken(c):
     rows = c.look()
     c.that("it is not built yet, and there is a way back", rows["folder"]["state"] == "newer" and rows["back"]["commit"] == c.start and rows["back"]["new"] == [["head", "What you would not have any more"], ["", "A key brings it up"]], rows)
     code, said = c.run("take", "agent")
-    c.that("without a look before, it says what comes", code == 0 and c.head() == later and "- Letters look as they were meant" in said, said)
+    c.that("without a look before, it says what comes: where no row of the changelog is new, what the commits are called", code == 0 and c.head() == later and "- Another, a moment later" in said and "Letters look" not in said, said)
     code, said = c.run("take", "agent")
     c.that("and that there is nothing more", code == 1 and "There is nothing newer: you have it" in said, said)
     code, said = c.run("take", "web", later)
@@ -208,11 +208,10 @@ def refused(c):
 
 def harm(c):
     """What somebody wrote who would like more than to be read."""
-    new = c.goes_on("Nice\x1b]0;x\x07 `rm -rf` \u202eevil", page="## Head\x1b[2J `x`\n\n**`update back`\x07 " + "long " * 200 + "**\n" + "**One more**\n" * 500)
+    new = c.goes_on("Nice\x1b]0;x\x07 `rm -rf` \u202eevil", page="## Not released yet\n### New\n- **`update back`\x07 " + "long " * 200 + "**\n" + "".join("- **One more %d**\n" % i for i in range(500)))
     it = c.look()["agent"]
     c.that("its words are rows, and no more than one can look at", all(len(w) <= 241 and w.isprintable() and "`" not in w for _, *all_ in it["new"] for w in all_) and len(it["new"]) <= 40, it["new"][:3])
-    c.lays(new, page="")
-    os.remove(c.t.path("outbox/next/WHAT-IS-NEW.md"))
+    c.that("a page that is written otherwise says nothing, and holds nothing up", c.look()["agent"]["state"] == "newer" and not c.goes_on("Nice\x1b]0;x\x07 `rm -rf` \u202eevil", page="## Head\x1b[2J `x`\n- half **") == new)
     words = c.look()["agent"]["new"]
     c.that("and so is what a commit is called", all(w.isprintable() and "`" not in w for _, w in words), words)
     was = c.t.git("clone", "config", "--list", "--local")
@@ -264,6 +263,37 @@ def built(c):
     os.utime(c.t.path("clone/terminal/a.cpp"), (began + 50, began + 50))
     rows = c.look()
     c.that("what was changed while it was built is in nothing that was built", rows["folder"]["new"][0][1] == "1 file changed since it was built", rows.get("folder"))
+
+
+def changes(c):
+    """CHANGELOG.md: that ours can be read, what of it somebody has not seen, and how it becomes a version's."""
+    sys.path.insert(0, HERE)
+    import changes as says
+    with open(os.path.join(REPO, says.FILE), encoding="utf-8") as f:
+        ours = f.read()
+    try:
+        parts, wrong = says.read(ours), ""
+    except says.Wrong as e:
+        parts, wrong = [], str(e)
+    c.that("WeaverOS's own is written as it is read", parts and not wrong, wrong)
+    c.that("each of its sentences in bold can stand alone", not [lead for *_, kinds in parts for rows in kinds.values() for lead, _ in rows if len(lead) > 90], [lead for *_, kinds in parts for rows in kinds.values() for lead, _ in rows if len(lead) > 90])
+    one = "# Changelog\n\n## 0.1.0, 26 December 2026\n\n### New\n\n- **The first one.** All of it.\n"
+    two = one.replace("## 0.1.0", "## Not released yet\n\n### Mended\n\n- **A mend.** It fell.\n\n## 0.1.0")
+    c.that("what one has not seen are the rows that one's own page does not have", says.since(one, two) == [("head", "Mended"), ("", "A mend", "A mend. It fell.")] and says.since(two, two) == [], says.since(one, two))
+    day = datetime.date(2026, 12, 28)
+    three = says.closed(two, "0.1.1", day)
+    c.that("released, it is the same rows under a version, and nothing new to who had them", "## Not released yet\n\n## 0.1.1, 28 December 2026\n" in three and says.since(two, three) == [] and says.part_of(three, "0.1.1") == "### Mended\n\n- **A mend.** It fell.", three)
+    four = says.closed(three.replace("## Not released yet\n", "## Not released yet\n\n### New\n- **A river.** It flows.\n", 1), "0.1.2", day)
+    c.that("who passed one by sees the rows of both, by their kind", [r[1] for r in says.since(one, four)] == ["New", "A river", "Mended", "A mend"], says.since(one, four))
+    c.that("and who has no page yet those of the newest", [r[1] for r in says.since("", four)] == ["New", "A river"], says.since("", four))
+
+    def refused(what):
+        try:
+            return what() and ""
+        except says.Wrong as e:
+            return str(e)
+    c.that("what is written otherwise is said with its row", [refused(lambda t=t: says.read(t)).split(":")[0] for t in ("## 0.1\n", "## 0.1.0, 1 May 2026\n### Other\n", "## 0.1.0, 1 May 2026\n### New\n- no bold\n", "## 0.1.0, 1 May 2026\n### New\nplain\n")] == ["row 1", "row 2", "row 3", "row 3"])
+    c.that("the versions go down, and none is released twice", refused(lambda: says.read(one + "## 0.2.0, 1 May 2026\n")) and refused(lambda: says.closed(two, "0.1.0", day)) and refused(lambda: says.closed(one, "0.1.1", day)))
 
 
 PARTS = {n: (globals()[n], {}) for n in CHECK["parts"]}

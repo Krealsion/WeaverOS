@@ -11,7 +11,7 @@ repository as its commit has it, builds that in a folder of its own, tries it, a
     weaveros-<version>-windows-x64.zip                  the same folder, for who wants no installer
     weaveros-<version>-source.zip                       all the source, as the licence asks
     what `--linux <folder>` has                         made on Linux (release/linux/)
-    SHA256SUMS, RELEASE-NOTES.md
+    SHA256SUMS, CHANGELOG.md, which an installed WeaverOS reads to say what is new, and RELEASE-NOTES.md, the page of the release
 
 The version is the project's, in CMakeLists.txt. Exit codes: 0 done, 1 refused or failed (the reason is printed), 2 the
 command line.
@@ -101,7 +101,27 @@ def look(tutorial):
             wrong.append("%s at %s has what is not committed:\n    %s%s" % (called, where, "\n    ".join(changed[:8]), "\n    and %d more" % (len(changed) - 8) if len(changed) > 8 else ""))
         if id in named and commit != named[id].get("ref"):
             wrong.append("%s is at %s here, and weaveros.json names %s: who builds from the source would get another one" % (called, commit[:12], str(named[id].get("ref"))[:12]))
+    said = changelog(REPO)
+    if isinstance(said, str):
+        wrong.append(said)
     return found, wrong
+
+
+def changelog(of):
+    """(What is new in the version that is made, and whether there was one before it), as CHANGELOG.md has it; or what is wrong there."""
+    sys.path.insert(0, os.path.join(REPO, "kit", "newer"))
+    import changes
+    with open(os.path.join(of, changes.FILE), encoding="utf-8") as f:
+        text = f.read()
+    try:
+        parts = changes.read(text)
+    except changes.Wrong as e:
+        return "%s, %s" % (changes.FILE, e)
+    v = version()
+    if parts and not parts[0][0] and any(parts[0][2].values()):
+        return "%s has rows that are not released yet: `python weaveros.py changes close %s` says that they are, and then commit it" % (changes.FILE, v)
+    rows = changes.part_of(text, v)
+    return (rows, v != [p[0] for p in parts][-1]) if rows else "%s says nothing of %s" % (changes.FILE, v)
 
 
 def of_another(linux, found):
@@ -266,7 +286,9 @@ def notes(v, found, linux, tried, to, of=REPO):
     if later:
         games += ("\n" if there else " ") + "%s, and a newer WeaverOS will show %s:%s" % (many(later, "comes soon", "come soon"), "it" if len(later) == 1 else "them", each(later))
     games += ("" if there or later else "\n") + "\nAnd whatever you or an agent of yours builds for it: a list, a timer, a score for your card evening."
-    for mark, value in (("version", v), ("sound", sound), ("games", games.rstrip()), ("linux", linux.strip() or "There is none for Linux in this one."), ("tried", tried),
+    said = changelog(of)
+    new = "\n## What is new\n\n" + said[0] + "\n" if not isinstance(said, str) and said[1] else ""
+    for mark, value in (("version", v), ("new", new), ("sound", sound), ("games", games.rstrip()), ("linux", linux.strip() or "There is none for Linux in this one."), ("tried", tried),
                         ("commits", "\n".join("- %s: commit `%s`, of %s" % (NAMES[id], commit, day) for id, (_, commit, day, _) in found.items()))):
         text = text.replace("{%s}" % mark, value)
     with open(to, "w", encoding="utf-8", newline="\n") as f:
@@ -350,7 +372,7 @@ def make(a):
 
     step("the .zip and the source")
     dist = os.path.abspath(a.dist)
-    ours = lambda f: f.startswith("weaveros") or f in ("SHA256SUMS", "RELEASE-NOTES.md", "install.sh")  # noqa: E731
+    ours = lambda f: f.startswith("weaveros") or f in ("SHA256SUMS", "CHANGELOG.md", "RELEASE-NOTES.md", "install.sh")  # noqa: E731
     os.makedirs(dist, exist_ok=True)
     for f in filter(ours, os.listdir(dist)):
         os.remove(os.path.join(dist, f))
@@ -396,6 +418,7 @@ def make(a):
                 raise No("%s in %s is not of version %s" % (f, a.linux, v))
             shutil.copyfile(os.path.join(a.linux, f), os.path.join(dist, f))
     notes(v, found, linux, tried, os.path.join(dist, "RELEASE-NOTES.md"), clone)
+    shutil.copyfile(os.path.join(clone, "CHANGELOG.md"), os.path.join(dist, "CHANGELOG.md"))
     made = sorted(f for f in os.listdir(dist) if ours(f) and f != "SHA256SUMS")
     with open(os.path.join(dist, "SHA256SUMS"), "w", encoding="utf-8", newline="\n") as f:
         f.writelines("%s  %s\n" % (sha(os.path.join(dist, x)), x) for x in made)

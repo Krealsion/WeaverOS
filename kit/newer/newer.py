@@ -15,11 +15,9 @@ looks by then. The one before stays at hand (`refs/weaveros/before`), and `take 
 What an agent lays ready, in the folder that `outbox` names:
 
     next/ready.bundle        a Git bundle with the branch `ready`: `git bundle create ready.bundle ready`
-    next/WHAT-IS-NEW.md      what is new in it, for its person, the newest first
 
-Of that page `update` shows each heading (`## This evening`), and each row that begins in bold, also in a list. **What stands in bold is a
-sentence by itself**, as it stands alone where there is little room; the words behind it are shown with it where there is more. What begins
-with "Being built" or "Not yet" is left out, as it is not in it. Without the page, the titles of the commits stand there.
+What is new in it are the rows of its CHANGELOG.md that this clone's does not have (changes.py), wherever it comes from. Where there are none,
+the titles of the commits stand there.
 """
 import argparse
 import concurrent.futures
@@ -31,6 +29,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import changes  # noqa: E402
 import system  # noqa: E402
 import where  # noqa: E402
 
@@ -41,7 +40,6 @@ LONG = 25                                # seconds that a place may take: one th
 HOME = "https://github.com/Krealsion/WeaverOS.git"      # where a clone could look that knows no place on the web
 MOST = 40                                # rows of what is new
 LARGE = 1 << 30                          # bytes of a bundle
-PAGE = 200 * 1024
 
 
 class Not(Exception):
@@ -86,19 +84,15 @@ class Clone:
         return [l[3:] for l in self.git("status", "--porcelain", "--untracked-files=no", whole=True).splitlines() if l.strip()]
 
 
-def said_of(clone, new, page=""):
-    """What is new in it: the sentences of the page that came with it, each by what it begins with in bold, and whole; or what its commits
-    are called."""
-    out = []
-    for row in page.splitlines():
-        head, lead = re.match(r"##\s+(.+)", row), re.match(r"(?:[-*]\s+)?\*\*(.+?)[.:,]?\*\*", row)
-        if head:
-            out.append(("head", one_row(head[1], 90)))
-        elif lead and not re.match(r"(?i)being built|not yet", lead[1]) and "not in it yet" not in lead[1]:
-            out.append(("", one_row(lead[1].replace("**", "")), one_row(re.sub(r"\*\*|^[-*]\s+", "", row), 240)))
-    if not any(r[0] == "" for r in out):
-        out = [("", one_row(t)) for t in clone.git("log", "--no-merges", "--format=%s", "-n", str(MOST + 1), "%s..%s" % (clone.sha, new)).splitlines()]
-    return [r for i, r in enumerate(out) if r[0] != "head" or i + 1 < len(out) and out[i + 1][0] != "head"]
+def said_of(clone, new):
+    """What is new in it: the rows of its changelog that the one here does not have, or what its commits are called."""
+    def page(commit):
+        try:
+            return clone.git("show", "%s:%s" % (commit, changes.FILE), whole=True)
+        except Not:
+            return ""      # one from before there was such a page
+    out = [(r[0], *(one_row(w, most) for w, most in zip(r[1:], (140, 240)))) for r in changes.since(page(clone.sha), page(new))]
+    return out or [("", one_row(t)) for t in clone.git("log", "--no-merges", "--format=%s", "-n", str(MOST + 1), "%s..%s" % (clone.sha, new)).splitlines()]
 
 
 def pins(clone, new):
@@ -144,13 +138,13 @@ def version(clone, new):
         return ""
 
 
-def offered(clone, place, name, new, page=""):
+def offered(clone, place, name, new):
     """A row about a commit that is here by now, whoever brought it."""
     at = int(clone.git("log", "-1", "--format=%ct", new))
     row = {"place": place, "name": name, "commit": new, "at": at}
     if clone.in_it(new, clone.sha):
         return {**row, "state": "same", "words": "you have it" if new == clone.sha else "you have it, and more"}
-    new_in_it = said_of(clone, new, page)
+    new_in_it = said_of(clone, new)
     commits = int(clone.git("rev-list", "--count", "--no-merges", "%s..%s" % (clone.sha, new)))
     was, is_ = version(clone, clone.sha), version(clone, new)
     return {**row, "state": "newer", "version": is_ if is_ != was else "", "new": new_in_it[:MOST], "commits": commits, "why_not": not_onto(clone, new)}
@@ -186,13 +180,8 @@ def from_agent(clone, name):
         return {**row, "state": "trouble", "words": "it cannot be read: %s" % one_row(e.strerror or e)}
     if size > LARGE:
         return {**row, "state": "trouble", "words": "what lies there is larger than 1 GB, and is not looked at"}
-    try:
-        with open(os.path.join(folder, "next", "WHAT-IS-NEW.md"), encoding="utf-8", errors="replace") as f:
-            page = f.read(PAGE)
-    except OSError:
-        page = ""
     clone.git("-c", "fetch.fsckObjects=true", "fetch", "-q", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head", bundle, "+refs/heads/ready:%sagent" % FROM, seconds=120)
-    return offered(clone, "agent", name, clone.there(FROM + "agent"), page)
+    return offered(clone, "agent", name, clone.there(FROM + "agent"))
 
 
 def peek(places, agent="", say=lambda row: print(json.dumps(row, ensure_ascii=False), flush=True)):

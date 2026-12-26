@@ -5,7 +5,7 @@ changed while it is open: have one that somebody made, or say what you want and 
 
 This is the first one that anybody can have. It is young: expect rough edges, and tell the one who gave it to you about them.
 What it cannot do yet stands further down, under "What is not there yet".
-
+{new}
 ## Put it onto your PC
 
 You need Windows 11. You need no administrator, and nothing else.
@@ -56,7 +56,7 @@ Nothing of this is needed, and all of it is there. Each is one key or one word i
 
 - **A signature.** That is why your browser and Windows warn you.
 - **Anything for a Mac, or for Windows 10.** On Linux it runs, with less around it.
-- **Newer ones by themselves.** WeaverOS looks for nothing on the network unless you ask it to. `update` asks whether there is a newer one.
+- **Newer ones by themselves.** `update` has them, with one more Enter. On the first evening you are asked whether WeaverOS may tell you that there is one.
 - **Many hands.** It was made and tried on one PC. On another one something may go wrong that nobody has seen: please say so.
 
 ## A newer one, and away with it
@@ -73,6 +73,7 @@ Nothing of this is needed, and all of it is there. Each is one key or one word i
 | `weaveros-{version}-windows-x64-builder-setup.exe` | who builds applications, and their agent |
 | `weaveros-{version}-windows-x64.zip` | who wants no installer: unpack all of it, and open `weaveros.exe` |
 | `weaveros-{version}-source.zip` | the source of all of it, as its licence, the AGPL-3.0, gives it to you |
+| `CHANGELOG.md` | what is new in each version. `update` reads it |
 | `SHA256SUMS` | the number of each file |
 
 ## On Linux

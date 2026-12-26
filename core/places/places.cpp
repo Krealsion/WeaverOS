@@ -287,7 +287,7 @@ std::optional<Release> GitHub::newest_weaveros(const std::string& ends, std::sto
   if (!r) return *why = "The newest release of " + shown(repo) + " cannot be used: " + bad, std::nullopt;
   if (!of_that(*r, repo, got->at, why)) return std::nullopt;
   if (notes) {
-    Got page = follow(repo, r->files + "RELEASE-NOTES.md", {.most = 256 << 10, .stop = stop});
+    Got page = follow(repo, r->files + "CHANGELOG.md", {.most = 256 << 10, .stop = stop});
     *notes = page.moved.empty() && page.answer.went == Went::Well && page.answer.status == 200 ? std::move(page.body) : std::string{};
   }
   return r;

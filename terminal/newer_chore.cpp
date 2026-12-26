@@ -109,7 +109,7 @@ int newer_look(bool only_whether) {
     return say_row(row), 0;
   }
   Kept all(Kept::List{});
-  for (const Newer::Said& each : new_in(notes)) all.push(Kept::List{Kept(each.head ? "head" : ""), Kept(each.words), Kept(each.whole)});
+  for (const Newer::Said& each : changes_since(notes, [](const std::string& version) { return places::later(version, WEAVEROS_VERSION); })) all.push(Kept::List{Kept(each.head ? "head" : ""), Kept(each.words), Kept(each.whole)});
   row["state"] = "newer", row["new"] = std::move(all), row["words"] = "WeaverOS " + r->version, row["why_not"] = k == Kind::None ? by_hand() : std::string{};
   return say_row(row), 0;
 }

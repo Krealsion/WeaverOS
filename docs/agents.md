@@ -210,9 +210,9 @@ An agent that works on WeaverOS itself lays what it has made into the same folde
 | File | What it is |
 |---|---|
 | `next/ready.bundle` | the commits, on a branch `ready`: `git bundle create ready.bundle ready`. They go on from what you have |
-| `next/WHAT-IS-NEW.md` | what is new in it, the newest first: headings with `##`, and rows that begin in bold. What stands in bold is a sentence by itself, as it stands alone where there is little room |
 
-What begins with "Being built" or "Not yet" is not shown, as it is not in it.
+What is new in it your person sees out of its `CHANGELOG.md`: the rows that theirs does not have yet. So a commit that changes something they notice brings
+its row along (`CONTRIBUTING.md` in the source has how one is written). Without any, they see what the commits are called.
 
 ## An agent with a Windows account of its own
 

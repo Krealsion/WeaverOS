@@ -41,15 +41,19 @@ ZEN_TEST("one row has whole sentences, as many as there is room for") {
   ZEN_CHECK_SAME(in_short(n, 50), std::string("not built yet"));
 }
 
-ZEN_TEST("what is new is read out of the page beside it, by what stands in bold") {
-  const auto said = [](const std::string& page) {
+ZEN_TEST("what is new are the rows of all versions that come later, by what kind they are") {
+  const std::string page = "# Changelog\n\n**No row.**\n\n## Not released yet\n### New\n- **Not this.** It is only being built.\n\n## 0.1.2, 3 January 2027\r\n### Mended\n- **A mend.** It fell.\n### New\n- **A `key`:** wherever.\n"
+                           "## 0.1.1, 1 January 2027\n### New\n- **A river.**\n### Other\n- **Nor this.**\n## 0.1.0, 26 December 2026\n### New\n- **The first one.**\n";
+  const auto said = [&](const std::string& here, const std::string& words) {
     std::string out;
-    for (const Newer::Said& s : new_in(page)) out += (s.head ? "[" + s.words + "]" : s.words + "|" + s.whole) + ";";
+    for (const Newer::Said& s : changes_since(words, [&](const std::string& version) { return version > here; })) out += (s.head ? "[" + s.words + "]" : s.words + "|" + s.whole) + ";";
     return out;
   };
-  ZEN_CHECK_SAME(said("# What is new\n\n## This evening\n**A key,** wherever.\n- **Letters look good.**\nplain\n\n**Being built now:** x\n## Empty\n"), std::string("[This evening];A key|A key, wherever.;Letters look good|Letters look good.;"));
-  ZEN_CHECK_SAME(said("# WeaverOS 0.1.1\n**Not this.** It is about all of it.\n## What is new\n- **Mends.** Three.\n### Games\n- **A river.** It flows.\n## Which file\n- **Nor this.**\n"), std::string("Mends|Mends. Three.;[Games];A river|A river. It flows.;"));
-  ZEN_CHECK_SAME(said("") + said("**half") + said("**") + said("****") + said("**.**"), std::string());
+  ZEN_CHECK_SAME(said("0.1.0", page), std::string("[New];A `key`|A `key`: wherever.;A river|A river.;[Mended];A mend|A mend. It fell.;"));
+  ZEN_CHECK_SAME(said("0.1.1", page), std::string("[New];A `key`|A `key`: wherever.;[Mended];A mend|A mend. It fell.;"));
+  ZEN_CHECK_SAME(said("0.1.2", page), std::string());
+  const std::string open = "## 0.2.0, today\n### New\n";
+  ZEN_CHECK_SAME(said("0", "") + said("0", open + "- **half") + said("0", open + "- ****") + said("0", open + "- **.**") + said("0", "- **Under nothing.**"), std::string());
 }
 
 ZEN_TEST("a place is meant by the agent's name, in whatever letters, and by GitHub's") {

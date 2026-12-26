@@ -85,7 +85,7 @@ public:
   explicit GitHub(std::string stand_in = {}) : _stand_in(std::move(stand_in)) {}
   /// The newest release of it, or why there is none, in words for a person.
   std::optional<Release> newest(const std::string& repo, std::stop_token stop, std::string* why) const;
-  /// WeaverOS's own; `notes`: what is written beside it, or empty.
+  /// WeaverOS's own; `notes`: its CHANGELOG.md, or empty.
   std::optional<Release> newest_weaveros(const std::string& ends, std::stop_token stop, std::string* why, std::string* notes = nullptr) const;
   /// Its .zip into this file: whole, and the one whose sum the release names, or not there. `heard`: how much has come.
   bool fetch(const Release& r, const fs::path& to, std::stop_token stop, const std::function<void(std::uint64_t)>& heard, std::string* why) const;

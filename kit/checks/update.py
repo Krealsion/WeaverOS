@@ -84,7 +84,7 @@ def had(p):
     p.that("whose code it is, and by whose rights it runs", "written by an agent. It runs with your own rights" in said, said)
     p.that("nothing came here yet", c.head() == c.start and not p.asked())
     t.send(1, " ")
-    p.that("Space shows all that is new in it", t.until(lambda: "This evening" in p.page() and "Less" in p.page()), p.page())
+    p.that("Space shows all that is new in it", t.until(lambda: "Mended" in p.page() and "Wherever your keyboard is." in p.page() and "Less" in p.page()), p.page())
     c.goes_on("Another, while one looks")
     t.key(apart.ENTER)
     p.that("Enter has it: the one that stood there, and one is at the line again", t.until(lambda: c.head() == new and not p.page(), 20), (c.head(), new, p.page()))
@@ -114,7 +114,7 @@ def by_itself(p):
     t.key(ESC)
     t.until(lambda: not p.page())
     said = p.opens()
-    p.that("where there is room for it, all that is new stands there at once", t.until(lambda: "headings, 'lists'." in p.page()) and "Less" in p.page(), said)
+    p.that("where there is room for it, all that is new stands there at once", t.until(lambda: "Headings, 'lists'." in p.page()) and "Less" in p.page(), said)
     t.send(1, " ")
     p.that("and Space puts it away", t.until(lambda: "This evening" not in p.page()), p.page())
     t.key(ESC)
@@ -231,10 +231,10 @@ class Installed(Part):
         with open(os.path.join(self.at, name), "w") as f:
             f.write(words)
 
-    def release(self, version, code=None, notes="## What is new\n\n- **Mends.** Three of them.\n", sums=None):
+    def release(self, version, code=None, changes="## 9.0.0, 1 January 2030\n\n### Mended\n\n- **Mends.** Three of them.\n\n## 0.0.1, 1 January 2020\n\n### New\n\n- **Long there.**\n", sums=None):
         name = "weaveros-%s-windows-x64-setup.exe" % version
         rows = "%s  %s\n" % (sums or hashlib.sha256(code or self.code).hexdigest(), name) + "".join("%s  weaveros-%s-%s\n" % ("0" * 64, version, each) for each in ("windows-x64-builder-setup.exe", "windows-x64.zip", "source.zip"))
-        self.hub.repos["krealsion/weaveros"] = {"releases": [("v" + version, {"SHA256SUMS": rows.encode(), "RELEASE-NOTES.md": notes.encode(), name: code or self.code})]}
+        self.hub.repos["krealsion/weaveros"] = {"releases": [("v" + version, {"SHA256SUMS": rows.encode(), "CHANGELOG.md": changes.encode(), name: code or self.code})]}
 
     def called(self):
         try:
@@ -258,7 +258,7 @@ def installed(p):
     t.key(ESC), t.until(lambda: not p.page())
     p.release("9.0.0")
     said = p.opens()
-    p.that("a newer one stands there with its version and what is new", "A newer WeaverOS" in said and "> from GitHub" in said and "Mends" in said and "9.0.0" in said, said)
+    p.that("a newer one stands there with its version and what is new", "A newer WeaverOS" in said and "> from GitHub" in said and "Mended" in said and "Mends" in said and "Long there" not in said and "9.0.0" in said, said)
     p.that("and nothing was fetched for that but what it says of itself", not any("setup.exe" in x[1] for x in p.hub.heard), [x[1] for x in p.hub.heard])
     os.rename(os.path.join(p.at, "unins000.exe"), os.path.join(p.at, "aside.exe"))
     t.key(ESC), t.until(lambda: not p.page())

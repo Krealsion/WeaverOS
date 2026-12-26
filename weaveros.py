@@ -13,6 +13,7 @@
     python weaveros.py config              what you can set, what is set, and what is wrong in your config.txt
     python weaveros.py map <question> ...  who comes to this function, what a change costs, what it touches: asks the source, builds nothing
     python weaveros.py test                try it all, each check in a home of its own; `test --help` has the rest
+    python weaveros.py changes             what CHANGELOG.md says that is not released yet, and which commits say nothing there
     python weaveros.py release             all that is handed out, made from commits: `release --help` has the rest
     python weaveros.py update --as <name>  build again, and put the new core into the running session; a
                                            terminal that is open goes on, and says that a newer one is built
@@ -310,6 +311,12 @@ def ask_the_map(words):
     return asks.main(words)
 
 
+def changes(words):
+    sys.path.insert(0, os.path.join(HERE, "kit", "newer"))
+    import changes as says
+    return says.main(words)
+
+
 def config(words):
     import options
     return options.main(words)
@@ -323,6 +330,8 @@ def main():
         return test(sys.argv[2:])
     if sys.argv[1:2] == ["release"]:  # and so are these (release/release.py)
         return release(sys.argv[2:])
+    if sys.argv[1:2] == ["changes"]:  # and these (kit/newer/changes.py)
+        return changes(sys.argv[2:])
     if sys.argv[1:2] == ["map"]:  # and these, which ask the source of a program (kit/map)
         return ask_the_map(sys.argv[2:])
     if sys.argv[1:2] == ["needs"]:  # and these, of which the first may begin with a dash (kit/needs)
@@ -356,6 +365,7 @@ def main():
     sub.add_parser("build", help="the first half of `install`: build, and put nothing in place")
     sub.add_parser("config", help="what you can set, and what is set: `config <option>`, `config open`")
     sub.add_parser("test", help="try all of it, each check in a home of its own")
+    sub.add_parser("changes", help="what CHANGELOG.md says that is not released yet, and which commits say nothing in it")
     sub.add_parser("release", help="make all that is handed out, from commits, and publish nothing")
     sub.add_parser("install")
     sub.add_parser("start")

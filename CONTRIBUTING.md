@@ -130,11 +130,33 @@ A test that failed first and passes now, for a fault; what you ran, at which com
 old one would otherwise hear nothing, and nobody would say so. A page that a change makes false is mended with it: `python kit/book.py write` for [what `help` shows](help/README.md), `kit/checks/pages.py` holds the links and the words in the pages, and
 [`kit/options.json`](docs/options.md#add-an-option) those of what can be set. What help runs, it runs in [a practice room](docs/room.md). After a push, `.github/workflows/test.yml` runs the same on machines of GitHub's.
 
+## Say what is new
+
+[`CHANGELOG.md`](CHANGELOG.md) is what people read: `update` shows each of them the rows that they do not have yet, and the page of a release is made of it. **A commit that changes something
+that a person notices brings its row along**, under `## Not released yet`, whoever wrote it, an agent too:
+
+```markdown
+## Not released yet
+
+### New
+
+- **`Ctrl+F` finds a letter.** By any words that it has.
+
+### Better
+
+### Mended
+```
+
+- **New** is what was not there, **Better** what was there and goes another way now, **Mended** what was wrong.
+- The sentence in bold stands alone where there is little room. It says what somebody can do now, or what no longer happens to them, and not what was done to the source.
+- A row is one line, however long. A mend of something that was never released needs none.
+- `python weaveros.py changes` shows what stands there, and which commits change what a person has before them and say nothing. The checks hold how it is written.
+
 ## Make a release
 
 `python weaveros.py release` makes all that is handed out, in `dist`, from commits and from nothing else. It publishes nothing.
 
-1. **The version** is in `CMakeLists.txt`, in the line `project(weaveros VERSION ...`. Give it a new one, and commit.
+1. **The version** is in `CMakeLists.txt`, in the line `project(weaveros VERSION ...`. Give it a new one. `python weaveros.py changes close 0.2.0` gives it to what is not released yet in `CHANGELOG.md`, too. Commit both.
 2. **The commits that `weaveros.json` names** have to be where others can fetch them: `push` in the terminal sends Loom, Zengine and WeaverOS in the right order.
 3. **What it takes**: [Inno Setup 7](https://jrsoftware.org/isdl.php), a wasi-sdk, and a clone of the tutorial, `first-steps`, beside this one. This says what stands in the way, and makes nothing:
 
@@ -145,9 +167,9 @@ old one would otherwise hear nothing, and nobody would say so. A page that a cha
 4. **For Linux**, with WSL, some five minutes: `python release/linux/fresh_linux.py build --new --to linux-dist`, from the same commit: `release` looks.
 5. **All of it**: the same line without `--look`, and with `--linux linux-dist`. It builds from nothing, runs the checks, puts in what it made on a desktop that nobody sees, and starts it.
    What does not hold gets no `SHA256SUMS`. With `--tests ran` it goes by the last run of all checks in this clone, when that was of these commits, and takes some ten minutes.
-6. **Look at it as a friend does**: open the installer on a PC that has never seen WeaverOS, and read `dist\RELEASE-NOTES.md`, which is made of `release/notes.md`.
+6. **Look at it as a friend does**: open the installer on a PC that has never seen WeaverOS, and read `dist\RELEASE-NOTES.md`, which is made of `release/notes.md` and of what `CHANGELOG.md` says of this version.
 7. **Put it on GitHub as a draft**, which nobody else sees: `gh release create v0.2.0 (Get-ChildItem dist\* -Exclude RELEASE-NOTES.md).FullName --draft --title "WeaverOS 0.2.0" --notes-file dist\RELEASE-NOTES.md`.
-   Read its page there, and press `Publish release`. Then `releases/latest` in the README leads to it, and the tag `v0.2.0` is made.
+   Read its page there, and press `Publish release`. Then `releases/latest` in the README leads to it, the tag `v0.2.0` is made, and `update` has it for everybody. **`CHANGELOG.md` and `SHA256SUMS` have to be among its files:** out of them `update` knows what there is, and says what is new.
 
 An application in `applications/places.json` is shown to nobody on their first evening while its row says `"soon": true`. Take that away once its
 repository is public. The picture beside its name is `applications/<name>.png`, 8 to 5.

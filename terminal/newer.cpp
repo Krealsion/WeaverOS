@@ -63,37 +63,36 @@ std::string in_short(const Newer& n, std::size_t most) {
   return n.state == Newer::State::Newer && n.place != "folder" && !out.empty() ? out : n.words;
 }
 
-std::vector<Newer::Said> new_in(const std::string& page) {
-  std::vector<std::string> rows;
+std::vector<Newer::Said> changes_since(const std::string& page, const std::function<bool(const std::string&)>& later) {
+  static constexpr const char* kinds[] = {"New", "Better", "Mended"};
+  std::vector<Newer::Said> of[std::size(kinds)];
+  bool in = false; // a version that is later
+  std::size_t kind = std::size(kinds);
   for (std::size_t at = 0; at < page.size();) {
     const std::size_t end = std::min(page.find('\n', at), page.size());
-    rows.push_back(harmless(trimmed(page.substr(at, end - at)))), at = end + 1;
-  }
-  const auto level = [](const std::string& row) { // of a heading, or 0
-    const std::size_t n = row.find_first_not_of('#');
-    return n != std::string::npos && n > 0 && row[n] == ' ' ? n : 0;
-  };
-  const auto from = std::ranges::find_if(rows, [&](const std::string& r) { return level(r) == 2 && small(trimmed(r.substr(2))) == "what is new"; });
-  std::vector<Newer::Said> out;
-  for (auto row = from == rows.end() ? rows.begin() : std::next(from); row != rows.end() && out.size() < most_rows; ++row) {
-    if (const std::size_t n = level(*row)) {
-      if (from != rows.end() && n <= 2) break;
-      if (n < 2) continue; // the page's own title
-      if (!out.empty() && out.back().head) out.pop_back(); // nothing stood under it
-      out.push_back({true, trimmed(row->substr(n))});
-      continue;
-    }
-    std::string said = row->starts_with("- ") || row->starts_with("* ") ? trimmed(row->substr(2)) : *row;
-    const std::size_t end = said.starts_with("**") ? said.find("**", 2) : std::string::npos;
-    if (end == std::string::npos) continue;
-    std::string lead = trimmed(said.substr(2, end - 2));
-    if (small(lead).starts_with("being built") || small(lead).starts_with("not yet") || lead.find("not in it yet") != std::string::npos) continue;
-    while (!lead.empty() && std::string_view(".,:").find(lead.back()) != std::string_view::npos) lead.pop_back();
+    const std::string row = harmless(trimmed(page.substr(at, end - at)));
+    at = end + 1;
+    if (row.starts_with("## ")) {
+      const std::string version = trimmed(row.substr(3, row.find(',') - 3));
+      in = !version.empty() && std::ranges::all_of(version, [](char c) { return c == '.' || (c >= '0' && c <= '9'); }) && later(version), kind = std::size(kinds);
+    } else if (row.starts_with("### ")) kind = std::size_t(std::ranges::find(kinds, trimmed(row.substr(4))) - kinds);
+    if (!in || kind == std::size(kinds) || !row.starts_with("- **")) continue;
+    std::string said = row.substr(2);
+    const std::size_t to = said.find("**", 2);
+    if (to == std::string::npos) continue;
+    std::string lead = trimmed(said.substr(2, to - 2));
+    while (!lead.empty() && std::string_view(".:").find(lead.back()) != std::string_view::npos) lead.pop_back();
     if (lead.empty()) continue;
-    for (std::size_t at = said.find("**"); at != std::string::npos; at = said.find("**")) said.erase(at, 2);
-    out.push_back({false, lead, said});
+    for (std::size_t star = said.find("**"); star != std::string::npos; star = said.find("**")) said.erase(star, 2);
+    of[kind].push_back({false, lead, said});
   }
-  if (!out.empty() && out.back().head) out.pop_back();
+  std::vector<Newer::Said> out;
+  for (std::size_t k = 0; k < std::size(kinds); ++k) {
+    if (of[k].empty() || out.size() + 1 >= most_rows) continue;
+    out.push_back({true, kinds[k]});
+    for (Newer::Said& each : of[k])
+      if (out.size() < most_rows) out.push_back(std::move(each));
+  }
   return out;
 }
 

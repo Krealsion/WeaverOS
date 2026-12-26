@@ -140,7 +140,10 @@ struct Layers::Impl {
     for (const HWND w : below)
       if (!hears(w)) late.push_back(w);
       else if (put(w, after, SWP_SHOWWINDOW)) after = w;
-    for (const HWND w : late | std::views::reverse) ::SetWindowPos(w, covers(w) ? desk : HWND_TOP, 0, 0, 0, 0, stays | SWP_SHOWWINDOW | SWP_ASYNCWINDOWPOS);
+    for (const HWND w : late | std::views::reverse) { // when it gets to it, and by the way that nobody is denied, as nothing here sees what came of it
+      const auto asks = [&](HWND after) { ::SetWindowPos(w, after, 0, 0, 0, 0, stays | SWP_SHOWWINDOW | SWP_ASYNCWINDOWPOS); };
+      covers(w) ? asks(desk) : (asks(HWND_TOPMOST), asks(HWND_NOTOPMOST));
+    }
     --lifts;
   }
 

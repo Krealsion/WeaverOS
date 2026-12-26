@@ -252,6 +252,16 @@ def whole(p):
     finally:
         trial.suspend(p.pid, False)
     p.that("and its windows come over it once it goes on", t.until(lambda: sorted(p.order()) == ["desk", "one", "two"] and p.order()[-1] == "desk"), p.order())
+    p.another(90, 80, 700, 500)
+    p.has_keys(OTHERS)
+    was = p.order()[1:]
+    trial.suspend(p.pid, True)
+    try:
+        t.hotkey()
+        p.that("fetched meanwhile it comes over another program's at once", t.until(lambda: p.order()[:1] == ["desk"] and OTHERS in p.order(), 1), p.order())
+    finally:
+        trial.suspend(p.pid, False)
+    p.that("and they over it, in their order, as soon as they can", p.lies(*was, OTHERS), (p.order(), was))
 
 
 def stands(p):

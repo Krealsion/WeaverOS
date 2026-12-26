@@ -33,6 +33,10 @@ def one(path):
     return os.path.normcase(os.path.normpath(path))
 
 
+def _stem(path):
+    return os.path.basename(path).split(".")[0].lower()
+
+
 def find(root):
     """The build of this project that was made last, by the folder: `build`, or what `weaveros.py make` calls its two."""
     there = [os.path.dirname(f) for f in glob.glob(os.path.join(glob.escape(root), "build*", "CMakeCache.txt"))]
@@ -84,12 +88,18 @@ class Record:
         self.cache = self._cache()
         self.linked = {}   # {what was made: what it was made of}
         self.units = []
+        self.beforehand = {}  # {the folder of a header that GCC compiled beforehand: what went into it}
         reader = (self._ninja if os.path.exists(os.path.join(self.build, ".ninja_deps")) else
                   self._visual_studio if glob.glob(os.path.join(glob.escape(self.build), "*.vcxproj")) else self._make)
         reader()
-        for u in self.units:  # who reads a header that was compiled beforehand has read all that went into that one
-            if any(p.lower().endswith((".pch", ".gch")) for p in u.reads):
-                u.reads |= set().union(*(v.reads for v in self.units if v is not u and one(v.object).rpartition(os.sep)[0].startswith(one(u.object).rpartition(u.target.lower() + ".dir")[0]) and v.target == u.target and "cmake_pch" in v.source.lower()))
+        # Who reads a header that was compiled beforehand has read all that went into that one, also where it is another target's.
+        beforehand = dict(self.beforehand)
+        for v in self.units:
+            if "cmake_pch" in v.source.lower():
+                beforehand.setdefault(os.path.dirname(one(v.object)), set()).update(v.reads)
+        for u in self.units:
+            for p in [p for p in u.reads if p.lower().endswith((".pch", ".gch"))]:
+                u.reads |= beforehand.get(os.path.dirname(one(p)), set())
         self._programs()
         self._ages()
 
@@ -143,6 +153,8 @@ class Record:
                 got = known.get(one(first))
                 if source and (got is not None or os.path.exists(first)):
                     self.units.append(Unit(first, source, {self._at(p) for p in got or ()} | {source}))
+            elif first.endswith(".gch"):
+                self.beforehand[os.path.dirname(one(first))] = {self._at(p) for p in known.get(one(first), ())}
             else:
                 parts = [self._at(w) for w in of if w.endswith(OBJECT + LIBRARY)]
                 for w in made if parts else ():
@@ -151,12 +163,11 @@ class Record:
 
     def _visual_studio(self):
         self.by = "Visual Studio's MSBuild"
-        for f in glob.glob(os.path.join(glob.escape(self.build), "**", "Microsoft.Build.CPPTasks.CL.read.1.tlog"), recursive=True):
-            folder = os.path.dirname(f)
-            if folder.endswith("_MD.tlog"):
-                continue  # the same sources, read once more in search of C++ modules
+        for f in self._compiled():
             made, reads, now = {}, {}, []
-            for path, into in ((f.replace("CL.read.1", "CL.write.1"), made), (f, reads)):
+            # What the last build wrote stands by itself, with the number of its process, until the next one takes it in.
+            wrote = [f.replace("CL.read.1", "CL.write.1"), *glob.glob(f.replace("CL.read.1", "CL.*.write.1"))]
+            for path, into in (*((w, made) for w in wrote), (f, reads)):
                 for row in self._rows(path):
                     if row.startswith("^"):
                         now = row[1:].split("|")
@@ -164,7 +175,9 @@ class Record:
                         for source in now:
                             into.setdefault(source, set()).add(row)
             for source, those in reads.items():
-                file = next((o for o in made.get(source, ()) if o.lower().endswith(OBJECT)), "")
+                # What several were compiled to at once is written down for all of them together: its own has its name.
+                objects = sorted(o for o in made.get(source, ()) if o.lower().endswith(OBJECT))
+                file = next((o for o in objects if _stem(o) == _stem(source)), next(iter(objects), ""))
                 if file:
                     self.units.append(Unit(self._written(file), self._written(source), {self._written(p) for p in those} | {self._written(source)}))
         for u in self.units:
@@ -178,6 +191,19 @@ class Record:
             of = [self._written(p) for r in self._rows(f.replace(".write.1", ".read.1")) for p in r.lstrip("^").split("|") if p.lower().endswith((*OBJECT, *LIBRARY))]
             for each in made:
                 self.linked.setdefault(each, []).extend(p for p in of if one(p) != one(each))
+
+    def _compiled(self):
+        """What the compiler read, target by target. It is called otherwise where each source was read once more beforehand, in search of
+        C++ modules. A build that did so once and does no more has both: the newer one holds."""
+        newest = {}
+        for name in ("CL.read.1.tlog", "Microsoft.Build.CPPTasks.CL.read.1.tlog"):
+            for f in glob.glob(os.path.join(glob.escape(self.build), "**", name), recursive=True):
+                folder = os.path.dirname(f)
+                if folder.endswith("_MD.tlog") or os.sep + "CMakeFiles" + os.sep in folder:  # that look itself, and CMake's trial of the compiler
+                    continue
+                if folder not in newest or os.path.getmtime(f) > os.path.getmtime(newest[folder]):
+                    newest[folder] = f
+        return [newest[folder] for folder in sorted(newest)]
 
     @staticmethod
     def _rows(path):

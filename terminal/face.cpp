@@ -1346,7 +1346,7 @@ Page Terminal::mail(int place) {
     const bool chosen = id == in.chosen && in.view && in.view->focused(), open = in.open == id || (page.rows.empty() && a.option(place, "newest") == "whole");
     PageRow r;
     r.id = id, r.sign = is_new ? "\xe2\x97\x8f" : "", r.sign_tone = Tone::Ask, r.name = (mine ? "you to " + l->to : l->from) + (l->about.empty() ? "" : ", " + l->about) + ":", r.words = l->text;
-    r.theirs = !mine, r.rows = open ? 0 : a.number(place, "rows"), r.tone = is_new || chosen || open ? Tone::Strong : Tone::Faint, r.right = when(time, l->at);
+    r.dressed = true, r.theirs = !mine, r.rows = open ? 0 : a.number(place, "rows"), r.tone = is_new || chosen || open ? Tone::Strong : Tone::Faint, r.right = when(time, l->at);
     if (chosen && !mine) r.deeds.push_back({"r", "Answer", [this, to = l->from, about = l->about] { begin_line("post " + to + (about.empty() || about.find(' ') != std::string::npos ? "" : " --about " + about) + " "); }});
     if (chosen) r.deeds.push_back({"Enter", open ? "Shut it" : "Open it", [&in, id, open] { in.open = open ? "" : id; }});
     page.rows.push_back(std::move(r));

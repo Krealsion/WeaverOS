@@ -128,8 +128,12 @@ server that waits and says nothing is right.
 
 ### A model on your own PC
 
-It has to be one that calls tools, and it wants room: the tools take 2,000 letters each time, and what `context` tells a newcomer 3,500 more. opencode itself wants a context of 64,000 tokens,
+It has to be one that calls tools, and it wants room: the tools take 2,000 letters each time, and what `context` tells a newcomer 4,000 more. opencode itself wants a context of 64,000 tokens,
 says [Ollama's page on it](https://docs.ollama.com/integrations/opencode), where the rest of that stands.
+
+This was seen, once: Qwen3.5 of 4 billion, a file of 2.7 GB, on a graphics card with 24 GB of which it took 5, with WeaverOS's tools and four plain ones for files and commands. Asked for an application
+that counts glasses of water, with a button for one more and one to start over, it wrote it, built it, tried both buttons and said the line that opens it, in 88 seconds. Its first try had gone in circles, and a smaller one
+may lose its way. So ask for something small, and look at what it made.
 
 A small model does more often what nobody asked it for. Add `--shared-only` behind `--as grace` for one: then all that it loads is asked about. And leave its program asking you before each `send`.
 

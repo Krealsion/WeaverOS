@@ -1,5 +1,6 @@
 #include "place_view.hpp"
 #include "editor.hpp"
+#include "letter_look.hpp"
 #include "look.hpp"
 
 #include <zengine/font.hpp>
@@ -79,6 +80,7 @@ public:
   /// Only one that is seen whole is one: what is cut off with a sign for more is no line that anybody has read.
   template <class F> void each_thing(F what) const {
     if (!hands || _cut.empty()) return;
+    if (!_spans.empty()) return each_dressed(what);
     const auto& rows = _m.in(all, _cut_for);
     const std::size_t n = std::min(_cut.size(), rows.size()), seen = n < rows.size() ? rows[n - 1].first : all.size();
     for (std::size_t i = 0; i < n; ++i)
@@ -90,6 +92,11 @@ public:
         const double x = _at.x + f->width(std::string_view(all).substr(a, begin - a), _m.size);
         if (!what(t, Rectangle{x, _at.y + double(i) * _m.tall, f->width(std::string_view(all).substr(begin, to - begin), _m.size), _m.tall})) return;
       }
+  }
+  /// Bold words and `these` are seen as such, in rows that stay as they were typed. Its signs still have their room where a row is broken.
+  void dress() {
+    _spans = spans_of(all);
+    if (_spans.size() == 1) _spans.clear(); // there is nothing of the kind in it
   }
   explicit Words(std::string words, std::string first = {}) : all(first + (first.empty() || words.empty() ? "" : "  ") + words), name(std::move(first)) { width(fill()); }
   std::string words() const override { return all; }
@@ -106,7 +113,11 @@ protected:
   void draw(Graphics& g) override { say(g, box()); }
   void update(double) override {
     if (!hands) return;
-    if (_looked != hands->news) _looked = hands->news, _things = hands->find(all, false);
+    if (_looked != hands->news) {
+      _looked = hands->news, _things = hands->find(all, false);
+      // What has a sign in it that is not seen here does not read as it would be run.
+      if (!_spans.empty()) std::erase_if(_things, [&](const Thing& t) { return std::ranges::none_of(_spans, [&](const LookSpan& s) { return s.at <= t.at && t.at + t.size <= s.at + s.size; }); });
+    }
     if (!hovered() || (ui() && ui()->held())) return;
     Rectangle at;
     const Thing* one = thing_at(ui()->mouse(), &at);
@@ -125,16 +136,44 @@ protected:
       for (std::size_t i = 0; i < n; ++i) {
         const auto [from, to] = rows[i];
         std::string row = all.substr(from, to - from);
-        if (i + 1 == n && n < rows.size()) row = row.substr(0, broken(row, std::max<std::size_t>(3, std::size_t(std::max(4.0, room.width / _m.letter)) - 1)).front().second) + "\xe2\x80\xa6";
+        const bool more = i + 1 == n && n < rows.size();
+        if (!_spans.empty()) {
+          Cut cut;
+          double x = 0;
+          const std::size_t end = more ? from + broken(row, std::max<std::size_t>(3, std::size_t(std::max(4.0, room.width / _m.letter)) - 1)).front().second : to;
+          for (const LookSpan& s : _spans) {
+            for (std::size_t a = std::max(s.at, from), b = std::min(s.at + s.size, end); a < b;) { // its name is a part by itself
+              const std::size_t stop = a < name.size() ? std::min(b, name.size()) : b;
+              Part p{a, stop - a, x, 0, s.bold || (heavy && a < name.size()), s.code};
+              p.wide = (p.bold ? _m.thick : _m.thin)->width(std::string_view(all).substr(p.at, p.size), _m.size);
+              x += p.wide, cut.parts.push_back(p), a = stop;
+            }
+          }
+          if (more) cut.rest = "\xe2\x80\xa6", cut.after = x;
+          _cut.push_back(std::move(cut));
+          continue;
+        }
+        if (more) row = row.substr(0, broken(row, std::max<std::size_t>(3, std::size_t(std::max(4.0, room.width / _m.letter)) - 1)).front().second) + "\xe2\x80\xa6";
         const std::size_t mine = name.empty() ? row.size() : from < name.size() ? std::min(name.size() - from, row.size()) : 0;
         const double after = mine < row.size() ? _m.thin->width(row.substr(0, mine), _m.size) : 0;
         _cut.push_back({row.substr(0, mine), row.substr(mine), after});
       }
     }
+    double y = room.y;
+    for (const Cut& cut : _cut) {
+      for (const Part& p : cut.parts)
+        if (p.code) g.fill_rectangle({room.x + p.x - _m.letter * 0.2, y + 1, p.wide + _m.letter * 0.4, _m.tall - 2}, look().field, std::min(3.0, theme().rounded * 0.5));
+      y += _m.tall;
+    }
     if (hands) each_thing([&](const Thing& t, const Rectangle& b) { return hands->draw(g, theme(), b, hands->is_at(t, whose)), true; });
     const auto fixed = g.font(heavy ? bold : mono);
-    double y = room.y;
-    for (const auto& [first, rest, after] : _cut) {
+    y = room.y;
+    for (const auto& [first, rest, after, parts] : _cut) {
+      for (const Part& p : parts) {
+        const auto of = g.font(p.bold ? bold : mono);
+        const bool mine = p.at < name.size() || name.empty();
+        g.draw_text(all.substr(p.at, p.size), {room.x + p.x, y}, _m.size, colour_of(theme(), mine ? tone : heavy || tone == PageRow::Tone::Mine || tone == PageRow::Tone::Good ? PageRow::Tone::Plain : PageRow::Tone::Faint));
+      }
       if (!first.empty()) g.draw_text(first, {room.x, y}, _m.size, colour_of(theme(), tone));
       if (!rest.empty()) {
         const auto thin = g.font(mono);
@@ -145,16 +184,157 @@ protected:
   }
 
 private:
+  struct Part { ///< of a dressed row
+    std::size_t at = 0, size = 0;
+    double x = 0, wide = 0;
+    bool bold = false, code = false;
+  };
   struct Cut {
     std::string first, rest;
     double after = 0;
+    std::vector<Part> parts = {};
   };
+  template <class F> void each_dressed(F what) const {
+    const auto& rows = _m.in(all, _cut_for);
+    const std::size_t n = std::min(_cut.size(), rows.size()), seen = n < rows.size() ? rows[n - 1].first : all.size();
+    for (std::size_t i = 0; i < n; ++i)
+      for (const Part& p : _cut[i].parts)
+        for (const Thing& t : _things) {
+          const std::size_t begin = std::max(t.at, p.at), to = std::min(t.at + t.size, p.at + p.size);
+          if (begin >= to || t.at + t.size > seen) continue;
+          const std::shared_ptr<const Font>& f = p.bold ? _m.thick : _m.thin;
+          if (!what(t, Rectangle{_at.x + p.x + f->width(std::string_view(all).substr(p.at, begin - p.at), _m.size), _at.y + double(i) * _m.tall, f->width(std::string_view(all).substr(begin, to - begin), _m.size), _m.tall})) return;
+        }
+  }
+  std::vector<LookSpan> _spans; ///< none: it is drawn as it was typed
   mutable Measured _m;
   std::vector<Cut> _cut;
   double _cut_for = -1, _cut_size = 0;
   Vector2 _at; ///< where its first row stands
   std::vector<Thing> _things;
   std::uint64_t _looked = 0;
+};
+
+/// A letter whole, as it was meant. What is named in it is found in it as it was written, and stands where that is seen.
+class Letter : public Component {
+public:
+  Letter(std::string words, std::string whose, Hands* hands, bool theirs) : _words(std::move(words)), _whose(std::move(whose)), _hands(hands), _theirs(theirs) {
+    width(fill());
+    if (!_hands) return;
+    on_click([this] {
+      if (const Thing* one = thing_at(ui()->mouse())) _hands->click(*one, _things, _whose);
+    });
+    on_context([this](Vector2 at) {
+      if (const Thing* one = thing_at(at)) Hands::open(*ui(), _hands->menu(*one, _things, _whose), at);
+    });
+  }
+  std::string words() const override { return _words; }
+  template <class F> void each_thing(F what) const {
+    for (const auto& [i, boxes] : _seen)
+      for (const LookBox& b : boxes)
+        if (!what(_things[i], box_of(b))) return;
+  }
+
+protected:
+  double fit_height(double wide) override { return lay(wide), _tall; }
+  void update(double) override {
+    if (!_hands) return;
+    if (_looked != _hands->news) _looked = _hands->news, _things = _hands->find(_words, false), find_them();
+    if (!hovered() || (ui() && ui()->held())) return;
+    Rectangle at;
+    const Thing* one = thing_at(ui()->mouse(), &at);
+    if (one) each_thing([&](const Thing& t, const Rectangle& b) { return &t != one || (at = around(at, b), true); });
+    _hands->at(one, _things, _whose, at);
+  }
+  Cursor cursor(Vector2 where) const override { return thing_at(where) ? Cursor::Hand : Cursor::Arrow; }
+  bool covers() const override { return _hands; }
+  void draw(Graphics& g) override {
+    const Rectangle room = inside();
+    lay(room.width);
+    const Theme& t = theme();
+    const double x = room.x, w = _letter, size = _size;
+    if (_theirs) g.fill_rectangle({x, room.y, 2, room.height}, look().theirs);
+    const double left = x + in(), right = room.right();
+    for (std::size_t i = 0; i < _rows.size(); ++i) {
+      const LookRow& row = _rows[i];
+      const double y = room.y + _at[i];
+      if (row.is == LookRow::Is::Code) { // one ground under all of its rows, round where it begins and ends
+        const double round = std::min(t.rounded, _row / 2), above = row.first ? 0 : round + 1, under = row.last ? 0 : round + 1;
+        const Rectangle mine{left, y - (row.first ? pad() : 0), right - left, _row + (row.first ? pad() : 0) + (row.last ? pad() : 0)};
+        g.fill_rectangle(mine, look().field, row.first || row.last ? round : 0);
+        if (above > 0 && row.last) g.fill_rectangle({mine.x, mine.y, mine.width, round}, look().field);
+        if (under > 0 && row.first) g.fill_rectangle({mine.x, mine.bottom() - round, mine.width, round}, look().field);
+      } else
+        for (const LookPiece& p : row.pieces)
+          if (p.code) g.fill_rectangle({left + w * p.col - w * 0.25, y + 1, w * (p.cells + 0.5), _row - 2}, look().field, std::min(3.0, t.rounded * 0.5));
+    }
+    if (_hands) each_thing([&](const Thing& one, const Rectangle& b) { return _hands->draw(g, t, b, _hands->is_at(one, _whose)), true; });
+    for (std::size_t i = 0; i < _rows.size(); ++i) {
+      const LookRow& row = _rows[i];
+      const double y = room.y + _at[i];
+      for (const LookPiece& p : row.pieces) {
+        const auto font = g.font(p.bold ? bold : mono);
+        g.draw_text(p.instead.empty() ? _words.substr(p.at, p.size) : p.instead, {left + w * p.col, y + (_row - _high) / 2}, size, t.text);
+      }
+      if (row.line) g.fill_rectangle({left, std::round(y + _row + between_rows() * 0.4), std::min(right - left, w * _wide_of[i]), 1}, t.line);
+    }
+  }
+
+private:
+  double in() const { return _theirs ? _letter * 1.1 : 0; }
+  double pad() const { return std::round(_row * 0.25); }
+  double between_rows() const { return std::round(_row * 0.45); }
+  const Thing* thing_at(Vector2 where, Rectangle* box = nullptr) const {
+    const Thing* out = nullptr;
+    each_thing([&](const Thing& t, const Rectangle& b) { return !b.contains(where) || (out = &t, box ? void(*box = b) : void(), false); });
+    return out;
+  }
+  Rectangle box_of(const LookBox& b) const { return {inside().x + in() + _letter * b.col, inside().y + _at[b.row], _letter * b.cells, _row}; }
+  void find_them() {
+    _seen.clear();
+    for (std::size_t i = 0; i < _things.size(); ++i)
+      if (auto boxes = shown_at(_rows, _things[i].at, _things[i].size); !boxes.empty()) _seen.emplace_back(i, std::move(boxes)); // where it is not seen as it is run, it is none
+  }
+  void lay(double wide) {
+    const auto thin = font(mono);
+    if (thin == _font && _size == theme().text_size && _for == wide) return;
+    _font = thin, _size = theme().text_size, _for = wide, _letter = thin->advance(U'0', _size), _high = thin->line_height(_size), _row = std::round(_high * 1.2); // a letter is read, and has some air between its rows
+    _rows = laid_out(_words, int(std::max(8.0, (wide - in()) / _letter)));
+    while (_rows.size() > 1 && _rows.back().pieces.empty()) _rows.pop_back(); // it ends with its words
+    _at.clear(), _wide_of.clear();
+    double y = 0;
+    int table = 0;
+    for (std::size_t i = 0; i < _rows.size(); ++i) {
+      const LookRow& row = _rows[i];
+      const bool code = row.is == LookRow::Is::Code, after_words = i > 0 && !_rows[i - 1].pieces.empty();
+      if (code && row.first) y += pad() + (after_words ? pad() : 0);
+      else if (after_words && (row.is == LookRow::Is::Heading || (row.first && !_rows[i - 1].last))) y += pad();
+      else if (row.first && after_words) y += std::round(pad() * 0.5);
+      _at.push_back(y), y += _row;
+      if (code && row.last) y += pad() + (i + 1 < _rows.size() && !_rows[i + 1].pieces.empty() ? pad() : 0);
+      if (row.line) y += between_rows();
+      _wide_of.push_back(0);
+      // The line under a row of a table is as long as the widest of its rows.
+      if (row.is != LookRow::Is::Table) table = 0;
+      else {
+        for (const LookPiece& p : row.pieces) table = std::max(table, p.col + p.cells);
+        for (std::size_t k = i + 1; k-- > 0 && _rows[k].is == LookRow::Is::Table;) _wide_of[k] = table;
+      }
+    }
+    _tall = std::max(_row, y), find_them();
+  }
+
+  std::string _words, _whose;
+  Hands* _hands;
+  bool _theirs;
+  std::vector<LookRow> _rows;
+  std::vector<double> _at;   ///< where each begins, from the top
+  std::vector<int> _wide_of; ///< in letters, of the table that it is in
+  std::vector<Thing> _things;
+  std::vector<std::pair<std::size_t, std::vector<LookBox>>> _seen;
+  std::uint64_t _looked = 0;
+  std::shared_ptr<const Font> _font;
+  double _size = 0, _for = -1, _letter = 1, _high = 1, _row = 1, _tall = 1;
 };
 
 /// A row's own words: its mark, its sign, the bar beside what is somebody else's, what it says and what stands at its end. One
@@ -171,7 +351,7 @@ public:
   std::string words() const override { return _r.column ? _r.name + "  " + all : all; }
   /// The box with its value, for a check; nothing when there is none.
   Rectangle taken_at() const { return _r.takes ? const_cast<RowLine*>(this)->box_of() : Rectangle{}; }
-  RowLine(const PageRow& r, std::function<bool()> live) : Words(r.words, r.column ? std::string{} : r.name), _r(r), _live(std::move(live)) { tone = r.tone, most = r.rows, heavy = r.tone == PageRow::Tone::Strong; }
+  RowLine(const PageRow& r, std::function<bool()> live) : Words(r.words, r.column ? std::string{} : r.name), _r(r), _live(std::move(live)) { tone = r.tone, most = r.rows, heavy = r.tone == PageRow::Tone::Strong; if (r.dressed) dress(); }
 
 protected:
   double before() { // where its words begin
@@ -483,6 +663,9 @@ std::vector<std::pair<Thing, Vector2>> PlaceView::things() const {
       else if (const auto* words = dynamic_cast<const Words*>(&l.child(i))) {
         const Thing* last = nullptr;
         words->each_thing([&](const Thing& t, const Rectangle& b) { return (&t != last ? void(out.emplace_back(t, Vector2{b.x + b.width / 2, b.y + b.height / 2})) : void()), last = &t, true; });
+      } else if (const auto* letter = dynamic_cast<const Letter*>(&l.child(i))) {
+        const Thing* last = nullptr;
+        letter->each_thing([&](const Thing& t, const Rectangle& b) { return (&t != last ? void(out.emplace_back(t, Vector2{b.x + b.width / 2, b.y + b.height / 2})) : void()), last = &t, true; });
       }
   };
   walk(walk, *this);
@@ -517,6 +700,7 @@ void PlaceView::add_row(Layout& to, const PageRow& r, bool buttons, double w, do
   const std::function<void()> clicked = [this] { focus(), on_clicked_in ? on_clicked_in() : void(); };
   const std::function<bool()> live = [this] { return focused() && !_elsewhere; };
   if (r.shape != PageRow::Shape::Usual) return add_shaped(to, r, buttons, w, gap);
+  if (r.dressed && r.rows == 0 && r.name.empty()) return void(to.add<Letter>(r.words, r.whose, hands, r.theirs).padding({w * 0.5, gap * 0.4}));
   const bool is = !r.id.empty() && r.id == _chosen;
   const auto dress = [&](Component& c) {
     c.padding({w * 0.5, buttons ? gap * 0.8 : gap * 0.2});

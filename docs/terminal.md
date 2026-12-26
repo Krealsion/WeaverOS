@@ -66,13 +66,16 @@ A command in a letter, an answer, the log or a page is not only letters: it has 
 `show letter 174` has that letter on a page over the window, from its first row to its last: who wrote it, to whom, when and about what, with the one before and the one after it in the same talk. What is named in it
 [can be clicked](#what-is-named-can-be-clicked), as anywhere.
 
+It looks as it was meant: a heading, a list, a table, a block of commands, **bold** and `set apart`, by the signs that Markdown has for them. What WeaverOS does not know, or what is not whole, stays just as it was typed, so a
+link shows where it leads. What can be clicked reads there exactly as it is run.
+
 | Key | What it does |
 |---|---|
 | `Up`, `Down`, `Page Up`, `Page Down`, `Home`, `End` | through a long one |
 | `b` and `n`, or `Left` and `Right` | the letter before it in this talk, and the next one |
 | `r` | your answer: `post`, with whom and about what, stands on your line |
 | `l` | all of this talk, as a list |
-| `c` | copies it |
+| `c` | copies it, as it was written |
 | `Backspace`, `Escape` | back to what you had before; and away, to where you were |
 
 `show last letter` is the last that came to you, and `show last letter from ada` hers. `show letters` lists them, the newest first, `show letters from ada` what went between you, and `show letters about realm` that talk.

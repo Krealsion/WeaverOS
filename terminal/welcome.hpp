@@ -1,7 +1,7 @@
 #pragma once
 
-// The first start's question, on a card over the terminal: what one is called; and, where agents are let in already, which
-// of them gets what one writes, with a last look at both. The card drops in and glows, and for a
+// The first start's questions, on a card over the terminal: what one is called; where agents are let in already, which of them gets what
+// one writes; and whether WeaverOS may say by itself that there is a newer one. Where an agent was named there is a last look at it. The card drops in and glows, and for a
 // moment takes no key, since whoever opened the terminal may be typing already, and what they type is
 // meant as a command. Nothing is kept before a last look at what was understood.
 
@@ -21,7 +21,7 @@ public:
   void draw(zen::Graphics& g) override;
 
 private:
-  enum class Step { Name, ProseTo, Sure };
+  enum class Step { Name, ProseTo, Newer, Sure };
   void ask(Step step);
   void enter();
   bool ready() const { return _shown_for > 1.1; }
@@ -40,6 +40,7 @@ private:
   bool _up = false; ///< a session runs already
   std::string _called; ///< what this PC calls them: Enter alone takes it
   bool _agents = false; ///< some are let in
+  bool _tell = false;   ///< that there is a newer one
 };
 
 } // namespace terminal

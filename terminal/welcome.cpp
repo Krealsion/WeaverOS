@@ -30,7 +30,7 @@ Welcome::Welcome() {
   });
   _card = &card;
   card.name("card");
-  card.add<Text>([this] { return _step == Step::Sure ? "Is this right?" : !_agents ? "Welcome to WeaverOS" : _step == Step::Name ? "1 of 2" : "2 of 2"; }).color(theme.accent).text_size(15 * k);
+  card.add<Text>([this] { return _step == Step::Sure ? "Is this right?" : _step == Step::Newer ? "One more, and that is all" : _step == Step::ProseTo ? "And then" : "Welcome to WeaverOS"; }).color(theme.accent).text_size(15 * k);
   card.add<Text>([this] { return question(); }).text_size(27 * k).color(theme.text).name("question");
   card.add<Text>([this] { return about(); }).faint().width(fill()).name("about");
   auto& box = card.add<Layout>().width(fill()).padding({12 * k, 9 * k}).background(theme.ground).shown_when([this] { return _step != Step::Sure; });
@@ -55,6 +55,7 @@ void Welcome::ask(Step step) {
 std::string Welcome::question() const {
   if (_step == Step::Name) return "What is your name?";
   if (_step == Step::ProseTo) return "Which agent do you want to talk to?";
+  if (_step == Step::Newer) return "Shall I tell you when there is a newer WeaverOS?";
   return "You are " + _name + (_prose_to.empty() ? ", and talk to nobody yet." : ", and you talk to " + _prose_to + ".");
 }
 std::string Welcome::about() const {
@@ -67,13 +68,15 @@ std::string Welcome::about() const {
     return "When you type a sentence and not a command, this agent gets it. " +
            (in.empty() ? std::string("None is let in yet: the one you name will be. Or just press Enter, and choose later.") : "Let in already: " + in + ". Or just press Enter, and choose later.");
   }
+  if (_step == Step::Newer) return "I ask GitHub then, at most four times a day, and say so beside your name. It hears the address of your network, and nothing else of you. Nothing is put in until you say so: `update` shows what is new.";
   return std::string(_up ? "" : "No session is running yet, so one is started now. ") + "`call-me <name>` and `prose-to <name>` change them later.";
 }
 std::string Welcome::wrong() const {
   const std::string said = trimmed(_text);
-  if (_step == Step::Sure || (said.empty() && _step == Step::ProseTo)) return {};
+  if (_step == Step::Sure || (said.empty() && _step != Step::Name)) return {};
+  if (_step == Step::Newer) return small(said) == "yes" || small(said) == "y" || small(said) == "no" || small(said) == "n" ? "" : "Yes or no? Enter alone is yes.";
   if (said.empty()) return _called.empty() ? " " : "";
-  if (is_reserved(small(said))) return "'" + said + "' is a command. Commands work after these two questions; here it would be " + (_step == Step::Name ? "your name." : "an agent's name.");
+  if (is_reserved(small(said))) return "'" + said + "' is a command. Commands work after these questions; here it would be " + (_step == Step::Name ? "your name." : "an agent's name.");
   if (!good_name(said)) return "A name is letters, digits, - and _, with no spaces.";
   if (_step == Step::ProseTo && small(said) == small(_name)) return "That is you. You would be writing to yourself.";
   return {};
@@ -82,6 +85,7 @@ std::string Welcome::what_enter_does() const {
   const std::string said = trimmed(_text);
   if (_step == Step::Name) return said.empty() ? "Enter: you are " + _called + ", as this PC calls you. Or type another." : "Enter: you are " + said;
   if (_step == Step::ProseTo) return said.empty() ? "Enter: nobody yet" : "Enter: your sentences go to " + said;
+  if (_step == Step::Newer) return small(said).starts_with('n') ? "Enter: no. `update` looks whenever you type it" : "Enter: yes        or type `no`";
   return "Enter: yes        Backspace: ask me again";
 }
 
@@ -93,8 +97,11 @@ void Welcome::enter() {
     _name = said.empty() ? _called : said;
     if (_agents) return ask(Step::ProseTo);
   }
-  if (_step == Step::ProseTo) return _prose_to = said, ask(Step::Sure);
-  t->welcomed(_name, _prose_to);
+  if (_step == Step::ProseTo) _prose_to = said;
+  if (_step == Step::Newer) _tell = !small(said).starts_with('n');
+  else if (_step != Step::Sure && t->may_ask_about_newer()) return ask(Step::Newer);
+  if (_step != Step::Sure && _agents) return ask(Step::Sure);
+  t->welcomed(_name, _prose_to, _tell);
   pop();
 }
 

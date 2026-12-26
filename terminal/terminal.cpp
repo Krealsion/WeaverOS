@@ -976,7 +976,23 @@ void Terminal::set_name(const std::string& name) {
   begin_link();
 }
 
-void Terminal::welcomed(const std::string& name, const std::string& prose_to) {
+/// The row about it as the file was made with it: in this one alone an answer is written, and only at the first start. All else in the
+/// file is its person's to write.
+static std::size_t newer_row(const std::string& file) {
+  static const std::string row = "\n#newer_from_web = no";
+  const std::size_t at = file.find(row);
+  return at == std::string::npos || (at + row.size() < file.size() && std::string_view("\r\n").find(file[at + row.size()]) == std::string_view::npos) ? std::string::npos : at + 1;
+}
+bool Terminal::may_ask_about_newer() const {
+  const auto file = read_file(Place::here().options());
+  return file && !_options.yes("newer_from_web") && newer_row(*file) != std::string::npos;
+}
+
+void Terminal::welcomed(const std::string& name, const std::string& prose_to, bool tell_newer) {
+  if (auto file = tell_newer ? read_file(Place::here().options()) : std::nullopt)
+    if (const std::size_t at = newer_row(*file); at != std::string::npos)
+      if (file->replace(at, std::string_view("#newer_from_web = no").size(), "newer_from_web = yes"); !write_whole(Place::here().options(), *file)) // as it was read, with its own ends of the rows
+        say(Said::By::Trouble, "", utf8(Place::here().options()) + " could not be written, so nobody asks the web by itself. `update` looks whenever you type it.");
   const bool up = session_is_up();
   const auto in = agents();
   _settings.prose_to = prose_to, _settings.asked_prose = true;

@@ -70,6 +70,9 @@ def main():
         t.send(1, "maria")
         t.until(lambda: "you are maria" in t.shows()["card"])
         t.key(apart.ENTER)
+        c.that("and whether it may say that there is a newer one", card("Shall I tell you when there is a newer WeaverOS?"), t.shows())
+        t.send(1, "no"), t.until(lambda: "Enter: no." in t.shows()["card"])  # a check asks nobody on the web
+        t.key(apart.ENTER)
         c.that("that is all it asks, and shows what there is to begin with", card("Where do you want to begin?"), t.shows())
         t.key(apart.ESCAPE), t.until(lambda: not t.shows()["card"])
         c.that("it sets the session up, starts it and is let in", t.until(t.let_in, 30), t.said())

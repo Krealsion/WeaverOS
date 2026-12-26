@@ -40,7 +40,7 @@
      "says": "Who may call you: an agent can mark a letter as an alert, and a red button at the top of the terminal shows it until you saw it. Their names, with commas between them, or nobody. While none is named it is the agent that your sentences go to. Everybody else's alert is a letter like any other.",
      "wish": "another agent to be able to call you, or none", "such_as": ["alerts = ada, grace", "alerts = nobody"]},
     {"name": "newer_from_web", "group": "session", "kind": "yes-no", "value": "no", "counts": "at once",
-     "says": "Whether WeaverOS asks the web by itself, at most four times a day, if there is a newer one, and says so beside your name. GitHub hears the address of your network then, and nothing else of you. With no, it is asked only when you type `update`.",
+     "says": "Whether WeaverOS asks the web by itself, at most four times a day, if there is a newer one, and says so beside your name. GitHub hears the address of your network then, and nothing else of you. With no, it is asked only when you type `update`. You are asked about this at the first start.",
      "wish": "to hear of a newer WeaverOS without asking for it", "such_as": ["newer_from_web = yes"]},
     {"name": "sound", "group": "session", "kind": "yes-no", "value": "yes", "counts": "after `restart`",
      "says": "Whether you hear the sounds of what runs in WeaverOS, such as a game's.",

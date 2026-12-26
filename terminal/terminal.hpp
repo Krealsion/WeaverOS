@@ -82,7 +82,8 @@ public:
 
   // ---- for the first questions, on their card over it (welcome.hpp) ----
   /// They were answered: kept, let in, and the session started when none is up.
-  void welcomed(const std::string& name, const std::string& prose_to);
+  void welcomed(const std::string& name, const std::string& prose_to, bool tell_newer);
+  bool may_ask_about_newer() const; ///< the file that was made at the first start says nothing of it yet, and nobody wrote there
   /// The agents the guests file lets in.
   std::vector<std::string> agents() const;
   bool session_is_up() const { return Link::session_runs(Place::here().home); }

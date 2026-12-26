@@ -358,6 +358,9 @@ class Trial:
         self.picture("card")
         began = time.monotonic()
         self.d.enter()
+        self.that("and whether it may say that there is a newer one", card("Shall I tell you when there is a newer WeaverOS?"), self.told())
+        self.questions += ["Shall I tell you when there is a newer WeaverOS? (Enter: yes)"]
+        self.d.enter()
         self.that("that is all it asks, and shows what there is to begin with", card("Where do you want to begin?"), self.told())
         up = until(lambda: "the session let you in as %s" % PERSON in self.everything(), 40)
         self.rows.append(("the session, until it lets one in", time.monotonic() - began))

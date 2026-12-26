@@ -31,8 +31,8 @@ you do. `Escape` puts the window away, `Ctrl+Alt+W` brings it back, and `help` i
 against the sum that is published with it, and lets it put the newer one into this one's place. Then WeaverOS closes for some seconds and comes back as the newer one, with what was open. What
 you made stays.
 
-- GitHub is asked when you type `update`, and not before. It hears the address of your network, and nothing else of you. `newer_from_web = yes` in [your file](docs/options.md) has WeaverOS ask by
-  itself, at most four times a day, and say so beside your name.
+- GitHub is asked when you type `update`. It is asked by itself, at most four times a day, only if you said yes to that at the first start; then WeaverOS says beside your name that there is a newer one.
+  It hears the address of your network, and nothing else of you. `newer_from_web` in [your file](docs/options.md) changes your answer.
 - You can also fetch the newer installer yourself and open it, while WeaverOS runs. WeaverOS then says that a newer one is there, and `restart` goes on in it.
 
 **From the .zip:** put the newer folder beside this one, `quit`, open the newer `weaveros.exe`, and type `update a newer build`. It asks

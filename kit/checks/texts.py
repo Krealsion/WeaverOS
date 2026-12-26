@@ -1,9 +1,11 @@
 """texts: an application that is a text is looked into, changed while it runs, and kept as its next version. For session/texts.cpp and
-Folder::once_more. The player here is a small one of our own (kit/checks/text.cpp), in the box."""
-CHECK = {"seconds": 40, "needs": ["box"], "parts": {"changed": {}, "kept": {}, "none": {}}}
+Folder::once_more, and the word `open` of the terminal (terminal/opens.cpp, opened.cpp). The player here is a small one of our own
+(kit/checks/text.cpp), in the box, and so is the maker's table (a_table.cpp)."""
+CHECK = {"seconds": 40, "needs": ["box"], "parts": {"changed": {}, "kept": {}, "none": {}, "word": {"needs": ["box", "desk"]}, "table": {"needs": ["box", "desk"]}}}
 
 import json
 import os
+import shutil
 import sys
 import time
 import zipfile
@@ -11,7 +13,10 @@ import zipfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import apps  # noqa: E402
-from trial import REPO, client, own, until  # noqa: E402
+import face  # noqa: E402
+import terminal  # noqa: E402
+from terminal import apart  # noqa: E402
+from trial import REPO, client, own, until, where  # noqa: E402
 
 PLAYER = os.path.join(REPO, "build", "pieces", "check-text.wasm")
 FIRST = "Answers today\nstep 1\n# a row for whoever reads it\n"
@@ -149,7 +154,110 @@ def none(p):
     p.that("and nothing is done by it", p.words() == before, p.words())
 
 
-PARTS = {"changed": (changed, {"asking": True}), "kept": (kept, {"asking": True}), "none": (none, {"asking": True})}
+class Seat(terminal.Part):
+    """A person at the terminal, with one application that is a text and one that is none."""
+
+    def __init__(self, name):
+        super().__init__(name)
+        for called, text in (("answers", FIRST), ("plain", None)):
+            self.s.guest("take", make(os.path.join(self.data, "zips"), called, text), who="joshua")
+        self.that("both are here", until(lambda: self.s.runs("answers") and self.s.runs("plain"), 10), self.s.guest("status"))
+        self.file = os.path.join(self.data, "terminal", "open", "answers", "answers.txt")
+
+    words = Part.words
+
+    def read(self):
+        with open(self.file, encoding="utf-8", newline="") as f:
+            return f.read()
+
+    def write(self, name, words):  # what the person's editor does with the file, or a file of the terminal's own
+        if name != "text":
+            return super().write(name, words)
+        with open(self.file, "w", encoding="utf-8", newline="") as f:
+            f.write(words)
+
+    def said(self):
+        return " ".join(self.t.said().split())
+
+
+def word(p):
+    """`open answers`, in the person's own editor."""
+    t = p.begin()
+    p.s.guest("do", "answers", "press:Space")
+    t.type("open answers")
+    p.that("the row under the line says what it opens, and in what", t.until(lambda: "opens the text that answers is made of, in your editor, while it runs" in t.row() and "`open answers back` has it as it was" in t.row()), t.row())
+    time.sleep(0.5)
+    t.key(apart.ENTER)
+    p.that("it is laid out as a file, and that is said", t.until(lambda: "The text of answers 1.0 is open in your editor:" in p.said() and "Each time you save it, it counts here at once" in p.said()) and p.read() == FIRST, p.said()[-500:])
+    p.write("text", FIRST.replace("step 1", "step 10"))
+    p.that("what is saved there counts in the running one at once, with what was counted", until(lambda: p.words().get("Step") == "10", 5) and p.words().get("Count") == "1", p.words())
+    p.write("text", "It falls\r\nfalls\r\n")
+    p.that("a text that it falls over is said, and it has the one from before", t.until(lambda: "'answers' fell over that text, and has the one from before again." in p.said()) and until(lambda: p.words().get("Step") == "10", 5), (p.said()[-300:], p.words()))
+    for i in range(4):
+        p.write("text", "It falls\nfalls\n# %d\n" % i)
+        time.sleep(0.5)
+    p.that("once, and not at each letter", p.said().count("fell over that text") == 1, p.said()[-500:])
+    p.write("text", FIRST.replace("step 1", "step 20"))
+    p.that("and the next one counts again", until(lambda: p.words().get("Step") == "20", 5), p.words())
+    time.sleep(0.5)
+    p.that("`open answers keep` makes the next version of it", t.enter("open answers keep", sees="'answers' goes from 1.0 to 1.0.1", seconds=15), p.said()[-400:])
+    p.write("text", "Another\nstep 3\n")
+    until(lambda: p.words().get("Step") == "3", 5)
+    p.that("`open answers back` has the one that was kept", t.enter("open answers back", sees="has the text again that it had when you opened it") and until(lambda: p.words().get("Step") == "20", 5) and p.read() == FIRST.replace("step 1", "step 20"), (p.said()[-300:], p.words(), p.read()))
+    p.that("one that is made of no text says so, where it is from, and what opens its window", t.enter("open plain", sees="`launch plain` opens its window.") and "is made in C++, and there is no text to open. Its source: https://example.org/plain" in p.said(), p.said()[-400:])
+
+    p.write("text", "Another\nstep 4\n")
+    until(lambda: p.words().get("Step") == "4", 5)
+    t.enter("quit")
+    t.until(lambda: not t.running(), 10)
+    t.start()
+    t.until(t.let_in, 15)
+    p.write("text", "Another\nstep 5\n")
+    p.that("in the next terminal it goes on", until(lambda: p.words().get("Step") == "5", 8), p.words())
+    p.that("and has the same to go back to", t.enter("open answers back", sees="has the text again that it had when you opened it") and until(lambda: p.words().get("Step") == "20", 5), (p.said()[-300:], p.words()))
+    t.enter("close answers", sees="is closed")
+    p.that("one that is closed is opened with it", t.enter("open answers", sees="is open in your editor") and until(lambda: p.s.runs("answers"), 8), p.said()[-400:])
+
+    t.key(face.F11)
+    t.until(lambda: t.shows()["full"])
+    def menu_on(name):
+        spot = lambda: next((s for x in t.shows()["places"] if x["what"] == "status" for s in x["spots"] if name in s[0].split()[:2]), None)  # noqa: E731
+        t.until(spot)
+        t.click(*spot()[1:3], 3)
+        t.until(lambda: t.shows()["menu"])
+        said = [m[0] for m in t.shows()["menu"]]
+        t.key(apart.ESCAPE), t.until(lambda: not t.shows()["menu"])
+        return said
+    p.that("the menu on it has the same", any(m.startswith("Open it") for m in menu_on("answers")), menu_on("answers"))
+    p.that("and not on one that is made of no text", not any(m.startswith("Open it") for m in menu_on("plain")), menu_on("plain"))
+
+
+def table(p):
+    """The same on a maker's table, which is a program of its own."""
+    folder = os.path.join(p.data, "a table")
+    os.makedirs(folder)
+    ending = ".exe" if os.name == "nt" else ""
+    shutil.copy(os.path.join(where.checks(), "check-table" + ending), os.path.join(folder, "table" + ending))
+    with open(os.path.join(p.data, "config.txt"), "w", encoding="utf-8") as f:
+        f.write("table = %s\n" % folder)
+    t = p.begin()
+    t.type("open answers")
+    p.that("the row says that it goes on the table", t.until(lambda: "opens the text that answers is made of, on your table" in t.row()), t.row())
+    time.sleep(0.5)
+    t.key(apart.ENTER)
+    p.that("and so is said", t.until(lambda: "answers 1.0 lies on your table. What you change there counts here at once." in p.said()), p.said()[-400:])
+    beside = lambda name: os.path.join(os.path.dirname(p.file), name)  # noqa: E731
+    p.that("the table is told which one, and whose session it is", until(lambda: os.path.exists(beside("told.txt")), 8) and open(beside("told.txt"), encoding="utf-8").read().splitlines() == ["answers", p.home], os.listdir(os.path.dirname(p.file)))
+    p.that("what it writes counts at once", until(lambda: p.words().get("Step") == "100", 6), p.words())
+    with open(beside("answers.handed"), encoding="utf-8") as f, open(beside("answers.from"), encoding="utf-8", newline="") as g:
+        p.that("beside the text it finds what that is called, whose it is, and what it was made out of", f.read() == "answers\n1.0\ntheirs\n" and g.read() == "out of: " + FIRST, os.listdir(os.path.dirname(p.file)))
+    p.that("opened once more it lies there already, and no second one begins", t.enter("open answers", sees="lies on your table already"), p.said()[-300:])
+    with open(beside("close"), "w"):
+        pass
+    p.that("and is as it was when it is told to be", t.enter("open answers back", sees="has the text again that it had when you opened it") and until(lambda: p.words().get("Step") == "1", 5) and p.read() == FIRST, (p.words(), p.read()))
+
+
+PARTS = {"changed": (changed, {"asking": True}), "kept": (kept, {"asking": True}), "none": (none, {"asking": True}), "word": (word, {}), "table": (table, {})}
 
 if __name__ == "__main__":
-    sys.exit(own.tried(Part, PARTS))
+    sys.exit(own.tried(Seat if sys.argv[1:2] in (["word"], ["table"]) else Part, PARTS))

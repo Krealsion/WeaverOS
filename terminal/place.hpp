@@ -62,5 +62,8 @@ std::string show_in_folder(const std::filesystem::path& file);
 void first_size(int* wide, int* tall);
 /// This program once more, for itself: it is there when this one is not. What went wrong, or nothing.
 std::string begin_apart(const std::vector<std::string>& words);
+/// Another program, with these in its surroundings besides: its number, or 0 and why it could not be begun. And whether that one runs still.
+unsigned long begin_program(const std::filesystem::path& program, const std::vector<std::pair<std::string, std::string>>& with, std::string* why);
+bool still_runs(unsigned long program);
 
 } // namespace terminal

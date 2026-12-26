@@ -49,6 +49,8 @@ const Command* command_named(const std::string& word);
 /// taken back or kept.
 enum class LiveLine { All, Change, End, Give, Lay };
 const Command& live_line(LiveLine what);
+/// `open garden keep`: the text that it runs by becomes its next version.
+const Command& keep_line();
 /// "load <name> <path> [--assets <folder>] [--watch]"
 std::string usage(const Command& c);
 /// All of them with their parts as JSON, for what holds help/ against them (kit/checks/book.py).

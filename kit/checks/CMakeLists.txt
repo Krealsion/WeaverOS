@@ -15,6 +15,13 @@ living_add_piece(check-settled settled/settled.cpp ASSETS "${CMAKE_CURRENT_SOURC
 living_add_piece(check-settled-firm settled/settled.cpp FIRM ASSETS "${CMAKE_CURRENT_SOURCE_DIR}/settled/assets" ABOUT "It was settled." SOURCE "https://github.com/Krealsion/WeaverOS, kit/checks/settled")
 living_add_piece(check-settled-second settled/second.cpp ASSETS "${CMAKE_CURRENT_SOURCE_DIR}/settled/second" ABOUT "It can be set otherwise." SOURCE "https://github.com/Krealsion/WeaverOS, kit/checks/settled")
 
+add_executable(check-table a_table.cpp)
+target_link_libraries(check-table PRIVATE zengine-warnings)
+zen_detail_same_runtime(check-table)
+if(MSVC) # getenv is asked at its start
+  target_compile_definitions(check-table PRIVATE _CRT_SECURE_NO_WARNINGS)
+endif()
+
 add_library(check-weave SHARED weave.cpp)
 add_library(check-faulty SHARED faulty.cpp)
 add_library(check-prober SHARED prober.cpp)

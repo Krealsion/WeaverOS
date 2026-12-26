@@ -36,6 +36,8 @@
 
     {"name": "outbox", "group": "session", "kind": "folder", "value": "", "counts": "at once",
      "says": "A folder in which an agent of yours keeps what it does and what it asks you, as status.json and questions.json. The places Decisions, Agents and Status show it. Without one they show what the session knows. `update` looks there for a newer WeaverOS, too."},
+    {"name": "table", "group": "session", "kind": "folder", "value": "", "counts": "at once",
+     "says": "The folder of a maker's table, a program of its own. `open` lays the text of an application on it. Without one your own editor opens that text. What you change there counts in the running application at once, either way."},
     {"name": "alerts", "group": "session", "kind": "words", "value": "", "counts": "at once",
      "says": "Who may call you: an agent can mark a letter as an alert, and a red button at the top of the terminal shows it until you saw it. Their names, with commas between them, or nobody. While none is named it is the agent that your sentences go to. Everybody else's alert is a letter like any other.",
      "wish": "another agent to be able to call you, or none", "such_as": ["alerts = ada, grace", "alerts = nobody"]},

@@ -106,6 +106,7 @@ Each counts at once, as you save, where nothing else stands there.
 | Option | By itself | It may be | What it does |
 |---|---|---|---|
 | `outbox` | nothing | a folder's whole path | A folder in which an agent of yours keeps what it does and what it asks you, as status.json and questions.json. The places Decisions, Agents and Status show it. Without one they show what the session knows. `update` looks there for a newer WeaverOS, too. |
+| `table` | nothing | a folder's whole path | The folder of a maker's table, a program of its own. `open` lays the text of an application on it. Without one your own editor opens that text. What you change there counts in the running application at once, either way. |
 | `alerts` | nothing | words | Who may call you: an agent can mark a letter as an alert, and a red button at the top of the terminal shows it until you saw it. Their names, with commas between them, or nobody. While none is named it is the agent that your sentences go to. Everybody else's alert is a letter like any other. |
 | `newer_from_web` | `no` | `yes`, `no` | Whether WeaverOS asks the web by itself, at most four times a day, if there is a newer one, and says so beside your name. GitHub hears the address of your network then, and nothing else of you. With no, it is asked only when you type `update`. You are asked about this at the first start. |
 | `sound` | `yes` | `yes`, `no` | Whether you hear the sounds of what runs in WeaverOS, such as a game's. Counts after `restart`. |

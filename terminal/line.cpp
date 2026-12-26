@@ -402,6 +402,23 @@ bool opens_in_a_tab(const std::string& word) { return word == "logs" || word == 
 
 // ---- a line ----
 
+/// `open garden`, where garden is an application and no program is called so: the text that it is made of, to be changed while it runs.
+/// Whoever types that may only want its window, so where there is no text it says which word opens that.
+Resolved opened(Resolved r, const std::vector<Word>& words, const Around& a) {
+  const std::string& name = words[1].text;
+  const std::string what = words.size() > 2 ? words[2].text : "";
+  const bool text = a.is_a_text && a.is_a_text(name);
+  if (!what.empty() && what != "keep" && what != "back") return wrong(std::move(r), "after the name comes nothing more, or `keep`, or `back`", "open " + name);
+  if (!what.empty() && !text) return nearly(std::move(r), "'" + name + "' is made of no text, so there is none to " + (what == "keep" ? "keep" : "go back to"), what == "back" ? "back " + name : "open " + name);
+  if (what == "keep") return command(std::move(r), keep_line(), "open " + name, words_of("open " + name), a);
+  if (!a.standing.connected) return wrong(std::move(r), a.standing.words.empty() ? "no session is up here, and it has the applications" : a.standing.words);
+  r.kind = Kind::Local, r.command = command_named("open"), r.given = {name, what};
+  if (what == "back") r.does = "gives " + name + " the text back that it had when you opened it", r.note = "what it has counted stays";
+  else if (text) r.does = "opens the text that " + name + " is made of, " + (a.table ? "on your table" : "in your editor") + ", while it runs", r.note = "what you change there counts at once; `open " + name + " back` has it as it was";
+  else r.does = "says where " + name + " comes from: it is made of no text that could be opened", r.note = "`launch " + name + "` opens its window";
+  return r;
+}
+
 Resolved resolve(const std::string& typed, const Around& a) {
   static const Aliases none;
   const Aliases& aliases = a.aliases ? *a.aliases : none;
@@ -455,7 +472,7 @@ Resolved resolve(const std::string& typed, const Around& a) {
       if (words.size() < 2 && !own) return wrong(std::move(r), "'" + first + "' wants a program", first + " <program> ...");
       r.own_window = first == "open", r.given = {trimmed(line.substr(own ? 0 : words[1].begin))};
       if (const Found found = a.find ? a.find(r.given.front()) : Found{zen::detail::path_of(r.given.front()).native(), {}, {}}; found.line.empty())
-        return !own && words.size() == 2 && a.installed && a.installed(words[1].text) ? wrong(std::move(r), "'" + words[1].text + "' is an application, and `" + first + "` is for text programs", "launch " + words[1].text) : wrong(std::move(r), found.wrong, found.right);
+        return first == "open" && words.size() <= 3 && !words[1].quoted && a.installed && a.installed(words[1].text) ? opened(std::move(r), words, a) : !own && words.size() == 2 && a.installed && a.installed(words[1].text) ? wrong(std::move(r), "'" + words[1].text + "' is an application, and `" + first + "` is for text programs", "launch " + words[1].text) : wrong(std::move(r), found.wrong, found.right);
       else r.start = found.line;
       r.kind = Kind::Program;
       return r;
@@ -617,7 +634,8 @@ std::vector<std::string> completions(const std::string& typed, const Aliases& al
     else if (const auto shape = there.shape ? there.shape(words[2].text, 0) : nullptr)
       for (const loom::Field& f : shape->fields())
         if (typed.find(" " + f.name + "=") == std::string::npos) may.push_back(f.name + "=");
-  } else if (const Command* one = command_named(first)) {
+  } else if (first == "open" && at == 2 && std::ranges::contains(there.names, words[1].text)) add({"keep", "back"});
+  else if (const Command* one = command_named(first)) {
     const Command* two = at > 1 ? command_named(first + " " + words[1].text) : nullptr;
     const Command* c = two ? two : one;
     if (at == 1)
@@ -642,6 +660,7 @@ std::vector<std::string> completions(const std::string& typed, const Aliases& al
         for (const Aliases::Row& r : aliases.rows()) may.push_back((r.key ? "key " : "") + r.phrase);
       }
       else if (w.field == "path" && c->word == "live") add({"back", "keep", "give", "lay"});
+      else if (c->word == "open" && at == 1) add(there.names);
       else if (w.field == "role") add(there.roles);
       else if (w.field == "option")
         for (const living::Option& each : living::list::options) may.push_back(each.name);

@@ -57,6 +57,7 @@ target_link_libraries(test-windows PRIVATE terminal-cells)
 zen_add_test(test-outbox-watch test_outbox_watch.cpp)
 target_link_libraries(test-outbox-watch PRIVATE terminal-cells)
 
+zen_add_test(test-opened test_opened.cpp opened.cpp)
 zen_add_test(test-desk-door test_desk_door.cpp)
 target_link_libraries(test-desk-door PRIVATE terminal-line)
 
@@ -91,7 +92,7 @@ if(WIN32)
   target_link_libraries(test-link PRIVATE terminal-line living-door ws2_32)
 endif()
 
-add_executable(weaveros main.cpp terminal.cpp marks.cpp bar.cpp bar_view.cpp title.cpp tour_place.cpp clicks.cpp pointing.cpp face.cpp show_place.cpp alerts_here.cpp newer_place.cpp live_place.cpp hands.cpp hands_view.cpp beside.cpp own_window.cpp over_desk.cpp help_place.cpp otherwise.cpp place_view.cpp recolour.cpp palette_view.cpp welcome.cpp shelf.cpp pane.cpp program_window.cpp editor.cpp window.cpp window_${half}.cpp layers_${half}.cpp errand_${half}.cpp chore.cpp newer_chore.cpp again.cpp again_${half}.cpp room.cpp room_within.cpp room_git.cpp room_fence_${half}.cpp)
+add_executable(weaveros main.cpp terminal.cpp marks.cpp bar.cpp bar_view.cpp title.cpp tour_place.cpp clicks.cpp pointing.cpp face.cpp show_place.cpp alerts_here.cpp newer_place.cpp live_place.cpp opens.cpp opened.cpp hands.cpp hands_view.cpp beside.cpp own_window.cpp over_desk.cpp help_place.cpp otherwise.cpp place_view.cpp recolour.cpp palette_view.cpp welcome.cpp shelf.cpp pane.cpp program_window.cpp editor.cpp window.cpp window_${half}.cpp layers_${half}.cpp errand_${half}.cpp chore.cpp newer_chore.cpp again.cpp again_${half}.cpp room.cpp room_within.cpp room_git.cpp room_fence_${half}.cpp)
 target_link_libraries(weaveros PRIVATE terminal-line terminal-cells weaveros-home living-places zengine-player zengine-warnings)
 if(WIN32)
   target_sources(weaveros PRIVATE sign_windows.cpp way_back_windows.cpp)

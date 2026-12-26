@@ -525,4 +525,29 @@ std::string begin_apart(const std::vector<std::string>& words) {
   return {};
 }
 
+unsigned long begin_program(const fs::path& program, const std::vector<std::pair<std::string, std::string>>& with, std::string* why) {
+  std::vector<std::string> all;
+  for (char** each = environ; *each; ++each)
+    if (std::ranges::none_of(with, [&](const auto& w) { return std::string_view(*each).starts_with(w.first + "="); })) all.emplace_back(*each);
+  for (const auto& [name, value] : with) all.push_back(name + "=" + value);
+  std::vector<char*> its;
+  for (std::string& each : all) its.push_back(each.data());
+  its.push_back(nullptr);
+  std::string file = program.string();
+  char* const args[] = {file.data(), nullptr};
+  posix_spawnattr_t how;
+  ::posix_spawnattr_init(&how);
+  ::posix_spawnattr_setflags(&how, POSIX_SPAWN_SETSID);
+  posix_spawn_file_actions_t files;
+  ::posix_spawn_file_actions_init(&files);
+  ::posix_spawn_file_actions_addclosefrom_np(&files, 3);
+  pid_t id = 0;
+  const int no = ::posix_spawn(&id, args[0], &files, &how, args, its.data());
+  ::posix_spawn_file_actions_destroy(&files), ::posix_spawnattr_destroy(&how);
+  if (no != 0) return *why = std::strerror(no), 0;
+  std::thread([id] { (void)::waitpid(id, nullptr, 0); }).detach();
+  return (unsigned long)id;
+}
+bool still_runs(unsigned long program) { return program && ::kill(pid_t(program), 0) == 0; }
+
 } // namespace terminal

@@ -35,7 +35,7 @@ struct Set {
     using namespace living;
     know<msg::AskStatus, msg::Load, msg::Reload, msg::Unload, msg::LoadWeave, msg::UnloadWeave, msg::Do, msg::Drive, msg::TakePicture,
          msg::Read, msg::ReadNotes, msg::Keep, msg::HandOver, msg::Shutdown, mail::Post, mail::Take, mail::LookAlerts, store::Put, store::Get, store::Keys,
-         store::Drop, msg::LookApprovals, msg::AskSeed, msg::AwaitApproval, msg::Who, msg::Hold, msg::Lift, msg::Presses, msg::OpenRoot, msg::Move, msg::LookLive, msg::ChangeLive, msg::EndLive, msg::GiveSettings, msg::LaySettings, msg::Take, msg::Get, msg::Launch, msg::Back, msg::Trust, msg::Drop, msg::LookApps, log::Look, log::Show, log::Write>();
+         store::Drop, msg::LookApprovals, msg::AskSeed, msg::AwaitApproval, msg::Who, msg::Hold, msg::Lift, msg::Presses, msg::OpenRoot, msg::Move, msg::KeepText, msg::LookLive, msg::ChangeLive, msg::EndLive, msg::GiveSettings, msg::LaySettings, msg::Take, msg::Get, msg::Launch, msg::Back, msg::Trust, msg::Drop, msg::LookApps, log::Look, log::Show, log::Write>();
     around.aliases = &aliases;
     around.standing = {true, "joshua", "", 7};
     around.prose_to = "vision";
@@ -378,7 +378,18 @@ ZEN_TEST("applications have words of their own, and `open` stays the programs'")
   Set s;
   s.around.find = [](const std::string& command) { return command == "htop" ? Found{std::filesystem::path("/bin/htop").native(), {}, {}} : Found{{}, "there is no program " + command, {}}; };
   s.around.installed = [](const std::string& name) { return name == "garden" || name == "htop"; };
-  ZEN_CHECK_SAME(s.row("open garden"), std::string("'garden' is an application, and `open` is for text programs | launch garden"));
+  ZEN_CHECK_SAME(s.row("run garden"), std::string("'garden' is an application, and `run` is for text programs | launch garden"));
+  ZEN_CHECK_SAME(s.row("open garden"), std::string("says where garden comes from: it is made of no text that could be opened | `launch garden` opens its window"));
+  ZEN_CHECK_SAME(s.row("open garden keep"), std::string("'garden' is made of no text, so there is none to keep | open garden"));
+  s.around.is_a_text = [](const std::string& name) { return name == "garden"; };
+  ZEN_CHECK_SAME(s.row("open garden"), std::string("opens the text that garden is made of, in your editor, while it runs | what you change there counts at once; `open garden back` has it as it was"));
+  s.around.table = true;
+  ZEN_CHECK(s.row("open garden").starts_with("opens the text that garden is made of, on your table, while it runs") && s("open garden").given == (std::vector<std::string>{"garden", ""}));
+  ZEN_CHECK_SAME(s.row("open garden keep"), std::string("makes the next version of garden out of the text that it runs by now | `back garden` returns to the one before"));
+  ZEN_CHECK_SAME(s.spoken("open garden keep"), std::string("ask @living.desk living.KeepText name=garden"));
+  ZEN_CHECK_SAME(s.row("open garden back"), std::string("gives garden the text back that it had when you opened it | what it has counted stays"));
+  ZEN_CHECK_SAME(s.row("open garden gate"), std::string("after the name comes nothing more, or `keep`, or `back` | open garden"));
+  ZEN_CHECK(s("open \"garden\"").kind == Kind::Wrong); // in quotes it is a program, and there is none
   ZEN_CHECK_SAME(s.row("open htop"), std::string("opens in a window of its own: /bin/htop")); // no application takes a program's place
   ZEN_CHECK_SAME(s.row("open field"), std::string("there is no program field"));
   const std::string zip = "\"" + std::string(folder) + char(std::filesystem::path::preferred_separator) + "my files.zip\"";
@@ -474,7 +485,7 @@ ZEN_TEST("completion offers what may stand there") {
               [](const std::string& begun) { return std::vector<std::string>{begun + "lib.dll"}; }};
   const auto c = [&](const char* typed) { return completions(typed, s.aliases, there); };
   using V = std::vector<std::string>;
-  ZEN_CHECK(c("sta") == (V{"start", "status"}) && c("li") == (V{"live", "lift", "lights"}) && c("live cal") == V{"calendar"} && c("live calendar ") == (V{"lay", "back", "keep", "give"}) && c("log f") == (V{"find", "follow"}) && c("log show") == V{} && c("read c") == (V{"counter", "calendar"}));
+  ZEN_CHECK(c("sta") == (V{"start", "status"}) && c("li") == (V{"live", "lift", "lights"}) && c("live cal") == V{"calendar"} && c("live calendar ") == (V{"lay", "back", "keep", "give"}) && c("open cal") == V{"calendar"} && c("open calendar ") == (V{"keep", "back"}) && c("open htop ") == V{} && c("log f") == (V{"find", "follow"}) && c("log show") == V{} && c("read c") == (V{"counter", "calendar"}));
   ZEN_CHECK(c("send @living.d") == V{"@living.desk"} && c("ask @living.mail living.m") == V{"living.mail.Post"});
   ZEN_CHECK(c("ask @living.mail living.mail.Post to=ada t") == (V{"tag=", "text="}));
   ZEN_CHECK(c("load counter bu") == V{"bulib.dll"} && c("load counter x --w") == V{"--watch"} && c("> sta").empty() && c("Hello sta").empty());

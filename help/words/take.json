@@ -1,26 +1,32 @@
 {
  "form": 1,
  "word": "take",
- "for": "Put in an application that came as a .zip, from a friend or out of your own build. A newer one takes the place of the one you have, and goes on with what that kept.",
+ "for": "Put in an application that came as a .zip, from a friend or out of your own build. You are asked about it once; a newer one takes the place of the one you have, and goes on with what that kept.",
  "find": ["zip", "install", "put in", "unpack", "upgrade"],
  "changes": "asks",
  "parts": {"path": {"is": "The .zip. A path with a blank in it stands in quotes; in Windows' Explorer, a right click on the file and `Copy as path` has it ready."}},
- "room": "garden",
+ "room": {
+  "files": {"post/garden.zip": "piece:garden.zip", "post/garden-2.zip": "piece:garden-2.zip", "post/letter.txt": "text:Here is my garden, with five plants. All of it is in garden.zip.\n\nGrace\n"},
+  "session": true},
  "comes": [
   {
-   "say": "Take a newer one.",
-   "type": "take post/garden-2.zip",
+   "say": "Take one that you do not have yet.",
+   "type": "take post/garden.zip",
    "answer": "yes",
-   "parts": [{"of": "What it remembers goes on in this one", "in": "asks", "is": "Your plants are handed to the newer garden. `back garden` returns to the older one."}],
-   "so": "The window stays, and what is in it goes on. You may delete the .zip now.",
+   "so": "It is open. You may delete the .zip now.",
    "shows": [
-    "'garden' 1.1 is unpacked, and waits for the person's answer in the session's own dialog: it takes the place of 1.0 once they allow it; it is boxed",
-    "the person allowed this build (build d7a832b9): 'garden' goes from 1.0 to 1.1, and goes on with what it keeps. `back garden` returns to 1.0"],
+    "'garden' 1.0 is unpacked, and waits for the person's answer in the session's own dialog: it is installed, and opens, once they allow it; it is boxed",
+    "the person allowed this build (build 6750e4bd): 'garden' 1.0 is installed, and open"],
    "asks": [
-    "Put in 'garden' 1.1?",
-    "From the file \"garden-2.zip\", version 1.1. Nobody here knows who made it.",
-    "You have 1.0. What it remembers goes on in this one, and `back garden` brings 1.0 back.",
-    "It has a window of its own and remembers what you do in it. It cannot see your files, use the internet or start other programs."]}],
+    "Put in 'garden'?",
+    "Its maker says: \"A bed with five plants, to water.\"",
+    "From the file \"garden.zip\", version 1.0. Nobody here knows who made it.",
+    "It has a window of its own and remembers what you do in it. It cannot see your files, use the internet or start other programs."]},
+  {
+   "say": "And then a newer one of it.",
+   "type": "take post/garden-2.zip",
+   "so": "Nobody asks you again, as you had said yes to the garden and the box holds this one too. The window stays, and what is in it goes on.",
+   "shows": ["'garden' goes from 1.0 to 1.1, and goes on with what it keeps. `back garden` returns to 1.0; it is boxed"]}],
  "wrong": [
   {
    "say": "That is no .zip.",

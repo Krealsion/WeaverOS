@@ -119,7 +119,7 @@ bool Session::folder_allowed(const std::string& artifact, const std::string& fol
 }
 
 void Session::asking_for(const std::string& owner, const fs::path& copy, const fs::path& library, const fs::path& folder) {
-  _asking_owner = owner, _asking_library = library, _undecided.reset(), _asking_folder.clear(), _asking_role.clear();
+  _asking_owner = owner, _asking_library = library, _undecided.reset(), _unasked.reset(), _asking_folder.clear(), _asking_role.clear();
   if (folder.empty() || !is_boxed(copy)) return; // a native one reads what it likes
   _asking_folder = real_folder(folder);
 }

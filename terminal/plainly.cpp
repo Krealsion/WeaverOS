@@ -80,9 +80,9 @@ const std::map<std::string, std::function<Row(Saying&)>>& sentences() {
        }},
       {"apps", [](Saying& s) { return Row{s.given("name") ? "shows all about " + s.of("name") : "lists your applications, and those you could have", looks}; }},
       {"get", [](Saying& s) {
-         return s.given("name") ? Row{"fetches " + s.of("name") + " from GitHub, and puts it in", "you are asked before it runs"} : Row{"asks GitHub whether there is a newer one of what you have", looks};
+         return s.given("name") ? Row{"fetches " + s.of("name") + " from GitHub, and puts it in", "you are asked before one that is new here runs"} : Row{"asks GitHub whether there is a newer one of what you have", looks};
        }},
-      {"take", [](Saying& s) { return Row{"puts in the application that is in " + s.of("path"), "you are asked before it runs; `drop` takes it out again"}; }},
+      {"take", [](Saying& s) { return Row{"puts in the application that is in " + s.of("path"), "you are asked before one that is new here runs; `drop` takes it out again"}; }},
       {"launch", [](Saying& s) {
          const std::string name = s.of("name");
          return Row{"opens " + name + ", or shows its window again", "`close " + name + "` closes it"};

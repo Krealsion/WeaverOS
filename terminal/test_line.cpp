@@ -104,7 +104,7 @@ ZEN_TEST("the row says what comes of a word that asks the session, and how it is
       {"launch garden", "opens garden, or shows its window again | `close garden` closes it"},
       {"load pong a.dll --watch", "opens pong from " + made + ", and takes each newer build of it by itself | it has no box, so a build that is new asks you before it runs; `close pong` closes it"},
       {"load pong a.wasm", "opens pong from " + boxed + " | it is boxed, so nobody asks you; `close pong` closes it"},
-      {"get garden", "fetches garden from GitHub, and puts it in | you are asked before it runs"},
+      {"get garden", "fetches garden from GitHub, and puts it in | you are asked before one that is new here runs"},
       {"get", "asks GitHub whether there is a newer one of what you have | changes nothing"},
       {"back garden", "goes back to the version of garden before this one, with what it keeps now | nobody asks you about one that you had allowed; `back garden` once more returns to this one"},
       {"back garden --as-it-was", "goes back to the version of garden before this one, and to what it kept then: what was done in it since is gone | nobody brings that back"},

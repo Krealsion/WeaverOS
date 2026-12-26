@@ -132,6 +132,7 @@ struct Request {
   bool rebuild = false; ///< of one allowed before, as `pinned`
   bool boxed = false;   ///< `build` runs in Loom's box: told of the bytes that were judged, and not of what is at `file` since
   bool moved = false;   ///< a weave that was allowed at another role than it asks for now
+  std::string wants;    ///< of a newer version: what it says that it wants, and may not; empty when that is nothing
   std::string folder;   ///< boxed: where the files are that it is handed; empty when it is handed none
   bool was_boxed = false; ///< what runs under this name now does: a native build in its place can do far more
   msg::Load load;
@@ -593,6 +594,11 @@ private:
   /// Whether a person loads or makes this themselves, and the box holds it: about that nobody is asked. Not what was put in from a .zip, which
   /// somebody else made; and not what they denied.
   bool theirs_and_boxed(const loom::AdmissionRequest& req) const;
+  /// Whether this is a newer version of an application that they allowed: from where the one before came from, or put in by their own hand; in the
+  /// box as that was, and wanting to say no more than that may. The yes to the first was about the application, so nobody is asked again.
+  bool allowed_with_the_first(const loom::AdmissionRequest& req) const;
+  /// What a library says that it wants, and that this decision does not give it; empty when that is nothing.
+  static std::string wants_more(const loom::CapabilityAsk& ask, const loom::host::AuthorityRule& than);
   /// A build that they allowed is remembered as that, so that going back to it asks nothing (approvals.json).
   void had_a_yes(const std::string& artifact, const std::string& build);
   void read_rebuilds();
@@ -801,8 +807,11 @@ private:
     bool rebuild = false, boxed = false;
     std::string folder;
     bool moved = false; ///< it was allowed, and at another role
+    std::string wants;  ///< a newer version: what it says that it wants, and may not
   };
   std::optional<Undecided> _undecided;
+  /// What was decided before a newer version came in without a question, until that one is open and it is known what it wants.
+  std::optional<loom::host::AuthorityRule> _unasked;
   std::string _asking_owner; ///< whose load the policy is asked about now
   std::string _asking_folder; ///< and which folder's files it would be handed, when it is boxed; empty for any other
   fs::path _asking_library;   ///< and where its library is, beside which its own are

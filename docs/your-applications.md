@@ -36,8 +36,8 @@ To be had, by `get <name>`; each asks you before it runs:
 `get realm` fetches the newest one from its page on GitHub. A window of the session then asks you whether it may run, and says from
 which page and which release it is. Say yes, and it opens. You need no account there.
 
-- **`get realm` once more** looks whether there is a newer one, and puts that in the place of the one you have, once you said
-  yes to it. `get` alone looks for all that you have, and changes nothing.
+- **`get realm` once more** looks whether there is a newer one, and puts that in the place of the one you have. You are not asked again
+  while it comes from the same page and stays in its box. `get` alone looks for all that you have, and changes nothing.
 - **Nobody on the network is asked before you type `get`.** What is asked then is GitHub, which hears which page is wanted and the
   address that your network has. The name of the program goes along, `WeaverOS`, and nothing that says who you are.
 - **From a page that is not in the list**: `get https://github.com/ada/garden`, with the address as your browser shows it. Once you said yes to it,
@@ -55,7 +55,7 @@ which page and which release it is. Say yes, and it opens. You need no account t
 
 ## Put one in from a .zip
 
-`take` unpacks the .zip, and then a window asks you, as below, before anything of it runs. A .zip that is elsewhere on the web your browser
+`take` unpacks the .zip, and then a window asks you, as below, before anything of it runs. About a newer one of what you have it [mostly does not](#a-newer-one). A .zip that is elsewhere on the web your browser
 fetches, and `take` puts in what that saves.
 
 ## What the window asks you
@@ -85,13 +85,17 @@ whose newer version waits for your answer. What runs from the folder it was buil
 
 ## A newer one
 
-`get garden` fetches it, or `take` the newer .zip. The window names both versions, and says so when the one that comes is older, or comes from
-elsewhere than the one you have. Until you answer, the one you have goes on.
-Say no, and it stays. Say yes, and the newer one runs in its place, with what the other kept.
+`get garden` fetches it, or `take` the newer .zip. It runs in the place of the one you have, with what that kept. **Your yes to the first was about the application, so you are not asked again**, when all of this is so:
+
+- It comes from the same page as the one you have, whoever says `get`; or you put the .zip in yourself.
+- It is boxed, as the one you have is.
+- It wants nothing that the one you have may not. That it says of itself; one that keeps it to itself does not get it either, as the box holds.
+
+Otherwise the window comes, names both versions, and says why, as when it is from elsewhere or has no box any more. Until you answer, the one you have goes on. Say no, and it stays.
 
 Was the other better? `back garden` returns to it, with what is kept now, and `back garden` once more brings the newer one again. If
 the newer one has spoiled what was kept, `back garden --as-it-was` gives back what there was when it came. What you did
-since then is gone with that, but for the pictures of its window. `back` asks you nothing, as you had allowed that very one; when an agent says it, you are asked. The version before is there until the next newer one comes.
+since then is gone with that, but for the pictures of its window. `back` asks you nothing, as you had that very one; when an agent says it, you are asked. The version before is there until the next newer one comes.
 
 ## Look inside while it runs
 

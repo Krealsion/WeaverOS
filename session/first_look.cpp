@@ -97,6 +97,7 @@ FirstLook Session::first_look(const Request& r) const {
   std::vector<std::string> careful;
   if (r.build != a.next.build) careful.emplace_back("Its code was changed on this PC after it was put here. Say no, unless you did that.");
   for (const Careful& each : careful_of(a.name)) careful.push_back(each.plain);
+  if (!r.wants.empty()) careful.push_back("It says that it wants to " + r.wants + ". Your yes lets it run, and gives it none of that.");
   if (r.was_boxed && !r.boxed) careful.emplace_back("The one that runs now is boxed and could do no harm. This one could.");
   for (const std::string& each : careful) say(&out.plain, "CAREFUL: " + each);
 

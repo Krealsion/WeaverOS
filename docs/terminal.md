@@ -410,7 +410,7 @@ it does, and it runs as you. That is said once, and again when anything about th
 
 ```text
 you, from vision by the desk > take C:\Users\ada\field.zip
-puts in the application that is in C:\Users\ada\field.zip   you are asked before it runs; `drop` takes it out again
+puts in the application that is in C:\Users\ada\field.zip   you are asked before one that is new here runs; `drop` takes it out again
 ```
 
 Nothing is done until you press Enter, and no Enter counts in the first 0.4 seconds. `Escape` puts the line away. What you were

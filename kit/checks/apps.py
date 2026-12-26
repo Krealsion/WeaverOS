@@ -147,6 +147,7 @@ def life(p, kind):
     take = lambda version: 'take "%s"' % all_of_them[version]  # noqa: E731
     waits = lambda n: until(lambda: s.asked().count("garden") == n, 8)  # noqa: E731
     rows = lambda who="joshua": s.guest("apps", who=who)  # noqa: E731
+    more = int(kind == "native")  # about a newer one that the person puts in themselves they are asked where no box holds it
     p.that("with nothing there, `apps` says so", t.enter("apps", "No application is here yet."), t.said()[-300:])
 
     # ---- put in ----
@@ -164,7 +165,8 @@ def life(p, kind):
     p.that("the same .zip again is there already", t.enter(take("1.0"), "is installed already, out of the same .zip, and open", 20) and len(s.asked()) == 1, t.said()[-300:])
 
     # ---- a newer one, refused ----
-    p.that("a newer one says what it is to replace", t.enter(take("1.1"), "'garden' 1.1 is unpacked, and waits for the person's answer in the session's own dialog: it takes the place of 1.0", 20) and waits(2), t.said()[-400:])
+    said = s.guest("take", all_of_them["1.1"], who="ada")
+    p.that("a newer one that an agent hands in says what it is to replace", "'garden' 1.1 is unpacked, and waits for the person's answer in the session's own dialog: it takes the place of 1.0" in said and waits(2), said)
     p.that("the one there is goes on meanwhile", count(s) == "Count: 3" and re.search(r"garden\s+1\.0\s.*\n    1\.1 waits for the person's answer", rows()), rows())
     again(s)
     p.that("a restart comes back with the one there is, and asks about the other again", until(lambda: count(s) == "Count: 3", 8) and waits(3) and "1.1 waits" in rows(), (s.asked(), rows()))
@@ -177,8 +179,9 @@ def life(p, kind):
 
     # ---- the newer one, allowed ----
     before = s.guest("apps", "garden").splitlines()[1].split(",")[0]
-    p.that("the person may", t.enter(take("1.1"), "waits for the person's answer", 20) and waits(4), t.said()[-300:])
+    p.that("the person may, and is asked, as they had said no to it", t.enter(take("1.1"), "waits for the person's answer", 20) and waits(4), t.said()[-300:])
     s.answer("garden", "allow")
+    p.that("and their no to it from before is gone with that", until(lambda: '"denied"' not in s.read(os.path.join("apps", "garden", "app.json")), 5), s.read(os.path.join("apps", "garden", "app.json")))
     p.that("it takes the place of the other, and goes on with what that kept", until(lambda: colour(s) == COLOURS["1.1"], 8) and count(s) == "Count: 3", (colour(s), count(s)))
     p.that("the log says from which to which, and how to go back", "'garden' goes from 1.0 to 1.1, and goes on with what it keeps. `back garden` returns to 1.0" in s.guest("notes", "garden"), s.guest("notes", "garden"))
     p.that("it is open since it was opened", s.guest("apps", "garden").splitlines()[1].split(",")[0] == before, (before, s.guest("apps", "garden")))
@@ -205,14 +208,17 @@ def life(p, kind):
 
     # ---- a newer one of what is closed ----
     t.enter("close garden", "is closed")
-    p.that("a newer one of what is closed asks too", t.enter(take("1.2"), "it takes the place of 1.1", 20) and waits(5), t.said()[-300:])
-    s.answer("garden", "allow")
-    p.that("and opens, with its own files and what was kept", until(lambda: colour(s) == COLOURS["1.2"], 8) and count(s) == "Count: 4", (colour(s), count(s)))
+    if more:
+        p.that("a newer one of what is closed asks too", t.enter(take("1.2"), "it takes the place of 1.1", 20) and waits(5), t.said()[-300:])
+        s.answer("garden", "allow")
+    else:
+        p.that("about a newer one that the box holds too, and that they put in themselves, nobody is asked", t.enter(take("1.2"), "'garden' goes from 1.1 to 1.2", 20) and len(s.asked()) == 4, (t.said()[-300:], s.asked()))
+    p.that("and it opens, with its own files and what was kept", until(lambda: colour(s) == COLOURS["1.2"], 8) and count(s) == "Count: 4", (colour(s), count(s)))
     p.that("only the one before it is still there", sorted(os.listdir(os.path.join(p.home, "apps", "garden"))) == ["2", "3", "app.json", "kept-2"], os.listdir(os.path.join(p.home, "apps", "garden")))
     s.guest("do", "garden", "click:Count one more", "click:Count one more")
 
     # ---- back ----
-    p.that("`back` asks a person nothing, as they had allowed that very one", t.enter("back garden", "'garden' is back at 1.1 from 1.2") and len(s.asked()) == 5, (t.said()[-300:], s.asked()))
+    p.that("`back` asks a person nothing, as they had allowed that very one", t.enter("back garden", "'garden' is back at 1.1 from 1.2") and len(s.asked()) == 4 + more, (t.said()[-300:], s.asked()))
     p.that("and it runs, with what is kept now", until(lambda: colour(s) == COLOURS["1.1"], 8) and count(s) == "Count: 6", (colour(s), count(s)))
     p.that("which it says", "'garden' is back at 1.1 from 1.2, and goes on with what it keeps. `back garden` returns to 1.2, and `back garden --as-it-was` gives this one what it kept when 1.2 came" in s.guest("notes", "garden"), s.guest("notes", "garden"))
     p.that("that an agent may not say", "so a person of this session says it" in s.guest("back", "garden", "--as-it-was", who="ada"), count(s))
@@ -226,17 +232,19 @@ def life(p, kind):
         s.guest("close", "garden")
         n = len(s.asked())
         s.guest("take", all_of_them[v], who="joshua")
-        if v != "1.2":  # which is the version before, so that this is going back to it
+        asks = more and v != "1.2"  # which is the version before, so that this is going back to it
+        if asks:
             waits(n + 1)
             s.answer("garden", "allow")
-        p.that("%s is there" % v, until(lambda: colour(s) == COLOURS[v], 8) and len(s.asked()) == n + (v != "1.2"), s.asked())  # noqa: B023
+        p.that("%s is there" % v, until(lambda: colour(s) == COLOURS[v], 8) and len(s.asked()) == n + asks, s.asked())  # noqa: B023
     again(s)
     t.until(t.let_in)
     p.that("after three more it finds its own files still, and what it kept", until(lambda: count(s) == "Count: 4", 8) and colour(s) == COLOURS["1.0"] and "no picture" not in s.guest("notes", "garden"), s.guest("notes", "garden"))
     n = len(s.asked())
     s.guest("take", all_of_them["1.1"], who="joshua")
-    waits(n + 1)
-    s.answer("garden", "allow")
+    if more:
+        waits(n + 1)
+        s.answer("garden", "allow")
     until(lambda: colour(s) == COLOURS["1.1"], 8)
 
     # ---- taken out ----
@@ -359,7 +367,6 @@ def harm(p):
     said = taken(os.path.join(zips, "garden-1.3.zip"), "joshua")
     p.that("the person can", "goes from 1.0 to 1.3" in said, said)
     said = taken(make(zips, "1.2"), "joshua")
-    s.answer("garden", "allow")
     p.that("one that is older is called so", until(lambda: "goes from 1.3 to 1.2, WHICH IS OLDER" in s.guest("notes", "garden"), 6), s.guest("notes", "garden"))
     s.guest("load", "other", s.lib(BUILT["boxed"], "other.wasm"))
     s.answer("other", "allow")
@@ -417,7 +424,7 @@ def harm(p):
 
     # ---- closed or denied while it is asked about ----
     n = s.asked().count("garden")
-    taken(make(zips, "2.0"), "joshua")
+    taken(make(zips, "2.0"))
     until(lambda: s.asked().count("garden") > n, 6)
     said = s.guest("close", "garden")
     p.that("closed meanwhile, the newer one is not put in, and it is said", "2.0, which waited for the person's decision, is not put in" in said and re.search(r"garden\s+1\.2\s.*closed since", s.guest("apps")), (said, s.guest("apps")))
@@ -474,7 +481,7 @@ def yes(p):
     asked_before = len(s.asked())
 
     # ---- a file that is another by then ----
-    take(make(zips, "1.3"), "joshua")
+    take(make(zips, "1.3"))
     asked(asked_before + 1)
     s.answer("garden", "allow")
     until(lambda: colour(s) != COLOURS["1.0"], 6)
@@ -511,10 +518,10 @@ def kept(p):
     all_of_them = {v: make(zips, v) for v in COLOURS}
 
     def put(version=None, *more, who="joshua", answer="allow"):
-        """A version put in, or `back`; answered so. Of a person's own going back nobody is asked."""
-        n = len(s.asked())
+        """A version put in, or `back`; answered so. When a person says it, nobody is asked but about the first."""
+        n, had = len(s.asked()), bool(s.rules())
         said = s.guest("take", all_of_them[version], who=who) if version else s.guest("back", "garden", *more, who=who)
-        if not version and who == "joshua":
+        if had and who == "joshua":
             return said
         until(lambda: len(s.asked()) == n + 1, 6)
         s.answer("garden", answer)
@@ -548,7 +555,7 @@ def kept(p):
 
     # ---- what it is written down in is held by another program ----
     n = len(s.asked())
-    s.guest("take", all_of_them["1.2"], who="joshua")
+    s.guest("take", all_of_them["1.2"], who="ada")
     until(lambda: len(s.asked()) == n + 1, 6)
     let_go = not_deleted(os.path.join(p.home, "apps", "garden", "app.json"))
     s.answer("garden", "allow")

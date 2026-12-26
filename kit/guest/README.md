@@ -21,8 +21,8 @@ python kit/guest/guest.py --as ada read garden
 | `status` | the session, what runs in it, and who is here |
 | `load`, `reload`, `unload` | a piece, from its library; `--assets <folder>` says where its pictures and sounds are; `--watch` takes up both by itself, whenever the library is built again or one of them saved |
 | `apps`, `apps <name>` | the applications: what is installed, in which version, whether it is open or in trouble, what it keeps, and who put it in |
-| `get <name>`, `get` | fetch one that a list names, or a newer one of what is here; the person is asked before it runs. Alone it looks whether there is a newer one of anything, and changes nothing. An address of one's own, `get https://github.com/ada/garden`, only a person names |
-| `take <file.zip>` | put in an application that somebody built, or a newer one of it. The person is asked, and until they answer the one there is goes on |
+| `get <name>`, `get` | fetch one that a list names, or a newer one of what is here. The person is asked before one that is new here runs; not about a newer one from the same page that is boxed as the one before was. Alone it looks whether there is a newer one of anything, and changes nothing. An address of one's own, `get https://github.com/ada/garden`, only a person names |
+| `take <file.zip>` | put in an application that somebody built, or a newer one of it. The person is asked, and until they answer the one there is goes on. About a newer one that they put in themselves, and that is boxed as the one before was, nobody is asked |
 | `launch`, `close` | open one that is installed, or show its window again; close it. `close` is `unload` by another name |
 | `back <name>` | the version before runs again, with what is kept now. The person is asked, as about any other build, unless they say it themselves and had allowed that one |
 | `drop <name>`, `back <name> --as-it-was` | a person's word alone, as both lose something of theirs: take an application out, or give it back what it kept when the newer one came |

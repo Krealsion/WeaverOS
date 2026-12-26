@@ -150,7 +150,7 @@ told when theirs are not: "not seen yet" is all that `alerts` says of one then. 
 
 ## What asks you
 
-Before anything new runs that an agent brought, that somebody else made, or that has no box, a window of the session asks you. It says what it is, where it comes from, and what it can reach. What you make yourself, and the box holds, runs at once: it
+Before anything runs that an agent brought, that somebody else made and that is new here, or that has no box, a window of the session asks you. [A newer one](your-applications.md#a-newer-one) of what you have mostly comes without a question. It says what it is, where it comes from, and what it can reach. What you make yourself, and the box holds, runs at once: it
 reaches nothing of yours, and its window says `boxed`. No guest can answer the question, and nothing anyone can say to the session does the same. What runs is what you allowed, byte for byte, or what the one you
 allowed has built anew within the day, when you allowed that. An agent may open, close, look and go back to an older one; it may fetch what
 [the list](your-applications.md) has by its name. It takes nothing out, and undoes nothing that you decided. [All that is yours alone](../kit/guest/README.md#what-not-everybody-may-say) stands in one table.

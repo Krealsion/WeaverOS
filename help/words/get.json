@@ -1,7 +1,7 @@
 {
  "form": 1,
  "word": "get",
- "for": "Have an application from the list that came with WeaverOS, or a newer one of what you have. It is fetched from its own page on GitHub, and you are asked before it runs.",
+ "for": "Have an application from the list that came with WeaverOS, or a newer one of what you have. It is fetched from its own page on GitHub, and you are asked before one that is new here runs.",
  "find": ["download", "install", "upgrade", "newer", "github", "store"],
  "changes": "asks",
  "parts": {

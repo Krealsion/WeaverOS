@@ -103,6 +103,19 @@ loom::AdmissionPolicy Session::approvals_policy() {
       // Next to nothing, for good; what its decision lets it say is installed behind the load, and
       // can be taken back while it runs (speech.cpp).
       if (_let_in.erase(req.name)) return loom::AdmissionVerdict::admit(loom::host::admitted_baseline(), "developer mode");
+      // What it wants it says only now, once it is open in its box; and it has said and heard nothing yet.
+      if (_unasked && _unasked->artifact == req.name) {
+        const Decision before = *std::exchange(_unasked, std::nullopt);
+        const std::string build = req.build.content_id();
+        if (const std::string more = wants_more(req.declared, before); !more.empty()) {
+          std::string why;
+          if (!_store.put(before, &why)) note(req.name, why, true);
+          _undecided = Undecided{.artifact = req.name, .build = build, .pinned = before.content_id, .rebuild = true, .boxed = true, .folder = _asking_folder, .wants = more};
+          return loom::AdmissionVerdict::refuse("it wants more than the version before, and the person has not said that it may run: " + more);
+        }
+        if (const Decision* now = _store.find(req.name)) note(req.name, now->note, false);
+        had_a_yes(req.name, build);
+      }
       return inner(req);
     }
     if (_options.developer && let_in(req)) return loom::AdmissionVerdict::admit(loom::Grant{}, "developer mode");
@@ -112,13 +125,16 @@ loom::AdmissionPolicy Session::approvals_policy() {
       // the standing decisions name every build that ran.
       const Decision* rule = _store.find(req.name);
       const std::string& build = req.build.content_id();
-      if (theirs_and_boxed(req)) {
+      const bool newer = allowed_with_the_first(req);
+      if (newer || theirs_and_boxed(req)) {
         Decision a = rule != nullptr ? *rule : Decision{};
         a.artifact = req.name, a.may_run = true, a.trust_rebuilds = false, a.content_id = build;
         a.send = speech_for(a.artifact, true);
-        a.note = std::format("build {}, loaded by {} themselves, and boxed: nobody is asked about that", brief(build), _asking_owner);
+        a.note = newer ? std::format("build {}, a newer version of what was allowed, {}, boxed as that was: nobody is asked about that", brief(build), _apps.named(req.name)->next.repo.empty() ? "put in by " + _asking_owner : "from the same place")
+                       : std::format("build {}, loaded by {} themselves, and boxed: nobody is asked about that", brief(build), _asking_owner);
         std::string why;
-        if (put_for_build(a, &why)) note(req.name, a.note, false);
+        if (newer) _unasked = *rule; // until it is known what it wants
+        if (put_for_build(a, &why)) newer ? void() : note(req.name, a.note, false);
         else note(req.name, "its build could not be recorded: " + why, true);
         if (!_asking_folder.empty()) _folders[req.name] = _asking_folder, write_rebuilds();
         rule = _store.find(req.name);
@@ -175,6 +191,29 @@ bool Session::theirs_and_boxed(const loom::AdmissionRequest& req) const {
   return rule->may_run && (rule->content_id != req.build.content_id() || !folder_allowed(req.name, _asking_folder, _asking_library));
 }
 
+bool Session::allowed_with_the_first(const loom::AdmissionRequest& req) const {
+  const apps::App* a = _apps.named(req.name);
+  const Decision* rule = _store.find(req.name);
+  if (!a || !a->now || !a->next || !is_next(req.name, _asking_library) || !rule || !rule->may_run) return false;
+  const std::string& build = req.build.content_id();
+  if (!a->now.boxed || !is_boxed(path_of(req.path)) || build != a->next.build || build == rule->content_id) return false;
+  if (a->denied == build || _said_no.contains(req.name)) return false; // they said no to it, and may say otherwise now
+  if (!is_person(_asking_owner) && (a->next.repo.empty() || a->next.n == a->before.n)) return false; // a file is from whoever hands it in, and going back is the person's to say
+  if (_speech.contains(req.name)) return false; // root let that one say more than others may, and who made this one may make other use of it
+  return careful_of(a->name).empty(); // from another place, or nearly somebody else's name
+}
+
+std::string Session::wants_more(const loom::CapabilityAsk& ask, const loom::host::AuthorityRule& than) {
+  std::vector<std::string> all;
+  if (ask.network) all.push_back("use the network");
+  if (!ask.filesystem.empty()) all.push_back("have files of yours (" + terminal::harmless(apps::line_of(ask.filesystem, 40)) + ")");
+  for (const std::string& role : ask.roles)
+    if (!std::ranges::any_of(than.send, [&](const std::string& r) { return r.ends_with("-> role " + role); })) all.push_back("speak to " + terminal::harmless(apps::line_of(role, 60)));
+  std::string out;
+  for (std::size_t i = 0; i < all.size() && i < 5; ++i) out += (i == 0 ? "" : ", ") + all[i];
+  return all.size() > 5 ? out + std::format(", and {} more", all.size() - 5) : out;
+}
+
 void Session::had_a_yes(const std::string& artifact, const std::string& build) {
   auto& all = _had_a_yes[artifact];
   if (build.empty() || std::ranges::find(all, build) != all.end()) return;
@@ -206,7 +245,7 @@ bool Session::hold(Request r, std::string* words) {
     r.build = _undecided->build;
     r.pinned = _undecided->pinned;
     r.rebuild = _undecided->rebuild && !_undecided->pinned.empty();
-    r.boxed = _undecided->boxed, r.folder = _undecided->folder, r.moved = _undecided->moved;
+    r.boxed = _undecided->boxed, r.folder = _undecided->folder, r.moved = _undecided->moved, r.wants = _undecided->wants;
     _undecided.reset();
   }
   if (said_no_to(r.artifact, r.build, r.owner, words)) return false;
@@ -300,6 +339,7 @@ void Session::ask_person(Request& r) {
   q.content += !q.deny.empty() ? "\nDeny refuses this version, and the one there is stays."
                    : "\nDeny refuses it, this build and any other, now and after restarts, until you lift it" +
                          std::string(RootPipe::there ? " as root: `root`, then `lift " : ": `lift ") + r.name + "`.";
+  if (!r.wants.empty()) q.content += "\nIt says that it wants to " + r.wants + ". A yes lets it run, and gives it none of that.";
   q.later = "Nothing is decided: it is asked again at its next load";
   q.rebuilds = std::format("Allow its rebuilds until {}\nAny {}build of '{}' that {} loads, for 24 "
                            "hours; it is asked again after",
@@ -513,6 +553,10 @@ bool Session::decide(Request r, Choice choice, const std::string& how, Asked sho
   if (rule.may_run && !shown.role.empty()) _roles[r.artifact] = shown.role, write_rebuilds();
   if (_said_no.erase(r.artifact)) write_rebuilds(); // and this is their word on it now
   if (rule.may_run && r.kind != Request::Kind::Core) had_a_yes(r.artifact, rule.content_id);
+  if (apps::App* a = rule.may_run ? _apps.named(r.artifact) : nullptr; a && a->denied == rule.content_id && !a->denied.empty()) {
+    a->denied.clear(); // they had said no to this version before, and this is their word on it now
+    if (!_apps.write(*a, &why)) note(r.name, why, true);
+  }
   if (choice == Choice::AllowRebuilds) {
     std::erase_if(_rebuilds, [&](const Rebuilds& b) { return b.artifact == r.artifact && b.owner == r.owner; });
     const std::int64_t until = now_seconds() + day;

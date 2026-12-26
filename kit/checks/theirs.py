@@ -1,6 +1,6 @@
 """theirs: what a person makes themselves, and the box holds, is asked about nobody: neither as they first load it nor at any new build of it. What an agent
-loads, what is native, and what comes from somebody else in a .zip is asked about as ever; and a person goes back without a question to a
-version that they had allowed.
+loads and what is native is asked about as ever. What comes from somebody else in a .zip is asked about once: a newer one that they put in
+themselves, and that the box holds as it did the one before, is not; and they go back without a question to a version that they had.
 
 For session/approvals.cpp and session/apps.cpp.
 """
@@ -14,7 +14,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import apps  # noqa: E402 - its .zips, and other builds of the same code
-from trial import Check, Trial, own, system, until  # noqa: E402
+from trial import REPO, Check, Trial, own, system, until  # noqa: E402
 
 
 def main():
@@ -69,24 +69,73 @@ def main():
         said = s.guest("load", "native", build("boxed now", os.path.join(own.folder("native"), "native.wasm")), who="joshua")
         c.that("and what they denied stays denied, boxed or not", not s.runs("native") and n() == 3, (said, s.rules().get("native")))
 
-        # ---- what somebody else made, and going back ----
-        for v, asked in (("1.0", 4), ("1.1", 5)):
-            s.guest("take", apps.make(zips, v), who="joshua")
-            c.that("a .zip is asked about, %s too, though they put it in themselves" % v, until(lambda: n() == asked, 10), s.asked())  # noqa: B023
-            s.answer("garden", "allow")
-            until(lambda: "garden " + v in s.guest("apps", "garden") and s.runs("garden"), 10)  # noqa: B023
+        # ---- what somebody else made: once for each application ----
+        def takes(version, who="joshua", kind="boxed"):
+            return s.guest("take", apps.make(zips, version, kind=kind), who=who)
+
+        def is_there(version):
+            return until(lambda: "garden " + version in s.guest("apps", "garden") and s.runs("garden"), 10)
+        said = takes("1.0")
+        c.that("a .zip is asked about, though they put it in themselves", until(lambda: n() == 4, 10), (said, s.asked()))
+        s.answer("garden", "allow")
+        c.that("allowed, it is there", is_there("1.0"), s.guest("apps", "garden"))
+        said = takes("1.1")
+        c.that("a newer one that they put in themselves is asked about no more", is_there("1.1") and n() == 4 and "goes from 1.0 to 1.1" in said, (said, s.asked()))
+        c.that("and the log has why", "a newer version of what was allowed, put in by joshua, boxed as that was" in s.read("session.log"), s.read("session.log")[-500:])
         said = s.guest("back", "garden", who="joshua")
-        c.that("back to the one that they had allowed, nobody is asked", until(lambda: "garden 1.0" in s.guest("apps", "garden"), 8) and n() == 5, (said, s.asked()))
+        c.that("back to the one before, nobody is asked", is_there("1.0") and n() == 4, (said, s.asked()))
         said = s.guest("back", "garden", who="ada")
-        c.that("an agent that goes there is asked about, as for any other build", "waits for the person's answer" in said and until(lambda: n() == 6, 5), (said, s.asked()))
+        c.that("an agent that goes there is asked about, as for any other build", "waits for the person's answer" in said and until(lambda: n() == 5, 5), (said, s.asked()))
         s.answer("garden", "deny")
         c.that("a no to the agent leaves the one there is", until(lambda: "waits" not in s.guest("apps", "garden"), 6) and "garden 1.0" in s.guest("apps", "garden"), s.guest("apps", "garden"))
+        said = takes("1.2", who="ada")
+        c.that("a newer .zip that an agent hands in is asked about", "waits for the person's answer" in said and until(lambda: n() == 6, 10) and is_there("1.0"), (said, s.asked()))
+        s.answer("garden", "deny")
+        until(lambda: "waits" not in s.guest("apps", "garden"), 6)
+        said = takes("1.2")
+        c.that("one that they said no to is asked about, also when they put it in themselves", until(lambda: n() == 7, 10) and is_there("1.0"), (said, s.asked()))
+        s.answer("garden", "notnow"), until(lambda: "put off" in s.guest("approvals", "list"), 6)
+        s.guest("close", "garden", who="joshua"), s.guest("launch", "garden", who="joshua")
+        said = takes("2.0", kind="native")
+        c.that("one that comes without the box is asked about", until(lambda: n() == 8, 10) and is_there("1.0"), (said, s.asked()))
+        s.answer("garden", "deny")
+        until(lambda: "waits" not in s.guest("apps", "garden"), 6)
+
+        # ---- one that wants more than the one before ----
+        def pond(version, code=None):
+            before = n()
+            said = s.guest("take", apps.make(zips, version, name="pond", code=code), who="joshua")
+            return said, "waits for the person's answer" in said and until(lambda: n() == before + 1, 3)
+        is_now = lambda version: until(lambda: "pond " + version in s.guest("apps", "pond") and s.runs("pond"), 10)  # noqa: E731
+        pond("1.0"), s.answer("pond", "allow"), is_now("1.0")
+        with open(os.path.join(REPO, "build", "pieces", "check-wants.wasm"), "rb") as f:
+            wants = f.read()
+        first = s.rules()["pond"]["content_id"]
+        said, asked = pond("1.1", wants)
+        c.that("a newer one that wants more is asked about, though all else is as it was", asked and is_now("1.0"), (said, s.asked()))
+        words = s.read("answers.txt.question")
+        c.that("and what it wants stands there, on both pages", words.count("It says that it wants to use the network, speak to living.mail. ") == 2 and "gives it none of that" in words, words)
+        c.that("the one before is what may run, and nothing says that nobody was asked", s.rules()["pond"]["content_id"] == first and "pond: build" not in s.read("session.log"), (s.rules()["pond"], s.read("session.log")[-400:]))
+        s.answer("pond", "allow")
+        c.that("allowed, it runs, and may say no more than the others", is_now("1.1") and not any("living.mail" in x for x in s.rules()["pond"]["send"]), s.rules()["pond"])
+        said, asked = pond("1.2")
+        stood = n()
+        c.that("and one that wants nothing comes without a question again", is_now("1.2") and not asked and s.asked()[-1] == "pond" and s.asked().count("pond") == 2, (said, s.asked()))
         s.stop()
         os.remove(s.answers)  # a session that begins would read them from the first one again
+        with open(s.home + ".decisions.json", encoding="utf-8") as f:
+            decided = json.load(f)
+        decided["speech"] = {"pond": [*s.rules()["pond"]["send"], "living.mail.Post v1 -> role living.mail"]}
+        with open(s.home + ".decisions.json", "w", encoding="utf-8") as f:
+            json.dump(decided, f)
         s.start(asking=True)
-        c.that("after a restart all of it is there, and nobody is asked but about what was put off", until(lambda: s.runs("counter") and s.runs("garden"), 10) and s.asked()[6:] == ["agents"], (s.guest("status"), s.asked()))
+        c.that("after a restart all of it is there, and nobody is asked but about what was put off", until(lambda: s.runs("counter") and s.runs("garden"), 10) and s.asked()[stood:] == ["agents"], (s.guest("status"), s.asked()))
         said = s.guest("back", "garden", who="joshua")
-        c.that("and they go back and forth as before", until(lambda: "garden 1.1" in s.guest("apps", "garden"), 8), (said, s.guest("apps", "garden")))
+        c.that("and they go back and forth as before", is_there("1.1"), (said, s.guest("apps", "garden")))
+        s.answer("agents", "notnow")  # which was put off, and stands before any other now
+        said, asked = pond("1.3")
+        c.that("a newer one of what root lets say more than others may is asked about", asked and is_now("1.2"), (said, s.asked()))
+        s.answer("pond", "notnow")
         code = os.path.join(s.home, "apps", "garden", "1", "garden.wasm")
         with open(code, "wb") as f:
             f.write(apps.another("boxed", "somebody's"))

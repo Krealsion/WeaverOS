@@ -19,17 +19,9 @@
    "say": "Try the newer one first.",
    "type": "take post/garden-2.zip",
    "real": "take <file.zip>",
-   "answer": "yes",
-   "parts": [{"of": "`back garden` brings 1.0 back", "in": "asks", "is": "You read the way back before you go. That makes a yes easy."}],
-   "so": "The window stayed, and it is evening in it now.",
-   "shows": [
-    "'garden' 1.1 is unpacked, and waits for the person's answer in the session's own dialog: it takes the place of 1.0 once they allow it; it is boxed",
-    "the person allowed this build (build d7a832b9): 'garden' goes from 1.0 to 1.1, and goes on with what it keeps. `back garden` returns to 1.0"],
-   "asks": [
-    "Put in 'garden' 1.1?",
-    "From the file \"garden-2.zip\", version 1.1. Nobody here knows who made it.",
-    "You have 1.0. What it remembers goes on in this one, and `back garden` brings 1.0 back.",
-    "It has a window of its own and remembers what you do in it. It cannot see your files, use the internet or start other programs."]},
+   "parts": [{"of": "`back garden` returns to 1.0", "in": "shows", "is": "The way back stands there before you need it."}],
+   "so": "Nobody asked you: you had said yes to the garden, and the newer one is in its box as well. The window stayed, and it is evening in it now.",
+   "shows": ["'garden' goes from 1.0 to 1.1, and goes on with what it keeps. `back garden` returns to 1.0; it is boxed"]},
   {
    "say": "Water something. No window shows in this room, so you press the button by its word.",
    "type": "do garden click:Water",
@@ -52,7 +44,7 @@
  "ways": [
   {
    "say": "Back to how it was when the newer one came. What you watered since then is gone with that.",
-   "lines": [{"type": "take post/garden-2.zip", "answer": "yes"}, "do garden click:Water", "back garden --as-it-was"],
+   "lines": ["take post/garden-2.zip", "do garden click:Water", "back garden --as-it-was"],
    "done": [true, true, false]}],
  "know": "Trying is easy when you know the way back.",
  "then": ["out-and-not-forgotten"]}

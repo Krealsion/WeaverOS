@@ -9,6 +9,7 @@
 #include "terminal.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <ctime>
 #include <format>
 
@@ -21,6 +22,7 @@ using What = ToShow::What;
 
 namespace {
 constexpr auto unread = std::chrono::milliseconds(400);
+constexpr auto twice = std::chrono::milliseconds(500); ///< as long as a double click takes at most, by Windows' own measure
 constexpr const char* top = "top"; ///< the row that is chosen on a letter's page: what is chosen is brought into sight, and that is its beginning
 constexpr std::size_t most_listed = 200;
 
@@ -50,6 +52,15 @@ void Terminal::show(const std::string& words) {
   if (t.what == What::All)
     return say(Said::By::Terminal, "", "`show letter 174`           one letter whole, by its number\n`show last letter`          the last that came; `from ada` behind it: from her\n`show letters from ada`     what went between you, the newest first; `show letters`: all of them");
   show_it(t);
+}
+
+/// The second of two quick clicks at one spot was meant for the row that opened this page, and not for what lies there now. Any
+/// other click is one, however soon it comes.
+bool Terminal::one_click_too_many() const {
+  const auto in = _in.find(over_all);
+  if (!_shown.open || in == _in.end() || Clock::now() - _shown.clicked > twice) return false;
+  const Vector2 by = in->second.view->mouse_at() - _shown.clicked_at;
+  return std::abs(by.x) < 6 && std::abs(by.y) < 6;
 }
 
 void Terminal::open_letter(std::int64_t n) {
@@ -238,7 +249,7 @@ void Terminal::shown_back() {
 void Terminal::shown_chosen(const std::string& id, bool by_mouse) {
   if (_shown.is.what == What::Newer) return void((_in[over_all].chosen = id, _newer.by_hand = _pages_old = true));
   if (!id.starts_with("letter:")) return;
-  if (by_mouse && Clock::now() - _shown.since < unread) return; // the second of two quick ones was for what lay there before
+  if (by_mouse && one_click_too_many()) return;
   show_it({.what = What::Letter, .n = std::atoll(id.c_str() + 7)});
 }
 /// What is named in a letter, by the keys: Tab goes from one to the next, and Enter does what a click on it does.

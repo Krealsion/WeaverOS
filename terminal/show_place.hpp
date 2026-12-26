@@ -5,6 +5,8 @@
 #include "shows.hpp"
 #include "written.hpp"
 
+#include <zengine/types.hpp>
+
 #include <chrono>
 #include <cstdint>
 #include <map>
@@ -35,6 +37,8 @@ struct ShownHere {
   std::optional<ToShow> wants; ///< the letters are asked for, and it opens when they are here
   int from = 0;                ///< the place one came from
   int things = 0;              ///< so many are named in it, as it is seen
+  std::chrono::steady_clock::time_point clicked{}; ///< the click that opened it, and where in the window that was
+  zen::Vector2 clicked_at;
   std::chrono::steady_clock::time_point since{}; ///< a letter on the keyboard that was on its way to the line is no mark
 };
 

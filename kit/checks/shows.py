@@ -262,6 +262,36 @@ def keys(p):
     p.that("Enter puts it on the line, and runs nothing", t.until(lambda: p.line == "apps" and not p.page()) and "joshua: apps" not in t.said(), (p.line, t.said()[-200:]))
     t.clear()
 
+    # As one who is used to two clicks: the second one falls on the page that has just come up, and there on a row, or on a thing.
+    p.letters(("grace", "joshua", "", "\n".join([" ".join(["`who ada`"] * 14)] * 6)), ("ada", "joshua", "", "The newest of hers."))
+    t.until(lambda: "The newest of hers." in t.said())
+    time.sleep(0.6)
+    for who, words, page in (("ada", "The newest of hers.", "Letter 4"), ("grace", "`who ada`", "Letter 3")):
+        place = next(x for x in t.shows()["places"] if x["what"] == "letters")
+        at = place["box"][0] + 30, next(s for s in place["spots"] if words in s[0])[2]
+        t.click(*at)
+        t.until(lambda: p.page())
+        t.click(*at)
+        p.that("the second of two quick clicks does nothing on the letter of %s" % who, t.until(lambda: p.says().startswith(page)) and own.stays(lambda: p.says().startswith(page) and p.line == "", 0.8), (p.says()[:80], p.line))  # noqa: B023
+        for back in ("letters", "you"):
+            t.key(ESC)
+            t.until(lambda: ends() == back)  # noqa: B023
+        time.sleep(0.3)
+
+    # But every other click is one, however soon it comes: on a thing right after the letter was opened, by a click or by typing.
+    place = next(x for x in t.shows()["places"] if x["what"] == "letters")
+    at = place["box"][0] + 30, next(s for s in place["spots"] if "`who ada`" in s[0])[2]
+    t.click(*at)
+    t.until(lambda: p.page())
+    t.click(at[0] + 90, at[1] + 40)
+    p.that("a click elsewhere on the page counts, right behind the one that opened it", t.until(lambda: p.line == "who ada" and not p.page()), (p.line, p.says()[:80]))
+    t.clear()
+    p.shows("show letter 3")
+    t.until(lambda: p.page())
+    t.click(at[0] + 90, at[1] + 40)
+    p.that("and so does the first one on a page that was asked for by typing", t.until(lambda: p.line == "who ada" and not p.page()), (p.line, p.says()[:80]))
+    t.clear()
+
     # News, while nobody is at the letters; and then no session, where what the widget has can still be read whole.
     p.letters(("ada", "joshua", "", "And this is new."))
     t.until(lambda: "And this is new." in t.said())
@@ -275,7 +305,7 @@ def keys(p):
     chosen = lambda: next((r for x in t.shows()["places"] if x["what"] == "letters" for r in x["words"].splitlines() if r.startswith("> ")), "")  # noqa: E731
     p.that("whoever goes to the letters stands on the newest", t.until(lambda: "And this is new." in chosen()), chosen())
     t.key(apart.ENTER)
-    p.that("and reads it whole, where no session is too", t.until(lambda: p.says().startswith("Letter 3")), p.says()[:80])
+    p.that("and reads it whole, where no session is too", t.until(lambda: p.says().startswith("Letter 5")), p.says()[:80])
     t.key(ESC)
     t.until(lambda: not p.page() and "And this is new." in chosen())  # the rows stand otherwise once the keys are there
     time.sleep(0.3)
@@ -286,14 +316,12 @@ def keys(p):
         t.key(ESC)
         t.until(lambda: ends() == back)  # noqa: B023
     time.sleep(0.3)
-    where = spot()[1:3]
-    t.click(*where)
-    t.click(*where)  # as one who is used to two
-    p.that("and also from the line, where a second click right behind it does nothing more", t.until(lambda: p.says().startswith("Letter 2")) and own.stays(lambda: p.says().startswith("Letter 2") and p.line == "", 0.6), (p.says()[:80], p.line))
+    t.click(*spot()[1:3])
+    p.that("and also from the line", t.until(lambda: p.says().startswith("Letter 2")), p.says()[:80])
     t.key(ESC)
     t.until(lambda: not p.page())
     t.key(apart.UP)
-    p.that("the arrows choose, and open nothing", t.until(lambda: "And this is new." in chosen()) and own.stays(lambda: not p.page(), 0.5), chosen())
+    p.that("the arrows choose, and open nothing", t.until(lambda: "The newest of hers." in chosen() or "who ada" in chosen()) and own.stays(lambda: not p.page(), 0.5), chosen())
 
 
 PARTS = {f.__name__: (f, {}) for f in (letter, look, keys, none)}

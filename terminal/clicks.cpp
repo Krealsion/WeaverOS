@@ -85,7 +85,7 @@ void Terminal::set_up_hands() {
   };
   _hands.click = [this](const Thing& t, const std::vector<Thing>& all, const std::string& from) {
     no_card();
-    if (_shown.open && Clock::now() - _shown.since < unread) return; // the second of two quick clicks was for the row that opened this
+    if (one_click_too_many()) return;
     if (t.kind == Thing::Kind::File) return show_file(t.line);
     if (t.kind == Thing::Kind::Shell || t.kind == Thing::Kind::Block) return see_block(t, from); // all of it is seen before any of it runs
     put_by_hand(t.line, from, {});

@@ -372,6 +372,7 @@ private:
   void show(const std::string& words); ///< the command
   void show_it(ToShow t);
   void open_letter(std::int64_t n); ///< one that the widget has: also where the session is not there
+  bool one_click_too_many() const;
   void open_shown();
   void shown_is(ToShow t);
   void close_shown();

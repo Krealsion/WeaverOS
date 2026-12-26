@@ -916,6 +916,8 @@ bool PlaceView::show(Page page, const std::string& chosen, const std::string& at
 
 double PlaceView::letter_wide() const { return font(mono)->advance(U'0', theme().text_size); }
 double PlaceView::letters_wide() { return box().width / font(mono)->advance(U'0', theme().text_size); }
+Vector2 PlaceView::mouse_at() const { return ui() ? ui()->mouse() : Vector2{}; }
+
 std::string PlaceView::pointed() const {
   for (const Sheet* s : _sheets)
     if (std::string id = s->pointed(); !id.empty()) return id;

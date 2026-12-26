@@ -150,6 +150,7 @@ public:
   bool lively(const zen::Rectangle& box);
   /// The mouse has hold of something in the window. What was pressed has to be there still when it is let go.
   bool pressed() const;
+  zen::Vector2 mouse_at() const; ///< in its window
   /// The part of a sheet that the mouse points at, or nothing.
   std::string pointed() const;
   /// So many letters stand beside each other in it.

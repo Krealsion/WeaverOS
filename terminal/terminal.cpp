@@ -530,6 +530,7 @@ void Terminal::begin_link() {
   if (_shown.open && _shown.is.what != ToShow::What::Newer) close_shown();
   _live.ask = _live.change = _live_all_ask = 0, _live_all.clear(), _live.seen.clear(), _live.wants.reset(), _live.since = 9;
   _post_ask = 0, _post_wrong.clear(), _post_again = {};
+  _alerts_ask = 0, _alerts_old = true, _alerts_known = false, _alerts_all.clear(), _alerts_seen.clear(), _alerts_unsaid.clear(), settle_alerts();
   if (_settings.name.empty() || _welcome) return void(_stood = {false, "", "no name yet", 0});
   _link = std::make_unique<Link>(Link::Setup{Place::here().home, _settings.name, 500, [w = waker()] { w.wake(); }});
 }

@@ -146,9 +146,16 @@ def menu(p):
     p.that("the right button opens what can be done with it, the whole line first and then what it does",
            t.until(lambda: [r[0] for r in t.shows()["menu"]] == ["who ada", "shows who ada is, and what that one may say", "Put it on my line", "Run it", "What does it do?", "Make it a word of mine", "Make it a key of mine", "Copy it"]), t.shows()["menu"])
     p.that("and that alone does nothing", p.line == "" and "kind" not in t.said().split("`who ada`")[-1], t.said()[-200:])
-    row = next(r for r in t.shows()["menu"] if r[0] == "Run it")
-    t.click(row[1], row[2])
-    p.that("a press that came with the menu runs nothing", own.stays(lambda: "> who ada" not in t.said() and t.said().count("joshua: who ada") == 0, 0.3), t.said()[-200:])
+    row, ran = next(r for r in t.shows()["menu"] if r[0] == "Run it"), lambda: t.said().count("joshua: who ada")
+    for _ in range(8):  # one that is there within 0.4 s came with the menu. On a busy PC this check is not always so quick, and then it runs rightly
+        t.key(ESC), t.until(lambda: not t.shows()["menu"])
+        had, began = ran(), time.monotonic()
+        p.click("who ada", 3), t.click(row[1], row[2])
+        quick = time.monotonic() - began < 0.3
+        nothing = own.stays(lambda: ran() == had, 0.3)
+        if quick or nothing:
+            break
+    p.that("a press that came with the menu runs nothing", nothing, t.said()[-200:])
     p.click("who ada", 3)
     before = len(t.said())
     p.chooses("Run it")

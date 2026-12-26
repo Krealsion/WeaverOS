@@ -570,6 +570,7 @@ private:
   std::string live_now(const LiveValue& v) const;
   Page living_data(int place);
   bool leave_live(int place, std::function<void()> then);
+  bool live_to_settle() const; ///< something stands changed that is no setting: that is the person's own already
   void look_into(const std::string& name);
   void live_places_changed();
   void step_live(const std::string& path, long long by);

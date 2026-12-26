@@ -267,7 +267,7 @@ maker meant it, once it was borne for some seconds. So it is still so after a re
 The names of WeaverOS's own [options](options.md) come first: were an application called `sound`, `config sound` would be the option, and `live sound` the application.
 
 **What you changed stands in the title**, "changed live: 2", until you take it back or keep it, also after a restart. `live` alone lists all of it, in any application, with when and by whom. A place that you close while
-something stands asks you which of the two it is to be, also while you [arrange](#the-whole-screen) them and in [a window of its own](#a-window-of-its-own). When the application has made something else of a value since, `b` says so first, and does it when you press it once more.
+something stands that is no setting asks you which of the two it is to be, also while you [arrange](#the-whole-screen) them and in [a window of its own](#a-window-of-its-own). When the application has made something else of a value since, `b` says so first, and does it when you press it once more.
 
 **A value that does not fit** is refused, and the row says why. The application itself may say what fits: one of these names, from 0 to 4, only to be read. Where it does not, "no limits are said for it" stands there, and
 WeaverOS tries the value: when a [boxed](start.md#boxed-and-native) application falls by it, within the first seconds too, it has the value from before again and goes on. **A native one can take the whole session down that

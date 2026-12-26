@@ -91,7 +91,7 @@ void Terminal::live_places_changed() {
   if (_live.leaving >= 0 && holds(_live.leaving).what(_live.leaving) != "live") _live.leaving = -1;
   const bool there = std::ranges::any_of(_arranged, [](const Arranged& each) { return std::ranges::any_of(each.is.places(), [&](int place) { return each.is.what(place) == "live"; }); });
   if (there) _live.said_gone = false;
-  else if (!_live.changed.empty() && !std::exchange(_live.said_gone, true))
+  else if (live_to_settle() && !std::exchange(_live.said_gone, true))
     say(Said::By::Terminal, "", std::format("What you changed live stands in {}, and no place shows it any more: `live {}` does, and `live {} back --all` takes it back.", one_line_of(_live.of), _live.of, _live.of));
 }
 
@@ -446,10 +446,14 @@ Page Terminal::living_data(int place) {
   return page;
 }
 
+bool Terminal::live_to_settle() const {
+  return std::ranges::any_of(_live.changed, [this](const LiveChange& c) { return !live_setting(c.path); });
+}
+
 /// Before a place goes, or is for something else: whether what stands changed has to be asked about there first. `then` is what was
 /// meant, and is done once that is settled. Nothing is asked while another place shows the same.
 bool Terminal::leave_live(int place, std::function<void()> then) {
-  if (holds(place).what(place) != "live" || _live.changed.empty()) return false;
+  if (holds(place).what(place) != "live" || !live_to_settle()) return false;
   if (std::ranges::any_of(_in, [&](const auto& each) { return each.first != place && each.first != over_all && holds(each.first).what(each.first) == "live"; })) return false;
   _live.leaving = place, _live.then = std::move(then), _live.said.clear(), _live.writes.clear();
   if (_edit) leave_edit(); // the keys are the question's

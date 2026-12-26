@@ -47,7 +47,7 @@
     {
      "say": "Look where the foes are. Then type `restart`.",
      "done": {"anew": true},
-     "so": "The same wave, at the same step. It is the same after your PC was off."}]},
+     "so": "The same wave, at the same step. Your PC could have been off in between."}]},
   {
    "id": "letters",
    "title": "The house is yours",

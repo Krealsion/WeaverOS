@@ -43,7 +43,8 @@ def main():
         desk.there.submit(lambda: apart.u.PostMessageW(d, what, w, l)).result()
 
     def asks():
-        return until(lambda: dialog() is not None, 10)
+        """It is up, and has been for long enough to be read: before that it takes no yes and no no."""
+        return until(lambda: dialog() is not None, 10) and time.sleep(0.9) is None
 
     def turn():
         """To `More about it` or `Less`, as somebody does who has no mouse: from Cancel to the link beside it, and a space."""
@@ -89,6 +90,10 @@ def main():
         c.that("and the dialog that asked the same goes by itself", until(lambda: dialog() is None, 4))
         w.close()
         s.guest("load", "third", s.lib(PIECE, "third.dll"))
+        until(lambda: dialog() is not None, 10, every=0.01)
+        post(CLICK, ALLOW), post(CLICK, DENY)
+        time.sleep(0.4)
+        c.that("a press that was on its way as it came up is no answer", dialog() is not None and "third" not in s.rules() and not s.runs("third"), (s.rules(), s.guest("status")))
         asks()
         post(CLICK, ALLOW)
         c.that("the dialog's first button allows", until(lambda: s.runs("third")), s.guest("status"))

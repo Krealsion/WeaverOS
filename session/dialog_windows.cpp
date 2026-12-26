@@ -81,14 +81,14 @@ struct Shown {
   std::mutex* m = nullptr;
   Page first, whole;
   Page* at = nullptr;
-  ULONGLONG turned = 0; ///< when the other page was asked for, and then when it came up
+  ULONGLONG turned = 0; ///< when the page that is shown came up; before that, when it was asked for
   NOTIFYICONDATAW icon{};
   bool notified = false;
 };
 
-/// Milliseconds after a page was turned in which no button is taken: a second click where "More about it" was meets a button
-/// that has just come there.
-constexpr ULONGLONG a_moment = 700;
+/// Milliseconds after a page came up in which no button is taken but Cancel: a click that was on its way, to what the window came over, or a second one where
+/// "More about it" was, meets a button that has just come there. ask/sheet.hpp has the same for Linux.
+constexpr ULONGLONG a_moment = 800;
 
 /// Where a dialog has links, `<a` in what it says begins one, also in the words of whoever made what is asked about.
 std::wstring no_links(const std::wstring& words) {
@@ -149,6 +149,7 @@ void keep_on_screen(HWND hwnd) {
 HRESULT CALLBACK on_dialog(HWND hwnd, UINT what, WPARAM w, LPARAM, LONG_PTR data) {
   auto* shown = reinterpret_cast<Shown*>(data);
   if (what == TDN_CREATED) {
+    shown->turned = ::GetTickCount64();
     // To the front, and said beside the clock: the person may be looking at something else.
     ::SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
     ::SetForegroundWindow(hwnd);
@@ -176,7 +177,7 @@ HRESULT CALLBACK on_dialog(HWND hwnd, UINT what, WPARAM w, LPARAM, LONG_PTR data
     keep_on_screen(hwnd);
   } else if (what == TDN_BUTTON_CLICKED) {
     if (!shown->at->has(w)) return S_FALSE; // no button that stands there
-    if (w != IDCANCEL && shown->turned != 0 && ::GetTickCount64() - shown->turned < a_moment) return S_FALSE;
+    if (w != IDCANCEL && ::GetTickCount64() - shown->turned < a_moment) return S_FALSE;
   } else if (what == TDN_TIMER) {
     // The session is ending or handing over, or it was decided as root: the dialog closes, and nothing is decided.
     std::lock_guard lock(*shown->m);

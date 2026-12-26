@@ -871,7 +871,7 @@ void Terminal::do_here(const Resolved& r) {
     return without_desk(word.c_str(), word == "restart now", [this, open, args] { _desk_again = open, then_kit("restart", args); });
   }
   if (word == "face") return face(r.given.front());
-  if (word == "live") return live(r.given.front());
+  if (word == "live") return live(r.given.front(), false); // whoever types goes on typing
   if (word == "show") return show(r.given.front());
   if (word.starts_with("alias")) return alias(r);
   if (word == "shell") { // what belongs together goes there together, and each is entered there

@@ -485,6 +485,7 @@ private:
     std::optional<End> ends;
     std::chrono::steady_clock::time_point sure_until{};
     bool wrong = false;
+    int opened = 0;   ///< the place that was opened for whoever types at the line, until it is known whether it is in sight
     int leaving = -1; ///< the place that is about to go, or to be something else
     std::function<void()> then; ///< and that, once what stands changed is settled
     bool said_gone = false;     ///< that no place shows it any more
@@ -496,7 +497,7 @@ private:
   std::vector<std::string> _live_all; ///< the application of each change that stands anywhere, for the place that says how it is
   std::uint64_t _live_all_ask = 0;
   int _live_all_since = 9;
-  void live(const std::string& name); ///< the command
+  void live(const std::string& name, bool go = true); ///< the command; `go`: the keys go to its place
   bool live_shown() const;
   void look_at_live(double dt);
   void send_live();

@@ -224,7 +224,7 @@ You need no session to answer. What you say is kept in `terminal\answers.jsonl`,
 
 ### Live
 
-`live garden` shows what the garden keeps, as it is now, in a place beside your line. A frame with the word *live* lies on the garden's own window as long as you look, in the colour that
+`live garden` shows what the garden keeps, as it is now, in a place beside your line, and you go on typing at the line. A click there, or its number, has the keys go to it. A frame with the word *live* lies on the garden's own window as long as you look, in the colour that
 [your theme](themes.md) has for what you had better look at. Both are drawn by WeaverOS, and nothing has to be built into an application for it: what it keeps over a restart has names, and those are what you see.
 
 What stands in a box can be changed, and it counts at once in the application itself. Drag a number to the right for more and to the left for less, click in the box to write another, or go to it with the arrows:

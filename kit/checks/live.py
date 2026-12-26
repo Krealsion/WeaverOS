@@ -353,8 +353,17 @@ class Seat(terminal.Part):
         t.key(face.F11)  # where all of it is in sight: a strip has room for a few rows
         t.until(lambda: t.shows()["full"])
         t.enter("live lively")
-        self.that("`live lively` opens a place beside the line, with the keys in it", t.until(lambda: t.shows()["at"] == "live" and "count" in self.words()), t.shows()["places"])
+        self.that("`live lively` opens a place beside the line", t.until(lambda: "live" in face.what(t) and "count" in self.words()), t.shows()["places"])
+        t.type("and on")
+        self.that("and whoever typed that types on at the line", t.until(lambda: t.shows()["line"] == "and on" and t.shows()["at"] == "you"), (t.shows()["line"], t.shows()["at"]))
+        t.clear()
+        self.goes()
         return t
+
+    def goes(self):
+        """To the place, by its number."""
+        self.t.key(panels.digit(face.what(self.t).index("live") + 1), apart.ALT)
+        self.that("its number has the keys go there", self.t.until(lambda: self.t.shows()["at"] == "live"), self.t.shows()["at"])
 
     def words(self):
         return face.words(self.t, "live")

@@ -48,7 +48,7 @@ std::optional<double> number(const std::string& s) {
 } // namespace
 
 /// `live garden`: in the place that shows such things, in whichever window that stands, or in one that is made beside the line.
-void Terminal::live(const std::string& name) {
+void Terminal::live(const std::string& name, bool go) {
   if (small(_live.of) != small(name)) look_into(name);
   int at = 0;
   for (const int place : places_in_order())
@@ -61,7 +61,11 @@ void Terminal::live(const std::string& name) {
     changed("Live beside your line", was);
   }
   if (_in.contains(at)) _in[at].settings = false;
-  go_to(at);
+  if (go) return go_to(at);
+  // In sight, and no more: the next line that is typed is for the line.
+  if (holds(at).minimised(at)) minimise(at, false), go_to(arrangement().you());
+  if (_alone && _alone != at && window_of(at) == 0) _alone = 0;
+  _live.opened = at, _pages_old = true;
 }
 /// Another application, or none: what is still on its way about the one before is nobody's any more. Were it heard, it would be
 /// taken for the answer that is waited for now, and be asked for again, and so on.
@@ -85,6 +89,11 @@ void Terminal::live_places_changed() {
 
 void Terminal::look_at_live(double dt) {
   _live.since += dt;
+  if (_live.opened && _in.contains(_live.opened))
+    if (const int at = std::exchange(_live.opened, 0); _in[at].away) {
+      const std::vector<int> all = places_in_order();
+      notice("there is no room for Live beside your line: " + mark_of_number(std::size_t(std::ranges::find(all, at) - all.begin()) + 1) + " shows it");
+    }
   if (!live_shown() || _live.of.empty() || !_link || !_stood.connected) return;
   send_live();
   // The frame around the application has the colour of this window's theme: with another one it is asked anew.

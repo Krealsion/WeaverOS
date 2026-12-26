@@ -410,6 +410,14 @@ def hand(p):
     p.that("also one that goes on under the hand, and that is one change too", t.until(lambda: "by you" in p.row("ball")) and "changed live: 2" in p.words().splitlines()[0], p.words())
     still = p.row("ball")
     p.that("which goes on from there", t.until(lambda: p.row("ball") != still), still)
+    p.choose("dry"), time.sleep(0.5)  # so that it is in sight
+    at = next(s for x in t.shows()["places"] if x["what"] == "live" for s in x["spots"] if re.match(r"\W*dry  ", s[0]) and not s[0].startswith("["))
+    for _ in range(3):
+        t.click(p.box("dry")[0] + 0.55 * (2 * at[1] - p.box("dry")[0] - 30), at[2])  # far from its box, and still in its row
+        time.sleep(0.4)
+    p.that("a click on the row of a yes or no changes nothing in what runs", "  yes" in p.row("dry") and p.row("dry").startswith(">"), p.row("dry"))
+    t.click(*p.box("dry"))
+    p.that("and one in its box does", t.until(lambda: "  no" in p.row("dry")), p.row("dry"))
     p.choose("lies"), time.sleep(0.3)  # so that it is in sight
     face.click(t, "live", "lies  ")
     p.that("a click on a group opens it", t.until(lambda: p.row("a/b")), p.words())

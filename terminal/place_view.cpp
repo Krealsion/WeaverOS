@@ -391,6 +391,7 @@ public:
   std::string words() const override { return _r.column ? _r.name + "  " + all : all; }
   /// The box with its value, for a check; nothing when there is none.
   Rectangle taken_at() const { return _r.takes ? const_cast<RowLine*>(this)->box_of() : Rectangle{}; }
+  const std::string& row() const { return _r.id; }
   RowLine(const PageRow& r, std::function<bool()> live) : Words(r.words, r.column ? std::string{} : r.name), _r(r), _live(std::move(live)) { tone = r.tone, most = r.rows, heavy = r.tone == PageRow::Tone::Strong; if (r.dressed) dress(); }
 
 protected:
@@ -729,6 +730,17 @@ Letter* letter_in(Layout& l) {
   return nullptr;
 }
 } // namespace
+
+bool PlaceView::at_box(const std::string& id) const {
+  bool is = false;
+  const auto walk = [&](auto& self, const Layout& l) -> void {
+    for (std::size_t i = 0; i < l.count(); ++i)
+      if (const auto* inner = dynamic_cast<const Layout*>(&l.child(i))) self(self, *inner);
+      else if (const auto* row = dynamic_cast<const RowLine*>(&l.child(i))) is |= row->row() == id && ui() && row->taken_at().contains(ui()->mouse());
+  };
+  walk(walk, *this);
+  return is;
+}
 
 std::optional<int> PlaceView::many_things() const {
   const Letter* l = letter_in(const_cast<PlaceView&>(*this));

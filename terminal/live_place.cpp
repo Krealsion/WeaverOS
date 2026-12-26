@@ -379,14 +379,16 @@ bool Terminal::live_hears(int place, const Stroke& s) {
   return false;
 }
 
-/// A click on a row: a group opens and closes, and a value that is chosen already is written.
+/// A click on a row: a group opens and closes, and of a value it stands there what can be done with it. Nothing that runs is changed
+/// by that. In the box that has the value the click is for that: it is written there, and a yes becomes a no.
 void Terminal::live_clicked(int place, const std::string& path) {
   const LiveValue* v = live_value(path);
   InPlace& in = _in[place];
   if (v && v->group()) _live.open.contains(path) ? void(_live.open.erase(path)) : void(_live.open.insert(path));
-  else if (v && in.chosen == path && !v->fixed && Clock::now() - _live.dragged_at > std::chrono::milliseconds(300)) return v->yes_or_no() ? step_live(path, 1) : write_live(place, path);
+  const bool box = v && !v->group() && !v->fixed && in.view->at_box(path) && Clock::now() - _live.dragged_at > std::chrono::milliseconds(300);
   in.chosen = path;
   go_to(place);
+  if (box) v->yes_or_no() ? step_live(path, 1) : write_live(place, path);
 }
 
 } // namespace terminal

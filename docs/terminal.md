@@ -220,7 +220,7 @@ You need no session to answer. What you say is kept in `terminal\answers.jsonl`,
 `live garden` shows what the garden keeps, as it is now, in a place beside your line. A frame with the word *live* lies on the garden's own window as long as you look, in the colour that
 [your theme](themes.md) has for what you had better look at. Both are drawn by WeaverOS, and nothing has to be built into an application for it: what it keeps over a restart has names, and those are what you see.
 
-What stands in a box can be changed, and it counts at once in the application itself. Drag a number to the right for more and to the left for less, or go to it with the arrows:
+What stands in a box can be changed, and it counts at once in the application itself. Drag a number to the right for more and to the left for less, click in the box to write another, or go to it with the arrows:
 
 | Key | What it does |
 |---|---|
@@ -286,6 +286,7 @@ deletes anything, but for a button that says so.
 | Agents | shows what that one is at, or what you wrote to each other |
 | Decisions | opens it, with its answers |
 | Status | brings that application to the front, also from where it was put away |
+| Live | shows what can be done with that value. In the box that has it a click writes another one there, or makes a yes a no |
 
 | Key | What it does |
 |---|---|

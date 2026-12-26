@@ -14,6 +14,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import trial  # noqa: E402
 from terminal import PIECE, Part, apart  # noqa: E402
 from trial import PROGRAM, client, own, system, until, where  # noqa: E402
 
@@ -90,7 +91,7 @@ class Desk(Part):
 
     def rises(self, what):
         """Windows makes it the active one, as at a click, by which it comes over all others: so it does where its program may
-        have the front, as the session's here. For any other it is asked to lie over all, and then no longer, which nobody is denied."""
+        have the front. For any other it is asked to lie over all, and then no longer, which nobody is denied."""
         h = self.handle(what)
 
         def pair():
@@ -109,8 +110,7 @@ class Desk(Part):
             u.AttachThreadInput(mine, its, False)
             if now != h:
                 raise OSError("it was not made the active one")
-            if what == "desk":
-                pair()
+            pair()
         self.there(do)
 
     def has_keys(self, what):
@@ -240,6 +240,18 @@ def whole(p):
     p.that("one beside the desk goes with it", t.until(lambda: p.order() == []), p.order())
     t.hotkey()
     p.that("and comes with it", t.until(lambda: sorted(p.order()) == ["desk", "one", "two"] and p.order()[-1] == "desk"), p.order())
+    # A session that is long at something, as one that loads a game: whoever presses the key does not wait for it.
+    trial.suspend(p.pid, True)
+    try:
+        t.hotkey()
+        gone = t.until(lambda: "desk" not in p.order(), 1)
+        t.hotkey()
+        began = time.monotonic()
+        back = t.until(lambda: "desk" in p.order(), 1)
+        p.that("while the session stands still the desk goes and comes all the same", gone and back, (gone, back, time.monotonic() - began))
+    finally:
+        trial.suspend(p.pid, False)
+    p.that("and its windows come over it once it goes on", t.until(lambda: sorted(p.order()) == ["desk", "one", "two"] and p.order()[-1] == "desk"), p.order())
 
 
 def stands(p):

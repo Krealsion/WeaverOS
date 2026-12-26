@@ -127,16 +127,18 @@ struct Layers::Impl {
     for (const HWND w : std::exchange(with_it, {}))
       if (::IsWindow(w) && !::IsWindowVisible(w)) all.push_back(w), shown.insert(w);
     ++lifts;
+    std::set<DWORD> busy; // asked once, and not for each of its windows
+    const auto hears = [&](HWND w) { return !busy.contains(process_of(w)) && (answers(w) || (busy.insert(process_of(w)), false)); };
     // From the top down, each below the one before it and the desk last: it covers none of them on its way.
     HWND after = HWND_TOP;
     for (const HWND w : all)
       if (covers(w)) below.push_back(w);
-      else if (!answers(w)) late.push_back(w);
+      else if (!hears(w)) late.push_back(w);
       else if (put(w, after, SWP_SHOWWINDOW)) after = w;
     if (!put(desk, after)) put(desk, HWND_TOP);
     after = desk;
     for (const HWND w : below)
-      if (!answers(w)) late.push_back(w);
+      if (!hears(w)) late.push_back(w);
       else if (put(w, after, SWP_SHOWWINDOW)) after = w;
     for (const HWND w : late | std::views::reverse) ::SetWindowPos(w, covers(w) ? desk : HWND_TOP, 0, 0, 0, 0, stays | SWP_SHOWWINDOW | SWP_ASYNCWINDOWPOS);
     --lifts;

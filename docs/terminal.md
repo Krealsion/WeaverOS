@@ -105,7 +105,7 @@ An agent can mark a letter as an alert: something you have to know now, and not 
 leaves the keyboard where it is and makes no sound. A click on it, or `Ctrl+Shift+A`, shows that letter whole, and with it the button is gone; the agent hears that you saw it, and when. A letter that you open in another way was seen as well. With more than
 one the button shows the oldest first, and one that has waited for some minutes stands first in [Decisions](#decisions) too.
 
-Whose alerts you see is yours to say: `alerts = ada, grace` in [your file](options.md). While you say nothing it is the agent that your sentences go to. Everybody else's alert is a letter like any other, and with `alerts = nobody` all are.
+`alerts` lists those for you and those from you, each with when it was seen. Whose alerts you see is yours to say: `alerts = ada, grace` in [your file](options.md). While you say nothing it is the agent that your sentences go to. Everybody else's alert is a letter like any other, and with `alerts = nobody` all are.
 
 ## The words
 

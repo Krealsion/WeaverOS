@@ -107,6 +107,16 @@ Lines show_letters(const loom::Value& v) {
   if (out.empty()) out.push_back("no letters");
   return out;
 }
+Lines show_alerts(const loom::Value& v) {
+  Lines out;
+  for (const loom::Cell& c : list(v, "all")) {
+    const loom::Value& a = *c.as_message();
+    const std::string seen = text(a, "seen");
+    out.push_back(std::format("#{} {} {} -> {}: {}  [{}]", whole(a, "n"), text(a, "at"), text(a, "from"), text(a, "to"), lines_of(text(a, "text")).front(), seen.empty() ? "not seen yet" : "seen " + seen));
+  }
+  if (out.empty()) out.push_back("no alerts");
+  return out;
+}
 Lines show_said(const loom::Value& v) { return lines_of((yes(v, "ok") ? "" : "refused: ") + text(v, "words")); }
 Lines show_people(const loom::Value& v) {
   Lines out;
@@ -203,6 +213,7 @@ const std::vector<Command>& commands() {
        {{"to"}, {"about", What::Word, "", false, "--about"}, tag, {"text", What::Rest}}, show_said},
       {"mail", "the letters you may read, or a conversation whole", mail, "living.mail.Take",
        {{"since", What::Number, "0", false, "--since"}, {"about", What::Word, "", false, "--about"}, tag}, show_letters},
+      {"alerts", "the letters that call somebody, for you and from you, each with when it was seen", mail, "living.mail.LookAlerts", {tag}, show_alerts, 30, 1, {{"hears", "false"}}},
       {"store-put", "keep a value under a key in your own private space", store, "living.store.Put",
        {{"key"}, {"shape", What::Word, "", false, "--shape"}, tag, {"value", What::Rest}}, show_said},
       {"store-get", "what your own private space keeps under a key", store, "living.store.Get", {{"key"}, tag}, show_got},

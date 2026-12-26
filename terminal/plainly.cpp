@@ -141,6 +141,7 @@ const std::map<std::string, std::function<Row(Saying&)>>& sentences() {
       {"keep", [](Saying&) { return Row{"saves what every application keeps, now", "all of them go on"}; }},
       {"post", [](Saying& s) { return Row{"goes to " + s.words("to") + " as a letter" + (s.given("about") ? ", about " + s.of("about") : "") + ": " + s.words("text"), "nobody can call it back"}; }},
       {"mail", [](Saying& s) { return Row{std::string("shows the letters that you may read") + (s.given("about") ? ", about " + s.of("about") : "") + (s.given("since") ? ", after number " + s.of("since") : ""), looks}; }},
+      {"alerts", [](Saying&) { return Row{"shows the letters that call somebody, for you and from you, each with when it was seen", looks}; }},
       {"store-put", [](Saying& s) { return Row{"keeps under " + s.of("key") + " in your own private space" + (s.given("shape") ? ", as " + s.of("shape") : "") + ": " + s.words("value"), "what stood there before is gone"}; }},
       {"store-get", [](Saying& s) { return Row{"shows what your own private space keeps under " + s.of("key"), looks}; }},
       {"store-keys", [](Saying& s) { return Row{"lists the keys of your own private space" + (s.given("prefix") ? " that begin with " + s.of("prefix") : ""), looks}; }},

@@ -219,7 +219,7 @@ Resolved command(Resolved r, const Command& c, const std::string& line, const st
     loom::Value v(shape);
     for (const auto& [name, is] : c.fixed) {
       const loom::Field* field = shape->find(name);
-      if (field) v.set(name, field->type.kind == loom::Kind::Int ? loom::Cell::integer(std::strtoll(is.c_str(), nullptr, 10)) : loom::Cell::text(is));
+      if (field) v.set(name, field->type.kind == loom::Kind::Int ? loom::Cell::integer(std::strtoll(is.c_str(), nullptr, 10)) : field->type.kind == loom::Kind::Bool ? loom::Cell::boolean(is == "true") : loom::Cell::text(is));
     }
     for (auto& [w, given] : f.given) {
       const loom::Field* field = shape->find(w->field);
@@ -442,6 +442,7 @@ Resolved resolve(const std::string& typed, const Around& a) {
   const std::string first = words.front().quoted ? "" : words.front().text;
   const std::string behind = first == "show" ? line.substr(words.front().end) : "";
   const bool said = (first == "close" && words.size() > 2) // "close the door, please", and "push the branch when it is done"
+                    || ((first == "alerts" || first == "alert") && words.size() > 1 && !words[1].text.starts_with("-")) // "alerts would be nice, too", and "alert me when it is done"
                     || (first == "show" && to_show(behind).what == ToShow::What::Nothing) // "show me what you did"
                     || (first != "logs" && first != "needs" && opens_in_a_tab(first) && words.size() > 1 && !words[1].text.starts_with("-"));
   if (std::string why, right = through.empty() ? meant_of_application(line, words, a, &why) : ""; !right.empty())

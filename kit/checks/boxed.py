@@ -634,7 +634,17 @@ def life(c, boxed_from):
         c.that("one that has much to do, and is always behind, goes on", s.guest("notes", "box").count("stopped") == faults and "stopped" not in s.guest("status"), s.guest("notes", "box"))
         s.guest("do", "box", "press:Q")
         s.guest("do", "box", "press:H")
-        c.that("one that leaves nobody any time is stopped", until(lambda: "it held up all the others" in s.guest("notes", "box"), 45), s.guest("notes", "box"))
+        again, lost = "it goes on from before that step", s.guest("notes", "box").count("it goes on from before that step")
+
+        def held_up():
+            """On a busy PC its step may count as one that the clock is to blame for: then the press is gone with it, and it is pressed again."""
+            nonlocal lost
+            now = s.guest("notes", "box")
+            if now.count(again) > lost:
+                lost = now.count(again)
+                s.guest("do", "box", "press:H")
+            return "it held up all the others" in now
+        c.that("one that leaves nobody any time is stopped", until(held_up, 45), s.guest("notes", "box"))
         c.that("and all is quick again", (lambda t: words("other")[:1] == ["Count: 0"] and own.soon(t, 2))(time.monotonic()), s.guest("status"))
         said = [s.guest("drive", "box", what) for what in ("play", "step", "again")]
         c.that("nobody sets it going again but by `reload`, and that is said", all("`reload box` begins it anew" in x for x in said), said)

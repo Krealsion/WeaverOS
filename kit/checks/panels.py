@@ -531,7 +531,7 @@ def arrange(p):
     t = p.begin()
     t.type("half a line")
     t.key(F4)
-    p.that("F4 says in one word which mode it is, also in the strip", t.until(lambda: t.shows()["editing"] and t.shows()["voice"] == "ARRANGING") and t.shows()["chosen"] == "you", (t.shows()["voice"], t.shows()["chosen"]))
+    p.that("F4 says in one word which mode it is, also in the strip", t.until(lambda: t.shows()["editing"] and t.shows()["voice"] == "MAKING EDITS") and t.shows()["chosen"] == "you", (t.shows()["voice"], t.shows()["chosen"]))
     t.send(1, "xwq")
     t.send(1, "z")
     p.that("the letters are the mode's then, and none of them takes the line away", own.stays(lambda: t.shows()["line"] == "half a line" and what(t) == ["you"], 0.4), (t.shows()["line"], what(t)))

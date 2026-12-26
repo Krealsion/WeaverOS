@@ -270,7 +270,7 @@ the same whether it is up or down, so `Alt+2` brings back what was `Alt+2`. A pl
 
 The place where you type has settings and maximise, and neither of the others.
 
-**`F4` takes hold of all of it.** The window draws in a little, its frame changes its colour, and the top says `ARRANGING`. Then
+**`F4` takes hold of all of it.** The window draws in a little, its frame changes its colour, and the top says `MAKING EDITS`. Then
 
 - a place is dragged from anywhere in it, and what can stand in one is dragged in from the row below, or put in by `r` and `b`;
 - a click, an arrow, a number or `Tab` chooses a place or a line, and the row below says what can be done with that one: its options, something else there, taking it out;

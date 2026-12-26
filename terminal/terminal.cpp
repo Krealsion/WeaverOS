@@ -186,7 +186,7 @@ Terminal::Terminal() {
   auto& head = root.add<Layout>().horizontal().spacing(head_between).width(fill());
   // Whose the keys are now, in the terminal's own look: no program can draw up here.
   head.add<Text>([this] {
-    if (_edit && !window_with_keys()) return std::string("ARRANGING");
+    if (_edit && !window_with_keys()) return std::string("MAKING EDITS");
     if (const int at = at_place(); at != arrangement().you()) return "YOU, in " + (at == over_all ? over_name() : widget_named(holds(at).what(at))->name);
     return _front < 0 ? std::string("YOU") : std::string("PROGRAM");
   }).font("machine:monospace bold").color([this] { return _edit && !window_with_keys() ? amber(theme) : _front < 0 || at_place() != arrangement().you() ? theme.text : theme.accent; }).name("voice");

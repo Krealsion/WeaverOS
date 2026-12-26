@@ -14,7 +14,7 @@ from face import LEFT, MINUS, PLUS, RIGHT, apart_by, digit, what, words  # noqa:
 from terminal import Part, apart  # noqa: E402
 from trial import own, system, until  # noqa: E402,F401
 
-Z, Y = 29, 28
+Z, Y, SPACE = 29, 28, 44
 
 
 def file_of(p, full=False):
@@ -860,6 +860,8 @@ def alone(p):
     t.until(lambda: t.shows()["editing"])
     time.sleep(0.4)
     t.send(1, "2")
+    t.key(SPACE, apart.CTRL)
+    p.that("no letter stands beside what a click would not do there", own.stays(lambda: not t.shows()["takes"], 0.6) and t.shows()["editing"], t.shows()["takes"])
     p.that("a place that is chosen says what it is made of, its ground first", t.until(lambda: made(t, "Its ground")) and t.shows()["palette"][0][0] == "Its ground" and made(t, "Words") and made(t, "Its title") and everywhere(t) is False, t.shows()["palette"])
     if system.WINDOWS:
         time.sleep(0.4)

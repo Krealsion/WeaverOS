@@ -7,6 +7,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -250,7 +251,7 @@ def built(c):
             code = weaveros.built_quietly([sys.executable, "-c", does], {**os.environ}, time.time() - 75, True)
         return code, out.getvalue()
     code, said = goes("print('  a.cpp'); print('  b.cpp')")
-    c.that("what the compiler says is in a file, and a row says how long it has been", code == 0 and said == "::now building WeaverOS: 75 s\n" and open(c.t.path("clone/build/update.txt")).read() == "  a.cpp\n  b.cpp\n", said)
+    c.that("what the compiler says is in a file, and a row says how long it has been", code == 0 and re.fullmatch(r"::now building WeaverOS: 7[5-9] s\n", said) and open(c.t.path("clone/build/update.txt")).read() == "  a.cpp\n  b.cpp\n", said)
     code, said = goes("print('  a.cpp'); print('a.cpp(3,1): error C2065: no such thing'); print('a.cpp(3,1): error C2065: no such thing'); raise SystemExit(1)")
     c.that("what is wrong is said once, and where the rest is", code == 1 and said.count("error C2065") == 1 and "All that the compiler said: " in said and "\n  a.cpp" not in said, said)
     began = time.time() - 200

@@ -6,6 +6,10 @@
 // the whole screen it is the desk, which goes and comes with all windows that lie over it. So the sign is of a window of its own.
 // It is minimized for as long as it is there and never opens: whoever clicks the sign, or picks it by Alt+Tab, gets the terminal,
 // as by the hotkey. It takes no key from anybody, and moves no other window.
+//
+// It lives on a thread of its own. Windows makes a window minimized, or minimizes it, for one program after the other, and whoever
+// asks for it stands still until it is done: a second on a quiet PC, and up to 42 were seen on a busy one. On the terminal's own
+// thread neither the hotkey nor a key nor a letter would be heard for so long. Here only the sign comes later.
 
 #include <functional>
 #include <memory>
@@ -15,9 +19,11 @@ namespace terminal {
 
 class Sign {
 public:
-  /// Made on the thread that hears of the program's windows, and all of it is said there. `picked`: somebody wants what it stands for.
-  /// Whoever brings that takes the sign away then, by `goes`.
-  explicit Sign(std::function<void()> picked);
+  /// It is made ready at once, and nothing of it is seen. `picked`: somebody wants what it stands for. That is said on the sign's
+  /// thread. Whoever brings that takes the sign away then, by `goes`.
+  /// `before`: asked on that thread before the window is made, by a check. It takes as long there as Windows may, or says that there
+  /// is to be none.
+  explicit Sign(std::function<void()> picked, std::function<bool()> before = {});
   ~Sign();
   Sign(const Sign&) = delete;
   Sign& operator=(const Sign&) = delete;
@@ -26,7 +32,7 @@ public:
 
 private:
   struct Impl;
-  std::unique_ptr<Impl> _;
+  std::shared_ptr<Impl> _;
 };
 
 } // namespace terminal

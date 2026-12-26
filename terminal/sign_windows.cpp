@@ -6,6 +6,8 @@
 #define NOMINMAX
 #include <windows.h>
 
+#include <mutex>
+#include <thread>
 #include <utility>
 
 namespace terminal {
@@ -15,9 +17,19 @@ constexpr UINT it_was_picked = WM_APP + 1;
 constexpr const wchar_t* class_name = L"WeaverOS sign";
 } // namespace
 
+/// Its thread has it as well, and may have it longer: it is not waited for where it stands still.
 struct Sign::Impl {
   std::function<void()> picked;
-  HWND window = nullptr;
+  std::function<bool()> before;
+  const HANDLE news = ::CreateEventW(nullptr, FALSE, FALSE, nullptr);
+  std::mutex m; // the two rows below: how it is to be
+  std::wstring words;
+  bool there = false, anew = false, over = false, told = false; ///< the last: there is something new in them
+  HWND window = nullptr; ///< the thread's own
+
+  ~Impl() {
+    if (news) ::CloseHandle(news);
+  }
 
   static LRESULT CALLBACK hear(HWND w, UINT m, WPARAM a, LPARAM b) {
     auto* const self = reinterpret_cast<Impl*>(::GetWindowLongPtrW(w, GWLP_USERDATA));
@@ -29,29 +41,59 @@ struct Sign::Impl {
     }
     return ::DefWindowProcW(w, m, a, b);
   }
+
+  void work() {
+    WNDCLASSW c{};
+    c.lpfnWndProc = hear, c.hInstance = ::GetModuleHandleW(nullptr), c.lpszClassName = class_name, c.hIcon = ::LoadIconW(c.hInstance, MAKEINTRESOURCEW(1));
+    ::RegisterClassW(&c);
+    if (before && !before()) return;
+    // Minimized from the first, and before anybody calls: this is what may take long, and not the showing.
+    window = ::CreateWindowExW(WS_EX_APPWINDOW, class_name, L"", WS_OVERLAPPED | WS_SYSMENU | WS_MINIMIZEBOX | WS_MINIMIZE, 0, 0, 200, 100, nullptr, nullptr, c.hInstance, nullptr);
+    if (!window) return;
+    ::SetWindowLongPtrW(window, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(this));
+    while (is_as_wanted()) {
+      (void)::MsgWaitForMultipleObjectsEx(1, &news, INFINITE, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+      for (MSG each; ::PeekMessageW(&each, nullptr, 0, 0, PM_REMOVE);) ::DispatchMessageW(&each);
+    }
+    ::DestroyWindow(window);
+  }
+  /// Whether there is to be one at all, still.
+  bool is_as_wanted() {
+    std::wstring says;
+    bool stands = false, fresh = false;
+    {
+      const std::lock_guard lock(m);
+      if (over) return false;
+      if (!told) return true;
+      told = false, says = words, stands = there, fresh = std::exchange(anew, false);
+    }
+    const bool stood = ::IsWindowVisible(window);
+    if (!stands) return stood ? ::ShowWindow(window, SW_HIDE) : FALSE, true;
+    ::SetWindowTextW(window, says.c_str());
+    if (!stood) ::ShowWindow(window, SW_SHOWNA);
+    FLASHWINFO how{sizeof how, window, FLASHW_TRAY, fresh ? 3u : 1u, 0}; // and stays lit after them
+    if (fresh || !stood) ::FlashWindowEx(&how);
+    return true;
+  }
 };
 
-Sign::Sign(std::function<void()> picked) : _(std::make_unique<Impl>()) {
-  _->picked = std::move(picked);
-  WNDCLASSW c{};
-  c.lpfnWndProc = Impl::hear, c.hInstance = ::GetModuleHandleW(nullptr), c.lpszClassName = class_name, c.hIcon = ::LoadIconW(c.hInstance, MAKEINTRESOURCEW(1));
-  ::RegisterClassW(&c);
-  _->window = ::CreateWindowExW(WS_EX_APPWINDOW, class_name, L"", WS_OVERLAPPED | WS_SYSMENU | WS_MINIMIZEBOX, 0, 0, 200, 100, nullptr, nullptr, c.hInstance, nullptr);
-  if (_->window) ::SetWindowLongPtrW(_->window, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(_.get()));
+Sign::Sign(std::function<void()> picked, std::function<bool()> before) : _(std::make_shared<Impl>()) {
+  _->picked = std::move(picked), _->before = std::move(before);
+  if (_->news) std::thread([its = _] { its->work(); }).detach();
 }
 Sign::~Sign() {
-  if (_->window) ::DestroyWindow(_->window);
+  const std::lock_guard lock(_->m);
+  _->over = true, (void)::SetEvent(_->news);
 }
 void Sign::stands(const std::string& words, bool anew) {
-  if (!_->window) return;
-  ::SetWindowTextW(_->window, zen::detail::path_of(words + "  \xc2\xb7  WeaverOS").c_str());
-  const bool there = ::IsWindowVisible(_->window);
-  if (!there) ::ShowWindow(_->window, SW_SHOWMINNOACTIVE);
-  FLASHWINFO how{sizeof how, _->window, FLASHW_TRAY, anew ? 3u : 1u, 0}; // and stays lit after them
-  if (anew || !there) ::FlashWindowEx(&how);
+  const std::lock_guard lock(_->m);
+  _->words = zen::detail::path_of(words + "  \xc2\xb7  WeaverOS").wstring(), _->there = true, _->anew = _->anew || anew, _->told = true;
+  (void)::SetEvent(_->news);
 }
 void Sign::goes() {
-  if (_->window && ::IsWindowVisible(_->window)) ::ShowWindow(_->window, SW_HIDE);
+  const std::lock_guard lock(_->m);
+  if (!std::exchange(_->there, false)) return;
+  _->anew = false, _->told = true, (void)::SetEvent(_->news);
 }
 
 } // namespace terminal

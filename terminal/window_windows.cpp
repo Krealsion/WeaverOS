@@ -23,6 +23,7 @@
 #include <algorithm>
 #include <cwctype>
 #include <format>
+#include <fstream>
 #include <mutex>
 #include <thread>
 #include <deque>
@@ -171,6 +172,14 @@ struct Panel::Impl {
     }, reinterpret_cast<LPARAM>(this));
     return window;
   }
+  /// Windows may take long over the sign, and never when one waits for it. So a check says how long, in milliseconds. One that says
+  /// nothing has none: all who ask Windows for such a window wait for one another, and the person at this PC may be one of them.
+  static bool held_by_a_check() {
+    int ms = -1;
+    std::ifstream(Place::here().told.parent_path() / "sign.txt") >> ms;
+    if (ms > 0) ::Sleep(DWORD(std::min(ms, 60'000)));
+    return ms >= 0;
+  }
   void look_at_sign() {
     std::string words;
     bool anew = false;
@@ -178,9 +187,9 @@ struct Panel::Impl {
       std::lock_guard lock(calling);
       words = called, anew = std::exchange(called_anew, false);
     }
-    if (words.empty() || !the_window() || ::IsWindowVisible(window)) return sign ? sign->goes() : void();
-    if (!sign) sign = std::make_unique<Sign>([this] { show(); });
-    sign->stands(words, anew);
+    if (!the_window() || ::IsWindowVisible(window)) return sign ? sign->goes() : void();
+    if (!sign) sign = std::make_unique<Sign>([ear = ear] { (void)::PostMessageW(ear, show_yourself, 0, 0); }, tried ? held_by_a_check : nullptr); // before there is an alert: it may take a while
+    words.empty() ? sign->goes() : sign->stands(words, anew);
   }
   bool in_front() { return the_window() && ::IsWindowVisible(window) && ::GetForegroundWindow() == window; }
   /// Root's window lies over this one, and goes with it.

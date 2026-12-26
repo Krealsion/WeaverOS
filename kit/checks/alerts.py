@@ -1,7 +1,7 @@
 """alerts: an agent calls the person. A letter with a mark on it has a red button at the top of the terminal, in each of its windows,
 until the person saw that letter, and whoever wrote it hears that they did. For core/mail, session/mail.cpp, terminal/alerts and
 alerts_here, and what the guest tool and the agents' tools say of it. On a desktop that is not shown (apart.py)."""
-CHECK = {"seconds": 45, "needs": ["desk"], "parts": {"letter": {"needs": []}, "button": {}, "whose": {}, "places": {}, "stands": {}, "windows": {"needs": ["desk", "windows"]}, "sign": {"needs": ["desk", "windows"]}, "below": {"needs": ["desk", "windows"]}, "pulse": {"needs": ["desk", "windows"], "alone": True}}}
+CHECK = {"seconds": 45, "needs": ["desk"], "parts": {"letter": {"needs": []}, "button": {}, "whose": {}, "places": {}, "stands": {}, "windows": {"needs": ["desk", "windows"]}, "sign": {"needs": ["desk", "windows"]}, "held": {"needs": ["desk", "windows"]}, "below": {"needs": ["desk", "windows"]}, "pulse": {"needs": ["desk", "windows"], "alone": True}}}
 
 import os
 import re
@@ -304,6 +304,27 @@ def signs(t):
     return [(w[1], small(w[0])) for w in t.desktop.windows(t.pid) if w[2] and " alert" in w[1]]
 
 
+def with_a_sign(p, seconds=0):
+    """Before the terminal begins: it is to have its sign, which Windows holds for so long, at the least. In all other checks it has
+    none, as each of them asks Windows to make a window minimized, and all who ask for that at this PC wait for one another."""
+    with open(os.path.join(p.data, "sign.txt"), "w") as f:
+        f.write(str(int(seconds * 1000)))
+
+
+def made(t):
+    """The sign is ready, and not to be seen yet: it takes as long as Windows likes, once, as the terminal is put away the first time.
+    The window is there from the first moment of that. What its thread puts on it as soon as it has it says that it is through."""
+    has = apart.u.GetWindowLongPtrW
+    has.restype, has.argtypes = apart.C.c_ssize_t, [apart.W.HWND, apart.C.c_int]
+
+    def one():
+        what = apart.C.create_unicode_buffer(40)
+        return any(apart.u.GetClassNameW(apart.W.HWND(w[0]), what, 40) and what.value == "WeaverOS sign" and has(w[0], -21) for w in t.desktop.windows(t.pid))
+    began, there = time.monotonic(), own.until(one, 90)
+    print("the sign was ready after %.1f s" % (time.monotonic() - began))
+    return there
+
+
 def tell_sign(t, message, a=0):
     """What Windows says to it: 0x112 with 0xF120, that it was clicked, and 0x10, its cross."""
     w = next(w[0] for w in t.desktop.windows(t.pid) if w[2] and " alert" in w[1])
@@ -317,9 +338,11 @@ def sign(p):
     """While the terminal is put away: its sign in the taskbar, and nothing else is anywhere."""
     sys.path.insert(0, os.path.join(REPO, "kit", "mcp"))
     import agent
+    with_a_sign(p)
     t = p.begin()
     t.key(apart.ESCAPE)
     p.that("Escape puts it away, and it has no sign", t.until(lambda: not t.shown()) and signs(t) == [], signs(t))
+    made(t)
     p.s.guest("post", "joshua", "a letter without a mark", who="vision")
     call(p, "From ada, whom nobody asked for.", who="ada")
     p.that("a letter lights none, nor does an alert of somebody whom the person did not name", own.stays(lambda: signs(t) == [], 1.5), signs(t))
@@ -375,7 +398,7 @@ def sign(p):
     # As it comes with the sign-in: it was never seen.
     t.more = ["--out-of-sight"]
     t.start()
-    p.that("one that began out of sight has the sign for what waits, and does not come up", t.until(lambda: signs(t) == ONE, 12) and not t.shown(), (t.shown(), signs(t)))
+    p.that("one that began out of sight has the sign for what waits, and does not come up", made(t) and t.until(lambda: signs(t) == ONE, 3) and not t.shown(), (t.shown(), signs(t)))
 
 
 def desk_of():
@@ -386,6 +409,7 @@ def desk_of():
 def below_(p):
     """Over the whole screen the terminal is the desk, and goes and comes with all that lies over it."""
     import below
+    with_a_sign(p)
     t = below.begin(p)
     there = lambda: [w for w in p.order() if " alert" not in w]  # noqa: E731
     p.opens("one")
@@ -397,6 +421,7 @@ def below_(p):
     p.lies("one", "desk", below.OTHERS)
     p.key()
     p.that("all of it is put away", t.until(lambda: p.order() == [below.OTHERS]), p.order())
+    made(t)
     call(p, "Please don't push yet.")
     p.that("an alert has its sign, and brings up neither the desk nor a game, nor does it touch another program's window", t.until(lambda: signs(t) == ONE, 3) and own.stays(lambda: there() == [below.OTHERS] and p.box(below.OTHERS) == box, 1.5), (p.order(), signs(t)))
     tell_sign(t, 0x112, 0xF120)
@@ -468,7 +493,47 @@ def pulse(p):
     p.that("the letter is there as before", (press(t), t.until(lambda: "Please don't push yet." in face.words(t, "shown")))[1], t.shows()["at"])
 
 
-PARTS = {"letter": (letter, {}), "button": (button_, {}), "whose": (whose, {}), "places": (places_, {}), "stands": (stands, {}), "windows": (windows_, {}), "sign": (sign, {}), "below": (below_, {}), "pulse": (pulse, {})}
+def held(p):
+    """Windows may hold whoever makes a window minimized, for many seconds, and a sign is one. Only the sign may wait for that."""
+    sys.path.insert(0, os.path.join(REPO, "kit", "mcp"))
+    import agent
+    long = 8 + 4 * own.PATIENCE  # more than all that is asked of it meanwhile may take
+    with_a_sign(p, long)
+    t = p.begin()
+    t.key(apart.ESCAPE)
+    t.until(lambda: not t.shown())
+    began = time.monotonic()  # the sign is made as it is put away for the first time
+    first = call(p, "Please don't push yet.")
+    p.that("while the sign is held it is not there", own.stays(lambda: signs(t) == [], 1), signs(t))
+    a = time.monotonic()
+    t.hotkey()
+    up = t.until(lambda: t.shown() and button(t) == "1 alert \u00b7 vision")
+    p.that("and nothing else is: the hotkey brings the terminal at once, and it has heard the alert", up and own.soon(a, 2), (time.monotonic() - a, t.shown(), button(t)))
+    time.sleep(0.6)
+    t.key(apart.ESCAPE)
+    t.until(lambda: not t.shown())
+    elsewhere = agent.Loom(p.s.home, "joshua", credential="secret-of-joshua")
+    elsewhere.call("living.mail.SeeAlert", {"n": first, "tag": 0}, "living.mail")
+    elsewhere.close()
+    p.that("all of that was while it was held", time.monotonic() - began < long, time.monotonic() - began)
+    p.that("a sign that would come late does not come for an alert that was seen meanwhile", own.stays(lambda: signs(t) == [], began + long + 2 - time.monotonic()), signs(t))
+    call(p, "It is still red.")
+    made(t)
+    p.that("the next one has its sign", t.until(lambda: signs(t) == ONE, 3), signs(t))
+    tell_sign(t, 0x112, 0xF120)
+    p.that("and a click on it brings the terminal", t.until(t.shown) and t.until(lambda: button(t) == "1 alert \u00b7 vision") and t.until(lambda: signs(t) == []), (t.shown(), button(t), signs(t)))
+    t.end()
+    t.start()
+    t.until(t.let_in)
+    t.key(apart.ESCAPE)
+    t.until(lambda: not t.shown())
+    time.sleep(0.5)
+    a, ear = time.monotonic(), t.ear()
+    t.desktop.there.submit(lambda: apart.u.PostMessageW(apart.W.HWND(ear), 0x8002, 0, 0)).result()  # as an installer asks it to end
+    p.that("told to end while the sign is held, the terminal ends at once", own.until(lambda: not t.running(), 10, 0.02) and own.soon(a, 3), time.monotonic() - a)
+
+
+PARTS = {"letter": (letter, {}), "button": (button_, {}), "whose": (whose, {}), "places": (places_, {}), "stands": (stands, {}), "windows": (windows_, {}), "sign": (sign, {}), "held": (held, {}), "below": (below_, {}), "pulse": (pulse, {})}
 
 if __name__ == "__main__":
     sys.exit(own.tried(lambda name, **how: (Tools if name == "letter" else desk_of() if name == "below" else Part)(name, **how), PARTS))

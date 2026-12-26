@@ -19,6 +19,13 @@ std::string low(std::string s) {
 void Terminal::look_at_app_windows(double dt) {
   _app_windows_since += dt;
   if (!_link || !_stood.connected) return void((_app_windows.clear(), _app_windows_ask = 0));
+  if (const auto shape = _link->shape("living.Drive", 1)) // what a message looks like is known a moment after it is first asked for
+    for (const auto& [piece, what] : std::exchange(_drives, {})) {
+      loom::Value v(shape);
+      v.set("piece", loom::Cell::text(piece)).set("what", loom::Cell::text(what));
+      _asked[_link->ask({"living.desk"}, v)] = {"drive", nullptr, Asked::Why::Windows, {}};
+      _app_windows_news = -1;
+    }
   const int news = _panel->layers().news();
   if (_app_windows_ask || (news == _app_windows_news && (_app_windows_since < 3 || !_full))) return;
   const auto shape = _link->shape("living.LookWindows", 1);
@@ -49,12 +56,7 @@ bool Terminal::app_windows_heard(const Arrival& a, const Asked& asked) {
 }
 
 void Terminal::drive_app(const std::string& piece, const char* what) {
-  const auto shape = _link ? _link->shape("living.Drive", 1) : nullptr;
-  if (!shape || !_stood.connected) return;
-  loom::Value v(shape);
-  v.set("piece", loom::Cell::text(piece)).set("what", loom::Cell::text(what));
-  _asked[_link->ask({"living.desk"}, v)] = {"drive", nullptr, Asked::Why::Windows, {}};
-  _app_windows_news = -1;
+  if (_stood.connected) _drives.emplace_back(piece, what), waker().wake();
 }
 void Terminal::bring_app(const std::string& piece) {
   const auto is = std::ranges::find(_app_windows, piece, &AppWindow::piece);

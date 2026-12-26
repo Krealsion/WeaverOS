@@ -107,6 +107,8 @@ LIVING_CORE_EXPORT void* living_core_open(int argc, char** argv, int* exit_code)
     // Nothing else can draw there. Left to find that out, SDL takes half a second for each piece, and more on a busy PC.
     SDL_SetHint(SDL_HINT_RENDER_DRIVER, "software");
   }
+  // SDL keeps a click to itself that brings the keys into a window. From the desk into a game each would have to be made twice.
+  SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
   if (!SDL_Init(SDL_INIT_VIDEO)) {
     std::fprintf(stderr, "there is no display for the windows of pieces (%s); --headless does without them\n", SDL_GetError());
     *exit_code = living::no_display;

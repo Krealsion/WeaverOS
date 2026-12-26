@@ -31,7 +31,7 @@ public:
   void session(unsigned long process);
 
   void fetch();    ///< the desk over all others' windows, and ours over the desk
-  void put_away(); ///< ours, out of sight until it is fetched again; the desk itself is Zengine's to hide
+  void put_away(); ///< all of it, out of sight until it is fetched again; Zengine has still to be told of the desk
   bool in_front(); ///< whether the person is at WeaverOS: the hotkey puts it away then, and fetches it else
   /// Something was asked for that has a window: the first that comes gets the keys, if nothing is typed until then.
   void awaits();

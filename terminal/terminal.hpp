@@ -669,6 +669,7 @@ private:
   std::uint64_t _app_windows_ask = 0;
   int _app_windows_news = -1;
   double _app_windows_since = 0;
+  std::vector<std::pair<std::string, std::string>> _drives; ///< an application and what is to be done with it, in the next step
   std::string _brings; ///< it was asked for, and may be there already, under something else
   std::vector<ScreenIs> _screens;
   std::chrono::steady_clock::time_point _screens_looked{};

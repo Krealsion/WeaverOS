@@ -8,6 +8,7 @@
 #include <dwmapi.h>
 
 #include <algorithm>
+#include <iterator>
 #include <map>
 #include <ranges>
 #include <set>
@@ -72,7 +73,7 @@ struct Layers::Impl {
   HWND desk = nullptr, heard = nullptr;
   WNDPROC before = nullptr;
   DWORD session = 0;
-  HWINEVENTHOOK hook = nullptr;
+  HWINEVENTHOOK hook = nullptr, minimised = nullptr, fronts = nullptr;
   int lifts = 0;               ///< it is this that moves the desk now, and nobody else may
   std::vector<HWND> with_it;   ///< put away together with the desk, the one on top first
   std::set<HWND> shown;        ///< and there again: that they are is said a little later, and is no news
@@ -173,6 +174,7 @@ struct Layers::Impl {
 
   static void CALLBACK hear_of(HWINEVENTHOOK, DWORD what, HWND w, LONG object, LONG child, DWORD, DWORD) {
     if (!the || !w || object != OBJID_WINDOW || child != CHILDID_SELF || (what != EVENT_OBJECT_DESTROY && ::GetAncestor(w, GA_ROOT) != w)) return;
+    if (what == EVENT_SYSTEM_FOREGROUND) return the->news ? the->news() : void(); // from one game to another nothing happens in this window
     if (what == EVENT_OBJECT_CREATE) return the->dress(w); // before it can be seen
     if (what == EVENT_OBJECT_SHOW) the->dress(w), the->came(w); // once more, as SDL has the system's dark or light by then
     ++the->came_and_went;
@@ -203,9 +205,13 @@ struct Layers::Impl {
   }
 };
 
-Layers::Layers(bool tried, std::function<void()> news) : _(std::make_unique<Impl>()) { _->tried = tried, _->news = std::move(news), Impl::the = _.get(); }
+Layers::Layers(bool tried, std::function<void()> news) : _(std::make_unique<Impl>()) { 
+  _->tried = tried, _->news = std::move(news), Impl::the = _.get();
+  _->fronts = ::SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, nullptr, Impl::hear_of, 0, 0, WINEVENT_OUTOFCONTEXT);
+}
 Layers::~Layers() {
-  if (_->hook) ::UnhookWinEvent(_->hook);
+  for (const HWINEVENTHOOK h : {_->hook, _->minimised, _->fronts})
+    if (h) ::UnhookWinEvent(h);
   // Nobody would bring them back: they are there again, and in nobody's way.
   for (const HWND w : _->with_it)
     if (process_of(w) != ::GetCurrentProcessId()) ::SetWindowPos(w, HWND_BOTTOM, 0, 0, 0, 0, stays | SWP_SHOWWINDOW | SWP_ASYNCWINDOWPOS);
@@ -222,16 +228,22 @@ bool Layers::is_desk() const { return _->desk != nullptr; }
 
 void Layers::session(unsigned long process) {
   if (std::exchange(_->session, process) == process) return;
-  if (_->hook) ::UnhookWinEvent(std::exchange(_->hook, nullptr));
-  if (process) _->hook = ::SetWinEventHook(EVENT_OBJECT_CREATE, EVENT_OBJECT_HIDE, nullptr, Impl::hear_of, process, 0, WINEVENT_OUTOFCONTEXT);
+  for (HWINEVENTHOOK* const h : {&_->hook, &_->minimised})
+    if (*h) ::UnhookWinEvent(std::exchange(*h, nullptr));
+  if (process) {
+    _->hook = ::SetWinEventHook(EVENT_OBJECT_CREATE, EVENT_OBJECT_HIDE, nullptr, Impl::hear_of, process, 0, WINEVENT_OUTOFCONTEXT);
+    _->minimised = ::SetWinEventHook(EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZEEND, nullptr, Impl::hear_of, process, 0, WINEVENT_OUTOFCONTEXT);
+  }
   _->dress_all(), ++_->came_and_went;
 }
 
 void Layers::fetch() { _->fetch(); }
 void Layers::put_away() {
   const Quiet quiet;
-  _->with_it = _->ours();
+  const std::vector<HWND> before = std::exchange(_->with_it, _->ours());
   for (const HWND w : _->with_it | std::views::reverse) process_of(w) == ::GetCurrentProcessId() ? ::ShowWindow(w, SW_HIDE) : ::ShowWindowAsync(w, SW_HIDE);
+  if (_->desk) ::ShowWindow(_->desk, SW_HIDE); // Zengine does so in its next step, and the desk would stand there alone until then
+  std::ranges::copy_if(before, std::back_inserter(_->with_it), [&](HWND w) { return ::IsWindow(w) && std::ranges::find(_->with_it, w) == _->with_it.end(); }); // away already, and to come back all the same
 }
 bool Layers::in_front() {
   const HWND w = _->front();

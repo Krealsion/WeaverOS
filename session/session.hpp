@@ -202,6 +202,15 @@ struct Piece {
   Pace pace;
   zen::ClockTeller clock; ///< what the clock on the wall says, and what of it the piece was told
   std::int64_t steps_taken = 0; ///< how many times it was told to move, however far each went
+  /// Its text was changed a moment ago: the last one that it was seen to bear, and who changed it. It has that again when it falls.
+  struct TextBefore {
+    std::string text;
+    loom::WeaveId asker;
+    double since = 0;
+    std::int64_t steps = 0;
+  };
+  std::optional<TextBefore> text_before;
+  double text_noted = -1e9; ///< when it was last written down that somebody changes it
   std::deque<std::vector<zen::msg::InputEvent>> later; ///< what a guest did, one step's worth each
   bool paused = false, fresh = true;
   bool ended = false; ///< it asked to quit, and is installed: it is closed in the next turn
@@ -381,6 +390,10 @@ public:
   std::string live_soon(std::function<void(std::string* said, bool* ok)> does);
   std::string live_waits(const msg::LookLive& m, bool person);
   void live_waits_no_more(const std::string& key);
+  // An application that is a text (texts.cpp).
+  msg::Text look_text(const std::string& name);
+  void change_text(const msg::ChangeText& m, const std::string& by, loom::WeaveId asker, std::string* said, bool* ok);
+  bool keep_text(const std::string& name, const std::string& by, const who::Standing& as, std::string* key, std::string* words);
   void change_live(const msg::ChangeLive& m, const std::string& by, loom::WeaveId asker, std::string* said, bool* ok);
   void end_live(const msg::EndLive& m, const std::string& by, std::string* said, bool* ok);
   /// The folder of an application goes elsewhere (move.cpp). What its answer waits for, or nothing and why.
@@ -695,7 +708,7 @@ private:
   struct Taking {
     std::string key, by, zip, repo;
     who::Standing as;
-    bool only_looks = false, by_address = false; ///< `by_address`: which a person named, and no list
+    bool only_looks = false, by_address = false, own_text = false; ///< `by_address`: which a person named, and no list
     apps::Unpacked got;
     std::optional<places::Release> release;
     bool is_newest = false; ///< it is here already, and there is no newer one
@@ -737,6 +750,12 @@ private:
   std::set<std::string> _may_fall; ///< native ones of which the person was told what that may come to
   bool fell_by_a_change(const std::string& piece);
   void ends_by_a_change(const Piece& p);
+  void texts_turn();
+  struct TextThatRuns {
+    std::string text, whole;                ///< `whole`: its path in what the piece keeps
+    std::optional<std::string> made_out_of; ///< as its player says it, for the file beside the text
+  };
+  std::optional<TextThatRuns> text_that_runs(const Piece& p) const;
   void look_what_stands(const Piece& p);
   std::int64_t _live_n = 0, _live_asks = 0;
   std::vector<std::pair<std::string, std::function<void(std::string*, bool*)>>> _live_asked;

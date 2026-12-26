@@ -329,6 +329,32 @@ struct EndLive {
   ZENGINE_SHAPE(EndLive, "living.EndLive", 1, ZEN_FIELDS(name, n, keep, sure, all));
 };
 
+/// An application that is a text: it has `assets/application.txt`, and one player plays it as it plays any other. LookText asks for
+/// that text as the running one has it by now, or as its files have it when it is closed.
+struct LookText {
+  std::string name;
+  ZENGINE_SHAPE(LookText, "living.LookText", 1, ZEN_FIELDS(name));
+};
+struct Text {
+  std::string name, version, text;
+  bool open = false, changed = false; ///< it runs; and by another text than its files have
+  bool own = false;                   ///< the version is one that somebody made here
+  std::string made_out_of;            ///< in its player's words, or empty: which text this one was made out of
+  std::string why;                    ///< there is none, and what there is instead; everything else is empty then
+  ZENGINE_SHAPE(Text, "living.Text", 1, ZEN_FIELDS(name, version, text, open, changed, own, made_out_of, why));
+};
+/// Its text is this now: of the one that runs, at once, with all that it has counted. Its files and its version stay as they are. One
+/// that falls over a text has the one from before again, and that is the answer.
+struct ChangeText {
+  std::string name, text;
+  ZENGINE_SHAPE(ChangeText, "living.ChangeText", 1, ZEN_FIELDS(name, text));
+};
+/// The text that it runs by becomes its next version, which takes the place of the one there is as by Take. `Back` returns.
+struct KeepText {
+  std::string name;
+  ZENGINE_SHAPE(KeepText, "living.KeepText", 1, ZEN_FIELDS(name));
+};
+
 /// Take the folder of an application that is worked on elsewhere while it runs, and tell whoever has to know where it is.
 /// `to`: a whole path, a folder that is there being gone into, or "back". Without `now`, or when what would be done was not
 /// shown to the same guest just before, nothing is done, and the answer says what would be. `now` is a person's to say.

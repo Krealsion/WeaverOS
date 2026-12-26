@@ -3,6 +3,7 @@ living_add_piece(check-piece piece.cpp ABOUT "It counts." SOURCE "https://github
 living_add_piece(boxed-piece boxed_piece.cpp ABOUT "It is boxed." SOURCE "https://github.com/Krealsion/WeaverOS, kit/checks/boxed_piece.cpp")
 living_add_piece(check-wants wants_more.cpp ABOUT "It wants more." SOURCE "https://github.com/Krealsion/WeaverOS, kit/checks/wants_more.cpp")
 living_add_piece(check-ticks ticks.cpp ABOUT "It shows its seconds." SOURCE "https://github.com/Krealsion/WeaverOS, kit/checks/ticks.cpp")
+living_add_piece(check-text text.cpp ABOUT "It plays a text." SOURCE "https://github.com/Krealsion/WeaverOS, kit/checks/text.cpp")
 living_add_piece(check-sized sized.cpp ABOUT "It shows its size." SOURCE "https://github.com/Krealsion/WeaverOS, kit/checks/sized.cpp")
 living_add_piece(check-lively lively.cpp ABOUT "It goes on by itself." SOURCE "https://github.com/Krealsion/WeaverOS, kit/checks/lively.cpp")
 

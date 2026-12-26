@@ -12,14 +12,14 @@ using DeskHears = loom::Accept<msg::Load, msg::Reload, msg::Unload, msg::LoadWea
     msg::HandOver, Stepped,
     msg::LookApprovals, msg::AskSeed, msg::AwaitApproval, Answered,
     msg::Who, msg::Hold, msg::Lift, msg::Presses, msg::OpenRoot,
-    msg::Take, msg::Get, msg::Launch, msg::Back, msg::Drop, msg::LookApps, msg::Move, msg::LookLive, msg::ChangeLive, msg::EndLive, msg::LookWindows, LiveNews>;
+    msg::Take, msg::Get, msg::Launch, msg::Back, msg::Drop, msg::LookApps, msg::Move, msg::LookLive, msg::ChangeLive, msg::EndLive, msg::LookText, msg::ChangeText, msg::KeepText, msg::LookWindows, LiveNews>;
 static_assert(all_decided(DeskHears{}), "somebody has to decide in core/who whose each word is that is heard here");
 /// The guests' door into the session: every ask a guest makes lands here.
 class Desk : public loom::WeaveBase<
                  Desk, zen::msg::Held,
                  DeskHears,
                  loom::Emit<msg::Done, msg::Pictured, msg::Words, msg::Word, msg::Notes, msg::Note,
-                            msg::Status, msg::PieceStatus, msg::Someones, msg::RootOpens, msg::Apps, msg::OnItsWay, msg::LiveFields, msg::LiveField, msg::LiveChanged, msg::Windows, msg::Window, loom::Result, loom::Refused, zen::msg::Begin,
+                            msg::Status, msg::PieceStatus, msg::Someones, msg::RootOpens, msg::Apps, msg::OnItsWay, msg::LiveFields, msg::LiveField, msg::LiveChanged, msg::Text, msg::Windows, msg::Window, loom::Result, loom::Refused, zen::msg::Begin,
                             zen::msg::Recall, zen::msg::Step, zen::msg::Drive>> {
 public:
   explicit Desk(Session* s) : _s(s) {}
@@ -59,6 +59,9 @@ private:
   void does(const msg::LookLive& m, loom::Mail& mail);
   void does(const msg::ChangeLive& m, loom::Mail& mail);
   void does(const msg::EndLive& m, loom::Mail& mail);
+  void does(const msg::LookText& m, loom::Mail& mail);
+  void does(const msg::ChangeText& m, loom::Mail& mail);
+  void does(const msg::KeepText& m, loom::Mail& mail);
   void does(const LiveNews& m, loom::Mail& mail);
   void does(const msg::LookWindows& m, loom::Mail& mail);
   void does(const msg::Drop& m, loom::Mail& mail);

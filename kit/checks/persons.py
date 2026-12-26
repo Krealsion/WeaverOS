@@ -31,6 +31,9 @@ def rows(s, zips):
         "drop": ("Drop", dict(name="nothing", keep=False, delete_kept=False), "only a person of this session takes an application out"),
         "change live": ("ChangeLive", dict(name="runs", path="count", to="7", sure=True), "only a person changes what an application keeps while it runs"),
         "end live": ("EndLive", dict(name="runs", n=0, keep=False, sure=False, all=False), "only a person takes back or keeps what was changed live"),
+        "look at a text": ("LookText", dict(name="runs"), "only a person is told the text of 'runs' as it is by now"),
+        "change a text": ("ChangeText", dict(name="runs", text="another"), "only a person changes the text of an application"),
+        "keep a text": ("KeepText", dict(name="runs"), "only a person makes the next version of an application out of its text"),
         "back as it was": ("Back", dict(name="nothing", as_it_was=True), "so a person of this session says it"),
         "move now": ("Move", dict(name="runs", to=os.path.join(own.folder("there"), "runs"), now=True), "that is a person's to say"),
         "get an address": ("Get", dict(name="https://example.invalid/ada/garden"), "a person of this session names an address that is not in the list"),
@@ -60,7 +63,7 @@ ANYBODYS = {"Unload": dict(name="nothing"), "Back": dict(name="nothing", as_it_w
             "Launch": dict(name="nothing"), "LookApps": dict(name=""), "Who": dict(name=""), "LookApprovals": {}, "AskStatus": {}, "ReadNotes": dict(piece="", since=0), "LookWindows": {}, "AwaitApproval": dict(name="nothing")}
 A_PERSONS = ("a person", "root is for", "is for a person")
 #: Each rule of core/who, and what it is tried by: one of those above, words that are held to further down, or another check.
-TRIED = {"drop": "drop", "change_live": "change live", "end_live": "end live", "back_as_it_was": "back as it was", "get_an_address": "get an address", "hold": "hold", "open_root": "open root", "lift": "lift", "presses": "presses",
+TRIED = {"drop": "drop", "change_live": "change live", "end_live": "end live", "look_text": "look at a text", "change_text": "change a text", "keep_text": "keep a text", "back_as_it_was": "back as it was", "get_an_address": "get an address", "hold": "hold", "open_root": "open root", "lift": "lift", "presses": "presses",
          "load_elsewhere": "load from elsewhere", "reload_elsewhere": "reload from elsewhere", "load_weave_elsewhere": "load a weave from elsewhere", "hand_over_elsewhere": "hand over to one elsewhere", "take_elsewhere": "take from elsewhere",
          "move_now": "move now", "hand_over_to_itself": "hand over to the core that runs", "shut_down": "only a person of this session ends it", "move_from_another_account": "is not for a guest from another account to ask",
          "take_other_files": "only its files are others", "load_other_files": "has the files that it came with", "take_what_was_refused": "the person said no to this build", "look_live": "what stands in them is for a person to see",

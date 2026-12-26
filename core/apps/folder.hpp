@@ -34,6 +34,7 @@ struct Version {
   std::string from, sum;              ///< the .zip's name, and its bytes' name
   std::string repo, release;          ///< where it was fetched, "Krealsion/realm" on GitHub, and out of which release there; empty: somebody gave the .zip
   std::string by, at;                 ///< who put it in, and when
+  bool own = false;                   ///< made here, out of the one before it, by whoever changed its text
   explicit operator bool() const { return n != 0; }
   /// "1.2", or for one that says no version which build it is.
   std::string called() const { return version.empty() ? "build " + build.substr(0, 8) : version; }
@@ -51,6 +52,10 @@ struct App {
 
 /// Which of two versions is the newer: more than 0 when `a` is, less when `b` is, 0 when that cannot be told.
 int newer(const std::string& a, const std::string& b);
+
+/// The number of a person's own next version of `v`: between its maker's, so that their next one is newer than it. Out of 1.0 comes
+/// 1.0.1, and out of that 1.0.2. "2" for what has none, and with "-2" behind it for what ends in no number.
+std::string own_number(const Version& v);
 
 /// What was in a .zip, unpacked and not yet anybody's.
 struct Unpacked {
@@ -74,6 +79,14 @@ public:
 
   /// Unpack this .zip beside the others. It touches nothing that another call reads, so it may run on a thread of its own.
   Unpacked unpack(const fs::path& zip, std::stop_token stop = {}) const;
+  /// One of its files, by its path in it; without bytes it is left out.
+  struct Another {
+    std::string file;
+    std::optional<std::string> bytes;
+  };
+  /// The version there is now once more, as a person's own next one, with some of its files as they say. It lies beside the others as
+  /// what `unpack` gives does, and may be made on a thread of its own as well.
+  Unpacked once_more(const App& app, const std::vector<Another>& others) const;
   void leave(const Unpacked& u) const; ///< it is not wanted after all
   /// It is `name`'s `next` from now on, in the place of one that was. Null, and why, when it could not be.
   App* add(Unpacked u, std::string* why);

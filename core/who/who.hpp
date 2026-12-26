@@ -50,7 +50,7 @@ enum class Rule : std::uint8_t {
   load_elsewhere, reload_elsewhere, load_weave_elsewhere, hand_over_elsewhere, take_elsewhere,
   load_no_library, reload_no_library, load_weave_no_library, hand_over_no_library, move_from_another_account,
   move_now, hand_over_to_itself, take_other_files, load_other_files, take_what_was_refused,
-  look_live, move_theirs, take_last_place, get_last_place
+  look_live, move_theirs, take_last_place, get_last_place, look_text, change_text, keep_text
 };
 
 struct Row {
@@ -76,6 +76,15 @@ inline constexpr Row rows[] = {
     {Rule::end_live, "living.EndLive", When::always, Who::person, Asked::first,
      "take back such a change, or let it stand",
      "only a person takes back or keeps what was changed live"},
+    {Rule::look_text, "living.LookText", When::always, Who::person, Asked::first,
+     "be told the text that an application is made of, as it is by now",
+     "only a person is told the text of '{}' as it is by now: they may have changed it, and that is theirs. What its maker wrote is in its .zip, as assets/application.txt"},
+    {Rule::change_text, "living.ChangeText", When::always, Who::person, Asked::first,
+     "change the text that an application is made of, while it runs",
+     "only a person changes the text of an application. Write to them what you would change, and to what"},
+    {Rule::keep_text, "living.KeepText", When::always, Who::person, Asked::first,
+     "make the next version of an application out of its text",
+     "only a person makes the next version of an application out of its text"},
     {Rule::back_as_it_was, "living.Back", When::as_it_was, Who::person, Asked::first,
      "go back to an older version with what was kept back then",
      "--as-it-was takes what was done since then away, so a person of this session says it. Ask them, with `post`; without it, `back` is anybody's"},

@@ -869,6 +869,7 @@ int Session::run() {
     apps_turn();
     looked_turn();
     live_turn();
+    texts_turn();
     root_turn();
     say_refusals();
     tell_traps();

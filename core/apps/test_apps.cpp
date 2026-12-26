@@ -348,6 +348,58 @@ ZEN_TEST("an application is found in any letters, upgraded, and goes back and fo
   ZEN_CHECK(again.remove("garden", &why) && again.all().empty() && fs::is_empty(r.dir / "apps"));
 }
 
+ZEN_TEST("an application is made once more with one file another, as its next version") {
+  const Root r;
+  Folder f(r.dir / "apps");
+  install(r, f, "1.0");
+  const App was = *f.named("garden");
+  const Unpacked u = f.once_more(was, {{"assets/application.txt", "another\n"}, {"assets/ship.png", {}}});
+  ZEN_CHECK_SAME(u.why, std::string());
+  ZEN_CHECK_SAME(u.version.version, std::string("1.0.1"));
+  ZEN_CHECK(!fs::exists(u.in / "1" / "assets" / "ship.png")); // one that it says nothing of any more is left out
+  ZEN_CHECK(u.version.build == was.now.build && u.version.library == was.now.library && !u.version.sum.empty() && u.version.sum != was.now.sum);
+  ZEN_CHECK_SAME(read_file(u.in / "1" / "assets" / "application.txt").value_or(""), std::string("another\n"));
+  ZEN_CHECK(!fs::exists(f.folder_of(was, was.now) / "assets" / "application.txt")); // the one there is stays as it is
+  std::string why;
+  App* a = f.add(u, &why);
+  ZEN_CHECK(a && f.settle(*a, &why) && f.named("garden")->now.version == "1.0.1" && f.named("garden")->before.version == "1.0");
+  {
+    Folder again(r.dir / "apps"); // which it is, is known after a restart
+    again.clear();
+    ZEN_CHECK_SAME(own_number(again.named("garden")->now), std::string("1.0.2"));
+  }
+  std::ofstream(f.library_of(*f.named("garden"), f.named("garden")->now), std::ios::binary | std::ios::app) << "more";
+  ZEN_CHECK(f.once_more(*f.named("garden"), {{"a.txt", "x"}}).why.find("its code was changed") != std::string::npos);
+  ZEN_CHECK_SAME(strays(f), std::string());
+  // Cut short before each change to the disk, it is there as it was, or whole with the other file.
+  std::set<std::string> seen;
+  for (int at = 1; at < 40 && !seen.contains("done"); ++at) {
+    const Root cut;
+    int steps = 0;
+    Folder one(cut.dir / "apps", [&] {
+      if (steps && ++steps > at) throw Cut{};
+    });
+    install(cut, one, "1.0"), steps = 1;
+    try {
+      App* const got = one.add(one.once_more(*one.named("garden"), {{"assets/application.txt", "another\n"}}), &why);
+      if (got && one.settle(*got, &why)) seen.insert("done");
+    } catch (const Cut&) {
+    }
+    Folder later(cut.dir / "apps");
+    later.clear();
+    const App* const is = later.named("garden");
+    ZEN_CHECK(is && is->now && read_file(later.library_of(*is, is->now)) == module + "1.0");
+    for (const Version* v : {&is->now, &is->next})
+      if (*v && v->version == "1.0.1") ZEN_CHECK_SAME(read_file(later.folder_of(*is, *v) / "assets" / "application.txt").value_or(""), std::string("another\n"));
+    ZEN_CHECK_SAME(strays(later), std::string());
+    seen.insert(is->now.version + (is->next ? ", waiting " + is->next.version : ""));
+  }
+  ZEN_CHECK(seen == (std::set<std::string>{"1.0", "1.0, waiting 1.0.1", "1.0.1", "done"}));
+  const auto own = [](const char* version, bool mine) { return own_number(Version{.version = version, .own = mine}); };
+  ZEN_CHECK(own("1.0", false) == "1.0.1" && own("1.0.1", true) == "1.0.2" && own("1.0.9", true) == "1.0.10" && own("", false) == "2" && own("1.0-beta", true) == "1.0-beta-2" && own("1.0.99999999999", true) == "1.0.99999999999-2");
+  ZEN_CHECK(newer("1.0.2", "1.0") > 0 && newer("1.1", "1.0.2") > 0); // between its maker's
+}
+
 ZEN_TEST("whenever the power goes, an application is there as it was or as it was to be") {
   std::string why;
   const auto nothing = [](const Root&, Folder&) {};

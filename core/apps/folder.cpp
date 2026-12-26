@@ -93,14 +93,15 @@ Kept row_of(const Version& v) {
   row["n"] = v.n, row["version"] = v.version, row["about"] = v.about, row["source"] = v.source, row["library"] = v.library, row["build"] = v.build, row["boxed"] = v.boxed;
   row["from"] = v.from, row["sum"] = v.sum, row["by"] = v.by, row["at"] = v.at;
   if (!v.repo.empty()) row["repo"] = v.repo, row["release"] = v.release;
+  if (v.own) row["own"] = true;
   return row;
 }
 Version version_at(const Kept& all, const char* name) {
   Version v;
   const Kept* row = all.find(name);
-  const Kept *n = row ? row->find("n") : nullptr, *boxed = row ? row->find("boxed") : nullptr;
+  const Kept *n = row ? row->find("n") : nullptr, *boxed = row ? row->find("boxed") : nullptr, *own = row ? row->find("own") : nullptr;
   if (!n) return v;
-  v.n = int(n->as_whole().value_or(0)), v.boxed = boxed && boxed->as_bool().value_or(false);
+  v.n = int(n->as_whole().value_or(0)), v.boxed = boxed && boxed->as_bool().value_or(false), v.own = own && own->as_bool().value_or(false);
   v.version = text_at(*row, "version"), v.about = text_at(*row, "about"), v.source = text_at(*row, "source"), v.library = text_at(*row, "library"), v.build = text_at(*row, "build");
   v.from = text_at(*row, "from"), v.sum = text_at(*row, "sum"), v.by = text_at(*row, "by"), v.at = text_at(*row, "at"), v.repo = text_at(*row, "repo"), v.release = text_at(*row, "release");
   return v;
@@ -230,10 +231,13 @@ void Folder::tidy(const App& app) const {
   for (const fs::path& each : old) (void)gone(each, &ignored);
 }
 
+namespace {
+std::atomic<int> staged_ones = 0; ///< each that is made ready has a folder of its own
+} // namespace
+
 Unpacked Folder::unpack(const fs::path& zip, std::stop_token stop) const {
-  static std::atomic<int> count = 0;
   Unpacked u;
-  const fs::path staged = _where / std::format(".new-{}", ++count);
+  const fs::path staged = _where / std::format(".new-{}", ++staged_ones);
   const auto no = [&](std::string why) {
     std::string ignored;
     (void)gone(staged, &ignored);
@@ -302,6 +306,49 @@ Unpacked Folder::unpack(const fs::path& zip, std::stop_token stop) const {
   u.in = staged;
   v.build = loom::file_content_id_or_empty(utf8(staged / "1" / v.library)), v.boxed = is_boxed(staged / "1" / v.library);
   if (v.build.empty() || v.sum.empty()) return no("what was unpacked cannot be read");
+  return u;
+}
+
+std::string own_number(const Version& v) {
+  if (v.version.empty()) return "2";
+  if (!v.own) return v.version + ".1";
+  std::size_t at = v.version.size();
+  while (at > 0 && v.version[at - 1] >= '0' && v.version[at - 1] <= '9') --at;
+  const auto n = number(v.version.substr(at));
+  return n && *n < 1'000'000'000 ? v.version.substr(0, at) + std::to_string(*n + 1) : v.version + "-2";
+}
+
+Unpacked Folder::once_more(const App& app, const std::vector<Another>& others) const {
+  Unpacked u{.name = app.name, .version = app.now, .in = _where / std::format(".new-{}", ++staged_ones)};
+  const auto no = [&](std::string why) { return leave(u), Unpacked{.why = std::move(why)}; };
+  const fs::path in = u.in / "1";
+  std::error_code bad;
+  about_to();
+  fs::remove_all(u.in, bad);
+  fs::create_directories(u.in, bad);
+  if (!bad) fs::copy(folder_of(app, app.now), in, fs::copy_options::recursive, bad);
+  if (bad) return no("its files could not be copied: " + bad.message());
+  Version& v = u.version;
+  v.version = own_number(app.now), v.n = 1, v.own = true, v.from = "its own text, changed here";
+  // Two that have the same files are one: each is called by its own.
+  std::string all = v.build;
+  for (const Another& each : others) {
+    const fs::path to = in / path_of(each.file);
+    about_to();
+    if (!each.bytes) fs::remove(to, bad);
+    if (!each.bytes ? bool(bad) : (fs::create_directories(to.parent_path(), bad), !put_file(to, *each.bytes))) return no("'" + each.file + "' could not be written: is the disk full?");
+    all += " " + (each.bytes ? loom::file_content_id_or_empty(utf8(to)) : "none");
+  }
+  // What it says of itself has the number too, for whoever hands the folder on.
+  std::ifstream said(in / "piece.json", std::ios::binary);
+  if (auto row = Kept::from_text(std::string(std::istreambuf_iterator<char>(said), {})); row && row->map()) {
+    said.close();
+    (*row)["version"] = v.version;
+    if (!put_file(in / "piece.json", row->to_text())) return no("its piece.json could not be written: is the disk full?");
+  }
+  if (!put_file(u.in / "is", all)) return no("it could not be written: is the disk full?");
+  v.sum = loom::file_content_id_or_empty(utf8(u.in / "is")), v.build = loom::file_content_id_or_empty(utf8(in / v.library));
+  if (v.sum.empty() || v.build != app.now.build) return no("its code was changed after it was put in: `take` its .zip again");
   return u;
 }
 

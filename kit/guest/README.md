@@ -63,6 +63,9 @@ is not in it anybody may say.
 | end the session | a person's |
 | change what an application keeps while it runs | a person's |
 | take back such a change, or let it stand | a person's |
+| be told the text that an application is made of, as it is by now | a person's |
+| change the text that an application is made of, while it runs | a person's |
+| make the next version of an application out of its text | a person's |
 | go back to an older version with what was kept back then | a person's |
 | fetch an application by an address, and not by a name of the list | a person's |
 | hold an agent | a person's, by name |

@@ -478,7 +478,7 @@ void Session::apps_turn() {
     bool ok = false;
     const bool fetched = !t->repo.empty();
     if (t->only_looks || t->is_newest) ok = true, words = t->got.why;
-    else if (!t->got.why.empty()) words = (fetched ? "" : t->zip + " could not be taken: ") + t->got.why;
+    else if (!t->got.why.empty()) words = (fetched || t->own_text ? "" : t->zip + " could not be taken: ") + t->got.why;
     else ok = put_in(std::move(t->got), t->by, t->as, &words);
     if (t->is_newest) came_from(t->release->name, *t->release);
     if (ok && t->by_address) {
@@ -487,7 +487,7 @@ void Session::apps_turn() {
       if (const apps::App* a = _apps.named(name); a && a->now && !a->next) add_place(*a); // it was here already
     }
     if (ok && fetched && who::is(who::Who::person, t->as) && request_named(t->release->name)) words = is_here(*t);
-    if (!ok) note("", t->by + (fetched ? " asked for " : " asked to put in ") + log::as_said(short_of(t->zip, 80)) + ": " + words, false);
+    if (!ok) note("", t->by + (fetched ? " asked for " : t->own_text ? " asked for the next version of " : " asked to put in ") + log::as_said(short_of(t->zip, 80)) + ": " + words, false);
     tell(_desk_id, Answered{t->key, ok, words});
   }
   for (std::size_t i = 0; i < _apps.all().size(); ++i) {

@@ -108,8 +108,26 @@ def main():
         apps.again(s)
         stood = n()
         c.that("after a restart it is so still", until(boxed, 10) and count() == "Count: 3" and n() == stood, s.guest("who", "garden"))
-        said = takes(both(zips, "1.2"))
+        newest = both(zips, "1.2")
+        said = takes(newest)
         c.that("from then on a newer one comes without a question again, and in its box", until(lambda: "garden 1.2, boxed" in me("apps", "garden"), 8) and boxed() and n() == stood, (said, s.asked()))
+
+        # ---- one that was put in before WeaverOS wrote down what came with it ----
+        s.stop()
+        if os.path.exists(s.answers):  # a session that begins would read them from the first one again
+            os.remove(s.answers)
+        file = os.path.join(s.home, "apps", "garden", "app.json")
+        with open(file, encoding="utf-8") as f:
+            says = json.load(f)
+        c.that("the second build is written down", says["now"].pop("other") == LIBRARY and says["now"].pop("other_build"), says)
+        with open(file, "w", encoding="utf-8") as f:
+            json.dump(says, f)
+        s.start(asking=True), until(boxed, 10)
+        stood = n()
+        said = me("trust", "garden")
+        c.that("without that it says what helps, and nobody is asked", "no build without a box is written down" in said and "`take` that .zip once more" in said and n() == stood, said)
+        said = takes(newest)
+        c.that("its .zip once more is there already, and helps", "installed already" in said and "lets it out" in me("apps", "garden") and n() == stood, (said, me("apps", "garden")))
 
         # ---- what is not the one that came ----
         here = os.path.join(s.home, "apps", "garden", "3", LIBRARY)
@@ -119,7 +137,7 @@ def main():
         c.that("one that was changed on the disk is not let out", "somebody changed it" in said and n() == stood and boxed(), said)
         takes(apps.make(zips, "1.0", name="pond"))
         until(lambda: n() == stood + 1, 8), s.answer("pond", "allow"), until(lambda: s.runs("pond"), 8)
-        c.that("one that brought no other build says so", "brought no build without a box" in me("trust", "pond"), me("trust", "pond"))
+        c.that("one that brought no other build stays in its box", "no build without a box is written down" in me("trust", "pond"), me("trust", "pond"))
         takes(apps.make(zips, "1.0", name="shed", kind="native"))
         until(lambda: n() == stood + 2, 8), s.answer("shed", "allow"), until(lambda: s.runs("shed"), 8)
         c.that("and one that never had a box as well", "has no box" in me("trust", "shed") and "has no box" in me("trust", "shed", "back"), me("trust", "shed"))

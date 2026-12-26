@@ -44,7 +44,8 @@ bool Session::trust(const std::string& asked, bool back, const std::string& by, 
   if (!a->now.boxed && !out) return no(std::format("'{}' {} has no box: it came as a program, and as nothing else", name, called));
   if (out && !back) return *words = std::format("'{}' {} is out of its box already. `trust {} back` puts it into it again", name, called, name), true;
   if (!out && back) return *words = std::format("'{}' {} is in its box", name, called), true;
-  if (a->now.other.empty()) return no(std::format("'{}' {} brought no build without a box, so it stays in its own. Whoever made it can put one beside it", name, called));
+  // What is not written down with its sum is not vouched for, whatever lies in the folder.
+  if (a->now.other.empty()) return no(std::format("no build without a box is written down for '{}' {}, so it stays in its own. If its .zip has one, `take` that .zip once more, and then say it again", name, called));
   if (!piece_named(name)) return no("'" + name + "' is closed: `launch " + name + "` opens it, and then say it again");
   if (request_named(name)) return no("the person is being asked about '" + name + "' already: that one is to be answered first");
 
@@ -60,9 +61,10 @@ bool Session::trust(const std::string& asked, bool back, const std::string& by, 
     rule.note = by + " puts it back into its box, about which nobody is asked";
     if (!_store.put(rule, &why)) note(name, why, true);
   }
-  _trusting = true;
-  const bool ok = reload(name, utf8(file), nullptr, words, by);
-  _trusting = false;
+  const bool ok = [&] {
+    const Trusting now(&_trusting, true);
+    return reload(name, utf8(file), nullptr, words, by);
+  }();
   if (const Request* r = request_named(name); r && r->trusts) return *words = std::format("you are asked in the session's own dialog whether '{}' {} is let out of its box; it goes on in it until you say so. `approvals wait {}` hears the answer", name, called, name), true;
   if (!ok && had && !_store.put(*had, &why)) note(name, why, true); // what goes on is as it was allowed
   return ok;

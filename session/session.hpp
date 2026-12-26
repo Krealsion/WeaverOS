@@ -689,6 +689,16 @@ private:
   FirstLook look_of_trust(const Request& r) const;
   std::string trust_words(const std::string& name) const;
   bool _trusting = false; ///< a reload is what `trust` wants
+  /// It is so for as long as this is there, however the reload ends.
+  struct Trusting {
+    Trusting(bool* is, bool yes) : _is(is) { *_is = yes; }
+    ~Trusting() { *_is = false; }
+    Trusting(const Trusting&) = delete;
+    Trusting& operator=(const Trusting&) = delete;
+
+  private:
+    bool* _is;
+  };
   /// What a library says that it wants, and that this decision does not give it; empty when that is nothing.
   static std::string wants_more(const loom::CapabilityAsk& ask, const loom::host::AuthorityRule& than);
   /// A build that they allowed is remembered as that, so that going back to it asks nothing (approvals.json).

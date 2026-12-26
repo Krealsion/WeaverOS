@@ -213,6 +213,12 @@ bool Session::put_in(apps::Unpacked u, const std::string& by, const who::Standin
   if (had && !had->trouble.empty()) return no(had->trouble + ": `drop " + name + "` takes it out, and then it can be put in anew");
   if (had && _apps.there(*had, had->now) && had->now.sum == v.sum) {
     _apps.leave(u);
+    if (apps::App with = *had; with.now.other.empty() && !v.other.empty() && with.now.build == v.build) { // from before that was written down
+      std::string bad;
+      with.now.other = v.other, with.now.other_build = v.other_build;
+      if (_apps.write(with, &bad)) *_apps.named(name) = std::move(with);
+      else note(name, bad, true);
+    }
     const std::string there = std::format("'{}' {} is installed already, out of the same .zip", name, had->now.called());
     if (piece_named(name)) return *words = there + ", and open", true;
     const bool ok = launch(name, by, words);

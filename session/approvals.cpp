@@ -599,11 +599,11 @@ bool Session::decide(Request r, Choice choice, const std::string& how, Asked sho
     switch (r.kind) {
     case Request::Kind::Piece: ok = load(r.load, r.owner, nullptr, words); break;
     case Request::Kind::Weave: ok = load_weave(r.weave, r.owner, words); break;
-    case Request::Kind::Reload:
-      _trusting = r.trusts;
+    case Request::Kind::Reload: {
+      const Trusting now(&_trusting, r.trusts);
       ok = reload(r.name, r.reload_path, nullptr, words, r.owner);
-      _trusting = false;
       break;
+    }
     case Request::Kind::Core: {
       fs::path kept;
       ok = may_hand_over(path_of(r.file), r.asker, &kept, words);

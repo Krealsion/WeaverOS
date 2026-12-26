@@ -2,10 +2,15 @@
 //
 // The session says what there is, and answers again when something of it is another. What is under the hand stands still here
 // meanwhile, and what the session says to a change is said under the row that it is about.
+//
+// It has two parts. How it is meant to be: what its maker gave a name and a sentence, which is one's own to set, and stays. And how far
+// it has come: all else that it keeps. What an application says nothing of has the second alone.
 
 #include "line_words.hpp"
 #include "look.hpp"
 #include "terminal.hpp"
+
+#include <zengine/assets.hpp>
 
 #include <algorithm>
 #include <charconv>
@@ -14,6 +19,8 @@
 namespace terminal {
 
 using namespace zen;
+using zen::detail::path_of;
+using zen::detail::utf8;
 using Tone = PageRow::Tone;
 
 using Clock = std::chrono::steady_clock;
@@ -71,7 +78,7 @@ void Terminal::live(const std::string& name, bool go) {
 /// Another application, or none: what is still on its way about the one before is nobody's any more. Were it heard, it would be
 /// taken for the answer that is waited for now, and be asked for again, and so on.
 void Terminal::look_into(const std::string& name) {
-  _asked.erase(_live.ask), _asked.erase(_live.change);
+  _asked.erase(_live.ask), _asked.erase(_live.change), _asked.erase(_live.settings_ask);
   _live = {}, _live.of = name;
 }
 
@@ -97,6 +104,7 @@ void Terminal::look_at_live(double dt) {
     }
   if (!live_shown() || _live.of.empty() || !_link || !_stood.connected) return;
   send_live();
+  if (_live.settings_old) ask_settings();
   // The frame around the application has the colour of this window's theme: with another one it is asked anew.
   if (_live.ask && _live.look != look().n) _asked.erase(std::exchange(_live.ask, 0)), _live.since = 9;
   if (_live.ask || _live.since < (_live.fields.empty() ? 1.0 : 0.08)) return;
@@ -148,6 +156,61 @@ void Terminal::end_live(std::int64_t n, bool keep, bool all) {
   send_live(), _pages_old = true;
 }
 
+/// What can be set of it, by its maker's words: asked again when one of those is another, or is kept, or taken back.
+void Terminal::ask_settings() {
+  std::string now;
+  for (const LiveValue& v : _live.fields)
+    if (v.path.starts_with("settings/") || v.path.contains("/settings/")) now += v.path + "\x01" + v.value + "\x02";
+  if (now.empty()) return _live.settings.clear(), _live.settings_of.clear(), void(_live.settings_old = false);
+  for (const LiveChange& c : _live.changed) now += std::to_string(c.n) + ",";
+  if (now == _live.settings_of || _live.settings_ask || !_link) return void(_live.settings_old = now != _live.settings_of);
+  const auto shape = _link->shape("living.LookSettings", 1);
+  if (!shape) { // known a moment after it is first wanted. An older session has no such thing, and they stand among the others
+    if (_link->no_such_shape("living.LookSettings", 1)) _live.settings_old = false, _pages_old = true;
+    else _live.settings_old = true;
+    return;
+  }
+  _live.settings_old = false;
+  loom::Value v(shape);
+  v.set("name", loom::Cell::text(_live.of)).set("what", loom::Cell::text("")).set("open", loom::Cell::boolean(false));
+  _live.settings_of = now, _asked[_live.settings_ask = _link->ask({"living.desk"}, v, 20)] = {"", nullptr, Asked::Why::LiveSet, {}};
+}
+
+void Terminal::settings_heard(const Arrival& a) {
+  _live.settings_ask = 0;
+  if (a.kind != Arrival::Kind::Answer || !a.value || small(text(*a.value, "name")) != small(_live.of)) return;
+  _live.settings.clear(), _live.settings_words = harmless(text(*a.value, "words"));
+  for (const loom::Cell& c : list(*a.value, "rows")) {
+    const loom::Value& f = *c.as_message();
+    _live.settings.push_back({text(f, "path"), harmless(text(f, "name")), harmless(text(f, "group")), harmless(text(f, "meant")), harmless(text(f, "yours")), harmless(text(f, "says")), yes(f, "mine")});
+  }
+  ask_settings(); // something was another before this was heard
+}
+
+const Terminal::LiveSetting* Terminal::live_setting(const std::string& path) const {
+  const auto at = std::ranges::find(_live.settings, path, &LiveSetting::path);
+  return at == _live.settings.end() || path.empty() ? nullptr : &*at;
+}
+
+void Terminal::config_heard(const Arrival& a, const Asked& asked) {
+  if (a.kind != Arrival::Kind::Answer || !a.value) return say(Said::By::Trouble, "", harmless(a.words));
+  const std::string name = harmless(text(*a.value, "name")), words = harmless(text(*a.value, "words"));
+  if (name.empty()) { // no such application is open, so it may have been meant for the terminal's own
+    const std::string own = read_options().shown(asked.label, false);
+    return say(Said::By::Terminal, "", own + (own.starts_with("There is no option") ? " And no application is open that is called so." : ""));
+  }
+  if (list(*a.value, "rows").empty()) return say(Said::By::Terminal, "", words.empty() ? "nothing can be set of " + name : words);
+  if (asked.why == Asked::Why::Config) {
+    if (!words.empty()) say(Said::By::Terminal, "", words);
+    return say(Said::By::Terminal, "", harmless(text(*a.value, "shown"), true));
+  }
+  const std::filesystem::path file = path_of(text(*a.value, "file"));
+  // A check looks at what is said, and has nobody to close an editor.
+  if (const std::string wrong = Place::here().told.empty() && !Place::unseen ? open_text(file) : ""; !wrong.empty()) return say(Said::By::Trouble, "", wrong + ". The file is " + utf8(file));
+  say(Said::By::Terminal, "", "What is yours of " + name + " is open: " + utf8(file) + ". Take the # in front of a row away, write your value, and save: it counts at once." + (words.empty() ? "" : " " + words + "."));
+  window_ways.hide = would_cover(); // it would lie over the editor
+}
+
 void Terminal::live_heard(const Arrival& a, const Asked& asked) {
   const bool good = a.kind == Arrival::Kind::Answer && a.value;
   _pages_old = true;
@@ -187,6 +250,7 @@ void Terminal::live_heard(const Arrival& a, const Asked& asked) {
     const loom::Value& f = *c.as_message();
     _live.changed.push_back({whole(f, "n"), text(f, "path"), harmless(text(f, "was")), harmless(text(f, "now")), harmless(text(f, "by")), text(f, "at"), harmless(text(f, "state"))});
   }
+  ask_settings();
 }
 
 const LiveValue* Terminal::live_value(const std::string& path) const {
@@ -201,6 +265,78 @@ const LiveValue* Terminal::live_over(const LiveValue& v) const {
 }
 /// What stands there now: what is under the hand, else what the session said.
 std::string Terminal::live_now(const LiveValue& v) const { return _live.hand.path == v.path && Clock::now() < _live.hand.until ? _live.hand.value : v.value; }
+
+/// One value in its row, or a group of them, and under the chosen one what can be done with it.
+PageRow Terminal::live_row(int place, const LiveValue& v, int column, const std::string& name) {
+  const InPlace& in = _in[place];
+  PageRow r;
+  const bool chosen = in.chosen == v.path;
+  r.id = v.path, r.name = name, r.column = column, r.rows = 1, r.goes_on = r.spare = true; // the value itself is seen in a narrow place too
+  auto changed = _live.changed.end(); // the last of it, which is what one key takes back
+  for (auto c = _live.changed.begin(); c != _live.changed.end(); ++c)
+    if (c->path == v.path) changed = c;
+  if (v.group()) {
+    const bool open = _live.open.contains(v.path);
+    r.sign = open ? "\xe2\x96\xbe" : "\xe2\x96\xb8", r.words = v.value, r.tone = Tone::Faint;
+    if (!open && v.kind == "group") { // what is in it, on one row
+      std::string of;
+      for (const LiveValue& in_it : _live.fields)
+        if (in_it.deep == v.deep + 1 && in_it.path.starts_with(v.path + "/")) of += (of.empty() ? "" : " \xc2\xb7 ") + in_it.name + " " + (in_it.group() ? "\xe2\x80\xa6" : shown_as(in_it, live_now(in_it)));
+      if (!of.empty()) r.words = of;
+    }
+    if (std::ranges::any_of(_live.changed, [&](const LiveChange& c) { return c.path.starts_with(v.path + "/"); })) r.right = "changed in it";
+    if (chosen) r.deeds.push_back({open ? "\xe2\x86\x90" : "\xe2\x86\x92", open ? "close it" : "open it", [this, path = v.path, open] { open ? void(_live.open.erase(path)) : void(_live.open.insert(path)); }});
+    return r;
+  }
+  const std::string now = live_now(v);
+  r.words = shown_as(v, now).empty() ? "(empty)" : harmless(shown_as(v, now));
+  r.sign = "\xc2\xb7", r.takes = !v.fixed, r.tone = v.fixed ? Tone::Faint : Tone::Plain;
+  const LiveSetting* const set = live_setting(v.path); // of which there is what was meant, and what is one's own
+  if (changed != _live.changed.end()) r.sign = "\xe2\x97\x8f", r.sign_tone = Tone::Ask, r.right = (set ? "not kept yet; was " : "was ") + changed->was + (small(changed->by) != small(_settings.name) ? ", by " + changed->by : set ? "" : ", by you");
+  else if (set && set->mine) r.sign = "\xe2\x97\x8f", r.sign_tone = Tone::Mine, r.right = "yours; meant " + set->meant;
+  else if (v.fixed) r.right = v.why.starts_with("its maker") ? "only to be read" : "not changed here";
+  if (v.goes() && !v.yes_or_no()) {
+    // A number that goes on by itself is 163 now and 161.66666666666663 a step before. A hand that takes hold of it takes the box that it sees.
+    std::string& longest = _live.longest[v.path];
+    if (r.words.size() > longest.size()) longest = r.words;
+    r.as_wide = longest;
+    r.drag = [this, path = v.path](double letters, bool over) {
+      const LiveValue* v = live_value(path);
+      if (!v) return std::string("(gone)");
+      if (_live.drag_of != path) _live.drag_of = path, _live.drag_from = live_now(*v);
+      const std::string to = dragged(*v, _live.drag_from, letters);
+      if (to != live_now(*v)) set_live(path, to);
+      else if (_live.hand.path == path) _live.hand.until = Clock::now() + held_for;
+      _live.dragged_at = Clock::now();
+      if (over) _live.drag_of.clear();
+      return harmless(shown_as(*v, to));
+    };
+  }
+  if (chosen) {
+    std::string may = v.kind;
+    if (!v.names.empty()) {
+      may = "one of ";
+      for (std::size_t i = 0; i < v.names.size(); ++i) may += (i ? ", " : "") + (v.names[i].empty() ? std::to_string(i) : v.names[i]);
+    } else if (v.low && v.high) may += std::format(", from {} to {}", *v.low, *v.high);
+    else if (!v.fixed && !v.yes_or_no()) may += "; no limits are said for it";
+    r.more = v.fixed && !v.why.empty() ? v.why : may;
+    if (set && !set->says.empty()) r.more = set->says + (set->says.ends_with('.') ? " " : ". ") + char(std::toupper(std::uint8_t(r.more[0]))) + r.more.substr(1) + (set->mine ? "; its maker meant " + set->meant : "") + ".";
+    if (!v.fixed) {
+      const auto step = [this, path = v.path](long long by) { return [this, path, by] { step_live(path, by); }; };
+      if (v.yes_or_no()) r.deeds.push_back({"Space", now == "yes" ? "make it no" : "make it yes", step(1), true});
+      else if (v.goes()) r.deeds.push_back({"\xe2\x86\x90", v.names.empty() ? "less" : "the one before", step(-1)}), r.deeds.push_back({"\xe2\x86\x92", v.names.empty() ? "more" : "the next", step(1), true, "with Shift by ten; or drag it"});
+      if (!v.yes_or_no()) r.deeds.push_back({"Enter", "write another", [this, place, path = v.path] { write_live(place, path); }});
+      if (!v.names.empty() && r.deeds.size() > 1) r.deeds[1].faint = "or drag it";
+    }
+    if (changed != _live.changed.end()) {
+      r.deeds.push_back({"b", "take it back", [this, n = changed->n] { end_live(n, false, false); }, false, "to " + changed->was});
+      r.deeds.push_back({"k", "keep it", [this, n = changed->n] { end_live(n, true, false); }, false, set ? "off the list, as yours" : "off the list, as its own"});
+      if (!changed->state.empty()) r.talk.push_back({.sign = "!", .words = changed->state, .tone = Tone::Ask, .sign_tone = Tone::Ask});
+    } else if (set && set->mine) r.deeds.push_back({"b", "as it was meant", [this, path = v.path, meant = set->meant] { set_live(path, meant); }, false, "back to " + set->meant});
+  }
+  if (!_live.said.empty() && _live.said_of == v.path) r.talk.push_back({.sign = "\xc3\x97", .words = _live.said, .tone = Tone::Bad, .sign_tone = Tone::Bad});
+  return r;
+}
 
 /// The page: each value that can be changed in a box of its own, and under the chosen one what can be done with it.
 Page Terminal::living_data(int place) {
@@ -238,9 +374,23 @@ Page Terminal::living_data(int place) {
     return page;
   }
   const LiveValue* const only = live_value(_live.only);
+  if (_live.settings.empty() && (_live.settings_ask || _live.settings_old)) return page.calm = "one moment", page; // or they would stand elsewhere at first
   if (!only) page.rows.push_back({.words = "What stands in a box can be changed: drag it, or go to it with the arrows. It counts at once in " + one_line_of(_live.of) + " itself.", .tone = Tone::Faint});
 
+  // The one that is being written has its line under it, in whichever part it stands.
+  if (const LiveValue* const v = live_value(_live.writes); v && in.chosen == v->path) {
+    page.own.to = v->path, page.own.words = &_live.text, page.own.hint = "what it is to be";
+    page.own.does = [this, path = v->path] { return "Enter: it is that in " + one_line_of(_live.of) + " at once; Esc leaves it"; };
+    page.own.enter = [this, place, path = v->path] {
+      const std::string to = _live.text;
+      _live.writes.clear(), _live.text.clear();
+      go_to(place), set_live(path, to);
+    };
+  }
   int widest = 8;
+  std::string held; // where the settings stand among what it keeps: they have a part of their own
+  for (const LiveSetting& set : _live.settings)
+    if (live_value(set.path)) widest = std::max(widest, int(set.name.size())), held = set.path.substr(0, set.path.rfind('/'));
   std::vector<const LiveValue*> seen;
   int shut = 99; // what lies in a group that is folded is not shown
   int others = 0;
@@ -249,92 +399,34 @@ Page Terminal::living_data(int place) {
       others += !v.head() && !v.group();
       continue;
     }
-    if (!v.head() && v.deep > shut) continue;
+    if (!held.empty() && (v.path == held || (live_setting(v.path) && &v != only))) continue;
+    if (!v.head() && v.deep > shut && &v != only) continue;
     shut = v.group() && !_live.open.contains(v.path) ? v.deep : 99;
     seen.push_back(&v);
     if (!v.head()) widest = std::max(widest, v.deep * 2 + int(v.name.size()));
   }
   widest = std::min(widest, 30) + 3;
+  if (!held.empty() && !only) {
+    const auto mine = std::ranges::count_if(_live.settings, &LiveSetting::mine);
+    page.rows.push_back({.words = "How it is meant to be", .tone = Tone::Strong, .right = mine ? std::format("yours: {}", mine) : "as its maker meant it", .apart = true});
+    if (!_live.settings_words.empty()) page.rows.push_back({.sign = "!", .words = _live.settings_words, .tone = Tone::Ask, .sign_tone = Tone::Ask});
+    std::string group;
+    for (const LiveSetting& set : _live.settings) {
+      const LiveValue* const v = live_value(set.path);
+      if (!v) continue;
+      if (set.group != group) page.rows.push_back({.words = group = set.group, .tone = Tone::Faint, .apart = true});
+      page.rows.push_back(live_row(place, *v, widest, set.name));
+    }
+    page.rows.push_back({.words = "How far it has come", .tone = Tone::Strong, .apart = true});
+  }
   for (const LiveValue* at : seen) {
     const LiveValue& v = *at;
     if (v.head()) {
       page.rows.push_back({.words = v.name + ", " + v.kind, .tone = Tone::Faint, .apart = page.rows.size() > 1});
       continue;
     }
-    PageRow r;
-    const bool chosen = in.chosen == v.path;
-    r.id = v.path, r.name = std::string(std::size_t(v.deep) * 2, ' ') + v.name, r.column = widest, r.rows = 1, r.goes_on = r.spare = true; // the value itself is seen in a narrow place too
-    auto changed = _live.changed.end(); // the last of it, which is what one key takes back
-    for (auto c = _live.changed.begin(); c != _live.changed.end(); ++c)
-      if (c->path == v.path) changed = c;
-    if (v.group()) {
-      const bool open = _live.open.contains(v.path);
-      r.sign = open ? "\xe2\x96\xbe" : "\xe2\x96\xb8", r.words = v.value, r.tone = Tone::Faint;
-      if (!open && v.kind == "group") { // what is in it, on one row
-        std::string of;
-        for (const LiveValue& in_it : _live.fields)
-          if (in_it.deep == v.deep + 1 && in_it.path.starts_with(v.path + "/")) of += (of.empty() ? "" : " \xc2\xb7 ") + in_it.name + " " + (in_it.group() ? "\xe2\x80\xa6" : shown_as(in_it, live_now(in_it)));
-        if (!of.empty()) r.words = of;
-      }
-      if (std::ranges::any_of(_live.changed, [&](const LiveChange& c) { return c.path.starts_with(v.path + "/"); })) r.right = "changed in it";
-      if (chosen) r.deeds.push_back({open ? "\xe2\x86\x90" : "\xe2\x86\x92", open ? "close it" : "open it", [this, path = v.path, open] { open ? void(_live.open.erase(path)) : void(_live.open.insert(path)); }});
-      page.rows.push_back(std::move(r));
-      continue;
-    }
-    const std::string now = live_now(v);
-    r.words = shown_as(v, now).empty() ? "(empty)" : harmless(shown_as(v, now));
-    r.sign = "\xc2\xb7", r.takes = !v.fixed, r.tone = v.fixed ? Tone::Faint : Tone::Plain;
-    if (changed != _live.changed.end()) r.sign = "\xe2\x97\x8f", r.sign_tone = Tone::Ask, r.right = "was " + changed->was + (small(changed->by) == small(_settings.name) ? ", by you" : ", by " + changed->by);
-    else if (v.fixed) r.right = v.why.starts_with("its maker") ? "only to be read" : "not changed here";
-    if (v.goes() && !v.yes_or_no()) {
-      // A number that goes on by itself is 163 now and 161.66666666666663 a step before. A hand that takes hold of it takes the box that it sees.
-      std::string& longest = _live.longest[v.path];
-      if (r.words.size() > longest.size()) longest = r.words;
-      r.as_wide = longest;
-      r.drag = [this, path = v.path](double letters, bool over) {
-        const LiveValue* v = live_value(path);
-        if (!v) return std::string("(gone)");
-        if (_live.drag_of != path) _live.drag_of = path, _live.drag_from = live_now(*v);
-        const std::string to = dragged(*v, _live.drag_from, letters);
-        if (to != live_now(*v)) set_live(path, to);
-        else if (_live.hand.path == path) _live.hand.until = Clock::now() + held_for;
-        _live.dragged_at = Clock::now();
-        if (over) _live.drag_of.clear();
-        return harmless(shown_as(*v, to));
-      };
-    }
-    if (chosen) {
-      std::string may = v.kind;
-      if (!v.names.empty()) {
-        may = "one of ";
-        for (std::size_t i = 0; i < v.names.size(); ++i) may += (i ? ", " : "") + (v.names[i].empty() ? std::to_string(i) : v.names[i]);
-      } else if (v.low && v.high) may += std::format(", from {} to {}", *v.low, *v.high);
-      else if (!v.fixed && !v.yes_or_no()) may += "; no limits are said for it";
-      r.more = v.fixed && !v.why.empty() ? v.why : may;
-      if (!v.fixed) {
-        const auto step = [this, path = v.path](long long by) { return [this, path, by] { step_live(path, by); }; };
-        if (v.yes_or_no()) r.deeds.push_back({"Space", now == "yes" ? "make it no" : "make it yes", step(1), true});
-        else if (v.goes()) r.deeds.push_back({"\xe2\x86\x90", v.names.empty() ? "less" : "the one before", step(-1)}), r.deeds.push_back({"\xe2\x86\x92", v.names.empty() ? "more" : "the next", step(1), true, "with Shift by ten; or drag it"});
-        if (!v.yes_or_no()) r.deeds.push_back({"Enter", "write another", [this, place, path = v.path] { write_live(place, path); }});
-        if (!v.names.empty() && r.deeds.size() > 1) r.deeds[1].faint = "or drag it";
-      }
-      if (changed != _live.changed.end()) {
-        r.deeds.push_back({"b", "take it back", [this, n = changed->n] { end_live(n, false, false); }, false, "to " + changed->was});
-        r.deeds.push_back({"k", "keep it", [this, n = changed->n] { end_live(n, true, false); }, false, "off the list, as its own"});
-        if (!changed->state.empty()) r.talk.push_back({.sign = "!", .words = changed->state, .tone = Tone::Ask, .sign_tone = Tone::Ask});
-      }
-      if (_live.writes == v.path) {
-        page.own.to = v.path, page.own.words = &_live.text, page.own.hint = "what it is to be";
-        page.own.does = [this, path = v.path] { return "Enter: it is that in " + one_line_of(_live.of) + " at once; Esc leaves it"; };
-        page.own.enter = [this, place, path = v.path] {
-          const std::string to = _live.text;
-          _live.writes.clear(), _live.text.clear();
-          go_to(place), set_live(path, to);
-        };
-      }
-    }
-    if (&v == only && changed == _live.changed.end()) r.sign = "\xe2\x86\x92", r.sign_tone = Tone::Ask, r.tone = Tone::Strong;
-    if (!_live.said.empty() && _live.said_of == v.path) r.talk.push_back({.sign = "\xc3\x97", .words = _live.said, .tone = Tone::Bad, .sign_tone = Tone::Bad});
+    PageRow r = live_row(place, v, widest, std::string(std::size_t(v.deep) * 2, ' ') + v.name);
+    if (&v == only && std::ranges::none_of(_live.changed, [&](const LiveChange& c) { return c.path == v.path; })) r.sign = "\xe2\x86\x92", r.sign_tone = Tone::Ask, r.tone = Tone::Strong;
     page.rows.push_back(std::move(r));
   }
   if (only) page.rows.push_back({.id = the_others, .sign = "\xe2\x96\xb8", .words = std::format("and {} other values that it keeps", others), .tone = Tone::Faint, .apart = true});
@@ -344,8 +436,12 @@ Page Terminal::living_data(int place) {
   for (const LiveChange& c : _live.changed)
     if (!live_value(c.path)) page.rows.push_back({.sign = "\xe2\x97\x8f", .words = harmless(c.path) + " was changed live, and is not there any more", .tone = Tone::Faint, .right = "was " + c.was, .sign_tone = Tone::Ask});
   if (_live.more) page.rows.push_back({.words = "There is more than is shown here.", .tone = Tone::Faint});
-  if (!_live.changed.empty() && std::ranges::none_of(_live.changed, [&](const LiveChange& c) { return c.path == in.chosen; }))
-    page.deeds.push_back({"b", "Take back the last", [this] { end_live(_live.changed.back().n, false, false); }, false, harmless(_live.changed.back().path)});
+  // Where the chosen one has that key itself, it is that one's.
+  const LiveSetting* const chosen = live_setting(in.chosen);
+  if (!_live.changed.empty() && !(chosen && chosen->mine) && std::ranges::none_of(_live.changed, [&](const LiveChange& c) { return c.path == in.chosen; })) {
+    const LiveSetting* const last = live_setting(_live.changed.back().path);
+    page.deeds.push_back({"b", "Take back the last", [this] { end_live(_live.changed.back().n, false, false); }, false, last ? last->name : harmless(_live.changed.back().path)});
+  }
   page.deeds.push_back({"g", "Another application", [this, place] { if (!leave_live(place, [this] { look_into(""); })) look_into(""); }});
   return page;
 }

@@ -4,7 +4,7 @@ For cmake/piece_settings.cmake and LivingPiece.cmake, which make names of C++ of
 session does, and session/live.cpp, by which one is changed while it runs. kit/checks/settled is the application, with the six values of
 a garden.
 """
-CHECK = {"seconds": 40, "parts": {"header": {"needs": ["nothing"]}, "runs": {}, "boxed": {"needs": ["box"]}, "yours": {}, "opened": {}, "by_hand": {}, "newer": {}, "native": {}, "installed": {"needs": ["box"]}, "settled": {}, "falls": {"needs": ["box"]}}}
+CHECK = {"seconds": 40, "parts": {"header": {"needs": ["nothing"]}, "runs": {}, "boxed": {"needs": ["box"]}, "yours": {}, "opened": {}, "place": {"needs": ["desk"]}, "by_hand": {}, "newer": {}, "native": {}, "installed": {"needs": ["box"]}, "settled": {}, "falls": {"needs": ["box"]}}}
 
 import json
 import os
@@ -359,11 +359,83 @@ def falls(p):
     p.that("and it goes by that", until(lambda: "letters 20" in p.says(), 6), p.says())
 
 
-PARTS = {"header": (header, {}), "runs": (runs, {}), "boxed": (runs, {"library": BOXED}), "yours": (yours, {}), "opened": (opened, {}), "by_hand": (by_hand, {}), "newer": (newer, {}), "native": (native, {}), "installed": (installed, {}), "settled": (settled, {"library": FIRM}), "falls": (falls, {"library": BOXED})}
+def seat(name):
+    """A person who sits at a terminal, with the application."""
+    import live
+
+    class Here(Told, live.Seat):
+        def __init__(self, name):
+            live.terminal.Part.__init__(self, "settings-" + name)
+            self.s.guest("load", "settled", self.s.lib(SETTLED, "settled" + os.path.splitext(SETTLED)[1]), "--assets", ASSETS)
+
+        def open(self):
+            t = self.begin()
+            t.key(live.face.F11)
+            t.until(lambda: t.shows()["full"])
+            t.enter("live settled")
+            self.that("`live settled` opens a place beside the line", t.until(lambda: "live" in live.face.what(t) and "How it is meant to be" in self.words()), t.shows()["places"])
+            self.goes()
+            return t
+    return Here(name)
+
+
+def place(p):
+    """The two parts in the terminal: how it is meant to be, and how far it has come."""
+    import apart
+    from live import RIGHT, LEFT
+    t = p.open()
+    all_ = p.words()
+    p.that("first how it is meant to be, by its maker's groups, then how far it has come", 0 < all_.find("How it is meant to be") < all_.find("How it grows") < all_.find("grows_in") < all_.find("How it looks") < all_.find("grass") < all_.find("How far it has come") < all_.find("count  "), all_)
+    p.that("and none of them stands in both", all_.count("letters") == 1 and "settings" not in all_ and "as its maker meant it" in all_, all_)
+    p.that("one stands at the first of them", p.row("grows_in").startswith("> "), all_)
+    p.choose("letters")
+    p.that("the chosen one says what it is for, and how far it goes", t.until(lambda: p.under("How large the names under the plants are") and p.under("from 8 to 28")), p.words())
+    t.key(RIGHT)
+    p.that("a key changes it at once, and it stands there as one that is not kept yet", t.until(lambda: "  15" in p.row("letters") and "not kept yet; was 14" in p.row("letters")) and until(lambda: "letters 15" in p.says()), p.words())
+    p.that("the title says that something is changed, and the part how many are one's own", t.until(lambda: "changed live: 1" in p.words().splitlines()[0] and p.under("yours: 1")), p.words())
+    time.sleep(1)
+    t.send(1, "k")
+    p.that("kept, it is one's own", t.until(lambda: "yours; meant 14" in p.row("letters")) and "changed live" not in p.words().splitlines()[0] and until(lambda: p.rows() == ["letters = 15"], 6), (p.words(), p.rows()))
+    p.that("and the chosen one says what its maker meant", p.under("its maker meant 14"), p.words())
+    time.sleep(0.6)
+    t.send(1, "b")
+    p.that("one key brings back what was meant", t.until(lambda: "  14" in p.row("letters")) and until(lambda: p.rows() == [], 8), (p.words(), p.rows()))
+    t.until(lambda: "not kept yet; was 15" in p.row("letters"))
+    time.sleep(0.6)
+    t.send(1, "k")
+    p.that("and is as if it had never been otherwise", t.until(lambda: p.row("letters").rstrip().endswith("14") and p.under("as its maker meant it")), p.words())
+    p.choose("evening"), t.key(LEFT)
+    p.that("another one goes down", t.until(lambda: "  17" in p.row("evening")), p.words())
+    t.key(apart.ENTER), t.until(lambda: "[i] 17" in p.words()), t.key(apart.A, apart.CTRL), t.send(1, "50"), time.sleep(0.4), t.key(apart.ENTER)
+    p.that("beyond its limits it is refused under its row", t.until(lambda: p.under("it goes from 0 to 24")) and "  17" in p.row("evening"), p.words())
+    p.choose("grass"), t.key(apart.ENTER), t.until(lambda: "[i] #6fae5a" in p.words()), t.key(apart.A, apart.CTRL), t.send(1, "#c08a3a"), time.sleep(0.4), t.key(apart.ENTER)
+    p.that("a colour is written", t.until(lambda: "#c08a3a" in p.row("grass")) and until(lambda: "grass c08a3a" in p.says()), p.words())
+    p.choose("letters"), t.key(RIGHT), t.until(lambda: "not kept yet" in p.row("letters")), time.sleep(1), t.send(1, "k")
+    p.that("with one kept and others not, a key stands for one thing", t.until(lambda: "yours; meant 14" in p.row("letters")) and p.words().count("[b]") == 1 and p.under("[b] as it was meant"), p.words())
+    time.sleep(0.6), t.send(1, "b")
+    p.that("and does that one", t.until(lambda: "  14" in p.row("letters")) and "  17" in p.row("evening") and "#c08a3a" in p.row("grass"), p.words())
+    p.choose("grows_in")
+    p.that("where the chosen one has none, it is for the last change", t.until(lambda: p.under("[b] Take back the last")), p.words())
+    p.choose("count"), t.key(RIGHT)
+    p.that("how far it has come is changed as before, and is no setting", t.until(lambda: p.under("CAREFUL") or "was 0" in p.row("count")), p.words())
+    t.key(apart.ESCAPE), t.until(lambda: t.shows()["at"] == "you")
+    t.enter("config settled")
+    p.that("`config settled` says all that can be set of it, and what is one's own", t.until(lambda: "What you can set in settled." in t.said() and "grass = #c08a3a" in t.said()), t.said()[-1500:])
+    t.enter("config settled evening")
+    p.that("and all about one", t.until(lambda: "By itself it is 18" in t.said()), t.said()[-900:])
+    t.enter("config settled open")
+    p.that("and opens the file, with every one of them in it", t.until(lambda: "What is yours of settled is open: " in t.said()) and "#hedgehog_x = 446" in open(p.file(), encoding="utf-8").read(), t.said()[-900:])
+    t.enter("config letters")
+    p.that("WeaverOS's own names come first", t.until(lambda: "letters = " in t.said() and "It is set in your file" in t.said()), t.said()[-900:])
+    t.enter("config lettres")
+    p.that("and a slip is said as before", t.until(lambda: "There is no option `lettres`. `letters` perhaps?" in t.said()), t.said()[-900:])
+
+
+PARTS = {"header": (header, {}), "runs": (runs, {}), "boxed": (runs, {"library": BOXED}), "yours": (yours, {}), "opened": (opened, {}), "place": (place, {}), "by_hand": (by_hand, {}), "newer": (newer, {}), "native": (native, {}), "installed": (installed, {}), "settled": (settled, {"library": FIRM}), "falls": (falls, {"library": BOXED})}
 
 
 def made_for(name, **how):
-    return Alone(name) if name == "header" else Part(name, **how)
+    return Alone(name) if name == "header" else seat(name) if name == "place" else Part(name, **how)
 
 
 if __name__ == "__main__":

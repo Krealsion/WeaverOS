@@ -242,6 +242,9 @@ You need no session to answer. What you say is kept in `terminal\answers.jsonl`,
 `live garden` shows what the garden keeps, as it is now, in a place beside your line, and you go on typing at the line. A click there, or its number, has the keys go to it. A frame with the word *live* lies on the garden's own window as long as you look, in the colour that
 [your theme](themes.md) has for what you had better look at. Both are drawn by WeaverOS, and nothing has to be built into an application for it: what it keeps over a restart has names, and those are what you see.
 
+It has two parts where the application's maker gave names to what can be set of it. **How it is meant to be** comes first: how fast something grows, how large its letters are, each with a sentence what
+it is for. **How far it has come** is all else that it keeps: how many cans, where the plants stand. An application whose maker named nothing has the second alone.
+
 What stands in a box can be changed, and it counts at once in the application itself. Drag a number to the right for more and to the left for less, click in the box to write another, or go to it with the arrows:
 
 | Key | What it does |
@@ -249,15 +252,26 @@ What stands in a box can be changed, and it counts at once in the application it
 | `Right`, `Left` | one more, one less; with `Shift` by ten. The next of several, where a value has names. They open and close a group |
 | `Enter` | a line to write another value on. `Escape` leaves it as it is |
 | `Space` | yes and no |
-| `b` | takes the change back |
-| `k` | keeps it: it goes from the list, and is the application's own from then on |
+| `b` | takes the change back. For something that you set and kept, it brings back what its maker meant |
+| `k` | keeps it: it goes from the list, and is the application's own from then on, or yours where it is something that can be set |
+
+**What can be set is yours as soon as you change it**, and says "not kept yet" until you press `k` or `b`. It is written into a small file of yours, one row for each thing that you want otherwise than its
+maker meant it, once it was borne for some seconds. So it is still so after a restart and with a newer version, also when you forgot to keep it.
+
+| You type | It does |
+|---|---|
+| `config garden` | lists all that can be set of the garden, with what counts now |
+| `config garden letters` | says all about one |
+| `config garden open` | opens your file, with a row for every one of them. What you save counts at once |
+
+The names of WeaverOS's own [options](options.md) come first: were an application called `sound`, `config sound` would be the option, and `live sound` the application.
 
 **What you changed stands in the title**, "changed live: 2", until you take it back or keep it, also after a restart. `live` alone lists all of it, in any application, with when and by whom. A place that you close while
 something stands asks you which of the two it is to be, also while you [arrange](#the-whole-screen) them and in [a window of its own](#a-window-of-its-own). When the application has made something else of a value since, `b` says so first, and does it when you press it once more.
 
 **A value that does not fit** is refused, and the row says why. The application itself may say what fits: one of these names, from 0 to 4, only to be read. Where it does not, "no limits are said for it" stands there, and
 WeaverOS tries the value: when a [boxed](start.md#boxed-and-native) application falls by it, within the first seconds too, it has the value from before again and goes on. **A native one can take the whole session down that
-way**, with every window, until that is back some seconds later. You are told so before the first change to each. A value may also be wrong without anything falling, and nobody can tell you that.
+way**, with every window, until that is back some seconds later. You are told so before the first change to each, but not where its maker said what fits a setting. A value may also be wrong without anything falling, and nobody can tell you that.
 
 An agent hears which fields there are and of which kind. It hears no value, and changes none.
 

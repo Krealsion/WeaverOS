@@ -264,7 +264,7 @@ const std::vector<Command>& commands() {
       {"pass", "let an agent in from an account of this machine's that is its own: a file that account alone takes", "", "", {{"name"}, {"account", What::Word, "", false}}},
       {"prose-to", "who plain words go to", "", "", {{"name"}}},
       {"call-me", "another name for you", "", "", {{"name"}}},
-      {"config", "what you can set, what is set and what is wrong in your config.txt; or all about one", "", "", {{"option", What::Rest, "", false}}},
+      {"config", "what you can set, what is set and what is wrong in your config.txt; or all about one. With the name of an application, what can be set of that: `config garden`, `config garden open`", "", "", {{"option", What::Rest, "", false}}},
       {"config open", "your config.txt, to write in: every option is in it with its sentence. What you save counts at once", "", "", {}},
       {"config renew", "the same file made anew, when there are options that it does not have yet: what you set is in it, and the old one is kept", "", "", {}},
       {"theme", "how the terminal looks: `theme` alone lists what there is, `theme ember` tries one", "", "", {{"name", What::Rest, "", false}}},

@@ -402,7 +402,12 @@ protected:
     return (_r.mark.empty() ? _r.unmarked ? w * 1.9 : 0 : w * (double(_r.mark.size()) + 0.9)) + (_r.sign.empty() ? 0 : w * 1.9) + (_r.theirs ? w * 1.1 : 0) + column();
   }
   double column() { return _r.column ? measured().letter * double(_r.column) : 0; }
-  double end(double wide) { return _r.right.empty() || (_r.spare && wide < measured().letter * 34) ? 0 : _end > 0 && _end_for == measured().size ? _end : (_end_for = measured().size, _end = measured().thin->width(_r.right, measured().size) + measured().letter * 1.5); }
+  double end(double wide) {
+    if (_r.right.empty() || (_r.spare && wide < measured().letter * 34)) return 0;
+    if (_end <= 0 || _end_for != measured().size) _end_for = measured().size, _end = measured().thin->width(_r.right, measured().size) + measured().letter * 1.5;
+    // It never lies over a value that one can take hold of: where both have no room, it is the one that goes.
+    return _r.spare && _r.takes && wide - before() - _end < measured().letter * std::clamp(letters_of(all) + 1, 5.0, 11.0) ? 0 : _end;
+  }
   double fit_height(double wide) override { return Words::fit_height(wide - before() - end(wide)); }
   /// Where the words stand that can be taken hold of, with some room around them: enough for a hand also where it is one digit.
   Rectangle box_of() {

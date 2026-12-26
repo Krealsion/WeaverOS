@@ -304,6 +304,19 @@ def at_once(p):
     t.click(x, y), t.click(x, y)
     p.that("and a double click is one", t.until(lambda: "even room" in t.shows()["back"], 3), t.shows()["back"])
     p.that("and nothing is held then", t.until(lambda: not t.shows()["held"], 2), t.shows()["held"])
+    # Two clicks that come before a slow picture, after which several steps are taken in one go: each of them is one.
+    if system.WINDOWS:
+        of = lambda what: next(x for x in t.shows()["places"] if x["what"] == what)  # noqa: E731
+        sign = lambda what: next(s[1:3] for s in of(what)["signs"] if s[0] == "Settings")  # noqa: E731
+        opened, both = lambda what: "] Back" in of(what)["words"], 0  # noqa: E731
+        for _ in range(12):
+            slow = (4, "0" + " " * 48_000_000)  # it only says that the keys are for the first window, as they are, and is long to read
+            t.at_once(*[(3, "%d %d %d" % (*sign(what), down)) for what in ("decisions", "letters") for down in (-1, 1, 0)], slow)
+            both += bool(t.until(lambda: opened("decisions") and opened("letters"), 1.5))
+            for what in ("decisions", "letters"):
+                if opened(what):
+                    t.click(*sign(what)), t.until(lambda: not opened(what), 2)  # noqa: B023
+        p.that("of two clicks before a slow picture each one counts", both == 12, "%d of 12" % both)
 
 
 def small(p):

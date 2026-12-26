@@ -90,6 +90,9 @@ void keys_go_on() {
   }
 }
 void mouse_goes_on() {
+  // After a slow picture several steps are taken before anybody looks at the events again: each would let one more button go on, and of
+  // two clicks the release of the first and the press of the second would come together. Then it was never let go.
+  if (SDL_HasEvents(SDL_EVENT_MOUSE_MOTION, SDL_EVENT_MOUSE_WHEEL)) return;
   button_went = false;
   for (SDL_Event& e : std::exchange(mouse_waits, {})) SDL_PushEvent(&e); // each comes by the filter again, and may wait once more
 }

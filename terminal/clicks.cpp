@@ -331,7 +331,8 @@ void Terminal::see_block(const Thing& t, const std::string& from) {
   leave_block(), no_card();
   BlockCard& c = _block.emplace();
   c.from = from, c.since = Clock::now();
-  c.steps = t.kind == Thing::Kind::Block ? t.steps : std::vector<Step>{{true, t.line, t.at, t.size}};
+  if (t.kind == Thing::Kind::Block) c.steps = t.steps;
+  else c.steps.push_back({true, t.line, t.at, t.size});
   c.box = &root.add<Layout>().pin(Spot::Middle).background([] { return look().zen.panel; }).border([] { return look().ask; }, 2).rounded(8).padding({3, 3}).name("block");
   c.view = &c.box->add<PlaceView>();
   c.view->on_choose = [this](const std::string& id) { take_step(std::size_t(std::atoi(id.c_str()))); };

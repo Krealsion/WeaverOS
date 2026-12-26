@@ -246,7 +246,7 @@ def whole(p):
     p.key()
     p.that("and then puts all away", t.until(lambda: p.order() == []), p.order())
     p.key()
-    p.that("and has the desk in sight again", p.lies("two", "desk", "one"), p.order())
+    p.that("and has the desk in sight again, and it stays so", p.lies("two", "desk", "one") and own.stays(lambda: p.order() == ["two", "desk", "one"], 0.6), p.order())
     t.enter("launch one", sees="is open already")
     p.that("asked for by its name it is there again", p.lies("one", "two", "desk"), p.order())
     t.put_window(one, x0 + 60, y0 + 50, x1 - x0 - 120, y1 - y0 - 100)

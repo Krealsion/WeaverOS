@@ -106,17 +106,17 @@ def letter(c):
     ways, real = [], agent.Loom.call
 
     def older(self, shape, *rest, **more):
-        if shape == "living.mail.PostAlert":
-            raise agent.client.UnknownShape("the host resolves no shape living.mail.PostAlert v1")
+        if shape in ("living.mail.PostAlert", "living.mail.LookAlerts"):
+            raise agent.client.UnknownShape("the host resolves no shape %s v1" % shape)
         return real(self, shape, *rest, **more)
     agent.Loom.call = older
-    try:
-        ways.append(line.send("tell joshua --alert Now, please."))
-    except agent.Said as e:
-        ways.append(str(e))
-    finally:
-        agent.Loom.call = real
-    c.that("a session from before there were alerts: it is said that nothing was sent, and what does as well", "nothing was sent" in ways[0] and "Without `--alert` it goes as a letter" in ways[0], ways)
+    for each in ("tell joshua --alert Now, please.", "alerts"):
+        try:
+            ways.append(line.send(each))
+        except agent.Said as e:
+            ways.append(str(e))
+    agent.Loom.call = real
+    c.that("a session from before there were alerts: it is said that nothing was sent, and what does as well", "nothing was sent" in ways[0] and "Without `--alert` it goes as a letter" in ways[0] and ways[1].startswith("the session that runs is from before there were alerts"), ways)
     c.that("and list them", re.search(r"#5 .*vision -> joshua: It is red\.  \[not seen yet\]", line.send("alerts")), line.send("alerts"))
 
 

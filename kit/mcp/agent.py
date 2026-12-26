@@ -787,7 +787,10 @@ class Agent(object):
         return a["words"] + (self._wake(to, about, text) if real else "")
 
     def _alerts(self, home):
-        a = self.loom(home).call("living.mail.LookAlerts", {"hears": False, "tag": 0}, "living.mail")
+        try:
+            a = self.loom(home).call("living.mail.LookAlerts", {"hears": False, "tag": 0}, "living.mail")
+        except client.UnknownShape:
+            raise Said(guest.NONE_YET) from None
         return "\n".join("#%d %s  %s -> %s: %s  [%s]" % (x["n"], x["at"], x["from"], x["to"], x["text"].split("\n")[0][:80], "seen " + x["seen"] if x["seen"] else "not seen yet") for x in a["all"]) or "no alerts"
 
     def _wake(self, to, about, text):

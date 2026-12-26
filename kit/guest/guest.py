@@ -490,7 +490,7 @@ def run(c, args):
         try:
             a = c.call("living.mail.LookAlerts", {"hears": args.wait is not None, "tag": 0}, role="living.mail", timeout=t)
         except (client.NotAnswered, client.SendRefused, client.DispatchRefused, client.UnknownShape) as e:
-            print("not answered: %s" % e, file=sys.stderr)
+            print(NONE_YET if isinstance(e, client.UnknownShape) else "not answered: %s" % e, file=sys.stderr)
             sys.exit(1)
         if args.wait is not None:
             sys.exit(wait_for_seen(c, args.wait, a["all"], t))
@@ -525,7 +525,8 @@ def run(c, args):
     return 0
 
 
-OLDER = "nothing was sent: the session that runs is from before there were alerts, and `restart` in the terminal begins the newer one. Without `--alert` it goes as a letter"
+NONE_YET = "the session that runs is from before there were alerts, and `restart` in the terminal begins the newer one"
+OLDER = "nothing was sent: %s. Without `--alert` it goes as a letter" % NONE_YET
 
 
 def wait_for_seen(c, n, all_, seconds):

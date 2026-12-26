@@ -114,6 +114,9 @@ public:
   /// Somebody calls the person, in these words, or nobody does any more: from any thread. While the terminal is put away its sign
   /// stands in the taskbar for it (sign.hpp); one that is up has a button. On Linux there is no such sign.
   void calls(const std::string& words, bool anew);
+  /// While it is put away these words stand at the foot of the screen, and a click on them has it back (way_back.hpp). Nothing: none do.
+  /// On Linux there is no such strip.
+  void way_back(const std::string& words, const zen::Color& ground = {}, const zen::Color& text = {}, const zen::Color& rim = {});
   /// Called when something of the system's is there to be looked at (to_hide, to_quit): the window may rest.
   void on_news(std::function<void()> what);
   void news(); ///< there is some

@@ -412,6 +412,7 @@ double larger() {
   return scale > 0 && density > 0 ? std::clamp(scale / density, 1.0, 4.0) : 1;
 }
 bool Panel::lies_over() { return on_x11(); }
+void Panel::way_back(const std::string&, const zen::Color&, const zen::Color&, const zen::Color&) {}
 int Panel::times_up() const { return _->times; }
 void Panel::open_root(const fs::path&, const std::string&, std::int64_t) {} // there is no root here, and the session says so
 std::string Panel::root_trouble() { return {}; }

@@ -4,6 +4,7 @@
 #include "layers.hpp"
 #include "place.hpp"
 #include "sign.hpp"
+#include "way_back.hpp"
 
 #include <small.hpp>
 #include <zengine/assets.hpp>
@@ -110,6 +111,11 @@ struct Panel::Impl {
   std::string called;
   bool called_anew = false;
   std::unique_ptr<Sign> sign;
+  struct Way { ///< how it is had back, as the tour says it: of the window's own thread
+    std::string words;
+    zen::Color ground, text, rim;
+  } way;
+  std::unique_ptr<WayBack> way_back;
 
   static LRESULT CALLBACK hear(HWND w, UINT m, WPARAM a, LPARAM b) {
     auto* self = reinterpret_cast<Impl*>(::GetWindowLongPtrW(w, GWLP_USERDATA));
@@ -187,7 +193,15 @@ struct Panel::Impl {
       std::lock_guard lock(calling);
       words = called, anew = std::exchange(called_anew, false);
     }
-    if (!the_window() || ::IsWindowVisible(window)) return sign ? sign->goes() : void();
+    const bool there = !the_window() || ::IsWindowVisible(window);
+    if (way.words.empty() || there) way_back ? way_back->goes() : void();
+    else {
+      if (!way_back) way_back = std::make_unique<WayBack>([this] { show(); });
+      RECT r{};
+      ::GetWindowRect(window, &r);
+      way_back->stands(way.words, {double(r.left + r.right) / 2, double(r.top + r.bottom) / 2}, way.ground, way.text, way.rim);
+    }
+    if (there) return sign ? sign->goes() : void();
     if (!sign) sign = std::make_unique<Sign>([ear = ear] { (void)::PostMessageW(ear, show_yourself, 0, 0); }, tried ? held_by_a_check : nullptr); // before there is an alert: it may take a while
     words.empty() ? sign->goes() : sign->stands(words, anew);
   }
@@ -247,6 +261,7 @@ struct Panel::Impl {
     raise();
     away = unseen = false, came_up = ::GetTickCount64(), ++times;
     if (sign) sign->goes();
+    if (way_back) way_back->goes();
     turns();
     enter_was_down = ::GetAsyncKeyState(VK_RETURN) < 0;
     return true;
@@ -390,6 +405,10 @@ void Panel::calls(const std::string& words, bool anew) {
     _->called = words, _->called_anew = _->called_anew || anew;
   }
   (void)::PostMessageW(_->ear, look_at_the_sign, 0, 0);
+}
+void Panel::way_back(const std::string& words, const zen::Color& ground, const zen::Color& text, const zen::Color& rim) {
+  _->way = {words, ground, text, rim};
+  if (words.empty() && _->way_back) _->way_back->goes();
 }
 int Panel::times_up() const { return _->times; }
 bool Panel::lies_over() { return true; }

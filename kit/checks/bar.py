@@ -1,9 +1,10 @@
 """bar: what each place has at the right end of its title, as a window has it (settings, minimise, maximise, close), and the bar at the
 foot with what is minimised and what is open in a window. For terminal/title, bar, bar_view. On a desktop that is not shown (apart.py)."""
-CHECK = {"seconds": 60, "needs": ["desk"], "parts": {"signs": {}, "narrow": {}, "bar": {}, "half": {}, "you": {"needs": ["desk", "windows"]}, "windows": {"needs": ["desk", "windows"]}, "again": {"needs": ["desk", "windows"]}}}
+CHECK = {"seconds": 60, "needs": ["desk"], "parts": {"signs": {}, "narrow": {}, "bar": {}, "half": {}, "you": {"needs": ["desk", "windows"]}, "windows": {"needs": ["desk", "windows"]}, "again": {"needs": ["desk", "windows"]}, "app": {"needs": ["desk", "linux"]}}}
 
 import json
 import os
+import subprocess
 import sys
 import time
 
@@ -13,8 +14,8 @@ import face  # noqa: E402
 import windows as wins  # noqa: E402
 from face import digit, what, words  # noqa: E402
 from panels import F2, F4, F11, USUAL, Z, box, drag, file_of, holding, inside, middle, line, mouse, rows, settled, write_face  # noqa: E402,F401
-from terminal import Part, apart, letters  # noqa: E402
-from trial import own, system, until  # noqa: E402,F401
+from terminal import LIB, PIECE, Part, apart, letters  # noqa: E402
+from trial import PROGRAM, own, system, until  # noqa: E402,F401
 
 M, O, W, F3 = 16, 18, 26, 60  # noqa: E741
 EDGE = 28
@@ -30,6 +31,9 @@ def sign(t, kind, name):
 
 
 def press(t, kind, name):
+    if not sign(t, kind, name):  # in a narrow title they come as the mouse does
+        b = box(t, kind)
+        mouse(t, int(b[0] + b[2] // 2), int(b[1] + 9))
     at = t.until(lambda: sign(t, kind, name)) and sign(t, kind, name)
     if at:
         t.click(*at[:2])
@@ -212,7 +216,7 @@ def half(p):
     p.that("half a thought in Decisions", t.until(has), words(t, "decisions")[:300])
     press(t, "decisions", "Minimise")
     t.until(lambda: "decisions" not in seen(t))
-    p.that("minimised, the bar says how many are open", t.until(lambda: item(t, "Decisions")["count"].startswith(("1 of", "2 "))), item(t, "Decisions"))
+    p.that("minimised, the bar says how many are open", t.until(lambda: item(t, "Decisions") and item(t, "Decisions")["count"].startswith(("1 of", "2 "))), item(t, "Decisions"))
     t.send(1, "xy")
     p.that("and what is typed then stands on the line", t.until(lambda: t.shows()["line"] == "half a linexy"), t.shows()["line"])
     at = item(t, "Decisions")
@@ -321,7 +325,26 @@ def again(p):
     p.that("and comes back to where it was", t.until(lambda: seen(t) == ["decisions", "letters", "you", "agents", "status"]) and until(lambda: rows(p) == USUAL.strip(), 5), (seen(t), rows(p)))
 
 
-PARTS = {"signs": (signs, {}), "narrow": (narrow, {}), "bar": (bar_, {}), "half": (half, {}), "you": (you, {}), "windows": (windows, {}), "again": (again, {"up": False})}
+def app(p):
+    """An application's window in the bar on Linux. On Windows `below` has that, with which lies over which."""
+    with open(os.path.join(p.home, "said.txt"), "wb") as said:
+        p.s.proc = subprocess.Popen([PROGRAM, "--home", p.home, "--developer"], env={**p.desktop.display.env, "WEAVEROS_SET_SOUND": "no", "SDL_AUDIO_DRIVER": "dummy"}, stdout=said, stderr=said)
+    until(lambda: os.path.exists(os.path.join(p.home, "door.json")), 20)
+    t = p.begin()
+    t.key(F11)
+    t.until(lambda: t.shows()["full"])
+    t.enter("load one %s" % p.s.lib(PIECE, "one" + LIB), sees="'one' is loaded")
+    name = "check-piece"
+    p.that("it stands in the bar", t.until(lambda: item(t, name) and not item(t, name)["down"]), t.shows()["desk_bar"])
+    p.s.guest("drive", "one", "put-away", who="joshua")  # the application has the keys
+    p.that("put away it is down", t.until(lambda: item(t, name)["down"]), t.shows()["desk_bar"])
+    click_bar(t, name)
+    p.that("and a click brings it back", t.until(lambda: not item(t, name)["down"]), t.shows()["desk_bar"])
+    p.s.guest("unload", "one", who="joshua")
+    p.that("closed, it is not in it any more", t.until(lambda: not item(t, name)), t.shows()["desk_bar"])
+
+
+PARTS = {"signs": (signs, {}), "narrow": (narrow, {}), "bar": (bar_, {}), "half": (half, {}), "you": (you, {}), "windows": (windows, {}), "again": (again, {"up": False}), "app": (app, {"up": False})}
 
 if __name__ == "__main__":
     sys.exit(own.tried(Part, PARTS))

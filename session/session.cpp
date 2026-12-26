@@ -1495,7 +1495,12 @@ void Session::step(Piece& p, int times) {
 void Session::drive(Piece& p, const std::string& what) {
   if (what == "pause") p.paused = true;
   else if (what == "play") p.paused = p.quits = false;
-  else if (what == "show") p.screen->reveal();
+  else if (what == "show") {
+    p.screen->reveal();
+#if !defined(_WIN32)
+    if (SDL_Window* const w = p.window ? SDL_GetWindowFromID(p.window) : nullptr) SDL_RaiseWindow(w); // on Windows whoever asked for it gives it the front
+#endif
+  }
   else if (what == "put-away") {
     SDL_Event closes{};
     closes.type = SDL_EVENT_WINDOW_CLOSE_REQUESTED, closes.window.windowID = p.window;

@@ -266,7 +266,8 @@ struct Get {
   ZENGINE_SHAPE(Get, "living.Get", 1, ZEN_FIELDS(name));
 };
 
-/// To whoever said Get, before the answer, when that takes its time: what is on its way, and how far it is.
+/// To whoever said Get, before the answer, when that takes its time: what is on its way, and how far it is. And to whoever changed
+/// something live, when it did not stand after all: `words` alone.
 struct OnItsWay {
   std::string name, words;
   std::int64_t came = 0, of = 0; ///< bytes

@@ -200,9 +200,15 @@ bool Session::alter(const std::string& name, const std::string& path, const std:
   return true;
 }
 
-void Session::change_live(const msg::ChangeLive& m, const std::string& by, std::string* said, bool* ok) {
+/// Whoever changed it heard that it is so, a moment before the application fell by it. In one sentence what became of that.
+void Session::does_not_stand(const LiveChange& c, const char* how) {
+  if (c.asker.valid()) tell(c.asker, msg::OnItsWay{c.piece, std::format("{} {} a moment after its {} was made {}. It goes on, with {} as before", c.piece, how, one_line(c.path, 80), c.now_said, c.was_said)});
+}
+
+void Session::change_live(const msg::ChangeLive& m, const std::string& by, loom::WeaveId asker, std::string* said, bool* ok) {
   LiveChange c;
   *ok = alter(m.name, m.path, m.to, nullptr, m.sure, by, &c, said);
+  c.asker = asker;
   // What stood there and what was put there is for who changed it. The notes are read by others too, and have the name alone.
   if (!*ok) return note(as_written(m.name), std::format("{} tried to change {} live, and it is as it was", by, one_line(m.path, 80)), false); // `said` has why
   // What one person makes of one field is one change, from where it began. Where the application made something of its own of it
@@ -349,6 +355,7 @@ void Session::live_turn() {
     std::erase_if(_live, [&](const LiveChange& each) { return each.n == was.n; });
     write_live();
     note(was.piece, std::format("it {} right after {} was changed live, so that is as it was before", how, one_line(was.path, 80)), true);
+    does_not_stand(was, how);
     break; // the list is another now
   }
 }
@@ -477,7 +484,7 @@ void Desk::does(const LiveNews& m, loom::Mail& mail) {
 
 void Desk::does(const msg::ChangeLive& m, loom::Mail& mail) {
   // It is somebody else's application, and what it keeps: an agent says what it would change, and the person does it.
-  _awaiting.emplace_back(_s->live_soon([s = _s, m, by = _s->who(mail.sender())](std::string* said, bool* ok) { s->change_live(m, by, said, ok); }), mail.defer_answer());
+  _awaiting.emplace_back(_s->live_soon([s = _s, m, by = _s->who(mail.sender()), asker = mail.sender()](std::string* said, bool* ok) { s->change_live(m, by, asker, said, ok); }), mail.defer_answer());
 }
 void Desk::does(const msg::EndLive& m, loom::Mail& mail) {
   _awaiting.emplace_back(_s->live_soon([s = _s, m, by = _s->who(mail.sender())](std::string* said, bool* ok) { s->end_live(m, by, said, ok); }), mail.defer_answer());

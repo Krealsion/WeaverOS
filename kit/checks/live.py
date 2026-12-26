@@ -2,7 +2,7 @@
 
 For session/live.cpp and inside.cpp, `may(...)` of Zengine where it is there, and terminal/live_place.cpp.
 """
-CHECK = {"seconds": 60, "parts": {"seen": {}, "changed": {}, "falls": {"needs": ["box"]}, "given": {"needs": ["box"]}, "native": {}, "back": {}, "ends": {}, "waits": {}, "limits": {}, "place": {"needs": ["desk"]}, "hand": {"needs": ["desk"]}, "arranged": {"needs": ["desk"]}, "out": {"needs": ["desk", "windows"]}}}
+CHECK = {"seconds": 60, "parts": {"seen": {}, "changed": {}, "falls": {"needs": ["box"]}, "given": {"needs": ["box"]}, "native": {}, "back": {}, "ends": {}, "waits": {}, "limits": {}, "later": {"needs": ["desk", "box"]}, "place": {"needs": ["desk"]}, "hand": {"needs": ["desk"]}, "arranged": {"needs": ["desk"]}, "out": {"needs": ["desk", "windows"]}}}
 
 import json
 import os
@@ -188,6 +188,18 @@ def given(p):
     p.that("through all of it the session never went", p.s.proc.poll() is None and "could not go on" not in p.s.read("said.txt"), p.s.last_words())
 
 
+def later(p):
+    """One that it falls by a moment after it was said that it is so: that is said as well, to whoever changed it."""
+    t = p.begin()
+    t.enter("live lively later 1", sees="later of lively is 1 now")
+    p.that("in one sentence, once it fell, and that it goes on", t.until(lambda: "lively fell a moment after its later was made 1. It goes on, with 0 as before" in " ".join(t.said().split()), 8), t.said()[-400:])
+    time.sleep(1)
+    p.that("and no second time", " ".join(t.said().split()).count("fell a moment after") == 1, t.said()[-400:])
+    t.enter("live lively place 99", sees="cannot bear place as 99")
+    time.sleep(1)
+    p.that("one that never was so has its answer, and no more", " ".join(t.said().split()).count("a moment after") == 1, t.said()[-400:])
+
+
 def native(p):
     p.told()
     file, n = os.path.join(p.s.home, "held", "lively.held"), 5
@@ -332,9 +344,9 @@ RIGHT, LEFT, DOWN, UP, SPACE = (79, 80, 81, 82, 44) if system.WINDOWS else ("Rig
 class Seat(terminal.Part):
     """A terminal in which a person sits, and the application."""
 
-    def __init__(self, name):
+    def __init__(self, name, library=LIVELY):
         super().__init__(name)
-        self.s.guest("load", "lively", self.s.lib(LIVELY, "lively" + os.path.splitext(LIVELY)[1]))
+        self.s.guest("load", "lively", self.s.lib(library, "lively" + os.path.splitext(library)[1]))
 
     def open(self):
         t = self.begin()
@@ -622,8 +634,8 @@ def colour_at(file, x, y):
 
 F2 = 59 if system.WINDOWS else "F2"
 W, Y, Z = (26, 28, 29) if system.WINDOWS else ("w", "y", "z")
-PARTS = {"seen": (seen, {}), "changed": (changed, {}), "falls": (falls, {"library": BOXED}), "given": (given, {"library": BOXED}), "native": (native, {}), "back": (back, {}), "ends": (ends, {}), "waits": (waits, {}), "limits": (limits, {}), "place": (place, {}), "hand": (hand, {}), "arranged": (arranged, {}), "out": (out, {})}
+PARTS = {"seen": (seen, {}), "changed": (changed, {}), "falls": (falls, {"library": BOXED}), "given": (given, {"library": BOXED}), "native": (native, {}), "back": (back, {}), "ends": (ends, {}), "waits": (waits, {}), "limits": (limits, {}), "later": (later, {"library": BOXED}), "place": (place, {}), "hand": (hand, {}), "arranged": (arranged, {}), "out": (out, {})}
 
 if __name__ == "__main__":
-    kind = Seat if len(sys.argv) > 1 and sys.argv[1] in ("place", "hand", "arranged", "out") else Part
+    kind = Seat if len(sys.argv) > 1 and sys.argv[1] in ("later", "place", "hand", "arranged", "out") else Part
     sys.exit(own.tried(kind, PARTS))

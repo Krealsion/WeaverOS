@@ -625,7 +625,7 @@ public:
   std::string live_soon(std::function<void(std::string* said, bool* ok)> does);
   std::string live_waits(const msg::LookLive& m, bool person);
   void live_waits_no_more(const std::string& key);
-  void change_live(const msg::ChangeLive& m, const std::string& by, std::string* said, bool* ok);
+  void change_live(const msg::ChangeLive& m, const std::string& by, loom::WeaveId asker, std::string* said, bool* ok);
   void end_live(const msg::EndLive& m, const std::string& by, std::string* said, bool* ok);
   /// The folder of an application goes elsewhere (move.cpp). What its answer waits for, or nothing and why.
   std::string ask_move(const msg::Move& m, const std::string& who, const who::Standing& as, std::string* words);
@@ -957,6 +957,7 @@ private:
     zen::Kept was, now;
     std::string was_said, now_said; ///< with the name that a number had then
     double since = 0;
+    loom::WeaveId asker{}; ///< who changed it, to be told when it does not stand; nobody once the session began anew
     std::int64_t steps = 0;
     bool tried = false; ///< it took some steps with it, and stands
     bool looked = true; ///< whether it still stands was looked at since the session began
@@ -965,6 +966,7 @@ private:
     std::string piece, path, to;
   };
   std::vector<LiveChange> _live;
+  void does_not_stand(const LiveChange& c, const char* how); ///< it was said that it is so, and by now it is not
   LiveTried _live_tried;           ///< what a native one is trying now: should the session end by it, that is known afterwards
   std::vector<LiveTried> _live_fell; ///< what native ones brought the session down by
   std::vector<zen::Mark> live_mark(const Piece& p) const;

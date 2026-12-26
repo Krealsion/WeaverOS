@@ -102,6 +102,7 @@ public:
   std::string words() const override { return all; }
 
 protected:
+  bool takes_focus() const override { return false; } // as PlaceRow
   const Measured& measured() { return _m.look(font(mono), font(bold), theme().text_size), _m; }
   std::size_t how_many(double wide) {
     (void)measured();
@@ -257,6 +258,7 @@ public:
   }
 
 protected:
+  bool takes_focus() const override { return false; } // as PlaceRow
   double fit_height(double wide) override { return lay(wide), _tall; }
   void update(double) override {
     if (!_hands) return;
@@ -608,6 +610,12 @@ private:
   mutable double _rows_for = -1, _rows_size = 0;
 };
 
+/// A row of a place that is made of several parts, and is clicked as one. As all that can be clicked in a place it takes no key by itself:
+/// the place has them, or a program in its tab, which else lost Tab and Ctrl+Tab to the first of these.
+class PlaceRow : public Layout {
+  bool takes_focus() const override { return false; }
+};
+
 /// The line for the person's own words: it says what it is for while nothing is on it.
 class OwnEditor : public LineEditor {
 public:
@@ -618,6 +626,7 @@ public:
   std::string words() const override { return "[i] " + (_about->empty() ? hint : *_about); }
 
 protected:
+  bool takes_focus() const override { return false; } // `i` and a click bring one here, and no Tab
   void draw(Graphics& g) override {
     LineEditor::draw(g);
     if (!_about->empty()) return;
@@ -647,7 +656,7 @@ PlaceView::PlaceView() {
   _side->size(fill(), fill()).shown_when([this] { return !_page.beside.empty(); });
   _above = &_body->add<Layout>().width(fill());
   _own = &_body->add<Layout>().width(fill()).background([] { return look().chosen; }).shown_when([this] { return !_page.own.to.empty(); });
-  _own_box = &_own->add<Layout>().horizontal().width(fill()).background([] { return look().field; }).border([this] { return writing() ? theme().accent : look().rim; }, 1).rounded(4).on_click([this] { write(); });
+  _own_box = &_own->add<PlaceRow>().horizontal().width(fill()).background([] { return look().field; }).border([this] { return writing() ? theme().accent : look().rim; }, 1).rounded(4).on_click([this] { write(); });
   _own_box->add<Text>("i").font(bold).color([this] { return focused() && !_elsewhere ? look().on_key : theme().faint; });
   _own_line = &_own_box->add<OwnEditor>();
   _own_line->not_mine = [this](const Stroke& s) { return not_mine && not_mine(s); };
@@ -801,7 +810,7 @@ void PlaceView::add_row(Layout& to, const PageRow& r, bool buttons, double w, do
     auto& line = to.add<RowLine>(r, live);
     return dress(line), named(line);
   }
-  auto& row = to.add<Layout>().width(fill()).spacing(gap * 0.6);
+  auto& row = to.add<PlaceRow>().width(fill()).spacing(gap * 0.6);
   dress(row);
   named(row.add<RowLine>(r, live));
   if (!r.more.empty()) {

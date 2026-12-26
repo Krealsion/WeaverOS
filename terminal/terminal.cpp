@@ -2100,20 +2100,20 @@ void Terminal::write_told() {
       one["x"] = b.center().x, one["y"] = b.center().y, one["wide"] = b.width, one["tall"] = b.height;
       desk.push(std::move(one));
     }
-  // All that can be clicked beside the places, and whether it would take the keys from the line: none of it may (head_word.hpp).
+  // All that can be clicked but where one types, and whether Tab would end at it: none of it may (head_word.hpp).
   Kept clicked(Kept::List{});
-  const auto walk = [&](auto& self, const Layout& l) -> void {
+  const auto walk = [&](auto& self, const Layout& l, bool in_place) -> void {
     struct Asks : Component {
       static bool of(const Component& c) { return (c.*&Asks::takes_focus)(); }
     };
     for (std::size_t i = 0; i < l.count(); ++i) {
       const Component& c = l.child(i);
-      if (&c == _places) continue;
-      if (c.clickable() || Asks::of(c)) clicked.push(Kept::List{Kept(c.words()), Kept(Asks::of(c))});
-      if (const auto* inner = dynamic_cast<const Layout*>(&c)) self(self, *inner);
+      if (&c == _you) continue; // the line itself, and what was said, whose words can be chosen
+      if (c.clickable() || Asks::of(c)) clicked.push(Kept::List{Kept(c.words()), Kept(Asks::of(c)), Kept(in_place)});
+      if (const auto* inner = dynamic_cast<const Layout*>(&c)) self(self, *inner, in_place || &c == _places);
     }
   };
-  walk(walk, root);
+  walk(walk, root, false);
   all["clicked"] = std::move(clicked);
   all["desk_bar"] = std::move(desk), all["bar_top"] = _desk_bar->count() ? _desk_bar->box().y : height();
   Kept without(Kept::List{});

@@ -400,17 +400,25 @@ def hostile(p):
 
 
 def beside(p):
-    """All that can be clicked beside the places: the row at the top, what stands there while one arranges, the bar at the foot. The keys belong to the
-    line, to a place or to a program: whatever takes them here has Tab end at itself, and Enter press it, and nothing shows that
-    (terminal/head_word.hpp)."""
+    """All that can be clicked, but where one types: the row at the top, what stands there while one arranges, the bar at the foot, and every row of a place.
+    The keys belong to the line, to a place or to a program: whatever takes them by itself has Tab end at it, and Enter press it, and nothing
+    shows that (terminal/head_word.hpp)."""
     t = p.begin()
     F4, F11 = (61, 68) if system.WINDOWS else ("F4", "F11")
     t.key(F11), t.until(lambda: t.shows()["full"]), t.key(F4), t.until(lambda: t.shows()["editing"])
-    t.until(lambda: any("Done" in words for words, _ in t.shows()["clicked"]))
+    t.until(lambda: any("Done" in words for words, *_ in t.shows()["clicked"]))
     all_ = t.shows()["clicked"]
-    seen = " ".join(words for words, _ in all_)
-    p.that("everything there is gone through: the keys at the top, what one arranges with, the bar at the foot", len(all_) > 8 and "Done" in seen and "Otherwise?" in seen and "[+]" in seen, all_)
-    p.that("none of it takes the keys", not [words for words, takes in all_ if takes], [words or "one that has no words now" for words, takes in all_ if takes])
+    seen = " ".join(words for words, _, in_place in all_ if not in_place)
+    p.that("everything there is gone through: the keys at the top, what one arranges with, the bar at the foot", sum(not in_place for _, _, in_place in all_) > 8 and "Done" in seen and "Otherwise?" in seen and "[+]" in seen, all_)
+    p.that("and the rows of the places", any("ada" in words for words, _, in_place in all_ if in_place), all_)
+    p.that("none of it takes the keys", not any(takes for _, takes, _ in all_), [words or "one that has no words now" for words, takes, _ in all_ if takes])
+    t.key(ESC), t.until(lambda: not t.shows()["editing"])
+    t.gives("run cmd /k prompt $G" if system.WINDOWS else "run sh")
+    t.until(lambda: t.shows()["front"], 20)
+    t.key(apart.TAB)
+    p.that("so Tab in a program is the program's", own.stays(lambda: t.shows()["front"] and t.shows()["voice"] == "PROGRAM", 0.5), t.shows()["voice"])
+    t.key(apart.TAB, apart.CTRL), t.until(lambda: not t.shows()["front"])
+    p.that("and back from it what one types is on the line, and Enter enters that", t.enter("status", "Here now"), (p.line, t.said()[-300:]))
 
 
 PARTS = {f.__name__: (f, {}) for f in (line, menu, rows, shell, files, places, hostile, beside)}

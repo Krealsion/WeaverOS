@@ -358,7 +358,7 @@ void Terminal::choose_row(int place, const std::string& id) {
   if (place != over_all && holds(place).what(place) == "live" && !in.settings && live_value(id)) return live_clicked(place, id);
   if (id.starts_with("alert:")) return show_alert(std::atoll(id.c_str() + 6));
   if (id == earlier) in.unfolded = !in.unfolded;
-  _shown.clicked = Clock::now(), _shown.clicked_at = in.view->mouse_at(); // for what may come up under it
+  if (!_by_letter) _shown.clicked = Clock::now(), _shown.clicked_at = in.view->mouse_at(); // for what may come up under it
   in.chosen = id;
   go_to(place), open_row(place, id);
 }

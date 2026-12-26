@@ -231,6 +231,7 @@ public:
     });
   }
   std::string words() const override { return _words; }
+  const std::string& whose() const { return _whose; }
   template <class F> void each_thing(F what) const {
     for (const auto& [i, boxes] : _seen)
       for (const LookBox& b : boxes)
@@ -720,6 +721,32 @@ std::vector<std::pair<Thing, Vector2>> PlaceView::things() const {
   return out;
 }
 
+std::vector<Takeable> PlaceView::takeable() const {
+  std::vector<Takeable> things, rows;
+  const Rectangle seen = _body->box();
+  const auto in_sight = [&](const Rectangle& b) { return b.height > 0 && b.center().y > seen.y && b.center().y < seen.bottom(); };
+  const auto named = [&](const auto& words, const std::string& whose) {
+    const Thing* last = nullptr;
+    words.each_thing([&](const Thing& t, const Rectangle& b) {
+      if (&t != last && in_sight(b)) things.push_back({t, whose, {}, b});
+      return last = &t, true;
+    });
+  };
+  const auto walk = [&](auto& self, const Layout& l) -> void {
+    for (std::size_t i = 0; i < l.count(); ++i) {
+      if (const auto* inner = dynamic_cast<const Layout*>(&l.child(i))) self(self, *inner);
+      else if (const auto* letter = dynamic_cast<const Letter*>(&l.child(i))) named(*letter, letter->whose());
+      else if (const auto* words = dynamic_cast<const Words*>(&l.child(i))) {
+        named(*words, words->whose);
+        if (const auto* row = dynamic_cast<const RowLine*>(words); row && !row->row().empty() && in_sight({row->box().x, row->box().y, row->box().width, 2})) rows.push_back({{}, {}, row->row(), row->box()});
+      }
+    }
+  };
+  walk(walk, *this);
+  things.insert(things.end(), rows.begin(), rows.end());
+  return things;
+}
+
 namespace {
 Letter* letter_in(Layout& l) {
   for (std::size_t i = 0; i < l.count(); ++i) {
@@ -1010,6 +1037,8 @@ bool PlaceView::on_keys(const Input& input) {
   _heard = now;
   return std::ranges::none_of(now, [&](const Stroke& s) { return not_mine && not_mine(s); });
 }
+
+void PlaceView::deaf(bool now) { _own_line->deaf = now; }
 
 bool PlaceView::pressed() const { return ui() && ui()->held(); }
 

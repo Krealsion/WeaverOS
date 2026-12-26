@@ -229,6 +229,7 @@ bool LineEditor::on_keys(const Input& input) {
 
 /// Whether it is used up with that.
 bool LineEditor::does(const Stroke& s) {
+  if (deaf) return false;
   const bool shift = s.shift, ctrl = s.ctrl && !s.alt;
   _caret = std::min(_caret, _text->size()), _anchor = std::min(_anchor, _text->size());
   const auto [from, to] = std::minmax(_caret, _anchor);
@@ -381,6 +382,17 @@ std::vector<std::pair<Thing, Vector2>> Scrollback::spots() const {
     if (&t != last) out.emplace_back(t, Vector2{b.x + b.width / 2, b.y + b.height / 2});
     return last = &t, true;
   });
+  return out;
+}
+
+std::vector<Takeable> Scrollback::takeable() const {
+  std::vector<Takeable> out;
+  const Thing* last = nullptr;
+  each_thing([&](const Said& s, const Thing& t, const Rectangle& b) {
+    if (&t != last) out.push_back({t, s.who, {}, b});
+    return last = &t, true;
+  });
+  std::ranges::reverse(out);
   return out;
 }
 

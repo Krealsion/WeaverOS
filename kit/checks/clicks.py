@@ -2,7 +2,7 @@
 line and runs nothing, that nothing typed is lost, its menu, rows that belong together, lines for a shell, files. For
 terminal/things, pointing and clicks, and for where words are drawn (editor, place_view). On a desktop that is not shown.
 """
-CHECK = {"seconds": 60, "needs": ["desk"], "parts": {"line": {}, "menu": {}, "rows": {"seconds": 90}, "shell": {"needs": ["desk", "windows"]}, "files": {}, "places": {}, "help": {}, "of_a_row": {}, "hostile": {}, "beside": {}}}
+CHECK = {"seconds": 60, "needs": ["desk"], "parts": {"line": {}, "menu": {}, "rows": {"seconds": 90}, "shell": {"needs": ["desk", "windows"]}, "files": {}, "places": {}, "help": {}, "of_a_row": {}, "by_letter": {}, "hostile": {}, "beside": {}}}
 
 import os
 import sys
@@ -415,6 +415,74 @@ def of_a_row(p):
     p.that("at the line it is nothing", own.stays(lambda: not menu() and t.shows()["at"] == "you", 0.5), menu())
 
 
+def by_letter(p):
+    """All that can be clicked gets a letter, and that letter clicks it."""
+    t = p.begin()
+    show = lambda: t.key(44 if system.WINDOWS else "space", apart.CTRL)  # noqa: E731
+    takes = lambda: t.shows()["takes"]  # noqa: E731
+    press = t.presses if system.WINDOWS else lambda letter: t.send(1, letter)  # there each is a real key
+    named = lambda line, where: next((x[0] for x in takes() if x[1] == line and x[2] == where), "")  # noqa: E731
+    p.s.guest("post", "joshua", "Look with `who ada`, and then `apps`.", who="ada")
+    t.until(lambda: "and then" in t.said() and [x for x in p.named() if x[1] == "apps"])
+    t.type("kept")
+    show()
+    p.that("one key gives each thing in sight a letter, what was said last first", t.until(lambda: [x[:2] for x in takes()][:2] == [["a", "apps"], ["s", "who ada"]]), takes())
+    time.sleep(0.3)
+    p.that("and nothing else is done by it", p.line == "kept", p.line)
+    press("s")
+    p.that("the letter does what a click does: the command stands on the line, and nothing is run", t.until(lambda: p.line == "who ada") and not takes() and "joshua: who ada" not in t.said(), (p.line, takes()))
+    t.key(Z, apart.CTRL)
+    p.that("and Ctrl+Z has back what stood there", t.until(lambda: p.line == "kept"), p.line)
+    for what, away in (("Escape", lambda: t.key(ESC)), ("any other key", lambda: press("z")), ("the same key", show)):
+        show()
+        t.until(takes)
+        away()
+        p.that("%s puts them away, and is not typed" % what, t.until(lambda: not takes()) and own.stays(lambda: p.line == "kept", 0.3), (p.line, takes()))
+    t.clear()
+    if system.WINDOWS:
+        for n in range(6):
+            show()
+            t.until(takes)
+            t.at_once((2, "41 1 0 0"), (1, "and on"), (2, "41 0 0 0"))
+            got = t.until(lambda: p.line == "and on", 2)
+            if not got or n == 5:
+                p.that("what is typed right behind that Escape, in the same step, is not lost", got, (n, p.line))
+                break
+            t.clear()
+        t.clear()
+
+    # Over the whole screen there are more than one row of keys has.
+    t.key(68 if system.WINDOWS else "F11")
+    for i in range(4):
+        p.s.guest("post", "joshua", "Letter %d says `who grace`." % i, who="vision")
+    said = lambda: next((x["words"] for x in t.shows()["places"] if x["what"] == "letters"), "")  # noqa: E731
+    t.until(lambda: "Letter 3 says" in said(), 16)
+    time.sleep(0.5)
+    show()
+    t.until(takes)
+    all_ = [x[0] for x in takes()]
+    p.that("then some have two, and none is the beginning of another", len(all_) > 9 and len(set(all_)) == len(all_) and not any(a != b and b.startswith(a) for a in all_ for b in all_), all_)
+    p.that("a row has one too", named("1", "letters") and named("ada", "agents"), takes())
+    was = {x[0]: x[1:3] for x in takes()}
+    p.s.guest("post", "joshua", "One more, in between.", who="grace")
+    t.until(lambda: "One more" in said(), 16)
+    time.sleep(0.3)
+    now = {x[0]: x[1:3] for x in takes()}
+    p.that("what comes meanwhile gives none of them another meaning", now and all(was[k] == v for k, v in now.items()), (was, now))
+    name = named("3", "letters")
+    p.that("(which has two letters)", len(name) == 2, (name, takes()))
+    press(name[0])
+    p.that("the first of two does nothing yet", own.stays(lambda: takes() and not p.page_of("shown"), 0.3), takes())
+    press(name[1])
+    p.that("and the second one opens it", t.until(lambda: p.page_of("shown") and "Letter 3" in p.page_of("shown")["words"]), t.shows()["at"])
+    time.sleep(0.45)
+    show()
+    p.that("on a page only what is on it has one", t.until(takes) and {x[2] for x in takes()} == {"shown"} and named("who grace", "shown"), takes())
+    press(named("who grace", "shown"))
+    p.that("which takes it from there", t.until(lambda: p.line == "who grace" and not p.page_of("shown")), p.line)
+    t.clear()
+
+
 def hostile(p):
     t = p.begin()
     share = "\\\\nobody-is-there\\x.zip" if system.WINDOWS else "/net/nobody"
@@ -463,7 +531,7 @@ def beside(p):
     p.that("and back from it what one types is on the line, and Enter enters that", t.enter("status", "Here now"), (p.line, t.said()[-300:]))
 
 
-PARTS = {f.__name__: (f, {}) for f in (line, menu, rows, shell, files, places, of_a_row, hostile, beside)}
+PARTS = {f.__name__: (f, {}) for f in (line, menu, rows, shell, files, places, of_a_row, by_letter, hostile, beside)}
 PARTS["rows"], PARTS["help"] = (rows, {"asking": True}), (help_, {})
 
 if __name__ == "__main__":

@@ -385,7 +385,7 @@ void Terminal::live_clicked(int place, const std::string& path) {
   const LiveValue* v = live_value(path);
   InPlace& in = _in[place];
   if (v && v->group()) _live.open.contains(path) ? void(_live.open.erase(path)) : void(_live.open.insert(path));
-  const bool box = v && !v->group() && !v->fixed && in.view->at_box(path) && Clock::now() - _live.dragged_at > std::chrono::milliseconds(300);
+  const bool box = v && !_by_letter && !v->group() && !v->fixed && in.view->at_box(path) && Clock::now() - _live.dragged_at > std::chrono::milliseconds(300);
   in.chosen = path;
   go_to(place);
   if (box) v->yes_or_no() ? step_live(path, 1) : write_live(place, path);

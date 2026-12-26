@@ -45,6 +45,12 @@ std::vector<Stroke> strokes_of(const zen::Input& input) {
   return out;
 }
 
+bool will_write(const Stroke& s) {
+  if (!s.typed.empty() || !s.pasted.empty() || s.ctrl != s.alt) return false; // Ctrl and Alt together write on some keyboards
+  const int k = int(s.key);
+  return (k >= int(Key::A) && k <= int(Key::Num0)) || (k >= int(Key::Space) && k <= int(Key::Space) + 12) || (k >= int(Key::PadDivide) && k <= int(Key::PadPlus)) || (k > int(Key::PadEnter) && k <= int(Key::PadEnter) + 12);
+}
+
 std::string bytes_of(Key key, bool shift, bool ctrl, bool alt, const Screen& screen) {
   const auto k = std::int64_t(key);
   const int with = 1 + shift + 2 * alt + 4 * ctrl;

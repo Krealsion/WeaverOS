@@ -47,6 +47,7 @@ const std::vector<Action>& actions() {
       {"line-right", "Line right", "and to the right", "Alt+Shift+Right"},
       {"line-up", "Line up", "moves the line between two places up", "Alt+Shift+Up", Where::Anywhere, "resize"},
       {"line-down", "Line down", "and down", "Alt+Shift+Down"},
+      {"take", "By a letter", "shows a letter at all that can be clicked just now, and that letter clicks it", "Ctrl+Space", Where::Anywhere, "hints jump keyboard mouse home row"},
       {"row-menu", "What it can do", "all that the row you are on can do, each with its key beside it, and what the place can; the right button on a row has the same", "F10", Where::Anywhere, "menu context right click"},
       {"settings", "Settings", "what can be set of this place, and back", "Alt+Shift+O", Where::Anywhere, "options config"},
       {"minimise", "Minimise", "this place into the bar at the foot, and what is beside it has the room; a click there, or its number, brings it back to just where it was", "Alt+Shift+M", Where::Anywhere, "minimize hide taskbar"},

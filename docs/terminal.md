@@ -62,6 +62,11 @@ A command in a letter, an answer, the log or a page is not only letters: it has 
 - To choose words with the mouse, drag, also when you begin on one of these.
 - On [help](#help)'s pages a click explains the part that it is at. The right button has the whole example, for your own line.
 
+### By a letter, without the mouse
+
+`Ctrl+Space` puts a letter beside all that can be clicked just now: what is named in the log, in your letters and on a page, and each row of the places. That letter clicks it. What was said last has `a`, and so on along the home row;
+where there is more than one row of keys has, some have two letters. Any other key puts them away, and is not typed. What you were writing stays, as at a click. In a program's tab `Ctrl+Space` is the program's.
+
 ### A block is one thing
 
 What stands together in a block belongs together. A click on it opens a card with all of its steps, each whole, and `Enter` runs them: **one after the other, until one goes wrong.** Of a long one you see the end before `Enter` counts.

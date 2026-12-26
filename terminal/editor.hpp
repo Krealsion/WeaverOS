@@ -56,6 +56,7 @@ public:
   std::function<void()> on_change;
   std::function<void()> on_tab;
   std::function<bool(const Stroke&)> not_mine; ///< a key that does something for the whole window
+  bool deaf = false;                           ///< what is typed is for something else just now: it hears it, and takes nothing
   bool elsewhere = false; ///< the keys are in another window of ours: there is no caret here
   bool asleep = false; ///< nobody types: the window rests, and has asked for words itself, so that none is lost
   /// All that came of the keyboard in this step while the line had it, with what was held just then: a Shift that went down
@@ -127,6 +128,7 @@ public:
   Hands* hands = nullptr; ///< for what is named in the words
   /// Where each thing stands that is seen now: its line, and the middle of its first row. For a check.
   std::vector<std::pair<Thing, zen::Vector2>> spots() const;
+  std::vector<Takeable> takeable() const; ///< each with the box of its first row, the last said first
   const zen::Layout* menu() const { return ui() ? ui()->open_menu_now() : nullptr; } ///< the one that is open in this window, whoever opened it
   std::string words() const override;
 

@@ -239,6 +239,16 @@ class Seat:
         w, data = self.ear(), words.encode("utf-8")
         self.desktop.there.submit(lambda: u.SendMessageW(w, 0x4A, 0, C.byref(_Data(what, len(data), data)))).result()
 
+    def at_once(self, *all_):
+        """Several of what `send` takes, one right behind the other: they come in one step, as what a person does in a slow one."""
+        w, data = self.ear(), [(what, words.encode("utf-8")) for what, words in all_]
+        self.desktop.there.submit(lambda: [u.SendMessageW(w, 0x4A, 0, C.byref(_Data(what, len(d), d))) for what, d in data]).result()
+
+    def presses(self, letter):
+        """A letter as a keyboard gives it: the key first, which says no letter yet, and what it writes right behind it."""
+        code = 4 + ord(letter) - ord("a")
+        self.send(2, "%d 1 0 0" % code), self.send(1, letter), self.send(2, "%d 0 0 0" % code)
+
     def key(self, code, *with_, again=0, up=True):
         """A key down and up, with others held; `again`: it repeats so often, as one that is held does."""
         mods = (0x40 if CTRL in with_ else 0) | (1 if SHIFT in with_ else 0) | (0x100 if ALT in with_ else 0)

@@ -34,6 +34,15 @@ struct MenuRow {
   std::string key = {};           ///< that does the same, beside it
 };
 
+/// What a click does something to: words that are a thing, or all of a row. Where it begins, in its window.
+struct Takeable {
+  std::optional<Thing> thing;
+  std::string from; ///< whose words they are
+  std::string row;  ///< by its name in its place, where it is a row
+  zen::Rectangle box;
+  bool same(const Takeable& other) const { return thing == other.thing && from == other.from && row == other.row; }
+};
+
 struct Hands {
   /// The things in somebody's words; and a number that goes up when it may be others by now.
   std::function<std::vector<Thing>(const std::string& words, bool whole)> find;

@@ -31,6 +31,14 @@ ZEN_TEST("no two do something else by one key in one place") {
           for (const Chord& d : keys.chords(b.id)) ZEN_CHECK_SAME(c == d ? std::string(a.id) + " and " + b.id : "", "");
 }
 
+ZEN_TEST("a key that writes says nothing yet: its letter comes right behind it") {
+  for (const int k : {int(Key::A), int(Key::Z), int(Key::Num1), int(Key::Num0), int(Key::Space), int(Key::Slash), int(Key::Pad1), int(Key::PadPlus), 100}) ZEN_CHECK(will_write(stroke(Key(k))) && !will_write(stroke(Key(k), true)));
+  for (const Key k : {Key::None, Key::Enter, Key::PadEnter, Key::Escape, Key::Backspace, Key::Tab, Key::CapsLock, Key::Up, Key::Home, Key::LeftShift, Key::LeftCtrl, Key(int(Key::F1) + 3)}) ZEN_CHECK(!will_write(stroke(k)));
+  Stroke said = stroke(Key::None);
+  said.typed = "a";
+  ZEN_CHECK(!will_write(said));
+}
+
 ZEN_TEST("a key counts with just what is held, and once") {
   const Keys keys;
   ZEN_CHECK(keys.pressed("desk", {stroke(Key::D, true, true)}));

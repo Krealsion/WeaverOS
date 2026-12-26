@@ -92,6 +92,82 @@ void Terminal::set_up_hands() {
   };
   _hands.menu = [this](const Thing& t, const std::vector<Thing>& all, const std::string& from) { return menu_of(t, from); };
   root.add<ThingCard>(&_hands, [this](const Hands::Pointed& p) { return about(p); }).pin(Spot::TopLeft).size(fill(), fill()).name("thing");
+  _marks = &root.add<Marks>().pin(Spot::TopLeft).size(fill(), fill());
+}
+
+// ---- by a letter ----
+
+/// All that a click does something to in the first window, the nearest to the line first: what was said last, then what is named in
+/// the places, then their rows. Under a page that lies over the places there is nothing to be had.
+std::vector<Terminal::Taking> Terminal::all_takeable() {
+  std::vector<Taking> out, rows;
+  const auto of = [&](int place, const PlaceView& view) {
+    for (Takeable& t : view.takeable()) (t.thing ? out : rows).push_back({{}, place, std::move(t)});
+  };
+  if (const auto over = _in.find(over_all); over != _in.end()) of(over_all, *over->second.view);
+  else {
+    if (_front < 0)
+      for (Takeable& t : _back->takeable()) out.push_back({{}, in_the_log, std::move(t)});
+    for (const int place : places_in_order())
+      if (const auto in = _in.find(place); in != _in.end() && in->second.window == 0 && !out_of_sight(place) && !in->second.view->folded()) of(place, *in->second.view);
+  }
+  out.insert(out.end(), std::make_move_iterator(rows.begin()), std::make_move_iterator(rows.end()));
+  return out;
+}
+void Terminal::show_marks() {
+  no_card();
+  _taking = all_takeable();
+  const std::vector<std::string> names = marks_for(_taking.size());
+  _taking.resize(names.size());
+  for (std::size_t i = 0; i < names.size(); ++i) _taking[i].name = names[i];
+  _marks->typed.clear(), look_at_marks();
+  _line->deaf = !_taking.empty();
+  for (auto& [_, in] : _in) in.view->deaf(!_taking.empty());
+}
+void Terminal::leave_marks() {
+  _taking.clear(), _marks->all.clear(), _marks->typed.clear(), _line->deaf = false;
+  for (auto& [_, in] : _in) in.view->deaf(false);
+}
+/// They go where their things go, and with them: a letter never comes to mean something else while it is there.
+void Terminal::look_at_marks() {
+  std::vector<Taking> now = all_takeable();
+  std::erase_if(_taking, [&](Taking& t) {
+    const auto is = std::ranges::find_if(now, [&](const Taking& n) { return n.place == t.place && n.is.same(t.is); });
+    if (is == now.end()) return Clock::now() - t.seen > std::chrono::milliseconds(250); // a place that was built anew stands nowhere for a step
+    t.is.box = is->is.box, t.seen = Clock::now(), now.erase(is);
+    return false;
+  });
+  _marks->all.clear();
+  for (const Taking& t : _taking) _marks->all.push_back({t.name, t.is.box, !t.is.thing});
+}
+void Terminal::marks_hear(const std::vector<Stroke>& strokes) {
+  look_at_marks();
+  if (_taking.empty()) return leave_marks(); // all of it went meanwhile
+  for (const Stroke& s : strokes) {
+    if (s.again || will_write(s) || (s.typed.empty() && s.key >= Key::LeftCtrl)) continue; // its letter comes right behind it; Shift, or what is held yet
+    const std::string typed = _marks->typed + small(s.typed);
+    if (s.ctrl || s.alt || s.typed.size() != 1 || std::ranges::none_of(_taking, [&](const Taking& t) { return t.name.starts_with(typed); })) {
+      // Any other key only puts them away. What came right behind it in this same step is typed where the keys are.
+      const std::vector<Stroke> rest(strokes.begin() + (&s - strokes.data()) + 1, strokes.end());
+      leave_marks();
+      if (const int place = at_place(); place != arrangement().you()) _in[place].next = rest;
+      else if (_front < 0) _line->take(rest);
+      return;
+    }
+    const auto is = std::ranges::find(_taking, typed, &Taking::name);
+    if (is == _taking.end()) {
+      _marks->typed = typed;
+      continue;
+    }
+    const Taking one = *is;
+    leave_marks();
+    if (one.is.thing) return _hands.click(*one.is.thing, {}, one.is.from);
+    if (const auto in = _in.find(one.place); in != _in.end() && in->second.view->on_choose) {
+      const auto choose = in->second.view->on_choose; // copied: it may take the view out
+      _by_letter = true, choose(one.is.row), _by_letter = false;
+    }
+    return;
+  }
 }
 
 void Terminal::look_at_things() {

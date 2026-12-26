@@ -687,6 +687,10 @@ void Terminal::step(double dt) {
     if (_drag->by->escaped()) let_go_of_it(true);
     return;
   }
+  if (!_taking.empty()) { // the letters are in the first window, and lie over all but a card
+    if (covered || window_with_keys() || input.pressed(Mouse::Left) || input.pressed(Mouse::Right) || input.wheel() != Vector2{}) leave_marks();
+    else return marks_hear(strokes);
+  }
   if (!covered || gone) { // a card lies over the first window alone
     if (gone) { // each of these is in the first; and where a card lies over that, it is what one sees there
       const bool there = std::ranges::any_of(std::initializer_list<const char*>{"next-tab", "tab-before", "desk", "help", "edit"}, wanted);
@@ -697,6 +701,7 @@ void Terminal::step(double dt) {
     if (wanted("tab-before")) return to_next(true);
     if (wanted("desk")) return to_desk_or_back();
     const int window = window_with_keys();
+    if (!window && !gone && wanted("take")) return show_marks();
     if (wanted("full")) return window ? full_window(window) : toggle_full();
     if (wanted("otherwise")) return ask_otherwise();
     if (wanted("next-screen")) return window ? window_to_next_screen(window) : to_next_screen();
@@ -2176,7 +2181,9 @@ void Terminal::write_told() {
   };
   if (_front < 0) name(_back->spots(), "you");
   for (const auto& [place, in] : _in) name(in.view->things(), std::string(arrangement().what(place)));
-  all["things"] = std::move(named), all["about"] = root.find("thing")->words();
+  Kept takes(Kept::List{});
+  for (const Taking& t : _taking) takes.push(Kept::List{Kept(t.name), Kept(t.is.thing ? t.is.thing->line : t.is.row), Kept(t.place == in_the_log ? std::string("you") : what_in(t.place)), Kept(t.is.box.x), Kept(t.is.box.y)});
+  all["takes"] = std::move(takes), all["things"] = std::move(named), all["about"] = root.find("thing")->words();
   Kept menu(Kept::List{});
   if (const Layout* open = _back->menu())
     for (std::size_t i = 0; i < open->count(); ++i)

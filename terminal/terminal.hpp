@@ -3,6 +3,7 @@
 // The terminal: what is typed, the row that says what it comes to, and what came of it. The person
 // speaks in it as You, an ordinary guest of the session.
 
+#include "marks.hpp"
 #include "beside.hpp"
 #include "help_place.hpp"
 #include "alerts.hpp"
@@ -338,6 +339,22 @@ private:
   void choose_row(int place, const std::string& id);
   void open_row(int place, const std::string& id);
   void row_menu(int place, const std::string& id, zen::Vector2 at);
+  // ---- a letter for each that can be clicked (marks.hpp) ----
+  struct Taking {
+    std::string name;
+    int place = 0; ///< whose it is; `in_the_log`: of what was said over the line
+    Takeable is;
+    std::chrono::steady_clock::time_point seen{};
+  };
+  static constexpr int in_the_log = -2;
+  std::vector<Taking> _taking; ///< none: they are not shown
+  Marks* _marks = nullptr;
+  bool _by_letter = false; ///< a row is taken by its letter just now: where the mouse is says nothing about that
+  std::vector<Taking> all_takeable();
+  void show_marks();
+  void leave_marks();
+  void look_at_marks();
+  void marks_hear(const std::vector<Stroke>& strokes);
   int _menu_of = -1; ///< the place that a menu is open for: it has the keys again afterwards
   // ---- help, over all of them (help_place.cpp) ----
   static constexpr int over_all = 1000000; ///< its number, which no place of an arrangement has

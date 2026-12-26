@@ -120,6 +120,7 @@ public:
   bool elsewhere(bool now);
   bool lit() const { return has_keys() && !_elsewhere; }
   void put(std::string words); ///< other words on it, and one goes on at their end
+  void deaf(bool now);         ///< that line takes nothing of what is typed
   void sleeps(bool now);
   const zen::Rectangle& caret() const;
   std::function<void(const std::string& id)> on_choose;
@@ -132,6 +133,7 @@ public:
   Hands* hands = nullptr; ///< for what is named in somebody's words
   /// Each thing that is seen in its words, and the middle of it.
   std::vector<std::pair<Thing, zen::Vector2>> things() const;
+  std::vector<Takeable> takeable() const; ///< what is in sight: first what is named in its words, then its rows
   std::vector<Stroke> heard();
   std::function<bool(const Stroke&)> not_mine;
   std::string words() const override; ///< all of it, for a check

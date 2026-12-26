@@ -34,6 +34,8 @@ struct Stroke {
 /// What came of the keyboard in this step, in its order. How things stand at a step's end does not tell that: in one that
 /// took long, a line, Enter and the next line would run into each other, and a letter would have the Ctrl of the one before.
 std::vector<Stroke> strokes_of(const zen::Input& input);
+/// It is only a key so far, and what it writes comes right behind it as a stroke of its own.
+bool will_write(const Stroke& s);
 
 /// What a key that makes no words sends. Empty for one that says nothing, or whose words come as words.
 std::string bytes_of(zen::Key key, bool shift, bool ctrl, bool alt, const Screen& screen);

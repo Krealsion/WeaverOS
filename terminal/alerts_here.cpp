@@ -1,6 +1,6 @@
 // What this window does with the alerts that are for its person: it hears of each as it comes, has their button in the row at the
-// top, and says once that one was seen. Seen is a letter that stood on the page: by the button, by its key, by `show letter`, or
-// opened in the place with the letters. The writer hears it from the session.
+// top, and says once that one was seen. Seen is a letter that somebody opened: by the button, by its key, by `show letter`, or by a
+// click or Enter on it in the place with the letters. The writer hears it from the session.
 
 #include "alerts.hpp"
 #include "editor.hpp"
@@ -115,7 +115,8 @@ void Terminal::show_alert(std::int64_t n) {
   if (n) show_it({.what = ToShow::What::Letter, .n = n});
 }
 
-/// Letter `n` stands before the person now, whole.
+/// Letter `n` was opened: by its button, its key, `show letter`, or a click or Enter on it. One that only stands there, as the newest
+/// does in the place with the letters, was not seen by that, wherever the keys are: they stay there also when nobody is.
 void Terminal::saw_letter(std::int64_t n) {
   if (std::ranges::find(_alerts_all, n, &Alert::n) == _alerts_all.end()) return;
   _alert_shown = Clock::now(), _alerts_seen.insert(n), _alerts_unsaid.insert(n);

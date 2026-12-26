@@ -1,7 +1,7 @@
 """alerts: an agent calls the person. A letter with a mark on it has a red button at the top of the terminal, in each of its windows,
 until the person saw that letter, and whoever wrote it hears that they did. For core/mail, session/mail.cpp, terminal/alerts and
 alerts_here, and what the guest tool and the agents' tools say of it. On a desktop that is not shown (apart.py)."""
-CHECK = {"seconds": 45, "needs": ["desk"], "parts": {"letter": {"needs": []}, "button": {}, "whose": {}, "places": {}, "windows": {"needs": ["desk", "windows"]}, "pulse": {"needs": ["desk", "windows"], "alone": True}}}
+CHECK = {"seconds": 45, "needs": ["desk"], "parts": {"letter": {"needs": []}, "button": {}, "whose": {}, "places": {}, "stands": {}, "windows": {"needs": ["desk", "windows"]}, "pulse": {"needs": ["desk", "windows"], "alone": True}}}
 
 import os
 import re
@@ -236,6 +236,29 @@ def places_(p):
     p.that("the agent hears of that one alone", until(lambda: re.search(r"#%d .*\[seen 20" % first, alerts(p)), 6) and alerts(p).count("[not seen yet]") == 1, alerts(p))
 
 
+def stands(p):
+    """A letter that only stands there was not seen, wherever the keys are: whoever left the PC with the keys in Letters saw none."""
+    t = p.begin()
+    t.key(F11)
+    t.until(lambda: t.shows()["full"])
+    t.key(face.digit([x["what"] for x in t.shows()["places"]].index("letters") + 1), apart.ALT)
+    p.that("the keys are in Letters", t.until(lambda: t.shows()["at"] == "letters"), t.shows()["at"])
+    here = lambda: face.words(t, "letters")  # noqa: E731
+    call(p, "Please don't push yet.\n\nThe gate is red, and I am mending it.")
+    p.that("the newest stands there whole, by itself", t.until(lambda: "The gate is red, and I am mending it." in here()), here())
+    p.that("its button is there all the same, and stays", t.until(lambda: button(t) == "1 alert \u00b7 vision", 3) and own.stays(lambda: button(t) == "1 alert \u00b7 vision", 4), button(t))
+    p.that("and the agent does not hear that it was seen", "[not seen yet]" in alerts(p), alerts(p))
+    p.s.guest("post", "joshua", "A letter after it.", who="vision")
+    t.until(lambda: "A letter after it." in here())
+    t.key(81), t.key(82), t.key(81)  # down, up, down
+    p.that("nor by going through the rows", own.stays(lambda: button(t) == "1 alert \u00b7 vision", 1) and "[not seen yet]" in alerts(p), (button(t), here()))
+    face.click(t, "letters", "Please don't push yet.")
+    if button(t) and t.shows()["at"] != "shown":  # the first click chooses, as in the other lists
+        time.sleep(0.6)
+        t.key(apart.ENTER)
+    p.that("opened, it is", t.until(lambda: t.shows()["at"] == "shown" and button(t) == "") and until(lambda: "[seen 20" in alerts(p), 6), (t.shows()["at"], button(t), alerts(p)))
+
+
 def windows_(p):
     """In a window of its own: a row over its places, which comes and goes while no hand is there."""
     face.outbox(p, [face.asks(7, "Boxed or native?", ["boxed", "native"]), face.asks(8, "Larger letters?", ["yes", "no"])])
@@ -299,7 +322,7 @@ def pulse(p):
     p.that("the letter is there as before", (press(t), t.until(lambda: "Please don't push yet." in face.words(t, "shown")))[1], t.shows()["at"])
 
 
-PARTS = {"letter": (letter, {}), "button": (button_, {}), "whose": (whose, {}), "places": (places_, {}), "windows": (windows_, {}), "pulse": (pulse, {})}
+PARTS = {"letter": (letter, {}), "button": (button_, {}), "whose": (whose, {}), "places": (places_, {}), "stands": (stands, {}), "windows": (windows_, {}), "pulse": (pulse, {})}
 
 if __name__ == "__main__":
     sys.exit(own.tried(lambda name, **how: (Tools if name == "letter" else Part)(name, **how), PARTS))

@@ -106,9 +106,7 @@ bool Pane::update(double dt) {
     if (std::min(_from.row, _to.row) < 0) _from = _to = {};
   }
   _program->type(_screen.take_answers());
-  for (const std::string& mark : _screen.take_marks()) {
-    _shell.hears(mark, _word);
-  }
+  for (const Screen::Mark& mark : _screen.take_marks()) _shell.hears(mark.words, _word, mark.before);
   if (!_program->trouble().empty() && _ran > 0) _screen.write("\r\n" + _program->trouble() + "\r\n");
   _ended = _program->ended();
   return said || _ended;
@@ -205,24 +203,7 @@ bool Pane::waits() const {
   return !behind && _shell.prompt.find_first_not_of(' ') != std::string::npos && before == _shell.prompt;
 }
 
-std::string Pane::before_cursor(bool* behind) const {
-  const Screen::Cursor& at = _screen.cursor();
-  const auto words = [](const CellRow& row, int to) {
-    std::string out;
-    for (int x = 0; x < to && x < int(row.size()); ++x)
-      if (const Cell& c = row[std::size_t(x)]; c.wide != 2) out += c.letter.empty() ? " " : c.letter;
-    return out;
-  };
-  std::string out = words(_screen.row(at.y), at.x);
-  // A row that is full to its last cell goes on in the next.
-  for (int y = at.y - 1; y >= 0 && !_screen.row(y).empty() && (!_screen.row(y).back().letter.empty() || _screen.row(y).back().wide); --y) out = words(_screen.row(y), _screen.columns()) + out;
-  if (behind) {
-    const CellRow& row = _screen.row(at.y);
-    *behind = false;
-    for (int x = at.x; x < int(row.size()); ++x) *behind |= !row[std::size_t(x)].letter.empty() && row[std::size_t(x)].letter != " ";
-  }
-  return out;
-}
+std::string Pane::before_cursor(bool* behind) const { return _screen.before_cursor(behind); }
 
 Rectangle Pane::caret() const { return {_box.x + _screen.cursor().x * _cell.x, _box.y + _screen.cursor().y * _cell.y, _cell.x, _cell.y}; }
 

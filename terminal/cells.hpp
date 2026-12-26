@@ -80,7 +80,13 @@ public:
 
   /// What a shell of ours says by its prompt (shell_says.hpp), in its order. The words of any program are in here: who said them is
   /// for whoever knows the word that it has to begin with.
-  std::vector<std::string> take_marks() { return std::exchange(_marks, {}); }
+  struct Mark {
+    std::string words;
+    std::string before; ///< what stood in its row, up to where it was written: a prompt, where nothing in between puts it elsewhere
+  };
+  std::vector<Mark> take_marks() { return std::exchange(_marks, {}); }
+  /// The words up to the cursor, with the rows before it that go on in this one. `behind`: whether something stands after it.
+  std::string before_cursor(bool* behind = nullptr) const;
   /// What it is owed as an answer, such as where the cursor is; to be written to it.
   std::string take_answers() { return std::exchange(_answers, {}); }
   /// Goes up each time anything shown is another.
@@ -122,7 +128,7 @@ private:
   bool _mouse_numbers = false;
   std::vector<bool> _tabs;
   std::string _title, _answers;
-  std::vector<std::string> _marks;
+  std::vector<Mark> _marks;
   std::uint64_t _changes = 0;
   int _bells = 0;
   char32_t _last = U' ';

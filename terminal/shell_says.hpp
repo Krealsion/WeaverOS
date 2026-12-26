@@ -19,17 +19,22 @@ struct ShellSays {
   bool good = true;           ///< and nothing in it went wrong
   long long code = 0;         ///< of the program that ended last, or 0
   std::string prompt;         ///< the words that stand before what one types, as far as it says them
+  std::string more = ">> ";   ///< and those before a further row of the same line: PowerShell's, until a shell says its own
   std::string in;             ///< the folder that it is in
 
-  /// The words of one mark, with everything behind its number. One with another word in it is nobody's.
-  void hears(const std::string& mark, const std::string& word);
+  /// The words of one mark, with everything behind its number. One with another word in it is nobody's. `before`: what stood in its
+  /// row where it was written, for a shell that says no words of its prompt.
+  void hears(const std::string& mark, const std::string& word, const std::string& before = {});
+
+private:
+  bool _told = false; ///< how the line before went, since it was last at its prompt: a prompt that is only drawn again is no new one
 };
 
 /// A word that nobody guesses.
 std::string new_word();
 /// What Windows' PowerShell does as it begins, to say so: the person's own prompt is shown as it is, with the marks around it.
 std::string powershell_says(const std::string& word);
-/// The same for bash, by what stands around it as it begins.
+/// The same for bash: its PROMPT_COMMAND, as it stands around it when it begins. No program that is started from there gets it.
 std::string bash_says(const std::string& word);
 
 } // namespace terminal

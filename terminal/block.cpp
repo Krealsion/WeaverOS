@@ -25,11 +25,11 @@ bool asks_for_more(const std::string& s, bool powershell, bool* odd) {
   const char escape = powershell ? '`' : '\\';
   int depth = 0;
   char quote = 0, last = 0;
-  bool begins = true; // a word does here
+  bool begins = true, command = true; // a word does here; and one that says what is done
   for (std::size_t i = 0; i < s.size(); ++i) {
     const char c = s[i], next = i + 1 < s.size() ? s[i + 1] : '\0';
     if (quote) {
-      if (c == escape && quote == '"') ++i;
+      if (c == escape && quote != '\'') ++i;
       else if (c == quote && powershell && next == quote) ++i; // twice is one of them
       else if (c == quote) quote = 0;
       last = c;
@@ -54,7 +54,25 @@ bool asks_for_more(const std::string& s, bool powershell, bool* odd) {
       last = next == '\n' ? last : next, ++i, begins = false;
       continue;
     }
-    if (c == '"' || c == '\'') quote = c;
+    if (!powershell && c == '<' && next == '<') { // what follows is no line of the shell's, and may look like one
+      if (odd) *odd = true;
+      return false;
+    }
+    if (!powershell && begins && command && c == '!') {
+      last = c, begins = false;
+      continue;
+    }
+    if (!powershell && begins && command && c >= 'a' && c <= 'z') { // `if` has its `fi` some rows further down
+      const std::string word = s.substr(i, s.find_first_of(" \t\n;&|()", i) - i);
+      const auto is = [&](std::initializer_list<const char*> all) { return std::ranges::contains(all, word, [](const char* w) { return std::string(w); }); };
+      depth += is({"if", "while", "until", "for", "select"}) - is({"fi", "done"});
+      command = is({"if", "while", "until", "do", "then", "else", "elif"});
+      if (word.size() > 1 && depth >= 0) {
+        i += word.size() - 1, last = s[i], begins = false;
+        continue;
+      }
+    }
+    if (c == '"' || c == '\'' || (!powershell && c == '`')) quote = c;
     else if (c == '(' || c == '{' || (powershell && c == '[')) ++depth;
     else if (c == ')' || c == '}' || (powershell && c == ']')) --depth;
     if (depth < 0) {
@@ -62,6 +80,8 @@ bool asks_for_more(const std::string& s, bool powershell, bool* odd) {
       return false;
     }
     begins = c == ' ' || c == '\n' || c == '\t' || c == ';' || c == '(' || c == '{';
+    if (c == '\n' || c == ';' || c == '&' || c == '|' || c == '(' || c == '{') command = true;
+    else if (c != ' ' && c != '\t') command = false;
     if (c != ' ' && c != '\n' && c != '\t') last = c;
   }
   return quote || depth > 0 || last == '|' || (powershell && (last == ',' || last == '=')) || s.ends_with("&&");

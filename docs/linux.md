@@ -113,6 +113,10 @@ Fedora. Give it a clone of its own, or keep yours where others may read, in `/sr
   as in `ls *.c | wc -l`, is said under the line and not done; `run sh -c 'ls *.c | wc -l'` does it.
 - **Keys in a tab.** `Ctrl+Shift+V` pastes and `Ctrl+Shift+C` copies, since `Ctrl+V` and `Ctrl+C` are the program's. What you
   choose with the mouse is there for the middle button, here and in other windows.
+- **A [block of steps](terminal.md#a-block-is-one-thing), and `Escape` in a shell that is done, want bash.** Its prompt tells
+  WeaverOS where it stands and how the last line went, also with what your `.bashrc` and most tools put around it. A shell that
+  does not tell, such as zsh or fish, or a bash whose prompt a tool replaces each time, gets no step typed, and the row under
+  the tab says so. A block with a `<<` or a `case` in it is no thing: what stands in those looks like lines of the shell's.
 - **What a tab started ends with it**, also what puts itself in the background, and also when the terminal is killed. It is
   told first (`SIGHUP`), and ended a second later. What is to stay you start with `systemd-run --user`, or `open` it in a
   window of its own. Out of reach is what runs as another account by then, as with `sudo`: it is told, and may not listen.

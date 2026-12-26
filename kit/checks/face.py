@@ -714,10 +714,9 @@ def rows(p):
     # the mouse
     t.key(F2)
     p.that("F2 has buttons, and all the same rows", t.until(lambda: t.shows()["buttons"]) and "digger" in words(t, "agents"), t.shows()["buttons"])
-    spot = next(x for x in t.shows()["places"] if x["what"] == "letters")
     w = t.window()[3]
     t.type("kept")
-    t.click(w[2] * (spot["x"] + spot["wide"] / 2) / 1000, w[3] * spot["y"] / 1000 + 74)
+    click(t, "letters", "A first letter")
     p.that("one click on a letter opens it, on its own page", t.until(lambda: t.shows()["at"] == "shown" and any("of three" in x["words"] for x in t.shows()["places"] if x["what"] == "shown")), t.shows()["at"])
     t.key(apart.ESCAPE)
     p.that("and Escape is back at the letters", t.until(lambda: t.shows()["at"] == "letters"), t.shows()["at"])

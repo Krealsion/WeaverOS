@@ -1,4 +1,5 @@
 #include "program.hpp"
+#include "shell_says.hpp"
 #include "desk_door.hpp"
 #include "hold.hpp"
 
@@ -17,6 +18,7 @@
 #include <chrono>
 #include <cstdlib>
 #include <cstring>
+#include <fstream>
 #include <mutex>
 #include <thread>
 #include <utility>
@@ -216,7 +218,11 @@ unsigned long Program::process() const {
 
 bool Program::alone() const {
   std::lock_guard lock(_->m);
-  return _->screen >= 0 && _->id > 0 && ::tcgetpgrp(_->screen) == _->id;
+  if (_->screen < 0 || _->id <= 0 || ::tcgetpgrp(_->screen) != _->id) return false;
+  // What was sent to the background runs on without the screen.
+  const std::string id = std::to_string(_->id);
+  long child = 0;
+  return !(std::ifstream("/proc/" + id + "/task/" + id + "/children") >> child);
 }
 std::filesystem::path Program::in() const {
   std::error_code none;
@@ -337,9 +343,12 @@ bool can_run(const std::filesystem::path& file) {
 
 } // namespace
 
-Start shell_of(const std::string&) {
+Start shell_of(const std::string& word) {
   const char* own = std::getenv("SHELL");
-  return start_of(own && *own == '/' && can_run(own) ? own : "/bin/sh", {});
+  const std::filesystem::path shell = own && *own == '/' && can_run(own) ? own : "/bin/sh";
+  // Only bash can be asked so far. `env` puts it around the shell, and is that shell from then on.
+  if (word.empty() || shell.filename() != "bash" || !can_run("/usr/bin/env")) return start_of(shell, {});
+  return start_of("/usr/bin/env", {"PROMPT_COMMAND=" + bash_says(word), shell.string()});
 }
 
 Found find_program(const std::string& command, const std::filesystem::path& folder) {

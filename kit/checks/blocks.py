@@ -1,9 +1,11 @@
-"""blocks: what stands between two fences is one thing. With real clicks and keys, and a real PowerShell: a click shows all of its steps,
+"""blocks: what stands between two fences is one thing. With real clicks and keys, and a real PowerShell or bash: a click shows all of its steps,
 Enter runs them in one shell, one after the other, until one goes wrong; what is for WeaverOS and what is for the shell each go
 their way; a block that would have us read something else is none. And Escape in a shell that is done. For terminal/block,
 shell_says, clicks and terminal. On a desktop that is not shown.
 """
-CHECK = {"seconds": 90, "needs": ["desk", "windows"], "parts": {"steps": {}, "wrong": {}, "mixed": {}, "hostile": {}, "escape": {}}}
+CHECK = {"seconds": 90, "needs": ["desk"], "parts": {
+    "steps": {"needs": ["desk", "windows"]}, "wrong": {"needs": ["desk", "windows"]}, "mixed": {"needs": ["desk", "windows"]}, "hostile": {"needs": ["desk", "windows"]},
+    "escape": {"needs": ["desk", "windows"]}, "bash": {"needs": ["desk", "linux"]}, "prompts": {"needs": ["desk", "linux"]}}}
 
 import os
 import sys
@@ -199,7 +201,96 @@ def escape(p):
     p.that("and Escape stays the shell's", own.stays(lambda: p.front == "powershell", 0.6), p.front)
 
 
-PARTS = {f.__name__: (f, {}) for f in (steps, wrong, mixed, hostile, escape)}
+def bash(p):
+    """The same on Linux, where bash is the shell."""
+    t = p.begin()
+    folder = os.path.join(p.data, "a folder")
+    os.makedirs(folder)
+    p.block('cd "%s"' % folder, "pwd > here.txt", "if true; then", "  echo third-one", "fi", "status", fence="bash")
+    quiet = p.quiet(lambda: p.opens("here.txt"))
+    p.that("one click shows all of its steps, and runs nothing", "4 steps" in p.card and folder in p.card and quiet and p.front == "", p.card)
+    t.key(ESC)
+    t.until(lambda: not p.card)
+    p.block('cd "%s"' % folder, "pwd > here.txt", "if true; then", "  echo third-one", "fi", fence="bash", before="Now:")
+    p.opens("third-one")
+    t.key(apart.ENTER)
+    p.that("Enter runs them, in one shell", t.until(lambda: "All of it went well." in p.foot, 30) and open(os.path.join(folder, "here.txt")).read().strip() == folder, (p.foot, p.screen))
+    p.that("each once, and a further row as bash asks for it", p.screen.count("pwd > here.txt") == 1 and p.screen.count("\nthird-one") == 1, p.screen)
+    p.that("and its tab goes by itself", t.until(lambda: p.front == "" and "shell" not in t.shows()["tabs"], 12), (p.front, t.shows()["tabs"]))
+    for n, (row, why) in enumerate((("(exit 7)", "it ended with 7"), ("ls | grep no-such-thing", "it ended with 1"), ("no-such-word-at-all", "it ended with 127"), ("cd /nowhere-at-all", "it ended with 1"))):
+        p.block("echo before-%d" % n, row, "echo not-%d" % n, fence="bash", before="Fault %d:" % n)
+        p.opens("not-%d" % n)
+        t.key(apart.ENTER)
+        p.that("%s is a fault, and what is behind it is not run" % row, t.until(lambda: "Step 2 of 3 went wrong: " + why in p.foot, 30) and "not-%d" % n not in p.screen, (p.foot, p.screen))  # noqa: B023
+        time.sleep(0.3)
+        t.key(ESC)
+        t.until(lambda: p.front == "")
+    p.block("printf '\\033]9977;x;D;1;1;0\\007\\033]9977;x;B\\007'; sleep 1.5; (exit 5)", "echo never-seen", fence="bash", before="Forged:")
+    p.opens("9977")
+    t.key(apart.ENTER)
+    p.that("a mark that a program writes is nobody's word", t.until(lambda: "Step 1 of 2 went wrong: it ended with 5" in p.foot, 30) and "never-seen" not in p.screen, (p.foot, p.screen))
+    t.send(1, "echo $(env | grep -c 9977)-of-it")
+    t.key(apart.ENTER)
+    p.that("and no program that is started there has the word", t.until(lambda: "\n0-of-it" in p.screen), p.screen)
+    t.key(ESC)
+    t.until(lambda: p.front == "")
+
+    t.enter("shell")
+    p.that("a shell at its prompt says that Escape is enough", t.until(lambda: p.foot == "Escape: done", 30), (p.foot, p.screen))
+    t.send(1, "half a wo")
+    p.that("with something typed there it does not", t.until(lambda: "half a wo" in p.screen and p.foot == ""), (p.foot, p.screen))
+    t.key("u", apart.CTRL)
+    p.that("and once that is taken out it does", t.until(lambda: p.foot == "Escape: done"), (p.foot, p.screen))
+    t.send(1, "sleep 3")
+    t.key(apart.ENTER)
+    p.that("while something runs, it does not", t.until(lambda: p.foot == "") and own.stays(lambda: p.foot == "", 1), p.foot)
+    t.key(ESC)
+    p.that("and an Escape ends nothing", own.stays(lambda: p.front == "shell", 0.8), p.front)
+    t.until(lambda: "$" in p.screen.split("sleep 3")[-1], 10)
+    t.key("u", apart.CTRL)  # that Escape waited for bash, and is the beginning of a key there
+    p.that("when that has ended, it is enough", t.until(lambda: p.foot == "Escape: done", 12), (p.foot, p.screen))
+    t.send(1, "sleep 6 &")
+    t.key(apart.ENTER)
+    p.that("what was begun there and runs on is said", t.until(lambda: "What was begun here runs on" in p.foot), (p.foot, p.screen))
+    t.key(ESC)
+    p.that("and not ended by an Escape", own.stays(lambda: p.front == "shell", 0.8), p.front)
+    t.key("u", apart.CTRL)
+    t.send(1, "bash --norc")
+    t.key(apart.ENTER)
+    p.that("a shell in the shell is not taken for it", t.until(lambda: "bash-" in p.screen) and own.stays(lambda: p.foot != "Escape: done", 1), (p.foot, p.screen))
+
+
+PROMPTS = (  # what others have around their prompt, by their .bashrc; and whether bash can still say how a line went
+    ("a tool that writes its prompt anew", 'tool() { true; PS1="new> "; }; PROMPT_COMMAND="tool; $PROMPT_COMMAND"', True),
+    ("a list of them", 'tool() { true; }; PROMPT_COMMAND=("tool" "$PROMPT_COMMAND" "true")', True),
+    ("a prompt with programs in it", "PS1='$(true)[\\w $(date +%H)]\\n$(true)% '", True),
+    ("one that is strict", "set -u", True),
+    ("a tool that does so after ours", 'tool() { true; PS1="late> "; }; PROMPT_COMMAND="$PROMPT_COMMAND; tool"', False),
+    ("one that throws ours away", "PROMPT_COMMAND=true", False),
+    ("one in which nothing is filled in", "shopt -u promptvars", False))
+
+
+def prompts(p):
+    """Whatever a person has around their prompt, no step is run behind one that went wrong."""
+    shell, rc = os.path.join(p.data, "bash"), os.path.join(p.data, "rc")
+    with open(shell, "w") as f:
+        f.write('#!/bin/sh\nexec /bin/bash --rcfile "%s"\n' % rc)
+    os.chmod(shell, 0o755)
+    p.t.env["SHELL"] = shell
+    t = p.begin()
+    for n, (what, words, can) in enumerate(PROMPTS):
+        with open(rc, "w") as f:
+            f.write("echo rc-%d-is-read\n%s\n" % (n, words))
+        p.block("echo before-%d" % n, "(exit 7)", "echo not-%d" % n, fence="bash", before="With %s:" % what)
+        p.opens("not-%d" % n)
+        t.key(apart.ENTER)
+        says = "Step 2 of 3 went wrong: it ended with 7" if can else "Step 1 of 3 went wrong"
+        p.that("with %s it %s" % (what, "stops at the fault" if can else "stops at once"), t.until(lambda: says in p.foot, 30) and "\nnot-%d" % n not in p.screen and "rc-%d-is-read" % n in p.screen, (p.foot, p.screen))  # noqa: B023
+        t.key("w", apart.CTRL, apart.SHIFT)
+        t.until(lambda: p.front == "")
+
+
+PARTS = {f.__name__: (f, {}) for f in (steps, wrong, mixed, hostile, escape, bash, prompts)}
 
 if __name__ == "__main__":
     sys.exit(own.tried(Blocks, PARTS))

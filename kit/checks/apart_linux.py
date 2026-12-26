@@ -20,9 +20,9 @@ W, C, V, F10, HOME, END = "w", "c", "v", "F10", "Home", "End"
 D, W_KEY, DOWN, ALT = "d", W, "Down", "alt"
 # A check may name a letter by the number that it has on Windows (apart.py), as both keyboards have the same places.
 BY_NUMBER = {**{4 + i: c for i, c in enumerate("abcdefghijklmnopqrstuvwxyz")}, **{30 + i: c for i, c in enumerate("1234567890")}, **{58 + i: "F%d" % (i + 1) for i in range(12)},
-             40: ENTER, 41: ESCAPE, 42: BACK, 43: TAB, 45: "minus", 46: "equal", 74: HOME, 77: END, 79: "Right", 80: "Left", 81: DOWN, 82: UP, 224: CTRL, 225: SHIFT, 226: ALT}
+             40: ENTER, 41: ESCAPE, 42: BACK, 43: TAB, 44: "space", 45: "minus", 46: "equal", 74: HOME, 75: "Prior", 77: END, 78: "Next", 79: "Right", 80: "Left", 81: DOWN, 82: UP, 224: CTRL, 225: SHIFT, 226: ALT}
 CODES = {**{letter: first + i for first, row in ((16, "qwertyuiop"), (30, "asdfghjkl"), (44, "zxcvbnm")) for i, letter in enumerate(row)},
-         "BackSpace": 14, "F10": 68, "Home": 102, "End": 107, "Left": 105, "Right": 106, "F1": 59, "F2": 60, "F3": 61, "F4": 62, "F9": 67, "F11": 87, "minus": 12, "equal": 13, **{str(n): 1 + n for n in range(1, 10)}, "ctrl": 29, "shift": 42, "alt": 56, **unseen.KEYS}
+         "BackSpace": 14, "F10": 68, "Home": 102, "End": 107, "Prior": 104, "Next": 109, "space": 57, "Left": 105, "Right": 106, "F1": 59, "F2": 60, "F3": 61, "F4": 62, "F9": 67, "F11": 87, "minus": 12, "equal": 13, **{str(n): 1 + n for n in range(1, 10)}, "ctrl": 29, "shift": 42, "alt": 56, **unseen.KEYS}
 unseen.KEYS.update(CODES)
 
 
@@ -270,13 +270,17 @@ class Seat:
     def said(self):
         return self.shows().get("said", "")
 
-    def enter(self, words, sees=None, seconds=10):
-        """Type a line and enter it once the row says something of it; whether `sees` then came up after it."""
-        before = len(self.said())
+    def gives(self, words):
+        """Type a line and enter it once the row says something of it."""
         self.type(words)
         # An Enter in the first moment is not taken, and on a busy PC that begins late: when the window has the keyboard.
         self.until(lambda: self.row() and "asking the session" not in self.row() and self.shows().get("enter"))
         self.key(ENTER)
+
+    def enter(self, words, sees=None, seconds=10):
+        """The same; whether `sees` then came up after it."""
+        before = len(self.said())
+        self.gives(words)
         return self.until(lambda: (sees or words.split("\n")[0]) in self.said()[before:], seconds)
 
     def hotkey(self):

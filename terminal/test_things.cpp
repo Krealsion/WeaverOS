@@ -120,9 +120,9 @@ ZEN_TEST("half of a line is none, nor is the other half, and a block that is not
            {"```\ndrop garden\n  --keep\n```", ""},
            {"```\ndrop garden\n--keep\nstatus\n```", "command: status"},
            {"```\ntake C:\\outbox\\\nfield.zip\n```", ""},
-           {"```\ngit commit -m \"one\ntwo\"\ngit push\n```", as_on_linux ? "shell: git push" : "block: $ git commit -m \"one\ntwo\" / $ git push"}, // the shell asks for its second row
+           {"```\ngit commit -m \"one\ntwo\"\ngit push\n```", "block: $ git commit -m \"one\ntwo\" / $ git push"}, // the shell asks for its second row
            {"```\ngit log `\nstatus\nwho\n```", as_on_linux ? "command: who" : "block: $ git log `\nstatus / who"},
-           {"```powershell\ngit log\nstart notepad\n```", as_on_linux ? "shell: git log | command: start notepad" : "block: $ git log / $ start notepad"}, // its fence says whom it is for
+           {"```powershell\ngit log\nstart notepad\n```", as_on_linux ? "shell: git log" : "block: $ git log / $ start notepad"}, // its fence says whom it is for
            {"```\nstatus\nwho", "command: status | command: who"}, // it never ended, and more of it may be missing
            {"```\nstatus\nnot a thing\nwho\napps\n```", "command: status | command: who | command: apps"},
            {"```\ntake a.zip\ntake \xe2\x80\x8b" "b.zip\ntake c.zip\n```", ""}, // and nor is what stands beside it

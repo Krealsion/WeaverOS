@@ -527,6 +527,25 @@ void Screen::styles() {
   }
 }
 
+std::string Screen::before_cursor(bool* behind) const {
+  const Cursor& at = _cursor;
+  const auto words = [](const CellRow& cells, int to) {
+    std::string out;
+    for (int x = 0; x < to && x < int(cells.size()); ++x)
+      if (const Cell& c = cells[std::size_t(x)]; c.wide != 2) out += c.letter.empty() ? " " : c.letter;
+    return out;
+  };
+  std::string out = words(row(at.y), at.x);
+  // A row that is full to its last cell goes on in the next.
+  for (int y = at.y - 1; y >= 0 && !row(y).empty() && (!row(y).back().letter.empty() || row(y).back().wide); --y) out = words(row(y), columns()) + out;
+  if (behind) {
+    const CellRow& cells = row(at.y);
+    *behind = false;
+    for (int x = at.x; x < int(cells.size()); ++x) *behind |= !cells[std::size_t(x)].letter.empty() && cells[std::size_t(x)].letter != " ";
+  }
+  return out;
+}
+
 /// The words of a sequence that carries some: only a title is taken. A clipboard, a colour of the
 /// screen's own or a link is not a program's to set here.
 void Screen::said_words() {
@@ -534,7 +553,7 @@ void Screen::said_words() {
   const std::size_t semi = _held.find(';');
   const std::string which = _held.substr(0, semi);
   if (semi != std::string::npos && (which == "0" || which == "2")) _title = _held.substr(semi + 1, 200);
-  if (semi != std::string::npos && which == "9977" && _marks.size() < 200) _marks.push_back(_held.substr(semi + 1)); // one that says so all day long is no shell's
+  if (semi != std::string::npos && which == "9977" && _marks.size() < 200) _marks.push_back({_held.substr(semi + 1), before_cursor()}); // one that says so all day long is no shell's
 }
 
 } // namespace terminal

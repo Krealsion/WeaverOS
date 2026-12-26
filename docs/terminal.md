@@ -71,7 +71,7 @@ where there is more than one row of keys has, some have two letters. Any other k
 
 What stands together in a block belongs together. A click on it opens a card with all of its steps, each whole, and `Enter` runs them: **one after the other, until one goes wrong.** Of a long one you see the end before `Enter` counts.
 
-- **For a shell** all of them go into one PowerShell, in one tab, so a `cd` in the first counts for the second. Each is typed there as you saw it, and is entered only when it stands there just so. A step may have several rows, such as an `if` with its brackets.
+- **For a shell** all of them go into one PowerShell, or [one bash](linux.md#the-terminal), in one tab, so a `cd` in the first counts for the second. Each is typed there as you saw it, and is entered only when it stands there just so. A step may have several rows, such as an `if` with its brackets.
 - **What goes wrong stops it:** a program that ends with another code than 0, an error of PowerShell's, a line that it cannot read. The row under the tab says which step it was, the ones behind it are not run, and the shell stays, for you to go on in.
 - **For WeaverOS** each is done as if you had typed it. In a block with both, each step goes where it is meant for, and the card says so before. A fence with a name, such as ` ```powershell `, is for the shell altogether.
 - `1` to `9`, or a click on a step, takes that one alone, onto your line. `p` puts all of them there, one after the other.

@@ -49,7 +49,7 @@ public:
   /// Its exit code, once it has ended and all it wrote was taken.
   std::optional<unsigned long> ended() const;
   unsigned long process() const;
-  /// Nothing that it started runs in front of it: of a shell, that it waits for a line, or does something by itself.
+  /// Nothing that it started runs, in front of it or behind: of a shell, that it waits for a line, or does something by itself.
   bool alone() const;
   /// The folder it is in now, where the system says it: Linux. Empty elsewhere.
   std::filesystem::path in() const;

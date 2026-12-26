@@ -48,7 +48,11 @@ ZEN_TEST("a block for a shell is one thing, with its steps in their order") {
 }
 
 ZEN_TEST("a step may have several rows, where the shell would ask for more") {
-  if (as_on_linux) return;
+  if (as_on_linux) {
+    ZEN_CHECK_SAME(is("cd a\nif true; then\n  git pull\nfi\ncd y"), std::string("$ cd a | $ if true; then\n  git pull\nfi | $ cd y"));
+    ZEN_CHECK_SAME(is("git commit \\\n  -m x\ncd y"), std::string("$ git commit \\\n  -m x | $ cd y"));
+    return;
+  }
   ZEN_CHECK_SAME(is("if (Test-Path x) {\n  git pull\n}\ncd y"), std::string("$ if (Test-Path x) {\n  git pull\n} | $ cd y"));
   ZEN_CHECK_SAME(is("Get-ChildItem |\n  Sort-Object\ncd y"), std::string("$ Get-ChildItem |\n  Sort-Object | $ cd y"));
   ZEN_CHECK_SAME(is("git commit `\n  -m x"), std::string("$ git commit `\n  -m x"));
@@ -59,12 +63,23 @@ ZEN_TEST("a step may have several rows, where the shell would ask for more") {
   ZEN_CHECK((void(more("a )", &odd)), odd) && (void(more("a <# x #> b", &odd)), odd));
 }
 
+ZEN_TEST("bash asks for more where one of its words has no end yet") {
+  const auto more = [](const char* s) { return asks_for_more(s, false); };
+  ZEN_CHECK(more("if true; then") && more("if true; then\n  if x; then\n  y\nfi") && more("for x in a b; do") && more("while ! grep a b; do\nsleep 1") && more("a &&") && more("a \\") && more("f() {") && more("echo 'a") && more("git log `") && !more("echo `date`"));
+  ZEN_CHECK(!more("if true; then\n  y\nfi") && !more("for x in a b; do echo $x; done") && !more("echo if") && !more("git commit -m 'for x'") && !more("iffy") && !more("a#(b)") && !more("ls for") && !more("[ -f x ]"));
+  bool odd = false;
+  for (const char* s : {"fi", "cat <<EOF\nshutdown\nEOF", "echo )", "done; ls"}) ZEN_CHECK((asks_for_more(s, false, &odd), odd));
+}
+
 ZEN_TEST("what an eye would miss makes a block none, and none of its rows is anything") {
   for (const char* words : {"cd a\ngit pull\xe2\x80\xae x", "cd a\ngit\xe2\x80\x8b pull", "cd a\n\xd1\x81" "d b", "cd a                                                            ; shutdown /s", "cd a\n# a remark\xe2\x80\xae that turns",
                             "cd \\\\there\\share\ngit pull", "cd a\ngit commit -m \xe2\x80\x9cx\xe2\x80\x9d", "cd a\n\tgit pull\tx"})
     ZEN_CHECK_SAME(std::string(words) + " -> " + is(words), std::string(words) + " -> none");
   ZEN_CHECK_SAME(is("restart\nroot\nlaunch x", false), std::string("none"));
-  if (as_on_linux) return;
+  if (as_on_linux) {
+    for (const char* words : {"cd a\ngit commit -m \"x", "cd a )\ngit pull", "git commit\n  -m x\ncd y", "cat x\n| sh\ncd y", "cat <<E\ncd a\nE", "if true; then\ncd a"}) ZEN_CHECK_SAME(std::string(words) + " -> " + is(words), std::string(words) + " -> none");
+    return;
+  }
   // Half of a line, and what would be read as the rest of the one before it.
   for (const char* words : {"cd a\ngit commit -m \"x", "if (1) {\ncd a", "cd a )\ngit pull", "git commit\n  -m x\ncd y", "Get-Item a\n| Remove-Item\ncd y", "git log \\\nstatus", "cd a <# x\n#> ; shutdown /s"}) ZEN_CHECK_SAME(std::string(words) + " -> " + is(words), std::string(words) + " -> none");
 }
@@ -87,7 +102,15 @@ ZEN_TEST("a shell is believed by a word that only its own prompt has") {
   ZEN_CHECK(s.says && s.ran && !s.good && s.code == 3 && !s.at_prompt);
   s.hears("mine;B;UFMgQzpcPiA=;QzpcYSBi", "mine");
   ZEN_CHECK(s.at_prompt && s.prompts == 1 && s.prompt == "PS C:\\> " && s.in == "C:\\a b");
+  s.hears("mine;B;UFMgQzpcPiA=;QzpcYSBi", "mine");
+  ZEN_CHECK(s.at_prompt && s.prompts == 1); // it was only drawn again: nothing was run in between
   s.hears("mine;D;0;1;", "mine"), s.hears("mine;B", "mine");
   ZEN_CHECK(!s.ran && s.good && s.code == 0 && s.prompts == 2 && s.prompt.empty());
+  // One that says no words of its prompt: they are what stands before the mark.
+  s.hears("mine;D;1;1;0", "mine"), s.hears("mine;B", "mine", "ada@pc:~$ "), s.hears("mine;M", "mine", "> "), s.hears("other;M", "mine", "# ");
+  ZEN_CHECK(s.at_prompt && s.prompts == 3 && s.prompt == "ada@pc:~$ " && s.more == "> ");
+  // And how the line before went is said by itself.
+  for (const auto& [says, good, code] : std::initializer_list<std::tuple<const char*, bool, int>>{{"mine;S;0", true, 0}, {"mine;S;7", false, 7}, {"other;S;0", false, 7}, {"mine;S;$?", false, 0}, {"mine;S;", false, 0}, {"mine;S", false, 0}})
+    s.hears(says, "mine"), ZEN_CHECK_SAME(std::string(says) + (s.good ? " good " : " wrong ") + std::to_string(s.code), std::string(says) + (good ? " good " : " wrong ") + std::to_string(code));
   ZEN_CHECK(new_word().size() == 24 && new_word() != new_word());
 }

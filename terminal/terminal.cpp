@@ -1277,7 +1277,7 @@ bool Terminal::at_prompt(const Tab& tab, std::string* folder) {
   const Program* program = tab.pane->program();
   if (!program || tab.pane->ended() || tab.pane->up() > 0 || tab.pane->screen().whole_screen() || !program->alone()) return false;
   if (tab.pane->shell().says) { // it says so itself
-    if (folder) *folder = tab.pane->shell().in;
+    if (folder) *folder = tab.pane->shell().in.empty() ? utf8(program->in()) : tab.pane->shell().in;
     return tab.pane->waits();
   }
   bool behind = false;
@@ -1386,6 +1386,7 @@ void Terminal::look_at_steps(Tab& tab) {
   bool last = true;
   const std::string row = nth_row(l.lines[l.at], l.row, &last);
   const ShellSays& says = pane.shell();
+  const auto asks_on = [&] { return !trimmed(says.more).empty() && trimmed(pane.before_cursor()) == trimmed(says.more); }; // for a further row of the same line
   const auto type = [&] { tab.verdict.clear(), tab.pane->types(row), l.is = Is::Typed, l.since = l.still = now; };
   switch (l.is) {
   case Is::Coming:
@@ -1396,7 +1397,7 @@ void Terminal::look_at_steps(Tab& tab) {
   case Is::Typed:
     // It is entered only when it stands there just as it was seen, with nothing else: a shell can be set up to write along, and
     // somebody may have typed there meanwhile.
-    l.as_sent = trimmed(pane.before_cursor()) == trimmed((l.row > 0 ? ">> " : says.prompt) + row);
+    l.as_sent = trimmed(pane.before_cursor()) == trimmed((l.row > 0 ? says.more : says.prompt) + row);
     if (l.as_sent && settled) {
       l.entered = pane.screen().went() + std::uint64_t(pane.screen().cursor().y);
       l.prompts = says.prompts, l.is = last ? Is::Runs : Is::More, l.row += !last, l.since = l.still = now;
@@ -1407,12 +1408,12 @@ void Terminal::look_at_steps(Tab& tab) {
   case Is::More:
     // It was run already, though there is more of it: then it is not what was seen.
     if (says.prompts != l.prompts) return settled ? steps_end(tab, false, "the shell took its first rows for all of it") : void();
-    if (settled && trimmed(pane.before_cursor()) == ">>") return type();
+    if (settled && asks_on()) return type();
     if (now - l.since > seconds(20)) return steps_end(tab, false, "the shell did not ask for its next row");
     return;
   case Is::Runs:
     // It was whole as far as we can read, and the shell knows better: it would take the next step for the rest of this one.
-    if (says.prompts == l.prompts && now - l.still > seconds(1) && trimmed(pane.before_cursor()) == ">>" && pane.program()->alone()) return steps_end(tab, false, "the shell waits for more of it");
+    if (says.prompts == l.prompts && now - l.still > seconds(1) && asks_on() && pane.program()->alone()) return steps_end(tab, false, "the shell waits for more of it");
     if (says.prompts == l.prompts || !settled) return;
     if (!says.ran) return steps_end(tab, false, "it was not run");
     if (!says.good) return steps_end(tab, false, says.code ? std::format("it ended with {}", says.code) : "");

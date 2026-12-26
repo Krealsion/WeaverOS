@@ -31,9 +31,12 @@ import argparse
 import hashlib
 import json
 import os
+import queue
+import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -53,13 +56,13 @@ def python(script, *args, quiet=False):
     return r.returncode, (r.stdout + r.stderr).strip() if quiet else ""
 
 
-def make(*targets):
+def make(*targets, rows=False):
     env = where.needs().env()  # with what the helper got, which is on no PATH
     if not shutil.which("cmake", path=env["PATH"]):
         print("weaveros: there is no CMake here, 4.2 or newer: `%s weaveros.py needs build` gets it" % ("python" if system.WINDOWS else "python3"), file=sys.stderr)
         return False
     folder = os.path.join(HERE, "build")
-    more, at_once = [], os.cpu_count() or 4
+    more, at_once = [], int(os.environ.get("CMAKE_BUILD_PARALLEL_LEVEL") or os.cpu_count() or 4)      # who says how many has as many
     if not system.WINDOWS:
         sys.path.insert(0, os.path.join(HERE, "kit", "setup"))
         import linux
@@ -70,11 +73,57 @@ def make(*targets):
              ["cmake", "--build", folder, "--config", "Release", "--parallel", str(at_once)]]
     if targets:
         steps[1] += ["--target", *targets]
+    began = time.time()
     for step in steps:
-        if subprocess.run([shutil.which("cmake", path=env["PATH"]), *step[1:]], env=env).returncode != 0:
+        line = [shutil.which("cmake", path=env["PATH"]), *step[1:]]
+        if (built_quietly(line, env, began, step is steps[0]) if rows else subprocess.run(line, env=env).returncode) != 0:
             print("weaveros: that did not go: " + " ".join(step), file=sys.stderr)
             return False
+    newer().is_built(began)
     return True
+
+
+def newer():
+    """What there is that is newer, and how it comes into this clone (kit/newer)."""
+    sys.path.insert(0, os.path.join(HERE, "kit", "newer"))
+    import newer as places
+    return places
+
+
+def built_quietly(line, env, began, first):
+    """A step of the build for the terminal, which shows in one row how far it is (`::now ...`): what the compiler says goes into a file,
+    and is shown where something is wrong. It steps back for whatever the person does meanwhile."""
+    file, wrong, said = os.path.join(HERE, "build", "update.txt"), [], 0.0
+    os.makedirs(os.path.dirname(file), exist_ok=True)
+    took = newer().last_took()
+    calm = {"creationflags": system.NO_WINDOW["creationflags"] | subprocess.BELOW_NORMAL_PRIORITY_CLASS} if system.WINDOWS else {"preexec_fn": lambda: os.nice(5)}
+    with open(file, "w" if first else "a", encoding="utf-8") as out:
+        p = subprocess.Popen(line, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", **calm)
+        heard = queue.Queue()
+        threading.Thread(target=lambda: ([heard.put(l) for l in p.stdout], heard.put(None)), daemon=True).start()
+        while True:
+            try:
+                l = heard.get(timeout=1)
+                if l is None:
+                    break
+                out.write(l)
+                if re.search(r"\berror\b[ :]|\bCMake Error\b", l) and l.strip() not in wrong:
+                    wrong.append(l.strip())
+            except queue.Empty:
+                pass
+            if time.time() - said >= 1:
+                said = time.time()
+                print("::now building WeaverOS: %s%s" % (lasted(said - began), ", and the last time it took %s" % lasted(took) if took else ""), flush=True)
+        code = p.wait()
+    if code != 0:
+        for l in wrong[:8]:
+            print(l[:400])
+        print("All that the compiler said: %s" % file)
+    return code
+
+
+def lasted(seconds):
+    return "%d s" % seconds if seconds < 100 else "%d min" % round(seconds / 60)
 
 
 def set_up(a):
@@ -172,44 +221,74 @@ def build_of(path):
 
 
 def update(a):
-    """Build, and put the new core into the running session, under the lock."""
+    """Build, and put the new core into the running session, under the lock. `--from`: what is newer in that place comes into this clone
+    before, and is then built by its own rules, as they are in it."""
     home = ["--home", a.home]
+    if a.place:
+        try:
+            newer().take(a.place, a.commit)
+        except newer().Not as e:
+            print("%s." % str(e).rstrip("."), file=sys.stderr)
+            return 1
+        code = subprocess.call([sys.executable, "-B", os.path.join(HERE, "weaveros.py"), *home, "update", "--as", a.who, "--why", a.why,
+                                *["--rows"] * (a.rows and os.path.isfile(newer().__file__))])      # it may be one from before it knew that
+        if code != 0:
+            print("It is in your clone, and does not run: what ran goes on. " + "`update once more` tries it again" + ("" if a.place == "back" else ", and `update back` takes your clone back to where it was"), file=sys.stderr)
+        return code
     guest = home + ["--as", a.who]
     code, said = python(LOCK, "take", "--as", a.who, "--why", "update: " + a.why, *home, quiet=True)
-    print(said)
+    if code != 0 or not a.rows:
+        print(said)
     if code != 0:
         return 1
     mine = "you hold it already" not in said  # a lock held before is given back by its taker
     try:
-        if not make(*PARTS):
+        if not make(*PARTS, rows=a.rows):
             return 1
         code, core = where.keep("core", a.home, "--from", where.built())
         if code != 0:
             print("weaveros: the keeper did not take the new core: " + core, file=sys.stderr)
             return 1
         build = build_of(core)
+
+        def runs():
+            code, said = python(GUEST, *guest, "status", quiet=True)
+            return said if code == 0 and system.library("core-" + build) in said else ""
+        if runs():      # only the terminal is another one, or what lies beside it: nothing is asked for that
+            print("The core of WeaverOS is the same, so nothing is asked about it.")
+            return installed(a)
         code, said = python(GUEST, *guest, "hand-over", core, a.why, quiet=True)
         if code != 0 and "waits for the person's decision" in said:
             # However late it is allowed, the new core takes over then. Were nobody waiting for that here, it would not be put in for
             # the next start, and the one of before would come back.
-            print(said.removeprefix("refused: ") + "\nwaiting for the answer in the session's dialog, however long that takes", flush=True)
+            print("::now it waits for your answer, in WeaverOS's own window\nWeaverOS asks you now, in a window of its own, whether its new core may run." if a.rows else
+                  said.removeprefix("refused: ") + "\nwaiting for the answer in the session's dialog, however long that takes", flush=True)
             code, said = python(GUEST, *guest, "--timeout", str(7 * 24 * 3600), "approvals", "wait", "core", quiet=True)
-        print(said)
+        if code != 0 or not a.rows:
+            print(said)
         if code != 0:
             return 1
         for _ in range(80):
             time.sleep(0.5)
-            code, after = python(GUEST, *guest, "status", quiet=True)
-            if code == 0 and system.library("core-" + build) in after:
-                print(after)
+            after = runs()
+            if after:
+                print("The new core runs, and all that was open came back in it." if a.rows else after)
                 # Allowed, and running: from the next start on it is the program that starts.
-                return keep(a, "install", "--from", where.built())
+                return installed(a)
         print("weaveros: the session does not run the new core: %s and session.out beside it say why"
               % os.path.join(a.home, "session.log"), file=sys.stderr)
         return 1
     finally:
         if mine:
-            python(LOCK, "release", "--as", a.who, *home)
+            python(LOCK, "release", "--as", a.who, *home, quiet=a.rows)
+
+
+def installed(a):
+    """What was built is what the session's next start begins."""
+    code, said = where.keep("install", a.home, "--from", where.built())
+    if code != 0 or not a.rows:
+        print(said, file=sys.stdout if code == 0 else sys.stderr)
+    return code
 
 
 def test(words):
@@ -287,6 +366,9 @@ def main():
     s = sub.add_parser("update")
     s.add_argument("--as", dest="who", required=True)
     s.add_argument("--why", default="a newer build")
+    s.add_argument("--from", dest="place", default="", choices=["agent", "web", "back"], help="take what is newer there first: an agent's folder, the web, or the step before")
+    s.add_argument("--rows", action="store_true", help="for the terminal: how far the build is, in one row, and not all that the compiler says")
+    s.add_argument("--commit", default="", help="that one, and none that lies there by now")
     for each in sub.choices.values():  # after the command as well as before it: here only when it is said
         each.add_argument("--home", default=argparse.SUPPRESS, help="the session's home")
     a = p.parse_args()

@@ -1,0 +1,248 @@
+"""test_newer: what `update` finds that is newer, and how it comes into a clone: from an agent's folder, from the web, and back; what it
+refuses, and that nothing was changed then. On repositories made for it, with nobody asked outside of their folder.
+"""
+CHECK = {"seconds": 60, "needs": ["git"], "parts": {"found": {}, "taken": {}, "refused": {}, "harm": {}, "back": {}, "built": {}}}
+
+import contextlib
+import io
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.normpath(os.path.join(HERE, "..", ".."))
+sys.path[:0] = [os.path.join(REPO, "kit", "git"), os.path.join(REPO, "kit", "checks")]
+import own  # noqa: E402
+import toys  # noqa: E402
+
+PAGE = """# What is new
+
+## This evening
+
+**A key brings the terminal up,** wherever your keyboard is.
+- However often you press.
+
+**Letters look as they were meant:** headings, `lists`.
+
+**Being built now, not in it yet:** a chain of commands.
+"""
+
+
+class Clone(own.Check):
+    """A WeaverOS in little that somebody cloned, an agent that has gone on from it, and the web, which stands beside them."""
+
+    def __init__(self, name):
+        super().__init__()
+        self.t = t = toys.Toys(own.folder("newer-" + name))
+        for k in [k for k in os.environ if k.startswith("GIT_")]:
+            del os.environ[k]
+        self.env = {**t.env, "WEAVEROS_DATA": t.path("data"), "PYTHONDONTWRITEBYTECODE": "1"}
+        self.first = self.a_part("loom")
+        t.git("", "init", "-q", "agent")
+        for f in ("weaveros.py", "kit/where.py", "kit/system.py", "kit/newer/newer.py", "kit/checks/built.py"):
+            os.makedirs(os.path.dirname(t.path("agent", f)), exist_ok=True)
+            shutil.copyfile(os.path.join(REPO, *f.split("/")), t.path("agent", f))
+        self.start = t.commit("agent", "The one that somebody has", {"CMakeLists.txt": "project(weaveros VERSION 0.1.0)\n", "terminal/a.cpp": "1\n", ".gitignore": "/build/\n/weaveros.local.json\n", "weaveros.json": self.made_with(self.first)})
+        t.git("", "init", "-q", "--bare", "web.git")
+        t.git("agent", "push", "-q", t.path("web.git"), "main")
+        t.git("", "clone", "-q", "-o", "web", t.path("web.git"), "clone")
+        t.git("clone", "switch", "-q", "-c", "mine")
+        t.write("clone/weaveros.local.json", json.dumps({"loom": {"from": "path", "path": "../loom"}}))
+        t.write("data/config.txt", "# mine\noutbox = %s\n" % t.path("outbox").replace("\\", "/"))
+        os.makedirs(t.path("outbox/next"))
+        self.is_built()
+
+    def a_part(self, name):
+        self.t.git("", "init", "-q", name)
+        return self.t.commit(name, "It", {"x.cpp": "1\n"})
+
+    @staticmethod
+    def made_with(loom):
+        return json.dumps({"loom": {"from": "fetch", "repo": "https://example.invalid/loom", "ref": loom}, "zengine": {"from": "fetch", "repo": "https://example.invalid/zengine", "ref": "0" * 40}})
+
+    def is_built(self):
+        exe = self.t.path("clone", "build", "weaveros", "weaveros.exe" if own.WINDOWS else "weaveros")
+        if not os.path.exists(exe):
+            self.t.write("clone/build/weaveros/" + os.path.basename(exe), "it")
+        os.utime(exe, (time.time(), time.time()))
+
+    def goes_on(self, title="A key brings it up", files=None, page=PAGE):
+        """The agent does something more, and lays it ready."""
+        new = self.t.commit("agent", title, files or {"terminal/a.cpp": title})
+        self.lays(new, page)
+        return new
+
+    def lays(self, new, page=PAGE):
+        self.t.git("agent", "branch", "-f", "ready", new)
+        self.t.git("agent", "bundle", "create", "-q", self.t.path("outbox/next/ready.bundle"), "ready")
+        if page:
+            self.t.write("outbox/next/WHAT-IS-NEW.md", page)
+
+    def run(self, *words, tool="kit/newer/newer.py"):
+        r = subprocess.run([sys.executable, "-B", self.t.path("clone", *tool.split("/")), *words], capture_output=True, text=True, encoding="utf-8", errors="replace", env=self.env, stdin=subprocess.DEVNULL)
+        return r.returncode, r.stdout + r.stderr
+
+    def look(self, *more):
+        """{a place: its row}, and the order in which they came."""
+        code, said = self.run("look", "--agent", "Ada", *more)
+        rows = [json.loads(l) for l in said.splitlines()] if code == 0 else []
+        self.said = said
+        return {r["place"]: r for r in rows}
+
+    def head(self):
+        return self.t.git("clone", "rev-parse", "HEAD")
+
+    def end(self):
+        pass
+
+
+def found(c):
+    rows = c.look()
+    c.that("which one is here, and since when", rows["here"]["commit"] == c.start and rows["here"]["branch"] == "mine" and rows["here"]["at"] > 1e9, rows)
+    c.that("where nothing lies yet, that is said, and no way back is offered", rows["agent"]["state"] == "none" and "back" not in rows and "folder" not in rows, rows)
+    c.that("the web has the same", rows["web"]["state"] == "same" and rows["web"]["words"] == "you have it", rows)
+    new = c.goes_on(files={"CMakeLists.txt": "project(weaveros VERSION 0.1.1)\n"})
+    rows = c.look()
+    it = rows["agent"]
+    c.that("what an agent laid ready is newer, and has the agent's name", it["state"] == "newer" and it["commit"] == new and it["name"] == "Ada" and it["commits"] == 1 and it["version"] == "0.1.1" and it["why_not"] == "", it)
+    c.that("what is new in it are the sentences of its page, and what is not in it yet is none", it["new"] == [["head", "This evening"], ["", "A key brings the terminal up", "A key brings the terminal up, wherever your keyboard is."], ["", "Letters look as they were meant", "Letters look as they were meant: headings, 'lists'."]], it["new"])
+    c.that("looking changes nothing here", c.head() == c.start and c.t.git("clone", "status", "--porcelain") == "" and c.t.git("clone", "branch", "--format=%(refname:short)").split() == ["main", "mine"], c.t.git("clone", "status"))
+    os.remove(c.t.path("outbox/next/WHAT-IS-NEW.md"))
+    c.that("with no page, it is what the commits are called", c.look()["agent"]["new"] == [["", "A key brings it up"]], c.said)
+    two = c.t.commit("agent", "Three mends", {"terminal/b.cpp": "1\n"})
+    c.t.git("agent", "push", "-q", c.t.path("web.git"), "main")
+    rows = c.look()
+    c.that("each place says what it has itself", rows["web"]["commit"] == two and rows["web"]["commits"] == 2 and rows["agent"]["commit"] == new, rows)
+    with open(c.t.path("clone/terminal/a.cpp"), "a") as f:
+        f.write("mine\n")
+    os.utime(c.t.path("clone/terminal/a.cpp"), (time.time() + 9, time.time() + 9))
+    rows = c.look()
+    c.that("what was changed here and is in nothing that was built is a place as well", rows["folder"]["state"] == "newer" and rows["folder"]["new"][0][1] == "1 file changed since it was built, by you and in no commit" and rows["folder"]["new"][1][1] == "terminal/a.cpp", rows.get("folder"))
+    c.that("and then the others say why they cannot go in", all("1 file is changed here and in no commit: terminal/a.cpp" in rows[p]["why_not"] for p in ("agent", "web")), rows)
+    c.t.git("clone", "remote", "set-url", "web", c.t.path("gone.git"))
+    c.t.write("outbox/next/ready.bundle", "no bundle")
+    rows = c.look()
+    c.that("a place that cannot be looked at says so, and holds up no other", rows["web"]["state"] == rows["agent"]["state"] == "trouble" and "could not be looked at" in rows["web"]["words"] and rows["folder"]["state"] == "newer", rows)
+    c.t.git("clone", "remote", "remove", "web"), c.t.write("data/config.txt", "")
+    c.that("one that is nowhere is no row", set(c.look()) == {"here", "folder"}, c.said)
+
+
+def taken(c):
+    new = c.goes_on()
+    c.look()
+    later = c.goes_on("Another, a moment later")
+    c.look()      # by another window, or by the row that says that there is something
+    code, said = c.run("take", "agent", new)
+    c.that("the one that was shown goes in, and none that lies there by now", code == 0 and c.head() == new != later and "From %s to %s, on your branch mine" % (c.start[:7], new[:7]) in said, said)
+    c.that("its files are there", c.t.git("clone", "status", "--porcelain") == "" and open(c.t.path("clone/terminal/a.cpp")).read() == "A key brings it up", said)
+    c.that("the one before is written down", c.t.git("clone", "rev-parse", "refs/weaveros/before") == c.start)
+    rows = c.look()
+    c.that("it is not built yet, and there is a way back", rows["folder"]["state"] == "newer" and rows["back"]["commit"] == c.start and rows["back"]["new"] == [["head", "What you would not have any more"], ["", "A key brings it up"]], rows)
+    code, said = c.run("take", "agent")
+    c.that("without a look before, it says what comes", code == 0 and c.head() == later and "- Letters look as they were meant" in said, said)
+    code, said = c.run("take", "agent")
+    c.that("and that there is nothing more", code == 1 and "There is nothing newer: you have it" in said, said)
+    code, said = c.run("take", "web", later)
+    c.that("what the web does not have is not taken from there", code == 1 and "is another than you saw" in said, said)
+    c.t.git("agent", "push", "-q", c.t.path("web.git"), "main")
+    c.t.commit("agent", "On the web", {"terminal/c.cpp": "1\n"}), c.t.git("agent", "push", "-q", c.t.path("web.git"), "main")
+    code, said = c.run("take", "web")
+    c.that("from the web as well", code == 0 and c.t.git("clone", "log", "-1", "--format=%s") == "On the web", said)
+
+
+def refused(c):
+    new = c.goes_on()
+    c.look()
+
+    def held(what, words, place="agent", commit=new):
+        was = c.head(), c.t.git("clone", "status", "--porcelain"), c.t.git("clone", "for-each-ref", "refs/heads")
+        code, said = c.run("take", place, *([commit] if commit else []))
+        c.that(what, code == 1 and words in said and (c.head(), c.t.git("clone", "status", "--porcelain"), c.t.git("clone", "for-each-ref", "refs/heads")) == was, said)
+    c.t.write("clone/terminal/a.cpp", "mine\n")
+    held("never over what is in no commit", "1 file is changed here and in no commit: terminal/a.cpp")
+    c.t.git("clone", "checkout", "-q", "terminal/a.cpp"), c.t.write("clone/notes.txt", "mine\n")
+    other = c.t.commit("loom", "Another", {"x.cpp": "2\n"})
+    held("never onto another Loom than it is made with", "it is made with Loom %s, and yours in %s is at %s" % (c.first[:7], c.t.path("loom"), other[:7]))
+    c.t.git("loom", "switch", "-q", "--detach", c.first)
+    c.t.git("clone", "switch", "-q", "--detach")
+    held("never where no branch would go along", "this clone is on no branch")
+    c.t.git("clone", "switch", "-q", "mine")
+    held("one that was never shown", "is another than you saw", commit="f" * 40)
+    held("nor what is no commit", "is another than you saw", commit="ready")
+    os.remove(c.t.path("clone/notes.txt"))
+    c.t.commit("clone", "Of my own", {"mine.txt": "1\n"})
+    held("never when there is a commit that it does not know", "you have a commit that it does not know")
+    c.t.git("clone", "reset", "-q", "--hard", c.start)
+    c.t.write("clone/new.txt", "mine\n")
+    news = c.goes_on("With a file of that name", {"new.txt": "theirs\n"})
+    c.look()
+    held("a file of one's own that git knows nothing of is not written over", "new.txt", commit=news) if "new.txt" in c.run("take", "agent", news)[1] else c.that("a file of one's own that git knows nothing of is not written over", open(c.t.path("clone/new.txt")).read() == "mine\n" and c.head() == c.start, c.t.git("clone", "status"))
+
+
+def harm(c):
+    """What somebody wrote who would like more than to be read."""
+    new = c.goes_on("Nice\x1b]0;x\x07 `rm -rf` \u202eevil", page="## Head\x1b[2J `x`\n\n**`update back`\x07 " + "long " * 200 + "**\n" + "**One more**\n" * 500)
+    it = c.look()["agent"]
+    c.that("its words are rows, and no more than one can look at", all(len(w) <= 241 and w.isprintable() and "`" not in w for _, *all_ in it["new"] for w in all_) and len(it["new"]) <= 40, it["new"][:3])
+    c.lays(new, page="")
+    os.remove(c.t.path("outbox/next/WHAT-IS-NEW.md"))
+    words = c.look()["agent"]["new"]
+    c.that("and so is what a commit is called", all(w.isprintable() and "`" not in w for _, w in words), words)
+    was = c.t.git("clone", "config", "--list", "--local")
+    c.run("take", "agent", new)
+    c.that("nothing of it is set here", c.t.git("clone", "config", "--list", "--local") == was, c.t.git("clone", "config", "--list", "--local"))
+
+
+def back(c):
+    code, said = c.run("take", "back")
+    c.that("where there was no step, there is none to undo", code == 1 and "There is no step to undo" in said, said)
+    one = c.goes_on()
+    c.run("take", "agent"), c.is_built()
+    code, said = c.run("take", "back", c.start)
+    c.that("back to the one before, with its files", code == 0 and c.head() == c.start and open(c.t.path("clone/terminal/a.cpp")).read() == "1\n" and "Back from %s to %s" % (one[:7], c.start[:7]) in said, said)
+    rows = c.look()
+    c.that("then what one went back from is newer again", rows["agent"]["state"] == "newer" and rows["agent"]["commit"] == one and "back" not in rows, rows)
+    c.t.git("clone", "update-ref", "-d", "refs/weaveros/before"), c.run("take", "agent"), c.t.git("clone", "update-ref", "-d", "refs/weaveros/before")
+    c.t.git("clone", "update-ref", "refs/vision/before", c.start)
+    c.that("the name that it had is understood as well", c.look()["back"]["commit"] == c.start, c.said)
+    c.t.git("clone", "update-ref", "refs/weaveros/before", c.start)
+    two = c.goes_on("Two")
+    c.run("take", "agent"), c.t.git("clone", "update-ref", "refs/weaveros/before", c.start), c.t.git("clone", "update-ref", "refs/vision/before", one)
+    c.that("of two that are written down it is the nearer", c.look()["back"]["commit"] == one, c.said)
+    c.t.write("clone/terminal/a.cpp", "mine\n")
+    code, said = c.run("take", "back")
+    c.that("never over what is in no commit", code == 1 and "in no commit" in said and c.head() == two and open(c.t.path("clone/terminal/a.cpp")).read() == "mine\n", said)
+
+
+def built(c):
+    """How a build is told: in one row, with what is wrong when it did not go."""
+    sys.path.insert(0, c.t.path("clone"))
+    import weaveros
+
+    def goes(does):
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            code = weaveros.built_quietly([sys.executable, "-c", does], {**os.environ}, time.time() - 75, True)
+        return code, out.getvalue()
+    code, said = goes("print('  a.cpp'); print('  b.cpp')")
+    c.that("what the compiler says is in a file, and a row says how long it has been", code == 0 and said == "::now building WeaverOS: 75 s\n" and open(c.t.path("clone/build/update.txt")).read() == "  a.cpp\n  b.cpp\n", said)
+    code, said = goes("print('  a.cpp'); print('a.cpp(3,1): error C2065: no such thing'); print('a.cpp(3,1): error C2065: no such thing'); raise SystemExit(1)")
+    c.that("what is wrong is said once, and where the rest is", code == 1 and said.count("error C2065") == 1 and "All that the compiler said: " in said and "\n  a.cpp" not in said, said)
+    began = time.time() - 200
+    weaveros.newer().is_built(began)
+    c.that("the next time it says how long the last one took", ", and the last time it took 3 min" in goes("print()")[1], goes("print()"))
+    for at, _, files in os.walk(c.t.path("clone")):
+        for f in files if ".git" not in at.split(os.sep) and "build" not in at.split(os.sep) else ():
+            os.utime(os.path.join(at, f), (began - 50, began - 50))
+    c.that("what is older than that is built", "folder" not in c.look(), c.said)
+    os.utime(c.t.path("clone/terminal/a.cpp"), (began + 50, began + 50))
+    rows = c.look()
+    c.that("what was changed while it was built is in nothing that was built", rows["folder"]["new"][0][1] == "1 file changed since it was built", rows.get("folder"))
+
+
+PARTS = {n: (globals()[n], {}) for n in CHECK["parts"]}
+
+if __name__ == "__main__":
+    sys.exit(own.tried(Clone, PARTS))

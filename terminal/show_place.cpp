@@ -74,6 +74,10 @@ void Terminal::open_shown() {
   }
   if (t.what == What::Letters && letters_with(_box.all, t.name, t.about, _settings.name).empty())
     return none(t.name.empty() && t.about.empty() ? "There are no letters yet." : "There is no letter " + (t.about.empty() ? "between you and " + t.name : "about " + t.about) + ".");
+  show_over(std::move(t));
+}
+/// On the page over the places, whatever it is.
+void Terminal::show_over(ToShow t) {
   if (_in.contains(over_all) && !_shown.open) close_help();
   if (!_in.contains(over_all)) {
     leave_edit();
@@ -113,6 +117,7 @@ void Terminal::clear_over() {
 }
 std::string Terminal::over_name() const {
   if (!_shown.open) return "Help";
+  if (_shown.is.what == What::Newer) return "Update";
   return _shown.is.what == What::Letter ? "Letter " + std::to_string(_shown.is.n) : "Letters";
 }
 
@@ -149,7 +154,7 @@ void Terminal::shown_heard(const Arrival& a) {
 }
 /// While one looks at them, what is new comes by itself.
 void Terminal::look_at_shown() {
-  if (_box.ask || !(_shown.open || _shown.wants)) return;
+  if (_box.ask || !(_shown.open || _shown.wants) || (_shown.is.what == What::Newer && !_shown.wants)) return;
   if (_shown.wants) return ask_for_letters("");
   if (Clock::now() - _box.looked < std::chrono::seconds(3) && !_letter_came) return;
   const auto is = _box.all.find(_shown.is.n);
@@ -160,6 +165,7 @@ void Terminal::look_at_shown() {
 // ---- its page ----
 
 Page Terminal::shown_page() {
+  if (_shown.is.what == What::Newer) return newer_page();
   Page page;
   page.widest = 118;
   const std::string& me = _settings.name;
@@ -214,6 +220,7 @@ void Terminal::shown_back() {
   _shown.before.pop_back(), shown_is(std::move(t));
 }
 void Terminal::shown_chosen(const std::string& id, bool by_mouse) {
+  if (_shown.is.what == What::Newer) return void((_in[over_all].chosen = id, _newer.by_hand = _pages_old = true));
   if (!id.starts_with("letter:")) return;
   if (InPlace& in = _in[over_all]; by_mouse && _shown.is.what == What::Letters && in.chosen != id) return void((in.chosen = id, _pages_old = true)); // the first click chooses, as in the other lists
   show_it({.what = What::Letter, .n = std::atoll(id.c_str() + 7)});
@@ -240,6 +247,7 @@ void Terminal::shown_hears(const std::vector<Stroke>& strokes) {
     else if (s.key == Key::End) scroll(1e7);
     else if (s.key == Key::Up || s.key == Key::Down) {
       const int by = s.key == Key::Up ? -1 : 1;
+      _newer.by_hand = true;
       if (letter) scroll(by * 3 * row);
       else if (const auto at = std::ranges::find(in.ids, in.chosen); !in.ids.empty()) in.chosen = in.ids[std::size_t(std::clamp<std::ptrdiff_t>((at == in.ids.end() ? 0 : at - in.ids.begin()) + by, 0, std::ptrdiff_t(in.ids.size()) - 1))];
     } else if (s.again) continue;
@@ -248,6 +256,7 @@ void Terminal::shown_hears(const std::vector<Stroke>& strokes) {
     else if (s.key == Key::Backspace) shown_back();
     else if (letter && (s.key == Key::Left || s.key == Key::Right)) (void)among(s.key == Key::Left ? "b" : "n");
     else if (s.key == Key::Enter || s.key == Key::PadEnter) (void)among("Enter");
+    else if (s.typed == " " && _shown.is.what == What::Newer) (void)among("Space");
     else if (s.typed == " ") scroll(0.85 * body.box().height);
     else if (!s.typed.empty() && !s.ctrl && !s.alt) (void)among(small(s.typed));
   }

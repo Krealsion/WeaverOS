@@ -29,5 +29,6 @@ const Written* last_to(const AllWritten& all, const std::string& name, const std
 std::string whom_and_what(const Written& w, const std::string& me);
 /// "today, 08:12", "yesterday, 23:50", "23 December, 11:02", and with the year when it is another one.
 std::string told_when(const std::string& at, std::int64_t now);
+std::string told_when(std::int64_t moment, std::int64_t now); ///< the same of a moment as a clock counts it
 
 } // namespace terminal

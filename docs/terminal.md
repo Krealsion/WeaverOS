@@ -120,7 +120,7 @@ link shows where it leads. What can be clicked reads there exactly as it is run.
 | `desk`, `desk-is <path>` | [your desk](#the-desk), and where it is |
 | `add <name>`, `pass <name>`, `hold <agent>`, `hold all` | [agents](agents.md): let one in, also from another Windows account; turn one away |
 | `prose-to <name>`, `share-log <name>`, `call-me <name>` | who plain words go to; who else may read your own log; another name for you |
-| `start`, `stop`, `update <why>`, `restart` | all of it: begin it, end it, put a newer one in its place, begin it [anew](#anew-without-closing-anything) |
+| `start`, `stop`, `update`, `restart` | all of it: begin it, end it, put a [newer one](#a-newer-weaveros) in its place, begin it [anew](#anew-without-closing-anything) |
 | `root` | [the host's own window](#root) |
 | `send @<role> <Shape> field=value ...`, `ask` the same | a message of your own; `ask` waits for its answer |
 | `clear`, `quit`, `quit now` | the window. `quit` ends nothing that still runs in a tab, and names it; `quit now` ends that too |
@@ -388,6 +388,26 @@ and the terminal has all that was on it, the line you were typing too. The newes
 - When the newer terminal does not open, the one you have goes on, and says why.
 - After `update`, a newer terminal opens in the same way by itself, unless something runs in a tab.
 - A window that is open while a newer one is built says so once. A word that it does not know is not sent as a letter from then on, as the newer one may know it: `Tab` puts `restart` there.
+
+## A newer WeaverOS
+
+In a clone, `update` and `Enter` show what there is that is newer. Another `Enter` has it. It comes into your clone and is built, WeaverOS asks you once, about its core, and the newer terminal
+opens by itself. You can go on meanwhile: the row at the top says how far it is.
+
+| It looks in | What lies there |
+|---|---|
+| the folder of an agent of yours, which `outbox` names in [your file](options.md) | `next/ready.bundle`, a Git bundle with a branch `ready`. `next/WHAT-IS-NEW.md` beside it says what is new, in sentences that begin in bold |
+| the web | the main branch of the repository that your clone came from |
+| your own folder | what was changed or pulled since it was last built |
+| back | the WeaverOS that you had before the last step |
+
+The newest stands first and is chosen. `Space` shows all that is new in it. With nothing newer anywhere it says that, and `Enter` only looks again. A place that cannot be reached says so and holds up no other.
+
+- **Nothing comes by itself.** Before your `Enter` nothing is changed in your files, built or put in. What comes is what stood there when you pressed it, whatever lies there by then.
+- **It runs with your own rights once you have it**, whoever wrote it, an agent too.
+- **It only goes forward.** Not over what you changed and put into no commit, not when you have commits that it does not know, and not with another Loom or Zengine than it was made with. It says which of these it is.
+- **When it does not build**, or you do not allow the core, what runs goes on. `update back` takes your clone back to where it was.
+- `update from ada`, by the name of your agent, and `update from github` have what is newer there without the page. `update <words>` builds what lies in your folder, with these words as the reason.
 
 ## Root
 

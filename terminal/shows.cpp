@@ -78,7 +78,7 @@ ToShow to_show(const std::string& words) {
 
 std::string said_of(const ToShow& t) {
   switch (t.what) {
-  case What::Nothing: return {};
+  case What::Nothing: case What::Newer: return {};
   case What::All: return "says what can be shown";
   case What::Letter: return std::format("shows letter {} whole, with the ones before and after it in its talk", t.n);
   case What::LastLetter: return "shows the last letter" + (t.name.empty() ? std::string(" that came") : " from " + t.name) + " whole";
@@ -89,7 +89,7 @@ std::string said_of(const ToShow& t) {
 
 std::string line_of(const ToShow& t) {
   switch (t.what) {
-  case What::Nothing: return {};
+  case What::Nothing: case What::Newer: return {};
   case What::All: return "show";
   case What::Letter: return "show letter " + std::to_string(t.n);
   case What::LastLetter: return "show last letter" + (t.name.empty() ? "" : " from " + quoted(t.name));

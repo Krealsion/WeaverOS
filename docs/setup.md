@@ -29,8 +29,8 @@ you answer**: Enter does it, `s` passes it by, `q` ends. You can end it at any p
 Once all is there it says what to try first. The program to open is `build\weaveros\weaveros.exe`.
 
 For a script, or for who knows what they want: `python weaveros.py install` does the same without a question, `python weaveros.py check` only looks, and ends with 1 when
-something is not as it should be. After you changed WeaverOS, or pulled a newer one, `update <why>` in the terminal builds it, and puts it in the running session's
-place once you allow that. Everything comes back with what it kept, and a new core that cannot be loaded gives way to the one before it.
+something is not as it should be. `update` in the terminal shows [what is newer](terminal.md#a-newer-weaveros), and also what you changed or pulled yourself. It builds that, and puts it in the running session's
+place once you allow it. Everything comes back with what it kept, and a new core that cannot be loaded gives way to the one before it.
 
 `--home <folder>` has it look at another session's home, and `--listen <port>` names the port of one that has none yet; without, that is the first free one from 7766.
 

@@ -201,6 +201,7 @@ Terminal::Terminal() {
     if (!out.empty() && _front < 0) out += "  \xc2\xb7  " + _keys.of("next-tab");
     return out;
   }).font(mono).name("tabs");
+  head.add<Text>([this] { return _under_way; }).color([this] { return theme.accent; }).font(mono).name("under way");
   head.add<Text>([this] { return _notice; }).color([this] { return amber(theme); }).font(mono).name("notice");
   head.add<Space>().width(fill());
   _bar = &head.add<Layout>().horizontal().spacing(14);
@@ -525,7 +526,7 @@ void Terminal::begin_link() {
   _reader = {}, _reader_ask = 0;
   _status_ask = _people_ask = _mail_ask = 0, _status.reset(), _pages_old = true;
   _shown.wants.reset(), _box = {}; // another session has other letters, and so has another name
-  if (_shown.open) close_shown();
+  if (_shown.open && _shown.is.what != ToShow::What::Newer) close_shown();
   _live.ask = _live.change = _live_all_ask = 0, _live_all.clear(), _live.seen.clear(), _live.wants.reset(), _live.since = 9;
   _post_ask = 0, _post_wrong.clear(), _post_again = {};
   if (_settings.name.empty() || _welcome) return void(_stood = {false, "", "no name yet", 0});
@@ -614,6 +615,7 @@ void Terminal::step(double dt) {
   if (_looked > 0.5) _looked = 0, look_at_files(), look_at_options(), look_at_theme(), look_at_keeper();
   look_at_arrivals();
   look_at_errands();
+  look_at_newer();
   ask_by_itself();
   follow_on();
   put_down_own();
@@ -902,11 +904,11 @@ void Terminal::do_here(const Resolved& r) {
   }
   if (word.starts_with("config")) return config(r);
   if (word.starts_with("theme")) return theme_word(r);
+  if (word.starts_with("update")) return update_word(word, r.given.empty() ? "" : trimmed(r.given.front()));
   if (word == "log stop") return _follow.reset(), say(Said::By::Terminal, "", "No log is followed now.");
   // The rest is done in another process of this program's (chore.hpp).
   std::vector<std::string> args{word == "share-log" ? "add" : word};
   if (word == "share-log") args.insert(args.end(), {_settings.name, "--person", "--reader", r.given.front()});
-  else if (word == "update") args.insert(args.end(), {"--as", _settings.name, "--why", r.given.front()});
   else if (word == "pass") {
     args.push_back(r.given[0]);
     if (!r.given[1].empty()) args.push_back(r.given[1]);
@@ -998,6 +1000,7 @@ void Terminal::run_kit(const std::string& what, const std::vector<std::string>& 
     std::vector<std::string> line{"-B", utf8(place.source / path_of(builds ? "weaveros.py" : args[0]))};
     if (builds) line.insert(line.end(), {"--home", utf8(place.home)});
     line.insert(line.end(), args.begin() + (builds ? 0 : 1), args.end());
+    if (builds && is_clone()) line.push_back("--rows"); // one that is older says all that the compiler does
     return begin_errand(what, python(), line);
   }
   std::vector<std::string> line{"--chore"};
@@ -1626,9 +1629,11 @@ void Terminal::look_at_errands() {
   }
   for (auto& e : _errands) {
     for (std::string& l : e->said())
-      if (by_itself(e->what())) _quietly.push_back(l);
+      if (l.starts_with("::now ")) _under_way = harmless(l.substr(6)); // how far it is: one row, and always the last of it
+      else if (by_itself(e->what())) _quietly.push_back(l);
       else if (e->what() != "wake" || l.find("woke") != std::string::npos) say(Said::By::Session, e->what(), l); // that nobody was woken is no news
     if (const auto code = e->ended()) {
+      _under_way.clear();
       if (by_itself(e->what()))
         for (const std::string& l : std::exchange(_quietly, {}))
           if (*code != 0) say(Said::By::Session, e->what(), l);
@@ -2127,7 +2132,7 @@ void Terminal::write_told() {
       if (const std::string words = open->child(i).words(); !words.empty()) menu.push(Kept::List{Kept(words), Kept(open->child(i).box().x + open->child(i).box().width / 2), Kept(open->child(i).box().y + open->child(i).box().height / 2), Kept(open->child(i).enabled())});
   all["menu"] = std::move(menu);
   all["comes"] = _chain ? Kept::List{Kept(_chain->now), Kept(std::int64_t(_chain->rest.size())), Kept(_chain->by_itself)} : Kept::List{};
-  all["notice"] = _notice, all["back"] = _arranged[_full].steps.next_back(), all["forth"] = _arranged[_full].steps.next_forth();
+  all["under_way"] = _under_way, all["notice"] = _notice, all["back"] = _arranged[_full].steps.next_back(), all["forth"] = _arranged[_full].steps.next_forth();
   all["standing"] = standing();
   all["waiting"] = std::int64_t(_waiting);
   Kept::List over;

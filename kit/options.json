@@ -35,7 +35,7 @@
      "first": 8, "wish": "it to go behind a window that you click", "such_as": ["stays_above = no"]},
 
     {"name": "outbox", "group": "session", "kind": "folder", "value": "", "counts": "at once",
-     "says": "A folder in which an agent of yours keeps what it does and what it asks you, as status.json and questions.json. The places Decisions, Agents and Status show it. Without one they show what the session knows."},
+     "says": "A folder in which an agent of yours keeps what it does and what it asks you, as status.json and questions.json. The places Decisions, Agents and Status show it. Without one they show what the session knows. `update` looks there for a newer WeaverOS, too."},
     {"name": "sound", "group": "session", "kind": "yes-no", "value": "yes", "counts": "after `restart`",
      "says": "Whether you hear the sounds of what runs in WeaverOS, such as a game's.",
      "first": 9, "wish": "to hear nothing of the games and the other applications", "such_as": ["sound = no"]},

@@ -24,6 +24,7 @@
 #include "pane.hpp"
 #include "place.hpp"
 #include "hands_view.hpp"
+#include "newer.hpp"
 #include "place_view.hpp"
 #include "pointing.hpp"
 #include "show_place.hpp"
@@ -374,6 +375,27 @@ private:
   void ask_for_letters(const std::string& about);
   void shown_heard(const Arrival& a);
   void look_at_shown();
+  void show_over(ToShow t);
+  // ---- a newer WeaverOS (newer_place.cpp) ----
+  struct NewerHere {
+    std::unique_ptr<Errand> look;
+    std::vector<Newer> all;
+    Newer here;
+    bool wrong = false;       ///< the looking itself did not go; `said`: why
+    std::string said;
+    std::int64_t looked = 0;
+    bool by_hand = false;     ///< the person chose, and what comes in meanwhile chooses nothing else
+    bool whole = false;       ///< all that is new in the chosen one is shown
+  } _newer;
+  std::string my_agent() const;
+  bool is_clone() const;
+  void update_word(const std::string& word, const std::string& given);
+  void look_for_newer();
+  void look_at_newer();
+  const Newer* chosen_newer() const;
+  Page newer_page();
+  void enter_newer();
+  void have_newer(const std::string& place, const std::string& commit, const std::string& why);
   Page shown_page();
   void shown_back();
   void shown_chosen(const std::string& id, bool by_mouse);
@@ -792,6 +814,7 @@ private:
   std::size_t _in_history = 0;
   int _next_label = 0;
   std::vector<std::unique_ptr<Errand>> _errands;
+  std::string _under_way; ///< how far the one is that says so
   struct Tab {
     std::unique_ptr<Door> door; ///< the desk's alone
     std::unique_ptr<Pane> pane;

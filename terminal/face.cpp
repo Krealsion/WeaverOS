@@ -513,7 +513,7 @@ void Terminal::draw_head() {
   double room = (width() - 28 - head_between * double(_head->count() - 1)) / _grasp->letter(), who = 0;
   for (const WidgetKind& k : widget_kinds()) who = std::max(who, letters("YOU, in " + std::string(k.name)));
   room -= who;
-  for (const char* other : {"waiting", "tabs", "notice"})
+  for (const char* other : {"waiting", "tabs", "under way", "notice"})
     if (const std::string is = root.find(other)->words(); !is.empty()) room -= letters(is) + 2;
   const auto wide = [&] {
     double all = 0;

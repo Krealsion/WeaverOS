@@ -17,7 +17,8 @@ struct ToShow {
     All,        ///< nothing was named: what can be shown
     Letter,     ///< `n`
     LastLetter, ///< that came; `name`: from them
-    Letters     ///< a list; `name`: with them, or `about`: of that talk
+    Letters,    ///< a list; `name`: with them, or `about`: of that talk
+    Newer       ///< what there is that is newer: `update`, and not a word behind `show`
   };
   What what = What::Nothing;
   std::int64_t n = 0;

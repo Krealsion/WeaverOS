@@ -74,7 +74,9 @@ std::string whom_and_what(const Written& w, const std::string& me) {
 
 std::string told_when(const std::string& at, std::int64_t now) {
   const std::int64_t moment = moment_of(at);
-  if (moment <= 0) return at;
+  return moment <= 0 ? at : told_when(moment, now);
+}
+std::string told_when(std::int64_t moment, std::int64_t now) {
   static constexpr const char* months[] = {"January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"};
   const std::tm a = parts_of(moment), b = parts_of(now), before = parts_of(now - (b.tm_hour + 12) * 3600); // at noon of the day before, whatever the clocks did in the night
   const auto same_day = [&](const std::tm& x) { return a.tm_year == x.tm_year && a.tm_yday == x.tm_yday; };

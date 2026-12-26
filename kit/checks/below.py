@@ -131,6 +131,12 @@ class Desk(Part):
         self.has_keys("desk")
         self.t.tell_window(h, ACTIVATE, CLICKED_BY_NOBODY)
 
+    def screens(self):
+        all_ = []
+        each = C.WINFUNCTYPE(W.BOOL, W.HMONITOR, W.HDC, C.POINTER(W.RECT), W.LPARAM)(lambda m, dc, r, _: all_.append((r.contents.left, r.contents.top, r.contents.right, r.contents.bottom)) or True)
+        self.there(lambda: u.EnumDisplayMonitors(None, None, each, 0))
+        return all_
+
     def another(self, x, y, w, h, title=OTHERS):
         """A window of another program's: this one."""
         self.there(lambda: u.CreateWindowExW(0, "STATIC", title, 0x10CF0000, x, y, w, h, None, None, None, None))
@@ -291,6 +297,21 @@ def stands(p):
     t.until(lambda: p.handle("one") is None)
     p.opens("one")
     p.that("the next time it is there again", p.box("one") == (61, 73, 61 + size[0], 73 + size[1]), p.box("one"))
+    others = [r for r in p.screens() if r != p.box("desk")]
+    if others:  # a PC with one screen has nothing to show here
+        x, y = others[-1][0] + 90, others[-1][1] + 110
+        t.put_window(p.handle("one"), x, y, *size)
+        until(lambda: abs(kept().get("one", {}).get("x", 0) - x) < 20, 5)
+        t.enter("unload one", sees="is unloaded")
+        t.until(lambda: p.handle("one") is None)
+        p.opens("one")
+        p.that("also on another screen", p.box("one") == (x, y, x + size[0], y + size[1]), (p.box("one"), others[-1]))
+        t.hotkey()
+        t.until(lambda: p.order() == [])
+        t.hotkey()
+        p.that("from which it goes and to which it comes with the desk", t.until(lambda: p.order()[-1:] == ["desk"] and len(p.order()) == 3) and p.box("one")[:2] == (x, y), (p.order(), p.box("one")))
+        t.put_window(p.handle("one"), 61, 73, *size)
+        until(lambda: abs(kept().get("one", {}).get("x", 0) - 61) < 20, 5)
     p.down()
     p.up()
     p.that("and after a restart of the session", t.until(lambda: p.order().count("check-piece") == 2, 15) and (61, 73, 61 + size[0], 73 + size[1]) in [w[2] for w in p.lie()], p.lie())

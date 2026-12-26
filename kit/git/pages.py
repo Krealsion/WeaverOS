@@ -206,7 +206,7 @@ class List(Page):
         r = chosen[1] if chosen else None
         out = [("a letter", "picks" if self.sends else "goes into it", "enter")] if w.shown else []
         if self.sends and w.picked:
-            out += [("p", "sends %s, after your yes" % ("it" if len(w.picked) == 1 else "them"))] + [("o", "opens a pull request" if len(w.picked) == 1 else "pull requests, one after the other")] * any(pulls.place(x) for x in w.picked)
+            out += [("p", "sends %s, after your yes" % ("it" if len(w.picked) == 1 else "them"))] + [("o", "opens a pull request for %s" % plain(w.picked[0].name) if len(w.picked) == 1 else "pull requests, one after the other")] * any(pulls.place(x) for x in w.picked)
         out += [("Enter", "goes into it")] * (self.sends and bool(r))
         if r is not None and chosen[0] == "repository":
             out += [("m", "how one is made")] * sending.homeless(r) + [("l", "signs in")] * r.sign_in + [("t", "another place to go to")] * (len(r.remotes) > 1) + [("o", "opens a pull request")] * (self.sends and not w.picked and bool(r.commits) and bool(pulls.place(r))) + [("b", "the branch there")] * (self.sends and bool(r.remote))

@@ -383,6 +383,8 @@ def guests(p):
     p.that("the shared log says so, and by which rule", until(lambda: "refused ada's living.Answered v1 to 'living.desk': a guest speaks to" in p.s.guest("log", "50"), 3), p.s.guest("log", "20"))
     said = p.raw("ada", "living.piece.counter", "zengine.ShowBoxes", {"on": False})
     p.that("it does reach what is loaded, at its role", "CapabilityDenied" not in said, said)
+    said = {n: p.raw("ada", "living.piece.counter", "zen.Poke" + n, f) for n, f in (("Describe", {}), ("Read", {"field": "kept"}), ("Write", {"field": "kept", "value": ""}), ("ResetState", {}))}
+    p.that("but asks it nothing about what it keeps, which is its person's", all("CapabilityDenied" in x for x in said.values()), said)
     p.s.guest("load", "mine", p.s.lib(PIECE, "mine.dll"), who="grace")
     for name, times in (("counter", 3), ("mine", 7)):
         p.s.guest("do", name, *["press:Space"] * times)

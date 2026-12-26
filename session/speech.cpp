@@ -27,6 +27,9 @@ bool own_word(const loom::Schema& s) { return s.name() == Stepped::zen_name || s
 /// from now on. A guest has the desk for all of that, which says whose doing it was. To see where things are is for
 /// anybody.
 bool sessions_own(const loom::Schema& s) { return s.name().starts_with("zengine.") && s.name() != zen::msg::ShowBoxes::zen_name; }
+/// Loom's own questions about what a weave keeps. What an application keeps is its person's, who sees it by `live`; a weave's
+/// maker says by ZEN_EXPOSE what others may have of it.
+bool about_its_state(const loom::Schema& s) { return s.name().starts_with("zen.Poke"); }
 
 loom::LiveAuthority everything() {
   loom::LiveAuthority all;
@@ -67,11 +70,11 @@ loom::LiveAuthority Session::speech_of(loom::WeaveId id) const {
     return loom::host::to_live_authority(rule, &out, &why) ? out : loom::LiveAuthority::nothing();
   }
   // A guest: what the loaded ones hear, at the roles they stand at.
-  const auto hears = [&](loom::WeaveId who, const std::string& role) {
+  const auto hears = [&](loom::WeaveId who, const std::string& role, bool piece = false) {
     for (const auto& shape : _bus.accepted_schemas(who))
-      if (!sessions_own(*shape)) out.allow_to_role(shape->name(), shape->version(), role);
+      if (!sessions_own(*shape) && !(piece && about_its_state(*shape))) out.allow_to_role(shape->name(), shape->version(), role);
   };
-  for (const auto& p : _pieces) hears(p->id, piece_role_prefix + p->name);
+  for (const auto& p : _pieces) hears(p->id, piece_role_prefix + p->name, true);
   for (const auto& w : _weaves) hears(w->id, w->role);
   for (const StandInRow& r : _stand_ins) hears(r.id, r.as);
   return out;

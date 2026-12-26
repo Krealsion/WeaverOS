@@ -623,13 +623,28 @@ Resolved Terminal::resolved(const std::string& text) {
   return resolve(text, around(text));
 }
 
+bool Terminal::a_menu_is_open() const {
+  return _back->menu() || std::ranges::any_of(_in, [](const auto& each) { return each.second.view->menu_open(); });
+}
+/// For the next step, by who has them as this one ends.
+KeysAre Terminal::what_keys_are() const {
+  if (a_menu_is_open()) return KeysAre::AMenus;
+  if (!card.empty()) return KeysAre::Written;
+  if (_block || _edit || !_taking.empty()) return KeysAre::Meant;
+  const int place = at_place();
+  const auto in = _in.find(place);
+  if (place == arrangement().you() || in == _in.end() || in->second.view->writing()) return KeysAre::Written;
+  if (place == over_all && (_shown.open ? _shown.finds : _help->writes != HelpState::Writes::None)) return KeysAre::Written;
+  return KeysAre::Meant;
+}
+
 void Terminal::update(double dt) {
   mouse_goes_on();
   windows_begin(dt);
   step(dt);
   look_at_windows(std::chrono::steady_clock::now());
   windows_end(dt);
-  keys_go_on();
+  one_key_a_step(what_keys_are()), keys_go_on();
   // The last of the further windows has gone while the first is put away: it rests from now on (window.cpp, goes_on).
   if (_updates >= 3 && is_away() && !Beside::any_up()) window_ways.hide = true;
 }
@@ -681,9 +696,8 @@ void Terminal::step(double dt) {
   const bool ctrl = input.ctrl() && !input.alt();
   // While a menu is open all keys are its own, and in the step in which it closes too: the one that closed it, or chose in it, is for
   // nothing else. Then they go back to who had them; while places are edited, or over a block, that is neither the line nor a place.
-  const bool menu = _back->menu() || std::ranges::any_of(_in, [](const auto& each) { return each.second.view->menu_open(); });
+  const bool menu = a_menu_is_open();
   const bool keys_of_menu = menu || _menu_was;
-  one_key_a_step(menu);
   if (!menu && std::exchange(_menu_was, menu) && !covered && !_drag && !_edit && !_block && (_keys_were == arrangement().you() || _in.contains(_keys_were))) {
     const auto at = _in.find(_keys_were);
     if (at == _in.end() ? !_line->focused() && _front < 0 && std::ranges::none_of(_in, [](const auto& each) { return each.second.view->has_keys(); }) : at->second.view->nobody_has_keys()) go_to(_keys_were);

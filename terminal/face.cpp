@@ -431,7 +431,7 @@ void Terminal::row_menu(int place, const std::string& id, Vector2 at) {
   }
   if (rows.empty()) return;
   _keys_were = place, in.view->open_menu(std::move(rows), at);
-  _menu_was = true, one_key_a_step(true); // a key opened it, at the end of its step: what comes in the next is the menu's already
+  _menu_was = true; // a key opened it, at the end of its step: what comes in the next is the menu's already
 }
 
 /// In Decisions a letter does something, and it is where one is asked: so somebody types a sentence there that was meant for a

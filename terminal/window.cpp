@@ -45,16 +45,31 @@ struct Waiting {
 };
 std::deque<Waiting> keys_wait;
 std::deque<std::string> words_given;
-bool one_key = false, key_went = false;
-bool of_menu = false; ///< the key that went last was the menu's, and is still down
+KeysAre keys_are = KeysAre::Written;
+bool key_went = false;
+bool may_write = false; ///< the key that went last did not write yet
+bool let_go = false;    ///< and the one before the next words was a repeat that is not kept: so are they
+bool of_menu = false;   ///< it was the menu's, and is still down
+/// It is for the window and writes nothing. Ctrl and Alt together write on some keyboards.
+bool is_a_chord(const SDL_KeyboardEvent& k) {
+  if (k.scancode >= SDL_SCANCODE_LCTRL && k.scancode <= SDL_SCANCODE_RGUI) return false;
+  return bool(k.mod & SDL_KMOD_CTRL) != bool(k.mod & SDL_KMOD_ALT) || (k.scancode >= SDL_SCANCODE_F1 && k.scancode <= SDL_SCANCODE_F12) || k.scancode == f1_as || k.scancode == f11_as || k.scancode == f12_as;
+}
 bool key_has_to_wait(const SDL_Event& e) {
   const bool words = e.type == SDL_EVENT_TEXT_INPUT;
   if (!words && e.type != SDL_EVENT_KEY_DOWN && e.type != SDL_EVENT_KEY_UP) return false;
+  if (const bool its = std::exchange(let_go, false); words && its) return true;
   if (keys_wait.empty() && (!key_went || e.type != SDL_EVENT_KEY_DOWN)) {
-    if (words) return of_menu; // the space bar chooses in a menu, and writes too: that is for nobody, also when it comes a step later
-    of_menu = one_key && e.type == SDL_EVENT_KEY_DOWN;
-    return key_went = key_went || of_menu, false;
+    if (words && of_menu) return true; // the space bar chooses in a menu, and writes too: that is for nobody, also when it comes a step later
+    if (!words) {
+      const bool down = e.type == SDL_EVENT_KEY_DOWN;
+      of_menu = down && keys_are == KeysAre::AMenus;
+      if (down) may_write = !is_a_chord(e.key);
+      return key_went = key_went || (down && (keys_are != KeysAre::Written || !may_write)), false;
+    }
+    if (!key_went || std::exchange(may_write, false)) return false; // it goes with its key
   }
+  if (e.type == SDL_EVENT_KEY_DOWN && e.key.repeat) return let_go = true; // of one that is held no others are kept: they would go on after the finger is up
   if (keys_wait.size() < 1000) keys_wait.push_back({e, words && e.text.text ? e.text.text : ""});
   return true;
 }
@@ -77,8 +92,8 @@ bool clicked_twice() {
   if (yes) last.still = false; // a third begins anew
   return yes;
 }
-void one_key_a_step(bool now) { one_key = now; }
 bool clicked_still() { return last.still; }
+void one_key_a_step(KeysAre now) { keys_are = now; }
 void keys_go_on() {
   if (SDL_HasEvent(SDL_EVENT_KEY_DOWN)) return; // nobody has looked at the one before them: after a slow picture several steps are taken at once
   key_went = false;

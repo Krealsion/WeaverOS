@@ -36,8 +36,14 @@ std::string after_run();
 void take_all_keys(bool panel);
 /// A step of the terminal begins: what the mouse did after a button, and had to wait for that, comes now.
 void mouse_goes_on();
-/// So with the keys while a menu is open: it does one of them in a step, and would lose the others that came in a slow one.
-void one_key_a_step(bool now);
+/// So with the keys. What one of them does may give them to somebody else, and what comes behind it is for that one: `r` begins an answer
+/// on the line, Ctrl+F opens a page to write on, a menu closes. So wherever keys are not only written, one of them goes on in a step.
+enum class KeysAre {
+  Written, ///< on a line or by a program, as many as come; but behind one with Ctrl or Alt, or F1 and on, the others wait
+  Meant,   ///< each does something in a place
+  AMenus   ///< and what they write is for nobody
+};
+void one_key_a_step(KeysAre now);
 void keys_go_on(); ///< when a step is through: only then it is known whether the menu is still there
 /// Whether the click that is worked at now is the second of two, quickly after one another, in one place, and with no drag in
 /// either. By the clock of whoever clicked: how long a step takes, and how late it comes, has no part in it. Once for each pair.

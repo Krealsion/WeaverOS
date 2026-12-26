@@ -170,7 +170,7 @@ def keys(p):
     t.send(1, "second")
     p.that("what is typed in the second stands there, and nowhere else", t.until(lambda: "[i] second" in face.words(t, "decisions")) and t.shows()["line"] == "first", (face.words(t, "decisions"), t.shows()["line"]))
     t.send(4, str(ids[3]))
-    t.send(1, "third")
+    t.send(1, "land")  # none of its letters is a key in Agents
     p.that("a word that nothing there wants comes to nobody", own.stays(lambda: t.shows()["line"] == "first" and "[i] second" in face.words(t, "decisions"), 0.6), (t.shows()["line"], face.words(t, "decisions")))
     t.send(4, str(ids[2]))
     at = next(s for x in t.shows()["places"] if x["what"] == "decisions" for s in x["spots"] if "Larger letters?" in s[0])

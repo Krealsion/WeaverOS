@@ -2,7 +2,7 @@
 about what and the ones beside it in its talk; its keys, what is named in it, and that Escape is where one was. For terminal/shows,
 written and show_place. On a desktop that is not shown.
 """
-CHECK = {"seconds": 90, "needs": ["desk"], "parts": {"letter": {}, "look": {}, "keys": {}, "finds": {}, "none": {}}}
+CHECK = {"seconds": 90, "needs": ["desk"], "parts": {"letter": {}, "look": {}, "keys": {}, "finds": {}, "behind": {"needs": ["desk", "windows"]}, "held": {"needs": ["desk", "windows"]}, "none": {}}}
 
 import os
 import sys
@@ -354,6 +354,11 @@ def finds(p):
     p.that("one more Escape is back at the line", t.until(lambda: not p.page() and at() == "you") and p.line == "kept", (at(), p.line))
     t.clear()
 
+    if system.WINDOWS:  # and Ctrl+F with the words right behind it, in one step
+        t.at_once((2, "224 1 0 64"), (2, "9 1 0 64"), (2, "9 0 0 64"), (2, "224 0 0 0"), *(part for letter_ in "river" for part in apart.keyed(letter_)))
+        p.that("the words right behind Ctrl+F are what is looked for", t.until(lambda: "find > river|" in p.says()) and p.line == "", (p.says()[:120], p.line))
+        t.key(ESC), t.until(lambda: "find > |" in p.says()), t.key(ESC), t.until(lambda: not p.page())
+
     # From the widget, by somebody who types fast: `r` would begin an answer there, and `x` close the place.
     t.key(68 if system.WINDOWS else "F11")
     t.until(lambda: any(x["what"] == "letters" and "Reply when" in x["words"] for x in t.shows()["places"]), 16)
@@ -372,7 +377,83 @@ def finds(p):
     p.that("and Escape is back there, with all places as they were", t.until(lambda: at() == "letters") and [x["what"] for x in t.shows()["places"]] == places, (at(), places))
 
 
-PARTS = {f.__name__: (f, {}) for f in (letter, look, keys, finds, none)}
+def behind(p):
+    """`r` begins an answer on the line, and what is written on right behind it belongs to that: also when all of it comes in one step,
+    as on a busy PC. Before, the keys that came with it went to the place that had been left, or to nobody."""
+    t = p.begin()
+    at = lambda: t.shows()["at"]  # noqa: E731
+    p.letters(("ada", "joshua", "", "Is it so?"))
+    t.key(68)
+    t.until(lambda: any(x["what"] == "letters" and "Is it so?" in x["words"] for x in t.shows()["places"]), 16)
+    names = [x["what"] for x in t.shows()["places"]]
+    for what, whom, place in (("the letters", "ada", "letters"), ("Agents", "vision", "agents"), ("a letter's own page", "ada", "letters")):
+        t.key(30 + names.index(place), apart.ALT)
+        t.until(lambda: at() == place)  # noqa: B023
+        if "page" in what:
+            t.key(apart.ENTER), t.until(lambda: p.page())
+        time.sleep(0.5)
+        t.at_once(*(part for letter_ in "rYes, it is." for part in apart.keyed(letter_)))
+        p.that("an answer that is written on right behind `r` is whole, in %s" % what, t.until(lambda: p.line == "post %s Yes, it is." % whom) and at() == "you", (p.line, at()))  # noqa: B023
+        t.clear()
+
+
+def held(p):
+    """A key that is held repeats some thirty times a second. Where a step is slow, nothing of that is kept for afterwards: a list stands
+    still as the finger goes up, at most a step later. On a line all of it counts, as anywhere."""
+    t = p.begin()
+    p.s.guest("post", "joshua", "The last of them.", who="ada")
+    for i in range(44):
+        p.s.guest("post", "joshua", "Letter %02d." % i, who="ada")
+    p.shows("show letters")
+    chosen = lambda: next((r for r in p.says().splitlines() if r.startswith("> ")), "")  # noqa: E731
+    t.until(lambda: "Letters (45" in p.says() and chosen(), 16)
+    rows = lambda: [r[2:] for r in p.says().splitlines() if " ada" in r and " to you:" in r]  # noqa: E731
+    stands = lambda: rows().index(chosen()[2:])  # noqa: E731
+    time.sleep(0.6)
+    down, again, up = (2, "%d 1 0 0" % apart.DOWN), (2, "%d 1 1 0" % apart.DOWN), (2, "%d 0 0 0" % apart.DOWN)
+    p.that("(the first is chosen)", stands() == 0, chosen())
+    t.at_once(down, *[again] * 40, up)
+    time.sleep(0.5)
+    p.that("forty repeats and the going up in one step go one or two rows on, and it stands", 1 <= stands() <= 3 and own.stays(lambda n=stands(): stands() == n, 0.6), (stands(), chosen()))
+    was = stands()
+    for _ in range(5):
+        t.at_once(down, up)
+        time.sleep(0.05)
+    p.that("but each press of a finger counts", t.until(lambda: stands() == was + 5), (was, stands()))
+    t.at_once(*[down, up] * 5)
+    p.that("also five in one step", t.until(lambda: stands() == was + 10), (was, stands()))
+    # A letter that is held writes as often as it repeats, and none of that is kept either: `b` and `n` go through a talk.
+    t.key(apart.ENTER), t.until(lambda: p.says().startswith("Letter "))
+    time.sleep(0.6)
+    number = lambda: int(p.says().split()[1])  # noqa: E731
+    was = number()
+    t.at_once((2, "5 1 0 0"), (1, "b"), *[(2, "5 1 1 0"), (1, "b")] * 40, (2, "5 0 0 0"))
+    time.sleep(0.6)
+    p.that("so with a letter that is held", was - 3 <= number() < was and own.stays(lambda n=number(): number() == n, 0.8), (was, number()))
+    t.key(ESC), t.until(lambda: not p.page())
+    # In help.
+    t.key(60)
+    t.until(lambda: any(x["what"] == "help" for x in t.shows()["places"]))
+    time.sleep(0.6)
+    words = lambda: next((x["words"] for x in t.shows()["places"] if x["what"] == "help"), "").splitlines()  # noqa: E731
+    row = lambda: next((i for i, r in enumerate([r for r in words() if r[2:4].strip().isdigit() or r.startswith("> ")]) if r.startswith("> ")), -1)  # noqa: E731
+    first = row()
+    t.at_once(down, *[again] * 40, up)
+    time.sleep(0.5)
+    p.that("in help, where one can write, all of them count in that step, and it stands too", row() > first and own.stays(lambda n=row(): row() == n, 0.8), (first, row()))
+    t.key(ESC), t.until(lambda: t.shows()["at"] == "you")
+    # On the line each repeat is one, however many come at once.
+    left = []
+    for _ in range(4):  # on a busy PC they do not always come in one step, and then this says nothing
+        t.type("x" * 60)
+        t.at_once((2, "42 1 0 0"), *[(2, "42 1 1 0")] * 40, (2, "42 0 0 0"))
+        t.until(lambda: p.line == "x" * 19, 2)
+        left.append(len(p.line))
+        t.clear()
+    p.that("on a line forty repeats of Backspace take forty and one", left == [19] * 4, left)
+
+
+PARTS = {f.__name__: (f, {}) for f in (letter, look, keys, finds, behind, held, none)}
 
 if __name__ == "__main__":
     sys.exit(own.tried(Shows, PARTS))

@@ -395,6 +395,8 @@ private:
   void leave_marks();
   void look_at_marks();
   void marks_hear(const std::vector<Stroke>& strokes);
+  bool a_menu_is_open() const;
+  KeysAre what_keys_are() const;
   bool _menu_was = false; ///< a menu was open a step ago
   int _keys_were = -1;    ///< the place that had the keys before it was, and has them again afterwards
   // ---- help, over all of them (help_place.cpp) ----

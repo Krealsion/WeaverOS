@@ -699,6 +699,15 @@ def rows(p):
     t.send(1, "r")
     p.that("r begins the letter back", t.until(lambda: t.shows()["line"] == "post ada --about garden " and t.shows()["at"] == "you"), t.shows()["line"])
     t.key(apart.ESCAPE)
+    t.until(lambda: t.shows()["at"] == "you" and t.shows()["line"] == "")
+    p.that("one click on an agent shows what went between you", click(t, "agents", "ada") and t.until(lambda: any(x["what"] == "shown" and "with ada" in x["words"] and "A first letter," in x["words"] for x in t.shows()["places"])), t.shows()["places"])
+    p.that("and nothing is on the line by it", t.shows()["line"] == "", t.shows()["line"])
+    t.key(apart.ESCAPE)
+    t.until(lambda: t.shows()["at"] == "agents" and "Your letters with them" in words(t, "agents"))
+    p.that("and so on the one that is chosen, with what it can do under it", click(t, "agents", "ada") and t.until(lambda: any(x["what"] == "shown" for x in t.shows()["places"])), t.shows()["at"])
+    for back in ("agents", "you"):
+        t.key(apart.ESCAPE)
+        t.until(lambda: t.shows()["at"] == back)  # noqa: B023
     outbox(p, agents=[{"name": "digger", "job": "a hole", "state": "going", "since": "2026-12-24T10:00:00-07:00", "words": ""}, {"name": "filler", "job": "the same hole", "state": "done", "since": "2020-01-01T10:00:00-07:00", "words": "it is full"}], now={"words": "looking at a hole", "since": ""})
     p.that("with an agent's file its own stand there, those at work first, and not those of long ago", t.until(lambda: "digger  a hole" in words(t, "agents") and "filler" not in words(t, "agents") and "Agents (1 going)" in words(t, "agents")), words(t, "agents"))
     p.that("and what it does now stands under status", t.until(lambda: "looking at a hole" in words(t, "status")), words(t, "status"))

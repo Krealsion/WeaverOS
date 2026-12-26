@@ -60,8 +60,7 @@ void Terminal::drive_app(const std::string& piece, const char* what) {
 }
 void Terminal::bring_app(const std::string& piece) {
   const auto is = std::ranges::find(_app_windows, piece, &AppWindow::piece);
-  if (is == _app_windows.end()) return;
-  if (is->number && !_panel->layers().is_down(is->number)) return _panel->layers().forward(is->number);
+  if (is != _app_windows.end() && is->number && !_panel->layers().is_down(is->number)) return _panel->layers().forward(is->number);
   _panel->layers().awaits(), _brings = piece;
   drive_app(piece, "show");
 }

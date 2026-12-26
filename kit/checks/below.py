@@ -444,6 +444,17 @@ def bar(p):
     press("ticks")
     p.that("and comes back from there", t.until(lambda: items()[named["ticks"]] == (False, True)) and p.order()[0] == "ticks", (p.order(), items()))
 
+    def row(name):
+        """One click on its row in Status."""
+        at = next(s for x in t.shows()["places"] if x["what"] == "status" for s in x["spots"] if s[0].split()[:2] == ["\u00b7", name] or s[0].split()[:1] == [name])
+        p.clicked(at[1], at[2])
+    row("one")
+    p.that("one click on its row in Status brings an application to the front", p.lies("one", "ticks", "desk") and t.until(lambda: items()[named["one"]] == (False, True)), (p.order(), items()))
+    press("one")
+    t.until(lambda: items()[named["one"]] == (True, False))
+    row("one")
+    p.that("and back, where it was put down", p.lies("one", "ticks", "desk") and t.until(lambda: items()[named["one"]] == (False, True)), (p.order(), items()))
+
 
 def at_title(h):
     """The colour of a window's title, from the window's own picture."""

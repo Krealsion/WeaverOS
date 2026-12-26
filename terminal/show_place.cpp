@@ -251,6 +251,7 @@ void Terminal::shown_chosen(const std::string& id, bool by_mouse) {
   if (_shown.is.what == What::Newer) return void((_in[over_all].chosen = id, _newer.by_hand = _pages_old = true));
   if (!id.starts_with("letter:")) return;
   if (by_mouse && one_click_too_many()) return;
+  if (by_mouse) _shown.clicked = Clock::now(), _shown.clicked_at = _in[over_all].view->mouse_at();
   show_it({.what = What::Letter, .n = std::atoll(id.c_str() + 7)});
 }
 /// What is named in a letter, by the keys: Tab goes from one to the next, and Enter does what a click on it does.

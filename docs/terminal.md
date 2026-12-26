@@ -277,6 +277,16 @@ The place where you type stays, whatever you do: it is not taken, closed or cove
 **The keys are at one place at a time**, and the title of that one has a bright line. `Alt+1` and on goes to a place by its number, `Alt` with an arrow to the one beside it, a click
 too, and `Escape` back to your line. In a place `o` has its options, `w` puts something else there, and `x` closes it.
 
+**A click on a row does the one thing that it is for**, and so does `Enter` on the row that you chose. `Up` and `Down` choose, and nothing happens by that. A click never answers, sends or
+deletes anything, but for a button that says so.
+
+| In | A click on a row |
+|---|---|
+| Letters | has that letter [whole](#one-thing-whole) on a page |
+| Agents | shows what that one is at, or what you wrote to each other |
+| Decisions | opens it, with its answers |
+| Status | brings that application to the front, also from where it was put away |
+
 | Key | What it does |
 |---|---|
 | `Alt+Shift+Plus`, `Alt+Shift+Minus` | another place to the right of this one, or under it |

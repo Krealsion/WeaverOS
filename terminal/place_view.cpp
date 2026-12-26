@@ -796,7 +796,8 @@ void PlaceView::add_row(Layout& to, const PageRow& r, bool buttons, double w, do
       _going[r.id] = [me = &line](const std::string& words, const std::string& right) { me->say_now(words, right); };
       return void(line.on_click([this, me = &line, id = r.id] { if (!me->was_dragged() && on_choose) on_choose(id); }));
     }
-    if (!r.theirs || !hands) return;
+    // Of a row with more under it the first line is hit, and not the row: a click on it is one on the row.
+    if (!r.theirs || !hands) return r.id.empty() ? void() : void(line.on_click([this, id = r.id] { if (on_choose) on_choose(id); }));
     line.hands = hands, line.whose = r.whose.empty() ? r.name : r.whose;
     line.on_click([this, me = &line, id = r.id] {
       if (const Thing* one = me->thing_at(ui()->mouse())) return hands->click(*one, me->things(), me->whose);

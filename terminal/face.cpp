@@ -38,6 +38,8 @@ constexpr auto goes_on = std::chrono::milliseconds(500); ///< a letter that come
 constexpr auto and_words = std::chrono::milliseconds(250); ///< but for `i`: somebody may answer, and go on in their own words at once
 constexpr auto alone = std::chrono::milliseconds(350);   ///< and one that does much waits so long whether one follows
 constexpr const char* earlier = "\x01" "earlier"; ///< the row of Decisions that has all that is over
+constexpr const char* the_rest = "\x01the rest"; ///< of the agents: the row that opens and shuts the others
+constexpr const char* an_app = "app:";           ///< and a row of Status that is an application, by its name
 
 std::string text(const loom::Value& v, const char* field) {
   const loom::Cell* c = v.get(field);
@@ -350,19 +352,22 @@ void Terminal::choose_row(int place, const std::string& id) {
   InPlace& in = _in[place];
   if (place != over_all && holds(place).what(place) == "live" && !in.settings && live_value(id)) return live_clicked(place, id);
   if (id.starts_with("alert:")) return show_alert(std::atoll(id.c_str() + 6));
-  // A click does what its row is for, whichever it is and wherever the keys were: a letter is there to be read.
-  if (place != over_all && holds(place).what(place) == "letters" && !in.settings)
-    return _shown.clicked = Clock::now(), _shown.clicked_at = in.view->mouse_at(), in.chosen = id, go_to(place), open_row(place, id);
   if (id == earlier) in.unfolded = !in.unfolded;
-  else if (in.chosen == id && holds(place).what(place) != "decisions") return go_to(place), open_row(place, id);
+  _shown.clicked = Clock::now(), _shown.clicked_at = in.view->mouse_at(); // for what may come up under it
   in.chosen = id;
-  go_to(place);
+  go_to(place), open_row(place, id);
 }
+/// The one thing that a row is for, whichever it is and wherever the keys were: a click does it, and Enter. By the arrows one only
+/// chooses. It is never anything that cannot be taken back, and nothing that somebody else would hear of.
 void Terminal::open_row(int place, const std::string& id) {
   InPlace& in = _in[place];
   _pages_old = true;
-  if (place != over_all && holds(place).what(place) == "letters" && !in.settings) return open_letter(std::atoll(id.c_str()));
-  in.open = in.open == id ? "" : id;
+  if (place == over_all || in.settings) return;
+  const std::string what = holds(place).what(place);
+  if (what == "letters") open_letter(std::atoll(id.c_str()));
+  else if (what == "agents" && id == the_rest) in.open = in.open == id ? "" : id;
+  else if (what == "agents" && _outbox.workers.empty()) show_it({.what = ToShow::What::Letters, .name = id}); // of the others the row itself says it, once it is chosen
+  else if (what == "status" && id.starts_with(an_app)) bring_app(id.substr(std::string_view(an_app).size()));
 }
 
 /// In Decisions a letter does something, and it is where one is asked: so somebody types a sentence there that was meant for a
@@ -1309,7 +1314,7 @@ Page Terminal::workers(int place) {
       if (show == "going" && !p.here) continue;
       here += p.here;
       PageRow r{.id = p.name, .sign = p.here ? "\xe2\x97\x8f" : "\xe2\x97\x8b", .tone = p.here ? Tone::Plain : Tone::Faint, .right = !p.held.empty() ? "held" : p.here ? "here" : "not here", .sign_tone = Tone::Good, .more = p.held, .name = p.name};
-      if (p.name == in.chosen) r.deeds.push_back({"r", "Write to them", [this, n = p.name] { begin_line("post " + n + " "); }});
+      if (p.name == in.chosen) r.deeds.push_back({"Enter", "Your letters with them", [this, place, n = p.name] { open_row(place, n); }}), r.deeds.push_back({"r", "Write to them", [this, n = p.name] { begin_line("post " + n + " "); }});
       page.rows.push_back(std::move(r));
     }
     page.count = here ? std::format("{} here", here) : "";
@@ -1320,8 +1325,7 @@ Page Terminal::workers(int place) {
   int going = 0, older = 0, left = 0, wrong = 0;
   const auto fell = [](const Worker& w) { return w.state == "stopped" || w.state == "failed"; };
   const auto waits = [](const Worker& w) { return w.state == "paused" || w.state == "waits"; };
-  constexpr const char* rest = "\x01the rest";
-  const bool opened = in.open == rest;
+  const bool opened = in.open == the_rest;
   const std::int64_t now = now_is();
   for (const Worker& w : _outbox.workers) {
     going += w.goes();
@@ -1339,7 +1343,7 @@ Page Terminal::workers(int place) {
     if (n) others += (others.empty() ? "" : ", ") + std::format("{} {}", n, says);
   bool said = !(older || opened);
   const auto say_rest = [&] {
-    if (!std::exchange(said, true)) page.rows.push_back({.id = rest, .sign = opened ? "\xe2\x96\xbe" : "\xe2\x96\xb8", .words = opened ? "only those of the last hour" : others, .tone = Tone::Faint, .right = !(in.view && in.view->focused()) ? "" : opened ? "Enter shuts" : "Enter opens", .sign_tone = wrong && !opened ? Tone::Bad : left && !opened ? Tone::Ask : Tone::Faint});
+    if (!std::exchange(said, true)) page.rows.push_back({.id = the_rest, .sign = opened ? "\xe2\x96\xbe" : "\xe2\x96\xb8", .words = opened ? "only those of the last hour" : others, .tone = Tone::Faint, .right = !(in.view && in.view->focused()) ? "" : opened ? "Enter shuts" : "Enter opens", .sign_tone = wrong && !opened ? Tone::Bad : left && !opened ? Tone::Ask : Tone::Faint});
   };
   for (const Worker* w : all) {
     if (page.rows.size() == std::size_t(a.number(place, "most"))) break;
@@ -1392,6 +1396,7 @@ Page Terminal::mail(int place) {
 
 Page Terminal::how_it_is(int place) {
   const Arrangement& a = holds(place);
+  const InPlace& in = _in[place];
   Page page;
   if (!_stood.connected) {
     PageRow r{.sign = "\xe2\x97\x8b", .words = _stood.words, .tone = Tone::Ask, .sign_tone = Tone::Ask};
@@ -1407,16 +1412,18 @@ Page Terminal::how_it_is(int place) {
       const std::string wrong = one_line_of(text(p, "trouble"));
       trouble += !wrong.empty();
       if (wrong.empty() && a.option(place, "open") != "yes") continue;
+      const std::string name = text(p, "name"), id = an_app + name;
       const std::string how = !yes(p, "shown") ? "put away" : yes(p, "paused") ? "paused" : yes(p, "rests") ? "rests" : "open";
-      page.rows.push_back({.sign = wrong.empty() ? "\xc2\xb7" : "\xc3\x97", .words = one_line_of(text(p, "name")), .right = how + (a.option(place, "steps") == "yes" ? std::format(", step {}", whole(p, "step")) : ""), .rows = 1, .sign_tone = wrong.empty() ? Tone::Faint : Tone::Bad, .more = wrong});
+      page.rows.push_back({.id = id, .sign = wrong.empty() ? "\xc2\xb7" : "\xc3\x97", .words = one_line_of(name), .right = how + (a.option(place, "steps") == "yes" ? std::format(", step {}", whole(p, "step")) : ""), .rows = 1, .sign_tone = wrong.empty() ? Tone::Faint : Tone::Bad, .more = wrong});
+      if (id == in.chosen && in.view && (in.view->focused() || a.buttons)) page.rows.back().deeds.push_back({"Enter", "Bring it to the front", [this, place, id] { open_row(place, id); }});
     }
     if (!_live_all.empty()) {
-      std::vector<std::string> in = _live_all;
-      std::ranges::sort(in);
-      const auto same = std::ranges::unique(in);
-      in.erase(same.begin(), same.end());
+      std::vector<std::string> of = _live_all;
+      std::ranges::sort(of);
+      const auto same = std::ranges::unique(of);
+      of.erase(same.begin(), same.end());
       std::string names;
-      for (const std::string& each : in) names += (names.empty() ? "" : ", ") + one_line_of(each);
+      for (const std::string& each : of) names += (names.empty() ? "" : ", ") + one_line_of(each);
       page.rows.push_back({.sign = "\xe2\x97\x8f", .words = std::format("changed live: {}, in {}", _live_all.size(), names), .tone = Tone::Ask, .deeds = {{"l", "Show it", [this, name = _live_all.back()] { live(name); }}}, .sign_tone = Tone::Ask});
     }
     if (list(*_status, "pieces").empty()) page.rows.push_back({.sign = "\xc2\xb7", .words = "no application is open", .tone = Tone::Faint});

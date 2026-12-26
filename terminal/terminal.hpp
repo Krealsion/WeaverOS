@@ -333,7 +333,7 @@ private:
   void ask_otherwise();
   void keep_otherwise(const struct AsItWas& was, const std::string& words);
   void choose_row(int place, const std::string& id);
-  void open_row(int place, const std::string& id); ///< a letter on a page of its own, all else in its place
+  void open_row(int place, const std::string& id);
   // ---- help, over all of them (help_place.cpp) ----
   static constexpr int over_all = 1000000; ///< its number, which no place of an arrangement has
   std::string what_in(int place) const { return place == over_all ? _shown.open ? "shown" : "help" : holds(place).what(place); }

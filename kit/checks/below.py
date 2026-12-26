@@ -216,6 +216,10 @@ def order(p):
     p.clicked(x, y)
     time.sleep(0.4)
     p.that("a click where it can be seen fetches nothing", p.order() == [OTHERS, "one", "two", "desk"], p.order())
+    p.key()
+    p.that("and the hotkey fetches it then, as hardly any of it is seen, wherever the keys are", p.lies("one", "two", "desk", OTHERS), p.order())
+    p.rises(OTHERS)
+    p.lies(OTHERS, "one", "two", "desk")
 
     t.key(F11)
     p.that("as a strip it lies in front of all, as ever", p.lies("desk", OTHERS, "one", "two"), p.order())

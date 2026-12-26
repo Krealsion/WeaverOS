@@ -15,7 +15,6 @@ bool Layers::is_desk() const { return _->desk; }
 void Layers::session(unsigned long) {}
 void Layers::fetch() {}
 void Layers::put_away() {}
-bool Layers::in_front() { return false; }
 bool Layers::belongs(std::uintptr_t) const { return true; }
 void Layers::awaits() {}
 bool Layers::awaiting() const { return false; }

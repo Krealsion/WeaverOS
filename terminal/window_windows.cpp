@@ -184,7 +184,8 @@ struct Panel::Impl {
   /// that lies over the desk belongs to it, but for one that leaves nothing of it to be seen.
   bool in_sight() {
     if (!the_window() || unseen || !::IsWindowVisible(window) || ::IsIconic(window)) return false;
-    if (in_front() || root_in_front() || (layers->is_desk() && layers->in_front())) return true;
+    // The desk has the keys as soon as somebody clicks a corner of it, and stays below: only what is seen of it counts there.
+    if ((in_front() && !layers->is_desk()) || root_in_front()) return true;
     RECT r{};
     ::GetWindowRect(window, &r);
     constexpr int each_way = 6;

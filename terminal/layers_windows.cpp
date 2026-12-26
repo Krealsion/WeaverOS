@@ -256,10 +256,6 @@ void Layers::put_away() {
   if (_->desk) ::ShowWindow(_->desk, SW_HIDE); // Zengine does so in its next step, and the desk would stand there alone until then
   std::ranges::copy_if(before, std::back_inserter(_->with_it), [&](HWND w) { return ::IsWindow(w) && std::ranges::find(_->with_it, w) == _->with_it.end(); }); // away already, and to come back all the same
 }
-bool Layers::in_front() {
-  const HWND w = _->front();
-  return w && (w == _->desk || (_->is_ours(w) && !(_->covers(w) && lies_over(w, _->desk))));
-}
 bool Layers::belongs(std::uintptr_t window) const {
   const HWND w = reinterpret_cast<HWND>(window);
   if (!w || process_of(w) == ::GetCurrentProcessId()) return w != nullptr;

@@ -32,7 +32,6 @@ public:
 
   void fetch();    ///< the desk over all others' windows, and ours over the desk
   void put_away(); ///< all of it, out of sight until it is fetched again; Zengine has still to be told of the desk
-  bool in_front(); ///< whether the person is at WeaverOS: the hotkey puts it away then, and fetches it else
   /// It is WeaverOS's: this program's, or over the desk one of the session's that does not cover all of it.
   bool belongs(std::uintptr_t window) const;
   /// Something was asked for that has a window: the first that comes gets the keys, if nothing is typed until then.

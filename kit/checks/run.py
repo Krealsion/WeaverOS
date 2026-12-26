@@ -120,6 +120,12 @@ def _programs(*names):
 PACKAGES = {"wl-copy": "wl-clipboard"}
 
 
+def _history():
+    """What a check asks of how this source was before some mend: a clone made with little of its history has not got it."""
+    there = subprocess.run(["git", "-c", "safe.directory=*", "-C", own.REPO, "cat-file", "-e", "41e9bab^{commit}"], capture_output=True, **system.NO_WINDOW).returncode == 0
+    return "" if there else "this clone has not the commits of before: `git fetch --unshallow`"
+
+
 def _gnome():
     """GNOME's own shell, and what speaks to it."""
     import importlib.util
@@ -132,7 +138,7 @@ NEEDS = {"windows": lambda: "" if system.WINDOWS else "it is about Windows, or a
          "desk": _desk, "texts": lambda: _programs("htop", "vim", "less", "nano", "tmux"), "gnome": _gnome,
          "box": lambda: built.can("box"), "ship": lambda: built.can("ship"), "wsl": _wsl,
          "root": lambda: "root does it, by `sudo python3 kit/checks/accounts.py`, as it makes three accounts",
-         "person": lambda: "a person does it, by `python kit/checks/root_by_hand.py`", "nothing": lambda: "", "git": lambda: _programs("git")}
+         "person": lambda: "a person does it, by `python kit/checks/root_by_hand.py`", "nothing": lambda: "", "git": lambda: _programs("git"), "history": _history}
 
 
 # ---- one of them ----

@@ -289,6 +289,9 @@ deletes anything, but for a button that says so.
 | Live | shows what can be done with that value. In the box that has it a click writes another one there, or makes a yes a no |
 | [Help](#help) | opens that quest or that word |
 
+**The right button on a row, or `F10` on the one that you chose, has all that it can do**, each with the key beside it that does the same, and under that what the place itself can do. So no key has to be known before.
+In a program's tab `F10` is the program's.
+
 | Key | What it does |
 |---|---|
 | `Alt+Shift+Plus`, `Alt+Shift+Minus` | another place to the right of this one, or under it |

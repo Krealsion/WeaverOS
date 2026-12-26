@@ -334,6 +334,8 @@ private:
   void keep_otherwise(const struct AsItWas& was, const std::string& words);
   void choose_row(int place, const std::string& id);
   void open_row(int place, const std::string& id);
+  void row_menu(int place, const std::string& id, zen::Vector2 at);
+  int _menu_of = -1; ///< the place that a menu is open for: it has the keys again afterwards
   // ---- help, over all of them (help_place.cpp) ----
   static constexpr int over_all = 1000000; ///< its number, which no place of an arrangement has
   std::string what_in(int place) const { return place == over_all ? _shown.open ? "shown" : "help" : holds(place).what(place); }

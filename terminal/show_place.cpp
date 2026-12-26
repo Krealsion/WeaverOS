@@ -105,6 +105,7 @@ void Terminal::show_over(ToShow t) {
     in.view->hands = &_hands;
     in.view->on_choose = [this](const std::string& id) { shown_chosen(id, true); };
     in.view->on_clicked_in = [this] { _pages_old = true; };
+    in.view->on_menu = [this](const std::string& id, Vector2 at) { row_menu(over_all, id, at); };
     in.view->not_mine = [this](const Stroke& s) { return _keys.wants(s); };
     _shown.open = true;
   } else if (!(_shown.is == t)) _shown.before.push_back(_shown.is);

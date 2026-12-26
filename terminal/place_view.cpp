@@ -731,6 +731,17 @@ Letter* letter_in(Layout& l) {
 }
 } // namespace
 
+void PlaceView::open_menu(std::vector<MenuRow> rows, Vector2 at) {
+  if (ui()) Hands::open(*ui(), std::move(rows), at);
+}
+bool PlaceView::menu_open() const { return ui() && ui()->open_menu_now(); }
+bool PlaceView::nobody_has_keys() const { return ui() && !ui()->focused(); }
+Vector2 PlaceView::under_chosen() const {
+  if (!_chosen_row || _chosen_row->box().height <= 0) return {box().x + theme().text_size, title_bottom()};
+  const Rectangle row = _chosen_row->box();
+  return {row.x + theme().text_size * 2, std::clamp(row.y + theme().text_size * 1.6, box().y, box().bottom())};
+}
+
 bool PlaceView::at_box(const std::string& id) const {
   bool is = false;
   const auto walk = [&](auto& self, const Layout& l) -> void {
@@ -800,7 +811,7 @@ void PlaceView::add_row(Layout& to, const PageRow& r, bool buttons, double w, do
   const auto dress = [&](Component& c) {
     c.padding({w * 0.5, buttons ? gap * 0.8 : gap * 0.2});
     if (is) _chosen_row = &c, c.background([] { return look().chosen; }).rounded(_page.own.to.empty() ? 4 : 0); // what one writes stands under it, and is of one piece with it
-    if (!r.id.empty()) c.on_click([this, id = r.id] { if (on_choose) on_choose(id); });
+    if (!r.id.empty()) c.on_click([this, id = r.id] { if (on_choose) on_choose(id); }), c.on_context([this, id = r.id](Vector2 at) { if (on_menu) on_menu(id, at); });
   };
   // A click on what is named in somebody else's words is for that, and beside it for the row as always.
   const auto named = [&](RowLine& line) {
@@ -815,8 +826,9 @@ void PlaceView::add_row(Layout& to, const PageRow& r, bool buttons, double w, do
       if (const Thing* one = me->thing_at(ui()->mouse())) return hands->click(*one, me->things(), me->whose);
       if (!id.empty() && on_choose) on_choose(id);
     });
-    line.on_context([this, me = &line](Vector2 at) {
+    line.on_context([this, me = &line, id = r.id](Vector2 at) {
       if (const Thing* one = me->thing_at(at)) Hands::open(*ui(), hands->menu(*one, me->things(), me->whose), at);
+      else if (!id.empty() && on_menu) on_menu(id, at);
     });
   };
   if (r.deeds.empty() && r.more.empty() && r.talk.empty()) {

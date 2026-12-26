@@ -123,6 +123,11 @@ public:
   void sleeps(bool now);
   const zen::Rectangle& caret() const;
   std::function<void(const std::string& id)> on_choose;
+  std::function<void(const std::string& id, zen::Vector2 at)> on_menu; ///< the right button on a row, or beside them all: then with no id
+  void open_menu(std::vector<MenuRow> rows, zen::Vector2 at);
+  bool menu_open() const;
+  bool nobody_has_keys() const; ///< in its window
+  zen::Vector2 under_chosen() const; ///< where a menu of the row that is chosen begins, when a key asks for it
   std::function<void()> on_clicked_in; ///< something in it was done by a click
   Hands* hands = nullptr; ///< for what is named in somebody's words
   /// Each thing that is seen in its words, and the middle of it.

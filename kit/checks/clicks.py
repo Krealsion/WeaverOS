@@ -2,7 +2,7 @@
 line and runs nothing, that nothing typed is lost, its menu, rows that belong together, lines for a shell, files. For
 terminal/things, pointing and clicks, and for where words are drawn (editor, place_view). On a desktop that is not shown.
 """
-CHECK = {"seconds": 60, "needs": ["desk"], "parts": {"line": {}, "menu": {}, "rows": {"seconds": 90}, "shell": {"needs": ["desk", "windows"]}, "files": {}, "places": {}, "help": {}, "hostile": {}, "beside": {}}}
+CHECK = {"seconds": 60, "needs": ["desk"], "parts": {"line": {}, "menu": {}, "rows": {"seconds": 90}, "shell": {"needs": ["desk", "windows"]}, "files": {}, "places": {}, "help": {}, "of_a_row": {}, "hostile": {}, "beside": {}}}
 
 import os
 import sys
@@ -60,6 +60,10 @@ class Clicks(Part):
         return row
 
     line = property(lambda self: self.t.shows()["line"])
+
+    def page_of(self, what):
+        """What lies over the places, when it is that."""
+        return next((x for x in self.t.shows()["places"] if x["what"] == what), None)
 
     def quiet(self, what):
         """Nothing was said or done meanwhile."""
@@ -373,6 +377,44 @@ def help_(p):
     p.that("and what stood there is kept", t.until(lambda: p.line == "apps"), p.line)
 
 
+def of_a_row(p):
+    """What a row can do, each with its key: by the right button on it, and by F10 on the one that is chosen."""
+    t = p.begin()
+    t.key(68 if system.WINDOWS else "F11")
+    p.s.guest("post", "joshua", "The river goes through it.", who="ada")
+    p.s.guest("post", "joshua", "The mill turns.", who="vision")
+    said = lambda: next((x["words"] for x in t.shows()["places"] if x["what"] == "letters"), "")  # noqa: E731
+    menu = lambda: [r[0] for r in t.shows().get("menu", [])]  # noqa: E731
+    t.until(lambda: "The river" in said() and "The mill" in said(), 16)
+    time.sleep(0.4)
+    spot = next(s for x in t.shows()["places"] if x["what"] == "letters" for s in x["spots"] if "The river" in s[0])
+    t.type("kept")
+    t.click(spot[1], spot[2], 3)
+    p.that("the right button on a row has all that it can do", t.until(lambda: [m.split()[-1] for m in menu()][1:4] == ["r", "Enter", "c"]) and menu()[0].startswith("ada: The river"), menu())
+    p.that("each with its key beside it, and what the place can do after that", any(m.startswith("Answer") and m.endswith(" r") for m in menu()) and any(m.startswith("Options") and m.endswith(" o") for m in menu()) and "Letters" in menu(), menu())
+    p.that("and does nothing by itself", not p.page_of("shown") and p.line == "kept", (t.shows()["at"], p.line))
+    t.key(ESC)
+    p.that("Escape leaves it, and that row has the keys", t.until(lambda: not menu() and t.shows()["at"] == "letters") and "> ada:" in said(), (t.shows()["at"], said()))
+    t.key(67 if system.WINDOWS else "F10")
+    p.that("F10 has the same", t.until(lambda: menu() and menu()[0].startswith("ada: The river")), menu())
+    t.key(apart.ENTER)
+    p.that("an Enter that was on its way does nothing", own.stays(lambda: p.line == "kept", 0.3), p.line)
+    t.key(67 if system.WINDOWS else "F10") if not menu() else None
+    t.until(menu)
+    time.sleep(0.45)
+    t.key(apart.DOWN)
+    t.key(apart.ENTER)
+    p.that("by the arrows one goes through it, and Enter does what is chosen", t.until(lambda: p.page_of("shown") and "The river goes" in p.page_of("shown")["words"]), menu())
+    t.key(67 if system.WINDOWS else "F10")
+    p.that("a letter's own page has one as well", t.until(lambda: any(m.startswith("Answer") for m in menu())), menu())
+    t.key(ESC)
+    t.until(lambda: not menu())
+    p.that("and Escape leaves only the menu", own.stays(lambda: t.shows()["at"] == "shown", 0.5), t.shows()["at"])
+    t.key(ESC), t.until(lambda: t.shows()["at"] == "letters"), t.key(ESC), t.until(lambda: t.shows()["at"] == "you")
+    t.key(67 if system.WINDOWS else "F10")
+    p.that("at the line it is nothing", own.stays(lambda: not menu() and t.shows()["at"] == "you", 0.5), menu())
+
+
 def hostile(p):
     t = p.begin()
     share = "\\\\nobody-is-there\\x.zip" if system.WINDOWS else "/net/nobody"
@@ -421,7 +463,7 @@ def beside(p):
     p.that("and back from it what one types is on the line, and Enter enters that", t.enter("status", "Here now"), (p.line, t.said()[-300:]))
 
 
-PARTS = {f.__name__: (f, {}) for f in (line, menu, rows, shell, files, places, hostile, beside)}
+PARTS = {f.__name__: (f, {}) for f in (line, menu, rows, shell, files, places, of_a_row, hostile, beside)}
 PARTS["rows"], PARTS["help"] = (rows, {"asking": True}), (help_, {})
 
 if __name__ == "__main__":

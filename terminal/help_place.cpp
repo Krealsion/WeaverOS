@@ -89,6 +89,7 @@ void Terminal::toggle_help() {
   in.view->hands = &_hands;
   in.view->on_choose = [this](const std::string& id) { help_chosen(id, true); };
   in.view->on_clicked_in = [this] { _pages_old = true; };
+  in.view->on_menu = [this](const std::string& id, Vector2 at) { row_menu(over_all, id, at); };
   in.view->on_part = [this](const std::string& id) { _help->on = _help->on == id ? "" : id, _help->writes = Writes::None, _pages_old = true; };
   in.view->not_mine = [this](const Stroke& s) { return _keys.wants(s); };
   go_to(over_all);

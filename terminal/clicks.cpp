@@ -107,6 +107,11 @@ void Terminal::look_at_things() {
     say(Said::By::Other, name_of(page.path), page.path + (is.there ? ", " + sized(is.size) + ", from " + day_of(is.when) : "") + "\n\n" + page.words);
   }
   look_at_chain(), look_at_shown();
+  // A menu that was left by Escape, or by a press beside it, leaves nobody with the keys.
+  if (const auto of = _in.find(_menu_of); _menu_of >= 0 && (of == _in.end() || !of->second.view->menu_open())) {
+    _menu_of = -1;
+    if (of != _in.end() && of->second.view->nobody_has_keys()) go_to(of->first);
+  }
 }
 
 // ---- what it is ----

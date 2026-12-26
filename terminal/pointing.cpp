@@ -49,6 +49,24 @@ private:
   std::string _words;
   bool _strong;
 };
+/// Something to do, with the key at its right end that does the same: they stand under one another, and are learnt by the way.
+class Keyed : public Button {
+public:
+  Keyed(std::string words, std::string key) : Button(Words(std::move(words))), _key(std::move(key)) {}
+  std::string words() const override { return Button::words() + "   " + _key; }
+
+protected:
+  double size() const { return theme().text_size; }
+  double fit_width(double widest) override { return Button::fit_width(widest) + size() * 2.5 + font("machine:monospace bold")->width(_key, size()); }
+  void draw(Graphics& g) override {
+    Button::draw(g);
+    const auto fixed = g.font("machine:monospace bold");
+    g.draw_text(_key, inside(), size(), look().on_key, Align::End);
+  }
+
+private:
+  std::string _key;
+};
 } // namespace
 
 void Hands::open(Interface& in, std::vector<MenuRow> rows, Vector2 at) {
@@ -66,7 +84,8 @@ void Hands::open(Interface& in, std::vector<MenuRow> rows, Vector2 at) {
       menu->add<Exact>(std::move(r.words), r.strong).padding({size * 0.8, size * 0.12}).width(fill());
       continue;
     }
-    auto& b = menu->add<Button>(Words(std::move(r.words))).quiet().padding({size * 0.8, size * 0.35}).width(fill()).text_align(Align::Start).text_size(std::round(size * 0.95)).enabled_when(Live<bool>(r.enabled)).on_click([&in, act = std::move(r.act)] {
+    Button& it = r.key.empty() ? menu->add<Button>(Words(std::move(r.words))) : menu->add<Keyed>(std::move(r.words), std::move(r.key));
+    auto& b = it.quiet().padding({size * 0.8, size * 0.35}).width(fill()).text_align(Align::Start).text_size(std::round(size * 0.95)).enabled_when(Live<bool>(r.enabled)).on_click([&in, act = std::move(r.act)] {
       in.close_menu();
       act();
     });

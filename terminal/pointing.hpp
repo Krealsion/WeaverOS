@@ -31,6 +31,7 @@ struct MenuRow {
   bool strong = false;            ///< the line itself
   bool enabled = true;
   bool line_before = false;
+  std::string key = {};           ///< that does the same, beside it
 };
 
 struct Hands {

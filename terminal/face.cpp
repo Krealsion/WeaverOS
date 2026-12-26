@@ -170,6 +170,7 @@ void Terminal::set_up_places() {
       in.view = &(n ? _beside[n].places : _places)->add<PlaceView>();
       in.view->hands = n ? &_beside[n].hands : &_hands;
       in.view->on_choose = [this, place](const std::string& id) { choose_row(place, id); };
+      in.view->on_menu = [this, place](const std::string& id, Vector2 at) { row_menu(place, id, at); };
       in.view->on_clicked_in = [this] { _pages_old = true; };
       in.view->not_mine = [this](const Stroke& s) { return _keys.wants(s); };
       in.view->signs().are(title_deeds(place));
@@ -296,6 +297,7 @@ bool Terminal::places_hear(const std::function<bool(const char*)>& wanted, const
   if (wanted("split-right")) return split(false), true;
   if (wanted("split-down")) return split(true), true;
   if (wanted("buttons")) return arrangement().buttons = !arrangement().buttons, keep_arrangement(), _pages_old = true;
+  if (const auto in = _in.find(here); in != _in.end() && in->second.view->has_keys() && wanted("row-menu")) return row_menu(here, "", in->second.view->under_chosen()), true;
   if (here == over_all) return false;
   if (wanted("take-back")) return take_back(), true;
   if (wanted("do-again")) return do_again(), true;
@@ -368,6 +370,51 @@ void Terminal::open_row(int place, const std::string& id) {
   else if (what == "agents" && id == the_rest) in.open = in.open == id ? "" : id;
   else if (what == "agents" && _outbox.workers.empty()) show_it({.what = ToShow::What::Letters, .name = id}); // of the others the row itself says it, once it is chosen
   else if (what == "status" && id.starts_with(an_app)) bring_app(id.substr(std::string_view(an_app).size()));
+}
+
+namespace {
+/// So much of a row's words as a menu has room for, without the signs that they are dressed by.
+std::string begins_with(const std::string& s) {
+  std::string first = s.substr(0, s.find('\n'));
+  for (const char* sign : {"**", "`"})
+    for (std::size_t at = 0; (at = first.find(sign, at)) != std::string::npos;) first.erase(at, std::string_view(sign).size());
+  std::size_t at = 0, letters = 0;
+  while (at < first.size() && letters < 32) at += std::size_t(1), letters += at == first.size() || (std::uint8_t(first[at]) & 0xc0) != 0x80;
+  while (at < first.size() && (std::uint8_t(first[at]) & 0xc0) == 0x80) ++at;
+  return first.substr(0, at) + (at < first.size() || s.contains('\n') ? "\xe2\x80\xa6" : "");
+}
+} // namespace
+
+/// All that a row can do, and then what its place can, each with the key that does the same. Without an id it is the row that is chosen.
+void Terminal::row_menu(int place, const std::string& id, Vector2 at) {
+  InPlace& in = _in[place];
+  if (!id.empty()) in.chosen = id;
+  go_to(place);
+  const Page page = page_of(place); // as it is with the keys in it, and with that row chosen
+  const auto opened = Clock::now();
+  std::vector<MenuRow> rows;
+  bool line = false;
+  const auto add = [&](const std::vector<Deed>& deeds) {
+    for (const Deed& d : deeds)
+      if (d.act) rows.push_back({.words = d.name, .act = [this, place, opened, act = d.act] {
+        if (_in.contains(place)) go_to(place);
+        if (Clock::now() - opened > unread) act(), _pages_old = true; // an Enter or a click that came with it was not meant for what stands here
+      }, .strong = false, .enabled = true, .line_before = std::exchange(line, false), .key = d.mark});
+  };
+  for (const PageRow& r : page.rows)
+    if (!r.id.empty() && r.id == in.chosen) {
+      const std::string name = r.name + (r.name.empty() || r.words.empty() ? "" : " ") + begins_with(r.words);
+      if (!name.empty()) rows.push_back({.words = name, .strong = true});
+      line = true, add(r.deeds);
+      for (const PageRow& t : r.talk) add(t.deeds);
+    }
+  // What follows is about the place, and "Close it" closes that and not the row: so it says of what it is.
+  if (std::ranges::any_of(page.deeds, [](const Deed& d) { return bool(d.act); })) {
+    const std::string name = place == over_all ? over_name() : widget_named(holds(place).what(place))->name;
+    rows.push_back({.words = name, .strong = true, .line_before = !rows.empty()}), line = true, add(page.deeds);
+  }
+  if (rows.empty()) return;
+  _menu_of = place, in.view->open_menu(std::move(rows), at);
 }
 
 /// In Decisions a letter does something, and it is where one is asked: so somebody types a sentence there that was meant for a

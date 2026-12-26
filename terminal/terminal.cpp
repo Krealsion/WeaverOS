@@ -33,6 +33,7 @@ namespace {
 constexpr const char* title = "WeaverOS";
 constexpr double letters = 16; ///< how large, where nothing is larger than usual and the person said nothing else
 /// For so long after a line was put there, no Enter is for it: it was on its way before anybody could have read it.
+constexpr auto goes_after = std::chrono::seconds(4); ///< a shell in which all went well, unless somebody does something there
 constexpr auto unread = std::chrono::milliseconds(400);
 /// So lately somebody has to have done something in the desk for a line of its to be what they picked.
 constexpr auto just_picked = std::chrono::seconds(5);
@@ -630,7 +631,7 @@ void Terminal::step(double dt) {
 
   const bool ctrl = input.ctrl() && !input.alt();
   // Where the keys are: at the line, in a program's tab, or in one of the places beside them.
-  if (!covered && _front < 0 && !_drag && !_edit && !_line->focused() && std::ranges::none_of(_in, [](const auto& each) { return each.second.window == 0 && each.second.view->has_keys(); }) && !window_with_keys()) { // a click on what takes no keys
+  if (!covered && _front < 0 && !_drag && !_edit && !_block && !_line->focused() && std::ranges::none_of(_in, [](const auto& each) { return each.second.window == 0 && each.second.view->has_keys(); }) && !window_with_keys()) { // a click on what takes no keys
     int there = arrangement().you();
     for (const auto& [place, in] : _in)
       if (in.window == 0 && in.view->box().contains(input.mouse())) there = place;
@@ -638,7 +639,7 @@ void Terminal::step(double dt) {
   }
   const int place = at_place();
   const bool beside = place != arrangement().you();
-  std::vector<Stroke> strokes = _edit ? _grasp->heard() : beside ? _in[place].view->heard() : _line->focused() ? _line->heard() : strokes_of(input);
+  std::vector<Stroke> strokes = _block ? _block->view->heard() : _edit ? _grasp->heard() : beside ? _in[place].view->heard() : _line->focused() ? _line->heard() : strokes_of(input);
   // Where a step took long, more than one key of the window's lies in the next: each does its work, one in a step and in their
   // order. Letters are none of these: whoever has the keys took them already.
   strokes.insert(strokes.begin(), _left.begin(), _left.end()), _left.clear();
@@ -658,6 +659,12 @@ void Terminal::step(double dt) {
   const auto wanted = [&](const char* id) {
     return _keys.pressed(id, strokes, _front >= 0 && !beside) && (_front >= 0 || beside || std::ranges::none_of(_keys.chords(id), [&](const Chord& c) { return _aliases.for_key(name_of(c)); }));
   };
+  if (_block) { // it is over all else, and has the keys; a click beside it leaves it
+    look_at_block();
+    if (std::chrono::steady_clock::now() - _block->since > unread && input.pressed(Mouse::Left) && !_block->box->box().contains(input.mouse())) return leave_block();
+    if (!_block->view->has_keys()) _block->view->focus();
+    return block_hears(strokes);
+  }
   if (_drag) { // it is put down first
     if (_drag->by->escaped()) let_go_of_it(true);
     return;
@@ -683,7 +690,14 @@ void Terminal::step(double dt) {
     if (tab.pane->ended()) {
       if (input.pressed(Key::Enter) || input.pressed(Key::Escape)) close_tab(std::size_t(_front));
     } else if (!covered && tab.lines) shell_hears(tab, strokes);
-    else if (!covered) tab.pane->hears(input);
+    else if (!covered) {
+      const bool does = !strokes.empty() || input.pressed(Mouse::Left) || input.wheel().y != 0;
+      // Nothing is typed there and nothing runs, and that is known: then one is done with it.
+      if (tab.shell && strokes.size() == 1 && strokes[0].key == Key::Escape && !strokes[0].again && !strokes[0].ctrl && !strokes[0].shift && !strokes[0].alt && tab.pane->waits() && tab.pane->program()->alone()) return leave_shell(tab);
+      if (does) tab.for_it = false; // somebody is at it: it stays
+      if (std::ranges::any_of(strokes, [](const Stroke& s) { return s.key == Key::Enter || s.key == Key::PadEnter; })) tab.verdict.clear(), tab.done.reset();
+      tab.pane->hears(input);
+    }
     if (_front >= 0) clip(*tab.pane);
     return;
   }
@@ -822,7 +836,7 @@ void Terminal::do_here(const Resolved& r) {
     std::vector<std::string> lines;
     if (!r.given.front().empty()) lines.push_back(r.given.front());
     std::string from;
-    if (_chain && !_chain->by_itself && _chain->now == r.typed) {
+    if (_chain && !_chain->by_itself && _chain->now == r.typed && std::ranges::all_of(_chain->rest, [](const std::string& each) { return each.starts_with("shell "); })) {
       from = _chain->from;
       for (const std::string& each : _chain->rest) lines.push_back(each.substr(std::min<std::size_t>(each.size(), 6))); // "shell " stands before each
       _chain.reset();
@@ -1025,6 +1039,15 @@ void Terminal::look_at_programs(double dt) {
     tab.pane->place(area(), theme.text_size);
     tab.pane->update(dt);
     if (tab.lines) look_at_lines(tab);
+    if (tab.leaves && tab.pane->ended()) { // it was told to, and there is nothing to say about it
+      if (int(i) == _front) to_front(-1);
+      _tabs.erase(_tabs.begin() + std::ptrdiff_t(i));
+      if (_front > int(i)) --_front;
+      --i;
+      continue;
+    }
+    // What was clicked is done, and nobody looked into its shell since: that goes by itself.
+    if (tab.done && tab.for_it && !tab.leaves && !_chain && std::chrono::steady_clock::now() - *tab.done > goes_after) leave_shell(tab);
     if (tab.shown) continue;
     // One that only says something and ends has it said here, as an answer. What takes longer, or takes
     // the whole screen, comes to the front.
@@ -1207,6 +1230,10 @@ std::string powershell_is_in(const std::string& before) {
 bool Terminal::at_prompt(const Tab& tab, std::string* folder) {
   const Program* program = tab.pane->program();
   if (!program || tab.pane->ended() || tab.pane->up() > 0 || tab.pane->screen().whole_screen() || !program->alone()) return false;
+  if (tab.pane->shell().says) { // it says so itself
+    if (folder) *folder = tab.pane->shell().in;
+    return tab.pane->waits();
+  }
   bool behind = false;
   const std::string before = tab.pane->before_cursor(&behind);
   if (behind) return false;
@@ -1256,12 +1283,24 @@ void Terminal::to_shell(const std::vector<std::string>& lines, const std::string
   into_shell(std::move(l), Place::here().programs);
 }
 
+/// Steps that the person saw, all of them, and said "run" to. What of them is entered is what they saw.
+void Terminal::run_in_shell(std::vector<std::string> steps, const std::string& from, bool of_chain) {
+  ForShell l;
+  l.from = from, l.lines = std::move(steps), l.enters = l.whole = true, l.of_chain = of_chain, l.since = l.still = std::chrono::steady_clock::now();
+  // Those of the same block go where the ones before them went, wherever that is by now.
+  if (of_chain && _chain && _chain->shell)
+    for (std::size_t i = 0; i < _tabs.size(); ++i)
+      if (_tabs[i].pane.get() == _chain->shell && !_tabs[i].pane->ended() && !_tabs[i].lines) return _tabs[i].lines = std::move(l), _tabs[i].done.reset(), to_front(int(i));
+  into_shell(std::move(l), Place::here().programs);
+  if (of_chain && _chain && _front >= 0) _chain->shell = _tabs[std::size_t(_front)].pane.get();
+}
+
 void Terminal::into_shell(std::optional<ForShell> l, const fs::path& in) {
   if (l) {
     const std::string what = (!l->id.empty() ? (l->from.empty() ? "From the desk" : l->from + ", by the desk") + ", for" : l->from.empty() ? "For" : "Clicked in what " + l->from + " wrote, for") + " a shell in " + utf8(in) + ": ";
     std::string all;
     for (const std::string& line : l->lines) all += (all.empty() ? "" : "\n") + line;
-    say(Said::By::Terminal, "", what + all), keep_own(what + all);
+    say(Said::By::Terminal, "", what + (l->lines.size() > 1 || all.contains('\n') ? "\n" : "") + all), keep_own(what + all);
   }
   const auto same_folder = [&](std::string at) {
     if (at.size() > 3 && (at.back() == '\\' || at.back() == '/')) at.pop_back();
@@ -1272,14 +1311,106 @@ void Terminal::into_shell(std::optional<ForShell> l, const fs::path& in) {
   for (std::size_t i = 0; i < _tabs.size(); ++i)
     if (std::string at; _tabs[i].shell && !_tabs[i].lines && at_prompt(_tabs[i], &at) && same_folder(at)) return (l ? void(_tabs[i].lines = std::move(l)) : void()), to_front(int(i));
   Tab tab;
-  tab.pane = std::make_unique<Pane>(as_on_linux ? "shell" : "powershell", shell_of(), in, [w = waker()] { w.wake(); });
-  tab.pane->place(area(), theme.text_size);
-  tab.shown = tab.shell = true, tab.lines = std::move(l);
+  const std::string word = new_word();
+  tab.pane = std::make_unique<Pane>(as_on_linux ? "shell" : "powershell", shell_of(word), in, [w = waker()] { w.wake(); });
+  tab.pane->listen(word), tab.pane->place(area(), theme.text_size);
+  tab.shown = tab.shell = true, tab.for_it = l && l->whole, tab.lines = std::move(l);
   _tabs.push_back(std::move(tab));
   to_front(int(_tabs.size()) - 1);
 }
 
+std::string Terminal::nth_row(const std::string& line, std::size_t row, bool* last) {
+  std::size_t from = 0;
+  for (; row > 0; --row) from = std::min(line.find('\n', from), line.size() - 1) + 1;
+  const std::size_t end = std::min(line.find('\n', from), line.size());
+  if (last) *last = end == line.size();
+  return line.substr(from, end - from);
+}
+
+void Terminal::look_at_steps(Tab& tab) {
+  ForShell& l = *tab.lines;
+  using Is = ForShell::Is;
+  using std::chrono::milliseconds;
+  using std::chrono::seconds;
+  const Pane& pane = *tab.pane;
+  if (pane.ended()) return steps_end(tab, false, "the shell has ended");
+  const auto now = std::chrono::steady_clock::now();
+  if (const std::uint64_t c = pane.screen().changes(); c != l.seen) l.seen = c, l.still = now;
+  const bool settled = now - l.still > milliseconds(60); // what it says comes before it is drawn
+  bool last = true;
+  const std::string row = nth_row(l.lines[l.at], l.row, &last);
+  const ShellSays& says = pane.shell();
+  const auto type = [&] { tab.verdict.clear(), tab.pane->types(row), l.is = Is::Typed, l.since = l.still = now; };
+  switch (l.is) {
+  case Is::Coming:
+    if (says.says && pane.waits() && settled) return type();
+    // One that says nothing of itself is asked for nothing: the steps stand in the log, and go there one by one, by the person's hand.
+    if (now - l.since > seconds(20) || (!says.says && at_prompt(tab) && now - l.still > seconds(3))) return steps_end(tab, false, "this shell does not say when it is at its prompt, so nothing was typed there");
+    return;
+  case Is::Typed:
+    // It is entered only when it stands there just as it was seen, with nothing else: a shell can be set up to write along, and
+    // somebody may have typed there meanwhile.
+    l.as_sent = trimmed(pane.before_cursor()) == trimmed((l.row > 0 ? ">> " : says.prompt) + row);
+    if (l.as_sent && settled) {
+      l.entered = pane.screen().went() + std::uint64_t(pane.screen().cursor().y);
+      l.prompts = says.prompts, l.is = last ? Is::Runs : Is::More, l.row += !last, l.since = l.still = now;
+      return tab.pane->enters();
+    }
+    if (now - std::max(l.still, l.since) > seconds(3)) l.is = Is::Stands, l.since = now, l.touched = false; // the person looks at it
+    return;
+  case Is::More:
+    // It was run already, though there is more of it: then it is not what was seen.
+    if (says.prompts != l.prompts) return settled ? steps_end(tab, false, "the shell took its first rows for all of it") : void();
+    if (settled && trimmed(pane.before_cursor()) == ">>") return type();
+    if (now - l.since > seconds(20)) return steps_end(tab, false, "the shell did not ask for its next row");
+    return;
+  case Is::Runs:
+    // It was whole as far as we can read, and the shell knows better: it would take the next step for the rest of this one.
+    if (says.prompts == l.prompts && now - l.still > seconds(1) && trimmed(pane.before_cursor()) == ">>" && pane.program()->alone()) return steps_end(tab, false, "the shell waits for more of it");
+    if (says.prompts == l.prompts || !settled) return;
+    if (!says.ran) return steps_end(tab, false, "it was not run");
+    if (!says.good) return steps_end(tab, false, says.code ? std::format("it ended with {}", says.code) : "");
+    if (l.at + 1 == l.lines.size()) return steps_end(tab, true);
+    if (!pane.waits()) return now - l.still > seconds(1) ? steps_end(tab, false, "something else stands at its prompt") : void();
+    ++l.at, l.row = 0;
+    return tab.verdict.clear(), tab.pane->types(nth_row(l.lines[l.at], 0)), void((l.is = Is::Typed, l.since = l.still = now));
+  case Is::Stands: return;
+  }
+}
+
+/// All of them went well; or one did not, and those behind it are not run. The shell stays as it is, for the person to go on in.
+void Terminal::steps_end(Tab& tab, bool good, const std::string& why) {
+  const ForShell l = *std::exchange(tab.lines, std::nullopt);
+  // The last row of what came of it: between where it was entered and the prompt that stands there now.
+  std::string came;
+  const Screen& screen = tab.pane->screen();
+  const auto row_at = [&](std::uint64_t n) { // of all that it ever had
+    if (n >= screen.went()) return n - screen.went() < std::uint64_t(screen.rows()) ? Screen::words(screen.row(int(n - screen.went()))) : std::string();
+    const std::uint64_t back = screen.went() - n;
+    return back <= screen.past().size() ? Screen::words(screen.past()[screen.past().size() - std::size_t(back)]) : std::string();
+  };
+  const std::uint64_t here = screen.went() + std::uint64_t(screen.cursor().y);
+  for (std::uint64_t n = here; n > l.entered + 1 && here - n < 100 && came.empty(); --n) came = trimmed(row_at(n - 1));
+  const std::size_t many = l.lines.size();
+  if (good) {
+    say(Said::By::Session, tab.pane->name(), (many > 1 ? std::format("All {} steps went well", many) : std::string("It went well")) + (came.empty() ? "." : ". The last it said: " + came));
+    tab.done = std::chrono::steady_clock::now();
+  } else {
+    const std::string which = many > 1 ? std::format("Step {} of {}", l.at + 1, many) : std::string("It"), left = l.at + 1 < many ? many - l.at - 1 == 1 ? " The one behind it was not run." : std::format(" The {} behind it were not run.", many - l.at - 1) : "";
+    tab.verdict = which + " went wrong" + (why.empty() ? "" : ": " + why) + "." + left;
+    say(Said::By::Trouble, tab.pane->name(), tab.verdict + (many > 1 ? "\n" + l.lines[l.at] : "") + (tab.pane->ended() ? "" : "\nIts shell is open, for you to go on in."));
+    tab.for_it = false;
+  }
+  if (l.of_chain && _chain) chain_goes_on(good);
+}
+
+void Terminal::leave_shell(Tab& tab) {
+  if (tab.leaves || !tab.pane->waits()) return;
+  tab.leaves = true, tab.pane->types("exit"), tab.pane->enters();
+}
+
 void Terminal::look_at_lines(Tab& tab) {
+  if (tab.lines->whole) return look_at_steps(tab);
   ForShell& l = *tab.lines;
   using Is = ForShell::Is;
   using std::chrono::milliseconds;
@@ -1321,6 +1452,17 @@ void Terminal::shell_hears(Tab& tab, const std::vector<Stroke>& strokes) {
   ForShell& l = *tab.lines;
   using Is = ForShell::Is;
   if (l.is == Is::Runs) return tab.pane->hears(input); // what it does wants keys, perhaps
+  if (l.whole && l.is == Is::Stands) { // it does not stand there as it was seen: whatever the person does now, it is theirs to do
+    if (strokes.empty()) return tab.pane->hears(input);
+    steps_end(tab, false, "it did not stand there as it was sent, and is not entered");
+    return tab.pane->hears(input);
+  }
+  if (l.whole) { // it is typed for them; Escape lets go of it as long as nothing was entered
+    if (std::ranges::none_of(strokes, [](const Stroke& s) { return s.key == Key::Escape && !s.again; })) return;
+    const bool typed = l.is != Is::Coming;
+    steps_end(tab, false, "you let go of it");
+    return typed ? tab.pane->hears(input, true) : void();
+  }
   // Until it stands there and could be read, no key is for it; and one that was held down since before that is none after it.
   if (l.is != Is::Stands || std::chrono::steady_clock::now() - l.since < unread) {
     // But for the one that puts it away: that does no harm however early it comes.
@@ -1348,9 +1490,26 @@ void Terminal::shell_hears(Tab& tab, const std::vector<Stroke>& strokes) {
   tab.pane->hears(input, held);
 }
 
+/// Under a shell of ours: how it went, and by which key one is back. That it stands at its prompt is known, or it is not said.
+std::string Terminal::foot_of_shell(const Tab& tab) const {
+  const Pane& pane = *tab.pane;
+  const std::string end = _keys.of("end-tab"), went = !tab.verdict.empty() ? tab.verdict : tab.done ? "All of it went well." : "";
+  const std::string back = tab.leaves ? "" : !pane.shell().says ? pane.program() && pane.ran() > 3 ? "This shell does not say when it is done: " + end + " ends its tab" : std::string() :
+                           !pane.waits() ? std::string() : !pane.program()->alone() ? "What was begun here runs on: " + end + " ends the tab, and that" :
+                           tab.done && tab.for_it ? "Escape: done. It goes by itself in a moment, unless you do something here" : std::string("Escape: done");
+  return went + (went.empty() || back.empty() ? "" : "   ") + back;
+}
+
 std::string Terminal::foot(const Tab& tab, bool* look) const {
   const ForShell& l = *tab.lines;
   using Is = ForShell::Is;
+  if (l.whole) {
+    *look = l.is == Is::Stands;
+    const std::string step = l.lines.size() > 1 ? std::format("Step {} of {}: ", l.at + 1, l.lines.size()) : std::string();
+    if (l.is == Is::Stands) return step + "IT DOES NOT STAND THERE AS IT WAS SENT, and is not entered. What you type now is yours";
+    if (l.is == Is::Coming) return step + "comes as soon as the shell stands at its prompt. Escape lets go of it";
+    return step + one_line(l.lines[l.at]) + (l.at + 1 < l.lines.size() ? "   \xc2\xb7   after one that goes wrong nothing more is run" : "");
+  }
   const std::string whose = l.id.empty() ? "The line" : l.from.empty() ? "A line from the desk" : l.from + "'s line, by the desk,", which = l.lines.size() > 1 ? std::format(" ({} of {})", l.at + 1, l.lines.size()) : "";
   *look = l.is == Is::Stands && (!l.odd.empty() || !l.as_sent);
   if (l.is == Is::Runs) return std::format("{} more{}, at the next prompt. Closing the tab lets go of them", l.lines.size() - l.at, l.id.empty() ? "" : " from the desk");
@@ -1404,7 +1563,11 @@ void Terminal::draw(Graphics& g) {
   pane.draw(g, card.empty() && at_place() == arrangement().you());
   const auto fixed = g.font(mono);
   const auto code = pane.ended();
-  if (const Tab& tab = _tabs[std::size_t(_front)]; tab.lines) {
+  const Tab& tab = _tabs[std::size_t(_front)];
+  if (tab.shell && !tab.lines && !code)
+    if (const std::string words = foot_of_shell(tab); !words.empty())
+      return g.draw_text(words, {box.x, box.bottom() + 6 * _larger}, 14 * _larger, !tab.verdict.empty() ? theme.danger : tab.done ? theme.accent : theme.faint);
+  if (tab.lines) {
     bool look = false;
     const std::string words = foot(tab, &look);
     return g.draw_text(words, {box.x, box.bottom() + 6 * _larger}, 14 * _larger, look ? theme.danger : amber(theme));
@@ -1952,7 +2115,7 @@ void Terminal::write_told() {
   all["line"] = _text;
   Kept named(Kept::List{});
   const auto name = [&](const std::vector<std::pair<Thing, Vector2>>& these, const std::string& where) {
-    static constexpr const char* kinds[] = {"command", "shell", "file"};
+    static constexpr const char* kinds[] = {"command", "shell", "file", "block"};
     for (const auto& [t, at] : these) named.push(Kept::List{Kept(kinds[int(t.kind)]), Kept(t.line), Kept(at.x), Kept(at.y), Kept(where)});
   };
   if (_front < 0) name(_back->spots(), "you");
@@ -1975,7 +2138,8 @@ void Terminal::write_told() {
   all["card"] = card;
   all["whose"] = root.find("whose")->words();
   bool look = false;
-  all["foot"] = _front >= 0 && _tabs[std::size_t(_front)].lines ? foot(_tabs[std::size_t(_front)], &look) : "";
+  all["foot"] = _front < 0 ? "" : _tabs[std::size_t(_front)].lines ? foot(_tabs[std::size_t(_front)], &look) : _tabs[std::size_t(_front)].shell ? foot_of_shell(_tabs[std::size_t(_front)]) : "";
+  all["block"] = _block ? _block->view->words() : ""; // the card with the steps of one
   all["front"] = _front < 0 ? "" : _tabs[std::size_t(_front)].pane->name();
   all["screen"] = _front < 0 ? "" : _tabs[std::size_t(_front)].pane->screen().words();
   all["tabs"] = root.find("tabs")->words();

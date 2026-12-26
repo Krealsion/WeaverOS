@@ -106,6 +106,9 @@ bool Pane::update(double dt) {
     if (std::min(_from.row, _to.row) < 0) _from = _to = {};
   }
   _program->type(_screen.take_answers());
+  for (const std::string& mark : _screen.take_marks()) {
+    _shell.hears(mark, _word);
+  }
   if (!_program->trouble().empty() && _ran > 0) _screen.write("\r\n" + _program->trouble() + "\r\n");
   _ended = _program->ended();
   return said || _ended;
@@ -142,7 +145,7 @@ void Pane::hears(const Input& input, bool no_enter) {
       out += bytes_of(s.key, s.shift, s.ctrl, s.alt && !(next && !next->typed.empty() && !s.ctrl), _screen);
     }
   }
-  if (!out.empty()) _used = true, _up = 0, _program->type(out);
+  if (!out.empty()) _used = true, _up = 0, send(out);
 
   // The mouse.
   const Vector2 at = input.mouse() - _box.position();
@@ -176,15 +179,30 @@ void Pane::hears(const Input& input, bool no_enter) {
 
 void Pane::paste(const std::string& words) {
   if (!_program || words.empty()) return;
-  _used = true, _up = 0, _program->type(bytes_pasted(words, _screen));
+  _used = true, _up = 0, send(bytes_pasted(words, _screen));
 }
 
 void Pane::types(const std::string& words) {
-  if (_program) _up = 0, _program->type(bytes_pasted(words, _screen));
+  if (_program) _up = 0, send(bytes_pasted(words, _screen));
 }
 
 void Pane::enters() {
-  if (_program) _used = true, _up = 0, _program->type(bytes_of(Key::Enter, false, false, false, _screen));
+  if (_program) _used = true, _up = 0, send(bytes_of(Key::Enter, false, false, false, _screen));
+}
+
+void Pane::send(std::string_view bytes) {
+  const std::size_t enter = bytes.find_last_of("\r\n");
+  if (enter == std::string_view::npos) _touched = true;
+  else _shell.at_prompt = false, _touched = enter + 1 < bytes.size();
+  _program->type(bytes);
+}
+bool Pane::waits() const {
+  if (!_program || _ended || !_shell.says || !_shell.at_prompt || _screen.whole_screen()) return false;
+  if (!_touched) return true;
+  // Typed, and taken out again: then just its prompt stands there, as it said it.
+  bool behind = false;
+  const std::string before = before_cursor(&behind);
+  return !behind && _shell.prompt.find_first_not_of(' ') != std::string::npos && before == _shell.prompt;
 }
 
 std::string Pane::before_cursor(bool* behind) const {

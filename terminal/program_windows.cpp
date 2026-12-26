@@ -1,6 +1,7 @@
 #include "program.hpp"
 #include "desk_door.hpp"
 #include "line_words.hpp"
+#include "shell_says.hpp"
 
 #include <zengine/assets.hpp>
 
@@ -234,10 +235,13 @@ Start start_of(const std::filesystem::path& program, const std::vector<std::stri
 }
 std::string shown(const Start& start) { return zen::detail::utf8(std::filesystem::path(start)); }
 
-Start shell_of() {
+Start shell_of(const std::string& word) {
   wchar_t system[MAX_PATH] = {};
   ::GetSystemDirectoryW(system, MAX_PATH);
-  return L"\"" + std::wstring(system) + L"\\WindowsPowerShell\\v1.0\\powershell.exe\" -NoLogo";
+  const Start line = L"\"" + std::wstring(system) + L"\\WindowsPowerShell\\v1.0\\powershell.exe\" -NoLogo";
+  if (word.empty()) return line;
+  // After the person's own profile, as `-Command` comes after that. It takes its words apart as other programs do.
+  return start_of({}, {"-NoExit", "-Command", powershell_says(word)}).replace(0, 2, line);
 }
 
 void renew_path() {

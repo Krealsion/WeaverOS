@@ -35,12 +35,18 @@ struct Set {
     eyes.there = [this](const std::string& path) { return looked.push_back(path), std::optional<bool>(there.contains(path)); };
     eyes.elsewhere = [](const std::string& words) { return words.contains("\\\\") || words.contains("Z:"); };
   }
-  /// "[command] take x.zip" for each, with " (2)" behind it for the block that it is in.
+  /// "command: take x.zip" for each; "block: status / $ git status" for one with several steps, "$" before what is for a shell.
   std::string in(const std::string& words, bool whole = false) {
     std::string out;
     for (const Thing& t : things_in(words, eyes, whole)) {
-      static constexpr const char* names[] = {"command", "shell", "file"};
-      out += (out.empty() ? "" : " | ") + std::string(names[int(t.kind)]) + ": " + t.line + (t.block ? "+" : "");
+      static constexpr const char* names[] = {"command", "shell", "file", "block"};
+      out += (out.empty() ? "" : " | ") + std::string(names[int(t.kind)]) + ": ";
+      if (t.kind == Thing::Kind::Block) {
+        for (const Step& step : t.steps) out += (&step == &t.steps.front() ? "" : " / ") + std::string(step.shell ? "$ " : "") + step.line;
+        if (words.substr(t.at, t.size).find(t.steps.back().line.substr(t.steps.back().line.rfind('\n') + 1)) == std::string::npos) out += " BUT IT ENDS BEFORE ITS LAST ROW";
+        continue;
+      }
+      out += t.line;
       if (words.substr(t.at, t.size) != t.line) out += " BUT THERE STANDS " + words.substr(t.at, t.size);
     }
     return out;
@@ -70,9 +76,9 @@ ZEN_TEST("a command in backticks or in a block is a thing, and so is what a shel
            {"`powershell -ExecutionPolicy Bypass -File tidy-up.ps1`", "shell: powershell -ExecutionPolicy Bypass -File tidy-up.ps1"},
            {"`post ada \"it is there; have a look\"`", "command: post ada \"it is there; have a look\""},
            {"``` \nstatus\n```", "command: status"},
-           {"```text\ntake a.zip\ntake b.zip\n```\nLater: `launch field`, `launch realm`.", "command: take a.zip+ | command: take b.zip+ | command: launch field | command: launch realm"},
-           {"```\n> status\n$ who\n# a remark\n\napps\n```", "command: status+ | command: who+ | command: apps+"},
-           {as_on_linux ? "```bash\nmake -j\n./x.sh\n```" : "```powershell\nPS C:\\a> cd C:\\src\n$x = 3\nstart.cmd\n```", as_on_linux ? "shell: make -j+ | shell: ./x.sh+" : "shell: cd C:\\src+ | shell: $x = 3+ | shell: start.cmd+"},
+           {"```text\ntake a.zip\ntake b.zip\n```\nLater: `launch field`, `launch realm`.", "block: take a.zip / take b.zip | command: launch field | command: launch realm"},
+           {"```\n> status\n$ who\n# a remark\n\napps\n```", "block: status / who / apps"},
+           {as_on_linux ? "```bash\nmake -j\n./x.sh\n```" : "```powershell\nPS C:\\a> cd C:\\src\n$x = 3\nstart.cmd\n```", as_on_linux ? "block: $ make -j / $ ./x.sh" : "block: $ cd C:\\src / $ $x = 3 / $ start.cmd"},
            {"| 2 | your terminal | `update the new terminal` | five minutes |", "command: update the new terminal"}})
     ZEN_CHECK_SAME(words + " -> " + s.in(words), words + " -> " + is);
   ZEN_CHECK_SAME(s.in("take field.zip", true), std::string("command: take field.zip")); // what one typed oneself, to have it again
@@ -108,21 +114,21 @@ ZEN_TEST("what an eye would miss makes a line no thing") {
   ZEN_CHECK(as_it_looks("take f\xc3\xbcr-ada.zip") && as_it_looks("post ada caf\xc3\xa9 \xe6\x97\xa5\xe6\x9c\xac"));
 }
 
-ZEN_TEST("half of a line is none, nor is the other half, and what stands behind it does not follow on what was before") {
+ZEN_TEST("half of a line is none, nor is the other half, and a block that is not whole has rows that are what they are") {
   Set s;
   for (const auto& [words, is] : std::initializer_list<std::pair<std::string, std::string>>{
            {"```\ndrop garden\n  --keep\n```", ""},
            {"```\ndrop garden\n--keep\nstatus\n```", "command: status"},
            {"```\ntake C:\\outbox\\\nfield.zip\n```", ""},
-           {"```\ngit commit -m \"one\ntwo\"\ngit push\n```", "shell: git push"},
-           {"```\ngit log `\nstatus\nwho\n```", "command: who"},
-           {"```\nstatus\nnot a thing\nwho\napps\n```", "command: status | command: who+ | command: apps+"},
-           {"```\ntake a.zip\ntake \xe2\x80\x8b" "b.zip\ntake c.zip\n```", "command: take a.zip | command: take c.zip"},
+           {"```\ngit commit -m \"one\ntwo\"\ngit push\n```", as_on_linux ? "shell: git push" : "block: $ git commit -m \"one\ntwo\" / $ git push"}, // the shell asks for its second row
+           {"```\ngit log `\nstatus\nwho\n```", as_on_linux ? "command: who" : "block: $ git log `\nstatus / who"},
+           {"```powershell\ngit log\nstart notepad\n```", as_on_linux ? "shell: git log | command: start notepad" : "block: $ git log / $ start notepad"}, // its fence says whom it is for
+           {"```\nstatus\nwho", "command: status | command: who"}, // it never ended, and more of it may be missing
+           {"```\nstatus\nnot a thing\nwho\napps\n```", "command: status | command: who | command: apps"},
+           {"```\ntake a.zip\ntake \xe2\x80\x8b" "b.zip\ntake c.zip\n```", ""}, // and nor is what stands beside it
            {"`take\nfield.zip`", ""}})
     ZEN_CHECK_SAME(words + " -> " + s.in(words), words + " -> " + is);
-  const std::string block = "```\nstatus\nwho\ngit status\napps\n```\n```\nmail\nlog\n```";
-  const auto all = things_in(block, s.eyes);
-  ZEN_CHECK(after(all, all[0]) == (std::vector<std::string>{"who", "apps"}) && after(all, all[1]) == std::vector<std::string>{"apps"} && after(all, all[2]).empty() && after(all, all[4]) == std::vector<std::string>{"log"});
+  ZEN_CHECK_SAME(s.in("```\nstatus\nwho\ngit status\napps\n```\n```\nmail\nlog\n```"), std::string("block: status / who / $ git status / apps | block: mail / log"));
 }
 
 ZEN_TEST("a file or a folder is a thing where it is there, and nothing is looked for on another PC") {
@@ -153,7 +159,7 @@ ZEN_TEST("a letter with steps in it has the things that a person would point at"
                             "**Your games**, one after the other:\n```text\ntake C:\\Users\\ada\\shed\\release\\games\\field\\field.zip\ntake C:\\Users\\ada\\shed\\release\\games\\realm\\realm.zip\n```\n"
                             "- The keeper is gone: type `start`.\n- **`restart` goes to Ada as a letter, or `update: done`:** open `C:\\src\\gone\\weaveros.exe`, and type `restart` there.\n";
   ZEN_CHECK_SAME(s.in(words), std::string("shell: powershell -ExecutionPolicy Bypass -File C:\\Users\\ada\\shed\\release\\tidy-up.ps1 | command: update the new terminal | command: quit now | "
-                                          "command: take C:\\Users\\ada\\shed\\release\\games\\field\\field.zip+ | command: take C:\\Users\\ada\\shed\\release\\games\\realm\\realm.zip+ | command: start | command: restart | command: restart"));
+                                          "block: take C:\\Users\\ada\\shed\\release\\games\\field\\field.zip / take C:\\Users\\ada\\shed\\release\\games\\realm\\realm.zip | command: start | command: restart | command: restart"));
 }
 
 ZEN_TEST("what is on the disk is told a moment later, and a device, a stream and what is no text are none") {

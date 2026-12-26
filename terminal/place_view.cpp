@@ -292,8 +292,24 @@ private:
   Rectangle box_of(const LookBox& b) const { return {inside().x + in() + _letter * b.col, inside().y + _at[b.row], _letter * b.cells, _row}; }
   void find_them() {
     _seen.clear();
-    for (std::size_t i = 0; i < _things.size(); ++i)
-      if (auto boxes = shown_at(_rows, _things[i].at, _things[i].size); !boxes.empty()) _seen.emplace_back(i, std::move(boxes)); // where it is not seen as it is run, it is none
+    for (std::size_t i = 0; i < _things.size(); ++i) {
+      std::vector<LookBox> boxes;
+      const Thing& t = _things[i];
+      // Row by row, as the ends of rows are not seen: where one of them is not seen as it is run, all of it is none.
+      const auto rows_of = [&](std::size_t from, const std::size_t to) {
+        while (from < to) {
+          const std::size_t end = std::min(_words.find('\n', from), to), begins = std::min(_words.find_first_not_of(' ', from), end);
+          std::size_t last = end;
+          while (last > begins && _words[last - 1] == ' ') --last;
+          const auto here = last > begins ? shown_at(_rows, begins, last - begins) : std::vector<LookBox>{};
+          if (last > begins && here.empty()) return false;
+          boxes.insert(boxes.end(), here.begin(), here.end()), from = end + 1;
+        }
+        return true;
+      };
+      const bool whole = t.steps.empty() ? rows_of(t.at, t.at + t.size) : std::ranges::all_of(t.steps, [&](const Step& s) { return rows_of(s.at, s.at + s.size); });
+      if (whole && !boxes.empty()) _seen.emplace_back(i, std::move(boxes));
+    }
   }
   void lay(double wide) {
     const auto thin = font(mono);
@@ -831,6 +847,7 @@ bool PlaceView::show(Page page, const std::string& chosen, const std::string& at
   return true;
 }
 
+double PlaceView::letter_wide() const { return font(mono)->advance(U'0', theme().text_size); }
 double PlaceView::letters_wide() { return box().width / font(mono)->advance(U'0', theme().text_size); }
 std::string PlaceView::pointed() const {
   for (const Sheet* s : _sheets)

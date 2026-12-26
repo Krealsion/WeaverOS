@@ -67,6 +67,7 @@ struct Found {
 };
 Found find_program(const std::string& command, const std::filesystem::path& folder);
 /// The shell for a line that was handed in: the system's own PowerShell, by its place and not by its name; on Linux the person's.
-Start shell_of();
+/// With a word it says of itself where it stands (shell_says.hpp), as far as it is one that can be asked.
+Start shell_of(const std::string& word = {});
 
 } // namespace terminal

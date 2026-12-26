@@ -6,6 +6,7 @@
 
 #include "cells.hpp"
 #include "program.hpp"
+#include "shell_says.hpp"
 
 #include <zengine/font.hpp>
 #include <zengine/graphics.hpp>
@@ -44,6 +45,11 @@ public:
   /// Words typed for the person, as a line that they did not enter; it does not count as used by them for that.
   void types(const std::string& words);
   void enters(); ///< Enter, for the person who said so
+  /// It is a shell that says where it stands, by this word (shell_says.hpp).
+  void listen(std::string word) { _word = std::move(word); }
+  const ShellSays& shell() const { return _shell; }
+  /// Known, and not guessed: it waits for a line, and nothing is typed there.
+  bool waits() const;
   /// What stands before its cursor in the line that it is in, however many rows that takes; and whether anything stands behind it.
   std::string before_cursor(bool* behind = nullptr) const;
   const Program* program() const { return _program.get(); }
@@ -62,6 +68,7 @@ public:
   zen::Vector2 letter() const { return _cell; } ///< how large one is
 
 private:
+  void send(std::string_view bytes); ///< what somebody typed, or was typed for them
   const Cell* cell(int row, int x) const; ///< `row` counts from the first of the past
   std::string chosen() const;
 
@@ -89,6 +96,9 @@ private:
   int _held = -1, _was_x = -1, _was_y = -1;
   std::string _copied, _picked;
   bool _wants_picked = false;
+  std::string _word;
+  ShellSays _shell;
+  bool _touched = false; ///< something was sent since the last Enter, or since it came to its prompt
 };
 
 } // namespace terminal

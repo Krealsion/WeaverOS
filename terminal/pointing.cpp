@@ -79,10 +79,7 @@ void Hands::at(const Thing* one, const std::vector<Thing>& all, const std::strin
   const auto now = Clock::now();
   if (!one) return void(pointed.reset());
   if (!is_at(*one, from)) {
-    pointed = Pointed{*one, from, 1, 1, box, now, now};
-    if (one->block)
-      for (const Thing& t : all)
-        if (t.block == one->block && t.kind == one->kind && t.at != one->at) ++pointed->of, pointed->nth += t.at < one->at;
+    pointed = Pointed{*one, from, box, now, now};
   }
   pointed->box = box, pointed->seen = now;
 }
@@ -119,7 +116,7 @@ void ThingCard::draw(Graphics& g) {
   // Under it, or over it where there is no room: never on it, as that is what is being read. Of rows that belong together the
   // others are read next, so there it stands beside them, and is as narrow as that wants, or over them.
   const double right = (box().right() - 4 - at.right() - 24 - in * 2) / w;
-  const bool rows_follow = _for->of > 1, beside = rows_follow && right >= 40;
+  const bool rows_follow = _for->thing.steps.size() > 1, beside = rows_follow && right >= 40;
   const auto across = std::size_t(std::clamp(beside ? right : (box().width - in * 2 - 8) / w, 20.0, 96.0));
   std::vector<std::pair<std::string, Row::Tone>> rows;
   std::size_t widest = 0;

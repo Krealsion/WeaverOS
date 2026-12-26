@@ -146,6 +146,7 @@ public:
   std::string pointed() const;
   /// So many letters stand beside each other in it.
   double letters_wide();
+  double letter_wide() const;
   std::function<void(const std::string& id)> on_part;
   /// What of a theme is seen at this spot, by its names: the ground first (themes.hpp).
   std::vector<std::string> colours_at(zen::Vector2 at) const;

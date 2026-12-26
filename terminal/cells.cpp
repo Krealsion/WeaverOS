@@ -534,6 +534,7 @@ void Screen::said_words() {
   const std::size_t semi = _held.find(';');
   const std::string which = _held.substr(0, semi);
   if (semi != std::string::npos && (which == "0" || which == "2")) _title = _held.substr(semi + 1, 200);
+  if (semi != std::string::npos && which == "9977" && _marks.size() < 200) _marks.push_back(_held.substr(semi + 1)); // one that says so all day long is no shell's
 }
 
 } // namespace terminal

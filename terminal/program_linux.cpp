@@ -337,7 +337,7 @@ bool can_run(const std::filesystem::path& file) {
 
 } // namespace
 
-Start shell_of() {
+Start shell_of(const std::string&) {
   const char* own = std::getenv("SHELL");
   return start_of(own && *own == '/' && can_run(own) ? own : "/bin/sh", {});
 }

@@ -173,9 +173,9 @@ def look(p):
     p.shows("show letter 1")
     t.until(lambda: p.page())
     here = lambda: [x for x in p.named(True) if x[4] == ""]  # noqa: E731
-    p.that("what is named in it is there without its signs", t.until(lambda: [x[1] for x in here()] == ["status", "who grace", "who ada", "who vision", "who", "who **ada**"]), here())
+    p.that("what is named in it is there without its signs", t.until(lambda: [x[1] for x in here()] == ["status\nwho grace", "who ada", "who vision", "who", "who **ada**"]), here())
     rows = {x[1]: x for x in here()}
-    p.that("each in the place where it is seen: under each other in a block, and further to the right in a table", rows["status"][3] < rows["who grace"][3] < rows["who ada"][3] < rows["who vision"][3] and rows["who ada"][2] > rows["who vision"][2], here())
+    p.that("each in the place where it is seen: under each other in a block, and further to the right in a table", rows["status\nwho grace"][3] < rows["who ada"][3] < rows["who vision"][3] and rows["who ada"][2] > rows["who vision"][2], here())
     for line in ("who ada", "who vision"):  # out of the table, and out of the list
         a = next(x for x in here() if x[1] == line)
         t.click(a[2], a[3])
@@ -183,9 +183,9 @@ def look(p):
         t.clear()
         p.shows("show letter 1")
         t.until(lambda: p.page())
-    a = next(x for x in here() if x[1] == "status")
+    a = next(x for x in here() if x[1] == "status\nwho grace")
     t.click(a[2], a[3], 3)
-    p.that("rows of a block belong together still", t.until(lambda: any("Run both" in r[0] for r in t.shows()["menu"])), t.shows()["menu"])
+    p.that("rows of a block are one thing here too", t.until(lambda: [r[0] for r in t.shows()["menu"]][:3] == ["status", "who grace", "See it whole, and run it"]), t.shows()["menu"])
     t.key(ESC)
     t.until(lambda: not t.shows()["menu"])
     p.shows("show letter 2") if not p.page() else (t.key(ESC), t.until(lambda: not p.page()), p.shows("show letter 2"))

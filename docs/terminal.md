@@ -51,16 +51,31 @@ A command in a letter, an answer, the log or a page is not only letters: it has 
 
 | | The mouse at it | A click | The right button, beside copying it |
 |---|---|---|---|
-| **A command**: a row in a block, or in `backticks` | what it would do, by the words that the row under the line has | puts it on your line | runs it; says what it does; begins a word or a key of yours with it |
-| **Rows of commands** in one block | which of them it is | puts this one on your line, and the next one once it has gone well | runs them one after the other, until one goes wrong |
-| **A line for a shell** | that it is none of WeaverOS's words | puts it on your line with `shell` before it: `Enter` types it in PowerShell, in a tab, and `Enter` there runs it | types it there and enters it |
+| **A command** in `backticks` | what it would do, by the words that the row under the line has | puts it on your line | runs it; says what it does; begins a word or a key of yours with it |
+| **A block**: all that stands between ` ``` ` and ` ``` ` | how many steps it has, and where they go | [shows them all, whole](#a-block-is-one-thing); `Enter` runs them | puts them on your line, one after the other |
+| **A line for a shell** | that it is none of WeaverOS's words | shows it whole; `Enter` runs it in PowerShell, in a tab | says what it is; puts it on your line, with `shell` before it |
 | **A file or a folder** | how large, and from when | shows it: a page is read here, a picture and a folder the system opens; of anything else its folder | opens its folder; for a .zip, `take` with it on your line |
 
-- **A click runs nothing.** `Enter` does, or "Run it" in the menu, which has the whole line as it will be run at its top. If it has come to mean something else by then, nothing is done, and it is said.
+- **A click runs nothing.** `Enter` does, or "Run it", where the whole line stands as it will be run. If it has come to mean something else by then, nothing is done, and it is said.
 - **What you were writing is kept.** `Ctrl+Z` or `Escape` has it back, and after `Enter` it stands there again by itself. `Escape` also lets go of the rows that were to come.
 - **The words are somebody else's.** A line in which something does not show, letters that look like others, one that goes on far to the right, half of one, and one that names another PC are no things, and stay letters. So does `root`, and all that a program in a tab shows.
 - To choose words with the mouse, drag, also when you begin on one of these.
 - On [help](#help)'s pages a click explains the part that it is at. The right button has the whole example, for your own line.
+
+### A block is one thing
+
+What stands together in a block belongs together. A click on it opens a card with all of its steps, each whole, and `Enter` runs them: **one after the other, until one goes wrong.** Of a long one you see the end before `Enter` counts.
+
+- **For a shell** all of them go into one PowerShell, in one tab, so a `cd` in the first counts for the second. Each is typed there as you saw it, and is entered only when it stands there just so. A step may have several rows, such as an `if` with its brackets.
+- **What goes wrong stops it:** a program that ends with another code than 0, an error of PowerShell's, a line that it cannot read. The row under the tab says which step it was, the ones behind it are not run, and the shell stays, for you to go on in.
+- **For WeaverOS** each is done as if you had typed it. In a block with both, each step goes where it is meant for, and the card says so before. A fence with a name, such as ` ```powershell `, is for the shell altogether.
+- `1` to `9`, or a click on a step, takes that one alone, onto your line. `p` puts all of them there, one after the other.
+- **If anything in it would have you read something else than it is, none of it can be clicked**, by the same rules as for a single line.
+
+When all went well its tab closes by itself after some seconds, and the last thing it said stands over your line. Do something in the tab, and it stays.
+
+**In a shell, `Escape` is enough when you are done:** where it stands at its prompt, nothing is typed and nothing runs, `Escape` ends it and you are back at your line. The row under the tab says so. While something runs, or a word stands there, `Escape` is the shell's own.
+A shell whose prompt was replaced, as by some tools, does not tell WeaverOS where it stands: then nothing is guessed, and the row under it says which key ends the tab.
 
 `shell <line>` is a word of its own: it types the line in PowerShell, or in your shell on Linux, in a tab, and leaves the last `Enter` to you. `shell` alone opens one.
 

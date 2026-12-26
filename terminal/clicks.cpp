@@ -55,12 +55,13 @@ Shows how_shown(const std::string& path, const Looks::Is& is) {
   if (is.folder || ends(path, {".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp"})) return Shows::Outside;
   return is.size > Looks::most || ends(path, {".zip", ".exe", ".dll", ".wasm", ".pdf", ".lnk", ".url", ".msi"}) ? Shows::Not : Shows::Here;
 }
-/// So many rows of a block are shown whole in its menu; more are not run with one press.
-constexpr std::size_t most_at_once = 12;
+/// So many steps of a block stand in its menu, which runs none of them.
+constexpr std::size_t most_seen = 6;
 std::string name_of(const std::string& path) {
   const std::string bare = path.substr(0, path.find_last_not_of("/\\") + 1);
   return bare.substr(bare.find_last_of("/\\") + 1);
 }
+constexpr const char* for_shell_is = "shell "; ///< before a step for a shell, among those that are done one after the other
 std::string in_quotes(const std::string& path) { return path.find(' ') == std::string::npos ? path : "\"" + path + "\""; }
 } // namespace
 
@@ -85,13 +86,10 @@ void Terminal::set_up_hands() {
   _hands.click = [this](const Thing& t, const std::vector<Thing>& all, const std::string& from) {
     no_card();
     if (t.kind == Thing::Kind::File) return show_file(t.line);
-    std::vector<std::string> rest = after(all, t);
-    const bool shell = t.kind == Thing::Kind::Shell;
-    if (shell)
-      for (std::string& each : rest) each = "shell " + each;
-    put_by_hand((shell ? "shell " : "") + t.line, from, std::move(rest));
+    if (t.kind == Thing::Kind::Shell || t.kind == Thing::Kind::Block) return see_block(t, from); // all of it is seen before any of it runs
+    put_by_hand(t.line, from, {});
   };
-  _hands.menu = [this](const Thing& t, const std::vector<Thing>& all, const std::string& from) { return menu_of(t, after(all, t), from); };
+  _hands.menu = [this](const Thing& t, const std::vector<Thing>& all, const std::string& from) { return menu_of(t, from); };
   root.add<ThingCard>(&_hands, [this](const Hands::Pointed& p) { return about(p); }).pin(Spot::TopLeft).size(fill(), fill()).name("thing");
 }
 
@@ -124,10 +122,16 @@ std::vector<ThingCard::Row> Terminal::about(const Hands::Pointed& p) {
     add(std::string(how == Shows::Here ? "Click: read it here" : how == Shows::Not ? "Click: its folder" : is.folder ? "Click: open it" : "Click: look at it") + "   Right click: more", Tone::Faint);
     return out;
   }
-  if (p.of > 1) add(std::format("{} of {} that belong together", p.nth, p.of), Tone::Faint);
+  if (p.thing.kind == Thing::Kind::Block) {
+    const auto shells = std::ranges::count(p.thing.steps, true, &Step::shell);
+    const std::size_t many = p.thing.steps.size();
+    add((many == 1 ? std::string("one step") : std::to_string(many) + " steps that belong together") + ", " + (shells == 0 ? "for WeaverOS" : std::size_t(shells) == many ? std::string("for ") + shell_name + ", in one tab" : std::string("some for ") + shell_name + " and some for WeaverOS"));
+    add("Click: see them whole, and run them   Right click: more", Tone::Faint);
+    return out;
+  }
   if (p.thing.kind == Thing::Kind::Shell) {
     add(std::string("a line for ") + shell_name + ", and none of WeaverOS's words. It would run as you, and can do what you can");
-    add("Click: onto your line, for a shell in a tab   Right click: more", Tone::Faint);
+    add("Click: see it whole, and run it   Right click: more", Tone::Faint);
     return out;
   }
   // By the very words that the row under the line would have.
@@ -137,7 +141,7 @@ std::vector<ThingCard::Row> Terminal::about(const Hands::Pointed& p) {
   add((r.acts() ? "" : "just now: ") + harmless(row.does), r.acts() ? Tone::Plain : Tone::Look);
   if (!r.through.empty() && r.acts()) add("by '" + harmless(r.through.front()) + "', a word of yours", Tone::Faint);
   add(harmless(row.faint), Tone::Faint);
-  add(p.of > p.nth ? "Click: onto your line, and the next after it   Right click: run it, and more" : "Click: onto your line   Right click: run it, and more", Tone::Faint);
+  add("Click: onto your line   Right click: run it, and more", Tone::Faint);
   return out;
 }
 
@@ -180,33 +184,26 @@ void Terminal::open_outside(const std::string& path, bool in_its_folder) {
 
 // ---- its menu ----
 
-std::vector<MenuRow> Terminal::menu_of(const Thing& t, const std::vector<std::string>& rest, const std::string& from) {
+std::vector<MenuRow> Terminal::menu_of(const Thing& t, const std::string& from) {
   const auto opened = Clock::now();
   const auto meant = [opened] { return Clock::now() - opened > unread; };
   std::vector<MenuRow> out;
   // First, whole, what any of it is about. It is read there, and not pressed.
-  out.push_back({.words = t.line, .strong = true});
+  if (t.kind == Thing::Kind::Block)
+    for (std::size_t i = 0; i < std::min(t.steps.size(), most_seen); ++i) out.push_back({.words = i + 1 == most_seen && t.steps.size() > most_seen ? std::format("and {} more", t.steps.size() - i) : t.steps[i].line, .strong = true});
+  else out.push_back({.words = t.line, .strong = true});
   const Resolved shown = t.kind == Thing::Kind::Command ? resolved_for(t.line) : Resolved{};
   if (t.kind == Thing::Kind::Command) out.push_back({.words = harmless(shown.kind == Resolved::Kind::Waiting ? shown.wrong : row_of(shown).does)});
-  // Of rows that belong together the others too: what somebody runs with one press, they have before their eyes.
-  const bool all_seen = rest.size() < most_at_once;
-  if (all_seen)
-    for (const std::string& each : rest) out.push_back({.words = "then  " + each});
   const auto facts = t.kind == Thing::Kind::File ? _looks->at(t.line) : Looks::Is{};
   bool first = true;
   const bool example = from == "help"; // no agent can be called so. It speaks of a garden in a practice room, and is not run from there
-  for (const char* id : deeds_of(t, !rest.empty() && all_seen)) {
+  for (const char* id : deeds_of(t)) {
     const std::string is = id;
     if (example && is != "put-it" && is != "copy-it") continue;
     MenuRow row{.words = action_named(id)->name, .line_before = std::exchange(first, false)};
-    if (is == "put-it") row.act = [this, t, rest, from] { _hands.click(t, as_block(t, rest), from); };
+    if (is == "see-it") row.act = [this, t, from] { see_block(t, from); };
+    else if (is == "put-it") row.act = [this, t, from] { put_steps(t, from); };
     else if (is == "run-it") row.enabled = shown.acts(), row.act = [this, line = t.line, shown, meant] { if (meant()) run_as_shown(line, shown); };
-    else if (is == "run-all") {
-      std::vector<std::string> all{t.line};
-      all.insert(all.end(), rest.begin(), rest.end());
-      row.words = "Run " + std::string(all.size() == 2 ? "both" : "all " + std::to_string(all.size())) + ", one after the other, until one goes wrong", row.enabled = shown.acts();
-      row.act = [this, all, from, meant] { if (meant()) _chain = Chain{.from = from, .now = {}, .rest = all, .many = int(all.size()), .by_itself = true}; };
-    } else if (is == "run-in-tab") row.act = [this, line = t.line, from, meant] { if (meant()) to_shell({line}, from, true); };
     else if (is == "what-is-it") {
       if (t.kind == Thing::Kind::Shell) row.act = [this, line = t.line] { say(Said::By::Terminal, "", about_shell(line)); };
       else {
@@ -230,19 +227,136 @@ std::vector<MenuRow> Terminal::menu_of(const Thing& t, const std::vector<std::st
   return out;
 }
 
-/// The rows of a menu's block, as things again.
-std::vector<Thing> Terminal::as_block(const Thing& one, const std::vector<std::string>& rest) {
-  std::vector<Thing> out{one};
-  for (const std::string& each : rest) out.push_back({one.kind, out.back().at + 1, 0, each, one.block});
-  return out;
-}
-
 std::string Terminal::about_shell(const std::string& line) {
   std::string out = std::string("It is a line for ") + shell_name + ", which reads it itself: WeaverOS does not know what it does. It would run as you, and can do whatever you can.";
   const std::vector<Word> words = words_of(line);
   if (const Found found = words.empty() || !of_another_pc(line).empty() ? Found{} : program_of(words.front().quoted ? "\"" + words.front().text + "\"" : words.front().text); !found.line.empty()) out += "\n" + words.front().text + " is " + shown(found.line);
   else if (!words.empty()) out += "\n" + words.front().text + " is no program that is found here. It may be a word of the shell's own";
   return out;
+}
+
+// ---- a block, seen whole and run with one press ----
+
+/// On one's own line, one after the other: the next comes once the one before it has ended well.
+void Terminal::put_steps(const Thing& t, const std::string& from) {
+  std::vector<std::string> rest;
+  if (t.kind == Thing::Kind::Block)
+    for (const Step& s : t.steps) rest.push_back((s.shell ? for_shell_is : "") + s.line);
+  else rest.push_back((t.kind == Thing::Kind::Shell ? for_shell_is : "") + t.line);
+  // The line is one row: a step with several is for the card alone.
+  if (std::ranges::any_of(rest, [](const std::string& s) { return s.contains('\n'); })) return say(Said::By::Terminal, "", "One of its steps has several rows, and your line has one. A click on it shows them all, and `Enter` there runs them.");
+  const std::string first = rest.front();
+  rest.erase(rest.begin()), put_by_hand(first, from, std::move(rest));
+}
+
+/// All of its steps on a card, each whole. Nothing runs before they were seen to the last.
+void Terminal::see_block(const Thing& t, const std::string& from) {
+  leave_block(), no_card();
+  BlockCard& c = _block.emplace();
+  c.from = from, c.since = Clock::now();
+  c.steps = t.kind == Thing::Kind::Block ? t.steps : std::vector<Step>{{true, t.line, t.at, t.size}};
+  c.box = &root.add<Layout>().pin(Spot::Middle).background([] { return look().zen.panel; }).border([] { return look().ask; }, 2).rounded(8).padding({3, 3}).name("block");
+  c.view = &c.box->add<PlaceView>();
+  c.view->on_choose = [this](const std::string& id) { take_step(std::size_t(std::atoi(id.c_str()))); };
+  c.view->not_mine = [this](const Stroke& s) { return _keys.wants(s); };
+  c.at_front = _front, c.at = at_place();
+  if (_panel) _panel->raise();
+  look_at_block(), c.view->focus();
+}
+void Terminal::leave_block() {
+  if (!_block) return;
+  const int at = _block->at;
+  _block->box->remove(), _block.reset();
+  if (_front < 0) go_to(_in.contains(at) ? at : arrangement().you());
+}
+
+void Terminal::look_at_block() {
+  if (!_block) return;
+  BlockCard& c = *_block;
+  if (!c.view->body().at_end()) c.seen = false;
+  else if (c.laid) c.seen = true;
+  const auto shells = std::size_t(std::ranges::count(c.steps, true, &Step::shell));
+  const bool mixed = shells > 0 && shells < c.steps.size(), one = c.steps.size() == 1;
+  Page page;
+  page.title = one ? std::string(shells ? "A line for " : "A word of WeaverOS's") + (shells ? shell_name : "") : std::format("{} steps", c.steps.size()) + (mixed ? "" : shells ? std::string(", for ") + shell_name : std::string(", for WeaverOS"));
+  page.count = c.from.empty() ? "" : small(c.from) == small(_settings.name) ? "you wrote it" : c.from + " wrote it";
+  int n = 0;
+  for (const Step& s : c.steps) {
+    PageRow r{.id = std::to_string(n), .words = s.line, .tone = PageRow::Tone::Strong, .theirs = true};
+    r.mark = ++n < 10 ? std::to_string(n) : "", r.unmarked = n > 9;
+    if (mixed) r.right = s.shell ? shell_name : "WeaverOS";
+    if (!s.shell) {
+      const Resolved is = resolved_for(s.line);
+      r.more = (is.acts() || is.kind == Resolved::Kind::Waiting ? "" : "just now: ") + harmless(is.kind == Resolved::Kind::Waiting ? is.wrong : row_of(is).does);
+    }
+    page.rows.push_back(std::move(r));
+  }
+  const std::string how = shells == 0 ? "One after the other, until one goes wrong." : one ? "In a tab of its own. It would run as you, and can do what you can." : mixed ? "Each where it is meant for, one after the other, until one goes wrong. Those for the shell go into one tab." : "In one tab, one after the other, until one goes wrong. They would run as you, and can do what you can.";
+  page.rows.push_back({.words = how, .tone = PageRow::Tone::Faint});
+  page.deeds.push_back({"Enter", !c.seen ? "Read on: there is more below" : one ? "Run it" : std::format("Run these {}", c.steps.size()), [this] { run_block(); }, true});
+  page.deeds.push_back({"p", one ? "Onto my line instead" : "One by one, onto my line", [this] {
+                          Thing t{Thing::Kind::Block, 0, 0, {}, _block->steps};
+                          const std::string whose = _block->from;
+                          leave_block(), put_steps(t, whose);
+                        }});
+  page.deeds.push_back({"c", "Copy", [this] {
+                          std::string all;
+                          for (const Step& s : _block->steps) all += (all.empty() ? "" : "\n") + s.line;
+                          copy_words(all);
+                        }});
+  page.deeds.push_back({"Escape", "Leave it", [this] { leave_block(); }});
+  // As large as it wants to be, and no larger than the window.
+  const double letter = c.view->letter_wide(), tall = theme.text_size * (arrangement().buttons ? 1.75 : 1.42);
+  const double wide = std::min(width() - 40, letter * 112);
+  double rows = 4.6;
+  for (const Step& s : c.steps) {
+    std::size_t begins = 0;
+    for (std::size_t end = 0; end != std::string::npos; begins = end + 1) end = s.line.find('\n', begins), rows += std::ceil(std::max(1.0, double((end == std::string::npos ? s.line.size() : end) - begins) * letter / (wide - letter * 14)));
+    rows += s.shell ? 0 : 1;
+  }
+  c.box->size(wide, std::min(height() - 24, rows * tall));
+  if (c.view->show(std::move(page), "", "", arrangement().buttons)) c.laid = false;
+  else c.laid = c.view->box().width > 0;
+}
+
+void Terminal::run_block() {
+  BlockCard& c = *_block;
+  if (Clock::now() - c.since < unread) return; // it was on its way before there was anything to read
+  if (!c.seen) return c.view->body().scroll_to(c.view->body().scrolled() + Vector2{0, 0.85 * c.view->body().box().height});
+  Chain all{.from = c.from, .many = int(c.steps.size()), .by_itself = true};
+  for (const Step& s : c.steps) all.rest.push_back((s.shell ? for_shell_is : "") + s.line);
+  leave_block();
+  if (_in.contains(over_all)) clear_over(); // what comes of it is to be seen
+  if (_front >= 0) to_front(-1);
+  _chain = std::move(all);
+}
+
+/// One of them alone, onto one's line.
+void Terminal::take_step(std::size_t n) {
+  if (!_block || n >= _block->steps.size() || Clock::now() - _block->since < unread) return;
+  const Step s = _block->steps[n];
+  const std::string whose = _block->from;
+  leave_block(), put_steps(Thing{Thing::Kind::Block, 0, 0, s.line, {s}}, whose);
+}
+
+void Terminal::block_hears(const std::vector<Stroke>& strokes) {
+  for (const Stroke& s : strokes) {
+    if (!_block) return;
+    ScrollView& body = _block->view->body();
+    const auto scroll = [&](double by) { body.scroll_to(body.scrolled() + Vector2{0, by}); };
+    if (s.key == Key::PageUp || s.key == Key::PageDown) scroll((s.key == Key::PageUp ? -0.85 : 0.85) * body.box().height);
+    else if (s.key == Key::Up || s.key == Key::Down) scroll((s.key == Key::Up ? -3 : 3) * theme.text_size);
+    else if (s.again) continue;
+    else if (s.key == Key::Escape) return leave_block();
+    else if (s.key == Key::Enter || s.key == Key::PadEnter) return run_block();
+    else if (s.ctrl || s.alt || Clock::now() - _block->since < unread) continue;
+    else if (s.typed.size() == 1 && s.typed[0] >= '1' && s.typed[0] <= '9') return take_step(std::size_t(s.typed[0] - '1'));
+    else {
+      const Page page = _block->view->page();
+      for (const Deed& d : page.deeds)
+        if (d.mark == small(s.typed) && d.act) return d.act();
+    }
+  }
 }
 
 // ---- running ----
@@ -259,6 +373,7 @@ void Terminal::run_as_shown(const std::string& line, const Resolved& shown) {
 void Terminal::look_at_chain() {
   if (!_chain) return;
   Chain& c = *_chain;
+  if (c.in_shell) return; // its tab says when they have ended
   if (c.next) { // onto the line once that is empty, or as it was put back: nobody is written over in the middle of a word
     if (!_text.empty() && _typed_since) return;
     const std::string line = c.rest.front();
@@ -271,7 +386,14 @@ void Terminal::look_at_chain() {
     if (!_todo.empty() || std::ranges::any_of(_errands, [](const auto& e) { return e->what() != "wake"; })) return;
     return chain_goes_on(!std::exchange(_errand_failed, false));
   }
-  if (!c.by_itself || c.rest.empty() || !_stood.connected) return;
+  if (!c.by_itself || c.rest.empty()) return;
+  if (c.rest.front().starts_with(for_shell_is)) { // as many as follow each other go there together, and into the shell that those before had
+    std::vector<std::string> steps;
+    while (!c.rest.empty() && c.rest.front().starts_with(for_shell_is)) steps.push_back(c.rest.front().substr(std::string_view(for_shell_is).size())), c.rest.erase(c.rest.begin());
+    c.now = steps.back(), c.in_shell = true;
+    return run_in_shell(std::move(steps), c.from, true);
+  }
+  if (!_stood.connected) return;
   const std::string line = c.rest.front();
   const Resolved now = resolved_for(line);
   if (now.kind == Resolved::Kind::Waiting) return;
@@ -300,7 +422,7 @@ void Terminal::chain_hears(const std::string& label, bool good) {
 
 void Terminal::chain_goes_on(bool good) {
   Chain& c = *_chain;
-  c.pane = nullptr, c.for_kit = false, c.waits_for.clear();
+  c.pane = nullptr, c.for_kit = c.in_shell = false, c.waits_for.clear();
   if (!good || c.rest.empty()) return chain_ends(good);
   if (c.by_itself) return; // the next step does it
   c.next = true;

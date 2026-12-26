@@ -519,8 +519,25 @@ private:
   void put_by_hand(const std::string& line, const std::string& from, std::vector<std::string> rest);
   void show_file(const std::string& path);
   void open_outside(const std::string& path, bool in_its_folder);
-  std::vector<MenuRow> menu_of(const Thing& t, const std::vector<std::string>& rest, const std::string& from);
-  static std::vector<Thing> as_block(const Thing& one, const std::vector<std::string>& rest);
+  std::vector<MenuRow> menu_of(const Thing& t, const std::string& from);
+  // ---- a block of lines, on a card over the rest ----
+  struct BlockCard {
+    std::vector<Step> steps;
+    std::string from; ///< whose words they are
+    zen::Layout* box = nullptr;
+    PlaceView* view = nullptr;
+    bool laid = false, seen = false; ///< `seen`: to its end
+    int at = 0, at_front = -1;       ///< where the keys were
+    std::chrono::steady_clock::time_point since{};
+  };
+  std::optional<BlockCard> _block;
+  void see_block(const Thing& t, const std::string& from);
+  void leave_block();
+  void look_at_block();
+  void run_block();
+  void take_step(std::size_t n);
+  void block_hears(const std::vector<Stroke>& strokes);
+  void put_steps(const Thing& t, const std::string& from);
   static std::string about_shell(const std::string& line);
   void run_as_shown(const std::string& line, const Resolved& shown);
   void remember(const std::string& typed); ///< for Up, and for the next time
@@ -533,8 +550,10 @@ private:
     bool next = false;             ///< one is to come onto the line
     std::string waits_for;         ///< the label of its answer
     const Pane* pane = nullptr;    ///< or the program that it runs
+    const Pane* shell = nullptr;   ///< the one that its steps for a shell go to
+    bool in_shell = false;         ///< and some of them are at it there now
     bool for_kit = false;          ///< or what the kit does for it
-    bool under_way() const { return !waits_for.empty() || pane || for_kit; }
+    bool under_way() const { return !waits_for.empty() || pane || in_shell || for_kit; }
   };
   void look_at_chain();
   void chain_is_under_way(const Resolved& r);
@@ -546,13 +565,20 @@ private:
   struct ForShell {
     std::string id, from, odd; ///< no id: it is none of the desk's
     bool enters = false;       ///< the person said "run it": it is entered once it stands there as it was sent
+    /// All of them were seen, and run with one press: each once the one before ended well, and after one that did not none. One of them
+    /// may have several rows: these are typed one after the other, as the shell asks for more.
+    bool whole = false, of_chain = false; ///< `of_chain`: words of WeaverOS's may come after it
+    std::size_t row = 0;
+    std::uint64_t prompts = 0; ///< how often the shell had come to its prompt when the last Enter went
+    std::uint64_t entered = 0; ///< and in which row that was, of all that it ever had: what comes under it is what came of it
     std::vector<std::string> lines;
     std::size_t at = 0; ///< which of them it is about now
     enum class Is {
       Coming, ///< the shell is not at its prompt yet
       Typed,  ///< and is not to be read there yet
       Stands,
-      Runs    ///< the one before was entered, and this one comes at the next prompt
+      More,   ///< one of its rows was entered, and the shell asks for the next
+      Runs    ///< the one before was entered, and this one comes at the next prompt; or, `whole`, this one runs
     } is = Is::Coming;
     std::chrono::steady_clock::time_point since{}, still{}; ///< so for how long; and the screen
     std::uint64_t seen = 0;
@@ -560,14 +586,20 @@ private:
   };
   void for_shell(const Handed& h);
   void to_shell(const std::vector<std::string>& lines, const std::string& from, bool enters = false); ///< no lines: only a shell
+  void run_in_shell(std::vector<std::string> steps, const std::string& from, bool of_chain);
   void into_shell(std::optional<ForShell> l, const std::filesystem::path& in);
   void look_at_lines(Tab& tab);
+  void look_at_steps(Tab& tab);
+  void steps_end(Tab& tab, bool good, const std::string& why = {});
+  void leave_shell(Tab& tab); ///< it stands at its prompt with nothing typed: `exit`, and its tab goes with it
+  static std::string nth_row(const std::string& line, std::size_t row, bool* last = nullptr);
   void shell_hears(Tab& tab, const std::vector<Stroke>& strokes);
   void tell_of(const ForShell& l, const char* is, const std::string& why = {});
   void lines_gone(Tab& tab); ///< none of them comes to anything any more
   /// Whether it stands at its prompt with nothing behind that, and in which folder, where that can be told.
   static bool at_prompt(const Tab& tab, std::string* folder = nullptr);
   std::string foot(const Tab& tab, bool* look) const; ///< the row under it, while it has lines
+  std::string foot_of_shell(const Tab& tab) const;    ///< and while it has none
   // ---- a newer terminal in this one's place (again.hpp) ----
   bool newer_is_built() const;
   void begin_again();            ///< once nothing is under way
@@ -768,6 +800,10 @@ private:
     bool shell = false; ///< opened for a line of the desk's
     std::string prompt; ///< what stood before the first of them
     std::optional<ForShell> lines;
+    std::string verdict;  ///< what went wrong in it, until the person goes on there
+    bool leaves = false;  ///< it was told to end
+    bool for_it = false;  ///< opened for what was clicked: it goes by itself once that has ended well
+    std::optional<std::chrono::steady_clock::time_point> done{}; ///< since when that is so
   };
   std::vector<Tab> _tabs;
   int _front = -1;

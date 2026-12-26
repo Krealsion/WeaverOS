@@ -89,36 +89,64 @@ public:
   std::vector<Thing> all(bool whole) {
     if (_words.size() > most_words) return {};
     if (whole) {
-      if (const std::string line = trimmed(_words); !line.empty() && _words.find('\n') == std::string::npos) (void)line_at(_words.find_first_not_of(" \t"), line, 0, false);
+      if (const std::string line = trimmed(_words); !line.empty() && _words.find('\n') == std::string::npos) (void)line_at(_words.find_first_not_of(" \t"), line, false);
       return std::move(_out);
     }
     Fence fence;
-    bool half = false; // the row before was only the beginning of a line
+    std::vector<BlockRow> rows; // of the block that is open
+    const auto shut = [&](bool whole) {
+      if (fence.lines) block(rows, fence.shell, whole);
+      else
+        for (const BlockRow& r : rows) sentence(r.at, r.words);
+      rows.clear();
+    };
     for (std::size_t at = 0; at <= _words.size() && _out.size() < most_things;) {
       const std::size_t end = std::min(_words.find('\n', at), _words.size());
       const std::string row = _words.substr(at, end - at);
-      if (turns(fence, row)) half = false, ++_runs;
-      else if (fence.open && fence.lines) half = block_row(at, row, half, fence);
+      const bool was = fence.open;
+      if (Fence now = fence; turns(now, row)) {
+        if (was) shut(true);
+        fence = now;
+      } else if (fence.open) rows.push_back({at, row});
       else sentence(at, row);
       at = end + 1;
     }
+    shut(false); // one that never ended may be cut off there: its rows are what they are, and it is no one thing
     std::ranges::stable_sort(_out, {}, &Thing::at);
-    alone();
     return std::move(_out);
   }
 
 private:
-  /// One row of a block. Whether it goes on in the next.
-  bool block_row(std::size_t at, const std::string& row, bool half, const Fence& fence) {
-    const std::size_t from = prompt_before(row);
+  void block(std::vector<BlockRow>& rows, bool for_a_shells, bool whole) {
+    for (BlockRow& r : rows) { // what somebody copied it from a prompt with is no part of it
+      const std::size_t from = prompt_before(r.words);
+      if (from > r.words.size() || r.words.substr(0, from).find_first_not_of(' ') == std::string::npos) continue;
+      r.at += from, r.words.erase(0, from);
+    }
+    const Block is = block_of(rows, for_a_shells, {_eyes.command, [](const std::string& line) { return for_a_shell(line) || (!as_on_linux && line.starts_with('$')); }, _eyes.elsewhere});
+    if (is.is == Block::Is::None) return;
+    const bool filled = std::ranges::none_of(is.steps, [](const Step& s) { return has_a_blank(s.line); }); // one with `<name>` in it is there to be read
+    if (is.is == Block::Is::Whole && filled && whole) {
+      const Step &first = is.steps.front(), &last = is.steps.back();
+      if (is.steps.size() == 1 && !first.shell) return _out.push_back({Kind::Command, first.at, first.size, first.line});
+      Thing all{Kind::Block, first.at, last.at + last.size - first.at, {}, is.steps};
+      for (const Step& s : is.steps) all.line += (all.line.empty() ? "" : "\n") + s.line;
+      return _out.push_back(std::move(all));
+    }
+    bool half = false; // the row before was only the beginning of a line
+    for (const BlockRow& r : rows) half = one_row(r.at, r.words, half, for_a_shells);
+  }
+
+  /// One row of a block that is no whole one. Whether it goes on in the next.
+  bool one_row(std::size_t at, const std::string& row, bool half, bool for_a_shells) {
+    const std::size_t from = std::min(row.find_first_not_of(' '), row.size());
     std::string line = row.substr(from);
     while (!line.empty() && (line.back() == ' ' || line.back() == '\t' || line.back() == '\r')) line.pop_back();
     if (line.empty() || line.front() == '#') return false;
     _quote = leaves_a_quote(line, half && _quote);
     const bool on = _quote || std::string_view("\\`^|,({&").contains(line.back());
-    // What is no whole line, or none at all, stands between: what comes after it is not what follows on what was before.
-    if (half || on || next_goes_on(at + row.size() + 1, row)) return ++_runs, on;
-    if (!line_at(at + from, line, _runs, fence.shell)) ++_runs, sentence(at, row);
+    if (half || on || next_goes_on(at + row.size() + 1, row)) return on; // half of a line is none
+    if (!line_at(at + from, line, for_a_shells)) sentence(at, row);
     return false;
   }
   /// The next row is the rest of this one: it is set in further, or begins as only the rest of a line can.
@@ -131,13 +159,13 @@ private:
   }
 
   /// A line of ours or a shell's, where it is just what it looks like. Whether it was one.
-  bool line_at(std::size_t at, const std::string& line, int block, bool shell) {
+  bool line_at(std::size_t at, const std::string& line, bool shell) {
     if (!as_it_looks(line) || has_a_blank(line) || goes_on(line) || _eyes.elsewhere(line)) return false;
     const std::string first = program_in(line);
     if (first == "root") return false;
-    if (_eyes.command(line)) return _out.push_back({Kind::Command, at, line.size(), line, block}), true;
+    if (_eyes.command(line)) return _out.push_back({Kind::Command, at, line.size(), line}), true;
     if (!for_a_shell(line) && !shell) return false;
-    return _out.push_back({Kind::Shell, at, line.size(), line, block}), true;
+    return _out.push_back({Kind::Shell, at, line.size(), line}), true;
   }
 
   void sentence(std::size_t at, const std::string& row) {
@@ -148,7 +176,7 @@ private:
       if (close == std::string::npos) break;
       const std::string inside = row.substr(open + many, close - open - many), line = trimmed(inside);
       const std::size_t from = open + many + (line.empty() ? 0 : inside.find(line));
-      if (many == 1 && !line.empty() && !line_at(at + from, line, 0, false)) path_at(at + from, line);
+      if (many == 1 && !line.empty() && !line_at(at + from, line, false)) path_at(at + from, line);
       std::fill(rest.begin() + std::ptrdiff_t(open), rest.begin() + std::ptrdiff_t(close + many), '`');
       open = row.find('`', close + many);
     }
@@ -184,20 +212,13 @@ private:
     const bool theirs = as_on_linux && path.size() > 1 && path[0] == '/' && path[1] != '/';
     if (as_on_linux ? !theirs : !ours) return;
     if (!as_it_looks(path) || path.find_first_of("<>\"|?*`", 0) != std::string::npos || path.find(':', 2) != std::string::npos || _eyes.elsewhere("\"" + path + "\"")) return;
-    if (_eyes.there(path).value_or(false)) _out.push_back({Kind::File, at, path.size(), path, 0});
-  }
-
-  /// A block with one line in it is no block.
-  void alone() {
-    for (Thing& t : _out)
-      if (t.block && std::ranges::count_if(_out, [&](const Thing& o) { return o.block == t.block && o.kind == t.kind; }) == 1) t.block = 0;
+    if (_eyes.there(path).value_or(false)) _out.push_back({Kind::File, at, path.size(), path});
   }
 
   const std::string& _words;
   const Eyes& _eyes;
   std::vector<Thing> _out;
   bool _quote = false; ///< one is open from a row before
-  int _runs = 0; ///< of rows that belong together, by their number
 };
 } // namespace
 
@@ -227,20 +248,12 @@ bool as_it_looks(const std::string& line) {
 
 std::vector<Thing> things_in(const std::string& words, const Eyes& eyes, bool whole) { return Finder(words, eyes).all(whole); }
 
-std::vector<std::string> after(const std::vector<Thing>& all, const Thing& one) {
-  std::vector<std::string> out;
-  if (one.block)
-    for (const Thing& t : all)
-      if (t.block == one.block && t.kind == one.kind && t.at > one.at) out.push_back(t.line);
-  return out;
-}
-
-std::vector<const char*> deeds_of(const Thing& one, bool more) {
+std::vector<const char*> deeds_of(const Thing& one) {
   switch (one.kind) {
   case Kind::Command:
-    if (more) return {"put-it", "run-it", "run-all", "what-is-it", "name-it", "key-it", "copy-it"};
     return {"put-it", "run-it", "what-is-it", "name-it", "key-it", "copy-it"};
-  case Kind::Shell: return {"put-it", "run-in-tab", "what-is-it", "name-it", "copy-it"};
+  case Kind::Shell: return {"see-it", "put-it", "what-is-it", "name-it", "copy-it"};
+  case Kind::Block: return {"see-it", "put-it", "copy-it"};
   default: return {"show-it", "in-folder", "copy-it"};
   }
 }

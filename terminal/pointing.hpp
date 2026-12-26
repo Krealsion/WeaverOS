@@ -47,7 +47,6 @@ struct Hands {
   struct Pointed {
     Thing thing;
     std::string from;
-    int nth = 1, of = 1;   ///< of the rows that belong together
     zen::Rectangle box;    ///< where it stands in the window, with all its rows
     std::chrono::steady_clock::time_point since{}, seen{};
     bool quiet = false;    ///< it was clicked: the card has said what it had to say

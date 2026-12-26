@@ -7,6 +7,7 @@
 // The words are somebody else's. Whatever an eye would miss in a line makes it no thing at all: signs that do not show or that
 // turn the direction, letters that look like others, a gap that pushes the rest out of sight, a line that is only half of one.
 
+#include "block.hpp"
 #include "line.hpp"
 
 #include <cstddef>
@@ -21,12 +22,13 @@ struct Thing {
   enum class Kind {
     Command, ///< a line of WeaverOS's
     Shell,   ///< a line for PowerShell, or the person's shell
-    File     ///< a file or a folder that is there
+    File,    ///< a file or a folder that is there
+    Block    ///< what stands between two fences: its steps, in their order. A single word of WeaverOS's is a Command there too
   };
   Kind kind = Kind::Command;
   std::size_t at = 0, size = 0; ///< in the words
   std::string line;             ///< what would be done, or the whole path
-  int block = 0;                ///< of rows that belong together: the same number, in their order; 0: it stands alone
+  std::vector<Step> steps = {}; ///< of a Block; its line is all of them, each in a row of its own
   bool operator==(const Thing&) const = default;
 };
 
@@ -42,11 +44,8 @@ std::vector<Thing> things_in(const std::string& words, const Eyes& eyes, bool wh
 
 /// Whether a line is just what it looks like.
 bool as_it_looks(const std::string& line);
-/// The rows that come after this one in its block and are of its kind.
-std::vector<std::string> after(const std::vector<Thing>& all, const Thing& one);
-
-/// What can be done with it, by the names that actions.hpp has, the first of them by a click. `more`: others come after it.
-std::vector<const char*> deeds_of(const Thing& one, bool more = false);
+/// What can be done with it, by the names that actions.hpp has, the first of them by a click.
+std::vector<const char*> deeds_of(const Thing& one);
 
 /// Whether a line is sound on any day: with a session there, and every program. A sentence is none, and nor is `root`, which is
 /// opened by one's own hand alone.

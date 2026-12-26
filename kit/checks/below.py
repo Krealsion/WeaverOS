@@ -24,6 +24,7 @@ QUIET = {"WEAVEROS_SET_SOUND": "no", "SDL_AUDIO_DRIVER": "dummy"}
 u, k = apart.u, C.WinDLL("kernel32")
 ACTIVATE, MOUSEACTIVATE, LET_GO, CLICKED_BY_NOBODY = 0x06, 0x21, 0x202, 1
 u.CreateWindowExW.restype = W.HWND
+MOST = (1500, 900)  # over more than half of the desk, on a screen of 1920 by 1080: it is not seen any more, and the hotkey fetches it
 STAYS = 0x13  # neither moved, nor made another size, nor given the keys
 
 
@@ -113,6 +114,11 @@ class Desk(Part):
             pair()
         self.there(do)
 
+    def key(self):
+        """The hotkey, by somebody who has seen what came of it before: what is pressed sooner is dropped."""
+        time.sleep(0.4)
+        self.t.hotkey()
+
     def has_keys(self, what):
         self.t.send(5, str(self.handle(what) or 0))
 
@@ -139,7 +145,7 @@ class Desk(Part):
 
     def another(self, x, y, w, h, title=OTHERS):
         """A window of another program's: this one."""
-        self.there(lambda: u.CreateWindowExW(0, "STATIC", title, 0x10CF0000, x, y, w, h, None, None, None, None))
+        self.handle_of_another = self.there(lambda: u.CreateWindowExW(0, "STATIC", title, 0x10CF0000, x, y, w, h, None, None, None, None))
         self.rises(title)
 
     def windows(self):
@@ -189,15 +195,15 @@ def order(p):
     p.that("a second one comes over the first", p.lies("two", "one", "desk"), p.order())
     p.rises("one")
     p.that("one that is clicked comes over the other, and the desk stays", p.lies("one", "two", "desk"), p.order())
-    p.another(90, 80, 700, 500)
+    p.another(90, 80, *MOST)
     p.has_keys(OTHERS)
     was = p.box(OTHERS)
     p.that("another program's lies over all of it", p.lies(OTHERS, "one", "two", "desk"), p.order())
-    t.hotkey()
+    p.key()
     p.that("the hotkey fetches the desk with all of ours over it, in their order", p.lies("one", "two", "desk", OTHERS), p.order())
-    t.hotkey()
+    p.key()
     p.that("and puts all of it away together", p.lies(OTHERS), p.order())
-    t.hotkey()
+    p.key()
     p.that("and all are there again, as they lay", p.lies("one", "two", "desk", OTHERS), p.order())
     p.that("nothing was done to the other program's", p.box(OTHERS) == was, (p.box(OTHERS), was))
 
@@ -215,7 +221,7 @@ def order(p):
     p.that("as a strip it lies in front of all, as ever", p.lies("desk", OTHERS, "one", "two"), p.order())
     t.key(apart.ESCAPE)
     p.that("and goes alone", p.lies(OTHERS, "one", "two"), p.order())
-    t.hotkey()
+    p.key()
     t.key(F11)
     p.that("over the whole screen again it is below", p.lies("one", "two", "desk", OTHERS), p.order())
 
@@ -231,43 +237,58 @@ def whole(p):
     p.rises("one")
     p.has_keys("one")
     p.that("one that covers all of it lies over it, as any does", p.lies("one", "two", "desk"), p.order())
-    t.hotkey()
+    p.key()
     p.that("the hotkey fetches the desk from under it", p.lies("two", "desk", "one"), p.order())
-    t.hotkey()
+    p.key()
     p.that("and then puts all away", t.until(lambda: p.order() == []), p.order())
-    t.hotkey()
+    p.key()
     p.that("and has the desk in sight again", p.lies("two", "desk", "one"), p.order())
     t.enter("launch one", sees="is open already")
     p.that("asked for by its name it is there again", p.lies("one", "two", "desk"), p.order())
+    t.put_window(one, x0 + 60, y0 + 50, x1 - x0 - 120, y1 - y0 - 100)
+    t.until(lambda: p.box("one")[0] == x0 + 60)
+    p.key()
+    p.that("a large one, that leaves an edge of the desk, is the desk's: one press puts all of it away", t.until(lambda: p.order() == [], 3), p.order())
+    p.key()
+    p.that("and one brings it back", p.lies("one", "two", "desk", seconds=3), p.order())
     t.put_window(one, x1 + 40, y1 + 40, 400, 300)
     p.has_keys("one")
     t.until(lambda: p.box("one")[0] == x1 + 40)
-    t.hotkey()
+    p.key()
     p.that("one beside the desk goes with it", t.until(lambda: p.order() == []), p.order())
-    t.hotkey()
+    p.key()
     p.that("and comes with it", t.until(lambda: sorted(p.order()) == ["desk", "one", "two"] and p.order()[-1] == "desk"), p.order())
     # A session that is long at something, as one that loads a game: whoever presses the key does not wait for it.
     trial.suspend(p.pid, True)
     try:
-        t.hotkey()
+        p.key()
         gone = t.until(lambda: "desk" not in p.order(), 1)
-        t.hotkey()
+        p.key()
         began = time.monotonic()
         back = t.until(lambda: "desk" in p.order(), 1)
         p.that("while the session stands still the desk goes and comes all the same", gone and back, (gone, back, time.monotonic() - began))
     finally:
         trial.suspend(p.pid, False)
     p.that("and its windows come over it once it goes on", t.until(lambda: sorted(p.order()) == ["desk", "one", "two"] and p.order()[-1] == "desk"), p.order())
-    p.another(90, 80, 700, 500)
+    p.another(90, 80, *MOST)
     p.has_keys(OTHERS)
     was = p.order()[1:]
     trial.suspend(p.pid, True)
     try:
-        t.hotkey()
+        p.key()
         p.that("fetched meanwhile it comes over another program's at once", t.until(lambda: p.order()[:1] == ["desk"] and OTHERS in p.order(), 1), p.order())
     finally:
         trial.suspend(p.pid, False)
     p.that("and they over it, in their order, as soon as they can", p.lies(*was, OTHERS), (p.order(), was))
+    p.there(lambda: u.SetWindowPos(W.HWND(p.handle_of_another), None, 0, 0, 600, 400, 0x16))  # no more than a corner is under it
+    p.rises(OTHERS)
+    p.has_keys(OTHERS)
+    p.lies(OTHERS, *was)
+    before = p.box(OTHERS)
+    p.key()
+    p.that("under a small window of another program's one still sees it: one press puts all of it away, though the keys are there", p.lies(OTHERS, seconds=3), p.order())
+    p.key()
+    p.that("and the next brings it back as it lay, the other program's where it was", p.lies(*was, OTHERS, seconds=3) and p.box(OTHERS) == before, (p.order(), p.box(OTHERS), before))
 
 
 def stands(p):
@@ -306,9 +327,9 @@ def stands(p):
         t.until(lambda: p.handle("one") is None)
         p.opens("one")
         p.that("also on another screen", p.box("one") == (x, y, x + size[0], y + size[1]), (p.box("one"), others[-1]))
-        t.hotkey()
+        p.key()
         t.until(lambda: p.order() == [])
-        t.hotkey()
+        p.key()
         p.that("from which it goes and to which it comes with the desk", t.until(lambda: p.order()[-1:] == ["desk"] and len(p.order()) == 3) and p.box("one")[:2] == (x, y), (p.order(), p.box("one")))
         t.put_window(p.handle("one"), 61, 73, *size)
         until(lambda: abs(kept().get("one", {}).get("x", 0) - 61) < 20, 5)
@@ -350,9 +371,9 @@ def known(p):
     t.enter("drive ticks put-away", sees="ticks: put-away")
     p.that("one that is put away is down", p.lies("one", "desk") and t.until(lambda: p.over()["ticks"] == (True, False)), (p.order(), p.over()))
     p.that("and the session knows it", p.windows()["ticks"]["away"] and not p.windows()["one"]["away"], p.windows())
-    t.hotkey()
+    p.key()
     t.until(lambda: p.order() == [])
-    t.hotkey()
+    p.key()
     p.that("fetched with all the others it stays down", p.lies("one", "desk"), p.order())
     t.enter("drive ticks show", sees="ticks: show")
     p.that("shown, it is over all again", p.lies("ticks", "one", "desk") and t.until(lambda: p.over()["ticks"] == (False, True)), (p.order(), p.over()))
@@ -361,14 +382,14 @@ def known(p):
         return next((float(w.split(": ")[1]) for w in p.s.guest("read", "ticks").splitlines() if w.startswith("Seconds: ")), -1)
     before = seconds()
     p.that("it goes on while it is seen", until(lambda: seconds() > before + 0.5, 6), (before, seconds()))
-    t.hotkey()
+    p.key()
     t.until(lambda: p.order() == [])
     time.sleep(0.3)
     before = seconds()
     time.sleep(1.5)
     p.that("while all is put away it stands still", seconds() - before < 0.1, (before, seconds()))
     p.that("and is not down for that", not p.windows()["ticks"]["away"], p.windows())
-    t.hotkey()
+    p.key()
     t.until(lambda: p.order()[-1:] == ["desk"])
     p.that("and goes on as it is fetched", until(lambda: seconds() > before + 0.3, 6), (before, seconds()))
 
@@ -395,10 +416,10 @@ def bar(p):
         p.clicked(at["x"], at["y"])
     press("ticks")
     p.that("a click on the one in front puts it down, though the click itself took the keys from it", p.lies("one", "desk") and t.until(lambda: items()[named["ticks"]] == (True, False)), (p.order(), items()))
-    t.hotkey()
+    p.key()
     t.until(lambda: p.order() == [])
     p.that("away with all the others nothing else is down", items()[named["one"]][0] is False, items())
-    t.hotkey()
+    p.key()
     p.lies("one", "desk")
     press("ticks")
     p.that("another brings it back, over all, with the keys", p.lies("ticks", "one", "desk") and t.until(lambda: items()[named["ticks"]] == (False, True)), (p.order(), items()))
@@ -438,14 +459,14 @@ def asked(p):
     asks = "WeaverOS asks you"
     t.enter("load one %s" % p.s.lib(PIECE, "one.dll"), sees="load one")
     p.that("the dialog is over the desk", p.lies(asks, "desk", seconds=15), p.order())
-    p.another(90, 80, 700, 500)
+    p.another(90, 80, *MOST)
     p.has_keys(OTHERS)
-    t.hotkey()
+    p.key()
     p.that("and over what is fetched", p.lies(asks, "desk", OTHERS), p.order())
     p.clicked(p.box("desk")[2] // 2, p.box("desk")[3] - 90)
     time.sleep(0.3)
     p.that("and after a click there", p.order() == [asks, "desk", OTHERS], p.order())
-    t.hotkey()
+    p.key()
     p.that("it stays when all is put away, as it waits for an answer", p.lies(asks, OTHERS), p.order())
 
 

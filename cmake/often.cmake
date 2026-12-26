@@ -6,8 +6,9 @@ function(weaveros_often target)
   if(CMAKE_DISABLE_PRECOMPILE_HEADERS)
     return()
   endif()
-  if(ARGN)
-    target_precompile_headers(${target} REUSE_FROM ${ARGN}) # which is compiled with the same words
+  get_target_property(type ${target} TYPE)
+  if(ARGN AND (MSVC OR NOT type STREQUAL "EXECUTABLE")) # GCC compiles a program with other words than a library, and takes nothing from one
+    target_precompile_headers(${target} REUSE_FROM ${ARGN})
   else()
     target_precompile_headers(${target} PRIVATE
       <algorithm> <array> <atomic> <charconv> <chrono> <cmath> <condition_variable> <cstdint> <cstdio> <cstdlib> <cstring> <ctime> <deque>

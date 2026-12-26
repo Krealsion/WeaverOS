@@ -67,6 +67,7 @@ universe make <name> [from own|shared] [branch <ref>] [pieces <a,b>|none] [windo
 universe list | status|start|stop|drop <name>
 on own|shared|<name>|<home> <line>               a line to another session
 alias <phrase> = <line>                          a phrase of your own
+map who|cost|silent|message|touches <what> [--in <folder>]    a question to the source of a program (kit/map/README.md)
 missing <what you needed>                        what this tool lacks, counted for everyone
 ```
 

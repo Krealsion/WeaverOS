@@ -36,6 +36,7 @@ python kit/guest/guest.py --as ada read garden
 | `store-put`, `store-get`, `store-keys`, `store-drop` | your own private space in the session |
 | `who [<name>]` | who is here, or what one of them is and may say |
 | `log`, `log find <words>`, `show <n>`, `follow`, `note <words>` | the shared log, which every guest reads and may note in; `--of <person>` is a person's own, for them and its readers |
+| `map who`, `cost`, `silent`, `message`, `touches` | a question to [the source of a program](../map/README.md): yours, or WeaverOS's. No session is needed for it, and no `--as` |
 | `hold <agent>` | a person's word alone: turn an agent away until they lift it, which they do as root in the terminal; on Linux by `lift <agent>`, which the session's dialog asks about |
 | `presses`, `presses allow`, `presses refuse` | on Linux, whether the session's dialog takes what a program presses in it. `allow` is a person's word alone, that they have [seen the warning](../../docs/linux.md#the-dialog) |
 | `approvals list`, `wait`, `seed-running` | what waits for the person, and waiting for their answer |

@@ -22,6 +22,7 @@ prints the answer and leaves. The words are the session's own (`session/living.h
     python guest.py ... who [<name>]
     python guest.py ... log [<how many>] [--of <person>]
     python guest.py ... log find "<words>" | show <n> | follow | note "<words>"  [--of <person>]
+    python guest.py map who|cost|silent|message|touches <what> [--in <project's folder>]
     python guest.py ... hold <agent>|all ["<why>"]
     python guest.py ... lift <name>
     python guest.py ... presses [allow | refuse]
@@ -309,6 +310,7 @@ def parser():
     sub.add_parser("lift", help="a person's word: lift a hold or a denial. On Linux the session's dialog asks whether it is to be; on Windows it is root's, and this says how").add_argument("name")
     pr = sub.add_parser("presses", help="whether the session's dialog on Linux takes what a program presses in it; `allow` is a person's word that they have seen its warning, and `refuse` takes that back")
     pr.add_argument("how", nargs="?", default="", choices=["", "allow", "refuse"])
+    sub.add_parser("map", add_help=False, help="a question to the source of a program, for which no session is needed: `map -h`").add_argument("words", nargs=argparse.REMAINDER)
     sub.add_parser("take-pass", help="put a pass the person made into this account's own folder").add_argument("file")
     sd = sub.add_parser("shutdown", help="end the session; its keeper starts it again")
     sd.add_argument("why")
@@ -641,8 +643,17 @@ def take_pass(file):
     return main(["--as", name, "status"])
 
 
+def ask_the_map(words):
+    """What the source of a program says to a question (kit/map), with no session asked."""
+    sys.path.insert(0, os.path.join(where.REPO, "kit", "map"))
+    import map as asks
+    return asks.main(words)
+
+
 def main(argv=None):
     args = parser().parse_args(argv)
+    if args.command == "map":
+        return ask_the_map(args.words)
     if args.command == "take-pass":
         return take_pass(args.file)
     c = connect(args)

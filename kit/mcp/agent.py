@@ -24,6 +24,7 @@ terminal and the guest tool already use, after the aliases have made common phra
     report [toc | read|edit|append <section> | of <who>]    your report; `docs new` begins it
     docs [list | toc <doc> | read <doc>[#<section>] | search <words> | ...]  the manuals
     universe make <name> [...] | list | status|start|stop|drop <name>        a copy of the session, apart
+    map who|cost|silent|message|touches <what> [--in <folder>]    a question to the source of a program: `map -h`
     missing <what you needed>                        what this tool lacks, counted for everyone
     loom start [windowed] | stop | status | update    your own Loom, kept apart by the keeper
     alias <phrase> = <line>                          a phrase of your own, kept in your own Loom
@@ -703,6 +704,8 @@ class Agent(object):
             return self.log(rest)
         if verb == "missing":
             return self.missing(rest)
+        if verb == "map":
+            return self._map([t for t, _ in toks[1:]])
         if verb == "learn":
             return self.learn(rest)
         if verb in ("help", "?"):
@@ -730,6 +733,15 @@ class Agent(object):
         if not ok:
             raise Said("refused or not answered:\n" + out)
         return out
+
+    def _map(self, words):
+        """A question to the source of a program: of the agent's own checkout, unless the line names another by `--in`."""
+        if words and not {"--in", "-h", "--help"} & set(words) and os.path.isfile(os.path.join(self.checkout, "CMakeLists.txt")):
+            words = [*words, "--in", self.checkout]
+        out, code = _caught(lambda: guest.ask_the_map(words))
+        if code not in (0, 1):  # 1: it touches more than was said, which is an answer
+            raise Said(out.strip().removeprefix("map: "))
+        return out.rstrip()
 
     def _loom_word(self, verb, rest, home):
         m = re.match(r"@(\S+)\s+(\S+)\s*(.*)$", rest, re.S)

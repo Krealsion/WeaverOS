@@ -94,6 +94,7 @@ Kept row_of(const Version& v) {
   row["from"] = v.from, row["sum"] = v.sum, row["by"] = v.by, row["at"] = v.at;
   if (!v.repo.empty()) row["repo"] = v.repo, row["release"] = v.release;
   if (v.own) row["own"] = true;
+  if (!v.other.empty()) row["other"] = v.other, row["other_build"] = v.other_build;
   return row;
 }
 Version version_at(const Kept& all, const char* name) {
@@ -104,6 +105,7 @@ Version version_at(const Kept& all, const char* name) {
   v.n = int(n->as_whole().value_or(0)), v.boxed = boxed && boxed->as_bool().value_or(false), v.own = own && own->as_bool().value_or(false);
   v.version = text_at(*row, "version"), v.about = text_at(*row, "about"), v.source = text_at(*row, "source"), v.library = text_at(*row, "library"), v.build = text_at(*row, "build");
   v.from = text_at(*row, "from"), v.sum = text_at(*row, "sum"), v.by = text_at(*row, "by"), v.at = text_at(*row, "at"), v.repo = text_at(*row, "repo"), v.release = text_at(*row, "release");
+  v.other = text_at(*row, "other"), v.other_build = text_at(*row, "other_build");
   return v;
 }
 
@@ -210,7 +212,7 @@ void Folder::clear() {
       const Kept* as = all->find("as_it_was");
       a.as_it_was = as && as->as_bool().value_or(false);
     }
-    const auto whole = [](const Version& v) { return !v || (!v.library.empty() && utf8(path_of(v.library).filename()) == v.library); };
+    const auto whole = [](const Version& v) { return !v || (!v.library.empty() && utf8(path_of(v.library).filename()) == v.library && (v.other.empty() || utf8(path_of(v.other).filename()) == v.other)); };
     if ((!a.now && !a.next) || !whole(a.now) || !whole(a.before) || !whole(a.next)) a = App{.name = name, .trouble = "what " + utf8(each / "app.json") + " says of it cannot be read"};
     else tidy(a);
     _all.push_back(std::move(a));
@@ -305,7 +307,8 @@ Unpacked Folder::unpack(const fs::path& zip, std::stop_token stop) const {
   }
   u.in = staged;
   v.build = loom::file_content_id_or_empty(utf8(staged / "1" / v.library)), v.boxed = is_boxed(staged / "1" / v.library);
-  if (v.build.empty() || v.sum.empty()) return no("what was unpacked cannot be read");
+  if (has(".wasm") && has(native)) v.other = u.name + native, v.other_build = loom::file_content_id_or_empty(utf8(staged / "1" / v.other)); // it runs once its person lets it out of its box
+  if (v.build.empty() || v.sum.empty() || (!v.other.empty() && v.other_build.empty())) return no("what was unpacked cannot be read");
   return u;
 }
 

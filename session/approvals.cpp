@@ -336,7 +336,8 @@ void Session::ask_person(Request& r) {
                      "If allowed, its code runs inside the session's process, and can do on this machine whatever you "
                      "can. On the session's bus it may say " + bus_words(r) + ".";
   if (!version.empty() && has_another(r.name)) q.deny = "Refuses this version. The one there is stays, and may run as before"; // apps.cpp, said_no
-  q.content += !q.deny.empty() ? "\nDeny refuses this version, and the one there is stays."
+  q.content += r.trusts ? "\nDeny leaves it in its box."
+               : !q.deny.empty() ? "\nDeny refuses this version, and the one there is stays."
                    : "\nDeny refuses it, this build and any other, now and after restarts, until you lift it" +
                          std::string(RootPipe::there ? " as root: `root`, then `lift " : ": `lift ") + r.name + "`.";
   if (!r.wants.empty()) q.content += "\nIt says that it wants to " + r.wants + ". A yes lets it run, and gives it none of that.";
@@ -344,6 +345,11 @@ void Session::ask_person(Request& r) {
   q.rebuilds = std::format("Allow its rebuilds until {}\nAny {}build of '{}' that {} loads, for 24 "
                            "hours; it is asked again after",
                            at_text(now_seconds() + day, "%Y-%m-%d %H:%M"), r.boxed ? "BOXED " : "", r.name, r.owner);
+  if (r.trusts) {
+    q.rebuilds.clear(); // it is for this one, and for no other
+    q.allow = "Yes, I trust who made it\nThis version alone runs without its box from now on";
+    q.deny = "It goes on in its box, and nothing is held against it";
+  }
   q.notify = r.asker + " asks to run '" + r.name + "'. Choose in the dialog.";
   if ((q.first = first_look(r))) q.notify = q.first.bold + " WeaverOS asks you in a window.";
   r.question = q.id;
@@ -505,6 +511,10 @@ void Session::approvals_turn() {
                            : "the answer about '" + about.name + "' could not be recorded: " + why, !put);
       continue;
     }
+    if (it->trusts && !allowing) {
+      stays_in_its_box(*it, hand);
+      continue;
+    }
     if (a.choice == Choice::NotNow) {
       it->question = 0;
       const std::string words = "the person put '" + it->name +
@@ -573,7 +583,11 @@ bool Session::decide(Request r, Choice choice, const std::string& how, Asked sho
     switch (r.kind) {
     case Request::Kind::Piece: ok = load(r.load, r.owner, nullptr, words); break;
     case Request::Kind::Weave: ok = load_weave(r.weave, r.owner, words); break;
-    case Request::Kind::Reload: ok = reload(r.name, r.reload_path, nullptr, words, r.owner); break;
+    case Request::Kind::Reload:
+      _trusting = r.trusts;
+      ok = reload(r.name, r.reload_path, nullptr, words, r.owner);
+      _trusting = false;
+      break;
     case Request::Kind::Core: {
       fs::path kept;
       ok = may_hand_over(path_of(r.file), r.asker, &kept, words);

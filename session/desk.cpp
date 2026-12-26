@@ -76,6 +76,7 @@ void Windows::on(const zen::msg::WindowWish& m, loom::Mail& mail) {
   zen::msg::WindowWish wish = m;
   // Whose window it is stands before what it calls itself, where nothing it says can hide it.
   if (p->boxed) wish.title = same_name(m.title, p->name) ? m.title + ", boxed" : p->name + ", boxed: " + short_of(as_said(m.title), 120);
+  else if (_s->is_out_of_its_box(p->name)) wish.title = short_of(as_said(m.title), 120) + ", out of its box";
   try {
     if (!p->screen->wished() && _s->was_put_away(p->name)) p->screen->on(zen::msg::WindowWays{.hide = true}, mail); // it is made, and not shown
     p->screen->on(wish, mail), p->title = wish.title;

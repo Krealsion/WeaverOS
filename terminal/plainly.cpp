@@ -94,6 +94,11 @@ const std::map<std::string, std::function<Row(Saying&)>>& sentences() {
          return s.is("as_it_was") ? Row{goes + ", and to what it kept then: what was done in it since is gone", "nobody brings that back"}
                                   : Row{goes + ", with what it keeps now", "nobody asks you about one that you had allowed; `back " + name + "` once more returns to this one"};
        }},
+      {"trust", [](Saying& s) {
+         const std::string name = s.of("name");
+         return s.is("back") ? Row{"puts " + name + " back into its box, with what it keeps", "it can do less there, so nobody asks you"}
+                             : Row{"lets " + name + " out of its box: it can do then whatever a program on this PC can", "WeaverOS asks you first; `trust " + name + " back` puts it into it again"};
+       }},
       {"move", [](Saying& s) {
          const std::string name = s.of("name"), where = s.raw("to") == "back" ? (void)s.of("to"), std::string("back to where it was") : "to " + s.of("to");
          if (!s.is("now")) return Row{"shows what moving the folder of " + name + " " + where + " would do", "nothing is done until `now` stands at the end"};

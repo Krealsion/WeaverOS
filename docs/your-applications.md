@@ -97,6 +97,19 @@ Was the other better? `back garden` returns to it, with what is kept now, and `b
 the newer one has spoiled what was kept, `back garden --as-it-was` gives back what there was when it came. What you did
 since then is gone with that, but for the pictures of its window. `back` asks you nothing, as you had that very one; when an agent says it, you are asked. The version before is there until the next newer one comes.
 
+## Out of its box
+
+A package can bring two builds of the same version: one for the box, and one that is a program. What runs once you put it in is the one in the box. Where there is another, `apps garden` says so, and `trust garden` lets it out.
+
+That is worth thinking about. **Out of its box it can do on this PC whatever you can**: read and delete your files, use the internet, start other programs. A window of the session asks you, and says where it is from. `Enter` leaves it in its box, and so does everything but
+`Yes, I trust who made it`.
+
+- **Only you can say it.** An agent that does is refused, and the window does not come up.
+- **It is for the version that you have.** A newer one begins in its box, and asks you, as the one before had none any more. `trust` is said anew for it.
+- **`trust garden back`** puts it into its box again, with all that it keeps, and asks nothing. What it did on your PC meanwhile stays done.
+
+Its title says `out of its box` for as long as that is so. An application that came as a program alone has no box, and says so when it is put in.
+
 ## Look inside while it runs
 
 `live garden` shows what it keeps, by name, as it changes: how many cans, which plants. You can take hold of a value there and make it another, and take that back with one key. [The terminal's page](terminal.md#live) has

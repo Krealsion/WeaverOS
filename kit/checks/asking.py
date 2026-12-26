@@ -421,7 +421,10 @@ def marked(c, kind):
     if not os.path.exists(box):
         return c.that("a boxed piece's window says so (%s)" % kind, False, "there is no %s: build the target boxed-piece-box, with -DLIVING_WASI_SDK" % box)
     d = unseen.KINDS[kind]()
-    s = trial.Trial("marked", guests=("ada",))
+    s = trial.Trial("marked", guests=("ada", "joshua"))
+    guests = json.loads(s.read("guests.json"))
+    guests["guests"][1]["person"] = True
+    s.write("guests.json", guests)
     try:
         door = os.path.join(s.home, "door.json")
         with open(os.path.join(s.home, "said.txt"), "ab") as said:
@@ -444,6 +447,10 @@ def marked(c, kind):
             d.picture(os.path.join(s.home, "marked.png"))
         else:
             c.that("under X11 its title says it, and nothing stands over it", mark("box") == 0 and d.window("box, boxed: "), mark("box"))
+            s.guest("take", apps.make(own.folder("zips"), "1.0", files={"garden/" + trial.system.library("garden"): apps.another("native", "1.0")}), who="joshua")
+            c.that("so does that of one that brought both builds", until(lambda: d.window("garden, boxed: "), 8), s.guest("apps", "garden"))
+            s.guest("trust", "garden", who="joshua")
+            c.that("and out of its box it says that", until(lambda: d.window(", out of its box"), 8) and not d.window("garden, boxed: "), s.guest("apps", "garden"))
     finally:
         s.stop()
         d.end()

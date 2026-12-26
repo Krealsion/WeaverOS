@@ -49,7 +49,7 @@ enum class Rule : std::uint8_t {
   drop, shut_down, change_live, end_live, back_as_it_was, get_an_address, hold, open_root, lift, presses,
   load_elsewhere, reload_elsewhere, load_weave_elsewhere, hand_over_elsewhere, take_elsewhere,
   load_no_library, reload_no_library, load_weave_no_library, hand_over_no_library, move_from_another_account,
-  move_now, hand_over_to_itself, take_other_files, load_other_files, take_what_was_refused,
+  trust, move_now, hand_over_to_itself, take_other_files, load_other_files, take_what_was_refused,
   look_live, move_theirs, take_last_place, get_last_place, look_text, change_text, keep_text
 };
 
@@ -103,6 +103,10 @@ inline constexpr Row rows[] = {
     {Rule::presses, "living.Presses", When::it_changes, Who::named, Asked::first,
      "say whether the dialog takes what a program presses in it",
      "only a person of this session says that: a guest with \"person\": true in guests.json"},
+
+    {Rule::trust, "living.Trust", When::always, Who::named, Asked::first,
+     "let an application out of its box, or put it back",
+     "only a person of this session lets '{}' out of its box: a guest with \"person\": true in guests.json"},
 
     {Rule::load_elsewhere, "living.Load", When::elsewhere, Who::named, Asked::first,
      "name a path that is on no disk of this PC",

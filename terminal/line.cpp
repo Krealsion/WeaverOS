@@ -171,7 +171,7 @@ Filled fill(const Command& c, const std::string& line, const std::vector<Word>& 
   for (std::size_t i = from; i < words.size() && f.wrong.empty(); ++i) {
     const Word& word = words[i];
     // `now` at the end of a line is a word of its own, as in `restart now`.
-    const auto last = i + 1 == words.size() && word.text == "now" ? std::ranges::find(c.wants, word.text, &Wants::option) : c.wants.end();
+    const auto last = i + 1 == words.size() && (word.text == "now" || word.text == "back") ? std::ranges::find(c.wants, word.text, &Wants::option) : c.wants.end();
     if (!word.quoted && last != c.wants.end()) {
       put(*last, "true");
       continue;
@@ -443,6 +443,7 @@ Resolved resolve(const std::string& typed, const Around& a) {
   const std::string behind = first == "show" ? line.substr(words.front().end) : "";
   const bool said = (first == "close" && words.size() > 2) // "close the door, please", and "push the branch when it is done"
                     || ((first == "alerts" || first == "alert") && words.size() > 1 && !words[1].text.starts_with("-")) // "alerts would be nice, too", and "alert me when it is done"
+                    || (first == "trust" && words.size() > 2 && !(words.size() == 3 && words[2].text == "back")) // "trust me, it works"
                     || (first == "show" && to_show(behind).what == ToShow::What::Nothing) // "show me what you did"
                     || (first != "logs" && first != "needs" && opens_in_a_tab(first) && words.size() > 1 && !words[1].text.starts_with("-"));
   if (std::string why, right = through.empty() ? meant_of_application(line, words, a, &why) : ""; !right.empty())

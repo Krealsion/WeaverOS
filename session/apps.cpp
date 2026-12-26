@@ -591,7 +591,7 @@ msg::Apps Session::look_apps(const std::string& asked) {
     if (Held::good_name(name) && !weave) {
       msg::App a = look_at(name);
       const std::string offer = a.installed ? "" : offer_words(name);
-      if (a.state != "gone" || a.keeps) out.words = all_of(a) + (offer.empty() ? "" : "\n" + offer), out.all.push_back(std::move(a));
+      if (a.state != "gone" || a.keeps) out.words = all_of(a) + (trust_words(name).empty() ? "" : "\n  " + trust_words(name)) + (offer.empty() ? "" : "\n" + offer), out.all.push_back(std::move(a));
       else if (!offer.empty()) return out.words = offer, (void)offered(&out.to_be_had), std::erase_if(out.to_be_had, [&](const msg::Offer& o) { return !same_name(o.name, name); }), out;
     }
     if (out.all.empty()) out.words = weave ? "'" + name + "' is a weave, and no application: `who " + name + "` tells of it" : "nothing here is called '" + name + "'";

@@ -31,6 +31,7 @@ struct Version {
   std::string version, about, source; ///< as its maker wrote them, or empty
   std::string library, build;         ///< its file's name, and which build that is, as Loom names one
   bool boxed = false;
+  std::string other, other_build;     ///< the second one that it brought, for the box or without one, and which build that is; empty where it brought one alone
   std::string from, sum;              ///< the .zip's name, and its bytes' name
   std::string repo, release;          ///< where it was fetched, "Krealsion/realm" on GitHub, and out of which release there; empty: somebody gave the .zip
   std::string by, at;                 ///< who put it in, and when

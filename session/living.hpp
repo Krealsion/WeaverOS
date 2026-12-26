@@ -372,6 +372,14 @@ struct Back {
   ZENGINE_SHAPE(Back, "living.Back", 1, ZEN_FIELDS(name, as_it_was));
 };
 
+/// Let an application out of its box, where it brought a build without one: the person is asked, in the session's own window. `back` puts it into
+/// its box again, with what it keeps, and asks nothing. A person's word, both of them, and about the version that there is.
+struct Trust {
+  std::string name;
+  bool back = false;
+  ZENGINE_SHAPE(Trust, "living.Trust", 1, ZEN_FIELDS(name, back));
+};
+
 /// Take an application out, with what was decided about it. A person's word. One that keeps something is left alone, and
 /// the answer says how much that is, until one of the two is said.
 struct Drop {

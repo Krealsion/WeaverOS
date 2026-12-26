@@ -39,9 +39,13 @@ set(called "")
 if(ITS_VERSION)
   set(called " ${ITS_VERSION}")
 endif()
-if(MODULE AND NOT LIBRARY)
+if(MODULE)
   set(WARNS "It is boxed: it has a window and what it keeps, and can read none of your files,
 reach no network and start no program.")
+  if(LIBRARY)
+    string(APPEND WARNS " It brings a build without a box as well, which can do whatever you can: that
+one runs only once you say `trust ${NAME}`, and yes.")
+  endif()
 else()
   set(WARNS "It is a program: it can do on your PC whatever you can, so take one only
 from somebody you trust.")

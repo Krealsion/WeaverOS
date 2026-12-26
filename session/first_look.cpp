@@ -70,6 +70,7 @@ FirstLook Session::first_look(const Request& r) const {
     out.warns = out.for_now = true;
     return out;
   }
+  if (r.trusts) return look_of_trust(r);
   if (!is_next(r.name, path_of(r.file))) return {};
   const apps::App& a = *_apps.named(r.name);
   const places::List all = to_be_had();
@@ -101,6 +102,7 @@ FirstLook Session::first_look(const Request& r) const {
   if (r.was_boxed && !r.boxed) careful.emplace_back("The one that runs now is boxed and could do no harm. This one could.");
   for (const std::string& each : careful) say(&out.plain, "CAREFUL: " + each);
 
+  if (r.boxed && a.now && !a.now.boxed) say(&out.plain, "The one you have runs without a box. This one begins in its box.");
   say(&out.plain, r.boxed ? reaches_nothing : does_anything);
   if (r.boxed && speech_for(r.artifact, true) != what_a_window_needs()) say(&out.plain, "As root allowed, it may say more to the rest of WeaverOS than others may: \"More about it\" has what.");
 

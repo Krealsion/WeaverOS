@@ -132,6 +132,7 @@ struct Request {
   bool rebuild = false; ///< of one allowed before, as `pinned`
   bool boxed = false;   ///< `build` runs in Loom's box: told of the bytes that were judged, and not of what is at `file` since
   bool moved = false;   ///< a weave that was allowed at another role than it asks for now
+  bool trusts = false;  ///< a person wants to let it out of its box
   std::string wants;    ///< of a newer version: what it says that it wants, and may not; empty when that is nothing
   std::string folder;   ///< boxed: where the files are that it is handed; empty when it is handed none
   bool was_boxed = false; ///< what runs under this name now does: a native build in its place can do far more
@@ -448,6 +449,9 @@ public:
   /// Answered. `as`: how who asks stands. False, and why, when it is not begun.
   bool take(const std::string& zip, const std::string& by, const who::Standing& as, std::string* key, std::string* words);
   bool launch(const std::string& name, const std::string& by, std::string* words);
+  /// Out of its box, by its person's word, or back into it (trust.cpp).
+  bool trust(const std::string& name, bool back, const std::string& by, std::string* words);
+  bool is_out_of_its_box(const std::string& name) const; ///< by its person's word, and its box is there still
   bool go_back(const std::string& name, bool as_it_was, const std::string& by, std::string* words);
   bool drop(const std::string& name, bool keep, bool delete_kept, std::string* words);
   msg::Apps look_apps(const std::string& name);
@@ -622,6 +626,15 @@ private:
   /// Whether this is a newer version of an application that they allowed: from where the one before came from, or put in by their own hand; in the
   /// box as that was, and wanting to say no more than that may. The yes to the first was about the application, so nobody is asked again.
   bool allowed_with_the_first(const loom::AdmissionRequest& req) const;
+  // ---- out of its box, and back into it (trust.cpp) ----
+  /// Whether this file is what an application that is in its box brought along without one, by its bytes: nothing but `trust` runs that under its name.
+  bool is_without_its_box(const std::string& name, const fs::path& file) const;
+  /// What runs now is the other of the two that it brought.
+  std::string is_the_other(const std::string& name);
+  void stays_in_its_box(const Request& waits, const std::string& hand);
+  FirstLook look_of_trust(const Request& r) const;
+  std::string trust_words(const std::string& name) const;
+  bool _trusting = false; ///< a reload is what `trust` wants
   /// What a library says that it wants, and that this decision does not give it; empty when that is nothing.
   static std::string wants_more(const loom::CapabilityAsk& ask, const loom::host::AuthorityRule& than);
   /// A build that they allowed is remembered as that, so that going back to it asks nothing (approvals.json).

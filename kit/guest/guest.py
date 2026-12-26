@@ -245,6 +245,9 @@ def parser():
     lv.add_argument("to", nargs="?", help="what it is to be; or, after `back` or `keep`, the number of the change")
     lv.add_argument("--all", action="store_true", help="with `back` or `keep`: all that was changed of it")
     lv.add_argument("--sure", action="store_true", help="take it back though it is another by now; or change a native one without being told first what that may come to")
+    tr = sub.add_parser("trust", help="a person's word: let an application out of its box, where it brought a build without one; `back` puts it into it again")
+    tr.add_argument("name")
+    tr.add_argument("back", nargs="?", choices=["back"], default="")
     dp = sub.add_parser("drop", help="a person's word: take an application out, and what was decided about it")
     dp.add_argument("name")
     dp.add_argument("--keep", action="store_true", help="what it kept stays, for when it is put in again")
@@ -379,6 +382,8 @@ def run(c, args):
                 print(a["words"])
             if a["more"]:
                 print("(there is more than is shown)")
+    elif args.command == "trust":
+        print(said(ask(c, "living.Trust", {"name": args.name, "back": args.back == "back"}, t)))
     elif args.command == "drop":
         print(said(ask(c, "living.Drop", {"name": args.name, "keep": args.keep, "delete_kept": args.delete_kept}, t)))
     elif args.command == "load-weave":

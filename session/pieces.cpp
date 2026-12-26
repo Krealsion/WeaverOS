@@ -155,6 +155,7 @@ bool Session::load(const msg::Load& m, const std::string& owner, loom::Mail* mai
   std::error_code bad;
   if (*words = not_a_library(m.path); !words->empty()) return false;
   if (*words = no_boxed_one(file); !words->empty()) return false;
+  if (is_without_its_box(m.name, file)) return *words = "that is what '" + m.name + "' would be without its box: a person lets it out of that, with `trust " + m.name + "`", false;
 
   auto p = std::make_unique<Piece>();
   p->name = m.name;
@@ -243,6 +244,7 @@ bool Session::reload(const std::string& name, const std::string& path, loom::Mai
   // who the person's "rebuilds" is about, and whose the piece is from then on.
   const fs::path file = path.empty() ? p->file : fs::absolute(path_of(path));
   const bool other = file != p->file;
+  if (!_trusting && is_without_its_box(name, file)) return *words = "that is what '" + name + "' would be without its box: a person lets it out of that, with `trust " + name + "`", false;
   const std::string owner = other && !asker.empty() ? asker : p->owner;
   if (*words = no_boxed_one(file); !words->empty()) {
     if (!other) p->stamp = fs::last_write_time(file, bad), p->size = fs::file_size(file, bad); // looked at, once
@@ -289,6 +291,7 @@ bool Session::reload(const std::string& name, const std::string& path, loom::Mai
     held.asker = asker;
     held.file = utf8(file);
     held.reload_path = other ? utf8(file) : std::string();
+    held.trusts = _trusting;
     return hold(std::move(held), words);
   }
   if (!r.reloaded) {
@@ -358,7 +361,7 @@ bool Session::reload(const std::string& name, const std::string& path, loom::Mai
     p->stamp = fs::last_write_time(file, bad), p->size = fs::file_size(file, bad);
   }
   drop_request(name, Request::Kind::Reload);
-  const std::string came = coming ? came_in(name) : "";
+  const std::string came = coming ? came_in(name) : _trusting ? is_the_other(name) : "";
   if (told) remember_pieces(); // from now on it is loaded from there, after a restart too
   if (before != fresh) fs::remove(before, bad);
   if (!without.empty()) return *words = without, note(name, without, true), true;

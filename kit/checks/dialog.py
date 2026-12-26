@@ -145,6 +145,26 @@ def main():
         post(CLICK, DENY)
         c.that("but the one that keeps it out", until(lambda: s.rules().get("hut", {}).get("may_run") is False), s.rules())
 
+        # ---- out of its box ----
+        def both(version):
+            return apps.make(os.path.join(s.home, "zips"), version, name="nest", files={"nest/nest.dll": apps.another("native", version)})
+        s.guest("take", both("1.0"), who="joshua"), asks(), post(CLICK, ALLOW)
+        until(lambda: s.runs("nest"), 8)
+        boxed = lambda: "piece, boxed" in s.guest("who", "nest")  # noqa: E731
+        s.guest("trust", "nest", who="ada")
+        time.sleep(0.5)
+        c.that("an agent does not bring up the question whether one is let out of its box", dialog() is None and boxed(), s.guest("who", "nest"))
+        s.guest("trust", "nest", who="joshua")
+        c.that("its person does", asks())
+        post(0x100, 0x0D, 1 | 0x1C << 16)
+        c.that("Enter leaves it in its box, and nothing goes on waiting", until(lambda: dialog() is None) and "'nest' stays in its box, as it was" in s.guest("notes", "nest") and boxed(), s.guest("notes", "nest"))
+        s.guest("trust", "nest", who="joshua"), asks()
+        post(CLICK, REBUILDS), post(CLICK, DENY)
+        time.sleep(0.5)
+        c.that("no other button of the session's is on its first page", dialog() is not None and boxed())
+        post(CLICK, ALLOW)
+        c.that("and its yes lets it out", until(lambda: s.runs("nest") and not boxed(), 8), s.guest("who", "nest"))
+
         # ---- a newer WeaverOS ----
         cores = [os.path.join(s.home, "libs", n) for n in ("one-core.dll", "two-core.dll")]
         for core in cores:

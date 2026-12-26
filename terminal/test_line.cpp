@@ -35,7 +35,7 @@ struct Set {
     using namespace living;
     know<msg::AskStatus, msg::Load, msg::Reload, msg::Unload, msg::LoadWeave, msg::UnloadWeave, msg::Do, msg::Drive, msg::TakePicture,
          msg::Read, msg::ReadNotes, msg::Keep, msg::HandOver, msg::Shutdown, mail::Post, mail::Take, mail::LookAlerts, store::Put, store::Get, store::Keys,
-         store::Drop, msg::LookApprovals, msg::AskSeed, msg::AwaitApproval, msg::Who, msg::Hold, msg::Lift, msg::Presses, msg::OpenRoot, msg::Move, msg::LookLive, msg::ChangeLive, msg::EndLive, msg::Take, msg::Get, msg::Launch, msg::Back, msg::Drop, msg::LookApps, log::Look, log::Show, log::Write>();
+         store::Drop, msg::LookApprovals, msg::AskSeed, msg::AwaitApproval, msg::Who, msg::Hold, msg::Lift, msg::Presses, msg::OpenRoot, msg::Move, msg::LookLive, msg::ChangeLive, msg::EndLive, msg::Take, msg::Get, msg::Launch, msg::Back, msg::Trust, msg::Drop, msg::LookApps, log::Look, log::Show, log::Write>();
     around.aliases = &aliases;
     around.standing = {true, "joshua", "", 7};
     around.prose_to = "vision";
@@ -119,6 +119,9 @@ ZEN_TEST("the row says what comes of a word that asks the session, and how it is
       {"do field press:Space \"type:some words\"", "does in field, as hands would: press:Space, \"type:some words\""},
       {"mail --tag 5 --about lamps", "shows the letters that you may read, about lamps, tag=5 | changes nothing"}, // what has no place in the sentence is said all the same
       {"alerts", "shows the letters that call somebody, for you and from you, each with when it was seen | changes nothing"},
+      {"trust garden", "lets garden out of its box: it can do then whatever a program on this PC can | WeaverOS asks you first; `trust garden back` puts it into it again"},
+      {"trust garden back", "puts garden back into its box, with what it keeps | it can do less there, so nobody asks you"},
+      {"trust me, it works", "goes to vision as a letter: trust me, it works | nobody can call it back"},
       {"alerts would be nice, too", "goes to vision as a letter: alerts would be nice, too | nobody can call it back"},
       {"alert me when it is done", "goes to vision as a letter: alert me when it is done | nobody can call it back"},
       {"How is \"it\" going?", "goes to vision as a letter: How is \"it\" going? | nobody can call it back"}};

@@ -14,7 +14,7 @@
    "says": "Applications: put one in, have a newer one, go back, be rid of it, put it elsewhere.",
    "quests": ["something-from-a-friend", "the-old-one-was-better", "out-and-not-forgotten", "wrong-place"],
    "later": [],
-   "words": ["begin", "apps", "get", "take", "launch", "close", "back", "drop", "move", "live"]},
+   "words": ["begin", "apps", "get", "take", "launch", "close", "back", "trust", "drop", "move", "live"]},
   {
    "id": "files",
    "title": "Find and change files",

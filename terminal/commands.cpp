@@ -190,6 +190,8 @@ const std::vector<Command>& commands() {
       {"close", "close an application or a piece, what it keeps put down first. `close` alone is `quit`", desk, "living.Unload", {{"name"}}},
       {"back", "an application's version before runs again, with what is kept now; `--as-it-was`: with what was kept then", desk, "living.Back",
        {{"name"}, {"as_it_was", What::Flag, "", false, "--as-it-was"}}},
+      {"trust", "let an application out of its box, once you say yes in the session's window: this version then runs as a program, which can do all that you can; `trust garden back` puts it into its box again", desk, "living.Trust",
+       {{"name"}, {"back", What::Flag, "", false, "back"}}, nullptr, 900},
       {"move", "take the folder of an application that you work on elsewhere, while it is open: `move garden D:\\things` says what would be done, `move garden D:\\things now` does it, and `move garden back` is the way back", desk, "living.Move",
        {{"name"}, {"to", What::Place}, {"now", What::Flag, "", false, "now"}}, nullptr, 120},
       {"live", "what an open application keeps, as it is now, in a place beside your line, each value of it to be changed while it runs; `live garden watered 7` changes one from here, `live garden back` takes the last back, `live garden keep` lets it stand", "", "", {{"name", What::Word, "", false}, {"path", What::Word, "", false}, {"to", What::Rest, "", false}}},

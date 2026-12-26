@@ -55,6 +55,18 @@ function(living_box_object out source folder)
   set(${out} "${object}" PARENT_SCOPE)
 endfunction()
 
+# These names in a file, `<out>` being the word by which llvm-ar and clang++ read it, and the file itself. In a long line CMake puts
+# them into a .bat, which Windows reads in its old alphabet: a folder with a letter such as ü in it is not found then.
+function(living_box_named out file)
+  set(rows "")
+  foreach(each IN LISTS ARGN)
+    string(APPEND rows "\"${each}\"\n")
+  endforeach()
+  file(GENERATE OUTPUT "${file}" CONTENT "${rows}")
+  living_box_path(there "${file}")
+  set(${out} "@${there}" PARENT_SCOPE)
+endfunction()
+
 # What a box takes of these libraries and of those they link: <sources> to compile, <folders> to include from.
 function(living_box_parts piece sources folders)
   set(all_sources "")
@@ -152,8 +164,9 @@ function(living_box name)
     endforeach()
     living_box_path(to "${engine}")
     living_box_tool(ar llvm-ar)
-    add_custom_command(OUTPUT "${engine}" VERBATIM DEPENDS ${objects} COMMENT "boxed: the engine"
-      COMMAND "${CMAKE_COMMAND}" -E rm -f "${engine}" COMMAND ${ar} rcs "${to}" ${names})
+    living_box_named(named "${folder}/engine.names" ${names})
+    add_custom_command(OUTPUT "${engine}" VERBATIM DEPENDS ${objects} "${folder}/engine.names" COMMENT "boxed: the engine"
+      COMMAND "${CMAKE_COMMAND}" -E rm -f "${engine}" COMMAND ${ar} rcs "${to}" "${named}")
     # The parts are made by a target of their own, here and below: MSBuild without its file tracking, as agents' account has it,
     # keeps no order among what one project makes.
     add_custom_target(living-box-engine-parts DEPENDS ${objects})
@@ -184,9 +197,10 @@ function(living_box name)
   living_box_path(to "${module}")
   living_box_tool(compiler clang++)
   # A megabyte of stack, as a program has on Windows; and nothing in it that it does not reach.
-  add_custom_command(OUTPUT "${module}" VERBATIM DEPENDS ${objects} "${engine}" COMMENT "boxed: ${name}.wasm"
+  living_box_named(named "${folder}/${name}.names" ${names})
+  add_custom_command(OUTPUT "${module}" VERBATIM DEPENDS ${objects} "${engine}" "${folder}/${name}.names" COMMENT "boxed: ${name}.wasm"
     COMMAND ${compiler} --target=wasm32-wasip1 "--sysroot=${sdk}/share/wasi-sysroot" -O2 -fwasm-exceptions -mexec-model=reactor
-            -Wl,-z,stack-size=1048576 -Wl,--gc-sections -Wl,--strip-all ${names} -lunwind -o "${to}")
+            -Wl,-z,stack-size=1048576 -Wl,--gc-sections -Wl,--strip-all "${named}" -lunwind -o "${to}")
   add_custom_target(${name}-box-parts DEPENDS ${objects})
   add_custom_target(${name}-box DEPENDS "${module}")
   add_dependencies(${name}-box living-box-engine ${name}-box-parts)

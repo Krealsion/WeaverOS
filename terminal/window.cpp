@@ -65,7 +65,7 @@ namespace {
 /// there the program is not done: so Zengine is told that the first one is back. It is not, and SDL draws nothing in one that is
 /// hidden: only the steps go on. Once there is no further window any more, the terminal asks for it to be hidden again (Terminal::update).
 void goes_on(SDL_WindowID first) {
-  if (!Beside::any_in_sight()) return;
+  if (!Beside::any_up()) return;
   SDL_Event e{};
   e.type = SDL_EVENT_WINDOW_RESTORED, e.window.windowID = first;
   SDL_PushEvent(&e);

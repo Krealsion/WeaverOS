@@ -305,6 +305,9 @@ private:
   /// The first window is put away. Where a further one stands there all goes on: what comes in is seen in it, and it takes keys and
   /// clicks. Nothing that comes in brings the first back, and nothing counts as seen that stands in that alone.
   bool is_away() const { return !Place::unseen && !_panel->is_up(); }
+  bool in_sight(const InPlace& in) const { return in.window ? _beside.contains(in.window) && _beside.at(in.window).window->in_sight() : !is_away(); }
+  /// A letter that comes now is said where one types, or stands in Letters in a further window: somebody can see it.
+  bool letters_in_sight() const;
   /// Somebody asks for something, by a key or a click in a further window, that is to be seen in the first alone: it comes for that.
   /// Escape and what closes do not ask for it: whoever wants something gone does not want something else to come.
   void fetch();

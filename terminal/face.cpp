@@ -189,6 +189,9 @@ int Terminal::at_place() const {
     if (n && in.window == n) return place;
   return arrangement().you();
 }
+bool Terminal::letters_in_sight() const {
+  return !is_away() || std::ranges::any_of(_in, [this](const auto& each) { return each.first != over_all && each.second.window && !each.second.settings && holds(each.first).what(each.first) == "letters" && in_sight(each.second); });
+}
 void Terminal::fetch() {
   if (is_away()) (void)_panel->show(), _panel->raise();
 }
@@ -922,7 +925,7 @@ Page Terminal::decisions(int place) {
       page.rows.push_back(std::move(r));
     }
   if (!_talks_known) saw_talks(); // what was over before anybody looked is no news
-  const bool keys = in.view && in.view->has_keys() && (in.window || !is_away()), hand = keys || (in.view && in.view->hovered() && Clock::now() - _mouse_stirred < std::chrono::seconds(3)), left = std::exchange(in.had_keys, keys) && !keys;
+  const bool keys = in.view && in.view->has_keys() && in_sight(in), hand = keys || (in.view && in.view->hovered() && Clock::now() - _mouse_stirred < std::chrono::seconds(3)), left = std::exchange(in.had_keys, keys) && !keys;
   if (left) saw_talks();
   if (!keys) in.typed = {}, in.next.clear();
   const std::vector<Talk> all = talks();
@@ -1433,7 +1436,7 @@ Page Terminal::mail(int place) {
     if (chosen) r.deeds.push_back({"Enter", "Open it", [this, n = l->n] { open_letter(n); }}), r.deeds.push_back({"c", "Copy it", [words = l->text] { copy_words(words); }});
     page.rows.push_back(std::move(r));
   }
-  if (in.view && in.view->focused() && (in.window || !is_away())) _mail_seen = _mail_next; // they stand before the person now
+  if (in.view && in.view->focused() && in_sight(in)) _mail_seen = _mail_next; // they stand before the person now
   page.count = fresh ? std::format("{} new", fresh) : "", page.loud = fresh > 0;
   page.calm = _stood.connected ? "No letters yet. Whoever writes to you stands here, and what you type as a sentence goes to your agent." : _stood.words;
   return page;

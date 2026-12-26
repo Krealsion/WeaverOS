@@ -1,7 +1,7 @@
 """windows: a place of the terminal in a window of its own: out and back, on any screen, over all of it, when that screen is gone, as a
 hand moves it, and at rest. The screens are only said to be there: 1920x1080 at 100 %, 2560x1440 at 150 %, and one that stands
 upright. For terminal/own_window, beside and windows. On a desktop that is not shown (apart.py)."""
-CHECK = {"seconds": 60, "needs": ["desk"], "parts": {"called": {"needs": ["desk", "windows"]}, "here": {}, "out": {"needs": ["desk", "windows"]}, "screens": {"needs": ["desk", "windows"]}, "keys": {"needs": ["desk", "windows"]}, "back": {"needs": ["desk", "windows"]}, "hand": {"needs": ["desk", "windows"]}, "again": {"needs": ["desk", "windows"]}, "themed": {"needs": ["desk", "windows"]}, "alone": {"needs": ["desk", "windows"]}, "fetched": {"needs": ["desk", "windows"]}, "costs": {"needs": ["desk", "windows"], "alone": True}, "rest": {"needs": ["desk", "windows"], "alone": True}}}
+CHECK = {"seconds": 60, "needs": ["desk"], "parts": {"called": {"needs": ["desk", "windows"]}, "here": {}, "out": {"needs": ["desk", "windows"]}, "screens": {"needs": ["desk", "windows"]}, "keys": {"needs": ["desk", "windows"]}, "back": {"needs": ["desk", "windows"]}, "hand": {"needs": ["desk", "windows"]}, "again": {"needs": ["desk", "windows"]}, "themed": {"needs": ["desk", "windows"]}, "alone": {"needs": ["desk", "windows"]}, "fetched": {"needs": ["desk", "windows"]}, "read": {"needs": ["desk", "windows"]}, "costs": {"needs": ["desk", "windows"], "alone": True}, "rest": {"needs": ["desk", "windows"], "alone": True}}}
 
 import json
 import os
@@ -336,7 +336,7 @@ def put_away(p, what="decisions", *more):
     ups = t.shows()["ups"]
     time.sleep(0.6)
     t.key(apart.ESCAPE)
-    p.that("the first window is put away, and the further one stands there", t.until(lambda: not t.shown()) and OUT in t.windows(), t.windows())
+    p.that("the first window is put away, and the further one stands there", t.until(lambda: not t.shown()) and any(title.lower().startswith(what) for title in t.windows()), t.windows())
     in_it(t)
     return t, ups
 
@@ -489,6 +489,24 @@ def fetched(p):
     p.that("Alt+Shift+Enter takes the place back, and the first window comes and says where it went", t.until(t.shown) and t.until(lambda: "2" not in t.shows()["windows"] and "back in the first window" in t.shows()["notice"]), (t.shown(), list(t.shows()["windows"]), t.shows()["notice"]))
 
 
+def read(p):
+    """While the first window is away a letter counts as read where somebody can see it: in Letters, in a window that is in sight."""
+    t, _ = put_away(p, "letters")
+    here = lambda: face.words(t, "letters")  # noqa: E731
+    w = window(t)["names"] and next(h for title, (h, _) in t.windows().items() if title.startswith("Letters"))
+    p.s.guest("post", "joshua", "Can you see me?", who="ada")
+    p.that("Letters stands in a further window, and what comes is in it", t.until(lambda: "Can you see me?" in here(), 6) and not t.shown(), here())
+    p.that("so it is taken, and whoever wrote it hears that", until(lambda: "not read yet" not in unread(p, "ada"), 8), unread(p, "ada"))
+    show = lambda how: t.desktop.there.submit(lambda: apart.u.ShowWindow(apart.W.HWND(w), how)).result()  # noqa: E731
+    show(7)  # minimised, by its own title, and the keys go nowhere
+    time.sleep(0.5)
+    p.s.guest("post", "joshua", "And now?", who="ada")
+    p.that("minimised, nobody sees it there: it is not", own.stays(lambda: "not read yet" in unread(p, "ada"), 6, 0.5), unread(p, "ada"))
+    show(4)
+    p.that("and it is as soon as the window is back", until(lambda: "not read yet" not in unread(p, "ada"), 8) and "And now?" in here(), (unread(p, "ada"), here()))
+    p.that("the first window stayed away", not t.shown(), t.shown())
+
+
 def spent(t):
     """How long a processor was at work for it, in seconds."""
     at = [apart.W.FILETIME() for _ in range(4)]
@@ -626,7 +644,7 @@ def called(p):
         apart.k.TerminateProcess(apart.W.HANDLE(cover), 0)
 
 
-PARTS = {"called": (called, {}), "here": (here, {}), "back": (back, {}), "out": (out, {}), "screens": (screens_, {}), "keys": (keys, {}), "hand": (hand, {}), "again": (again, {"up": False}), "themed": (themed, {}), "alone": (alone, {}), "fetched": (fetched, {}), "costs": (costs, {}), "rest": (rest, {})}
+PARTS = {"called": (called, {}), "here": (here, {}), "back": (back, {}), "out": (out, {}), "screens": (screens_, {}), "keys": (keys, {}), "hand": (hand, {}), "again": (again, {"up": False}), "themed": (themed, {}), "alone": (alone, {}), "fetched": (fetched, {}), "read": (read, {}), "costs": (costs, {}), "rest": (rest, {})}
 
 if __name__ == "__main__":
     sys.exit(own.tried(Part, PARTS))

@@ -599,7 +599,7 @@ void Terminal::update(double dt) {
   look_at_windows(std::chrono::steady_clock::now());
   windows_end(dt);
   // The last of the further windows has gone while the first is put away: it rests from now on (window.cpp, goes_on).
-  if (_updates >= 3 && is_away() && !Beside::any_in_sight()) window_ways.hide = true;
+  if (_updates >= 3 && is_away() && !Beside::any_up()) window_ways.hide = true;
 }
 void Terminal::step(double dt) {
   // By the clock, and not by how many steps were taken: at rest there are few.
@@ -1925,7 +1925,7 @@ void Terminal::ended(const Arrival& a, const Asked& asked) {
 void Terminal::ask_by_itself() {
   // Letters for the person come up by themselves, and so does that something waits for them.
   // They are taken from the post office by that, and whoever wrote them hears that they were: not while nobody can see them here.
-  const bool may_take = !_letters_ask && !is_away();
+  const bool may_take = !_letters_ask && letters_in_sight();
   if (!_link || !_stood.connected || (_by_itself < 3 && !(_letter_came && may_take))) return;
   const auto take = _link->shape("living.mail.Take", 1), look = _link->shape("living.LookApprovals", 1);
   if (!take || !look) return;

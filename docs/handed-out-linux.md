@@ -8,7 +8,7 @@ Fedora 39, or a newer one of these.
 **From your menu, or by typing `weaveros`**, if you used `install.sh` or the package. Or put this folder where it can stay, such
 as `~/.local/opt`, and open the `weaveros` in it.
 
-It asks your name, and shows what there is to begin with. Take **Grow a plant**, and say yes when WeaverOS asks: nothing new runs here before
+It asks your name, and shows what there is to begin with. Take **Grow a plant**, and say yes when WeaverOS asks: nothing from others runs here before
 you do. `Escape` puts the window away, and opening it once more brings it back; `help` in it has the words you need first. To have a key for
 that, let your desktop's own keyboard shortcuts run `weaveros --show`. After your PC was off, open it again: all is there as it was.
 

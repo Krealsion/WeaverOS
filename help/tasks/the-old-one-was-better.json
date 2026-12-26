@@ -40,16 +40,8 @@
    "say": "Now return to the one before.",
    "type": "back garden",
    "real": "back <name>",
-   "answer": "yes",
-   "so": "You are asked once more, since other code runs from now on.",
-   "shows": [
-    "'garden' 1.0 is unpacked, and waits for the person's answer in the session's own dialog: it takes the place of 1.1 once they allow it.",
-    "the person allowed this build (build 6750e4bd): 'garden' is back at 1.0 from 1.1, and goes on with what it keeps. `back garden` returns to 1.1, and `back garden --as-it-was` gives this one what it kept when 1.1 came"],
-   "asks": [
-    "Go back to 'garden' 1.0?",
-    "From the file \"garden.zip\", version 1.0. Nobody here knows who made it.",
-    "You have 1.1. What it remembers goes on in this one.",
-    "It has a window of its own and remembers what you do in it. It cannot see your files, use the internet or start other programs."]},
+   "so": "Nobody asks you: you had allowed this one before. Were it an agent that goes back, you would be asked.",
+   "shows": ["'garden' is back at 1.0 from 1.1, and goes on with what it keeps. `back garden` returns to 1.1, and `back garden --as-it-was` gives this one what it kept when 1.1 came"]},
   {
    "say": "Look what is on its window.",
    "type": "read garden",
@@ -60,7 +52,7 @@
  "ways": [
   {
    "say": "Back to how it was when the newer one came. What you watered since then is gone with that.",
-   "lines": [{"type": "take post/garden-2.zip", "answer": "yes"}, "do garden click:Water", {"type": "back garden --as-it-was", "answer": "yes"}],
+   "lines": [{"type": "take post/garden-2.zip", "answer": "yes"}, "do garden click:Water", "back garden --as-it-was"],
    "done": [true, true, false]}],
  "know": "Trying is easy when you know the way back.",
  "then": ["out-and-not-forgotten"]}

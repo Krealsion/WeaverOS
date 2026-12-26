@@ -117,7 +117,7 @@ std::string Session::came_in(const std::string& name) {
 void Session::forget_decision(const std::string& artifact) {
   std::string why;
   if (const loom::host::AuthorityRule* rule = _store.find(artifact); rule && rule->may_run && !_store.forget(artifact, &why)) note("", "what was decided about '" + artifact + "' could not be forgotten: " + why, true);
-  const bool folder = _folders.erase(artifact) > 0;
+  const bool folder = _folders.erase(artifact) + _had_a_yes.erase(artifact) > 0;
   if (std::erase_if(_rebuilds, [&](const Rebuilds& r) { return r.artifact == artifact; }) || folder) write_rebuilds();
   if (_speech.erase(artifact)) (void)write_decisions(&why);
 }
@@ -343,8 +343,23 @@ bool Session::go_back(const std::string& asked, bool as_it_was, const std::strin
   going.next = going.before, going.as_it_was = as_it_was;
   if (!_apps.write(going, &why)) return *words = why, false;
   *a = going;
+  // A person goes back to what they had allowed: that very code had their yes, and it is that code still.
+  std::optional<loom::host::AuthorityRule> had;
+  if (const loom::host::AuthorityRule* now = _store.find(name); now && now->may_run && is_person(by) && _had_a_yes.contains(name)) {
+    const auto& yes = _had_a_yes[name];
+    if (const std::string build = a->next.build; std::ranges::find(yes, build) != yes.end() && loom::file_content_id_or_empty(utf8(_apps.library_of(*a, a->next))) == build) {
+      had = *now;
+      loom::host::AuthorityRule rule = *now;
+      rule.content_id = build, rule.send = speech_for(name, is_boxed(_apps.library_of(*a, a->next)));
+      rule.note = by + " goes back to this build, which they had allowed";
+      if (!put_for_build(rule, &why)) note(name, "it could not be recorded that they had allowed it: " + why, true);
+    }
+  }
   const bool ok = bring_in(name, by, words);
-  if (!ok && !request_named(name)) nothing_came(name);
+  if (!ok && !request_named(name)) {
+    if (had && !_store.put(*had, &why)) note(name, why, true); // what goes on is as it was allowed
+    nothing_came(name);
+  }
   return ok || request_named(name);
 }
 

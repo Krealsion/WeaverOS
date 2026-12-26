@@ -111,6 +111,17 @@ loom::AdmissionPolicy Session::approvals_policy() {
       // the standing decisions name every build that ran.
       const Decision* rule = _store.find(req.name);
       const std::string& build = req.build.content_id();
+      if (theirs_and_boxed(req)) {
+        Decision a = rule != nullptr ? *rule : Decision{};
+        a.artifact = req.name, a.may_run = true, a.trust_rebuilds = false, a.content_id = build;
+        a.send = speech_for(a.artifact, true);
+        a.note = std::format("build {}, loaded by {} themselves, and boxed: nobody is asked about that", brief(build), _asking_owner);
+        std::string why;
+        if (put_for_build(a, &why)) note(req.name, a.note, false);
+        else note(req.name, "its build could not be recorded: " + why, true);
+        if (!_asking_folder.empty()) _folders[req.name] = _asking_folder, write_rebuilds();
+        rule = _store.find(req.name);
+      }
       const auto allowed = std::find_if(_rebuilds.begin(), _rebuilds.end(), [&](const Rebuilds& r) {
         return r.artifact == req.name && r.owner == _asking_owner && r.until > now_seconds() && (!r.boxed || is_boxed(path_of(req.path)));
       });
@@ -154,6 +165,21 @@ loom::AdmissionPolicy Session::approvals_policy() {
     }
     return v;
   };
+}
+
+bool Session::theirs_and_boxed(const loom::AdmissionRequest& req) const {
+  if (_asking_library.empty() || !is_person(_asking_owner) || !is_boxed(path_of(req.path)) || is_installed(req.name, _asking_library)) return false;
+  const Decision* rule = _store.find(req.name);
+  if (rule == nullptr) return !_denied.contains(req.name);
+  return rule->may_run && (rule->content_id != req.build.content_id() || !folder_allowed(req.name, _asking_folder, _asking_library));
+}
+
+void Session::had_a_yes(const std::string& artifact, const std::string& build) {
+  auto& all = _had_a_yes[artifact];
+  if (build.empty() || std::ranges::find(all, build) != all.end()) return;
+  all.push_back(build);
+  if (constexpr std::size_t most = 20; all.size() > most) all.erase(all.begin());
+  write_rebuilds();
 }
 
 bool Session::put_for_build(const loom::host::AuthorityRule& next, std::string* why) {
@@ -485,6 +511,7 @@ bool Session::decide(Request r, Choice choice, const std::string& how, Asked sho
   if (rule.may_run && !shown.folder.empty()) _folders[r.artifact] = shown.folder, write_rebuilds();
   if (rule.may_run && !shown.role.empty()) _roles[r.artifact] = shown.role, write_rebuilds();
   if (_said_no.erase(r.artifact)) write_rebuilds(); // and this is their word on it now
+  if (rule.may_run && r.kind != Request::Kind::Core) had_a_yes(r.artifact, rule.content_id);
   if (choice == Choice::AllowRebuilds) {
     std::erase_if(_rebuilds, [&](const Rebuilds& b) { return b.artifact == r.artifact && b.owner == r.owner; });
     const std::int64_t until = now_seconds() + day;
@@ -638,7 +665,7 @@ std::string Session::approvals_list() const {
 // ---- "rebuilds until", kept beside the standing decisions ----
 
 void Session::read_rebuilds() {
-  _rebuilds.clear(), _folders.clear(), _roles.clear(), _said_no.clear();
+  _rebuilds.clear(), _folders.clear(), _roles.clear(), _said_no.clear(), _had_a_yes.clear();
   std::ifstream in(_options.home / "approvals.json", std::ios::binary);
   if (!in) return;
   const std::string bytes((std::istreambuf_iterator<char>(in)), {});
@@ -650,6 +677,10 @@ void Session::read_rebuilds() {
     if (const zen::Kept* all_of = all->find(key); all_of && all_of->map())
       for (const auto& [artifact, where] : *all_of->map())
         if (where.as_text()) (*into)[artifact] = *where.as_text();
+  if (const zen::Kept* had = all->find("had_a_yes"); had && had->map())
+    for (const auto& [artifact, builds] : *had->map())
+      for (const zen::Kept& each : builds.list() ? *builds.list() : zen::Kept::List{})
+        if (each.as_text()) _had_a_yes[artifact].push_back(*each.as_text());
   for (const zen::Kept& row : *rows->list()) {
     const auto text = [&](const char* key) {
       const zen::Kept* k = row.find(key);
@@ -666,7 +697,8 @@ void Session::read_rebuilds() {
 }
 
 void Session::end_rebuilds(const std::string& artifact) {
-  if (std::erase_if(_rebuilds, [&](const Rebuilds& b) { return b.artifact == artifact; }) > 0) write_rebuilds();
+  const bool had = _had_a_yes.erase(artifact) > 0;
+  if (std::erase_if(_rebuilds, [&](const Rebuilds& b) { return b.artifact == artifact; }) > 0 || had) write_rebuilds();
 }
 
 bool Session::write_rebuilds() {
@@ -690,6 +722,13 @@ bool Session::write_rebuilds() {
       if (!where.empty()) each[artifact] = where;
     all[key] = std::move(each);
   }
+  zen::Kept had(zen::Kept::Map{});
+  for (const auto& [artifact, builds] : _had_a_yes) {
+    zen::Kept each(zen::Kept::List{});
+    for (const std::string& build : builds) each.push(build);
+    had[artifact] = std::move(each);
+  }
+  all["had_a_yes"] = std::move(had);
   const bool ok = write_file(_options.home / "approvals.json", all.to_text());
   if (!ok) note("", "approvals.json could not be written: what was said about rebuilds and folders holds until the session ends, and is asked again after", true);
   return ok;

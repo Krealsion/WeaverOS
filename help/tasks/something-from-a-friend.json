@@ -14,7 +14,7 @@
   {"is": "You have looked at the other one, and said no.", "says": "log find said no to", "has": "gardden"},
   {"is": "Nothing of the other one is here.", "says": "apps gardden", "has": "nothing here is called"}],
  "hints": [
-  "WeaverOS asks you before anything new runs. In a few rows it says what comes in, who it is from and what it could do to you. Read them; there is no hurry.",
+  "WeaverOS asks you before anything from others runs. In a few rows it says what comes in, who it is from and what it could do to you. Read them; there is no hurry.",
   "`take` puts in what came as a .zip. A row that begins with CAREFUL is a reason to say no."],
  "steps": [
   {

@@ -353,6 +353,8 @@ Session::Session(Options options)
   }
   _asker = std::make_unique<Asker>(_options.approvals_answers);
   read_rebuilds();
+  for (const apps::App& a : _apps.all()) // of one that was allowed before this was written down
+    if (const loom::host::AuthorityRule* rule = _store.find(a.name); rule && rule->may_run && !_options.developer) had_a_yes(a.name, rule->content_id);
   read_decisions();
   _asker->take_programs(_presses.has_value());
 

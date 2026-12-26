@@ -24,7 +24,7 @@ python kit/guest/guest.py --as ada read garden
 | `get <name>`, `get` | fetch one that a list names, or a newer one of what is here; the person is asked before it runs. Alone it looks whether there is a newer one of anything, and changes nothing. An address of one's own, `get https://github.com/ada/garden`, only a person names |
 | `take <file.zip>` | put in an application that somebody built, or a newer one of it. The person is asked, and until they answer the one there is goes on |
 | `launch`, `close` | open one that is installed, or show its window again; close it. `close` is `unload` by another name |
-| `back <name>` | the version before runs again, with what is kept now. The person is asked, as about any other build |
+| `back <name>` | the version before runs again, with what is kept now. The person is asked, as about any other build, unless they say it themselves and had allowed that one |
 | `drop <name>`, `back <name> --as-it-was` | a person's word alone, as both lose something of theirs: take an application out, or give it back what it kept when the newer one came |
 | `live <name>`, `live` | which fields an open application keeps, and of which kind; or what was changed live in any of them. What stands in them, and to change it (`live garden watered 7`, `back`, `keep`), is for a person alone |
 | `load-weave`, `unload-weave` | a weave with no window, at a role the pieces can ask |
@@ -47,7 +47,7 @@ to be there as the line begins, or nothing of it is done: what a click brings up
 that is paused has not seen it yet, and the answer says so.
 
 **The person decides what runs.** A load, a new build or a new core that they have not decided on is
-refused at once with the words that it waits, and a dialog of the session's own asks them. Only that dialog decides.
+refused at once with the words that it waits, and a dialog of the session's own asks them. Only that dialog decides. About what a person loads themselves, and the box holds, nobody is asked.
 `--timeout 600 approvals wait garden` waits for the answer. In a home started with `--developer`
 nothing waits; that is for a session of your own, to try things in.
 

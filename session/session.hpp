@@ -824,6 +824,11 @@ private:
   std::string bus_words(const Request& r) const; ///< what it may say, once allowed
   /// Each turn: what the person answered is recorded, and what waited on it is tried again.
   void approvals_turn();
+  /// Whether a person loads or makes this themselves, and the box holds it: about that nobody is asked. Not what was put in from a .zip, which
+  /// somebody else made; and not what they denied.
+  bool theirs_and_boxed(const loom::AdmissionRequest& req) const;
+  /// A build that they allowed is remembered as that, so that going back to it asks nothing (approvals.json).
+  void had_a_yes(const std::string& artifact, const std::string& build);
   void read_rebuilds();
   bool write_rebuilds(); ///< false when it could not be written, which is noted
   void end_rebuilds(const std::string& artifact); ///< whoever's: it is denied, and once that is lifted its next load asks
@@ -1035,6 +1040,7 @@ private:
   std::string _asking_role;   ///< and where a weave is to stand; empty for a piece, and for one that stands there
   std::map<std::string, std::string> _roles; ///< where the person let each weave stand, by artifact (approvals.json)
   std::map<std::string, std::string> _said_no; ///< what a person asked for and then did not want, by artifact, and of which build (approvals.json)
+  std::map<std::string, std::vector<std::string>> _had_a_yes; ///< the builds of each that they allowed, the last of them last, by artifact (approvals.json)
   std::map<std::string, std::string> _folders; ///< the one the person let each boxed piece be handed, by artifact (approvals.json)
   std::set<std::string> _let_in; ///< by developer mode, and not yet asked what they may say
   struct Seed {

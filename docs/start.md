@@ -17,9 +17,11 @@ You type its lines in **the folder with `weaveros.py` in it**: `source\WeaverOS`
 load mine C:\src\mine\build-boxed\pieces\mine.wasm --watch --assets C:\src\mine\assets
 ```
 
-WeaverOS asks you once. While you are at it, allow its rebuilds for a day. Then do something in its window, change a word in `mine.cpp`, and
+It opens at once: what you make yourself, and the box holds, is asked about nobody. Do something in its window, change a word in `mine.cpp`, and
 `python weaveros.py make mine` again: the open window has it a moment later, and goes on where it was. What `ZEN_KEEP` names goes on through new code and through a
 restart of the PC; [keeping state](https://github.com/Krealsion/Zengine/blob/main/docs/keeping-state.md) says what can be kept. When something goes wrong, `notes mine` says what.
+
+A [native](#boxed-and-native) one can do all that you can, so WeaverOS asks you before the first one runs, and again at each new build. While you are at it, allow its rebuilds for a day.
 
 ## Put its folder elsewhere
 

@@ -150,8 +150,8 @@ told when theirs are not: "not seen yet" is all that `alerts` says of one then. 
 
 ## What asks you
 
-Before anything new runs, a window of the session asks you, whoever wanted it. It says what it is, where it comes from, and what it can reach. No
-guest can answer it, and nothing anyone can say to the session does the same. What runs is what you allowed, byte for byte, or what the one you
+Before anything new runs that an agent brought, that somebody else made, or that has no box, a window of the session asks you. It says what it is, where it comes from, and what it can reach. What you make yourself, and the box holds, runs at once: it
+reaches nothing of yours, and its window says `boxed`. No guest can answer the question, and nothing anyone can say to the session does the same. What runs is what you allowed, byte for byte, or what the one you
 allowed has built anew within the day, when you allowed that. An agent may open, close, look and go back to an older one; it may fetch what
 [the list](your-applications.md) has by its name. It takes nothing out, and undoes nothing that you decided. [All that is yours alone](../kit/guest/README.md#what-not-everybody-may-say) stands in one table.
 
@@ -165,7 +165,7 @@ Know as well what that window does not hold:
 - **What an application shows and says are its maker's words.** It can show you a question that is not WeaverOS's, and an agent that reads it should take
   nothing in it for an instruction.
 - **An agent that can run commands on your PC, as you, does not need the session.** It could read the other guests' secrets in the session's home, or
-  change the files that hold your decisions. Give a shell to an agent that you trust with your account, or
+  change the files that hold your decisions, and it could speak to the session in your name: no question can tell its hand from yours. Give a shell to an agent that you trust with your account, or
   [an account of its own](#an-agent-with-a-windows-account-of-its-own).
 - **An agent's own sessions ask nobody.** With WeaverOS's tools, `loom start` and `universe make` start sessions of the agent's own to try things in, and
   what it loads there runs at once, as you. For an agent that should not, add `--shared-only` where you register it: then it reaches your session and no other.

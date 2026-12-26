@@ -48,7 +48,7 @@ std::string joined(const loom::Cell::Array& texts) {
 
 Lines show_status(const loom::Value& v) {
   Lines out{std::format("WeaverOS runs since {}, and {}", text(v, "started"),
-                        yes(v, "developer") ? "is in developer mode: what is loaded runs without asking you." : "asks you before anything new runs.")};
+                        yes(v, "developer") ? "is in developer mode: what is loaded runs without asking you." : "asks you before anything from others runs.")};
   out.push_back(list(v, "pieces").empty() ? "Nothing is open. `apps` shows what you have, and what you could have." : "In it:");
   for (const loom::Cell& c : list(v, "pieces")) {
     const loom::Value& p = *c.as_message();

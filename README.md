@@ -16,7 +16,7 @@ and you know how all of it works.
 
 ![What there is to begin with](docs/pictures/begin.png)
 
-**Nothing new runs before you say yes.** The question says where it comes from and what it can reach. What somebody else made
+**Nothing from others runs before you say yes.** The question says where it comes from and what it can reach. What somebody else made
 runs in a box: it has its window and what it keeps, and cannot see your files, use the internet or start other programs.
 
 ![The question before something runs for the first time](docs/pictures/asks.png)

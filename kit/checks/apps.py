@@ -212,9 +212,8 @@ def life(p, kind):
     s.guest("do", "garden", "click:Count one more", "click:Count one more")
 
     # ---- back ----
-    p.that("`back` asks, as it is another build again", t.enter("back garden", "it takes the place of 1.2") and waits(6), t.said()[-300:])
-    s.answer("garden", "allow")
-    p.that("and the one before runs, with what is kept now", until(lambda: colour(s) == COLOURS["1.1"], 8) and count(s) == "Count: 6", (colour(s), count(s)))
+    p.that("`back` asks a person nothing, as they had allowed that very one", t.enter("back garden", "'garden' is back at 1.1 from 1.2") and len(s.asked()) == 5, (t.said()[-300:], s.asked()))
+    p.that("and it runs, with what is kept now", until(lambda: colour(s) == COLOURS["1.1"], 8) and count(s) == "Count: 6", (colour(s), count(s)))
     p.that("which it says", "'garden' is back at 1.1 from 1.2, and goes on with what it keeps. `back garden` returns to 1.2, and `back garden --as-it-was` gives this one what it kept when 1.2 came" in s.guest("notes", "garden"), s.guest("notes", "garden"))
     p.that("that an agent may not say", "so a person of this session says it" in s.guest("back", "garden", "--as-it-was", who="ada"), count(s))
     p.that("and the person may", t.enter("back garden --as-it-was", "has what it kept when the other version took its place") and until(lambda: count(s) == "Count: 4", 5) and colour(s) == COLOURS["1.1"], (count(s), t.said()[-300:]))
@@ -227,9 +226,10 @@ def life(p, kind):
         s.guest("close", "garden")
         n = len(s.asked())
         s.guest("take", all_of_them[v], who="joshua")
-        waits(n + 1)
-        s.answer("garden", "allow")
-        until(lambda: colour(s) == COLOURS[v], 8)  # noqa: B023
+        if v != "1.2":  # which is the version before, so that this is going back to it
+            waits(n + 1)
+            s.answer("garden", "allow")
+        p.that("%s is there" % v, until(lambda: colour(s) == COLOURS[v], 8) and len(s.asked()) == n + (v != "1.2"), s.asked())  # noqa: B023
     again(s)
     t.until(t.let_in)
     p.that("after three more it finds its own files still, and what it kept", until(lambda: count(s) == "Count: 4", 8) and colour(s) == COLOURS["1.0"] and "no picture" not in s.guest("notes", "garden"), s.guest("notes", "garden"))
@@ -511,9 +511,11 @@ def kept(p):
     all_of_them = {v: make(zips, v) for v in COLOURS}
 
     def put(version=None, *more, who="joshua", answer="allow"):
-        """A version put in, or `back`; answered so."""
+        """A version put in, or `back`; answered so. Of a person's own going back nobody is asked."""
         n = len(s.asked())
         said = s.guest("take", all_of_them[version], who=who) if version else s.guest("back", "garden", *more, who=who)
+        if not version and who == "joshua":
+            return said
         until(lambda: len(s.asked()) == n + 1, 6)
         s.answer("garden", answer)
         until(lambda: "waits for the person" not in s.guest("apps", "garden"), 6)

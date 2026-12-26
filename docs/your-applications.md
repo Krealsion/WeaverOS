@@ -91,7 +91,7 @@ Say no, and it stays. Say yes, and the newer one runs in its place, with what th
 
 Was the other better? `back garden` returns to it, with what is kept now, and `back garden` once more brings the newer one again. If
 the newer one has spoiled what was kept, `back garden --as-it-was` gives back what there was when it came. What you did
-since then is gone with that, but for the pictures of its window. Each `back` asks you, as it changes what runs. The version before is there until the next newer one comes.
+since then is gone with that, but for the pictures of its window. `back` asks you nothing, as you had allowed that very one; when an agent says it, you are asked. The version before is there until the next newer one comes.
 
 ## Look inside while it runs
 

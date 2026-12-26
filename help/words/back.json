@@ -12,16 +12,8 @@
   {
    "say": "Go back to the one before.",
    "type": "back garden",
-   "answer": "yes",
-   "so": "You are asked, as other code runs from now on. The plants that you watered meanwhile are still watered.",
-   "shows": [
-    "'garden' 1.0 is unpacked, and waits for the person's answer in the session's own dialog: it takes the place of 1.1 once they allow it.",
-    "the person allowed this build (build 6750e4bd): 'garden' is back at 1.0 from 1.1, and goes on with what it keeps. `back garden` returns to 1.1, and `back garden --as-it-was` gives this one what it kept when 1.1 came"],
-   "asks": [
-    "Go back to 'garden' 1.0?",
-    "From the file \"garden.zip\", version 1.0. Nobody here knows who made it.",
-    "You have 1.1. What it remembers goes on in this one.",
-    "It has a window of its own and remembers what you do in it. It cannot see your files, use the internet or start other programs."]}],
+   "so": "Nobody asks you, as you had allowed this one. The plants that you watered meanwhile are still watered.",
+   "shows": ["'garden' is back at 1.0 from 1.1, and goes on with what it keeps. `back garden` returns to 1.1, and `back garden --as-it-was` gives this one what it kept when 1.1 came"]}],
  "wrong": [
   {
    "say": "It is on no list.",

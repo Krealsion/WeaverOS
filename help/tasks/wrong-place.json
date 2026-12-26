@@ -114,7 +114,7 @@
      "so": "It has noticed, and says what is wrong and what to do. Nothing is lost yet: it runs on until the next restart.",
      "parts": [{"of": "tells whoever has to know", "in": "shows", "is": "Moving the files was the smaller half. This is the other."}],
      "shows": [
-      "WeaverOS runs since 2026-12-25 00:20:03, and asks you before anything new runs.",
+      "WeaverOS runs since 2026-12-25 00:20:03, and asks you before anything from others runs.",
       "In it:",
       "  garden           in trouble",
       "    TROUBLE: its folder is not there any more: {room}\\downloads\\garden. It runs on, and does not come back after a restart. `move garden <where it is now>` tells whoever has to know",

@@ -3,7 +3,7 @@
  "word": "back",
  "for": "Return to the version before, for when the newer one is worse. The newer one is not gone: `back` once more brings it again.",
  "find": ["undo", "older", "previous version", "downgrade", "return"],
- "changes": "asks",
+ "changes": "changes",
  "parts": {
   "name": {"is": "Which one."},
   "as_it_was": {"is": "With what was kept at the moment when the newer one came. What you did in it since then is gone.", "without": "What you did since then goes on in the older one."}},

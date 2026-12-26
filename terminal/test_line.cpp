@@ -93,7 +93,7 @@ ZEN_TEST("every command that asks the session fits the shape the session has") {
 ZEN_TEST("the row says what comes of a word that asks the session, and how it is taken back, or that it only looks") {
   Set s;
   s.around.installed = [](const std::string& name) { return name == "garden"; };
-  const std::string made = std::string(folder) + char(std::filesystem::path::preferred_separator) + "a.dll";
+  const std::string made = std::string(folder) + char(std::filesystem::path::preferred_separator) + "a.dll", boxed = made.substr(0, made.size() - 3) + "wasm";
   const std::pair<std::string, std::string> all[] = {
       {"status", "shows what is open, whether something is in trouble, and who is here | changes nothing"},
       {"drop garden", "takes garden out; if it kept something, nothing is done yet and you choose | `--keep` leaves that here, `--delete-kept` deletes it for good"},
@@ -102,10 +102,11 @@ ZEN_TEST("the row says what comes of a word that asks the session, and how it is
       {"close garden", "closes garden; what it keeps is saved first | `launch garden` opens it again, with all of that"},
       {"close pong", "closes pong; what it keeps is saved first | `load` opens it again, with all of that"}, // nobody put it in
       {"launch garden", "opens garden, or shows its window again | `close garden` closes it"},
-      {"load pong a.dll --watch", "opens pong from " + made + ", and takes each newer build of it by itself | a build that is new asks you before it runs; `close pong` closes it"},
+      {"load pong a.dll --watch", "opens pong from " + made + ", and takes each newer build of it by itself | it has no box, so a build that is new asks you before it runs; `close pong` closes it"},
+      {"load pong a.wasm", "opens pong from " + boxed + " | it is boxed, so nobody asks you; `close pong` closes it"},
       {"get garden", "fetches garden from GitHub, and puts it in | you are asked before it runs"},
       {"get", "asks GitHub whether there is a newer one of what you have | changes nothing"},
-      {"back garden", "goes back to the version of garden before this one, with what it keeps now | you are asked before it runs; `back garden` once more returns to this one"},
+      {"back garden", "goes back to the version of garden before this one, with what it keeps now | nobody asks you about one that you had allowed; `back garden` once more returns to this one"},
       {"back garden --as-it-was", "goes back to the version of garden before this one, and to what it kept then: what was done in it since is gone | nobody brings that back"},
       {"move garden back", "shows what moving the folder of garden back to where it was would do | nothing is done until `now` stands at the end"},
       {"move garden back now", "moves the folder of garden back to where it was, while it is open"},

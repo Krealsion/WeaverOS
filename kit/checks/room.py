@@ -25,8 +25,10 @@ import own
 BUILD = os.path.join(own.REPO, "build")
 WEAVEROS = os.path.join(BUILD, "weaveros", "weaveros.exe")
 ESCAPE = os.path.join(BUILD, "kit", "checks", "Release", "check-escape.dll")
-GARDEN = {"files": {"apps/garden/garden.wasm": "piece:check-piece", "apps/tools/": "", "notes.txt": "text:one\ntwo\n"},
-          "before": ["load garden {room}/apps/garden/garden.wasm"]}
+NATIVE = os.path.join(BUILD, "kit", "checks", "Release", "check-piece.dll")
+#: One of their own, which the box holds, so that nobody is asked about it; and one of somebody else's, about which they are.
+GARDEN = {"files": {"apps/garden/garden.wasm": "piece:check-piece", "apps/tools/": "", "notes.txt": "text:one\ntwo\n", "post/theirs.zip": "piece:gardden.zip"},
+          "before": ["load garden {room}/apps/garden/garden.wasm", "take {room}/post/theirs.zip"]}
 
 
 class Room:
@@ -228,17 +230,21 @@ def lines(c):
         c.that("a path that leads out of it is refused", "no path inside a room" in str(r.ask({"room": {"files": {"../x.txt": "text:x"}}})) and "no path inside a room" in str(r.ask({"room": {"files": {"C:/x.txt": "text:x"}}})), r.seen)
         c.that("so is what is not brought for rooms", "nothing that is brought" in str(r.ask({"room": {"files": {"x": "C:/Windows/win.ini"}}})), r.seen[-1])
         row = r.ask({"room": GARDEN, "done": [{"there": "apps/tools/garden.wasm"}, {"gone": "apps/garden"}, {"says": "apps garden", "has": "garden.wasm"}, {"file": "notes.txt", "has": "three"}]})
-        c.that("a room is made, with an application open in it", row.get("made") and row["allowed"] == ["garden"], row)
+        c.that("a room is made, with an application open in it, and a yes to somebody else's", row.get("made") and row["allowed"] == ["gardden"], row)
         c.that("its goal is not reached, and what is so of it is told", row.get("goal") == {"done": False, "of": [False, False, True, False]}, row.get("goal"))
         row = r.run("apps garden", n=1)
         c.that("a line comes to what it does at the prompt, with the room's folder by its name", row["n"] == 1 and row["ok"] and "  its library: {room}\\apps\\garden\\garden.wasm" in row["came"], row)
         c.that("and to the same each time", "  its library: {room}/apps/garden/garden.wasm" in row["same"] and "build {build}" in row["same"][0], row["same"])
         c.that("no path of the person's stands in it", os.path.basename(data) not in str(r.seen), r.seen)
-        row = r.run("load second apps/garden/garden.wasm", n=2)
+        shutil.copy(NATIVE, os.path.join(r.folder(), "in", "files", "native.dll"))
+        r.hear()  # that a file came
+        row = r.run("load yours apps/garden/garden.wasm")
+        c.that("one's own that the box holds asks nothing", "asks" not in row and row["ok"] and "is loaded" in said(row), row)
+        row = r.run("load second native.dll", n=2)
         c.that("what it asks is told, with its two buttons", row.get("asks", {}).get("about") == "second" and [b[0] for b in row["asks"]["buttons"]] == ["yes", "no"], row)
         row = r.ask({"answer": "no"})
         c.that("a no is a no", row["ok"] is False and "denied" in said(row), row)
-        row = r.run("load third apps/garden/garden.wasm", n=3, answer="yes")
+        row = r.run("load third native.dll", n=3, answer="yes")
         c.that("an answer that came with the line counts, and the question is told all the same", row.get("answered") == "yes" and row["asks"]["about"] == "third", row)
         row = r.hear()
         c.that("a yes is a yes", row["ok"] and "is loaded" in said(row), row)
@@ -284,11 +290,12 @@ def many(c):
     def one():
         r = Room(data)
         try:
-            row = r.ask({"room": {"files": {"g.wasm": "piece:check-piece"}, "before": ["load g g.wasm"]}}, 60)
+            row = r.ask({"room": {"files": {"g.wasm": "piece:check-piece", "theirs.zip": "piece:gardden.zip"}, "before": ["load g g.wasm"]}}, 60)
             words.add(str(row["before"]).replace("'g'", "'one'"))
-            for n in range(8):
-                r.run("load g%d g.wasm" % n, answer="yes")
-                words.add(said({"came": r.hear()["same"]}).replace("'g%d'" % n, "'one'"))
+            for _ in range(8):
+                asked = r.run("take theirs.zip", answer="yes")
+                words.add("%s: %s" % (asked["asks"]["about"], said({"came": r.hear()["same"]})))
+                r.run("drop gardden --delete-kept")
         except Exception as e:  # noqa: BLE001 - said below
             wrong.append("%r after %s" % (e, r.seen[-1:]))
         finally:
@@ -308,8 +315,8 @@ def task(c):
     data = own.folder("data")
 
     def through(**other):
-        t = {"title": "A try", "room": GARDEN, "done": [{"says": "apps", "has": "garden.wasm"}, {"says": "status", "has": "second"}],
-             "steps": [{"say": "Look.", "type": "apps"}, {"say": "Open it once more.", "type": "load second apps/garden/garden.wasm", "answer": "yes"}, {"say": "See.", "look": "notes.txt"}], **other}
+        t = {"title": "A try", "room": {**GARDEN, "before": GARDEN["before"][:1]}, "done": [{"says": "apps", "has": "garden.wasm"}, {"says": "status", "has": "gardden"}],
+             "steps": [{"say": "Look.", "type": "apps"}, {"say": "Put theirs in.", "type": "take post/theirs.zip", "answer": "yes"}, {"say": "See.", "look": "notes.txt"}], **other}
         file = os.path.join(data, "try.json")
         with open(file, "w", encoding="utf-8") as f:
             json.dump(t, f)
@@ -321,7 +328,9 @@ def task(c):
     c.that("a task that is whole ends with 0", through() == 0)
     c.that("one whose goal is there from the beginning does not", through(done=[{"there": "notes.txt"}]) == 1)
     c.that("nor one whose steps do not lead to it", through(done=[{"there": "elsewhere.txt"}]) == 1)
-    c.that("nor one that asks what no step answers", through(steps=[{"type": "load second apps/garden/garden.wasm"}], done=[{"says": "apps", "has": "garden"}, {"gone": "x"}]) == 1)
+    second, theirs = {"type": "load second apps/garden/garden.wasm"}, {"type": "take post/theirs.zip"}
+    done = [{"says": "status", "has": "second"}]
+    c.that("nor one that asks what no step answers", through(steps=[theirs, second], done=done) == 1 and through(steps=[{**theirs, "answer": "yes"}, second], done=done) == 0)
     c.that("nor one with a line that a room does not run", through(steps=[{"type": "keys"}]) == 1)
     c.that("no room is left of them", not os.path.isdir(os.path.join(data, "rooms")) or not os.listdir(os.path.join(data, "rooms")))
 

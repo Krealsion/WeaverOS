@@ -76,7 +76,7 @@ const std::map<std::string, std::function<Row(Saying&)>>& sentences() {
       {"load", [](Saying& s) {
          const std::string name = s.of("name");
          return Row{"opens " + name + " from " + s.of("path") + (s.given("assets") ? ", with the pictures and sounds in " + s.of("assets") : "") + (s.is("watch") ? ", and takes each newer build of it by itself" : ""),
-                    "a build that is new asks you before it runs; `close " + name + "` closes it"};
+                    (s.words("path").ends_with(".wasm") ? "it is boxed, so nobody asks you; `close " : "it has no box, so a build that is new asks you before it runs; `close ") + name + "` closes it"};
        }},
       {"apps", [](Saying& s) { return Row{s.given("name") ? "shows all about " + s.of("name") : "lists your applications, and those you could have", looks}; }},
       {"get", [](Saying& s) {
@@ -92,7 +92,7 @@ const std::map<std::string, std::function<Row(Saying&)>>& sentences() {
       {"back", [](Saying& s) {
          const std::string name = s.of("name"), goes = "goes back to the version of " + name + " before this one";
          return s.is("as_it_was") ? Row{goes + ", and to what it kept then: what was done in it since is gone", "nobody brings that back"}
-                                  : Row{goes + ", with what it keeps now", "you are asked before it runs; `back " + name + "` once more returns to this one"};
+                                  : Row{goes + ", with what it keeps now", "nobody asks you about one that you had allowed; `back " + name + "` once more returns to this one"};
        }},
       {"move", [](Saying& s) {
          const std::string name = s.of("name"), where = s.raw("to") == "back" ? (void)s.of("to"), std::string("back to where it was") : "to " + s.of("to");

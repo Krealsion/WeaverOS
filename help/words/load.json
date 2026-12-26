@@ -3,7 +3,7 @@
  "word": "load",
  "for": "Open what you are still building, from the file that the build made. The window can take each newer build and go on where it was. When it is finished, `take` puts it in for good.",
  "find": ["develop", "build", "wasm", "library", "watch"],
- "changes": "asks",
+ "changes": "changes",
  "parts": {
   "name": {"is": "What it is called here from now on. What it keeps is found again by this name, so leave it as it is once you use it."},
   "path": {"is": "The file that the build made: a .wasm, or a .dll of Windows'. The last lines of `make` have it whole."},

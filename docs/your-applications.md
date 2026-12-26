@@ -135,7 +135,7 @@ the next start finishes that or undoes it.
 
 ## What an agent may do
 
-An agent may look, put in, open, close and go back, and `get` what the list has by its name. Every new build waits for your answer, whoever asks. Only you name another address, as one
+An agent may look, put in, open, close and go back, and `get` what the list has by its name. Every new build that it brings waits for your answer. Only you name another address, as one
 can carry words out. Only you see and change what one keeps while it runs, take an application out, say `--as-it-was`, take a .zip from another PC, and put in one whose code you allowed already and whose files are others.
 
 ## Closing summary

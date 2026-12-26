@@ -11,6 +11,7 @@
     python weaveros.py start | stop | status
     python weaveros.py add <name>          let a guest in: a person or an agent, by a name
     python weaveros.py config              what you can set, what is set, and what is wrong in your config.txt
+    python weaveros.py map <question> ...  who comes to this function, what a change costs, what it touches: asks the source, builds nothing
     python weaveros.py test                try it all, each check in a home of its own; `test --help` has the rest
     python weaveros.py release             all that is handed out, made from commits: `release --help` has the rest
     python weaveros.py update --as <name>  build again, and put the new core into the running session; a
@@ -303,6 +304,12 @@ def release(words):
     return maker.main(words)
 
 
+def ask_the_map(words):
+    sys.path.insert(0, os.path.join(HERE, "kit", "map"))
+    import map as asks
+    return asks.main(words)
+
+
 def config(words):
     import options
     return options.main(words)
@@ -316,6 +323,8 @@ def main():
         return test(sys.argv[2:])
     if sys.argv[1:2] == ["release"]:  # and so are these (release/release.py)
         return release(sys.argv[2:])
+    if sys.argv[1:2] == ["map"]:  # and these, which ask the source of a program (kit/map)
+        return ask_the_map(sys.argv[2:])
     if sys.argv[1:2] == ["needs"]:  # and these, of which the first may begin with a dash (kit/needs)
         return where.needs().main(sys.argv[2:])
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
@@ -341,6 +350,7 @@ def main():
     s = sub.add_parser("try", help="begin one that was built where no screen shows it, play it, and say what it shows")
     s.add_argument("folder", help="as for `make`")
     s.add_argument("acts", nargs="*", metavar="act", help='what a player does, such as click:Add type:Ada press:Enter')
+    sub.add_parser("map", help="a question to the source of a program: who comes to this function, what a change costs, what it touches (`map -h`)")
     s = sub.add_parser("needs", help="what WeaverOS wants from outside, and getting it", add_help=False)
     s.add_argument("words", nargs=argparse.REMAINDER)
     sub.add_parser("build", help="the first half of `install`: build, and put nothing in place")

@@ -67,6 +67,11 @@ What was not run is said too, with why:
 - **Other accounts on Linux** take root: `sudo python3 kit/checks/accounts.py`.
 - **Root's window behind Windows' own prompt** takes a person, and a minute, after a change to root.
 
+### Ask the source
+
+`python weaveros.py map who Session::place` says who comes to that function, `map cost terminal/program.hpp` what a change to that file has compiled and begun anew, and
+[its page](kit/map/README.md) what else it can be asked. It builds nothing, and answers from the text and from what your last build left.
+
 ### When something is red
 
 Read its log first: each line of the check stands there, and after a line that is red what was seen in its place. Its folder has the homes of its sessions as they were, until your

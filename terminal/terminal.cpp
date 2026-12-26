@@ -649,6 +649,7 @@ void Terminal::step(double dt) {
   // nothing else. Then they go back to who had them.
   const bool menu = _back->menu() || std::ranges::any_of(_in, [](const auto& each) { return each.second.view->menu_open(); });
   const bool keys_of_menu = menu || _menu_was;
+  one_key_a_step(menu);
   if (!menu && std::exchange(_menu_was, menu) && (_keys_were == arrangement().you() || _in.contains(_keys_were))) {
     const auto at = _in.find(_keys_were);
     if (at == _in.end() ? !_line->focused() && _front < 0 && std::ranges::none_of(_in, [](const auto& each) { return each.second.view->has_keys(); }) : at->second.view->nobody_has_keys()) go_to(_keys_were);

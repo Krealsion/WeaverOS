@@ -36,6 +36,8 @@ std::string after_run();
 void take_all_keys(bool panel);
 /// A step of the terminal begins: what the mouse did after a button, and had to wait for that, comes now.
 void mouse_goes_on();
+/// So with the keys while a menu is open: it does one of them in a step, and would lose the others that came in a slow one.
+void one_key_a_step(bool now);
 /// Whether the click that is worked at now is the second of two, quickly after one another, in one place, and with no drag in
 /// either. By the clock of whoever clicked: how long a step takes, and how late it comes, has no part in it. Once for each pair.
 bool clicked_twice();

@@ -394,7 +394,7 @@ def of_a_row(p):
     p.that("each with its key beside it, and what the place can do after that", any(m.startswith("Answer") and m.endswith(" r") for m in menu()) and any(m.startswith("Options") and m.endswith(" o") for m in menu()) and "Letters" in menu(), menu())
     p.that("and does nothing by itself", not p.page_of("shown") and p.line == "kept", (t.shows()["at"], p.line))
     t.key(ESC)
-    p.that("Escape leaves it, and that row has the keys", t.until(lambda: not menu() and t.shows()["at"] == "letters") and "> ada:" in said(), (t.shows()["at"], said()))
+    p.that("Escape leaves it, and that row has the keys", t.until(lambda: not menu() and t.shows()["at"] == "letters" and "> ada:" in said()), (t.shows()["at"], said()))
     t.key(67 if system.WINDOWS else "F10")
     p.that("F10 has the same", t.until(lambda: menu() and menu()[0].startswith("ada: The river")), menu())
     t.key(ESC)
@@ -416,8 +416,11 @@ def of_a_row(p):
     t.click(who[1], who[2], 3)
     t.until(lambda: menu() and menu()[0] == "ada")
     time.sleep(0.45)
-    t.key(apart.DOWN)
-    t.key(apart.ENTER)
+    if system.WINDOWS:  # all of it in one step, as in a slow one: each key counts
+        t.at_once((2, "81 1 0 0"), (2, "81 0 0 0"), (2, "81 1 0 0"), (2, "81 0 0 0"), (2, "82 1 0 0"), (2, "82 0 0 0"), (2, "40 1 0 0"), (2, "40 0 0 0"))
+    else:
+        t.key(apart.DOWN)
+        t.key(apart.ENTER)
     p.that("by the arrows one goes through it, and Enter does what is chosen", t.until(lambda: p.line == "post ada ") and not p.page_of("shown") and not menu(), (menu(), p.line, t.shows()["at"]))
     t.clear()
     # So with what is named in the log, while something stands on the line that an Enter would do.

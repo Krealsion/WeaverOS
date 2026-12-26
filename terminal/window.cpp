@@ -36,6 +36,14 @@ bool mouse_has_to_wait(const SDL_Event& e) {
   if (button_went && mouse_waits.size() < 200) return mouse_waits.push_back(e), true;
   return button_went = button_went || button, false;
 }
+std::deque<SDL_Event> keys_wait;
+bool one_key = false, key_went = false;
+bool key_has_to_wait(const SDL_Event& e) {
+  if (e.type != SDL_EVENT_KEY_DOWN && e.type != SDL_EVENT_KEY_UP) return false;
+  if (keys_wait.empty() && (!key_went || e.type == SDL_EVENT_KEY_UP)) return key_went = key_went || (one_key && e.type == SDL_EVENT_KEY_DOWN), false;
+  if (keys_wait.size() < 200) keys_wait.push_back(e);
+  return true;
+}
 struct Click {
   Uint64 at = 0; ///< when the button went down
   float x = 0, y = 0;
@@ -55,7 +63,10 @@ bool clicked_twice() {
   if (yes) last.still = false; // a third begins anew
   return yes;
 }
+void one_key_a_step(bool now) { one_key = now; }
 void mouse_goes_on() {
+  key_went = false;
+  for (SDL_Event& e : std::exchange(keys_wait, {})) SDL_PushEvent(&e);
   button_went = false;
   for (SDL_Event& e : std::exchange(mouse_waits, {})) SDL_PushEvent(&e); // each comes by the filter again, and may wait once more
 }
@@ -76,6 +87,7 @@ bool SDLCALL change_event(void*, SDL_Event* e) {
     if (e->key.scancode == SDL_SCANCODE_F11) e->key.scancode = SDL_Scancode(f11_as);
     if (e->key.scancode == SDL_SCANCODE_F12) e->key.scancode = SDL_Scancode(f12_as);
   }
+  if (the_panel && key_has_to_wait(*e)) return the_panel->news(), false; // at rest no step would come for it
   if (Beside::takes(*e)) return false; // it is of another window of ours, and SDL would give it to the first
   if (the_panel && mouse_has_to_wait(*e)) return the_panel->news(), false; // at rest no step would come for it
   count_clicks(*e);

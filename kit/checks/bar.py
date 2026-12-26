@@ -195,7 +195,7 @@ def bar_(p):
     p.that("somebody writes it into the file: it counts, and what cannot be is said", t.until(lambda: bar(t) == [("Alt+1 Decisions", True)] and seen(t) == ["letters", "you"]) and "`minimised` is yes or no" in t.said() and "`you` has no option `minimised`" in t.said(), (bar(t), seen(t), t.said()[-400:]))  # noqa: E501
     t.key(F11)
     t.until(lambda: not t.shows()["full"])
-    p.that("the strip has its own, and none of that", t.until(lambda: not bar(t) and seen(t) == ["you"]) and place(t, "you")["signs"] == [], (bar(t), place(t, "you")["signs"]))
+    p.that("the strip has its own, and none of that", t.until(lambda: not bar(t) and seen(t) == ["you"] and place(t, "you")["signs"] == []), (bar(t), place(t, "you")["signs"]))
     p.that("through all of it the line is as it was", t.shows()["line"] == "half a line", t.shows()["line"])
 
 

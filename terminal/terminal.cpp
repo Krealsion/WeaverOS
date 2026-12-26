@@ -337,15 +337,18 @@ void Terminal::go_by_options() {
   letters_larger = _letters / letters;
   if (_colors_set != _options.words("colors")) _colors_set = _options.words("colors"), _tried.clear(); // what the file says anew goes before what was tried
   wear_theme();
-  if (_options.yes("full_screen") != _full_set || _options.words("screen") != _screen_set) // what the file says anew goes before what a key did
-    _full = _full_set = _options.yes("full_screen"), _screen_set = _options.words("screen"), _on_screen.clear(), _places ? set_up_places() : void();
+  if (_options.yes("full_screen") != _full_set || _options.words("screen") != _screen_set) { // what the file says anew goes before what a key did
+    _full_set = _options.yes("full_screen"), _screen_set = _options.words("screen"), _on_screen.clear();
+    if (!_places) _full = _full_set; // there is no window yet
+    else if (to_be_full() != _full_set) toggle_full();
+  }
   _panel->opens(opening());
   window_ways.on_top = opening().above;
   if (!_hotkey.empty() && _hotkey != _options.words("hotkey")) take_hotkey();
 }
 
 Opening Terminal::opening() const {
-  return {_options.words("opens"), int(_options.whole("height")), int(_options.whole("width")), _on_screen.empty() ? _options.words("screen") : _on_screen, Panel::lies_over() && !_full && _options.yes("stays_above"), _full};
+  return {_options.words("opens"), int(_options.whole("height")), int(_options.whole("width")), _on_screen.empty() ? _options.words("screen") : _on_screen, Panel::lies_over() && !to_be_full() && _options.yes("stays_above"), to_be_full()};
 }
 /// A strip lies over whatever comes up elsewhere, an editor say. The desk lies under it.
 bool Terminal::would_cover() const { return !Place::unseen && opening().above; }
@@ -603,6 +606,7 @@ void Terminal::step(double dt) {
   look_at_rest(now_at);
   look_at_pulse(now_at);
   if (const double now = drawn_larger(); now != _larger) lay_out(now);
+  if (_turns && (Vector2{width(), height()} != _turns->from || ++_turns->steps > 1)) turn_full(_turns->full); // that it has no other size may be so as well
   const auto writes = std::ranges::find_if(_in, [](const auto& each) { return each.second.view->writing(); });
   caret_is_at(writes != _in.end() ? writes->second.view->caret() : _front >= 0 ? _tabs[std::size_t(_front)].pane->caret() : _line->drawn_caret());
   _panel->look();

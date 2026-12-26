@@ -254,6 +254,20 @@ def one_moment(p):
     finally:
         over.set(), eyes.join()
     seen = [[(x["what"], tuple(x["box"])) for x in json.loads(one)["places"]] for one in said if one]
+    if system.WINDOWS:  # by F11 the window is told first, and its places are others once it has the new size
+        said, over = [b""], threading.Event()
+        write_face(p, USUAL, full=True)
+        eyes = threading.Thread(target=look)
+        eyes.start()
+        try:
+            for i in range(10):
+                t.key(F11)
+                t.until(lambda: t.shows()["full"] == (i % 2 == 0))  # noqa: B023
+                time.sleep(0.2)
+        finally:
+            over.set(), eyes.join()
+        sizes = {(s["full"], s["tall"] > 600, round(max(x["box"][1] + x["box"][3] for x in s["places"]) / s["tall"], 1)) for s in map(json.loads, filter(None, said))}
+        p.that("over the whole screen and back no place is ever seen in the size of the other", {x[:2] for x in sizes} == {(True, True), (False, False)}, sizes)
     odd = [s for s in seen if [w for w, b in s[1:]] != [w for w, b in sorted(s[1:], key=lambda x: x[1][1])]]
     p.that("at each moment the places are said in the order in which they stand", len(seen) >= 12 and not odd, (len(seen), odd[:2]))
 

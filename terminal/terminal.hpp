@@ -320,6 +320,9 @@ private:
   void draw_bar();
   bool number_in_bar(std::size_t n);
   void toggle_full();
+  /// The places are those of the other one from now on. The window is told first, and has its new size from the next step on.
+  void turn_full(bool full);
+  bool to_be_full() const { return _turns ? _turns->full : _full; }
   void draw_head(); ///< what can be done with the window, at its top
   void ask_otherwise();
   void keep_otherwise(const struct AsItWas& was, const std::string& words);
@@ -698,6 +701,14 @@ private:
   bool _full_set = false;     ///< as the file had it when it was looked at last
   std::string _screen_set = "mouse";
   bool _full = false;         ///< over a whole screen, for now
+  struct Turns {
+    bool full = false;
+    zen::Vector2 from; ///< the size that the window had
+    int steps = 0;
+  };
+  /// The window is on its way from the one to the other. Until it is there the old picture stands: the places of the one in the
+  /// size of the other would be seen for as long as a step takes.
+  std::optional<Turns> _turns;
   std::string _on_screen;     ///< by its number, when a key brought it there
   std::optional<std::chrono::steady_clock::time_point> _letters_since; ///< they are other than the file has them, and it is not said yet
   Aliases _aliases;

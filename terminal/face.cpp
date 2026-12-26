@@ -77,7 +77,7 @@ void Terminal::face(const std::string& name) {
   const auto is = std::ranges::find_if(all, [&](const Face& f) { return small(name) == f.name; });
   if (is == all.end()) return say(Said::By::Trouble, "", "There is none called that. `face` lists them.");
   const bool buttons = _arranged[true].is.buttons;
-  if (!_full) toggle_full();
+  if (!_full) toggle_full(), turn_full(true); // what follows is for its places
   Arrangement& a = arrangement();
   const Arrangement was = a;
   a = Arrangement::from_text(is->rows, "", nullptr), a.count_from(of_full), a.buttons = buttons, _alone = 0; // each of these is for one window
@@ -492,8 +492,12 @@ void Terminal::place_hears(int place, const std::vector<Stroke>& came) {
 
 void Terminal::toggle_full() {
   leave_edit();
-  _full = !_full, set_up_places(), go_to(arrangement().you());
+  _turns = Turns{!to_be_full(), {width(), height()}};
   _panel->opens(opening()), window_ways.on_top = on_top();
+}
+void Terminal::turn_full(bool full) {
+  _turns.reset();
+  if (std::exchange(_full, full) != full) set_up_places(), go_to(arrangement().you());
 }
 
 /// In the strip nothing stands there, unless it has buttons: it is what it was.

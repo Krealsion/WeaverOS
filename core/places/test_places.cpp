@@ -78,6 +78,23 @@ ZEN_TEST("a name that could be read as another's is told, and one that is only n
   ZEN_CHECK(alike("wind0vvs", "windows"));
 }
 
+ZEN_TEST("WeaverOS's own release is found by its kind, with its version and its sum, or not at all") {
+  const std::string a(64, 'a'), b(64, 'B'), setup = "windows-x64-setup.exe", builder = "windows-x64-builder-setup.exe";
+  const std::string sums = a + "  weaveros-0.1.1-windows-x64-builder-setup.exe\n" + b + " *weaveros-0.1.1-windows-x64-setup.exe\r\n" + a + "  weaveros-0.1.1-windows-x64.zip\n" + a + "  RELEASE-NOTES.md\n";
+  const auto is = [](const std::string& sums, const std::string& ends) {
+    std::string why;
+    const auto r = weaveros_in(sums, ends, &why);
+    return r ? r->version + " " + r->sha256.substr(0, 2) + " " + r->file : "no: " + why.substr(0, 20);
+  };
+  ZEN_CHECK_SAME(is(sums, setup), std::string("0.1.1 bb weaveros-0.1.1-windows-x64-setup.exe"));
+  ZEN_CHECK(later("0.1.10", "0.1.9") && later("0.2", "0.1.9") && !later("0.1.1", "0.1.1") && !later("0.1.1", "0.1.2"));
+  ZEN_CHECK_SAME(is(sums, builder), std::string("0.1.1 aa weaveros-0.1.1-windows-x64-builder-setup.exe"));
+  for (const std::string& none : {std::string{}, std::string("weaveros-0.1.1-windows-x64-setup.exe"), a.substr(1) + "  weaveros-0.1.1-windows-x64-setup.exe", std::string(64, 'x') + "  weaveros-0.1.1-windows-x64-setup.exe",
+                                  a + "  weaveros-../../x-windows-x64-setup.exe", a + "  weaveros--windows-x64-setup.exe", a + "  other-0.1.1-windows-x64-setup.exe", a + "  weaveros-0.1.1-windows-x64-setup.exe.txt", a + "  weaveros-0.1.1-evil-windows-x64-setup.exe",
+                                  sums + a + "  weaveros-0.1.2-windows-x64-setup.exe\n"})
+    ZEN_CHECK(is(none, setup).starts_with("no: "));
+}
+
 ZEN_TEST("a release says what there is, or nothing is taken from it") {
   ZEN_CHECK_SAME(release("", ""), std::string("realm 1.2.0"));
   ZEN_CHECK_SAME(release("form", "2"), std::string("it was put together for a newer WeaverOS than this one"));

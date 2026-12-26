@@ -215,9 +215,9 @@ std::string moved_words(const std::string& repo, const std::string& to) {
 }
 } // namespace
 
-std::optional<Release> GitHub::newest(const std::string& repo, std::stop_token stop, std::string* why) const {
+std::optional<GitHub::Got> GitHub::in_newest(const std::string& repo, const char* file, const std::string& none, std::stop_token stop, std::string* why) const {
   const auto no = [&](std::string words) { return *why = std::move(words), std::nullopt; };
-  const Got got = follow(repo, address_of(repo) + "/releases/latest/download/release.json", {.most = 64 << 10, .stop = stop});
+  Got got = follow(repo, address_of(repo) + "/releases/latest/download/" + file, {.most = 256 << 10, .stop = stop});
   if (!got.moved.empty()) return no(moved_words(repo, got.moved));
   if (const std::string trouble = trouble_of(got.answer); !trouble.empty()) return no(trouble);
   if (got.answer.status == 404) { // no repository, no release, or none of ours
@@ -227,17 +227,69 @@ std::optional<Release> GitHub::newest(const std::string& repo, std::stop_token s
     if (page.answer.status == 404)
       return no(shown(repo) + " is not to be had yet, or not for you: GitHub says the same of what is not there and of what is private");
     if (page.at.find("/releases/tag/") == std::string::npos) return no(shown(repo) + " is there, and has no release yet: there is only its source, which somebody who builds can use");
-    return no("The newest release of " + shown(repo) + " has nothing in it that WeaverOS can put in: no release.json says what there is");
+    return no("The newest release of " + shown(repo) + " has nothing in it that WeaverOS can put in: " + none);
   }
   if (got.answer.status != 200) return no(std::format("GitHub answered {} for {}, which says nothing that can be used", got.answer.status, shown(repo)));
+  return got;
+}
+
+/// All else is fetched from this very release, though a newer one come meanwhile.
+bool GitHub::of_that(Release& r, const std::string& repo, const std::string& at, std::string* why) const {
+  const std::string marks = "/releases/download/";
+  const std::size_t tag = at.find(marks), end = at.rfind('/');
+  if (tag == std::string::npos || end <= tag + marks.size()) return *why = "GitHub does not say which release of " + shown(repo) + " is the newest", false;
+  r.repo = repo, r.tag = line_of(at.substr(tag + marks.size(), end - tag - marks.size()), 60), r.files = at.substr(0, end + 1);
+  return true;
+}
+
+std::optional<Release> GitHub::newest(const std::string& repo, std::stop_token stop, std::string* why) const {
+  const auto no = [&](std::string words) { return *why = std::move(words), std::nullopt; };
+  const auto found = in_newest(repo, "release.json", "no release.json says what there is", stop, why);
+  if (!found) return std::nullopt;
+  const Got& got = *found;
   std::string bad;
   std::optional<Release> r = release_of(got.body, &bad);
   if (!r) return no("The newest release of " + shown(repo) + " cannot be used: " + bad);
-  // All else is fetched from this very release, though a newer one come meanwhile.
-  const std::string marks = "/releases/download/";
-  const std::size_t tag = got.at.find(marks), end = got.at.rfind('/');
-  if (tag == std::string::npos || end <= tag + marks.size()) return no("GitHub does not say which release of " + shown(repo) + " is the newest");
-  r->repo = repo, r->tag = line_of(got.at.substr(tag + marks.size(), end - tag - marks.size()), 60), r->files = got.at.substr(0, end + 1);
+  if (!of_that(*r, repo, got.at, why)) return std::nullopt;
+  return r;
+}
+
+bool later(const std::string& a, const std::string& b) { return apps::newer(a, b) > 0; }
+
+std::optional<Release> weaveros_in(const std::string& sums, const std::string& ends, std::string* why) {
+  const std::string begins = "weaveros-";
+  std::optional<Release> out;
+  for (std::size_t at = 0; at < sums.size();) {
+    const std::size_t end = std::min(sums.find('\n', at), sums.size());
+    std::string row = sums.substr(at, end - at);
+    at = end + 1;
+    if (row.ends_with('\r')) row.pop_back();
+    const std::size_t name = row.find_first_not_of(" *", 64);
+    if (row.size() < 66 || row[64] != ' ' || name == std::string::npos) continue;
+    const std::string file = row.substr(name), sum = small(row.substr(0, 64));
+    if (!file.starts_with(begins) || !file.ends_with("-" + ends) || file.size() <= begins.size() + ends.size() + 1) continue;
+    const std::string version = file.substr(begins.size(), file.size() - begins.size() - ends.size() - 1);
+    // Nothing but a version stands between the two, so that `setup.exe` is not found in another kind of it.
+    if (!std::ranges::all_of(version, [](char c) { return c == '.' || (c >= '0' && c <= '9'); }) || !std::ranges::all_of(sum, [](char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'); })) continue;
+    if (out) return *why = "its SHA256SUMS names two files of that kind", std::nullopt;
+    out = Release{.name = "weaveros", .title = "WeaverOS", .version = version, .file = file, .sha256 = sum};
+  }
+  if (!out) *why = "its SHA256SUMS names no file for this kind of WeaverOS (" + ends + ")";
+  return out;
+}
+
+std::optional<Release> GitHub::newest_weaveros(const std::string& ends, std::stop_token stop, std::string* why, std::string* notes) const {
+  const std::string repo = weaveros_repo;
+  const auto got = in_newest(repo, "SHA256SUMS", "no SHA256SUMS says what there is", stop, why);
+  if (!got) return std::nullopt;
+  std::string bad;
+  std::optional<Release> r = weaveros_in(got->body, ends, &bad);
+  if (!r) return *why = "The newest release of " + shown(repo) + " cannot be used: " + bad, std::nullopt;
+  if (!of_that(*r, repo, got->at, why)) return std::nullopt;
+  if (notes) {
+    Got page = follow(repo, r->files + "RELEASE-NOTES.md", {.most = 256 << 10, .stop = stop});
+    *notes = page.moved.empty() && page.answer.went == Went::Well && page.answer.status == 200 ? std::move(page.body) : std::string{};
+  }
   return r;
 }
 
@@ -249,7 +301,7 @@ bool GitHub::fetch(const Release& r, const fs::path& to, std::stop_token stop, c
   Got got;
   {
     std::ofstream out(to, std::ios::binary | std::ios::trunc);
-    got = follow(r.repo, r.files + r.file, {.most = r.bytes, .take = [&](std::string_view more) {
+    got = follow(r.repo, r.files + r.file, {.most = r.bytes ? r.bytes : most, .take = [&](std::string_view more) {
       out.write(more.data(), std::streamsize(more.size()));
       if (!out) return full = true, false;
       if (came += more.size(); heard) heard(came);
@@ -261,7 +313,7 @@ bool GitHub::fetch(const Release& r, const fs::path& to, std::stop_token stop, c
   if (!got.moved.empty()) return no(moved_words(r.repo, got.moved));
   if (const std::string trouble = trouble_of(got.answer); !trouble.empty()) return no(trouble);
   if (got.answer.status != 200) return no(std::format("The release of {} names {}, and GitHub answers {} for it: its maker has to mend that", shown(r.repo), r.file, got.answer.status));
-  if (came != r.bytes) return no(std::format("{} of {} bytes came. Try it again", came, r.bytes));
+  if (r.bytes && came != r.bytes) return no(std::format("{} of {} bytes came. Try it again", came, r.bytes));
   // Loom names a file's bytes by the first half of their SHA-256, which is as much as nobody can meet on purpose, and is what everything
   // that is allowed here goes by.
   const std::string is = loom::file_content_id_or_empty(utf8(to));

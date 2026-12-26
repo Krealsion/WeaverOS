@@ -67,10 +67,17 @@ struct Release {
   std::string name, title, is, version, kind;
   std::string weaveros;        ///< the oldest that it runs in
   std::string file, sha256;    ///< of the .zip
-  std::uint64_t bytes = 0;
+  std::uint64_t bytes = 0;     ///< 0: it does not say
 };
 /// Nothing, and why, for one that cannot be read, or is of a form that this WeaverOS does not know.
 std::optional<Release> release_of(const std::string& text, std::string* why);
+
+/// WeaverOS itself is a repository there, too. Its release has no release.json: which files it has, and their sums, stands in SHA256SUMS.
+inline constexpr const char* weaveros_repo = "Krealsion/WeaverOS";
+/// Whether the first version comes after the second.
+bool later(const std::string& a, const std::string& b);
+/// The file of it that ends so (`windows-x64-setup.exe`), with its version and its sum. Nothing, and why, when it is not in these rows.
+std::optional<Release> weaveros_in(const std::string& sums, const std::string& ends, std::string* why);
 
 class GitHub {
 public:
@@ -78,12 +85,17 @@ public:
   explicit GitHub(std::string stand_in = {}) : _stand_in(std::move(stand_in)) {}
   /// The newest release of it, or why there is none, in words for a person.
   std::optional<Release> newest(const std::string& repo, std::stop_token stop, std::string* why) const;
+  /// WeaverOS's own; `notes`: what is written beside it, or empty.
+  std::optional<Release> newest_weaveros(const std::string& ends, std::stop_token stop, std::string* why, std::string* notes = nullptr) const;
   /// Its .zip into this file: whole, and the one whose sum the release names, or not there. `heard`: how much has come.
   bool fetch(const Release& r, const fs::path& to, std::stop_token stop, const std::function<void(std::uint64_t)>& heard, std::string* why) const;
 
 private:
   struct Got;
   Got follow(const std::string& repo, std::string address, living::fetch::Question q) const;
+  /// That file of the newest release; `none`: what is said when the release has no such file.
+  std::optional<Got> in_newest(const std::string& repo, const char* file, const std::string& none, std::stop_token stop, std::string* why) const;
+  bool of_that(Release& r, const std::string& repo, const std::string& at, std::string* why) const;
   std::string _stand_in;
 };
 

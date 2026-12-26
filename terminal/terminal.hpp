@@ -401,7 +401,10 @@ private:
     std::string from;         ///< the bundle, as it was the last time
     std::int64_t web = 0;     ///< when the web was asked by itself
     std::chrono::steady_clock::time_point next{};
+    bool put_in = false;      ///< the installer is at it: once that is done, all of it begins anew
   } _newer;
+  std::unique_ptr<Errand> ask_for_newer(std::vector<std::string> args); ///< of kit/newer in a clone, and else of this program itself
+  void newer_is_put_in();
   void whether_newer();
   void newer_is_seen(const std::string& commit);
   void keep_newer() const;

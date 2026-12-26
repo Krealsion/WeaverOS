@@ -27,7 +27,7 @@ that, let your desktop's own keyboard shortcuts run `weaveros --show`. After you
 
 ## A newer one
 
-Install it as you did this one, or put the newer folder in this one's place. What runs goes on as it was, in its own copy. Open
+`update` in WeaverOS asks GitHub whether there is a newer one, and says where. Install it as you did this one, or put the newer folder in this one's place. What runs goes on as it was, in its own copy. Open
 WeaverOS anew and type `update a newer build`: it asks you, and goes on in the newer one with all it kept.
 
 ## To be rid of it

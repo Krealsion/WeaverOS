@@ -41,6 +41,17 @@ ZEN_TEST("one row has whole sentences, as many as there is room for") {
   ZEN_CHECK_SAME(in_short(n, 50), std::string("not built yet"));
 }
 
+ZEN_TEST("what is new is read out of the page beside it, by what stands in bold") {
+  const auto said = [](const std::string& page) {
+    std::string out;
+    for (const Newer::Said& s : new_in(page)) out += (s.head ? "[" + s.words + "]" : s.words + "|" + s.whole) + ";";
+    return out;
+  };
+  ZEN_CHECK_SAME(said("# What is new\n\n## This evening\n**A key,** wherever.\n- **Letters look good.**\nplain\n\n**Being built now:** x\n## Empty\n"), std::string("[This evening];A key|A key, wherever.;Letters look good|Letters look good.;"));
+  ZEN_CHECK_SAME(said("# WeaverOS 0.1.1\n**Not this.** It is about all of it.\n## What is new\n- **Mends.** Three.\n### Games\n- **A river.** It flows.\n## Which file\n- **Nor this.**\n"), std::string("Mends|Mends. Three.;[Games];A river|A river. It flows.;"));
+  ZEN_CHECK_SAME(said("") + said("**half") + said("**") + said("****") + said("**.**"), std::string());
+}
+
 ZEN_TEST("a place is meant by the agent's name, in whatever letters, and by GitHub's") {
   ZEN_CHECK_SAME(place_meant("vision", "Vision") + " " + place_meant(" GitHub ", "Vision") + " " + place_meant("the web", ""), std::string("agent web web"));
   ZEN_CHECK_SAME(place_meant("ada", "Vision") + place_meant("", "") + place_meant("main, pulled", "Vision"), std::string());

@@ -56,12 +56,12 @@ Nothing of this is needed, and all of it is there. Each is one key or one word i
 
 - **A signature.** That is why your browser and Windows warn you.
 - **Anything for a Mac, or for Windows 10.** On Linux it runs, with less around it.
-- **Newer ones by themselves.** WeaverOS looks for nothing on the network unless you ask it to. When there is a newer one, you hear of it from whoever gave you this.
+- **Newer ones by themselves.** WeaverOS looks for nothing on the network unless you ask it to. `update` asks whether there is a newer one.
 - **Many hands.** It was made and tried on one PC. On another one something may go wrong that nobody has seen: please say so.
 
 ## A newer one, and away with it
 
-- **A newer one:** open its installer, also while WeaverOS runs. All that you made stays.
+- **A newer one:** type `update`, and press Enter. It says what is new, and another Enter has it. Or open its installer, also while WeaverOS runs. All that you made stays.
 - **Something is missing or broken:** open the same installer again. It puts each file there anew.
 - **Away with it:** `Settings`, `Apps`, `Installed apps`, WeaverOS, `Uninstall`. What you made stays in `.weaveros` in your own folder until you say otherwise, and it asks you.
 

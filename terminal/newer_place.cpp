@@ -8,6 +8,8 @@
 #include "terminal.hpp"
 #include "written.hpp"
 
+#include <places.hpp>
+
 #include <zengine/words.hpp>
 
 #include <algorithm>
@@ -25,7 +27,8 @@ using zen::detail::utf8;
 
 namespace {
 constexpr const char* nowhere = "nowhere"; ///< the row that says so: with nothing newer, Enter only looks again
-std::string first_seven(const std::string& commit) { return commit.substr(0, 7); }
+/// A commit as it is said; a version is one whole.
+std::string first_seven(const std::string& commit) { return commit.size() < 40 ? commit : commit.substr(0, 7); }
 std::int64_t now_is() { return std::int64_t(std::time(nullptr)); }
 std::string day_and_time(std::int64_t at) { return at > 0 ? told_when(at, now_is()) : std::string{}; }
 } // namespace
@@ -41,22 +44,31 @@ bool Terminal::is_clone() const {
 void Terminal::update_word(const std::string& word, const std::string& given) {
   const auto trouble = [&](const std::string& words) { return say(Said::By::Trouble, "", words); };
   const std::string place = word == "update back" ? "back" : word == "update from" ? place_meant(given, my_agent()) : "";
+  if (!is_clone() && (place == "back" || place == "agent" || (word == "update from" && place.empty())))
+    return trouble(place == "back" ? "This WeaverOS was installed, and the one before it is not kept here. Its own installer puts that one back: " + living::places::shown(living::places::weaveros_repo) + "/releases." : "`update` asks GitHub, which is the one place where a WeaverOS that was installed finds a newer one.");
   if (word == "update from" && place.empty()) return trouble("There is no place called '" + given + "' to update from. There are " + (my_agent().empty() ? "" : "`update from " + small(my_agent()) + "`, ") + "`update from github` and `update back`, and `update` shows what lies in each.");
   if (std::ranges::any_of(_errands, [](const auto& e) { return e->what() == "update"; }) || std::ranges::any_of(_todo, [](const auto& t) { return t.what == "update"; }))
     return trouble("One is on its way already" + (_under_way.empty() ? std::string(".") : ": " + _under_way + "."));
   if (word == "update" && !given.empty()) return then_kit("update", {"update", "--as", _settings.name, "--why", given});
-  if (!is_clone()) return trouble("Here `update <a word or two>` puts the WeaverOS in that lies in " + utf8(Place::here().source) + ".");
-  if (python().empty()) return trouble("A clone is built with Python, and there is none here: `needs build` gets what is missing.");
+  if (is_clone() && python().empty()) return trouble("A clone is built with Python, and there is none here: `needs build` gets what is missing.");
   if (!place.empty()) return have_newer(place, "", place == "back" ? "back" : "from " + small(given));
   look_for_newer();
   show_over({.what = What::Newer});
 }
 
-void Terminal::look_for_newer() {
+std::unique_ptr<Errand> Terminal::ask_for_newer(std::vector<std::string> args) {
   const Place& place = Place::here();
+  const bool clone = is_clone();
+  if (clone) args.insert(args.begin(), {"-B", utf8(place.source / "kit" / "newer" / "newer.py")});
+  else args = {"--chore", args.front() == "look" ? "newer-look" : "newer-peek"};
+  auto out = std::make_unique<Errand>("newer", start_of(clone ? python() : place.file, args), place.source);
+  out->on_news([w = waker()] { w.wake(); });
+  return out;
+}
+
+void Terminal::look_for_newer() {
   _newer.all.clear(), _newer.here = {}, _newer.said.clear(), _newer.by_hand = false, _newer.whole.reset();
-  _newer.look = std::make_unique<Errand>("newer", start_of(python(), {"-B", utf8(place.source / "kit" / "newer" / "newer.py"), "look", "--agent", my_agent()}), place.source);
-  _newer.look->on_news([w = waker()] { w.wake(); });
+  _newer.look = ask_for_newer({"look", "--agent", my_agent()});
   _pages_old = true;
 }
 
@@ -110,13 +122,14 @@ Page Terminal::newer_page() {
   for (const Newer& n : _newer.all) wide = std::max(wide, called(n).size());
   for (const Newer& n : _newer.all) {
     const bool is = n.place == chosen, can = n.state == Newer::State::Newer || n.state == Newer::State::Back;
-    PageRow r{.id = n.place, .words = in_short(n, 78), .right = can ? (n.version.empty() ? "" : n.version + "   ") + day_and_time(n.at) : "", .rows = 1, .column = int(wide) + 2};
+    PageRow r{.id = n.place, .words = in_short(n, 78), .right = can ? n.version + (n.version.empty() || !n.at ? "" : "   ") + day_and_time(n.at) : "", .rows = 1, .column = int(wide) + 2};
     r.name = called(n);
     r.tone = n.state == Newer::State::Trouble ? Tone::Ask : can ? Tone::Plain : Tone::Faint;
     if (is && can) {
       r.rows = 0;
       const std::string many = n.commits == 1 ? "1 change" : std::format("{} changes", n.commits);
       r.more = n.place == "agent" ? many + ", written by an agent. It runs with your own rights, once you have it."
+               : n.place == "web" && !is_clone() ? "It comes from WeaverOS's own page at GitHub, and goes into the place of this one. What you made stays, and what is open comes back."
                : n.place == "web" ? many + ". It runs with your own rights, once you have it."
                : n.place == "back" ? "Your clone goes back to " + first_seven(n.commit) + ", and that one is built and put in."
                                    : n.all.empty() ? "" : n.all.front().words + ".";
@@ -129,7 +142,7 @@ Page Terminal::newer_page() {
         page.rows.push_back({.words = n.all[i].whole.empty() ? n.all[i].words : n.all[i].whole, .tone = n.all[i].head ? Tone::Strong : Tone::Plain, .theirs = n.place == "agent" || n.place == "web", .with_it = true, .apart = n.all[i].head});
   }
   if (some && _newer.look) page.rows.push_back({.words = "Still looking elsewhere\xe2\x80\xa6", .tone = Tone::Faint});
-  if (whole && !here.words.empty())
+  if ((_newer.whole.value_or(false) || (!some && !_newer.look)) && !here.words.empty())
     page.rows.push_back({.words = "Your clone knows no place on the web. This line, in a shell, has `update` look there, too: " + here.words, .tone = Tone::Faint, .apart = true});
   const Newer* n = chosen_newer();
   if (n && (n->state == Newer::State::Newer || n->state == Newer::State::Back)) {
@@ -147,6 +160,7 @@ void Terminal::enter_newer() {
   if (!n->why_not.empty()) return notice("not yet: " + n->why_not);
   const Newer is = *n;
   close_shown();
+  if (!is_clone()) return have_newer(is.place, is.version + " " + is.commit, "");
   if (is.place == "folder") return then_kit("update", {"update", "--as", _settings.name, "--why", "what is in my folder"});
   have_newer(is.place, is.commit, is.place == "back" ? "back to " + first_seven(is.commit) : "from " + is.name + ", " + first_seven(is.commit));
 }
@@ -170,9 +184,10 @@ void Terminal::whether_newer() {
   }
   if (now < _newer.next || _newer.look || !_errands.empty()) return;
   _newer.next = now + (checked ? std::chrono::milliseconds(300) : std::chrono::milliseconds(std::chrono::minutes(3)));
-  std::vector<std::string> args{"-B", utf8(Place::here().source / "kit" / "newer" / "newer.py"), "peek", "--agent", my_agent()};
+  const bool clone = is_clone();
+  std::vector<std::string> args{"peek", "--agent", my_agent()};
   const std::size_t none = args.size();
-  if (const std::string folder = _options.words("outbox"); !folder.empty()) {
+  if (const std::string folder = _options.words("outbox"); clone && !folder.empty()) {
     const Looks::Is is = _looks->at(utf8(zen::detail::path_of(folder) / "next" / "ready.bundle"));
     if (!is.known) _newer.next = now + std::chrono::seconds(checked ? 0 : 2); // it is looked at behind this
     const std::string from = is.there ? std::format("{} {} {}", folder, is.size, is.when.time_since_epoch().count()) : "";
@@ -183,9 +198,19 @@ void Terminal::whether_newer() {
   }
   constexpr std::int64_t each_so_often = 6 * 3600;
   if (_options.yes("newer_from_web") && now_is() - _newer.web >= each_so_often) _newer.web = now_is(), keep_newer(), args.push_back("web");
-  if (args.size() == none || !is_clone() || python().empty()) return;
-  _newer.peek = std::make_unique<Errand>("newer", start_of(python(), args), Place::here().source);
-  _newer.peek->on_news([w = waker()] { w.wake(); });
+  if (args.size() == none || (clone && python().empty())) return;
+  _newer.peek = ask_for_newer(std::move(args));
+}
+
+/// The installer has put a newer one where this one lies. What runs is still this one: all of it begins anew, as by `restart`, which was
+/// what the Enter was for, unless something runs in a tab.
+void Terminal::newer_is_put_in() {
+  _newer_said = true;
+  if (const std::string names = still_running(); !names.empty())
+    return say(Said::By::Terminal, "", "The newer WeaverOS is in its place, and opens when nothing runs in tabs any more: " + names + ". `restart` then, or `restart now`, which ends them.");
+  if (!session_is_up()) return void(_again = true);
+  const bool open = desk_tab() >= 0;
+  without_desk("restart", false, [this, open] { _desk_again = open, then_kit("restart", {"restart", "--as", _settings.name}); });
 }
 void Terminal::newer_is_seen(const std::string& commit) {
   _newer.lies = {};
@@ -197,6 +222,13 @@ std::string Terminal::newer_word() const { return _newer.lies.commit.empty() || 
 
 /// `commit` empty: whatever lies there, for who typed the place.
 void Terminal::have_newer(const std::string& place, const std::string& commit, const std::string& why) {
+  if (!is_clone()) { // its version and the sum of its installer, as they were shown
+    const std::size_t at = commit.find(' ');
+    std::vector<std::string> args{"newer-take"};
+    if (at != std::string::npos) args.insert(args.end(), {commit.substr(0, at), commit.substr(at + 1)});
+    _newer.put_in = true, then_kit("update", std::move(args));
+    return say(Said::By::Terminal, "", "It is fetched, held against the sum that is published with it, and put into the place of this one. You can go on meanwhile. Then WeaverOS closes for some seconds, and comes back as the newer one, with all that is open now.");
+  }
   std::vector<std::string> args{"update", "--as", _settings.name, "--why", why, "--from", place};
   if (!commit.empty()) args.insert(args.end(), {"--commit", commit});
   then_kit("update", std::move(args));

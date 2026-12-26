@@ -406,6 +406,8 @@ and the terminal has all that was on it, the line you were typing too. The newes
 
 ## A newer WeaverOS
 
+`update` and `Enter` ask what there is that is newer. A WeaverOS that was installed asks GitHub, and its installer puts the newer one into its place: the page `README.md` in its folder says more. The rest of this is about a clone.
+
 In a clone, `update` and `Enter` show what there is that is newer. Another `Enter` has it. It comes into your clone and is built, WeaverOS asks you once, about its core, and the newer terminal
 opens by itself. You can go on meanwhile: the row at the top says how far it is.
 

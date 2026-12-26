@@ -2,11 +2,13 @@
 without that; how far it is stands in one row, and the newer terminal opens by itself. The clone, the agent and the web are made for it
 (kit/newer/test_newer.py), and what builds there is a stand-in. For terminal/newer and newer_place. On a desktop that is not shown.
 """
-CHECK = {"seconds": 60, "needs": ["desk", "git"], "parts": {"had": {}, "by_itself": {}, "nothing": {}, "not_yet": {}, "typed": {}}}
+CHECK = {"seconds": 60, "needs": ["desk", "git"], "parts": {"had": {}, "by_itself": {}, "nothing": {}, "not_yet": {}, "typed": {}, "installed": {"needs": ["desk", "windows"]}}}
 
+import hashlib
 import json
 import os
 import shutil
+import subprocess
 import sys
 import time
 
@@ -14,6 +16,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, "..", "newer")]
 from terminal import PROGRAM, REPO, Part, apart, own, system  # noqa: E402
 from clicks import ESC  # noqa: E402
+import places  # noqa: E402
 import test_newer  # noqa: E402
 
 DOWN = 81
@@ -104,6 +107,12 @@ def by_itself(p):
     p.that("beside one's name stands that there is something newer, and by which word", t.until(lambda: word() == "a newer WeaverOS: `update`", 30), t.shows())
     p.that("and nothing was brought here for it", c.t.git("clone", "for-each-ref") == refs and c.head() == c.start, c.t.git("clone", "for-each-ref"))
     t.resize(1400, 900)
+    t.until(lambda: t.shows()["tall"] > 800)
+    time.sleep(0.5)
+    t.click(*t.shows()["newer_at"])
+    p.that("a click on that word is the word itself", t.until(lambda: "from vision" in p.page(), 30), p.page())
+    t.key(ESC)
+    t.until(lambda: not p.page())
     said = p.opens()
     p.that("where there is room for it, all that is new stands there at once", t.until(lambda: "headings, 'lists'." in p.page()) and "Less" in p.page(), said)
     t.send(1, " ")
@@ -111,6 +120,8 @@ def by_itself(p):
     t.key(ESC)
     t.until(lambda: not p.page())
     p.that("once one has looked it is gone", own.stays(lambda: not word(), 2), word())
+    t.end(), t.start(), t.until(t.let_in, 20)
+    p.that("and it is not said anew each time that the terminal is opened", own.stays(lambda: not word(), 4), word())
     c.goes_on("And another")
     p.that("something newer still is said again", t.until(word, 30), t.shows().get("newer"))
     # What stands at the top can be clicked, and takes no key: those are the line's again as soon as one is back from a program.
@@ -181,7 +192,105 @@ def typed(p):
     p.may_go_on()
 
 
+# What stands for an installer: it writes down how it was called, waits until it may go on, and puts another terminal in the place of the one
+# that runs, as the real one does (release/windows/weaveros.iss). Tried with that one by release/windows/try_installer.py.
+INSTALLER = """
+using System; using System.IO; using System.Threading;
+class It { static int Main(string[] a) {
+  string to = Environment.GetEnvironmentVariable("CHECK_INSTALLED"), exe = Path.Combine(to, "weaveros.exe");
+  File.WriteAllLines(Path.Combine(to, "called.txt"), a);
+  for (int i = 0; !File.Exists(Path.Combine(to, "go")); ++i) { if (i > 1200) return 6; Thread.Sleep(50); }
+  File.Delete(Path.Combine(to, "go"));
+  if (File.Exists(Path.Combine(to, "wrong"))) return 5;
+  File.Move(exe, exe + "." + Environment.TickCount); File.Copy(Directory.GetFiles(to, "weaveros.exe.*")[0], exe); return 0; } }
+"""
+
+
+class Installed(Part):
+    """WeaverOS as an installer put it there, with no clone beside it; and a server of this PC in GitHub's place."""
+
+    def __init__(self, name):
+        super().__init__(name)
+        self.at = os.path.join(self.data, "installed")
+        shutil.copytree(os.path.dirname(PROGRAM), self.at)
+        shutil.copytree(os.path.join(REPO, "build", "session", "Release"), os.path.join(self.at, "session"), ignore=shutil.ignore_patterns("*.pdb", "*.lib", "test-*"))
+        self.put("unins000.exe", "")
+        self.hub = places.GitHub()
+        with open(os.path.join(self.data, "it.cs"), "w") as f:
+            f.write(INSTALLER)
+        made = os.path.join(self.data, "it.exe")
+        r = subprocess.run(["powershell", "-NoProfile", "-Command", "Add-Type -Path '%s' -OutputAssembly '%s' -OutputType ConsoleApplication" % (os.path.join(self.data, "it.cs"), made)], capture_output=True, text=True)
+        if not os.path.exists(made):
+            raise RuntimeError("the stand-in was not made: " + r.stderr)
+        with open(made, "rb") as f:
+            self.code = f.read()
+        self.t.program = os.path.join(self.at, os.path.basename(PROGRAM))
+        self.t.env.update({"WEAVEROS_CHECK_GITHUB": self.hub.at, "CHECK_INSTALLED": self.at})
+
+    def put(self, name, words):
+        with open(os.path.join(self.at, name), "w") as f:
+            f.write(words)
+
+    def release(self, version, code=None, notes="## What is new\n\n- **Mends.** Three of them.\n", sums=None):
+        name = "weaveros-%s-windows-x64-setup.exe" % version
+        rows = "%s  %s\n" % (sums or hashlib.sha256(code or self.code).hexdigest(), name) + "".join("%s  weaveros-%s-%s\n" % ("0" * 64, version, each) for each in ("windows-x64-builder-setup.exe", "windows-x64.zip", "source.zip"))
+        self.hub.repos["krealsion/weaveros"] = {"releases": [("v" + version, {"SHA256SUMS": rows.encode(), "RELEASE-NOTES.md": notes.encode(), name: code or self.code})]}
+
+    def called(self):
+        try:
+            with open(os.path.join(self.at, "called.txt")) as f:
+                return f.read().split()
+        except OSError:
+            return []
+
+    page, opens = Update.page, Update.opens
+
+
+def installed(p):
+    t = p.begin()
+    p.that("nobody is asked before somebody types it", own.stays(lambda: not p.hub.heard, 2), p.hub.heard)
+    said = p.opens()
+    p.that("where there is no release yet, that is said", "It could not be" in said or "is not to be had yet" in said, said)
+    t.key(ESC), t.until(lambda: not p.page())
+    p.release("0.0.1")
+    said = p.opens()
+    p.that("one that is older is none", "There is nothing newer." in said and "you have the newest there is" in said, said)
+    t.key(ESC), t.until(lambda: not p.page())
+    p.release("9.0.0")
+    said = p.opens()
+    p.that("a newer one stands there with its version and what is new", "A newer WeaverOS" in said and "> from GitHub" in said and "Mends" in said and "9.0.0" in said, said)
+    p.that("and nothing was fetched for that but what it says of itself", not any("setup.exe" in x[1] for x in p.hub.heard), [x[1] for x in p.hub.heard])
+    os.rename(os.path.join(p.at, "unins000.exe"), os.path.join(p.at, "aside.exe"))
+    t.key(ESC), t.until(lambda: not p.page())
+    said = p.opens()
+    t.key(apart.ENTER)
+    p.that("one that came out of a .zip hears where the newer one is, and Enter puts nothing in", "Not yet: this WeaverOS came out of a .zip" in said and "github.com/krealsion/weaveros/releases" in said and own.stays(lambda: p.page() and not p.called(), 1), said)
+    os.rename(os.path.join(p.at, "aside.exe"), os.path.join(p.at, "unins000.exe"))
+    t.key(ESC), t.until(lambda: not p.page()), p.opens()
+    p.release("9.0.1")
+    t.key(apart.ENTER)
+    p.that("one that lies there only since is not taken for the one that was shown", t.until(lambda: "is another than you saw" in t.said(), 30) and not p.called(), t.said()[-300:])
+    p.release("9.0.1", sums="1" * 64)
+    p.opens(), t.key(apart.ENTER)
+    p.that("one whose sum is another is not run", t.until(lambda: "its sum (sha256) is another" in t.said(), 30) and not p.called() and not os.path.exists(os.path.join(p.data, "newer")), t.said()[-400:])
+    p.release("9.0.1")
+    p.put("wrong", ""), p.put("go", "")
+    p.opens(), t.key(apart.ENTER)
+    p.that("where the installer does not come to its end, what one has goes on", t.until(lambda: "The installer did not come to its end (it says 5)" in t.said(), 30) and t.enter("status", "Here now"), t.said()[-400:])
+    os.remove(os.path.join(p.at, "wrong")), os.remove(os.path.join(p.at, "called.txt"))
+    t.gives("run cmd /k prompt $G"), t.until(lambda: t.shows()["front"], 20), t.key(apart.TAB, apart.CTRL), t.until(lambda: not t.shows()["front"])
+    p.put("go", ""), p.opens(), t.key(apart.ENTER)
+    p.that("while something runs in a tab the newer one is put in, and nothing is ended for it", t.until(lambda: "opens when nothing runs in tabs any more: prompt" in t.said(), 30) and "restart: began" not in t.said() and t.running(), t.said()[-400:])
+    t.key(apart.TAB, apart.CTRL), t.until(lambda: t.shows()["front"]), t.key(26, apart.CTRL, apart.SHIFT), t.until(lambda: not t.shows()["tabs"])
+    os.remove(os.path.join(p.at, "called.txt"))
+    p.opens(), t.key(apart.ENTER)
+    p.that("else it is run with no window of its own, and asks nothing", t.until(lambda: "/VERYSILENT" in p.called() and "/SUPPRESSMSGBOXES" in p.called(), 30), p.called())
+    p.that("a row says what it is at", t.until(lambda: t.shows().get("under_way") == "putting WeaverOS 9.0.1 into its place"), t.shows().get("under_way"))
+    p.put("go", "")
+    p.that("then it is in its place, nothing is left of what was fetched, and all of it begins anew", t.until(lambda: "WeaverOS 9.0.1 is in its place." in t.said() and "restart: began" in t.said(), 30) and not os.path.exists(os.path.join(p.data, "newer")), t.said()[-500:])
+
+
 PARTS = {n: (globals()[n], {}) for n in CHECK["parts"]}
 
 if __name__ == "__main__":
-    sys.exit(own.tried(lambda name, **_: Update(name), PARTS))
+    sys.exit(own.tried(lambda name, **_: (Installed if name == "installed" else Update)(name), PARTS))

@@ -883,6 +883,7 @@ void Terminal::do_here(const Resolved& r) {
                {"launch <name>", "open one that you have; `close <name>` closes it"},
                {"status", "what runs, how it is, and who is here"},
                {"config open", "larger letters, other colours, another key, sound"},
+               {"update", "a newer WeaverOS, when there is one"},
                {"needs", "what WeaverOS can use from outside, such as an agent, and getting it"},
                {"run <program>", as_on_linux ? "a text program in a tab, such as `run bash`" : "a text program in a tab, such as `run cmd`"},
                {"quit", "close this window; WeaverOS runs on unseen, with your applications"},
@@ -1654,7 +1655,9 @@ void Terminal::look_at_errands() {
       if (*code == 0 && e->what() == "restart") _again = true;
       // Else nobody says that a sentence goes nowhere until then.
       if (*code == 0 && e->what() == "add" && _settings.prose_to.empty() && !_let_in.empty() && _let_in != _settings.name) say(Said::By::Terminal, "", "`prose-to " + _let_in + "` has your sentences go to " + _let_in + ".");
-      if (*code == 0 && e->what() == "update" && newer_is_built()) {
+      const bool put_in = e->what() == "update" && std::exchange(_newer.put_in, false);
+      if (*code == 0 && put_in) newer_is_put_in();
+      else if (*code == 0 && e->what() == "update" && newer_is_built()) {
         _newer_said = true;
         if (const std::string names = still_running(); names.empty()) _again = true;
         else say(Said::By::Terminal, "", "A newer terminal is built too, and opens when nothing runs in tabs any more: " + names + ". `restart` then, or `restart now`, which ends them.");
@@ -2167,7 +2170,7 @@ void Terminal::write_told() {
       if (const std::string words = open->child(i).words(); !words.empty()) menu.push(Kept::List{Kept(words), Kept(open->child(i).box().x + open->child(i).box().width / 2), Kept(open->child(i).box().y + open->child(i).box().height / 2), Kept(open->child(i).enabled())});
   all["menu"] = std::move(menu);
   all["comes"] = _chain ? Kept::List{Kept(_chain->now), Kept(std::int64_t(_chain->rest.size())), Kept(_chain->by_itself)} : Kept::List{};
-  all["under_way"] = _under_way, all["newer"] = newer_word(), all["notice"] = _notice, all["back"] = _arranged[_full].steps.next_back(), all["forth"] = _arranged[_full].steps.next_forth();
+  all["under_way"] = _under_way, all["newer"] = newer_word(), all["newer_at"] = Kept::List{Kept(root.find("newer")->box().center().x), Kept(root.find("newer")->box().center().y)}, all["notice"] = _notice, all["back"] = _arranged[_full].steps.next_back(), all["forth"] = _arranged[_full].steps.next_forth();
   all["standing"] = standing();
   all["waiting"] = std::int64_t(_waiting);
   Kept::List over;

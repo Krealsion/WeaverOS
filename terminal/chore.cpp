@@ -1,6 +1,7 @@
 #include "chore.hpp"
 #include "commands.hpp"
 #include "link.hpp"
+#include "newer_chore.hpp"
 #include "place.hpp"
 #include "room.hpp"
 #include "terminal.hpp"
@@ -234,11 +235,13 @@ int chore(const std::vector<std::string>& args) {
   if (what == "stop") return stop(home, as, now);
   if (what == "restart") return restart(home, place.session, as, now);
   if (what == "update") return update(home, place.session, as, why);
+  if (what == "newer-look" || what == "newer-peek") return newer_look(what == "newer-peek");
+  if (what == "newer-take") return newer_take(guest.name, account); // the version, and the sum of its installer
   if (what == "take") return take(home, path_of(guest.name), as);
   if (what == "words") return say(as_json()), 0;
   if (what == "add") return told(keeper::add(home, guest));
   if (what == "pass") return told(keeper::pass(home, guest.name, account, (python().empty() ? "python" : utf8(python().stem())) + " \"" + utf8(place.source / "kit" / "guest" / "guest.py") + "\""));
-  return say("weaveros --chore start|stop|restart|add|pass|update|take|words|open|quit|room"), 2;
+  return say("weaveros --chore start|stop|restart|add|pass|update|newer-look|newer-take|take|words|open|quit|room"), 2;
 }
 
 } // namespace terminal

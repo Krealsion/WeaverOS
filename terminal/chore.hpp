@@ -5,6 +5,7 @@
 // how it goes line by line (errand.hpp). It needs no Python and no compiler.
 //
 //   weaveros --chore start|stop|restart|add|pass|update|take --home <home> --as <name> ...
+//   weaveros --chore newer-look, and newer-take [<version> <sum>] (newer_chore.hpp)
 
 #include <string>
 #include <vector>

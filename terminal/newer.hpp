@@ -44,6 +44,9 @@ std::optional<Newer> newer_of(const std::string& row);
 void put_in_order(std::vector<Newer>& all);
 /// What is new in it, in one row of at most so many letters, whole sentences only.
 std::string in_short(const Newer& n, std::size_t most);
+/// What is new, out of the page that is written beside something newer: its headings, and each row that begins in bold, by those words
+/// and whole; what is only being built is none. Where there is a heading "What is new", only what stands under that.
+std::vector<Newer::Said> new_in(const std::string& page);
 /// The place that somebody means by the words behind `update from`, or empty. `agent`: what their agent is called.
 std::string place_meant(const std::string& words, const std::string& agent);
 

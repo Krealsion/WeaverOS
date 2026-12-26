@@ -101,6 +101,22 @@ ZEN_TEST("one row of the file is another, and all else in it is as its person ha
     }
 }
 
+ZEN_TEST("a name may be two words, as somebody calls it") {
+  std::vector<std::string> wrong;
+  const auto list = options_of_app("cups", R"({"options": [{"name": "a lot", "kind": "whole", "value": 4, "least": 1, "most": 9, "says": "From when on it is a lot."},
+      {"name": " a", "kind": "yes-no", "value": "no"}, {"name": "a  b", "kind": "yes-no", "value": "no"}, {"name": "a ", "kind": "yes-no", "value": "no"}, {"name": "A lot", "kind": "yes-no", "value": "no"}]})", &wrong);
+  ZEN_CHECK(list->options.size() == 1 && wrong.size() == 4);
+  const std::string text = Options::with_row(*list, Options::begun(*list), "a lot", "7", "# tried, not kept yet");
+  ZEN_CHECK(text.ends_with("\na lot = 7   # tried, not kept yet\n"));
+  ZEN_CHECK_SAME(Options::with_row(*list, "A Lot = 5   # mine\n", "a lot", "7"), "a lot = 7   # mine\n");
+  const auto file = std::filesystem::temp_directory_path() / ("living-app-options-cups-" + std::to_string(std::random_device{}()) + ".txt");
+  std::ofstream(file, std::ios::binary) << text;
+  const Options now = Options::read(list, file); // read as any other
+  std::filesystem::remove(file);
+  ZEN_CHECK(now.troubles().empty() && now.value("a lot")->words == "7" && now.knows("A lot"));
+  ZEN_CHECK(Options::read_given(now.given("many", {})).rows == (std::vector<std::pair<std::string, std::string>>{{"a lot", "7"}}));
+}
+
 ZEN_TEST("what is theirs is handed on as a file, whole or in part, and is read again as what it was") {
   const Options mine = yours("letters = 20\ngrass = #abc\nevening = 18\n");
   const std::string all = mine.given("spring", {}), one = mine.given("spring", {"grass"});
@@ -135,8 +151,8 @@ ZEN_TEST("its options.json is somebody else's: what does not fit is left out, an
   ZEN_CHECK_SAME(of(R"("name": "speed", "kind": "number", "value": 4, "least": 0, "most": 9.5)"), "fine: 4");
   ZEN_CHECK_SAME(of(R"("name": "loud", "kind": "yes-no", "value": true)"), "fine: yes");
   ZEN_CHECK_SAME(of(R"("name": "sky", "kind": "choice", "value": "Clear", "one_of": ["clear", "cloudy"])"), "fine: clear");
-  ZEN_CHECK_SAME(of(R"("name": "Speed", "kind": "words", "value": "")"), "the option `Speed` is left out: a name is a small letter, and then small letters, digits and _");
-  ZEN_CHECK_SAME(of(R"("name": "../x", "kind": "words", "value": "")"), "the option `../x` is left out: a name is a small letter, and then small letters, digits and _");
+  ZEN_CHECK_SAME(of(R"("name": "Speed", "kind": "words", "value": "")"), "the option `Speed` is left out: a name is a small letter, and then small letters, digits and _, with a blank between two words");
+  ZEN_CHECK_SAME(of(R"("name": "../x", "kind": "words", "value": "")"), "the option `../x` is left out: a name is a small letter, and then small letters, digits and _, with a blank between two words");
   ZEN_CHECK_SAME(of(R"("name": "home", "kind": "folder", "value": "")"), "the option `home` is left out: its kind is none of yes-no, whole, number, choice, words and colour");
   ZEN_CHECK_SAME(of(R"("name": "speed", "kind": "whole", "value": "4")"), "the option `speed` is left out: it wants `least` and `most`, which say from where to where it goes");
   ZEN_CHECK_SAME(of(R"("name": "speed", "kind": "whole", "value": "4", "least": 9, "most": 1)"), "the option `speed` is left out: it wants `least` and `most`, which say from where to where it goes");

@@ -36,6 +36,12 @@ string plain(const string& s) {
 bool good_name(const string& s) {
   return !s.empty() && s.size() <= most_name && s[0] >= 'a' && s[0] <= 'z' && std::ranges::all_of(s, [](char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_'; });
 }
+/// An option's may have a blank inside, as somebody calls it: "a lot". In C++ it has none (cmake/piece_settings.cmake).
+bool good_option(const string& s) {
+  string without = s;
+  std::ranges::replace(without, ' ', '_');
+  return good_name(without) && s.back() != ' ' && !s.contains("  ");
+}
 string text(const zen::Kept& row, const char* field) {
   const zen::Kept* k = row.find(field);
   return k && k->as_text() ? *k->as_text() : string{};
@@ -68,8 +74,8 @@ std::shared_ptr<const OptionList> options_of_app(const string& of, std::string_v
     }
     const string name = row.map() ? text(row, "name") : "", kind = row.map() ? text(row, "kind") : "";
     const auto no = [&](const string& why) { says("the option `" + plain(name).substr(0, 60) + "` is left out: " + why); };
-    if (!good_name(name)) {
-      no("a name is a small letter, and then small letters, digits and _");
+    if (!good_option(name)) {
+      no("a name is a small letter, and then small letters, digits and _, with a blank between two words");
       continue;
     }
     if (!had.insert(name).second) {

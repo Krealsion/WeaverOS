@@ -1,0 +1,11 @@
+{
+  "groups": [{"id": "growing", "title": "How it grows"}, {"id": "look", "title": "How it looks"}],
+  "options": [
+    {"name": "grows_in", "group": "growing", "kind": "number", "value": "30", "least": 0.5, "most": 600, "says": "How many seconds a plant that was watered takes for each step, from a seed to its flower.", "wish": "a garden that one can watch growing", "such_as": ["grows_in = 2"]},
+    {"name": "evening", "group": "look", "kind": "whole", "value": "18", "least": 0, "most": 24, "says": "The hour at which evening begins, by the clock on your wall. It ends at six in the morning. With 24 it is always day.", "wish": "evening earlier", "such_as": ["evening = 16"]},
+    {"name": "letters", "group": "look", "kind": "choice", "value": "middling", "one_of": ["small", "middling", "large"], "says": "How large the names under the plants are."},
+    {"name": "hedgehog_x", "group": "look", "kind": "number", "value": "446", "least": 0, "most": 470, "says": "Where the hedgehog stands, from the left."},
+    {"name": "grass", "group": "look", "kind": "colour", "value": "#6fae5a", "says": "The colour of the grass. In the evening it is a darker one of the same."},
+    {"name": "wind", "group": "look", "kind": "yes-no", "value": "no", "says": "Whether there is wind in the leaves."}
+  ]
+}

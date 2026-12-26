@@ -19,6 +19,7 @@
 #include <copies.hpp>
 #include <places.hpp>
 #include <held.hpp>
+#include <options.hpp>
 #include <screen.hpp>
 #include <shelf.hpp>
 #include <sounder.hpp>
@@ -260,6 +261,17 @@ struct Piece {
   double live_until = 0;
   std::string live_colour; ///< the frame's, as that person's window has it
   double tried_until = 0; ///< native, and changed live: until then it is not put down, so that a fall by it is not kept
+  struct Set { ///< what can be set of it (settings.cpp)
+    std::string json;                       ///< its options.json, as it was read
+    std::shared_ptr<const OptionList> list; ///< null: nothing can be
+    std::optional<Options> yours;           ///< its person's file
+    fs::file_time_type stamp{};
+    std::map<std::string, std::string> waits; ///< changed by hand, and not written down yet
+    double waits_since = 0;
+    bool lay = false;  ///< it is to be given what counts
+    double lay_next = 0, lay_after = 0; ///< it said nothing of any yet, and is asked again then: less and less often
+    std::string words; ///< what became of the file as this version came
+  } set;
 };
 
 /// One weave with no window, at a role of its own: a service the pieces ask.
@@ -415,6 +427,7 @@ public:
   /// What an open application keeps, and a change of it (live.cpp). A change is done between two turns of the bus, and
   /// `live_soon` says what its answer waits for.
   msg::LiveFields look_live(const msg::LookLive& m, bool person);
+  msg::Settings look_settings(const msg::LookSettings& m, bool person);
   std::string live_soon(std::function<void(std::string* said, bool* ok)> does);
   std::string live_waits(const msg::LookLive& m, bool person);
   void live_waits_no_more(const std::string& key);
@@ -869,6 +882,22 @@ private:
   void live_turn();
   void write_live();
   void read_live();
+  // What can be set of an application (settings.cpp).
+  double _settings_looked = 0;
+  std::string setting_of(const Piece& p, const std::string& path) const;
+  fs::path settings_file(const std::string& piece) const;
+  std::string setting_now(const Piece& p, const std::string& name) const;
+  void say_limits(const Piece& p, zen::Kept& all) const;
+  void read_settings(Piece& p);
+  void read_yours(Piece& p);
+  void heal_settings(Piece& p);
+  bool lay_settings(Piece& p);
+  void set_by_hand(Piece& p, const std::string& path, const zen::Kept& value);
+  void write_settings(Piece& p);
+  bool open_settings(Piece& p, std::string* words); ///< the file, with a row for each
+  living::Options with_waits(const Piece& p) const;
+  bool waits_for_a_yes(const Piece& p, const std::string& name) const; ///< changed by hand, and neither kept nor taken back
+  void settings_turn();
   // The folder of an application goes elsewhere (move.cpp).
   struct Moving;
   struct Holder;

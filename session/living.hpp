@@ -355,6 +355,29 @@ struct KeepText {
   ZENGINE_SHAPE(KeepText, "living.KeepText", 1, ZEN_FIELDS(name));
 };
 
+/// What can be set of an application, by its maker's own options.json: how it is meant to be, and not how far it has come. Each is among
+/// the LiveFields too, at `path`, where it is seen as it is now and changed as any other. Answered by Settings.
+struct LookSettings {
+  std::string name;
+  std::string what;  ///< one of them, or a group: `shown` is all about that
+  bool open = false; ///< for a person: the file is made with a row for each, so that it can be written in
+  ZENGINE_SHAPE(LookSettings, "living.LookSettings", 1, ZEN_FIELDS(name, what, open));
+};
+/// `kind`: yes-no, whole, number, choice, words or colour. `meant`: by its maker. `yours`: what counts, and `mine` where that is
+/// another; both are for a person alone.
+struct Setting {
+  std::string path, name, group, kind, meant, yours, says;
+  bool mine = false;
+  ZENGINE_SHAPE(Setting, "living.Setting", 1, ZEN_FIELDS(path, name, group, kind, meant, yours, says, mine));
+};
+struct Settings {
+  std::string name, file;    ///< `file`: where what is theirs stands
+  std::string shown;         ///< all of it to be read, as `config` says WeaverOS's own; for a person
+  std::vector<Setting> rows; ///< in the order in which its maker has them
+  std::string words;         ///< why there are none, or what became of some as another version came
+  ZENGINE_SHAPE(Settings, "living.Settings", 1, ZEN_FIELDS(name, file, shown, rows, words));
+};
+
 /// Take the folder of an application that is worked on elsewhere while it runs, and tell whoever has to know where it is.
 /// `to`: a whole path, a folder that is there being gone into, or "back". Without `now`, or when what would be done was not
 /// shown to the same guest just before, nothing is done, and the answer says what would be. `now` is a person's to say.

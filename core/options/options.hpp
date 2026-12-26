@@ -15,8 +15,10 @@
 #include <filesystem>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace living {
@@ -116,6 +118,29 @@ public:
   std::string made_anew() const;
 
   const Value& value(std::size_t at) const { return _values[at]; }
+  /// Whether that is one of them, or a group, as somebody types it.
+  bool knows(const std::string& what) const;
+  /// It has rows of a list that shows all of them, behind a #, and not only what somebody set.
+  bool shows_all() const { return _shows_all; }
+  /// The rows that say nothing here: an option that there is not, or a value that does not fit. By their number in the file.
+  const std::vector<int>& strange() const { return _strange; }
+
+  /// One is this from elsewhere, before the file has it.
+  void settle(const std::string& name, std::string words, std::string where) {
+    if (const std::size_t at = _list->place_of(name); at < _values.size()) _values[at] = {std::move(words), From::Switch, 0, std::move(where)};
+  }
+
+  // ---- an application's file, in which what is changed by hand is written down (session/settings.cpp) ----
+  /// The file with one row otherwise, and all else in it as it was, also who wrote what beside it. No value: the row goes, or stands
+  /// behind a # where all of them do, and what its maker meant counts. `remark` is said behind it, in place of the one before.
+  static std::string with_row(const OptionList& list, const std::string& text, const std::string& name, const std::optional<std::string>& value, const std::string& remark = {});
+  /// The same with these rows set aside, each with why: they are not lost, and count no more.
+  static std::string set_aside(const std::string& text, const std::vector<std::pair<int, std::string>>& rows);
+  /// Those that were set aside and mean something again, as when the version before came back: each is a row of its own once more,
+  /// where none sets it meanwhile. `again`: their names.
+  static std::string taken_back_in(const OptionList& list, const std::string& text, std::vector<std::string>* again);
+  /// How such a file begins that has only what was set.
+  static std::string begun(const OptionList& list);
 
 private:
   void take_file();
@@ -129,6 +154,8 @@ private:
   std::vector<bool> _in_file;
   std::vector<Said> _behind; ///< a # with another value than it has by itself, by the option's place
   std::vector<std::string> _not_understood;
+  std::vector<int> _strange;
+  bool _shows_all = false;
 };
 
 /// The file for a session at this home: beside it, when it is the `session` of a data folder. A home elsewhere, as one that

@@ -200,6 +200,48 @@ name only what you use yourself. Zengine and Loom come with WeaverOS, and are no
 - **To work on a library and your application at once**, write `stands-on.local.json` beside the other, and have Git leave it alone:
   `{"on": {"tally": {"path": "../tally"}}}`. That folder is used as it stands.
 
+## Let people set it
+
+A number that decides how your application is, and not how far somebody has come in it, need not stand in its C++. Give it a name in `assets/options.json`, in the form that WeaverOS has for
+[its own](../kit/options.json):
+
+```json
+{
+  "groups": [{"id": "growing", "title": "How it grows"}],
+  "options": [
+    {"name": "grows_in", "group": "growing", "kind": "number", "value": 20, "least": 0.5, "most": 600, "says": "How many seconds a plant takes to grow."},
+    {"name": "grass", "group": "growing", "kind": "colour", "value": "#6fae5a", "says": "The colour of the grass."}
+  ]
+}
+```
+
+`living_add_piece` makes a header of it as you build:
+
+```cpp
+#include <settings.hpp>
+
+class Garden : public zen::GameState {
+  Settings settings;
+  ZEN_KEEP(plants, settings);
+```
+
+`settings.grows_in` is a `double` now, and a slip in the name does not compile. Whoever has the garden sees it in [`live`](terminal.md#live), first of all, with your sentence and your limits, and can have it
+otherwise: that is kept in a file of theirs, and goes on with your next version. As the garden begins it is given what you mean now, and then what they set.
+
+| `kind` | In C++ | It wants |
+|---|---|---|
+| `yes-no` | `bool` | |
+| `whole` | `std::int64_t` | `least`, `most` |
+| `number` | `double` | `least`, `most` |
+| `choice` | `std::string` | `one_of`, a list of words |
+| `words` | `std::string` | |
+| `colour` | `zen::Color` | |
+
+**What has settled can be built firm:** with `FIRM` behind the names in `living_add_piece` the same header has each as a constant. It costs nothing then, and nobody can set it. The code that uses it is the same.
+
+Three things to know: the application is given its settings after its first moment and not in its constructor, so read them where you use them. What it says of them itself, by changing `settings.grows_in`, is
+not written into anybody's file, and is as they set it again when it begins anew. And a setting that you take out or make another kind of is set aside in their file, and said.
+
 ## Have the source of one that is there
 
 ```powershell

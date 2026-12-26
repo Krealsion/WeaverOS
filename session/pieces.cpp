@@ -112,6 +112,7 @@ bool Session::begins(loom::WeaveId id) const { return _kernel->accepts(id, zen::
 void Session::begin(Piece& p, loom::Mail* mail) {
   // A piece hears the Begin of the Zengine it was built with, and nothing at all of another.
   if (!begins(p.id)) return note(p.name, std::string(another_zengine) + "; build it again", true);
+  read_settings(p);
   zen::msg::Begin b;
   if (!p.boxed) b.assets = utf8(p.assets_folder); // in the box there is no folder, and a path says who its person is
   b.seed = std::int64_t(std::random_device{}());
@@ -402,6 +403,7 @@ bool Session::reload(const std::string& name, const std::string& path, loom::Mai
 
 void Session::unmount(Piece& p) {
   if (p.id.valid()) {
+    write_settings(p);
     put_down(p);
     _kernel->unload(p.name);
     _granted.erase(p.id.value);

@@ -45,7 +45,9 @@ zen::Color colour_said(const std::string& s) {
 std::optional<zen::Kept> Session::kept_of(const Piece& p) const {
   try {
     auto all = zen::Kept::from_bytes(zen::as_text(zen::held_by(const_cast<loom::Switchboard&>(_bus), p.id).kept));
-    return all && all->map() ? std::move(all) : std::nullopt;
+    if (!all || !all->map()) return {};
+    say_limits(p, *all);
+    return all;
   } catch (const std::exception&) {
     return {};
   }
@@ -158,13 +160,16 @@ bool Session::alter(const std::string& name, const std::string& path, const std:
   std::string why;
   const auto to = exactly ? std::optional(*exactly) : read_as(was, words, may, &why);
   if (!to) return no(one_line(path, 80) + " stays as it is: " + why);
+  // Its maker said what fits, and by that it was read just now (say_limits).
+  const std::string setting = setting_of(*p, path);
+  const bool fits = !setting.empty() && std::string_view(p->set.list->options[p->set.list->place_of(setting)].kind) != "words";
   if (*to == was) return no(one_line(path, 80) + " is " + said_of(was) + " already");
   if (std::string(kind_of(*to)) != kind_of(was) && !(to->is_number() && was.is_number())) return no(one_line(path, 80) + " is of another kind by now, and stays as it is");
 
   // Should a native one bring the session down by it, it comes back as it was put down here, and is not to blame for that: what
   // is tried is written down first.
   if (!p->boxed) {
-    if (!sure && !_may_fall.contains(p->name)) {
+    if (!sure && !fits && !_may_fall.contains(p->name)) {
       _may_fall.insert(p->name), write_live(); // said once for each, for good
       return no(std::format("CAREFUL: '{}' is native. A value that it cannot bear ends the whole session, with every window, until all of it is back some seconds later. Nothing is changed yet: once more does it, and this is not said again of '{}'", p->name, p->name));
     }
@@ -197,6 +202,7 @@ bool Session::alter(const std::string& name, const std::string& path, const std:
     if (is && *is != was) return no(std::format("'{}' made {} of it, and not {}", p->name, said_of(*is), said_of(*to)));
     return no(std::format("'{}' did not take it: {} is {} as before, and {} does not fit there", p->name, one_line(path, 80), said_of(was), said_of(*to)));
   }
+  set_by_hand(*p, path, *is);
   *done = {.n = 0, .piece = p->name, .path = path, .by = by, .at = local_time(), .state = "", .was = was, .now = *is, .was_said = said_of(was), .now_said = said_of(*is), .since = now_ms(), .steps = p->steps_taken};
   return true;
 }
@@ -262,6 +268,10 @@ bool Session::end_one(std::int64_t n, bool keep, bool sure, const std::string& b
   if (keep) {
     _live.erase(at);
     note(c.piece, std::format("{} keeps {} as it was changed live", by, what), false);
+    if (Piece* const p = piece_named(c.piece); p && !setting_of(*p, c.path).empty()) {
+      if (const std::string name = setting_of(*p, c.path); !p->set.waits.contains(name)) p->set.waits[name] = setting_now(*p, name), p->set.waits_since = now_ms() - tried_for; // it stands there already, as one that was not kept
+      return *said = what + " stays " + c.now_said + ", and is yours from now on", true;
+    }
     return *said = what + " stays " + c.now_said + ", and is its own from now on", true;
   }
   const Piece* const p = piece_named(c.piece);
@@ -352,7 +362,9 @@ void Session::live_turn() {
     }
     const LiveChange was = c;
     const char* const how = p->quits ? "wanted to end" : p->boxed ? "fell" : "broke down";
-    if (where) back_to(p->id, where->whole(), was.was);
+    const loom::WeaveId id = p->id;
+    if (where) back_to(id, where->whole(), was.was);
+    if (Piece* const back = piece_of(id)) set_by_hand(*back, was.path, was.was);
     std::erase_if(_live, [&](const LiveChange& each) { return each.n == was.n; });
     write_live();
     note(was.piece, std::format("it {} right after {} was changed live, so that is as it was before", how, one_line(was.path, 80)), true);
@@ -368,6 +380,7 @@ void Session::ends_by_a_change(const Piece& p) {
   const LiveChange was = *c;
   const auto all = kept_of(p);
   if (const auto where = all ? where_is(*all, was.path) : std::nullopt) tell(p.id, zen::msg::Change{where->whole(), zen::as_bytes(was.was.to_bytes())}), drain();
+  if (Piece* const its = piece_named(was.piece)) set_by_hand(*its, was.path, was.was);
   std::erase_if(_live, [&](const LiveChange& each) { return each.n == was.n; });
   write_live();
   note(was.piece, std::format("it closed itself right after {} was changed live, so that is as it was before", one_line(was.path, 80)), true);

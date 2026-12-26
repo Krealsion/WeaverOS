@@ -83,6 +83,7 @@ is not in it anybody may say.
 | open an installed application with other files than its own | a person's |
 | ask once more for a build that was refused | a person's |
 | see what stands in what an application keeps | a person's |
+| see what somebody set of an application | a person's |
 | see which rows of their own files name a folder | a person's |
 | put something in while three others are being put in | a person's |
 

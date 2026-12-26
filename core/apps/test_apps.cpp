@@ -431,15 +431,15 @@ ZEN_TEST("what a name keeps is all of it and nobody else's, copied, put back and
     fs::create_directories((r.dir / file).parent_path());
     std::ofstream(r.dir / file, std::ios::binary) << bytes;
   };
-  for (const char* file : {"held/garden.held", "held/garden.held.refused-20261223", "saves/garden/one.save.json", "store/pieces/garden/plan.kept", "pictures/garden-12-3.png"}) write(file, "0123456789");
-  for (const char* file : {"held/garden-2.held", "held/^garden.held", "saves/garden-2/one.save.json", "store/guests/garden/plan.kept", "pictures/garden-2-12-3.png"}) write(file, "somebody else's");
+  for (const char* file : {"held/garden.held", "held/garden.held.refused-20261223", "saves/garden/one.save.json", "store/pieces/garden/plan.kept", "pictures/garden-12-3.png", "settings/garden.txt", "settings/garden.before-20261226-000000.txt"}) write(file, "0123456789");
+  for (const char* file : {"held/garden-2.held", "held/^garden.held", "saves/garden-2/one.save.json", "store/guests/garden/plan.kept", "pictures/garden-2-12-3.png", "settings/garden-2.txt", "settings/^garden.txt"}) write(file, "somebody else's");
   const Keeps k(r.dir, "garden");
   std::string why;
-  ZEN_CHECK_SAME(k.size(), std::uintmax_t(40));
+  ZEN_CHECK_SAME(k.size(), std::uintmax_t(60));
   ZEN_CHECK(k.copy_to(r.dir / "copy", &why));
   write("held/garden.held", "worse"), write("saves/garden/two.save.json", "worse");
   ZEN_CHECK(k.put_back(r.dir / "copy", [] {}, &why));
-  ZEN_CHECK_SAME(k.size(), std::uintmax_t(40));
+  ZEN_CHECK_SAME(k.size(), std::uintmax_t(60));
   ZEN_CHECK_SAME(read_file(r.dir / "held" / "garden.held").value_or(""), std::string("0123456789"));
   ZEN_CHECK(fs::exists(r.dir / "pictures" / "garden-12-3.png")); // of which there is no copy
   // What cannot be put back costs nothing of what is kept now.
@@ -451,6 +451,6 @@ ZEN_TEST("what a name keeps is all of it and nobody else's, copied, put back and
   const std::vector<std::string> names = Keeps::names(r.dir);
   ZEN_CHECK(names == (std::vector<std::string>{"Garden", "garden", "garden-2"}));
   ZEN_CHECK(k.remove(&why) && k.size() == 0 && !fs::exists(r.dir / "pictures" / "garden-12-3.png"));
-  for (const char* file : {"held/garden-2.held", "held/^garden.held", "saves/garden-2/one.save.json", "store/guests/garden/plan.kept", "pictures/garden-2-12-3.png"}) ZEN_CHECK(fs::exists(r.dir / file));
+  for (const char* file : {"held/garden-2.held", "held/^garden.held", "saves/garden-2/one.save.json", "store/guests/garden/plan.kept", "pictures/garden-2-12-3.png", "settings/garden-2.txt", "settings/^garden.txt"}) ZEN_CHECK(fs::exists(r.dir / file));
   ZEN_CHECK(size_words(1) == "1 byte" && size_words(1229) == "1.2 KB" && size_words(20480) == "20 KB" && size_words(5ull << 30) == "5.0 GB");
 }

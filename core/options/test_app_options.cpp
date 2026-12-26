@@ -5,6 +5,7 @@
 
 #include <fstream>
 #include <iterator>
+#include <optional>
 #include <random>
 
 using namespace living;
@@ -65,6 +66,57 @@ ZEN_TEST("a number and a colour are read as a person writes them, and what does 
   for (const char* no : {"green", "#12345", "#1234567", "#ggg", "# abc"}) ZEN_CHECK(said(std::string("grass = ") + no, "grass").starts_with("#6fae5a | "));
   ZEN_CHECK_SAME(said("leters = 20", "letters"), "14 | there is no option `leters`. `letters` perhaps?");
   ZEN_CHECK_SAME(said("frobnicate = 20", "letters"), "14 | there is no option `frobnicate`. `config garden` lists them");
+}
+
+ZEN_TEST("one row of the file is another, and all else in it is as its person has it") {
+  const auto list = options_of_app("garden", garden(), nullptr);
+  const auto with = [&](const std::string& text, const char* name, std::optional<std::string> value, const std::string& remark = "") { return Options::with_row(*list, text, name, value, remark); };
+  // Only what is set stands in it.
+  const std::string one = with(Options::begun(*list), "letters", "20", "# tried, not kept yet");
+  ZEN_CHECK(one.ends_with("says what there is.\nletters = 20   # tried, not kept yet\n"));
+  ZEN_CHECK_SAME(with(with("", "letters", "20"), "grass", "#ff8800"), "letters = 20\ngrass = #ff8800\n");
+  ZEN_CHECK(with(one, "letters", "20").ends_with("\nletters = 20\n")); // kept: the remark goes
+  ZEN_CHECK_SAME(with(one, "letters", {}), Options::begun(*list));
+  ZEN_CHECK_SAME(with("letters = 20", "letters", {}), "");
+  // As somebody wrote it by hand.
+  const std::string mine = "# my garden\r\n\r\nLetters = 18   # for my mother\r\ngrows-in=2\r\nwhat is this\r\n";
+  ZEN_CHECK_SAME(with(mine, "letters", "20"), "# my garden\r\n\r\nletters = 20   # for my mother\r\ngrows-in=2\r\nwhat is this\r\n");
+  ZEN_CHECK_SAME(with(mine, "grows_in", {}), "# my garden\r\n\r\nLetters = 18   # for my mother\r\nwhat is this\r\n");
+  ZEN_CHECK_SAME(with(mine, "evening", "16"), mine + "evening = 16\r\n");
+  ZEN_CHECK_SAME(with(mine, "evening", {}), mine);
+  ZEN_CHECK_SAME(with("letters = 18\nletters = 19\n", "letters", "20"), "letters = 20\n"); // the later one counted
+  ZEN_CHECK_SAME(with("grass = #abc # so\n", "grass", "#ff8800"), "grass = #ff8800   # so\n");
+  // And where all of them are shown each stays in its place.
+  const std::string all = Options::made(*list);
+  const std::string two = with(all, "letters", "20");
+  ZEN_CHECK(two.contains("\nletters = 20\n") && !two.contains("#letters") && two.size() + 1 == all.size() + (std::string("20").size() - std::string("14").size()));
+  ZEN_CHECK_SAME(with(two, "letters", {}), all);
+  // What stands there is what is read.
+  for (const Option& o : list->options)
+    for (const std::string& text : {mine, all, std::string(), one}) {
+      const std::string to = std::string(o.kind) == "colour" ? "#010203" : o.least < 1 ? "24" : "200" == std::string(o.value) ? "20" : std::to_string(int(o.least) + 1);
+      const Options now = yours(with(text, o.name, to));
+      if (now.value(o.name)->words != to || now.value(o.name)->from != Options::From::File) return ZEN_CHECK_SAME(std::string(o.name) + " " + now.value(o.name)->words, to);
+      if (yours(with(with(text, o.name, to), o.name, {})).value(o.name)->from != Options::From::Itself) return ZEN_CHECK(!"it is still set");
+    }
+}
+
+ZEN_TEST("a row that means nothing any more is set aside with why, and is not lost") {
+  const Options o = yours("# mine\nspeed = 4\nletters = blue\ngrass = #abc\n");
+  ZEN_CHECK(o.strange() == (std::vector<int>{2, 3}) && !o.shows_all());
+  const std::string now = Options::set_aside("# mine\nspeed = 4\nletters = blue\ngrass = #abc\n", {{2, "there is none any more"}, {3, "it is of another kind now"}});
+  ZEN_CHECK_SAME(now, "# mine\n# set aside, there is none any more: speed = 4\n# set aside, it is of another kind now: letters = blue\ngrass = #abc\n");
+  ZEN_CHECK(yours(now).troubles().empty() && yours(now).hints().empty() && !yours(now).shows_all());
+  ZEN_CHECK(yours(o.made_anew()).shows_all());
+  ZEN_CHECK(yours("letters = 20\n").newer().empty() && !yours("letters = 20\n").shown("").contains("renew")); // it has what was set alone, and lacks nothing
+  ZEN_CHECK(yours("letters = 20\n#evening = 18\n").newer() == (std::vector<std::string>{"grows_in", "hedgehog_x", "hedgehog_y", "grass"}));
+  // The version before comes back, which has them: they count again, where nobody set another meanwhile.
+  const auto list = options_of_app("garden", garden(), nullptr);
+  std::vector<std::string> again;
+  const std::string were = "# set aside, there is none any more: letters = 20   # tried, not kept yet\n# set aside, it does not fit any more: evening = 99\ngrass = #abc\n# set aside, there is none any more: grass = #fff\n";
+  ZEN_CHECK_SAME(Options::taken_back_in(*list, were, &again), "letters = 20\n# set aside, it does not fit any more: evening = 99\ngrass = #abc\n# set aside, there is none any more: grass = #fff\n");
+  ZEN_CHECK(again == std::vector<std::string>{"letters"});
+  ZEN_CHECK_SAME(Options::taken_back_in(*list, "evening = 17\n# set aside, there is none any more: hedgehog_y = 200\n# set aside, there is none any more: grows_in = 2.5\n", &again), "evening = 17\nhedgehog_y = 200\ngrows_in = 2.5\n");
 }
 
 ZEN_TEST("its options.json is somebody else's: what does not fit is left out, and said") {

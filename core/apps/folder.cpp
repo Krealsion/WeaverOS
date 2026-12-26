@@ -483,6 +483,8 @@ std::vector<fs::path> Keeps::all() const {
   std::error_code none;
   for (const auto& each : fs::directory_iterator(_home / "held", none)) // with those that were set aside
     if (utf8(each.path().filename()).starts_with(file + ".held")) out.push_back(fs::path("held") / each.path().filename());
+  for (const auto& each : fs::directory_iterator(_home / "settings", none)) // what was set of it, and the files before a newer version
+    if (const std::string is = utf8(each.path().filename()); is == file + ".txt" || is.starts_with(file + ".before-")) out.push_back(fs::path("settings") / each.path().filename());
   for (const fs::path& each : {fs::path("saves") / file, fs::path("store") / own_spaces / file})
     if (fs::exists(_home / each, none)) out.push_back(each);
   return out;

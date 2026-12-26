@@ -50,7 +50,7 @@ enum class Rule : std::uint8_t {
   load_elsewhere, reload_elsewhere, load_weave_elsewhere, hand_over_elsewhere, take_elsewhere,
   load_no_library, reload_no_library, load_weave_no_library, hand_over_no_library, move_from_another_account,
   trust, move_now, hand_over_to_itself, take_other_files, load_other_files, take_what_was_refused,
-  look_live, move_theirs, take_last_place, get_last_place, look_text, change_text, keep_text
+  look_live, look_settings, move_theirs, take_last_place, get_last_place, look_text, change_text, keep_text
 };
 
 struct Row {
@@ -160,6 +160,9 @@ inline constexpr Row rows[] = {
     {Rule::look_live, "living.LookLive", When::what_it_holds, Who::person, Asked::otherwise,
      "see what stands in what an application keeps",
      "the names of what it keeps, and of which kind each is"},
+    {Rule::look_settings, "living.LookSettings", When::what_it_holds, Who::person, Asked::otherwise,
+     "see what somebody set of an application",
+     "what can be set of it, and what its maker meant"},
     {Rule::move_theirs, "living.Move", When::what_it_holds, Who::person, Asked::otherwise,
      "see which rows of their own files name a folder",
      "that there are some"},

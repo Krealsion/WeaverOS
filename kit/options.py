@@ -259,6 +259,7 @@ class Options:
         self.values = {n: (o["value"], ITSELF, 0) for n, o in self.those.options.items()}
         self.troubles, self.hints = [], []  # (row, words); row 0: it is about no row
         self._in_file, self._behind, self.not_understood = set(), {}, []
+        self.shows_all = False  # it has rows of a list that shows all of them, behind a #
         if self.there:
             self._read()
         self.in_file = dict(self.values)  # what the file says, also where something else goes before it
@@ -321,6 +322,7 @@ class Options:
         if off:  # most of these are sentences
             if o and eq:
                 self._in_file.add(name)
+                self.shows_all = True
                 value, closed = _value_in(right)
                 fits = _fits(o, value, self._themes())[0]
                 if closed and (value if fits is None else fits) != o["value"]:
@@ -356,6 +358,8 @@ class Options:
 
     def newer(self):
         """The options that are not in the file, not even behind a #: they came after it was made."""
+        if self.those.of and not self.shows_all:
+            return []  # an application's may have what was set alone
         return [n for n in self.those.options if self.there and n not in self._in_file]
 
     def _source(self, name):
@@ -367,6 +371,8 @@ class Options:
         wanted, group = _name_in(what), ""
         those, word = self.those, self.those.word
         if wanted:
+            if "=" in what and those.of:
+                return "`live %s` changes it while it runs. Or `%s open` opens your file: write %s there, with no # in front of it, and save." % (those.of, word, _quoted(what.strip(_BLANK)))
             if "=" in what:
                 return "No program writes into your file. `%s open` opens it: write %s there, with no # in front of it, and save." % (word, _quoted(what.strip(_BLANK)))
             if wanted in those.options:
@@ -378,7 +384,7 @@ class Options:
                 if wanted in (g["id"], _name_in(g["title"])):
                     group = g["id"]
             if not group:
-                near = _nearest(wanted, [*those.options, "open", "renew"])
+                near = _nearest(wanted, [*those.options, "open"] + ([] if those.of else ["renew"]))
                 near = word + " " + near if near in ("open", "renew") else near
                 return "There is no option %s.%s" % (_quoted(what.strip(_BLANK)), " `%s` perhaps?" % near if near else " `%s` lists them." % word)
         out = ("What you can set in " + those.title + ". Your file is " + self.file +

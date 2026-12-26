@@ -1460,8 +1460,9 @@ void Session::step(Piece& p, int times) {
   zen::msg::Step s;
   s.dt = dt;
   s.times = times;
-  s.width = p.screen->game.size.x;
-  s.height = p.screen->game.size.y;
+  p.told_size = p.screen->game.size;
+  s.width = p.told_size.x;
+  s.height = p.told_size.y;
   if (p.fresh && times > 0) {
     // After new code, what is held down is no longer what the piece thinks; nor may the time be, which it took up with what it kept.
     s.events.push_back(event(zen::Event::Kind::Unfocused));
@@ -1483,6 +1484,17 @@ void Session::step(Piece& p, int times) {
   p.said = 0;
   tell(p.id, s);
   if (times > 0) tell(_desk_id, Stepped{p.name, p.steps_taken});
+}
+
+/// What is in a window is laid out for its size at once: also when no time went by since the last step, and in one that rests or is
+/// paused. That is no step, and it is told of nothing else.
+void Session::fits_anew(loom::WeaveId id) {
+  Piece* p = piece_of(id);
+  if (!p || p->stopped || p->told_size == zen::Vector2{} || p->told_size == p->screen->game.size || p->out_of_sight()) return;
+  const Worked work;
+  step(*p, 0);
+  drain();
+  if ((p = piece_of(id)) && p->boxed) held_up(*p, work, 500);
 }
 
 void Session::drive(Piece& p, const std::string& what) {
@@ -1693,12 +1705,12 @@ int Session::run() {
   std::set<std::string> guests_seen;
   // Connections not yet admitted, by number: since when, and whether it has been said.
   std::map<std::uint64_t, std::pair<double, bool>> unadmitted;
-  while (!_quit) {
-    SDL_Event e;
-    while (SDL_PollEvent(&e)) {
-      for (auto& p : _pieces)
-        if (p->screen->take(e)) break;
-    }
+  const auto hears = [this](const SDL_Event& e) {
+    for (auto& p : _pieces)
+      if (p->screen->take(e)) break;
+  };
+  bool moving = false, drew = false;
+  const auto turn = [&] { // false once all is over
     _door->service();
     drain();
 
@@ -1717,7 +1729,7 @@ int Session::run() {
     say_refusals();
     tell_traps();
 
-    bool moving = false;
+    moving = false;
     std::vector<loom::WeaveId> all; // by who they are: what comes of a step may take a piece out
     for (const auto& each : _pieces) all.push_back(each->id);
     for (const loom::WeaveId id : all) {
@@ -1743,13 +1755,14 @@ int Session::run() {
       } else {
         p.pace.rest();
       }
+      fits_anew(id);
     }
     drain();
     // A piece loaded in this turn has heard its Begin by now: it is given what it kept.
     pick_up_waiting();
     say_policy_notes();
 
-    bool drew = false;
+    drew = false;
     for (auto& p : _pieces) {
       if (p->screen->changed() && !p->out_of_sight()) {
         drew = true;
@@ -1800,8 +1813,24 @@ int Session::run() {
       keep_all(true);
       last_keep = now;
     }
-    if (_options.after > 0 && played >= _options.after) break;
+    if (_options.after > 0 && played >= _options.after) return false;
     if (const std::string how = _told.how(); !how.empty()) note("", "asked to end by the system: " + how, false), quit();
+
+    return !_quit;
+  };
+
+  _by_hand = std::make_unique<HeldByHand>([&] {
+    SDL_Event e;
+    while (SDL_PeepEvents(&e, 1, SDL_GETEVENT, SDL_EVENT_FIRST, SDL_EVENT_LAST) > 0) hears(e);
+    return turn();
+  });
+  while (!_quit) {
+    SDL_Event e;
+    while (SDL_PollEvent(&e)) hears(e); // which takes as long as somebody moves a window, and turns are taken in there
+    _by_hand->let_go();
+    if (_quit) break;
+    const HeldByHand::NotNow one_at_a_time(*_by_hand);
+    if (!turn()) break;
 
     // What is done in a window ends the wait where the system lets it; else the windows are looked at in between.
     const int rest = waits_for_messages || _options.headless || _pieces.empty() ? 100 : 15;
@@ -1810,6 +1839,7 @@ int Session::run() {
     (void)_wait.after_turn(moving ? 1 : rest);
     drain();
   }
+  _by_hand.reset();
 
   for (const auto& l : _looking) // whoever waits for another PC waits no more, and neither does the end of the session
     while (!l->done) l->thread.request_stop(), wait_no_more(l->thread), SDL_Delay(10);

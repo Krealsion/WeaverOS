@@ -3,7 +3,7 @@ its key fetches it with all windows of WeaverOS over it and puts them away toget
 With a session whose windows are real ones, on a desktop that is not shown (apart.py). No window has the keys there: who has
 them is told to the terminal, and what Windows does at a click or Alt+Tab is done by hand. For terminal/layers, over_desk and
 session/standing."""
-CHECK = {"seconds": 60, "needs": ["desk", "windows"], "parts": {"order": {}, "whole": {}, "stands": {}, "known": {}, "bar": {}, "asked": {}}}
+CHECK = {"seconds": 60, "needs": ["desk", "windows"], "parts": {"order": {}, "whole": {}, "stands": {}, "known": {}, "bar": {}, "asked": {}, "held": {}, "over": {}}}
 
 import ctypes as C
 import ctypes.wintypes as W
@@ -19,7 +19,7 @@ from terminal import PIECE, Part, apart  # noqa: E402
 from trial import PROGRAM, client, own, system, until, where  # noqa: E402
 
 F11, OTHERS = 68, "another program's"
-TICKS = os.path.join(where.checks(), system.library("check-ticks"))
+TICKS, SIZED, HAND = (os.path.join(where.checks(), system.library(name)) for name in ("check-ticks", "check-sized", "check-hand"))
 QUIET = {"WEAVEROS_SET_SOUND": "no", "SDL_AUDIO_DRIVER": "dummy"}
 u, k = apart.u, C.WinDLL("kernel32")
 ACTIVATE, MOUSEACTIVATE, LET_GO, CLICKED_BY_NOBODY = 0x06, 0x21, 0x202, 1
@@ -31,8 +31,9 @@ STAYS = 0x13  # neither moved, nor made another size, nor given the keys
 class Desk(Part):
     """A terminal, and a session whose applications have windows that lie among those of others."""
 
-    def __init__(self, name, asking=False, **how):
+    def __init__(self, name, asking=False, also=None, **how):
         super().__init__(name, up=False, **how)
+        self.also = also or {}
         self.session = self.pid = None
         self.asking = asking
         self.nobody = self.there(lambda: u.CreateWindowExW(0x80, "STATIC", "", 0x90000000, -30000, -30000, 10, 10, None, None, None, None))
@@ -42,7 +43,7 @@ class Desk(Part):
         door = os.path.join(self.home, "door.json")
         if os.path.exists(door):
             os.remove(door)
-        self.session, self.pid, _ = self.desktop.start([PROGRAM, "--home", self.home, *([] if self.asking else ["--developer"])], QUIET, os.path.join(self.home, "said.txt"))
+        self.session, self.pid, _ = self.desktop.start([PROGRAM, "--home", self.home, *([] if self.asking else ["--developer"])], {**QUIET, **self.also}, os.path.join(self.home, "said.txt"))
         if not until(lambda: os.path.exists(door), 20):
             raise RuntimeError(self.s.read("said.txt"))
 
@@ -490,7 +491,143 @@ def asked(p):
     p.that("it stays when all is put away, as it waits for an answer", p.lies(asks, OTHERS), p.order())
 
 
-PARTS = {"order": (order, {}), "whole": (whole, {}), "stands": (stands, {}), "known": (known, {}), "bar": (bar, {}), "asked": (asked, {"asking": True})}
+TAKES, STEPS, LETS_GO, HOLDS, SWEEPS = range(0x8001, 0x8006)  # what check-hand hears
+# Nobody shows what Direct3D hands over on a desktop that is not seen: it waits 75 ms for each picture there. This way it waits for
+# the next of sixty a second, as before a screen.
+AS_BEFORE_A_SCREEN = {"SDL_RENDER_DRIVER": "software"}
+
+
+class Hand:
+    """A hand on a window, by check-hand: it takes the session's messages in a loop, as Windows does for as long as a person holds a
+    window, and moves the window from in there. Windows' own loop is never begun by a check: it puts the person's pointer onto the
+    window, and there is one pointer for all desktops. That it goes the same way with a real hand is for a person to see."""
+
+    def __init__(self, p, name):
+        self.p, self.name, self.h = p, name, p.windows()[name]["number"]
+        self.ear = int(self.words("hand")[0]["text"].split(": ")[1])
+
+    def tell(self, what, a=0, b=0):
+        """Said to it and waited for; it answers a number."""
+        out = C.c_size_t()
+        self.p.there(lambda: u.SendMessageTimeoutW(W.HWND(self.ear), what, W.WPARAM(a), W.LPARAM(b), 2, 10000, C.byref(out)))
+        return out.value
+
+    def holds(self):
+        return self.tell(HOLDS) == 1
+
+    def takes(self):
+        self.p.there(lambda: u.PostMessageW(W.HWND(self.ear), TAKES, W.WPARAM(self.h), 0))
+        return until(self.holds, 5)
+
+    def step(self, right, wider=0):
+        """And how long it took until the window was there, with what is in it."""
+        a = time.perf_counter()
+        self.tell(STEPS, right, wider)
+        return time.perf_counter() - a
+
+    def lets_go(self):
+        self.tell(LETS_GO)
+        return not self.holds()
+
+    def wide(self):
+        r = W.RECT()
+        self.p.there(lambda: u.GetClientRect(W.HWND(self.h), C.byref(r)))
+        return r.right
+
+    def words(self, of=None):
+        c = client.Connection("127.0.0.1:" + self.p.s.port, "secret-of-ada", claimed="ada+compat")
+        try:
+            return c.call("living.Read", {"piece": of or self.name}, role="living.desk").fields["words"]
+        finally:
+            c.close()
+
+    def laid_out(self):
+        """For how wide a window that is, what is in it: its first row stands in the middle."""
+        row = self.words()[0]
+        return round(2 * row["x"] + row["width"])
+
+    def says(self):
+        """What is written in it, by the first word of each row; asked of the session, and how long that took."""
+        a = time.perf_counter()
+        words = [w["text"] for w in self.words()]
+        return {k_: float(v) for k_, v in (row.split(": ") for row in words if ": " in row)}, time.perf_counter() - a
+
+
+def held(p):
+    """While a hand has a window nothing stands still: neither what is in it, nor another, nor the session."""
+    begin(p)
+    p.opens("hand", HAND)
+    p.opens("sized", SIZED)
+    p.opens("ticks", TICKS)
+    hand, other = Hand(p, "sized"), Hand(p, "ticks")
+    until(lambda: hand.says()[0]["Seconds"] > 0.5, 8)
+    p.s.guest("press", "sized", "Space")  # it counts from here
+    was = p.box("sized")
+    p.that("a hand takes a window by its title", hand.takes(), hand.holds())
+    try:
+        hand.words()
+    except client.Denied as e:  # it stands still, and nothing below could be asked
+        return p.that("the session goes on meanwhile", False, e)
+    (before, _), (beside, _), began, slow, took = hand.says(), other.says(), time.perf_counter(), 0, []
+    for i in range(60):
+        took.append(hand.step(4))
+        time.sleep(0.01)
+        if i % 20 == 5:
+            slow = max(slow, hand.says()[1])
+    time.sleep(1)  # and it rests, with the window in it
+    now, there, gone = hand.says()[0], other.says()[0], time.perf_counter() - began
+    p.that("it still has it, and the window goes along", hand.holds() and p.box("sized")[0] == was[0] + 240, (was, p.box("sized")))
+    p.that("the window is with the hand: most steps are there within two pictures of a screen", sorted(took)[45] < 0.035, [round(1000 * s) for s in sorted(took)])
+    p.that("whoever asks the session has an answer meanwhile", slow < 0.5, slow)
+    fast = [(b["Seconds"] - a["Seconds"]) / gone for a, b in ((before, now), (beside, there))]
+    p.that("and each second is a second, in this one and in the other", all(0.85 < f < 1.15 for f in fast), fast)
+    p.that("it never stood still for long", now["Still"] < 1000, now)
+    p.that("it lets go", hand.lets_go(), hand.holds())
+
+    for how in ("", "pause"):
+        if how:
+            p.s.guest("drive", "sized", how)
+        sizes = hand.says()[0]["Sizes"]
+        p.that("one takes it by its edge" + (", and it is paused" if how else ""), hand.takes(), hand.holds())
+        if not how:
+            hand.tell(SWEEPS, 12, 9)
+            now = until(lambda: hand.says()[0]["Sizes"] - sizes >= 12, 2) and hand.says()[0]  # noqa: B023
+            p.that("it is drawn in each size that it has on the way", bool(now), (sizes, hand.says()[0], p.box("sized")))
+        fits = []
+        for _ in range(12):
+            hand.step(0, wider=9)
+            fits.append((hand.laid_out(), hand.wide()))
+        p.that("at each step what is in it has the size that the window has then", all(abs(a - b) <= 1 for a, b in fits) and hand.holds(), fits)
+        p.that("it lets go again", hand.lets_go(), hand.holds())
+    p.s.guest("drive", "sized", "play")
+
+    # The menu of a title has such a loop too: for its messages session/test_held_by_hand.cpp stands, and for the rest a hand.
+    before = hand.says()[0]["Seconds"]
+    p.that("and then it goes on as ever", until(lambda: hand.says()[0]["Seconds"] > before + 0.5, 4), (before, hand.says()))
+
+
+def over(p):
+    """What takes the window away, or the whole session, does so while a hand has it."""
+    begin(p)
+    p.opens("hand", HAND)
+    p.opens("sized", SIZED)
+    p.opens("ticks", TICKS)
+    hand = Hand(p, "sized")
+    p.that("a hand takes a window by its edge", hand.takes(), hand.holds())
+    hand.step(0, wider=9)
+    p.that("an application is closed while a hand has its window", "unloaded" in p.s.guest("unload", "sized"), p.s.read("said.txt")[-400:])
+    p.that("the window is gone, and the hand has nothing", p.lies("ticks", "hand", "desk") and until(lambda: not hand.holds(), 5), (p.order(), hand.holds()))
+    before = Hand(p, "ticks").says()[0]["Seconds"]
+    p.that("the others go on", until(lambda: Hand(p, "ticks").says()[0]["Seconds"] > before + 0.5, 4), before)
+    p.opens("sized", SIZED)
+    hand = Hand(p, "sized")
+    p.that("it is opened again, and a hand has it again", hand.takes(), hand.holds())
+    p.s.guest("shutdown", "in the middle of it", who="joshua")
+    p.that("the session ends when it is told to, whoever has a window", k.WaitForSingleObject(W.HANDLE(p.session), 15000) == 0, p.s.read("said.txt")[-400:])
+    p.up()
+
+
+PARTS = {"order": (order, {}), "whole": (whole, {}), "stands": (stands, {}), "known": (known, {}), "bar": (bar, {}), "asked": (asked, {"asking": True}), "held": (held, {"also": AS_BEFORE_A_SCREEN}), "over": (over, {})}
 
 if __name__ == "__main__":
     sys.exit(own.tried(Desk, PARTS))

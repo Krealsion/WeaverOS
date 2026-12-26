@@ -7,6 +7,7 @@
 
 #include "approvals.hpp"
 #include "gate.hpp"
+#include "held_by_hand.hpp"
 #include "living.hpp"
 #include "pace.hpp"
 #include "root.hpp"
@@ -187,6 +188,7 @@ struct Piece {
   std::unique_ptr<zen::Screen> screen;
   SDL_WindowID window = 0; ///< the screen's, once it was shown (standing.cpp)
   Stood stood;             ///< when that was last looked at
+  zen::Vector2 told_size;  ///< of the window, as it was last told
   bool out_of_sight() const; ///< it was put away, alone or with all others: it takes no step and is not drawn
   std::unique_ptr<zen::Shelf> shelf;
   std::unique_ptr<zen::Sounder> sounder;
@@ -723,6 +725,7 @@ private:
   std::vector<zen::Mark> mark_of(const Piece& p) const;
   void held_up(Piece& p, const Worked& by, double most_by_clock); ///< by what it did in one turn, or by one picture of it
   void steps_boxed(loom::WeaveId id, int times);       ///< the steps that a turn has for it
+  void fits_anew(loom::WeaveId id);              ///< its window may have another size
   void stop(Piece& p, const std::string& why, const std::string& note);
   void hand_files(Piece& p); ///< to one in the box
   /// The folder whose files a boxed piece may be handed, and have drawn and played, as it really is now; empty for none.
@@ -870,6 +873,7 @@ private:
   bool _windows_anew = false;
   void look_for_windows(), look_no_more(), look_at_windows(), remember_windows();
   static bool SDLCALL comes_up(void* me, SDL_Event* e);
+  std::unique_ptr<HeldByHand> _by_hand; ///< for as long as it runs
   void place(Piece& p);
   std::vector<std::unique_ptr<Service>> _weaves;
   std::vector<Absent> _absent;

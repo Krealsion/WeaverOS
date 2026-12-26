@@ -2,6 +2,7 @@
 living_add_piece(check-piece piece.cpp ABOUT "It counts." SOURCE "https://github.com/Krealsion/WeaverOS, kit/checks/piece.cpp")
 living_add_piece(boxed-piece boxed_piece.cpp ABOUT "It is boxed." SOURCE "https://github.com/Krealsion/WeaverOS, kit/checks/boxed_piece.cpp")
 living_add_piece(check-ticks ticks.cpp ABOUT "It shows its seconds." SOURCE "https://github.com/Krealsion/WeaverOS, kit/checks/ticks.cpp")
+living_add_piece(check-sized sized.cpp ABOUT "It shows its size." SOURCE "https://github.com/Krealsion/WeaverOS, kit/checks/sized.cpp")
 living_add_piece(check-lively lively.cpp ABOUT "It goes on by itself." SOURCE "https://github.com/Krealsion/WeaverOS, kit/checks/lively.cpp")
 
 add_library(check-weave SHARED weave.cpp)
@@ -19,6 +20,10 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   add_library(check-falls-late SHARED falls_late.cpp)
   set_target_properties(check-falls-late PROPERTIES PREFIX "")
   target_link_libraries(check-falls-late PRIVATE ${CMAKE_DL_LIBS})
+endif()
+
+if(WIN32) # what holds another's window as a person does
+  living_add_piece(check-hand hand.cpp ABOUT "It holds a window." SOURCE "https://github.com/Krealsion/WeaverOS, kit/checks/hand.cpp")
 endif()
 
 if(WIN32) # what tries to get out of a practice room

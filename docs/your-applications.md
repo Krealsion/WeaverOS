@@ -18,6 +18,9 @@ have one, from the list or from a .zip that somebody gave you, how you get a new
 
 `close` with nothing after it closes WeaverOS's own window.
 
+While you move the window of one, or pull it larger by an edge, it goes on, and so do all the others. One that uses the room it has is
+laid out anew for each size on the way, and you see at once how it takes it.
+
 ## Have one from the list
 
 With nothing in it yet, `apps` shows what you could have:

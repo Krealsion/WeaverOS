@@ -4,17 +4,17 @@
 # Loom, which a running session can hand everything to a new build of (core_api.h).
 
 add_library(living-core SHARED core.cpp core_api.h session.cpp store.cpp mail.cpp
-            turns.cpp stand_ins.cpp speech.cpp gate.cpp gate.hpp boxed.cpp root.cpp root.hpp root_pipe.hpp decide.cpp system.hpp logs.cpp holds.cpp apps.cpp get.cpp move.cpp live.cpp standing.cpp inside.cpp inside.hpp small.hpp pace.hpp session.hpp living.hpp weaves.hpp approvals.cpp first_look.cpp
+            turns.cpp stand_ins.cpp speech.cpp gate.cpp gate.hpp boxed.cpp root.cpp root.hpp root_pipe.hpp decide.cpp system.hpp logs.cpp holds.cpp apps.cpp get.cpp move.cpp live.cpp standing.cpp inside.cpp inside.hpp small.hpp pace.hpp held_by_hand.hpp session.hpp living.hpp weaves.hpp approvals.cpp first_look.cpp
             asker.cpp approvals.hpp)
 target_link_libraries(living-core PRIVATE zengine-player living-held living-store living-mail living-log living-apps living-places
                       living-home living-options living-secret living-door living-theme living-who loom::bridge loom::host-policy loom::console terminal-line
                       zengine-warnings)
 # What is asked of the system has a half for each: the person's dialog, the way into root, and the rest.
 if(WIN32)
-  target_sources(living-core PRIVATE dialog_windows.cpp root_pipe_windows.cpp system_windows.cpp)
+  target_sources(living-core PRIVATE dialog_windows.cpp root_pipe_windows.cpp system_windows.cpp held_by_hand_windows.cpp)
   target_link_libraries(living-core PRIVATE user32 shell32 ws2_32 advapi32)
 else()
-  target_sources(living-core PRIVATE dialog_linux.cpp root_pipe_linux.cpp system_linux.cpp)
+  target_sources(living-core PRIVATE dialog_linux.cpp root_pipe_linux.cpp system_linux.cpp held_by_hand_linux.cpp)
   # It is unloaded when a new core takes over, and its own names must not be the next one's: as for a weave.
   set_target_properties(living-core PROPERTIES PREFIX "" CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN ON)
   loom_weave_build_contract(living-core)
@@ -60,6 +60,9 @@ zen_add_test(test-inside test_inside.cpp inside.cpp)
 target_link_libraries(test-inside PRIVATE loom::host-policy living-home)
 
 if(WIN32)
+  zen_add_test(test-held-by-hand test_held_by_hand.cpp held_by_hand_windows.cpp)
+  target_link_libraries(test-held-by-hand PRIVATE SDL3::SDL3 user32)
+  zen_detail_copy_sdl(test-held-by-hand)
   zen_add_test(test-root-pipe test_root_pipe.cpp root_pipe_windows.cpp)
   target_link_libraries(test-root-pipe PRIVATE living-secret advapi32)
 endif()

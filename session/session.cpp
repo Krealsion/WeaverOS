@@ -387,7 +387,7 @@ void Session::pick_up_waiting() {
 int Session::keep_all(bool by_the_clock) {
   int n = 0;
   if (!by_the_clock)
-    for (auto& p : _pieces) write_settings(*p);
+    for (auto& p : _pieces) own_settings(*p, true), write_settings(*p);
   for (auto& p : _pieces) // what one kept before it was changed live stands until it has borne that, or ends in good order
     if (!by_the_clock || now_ms() >= p->tried_until) n += put_down(*p) ? 1 : 0;
   for (auto& w : _weaves) {

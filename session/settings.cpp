@@ -10,6 +10,9 @@
 // A change made by hand while it runs is theirs from then on. It is marked as one that was not kept yet, until it is kept or taken
 // back, also after a restart. It is written down once it was borne for as long as live.cpp watches for a fall: so nothing that brings the
 // application down gets into the file.
+//
+// What the application sets itself is theirs as well, and waits for no yes: a hand moved a slider in its window. It is written down once it
+// rests for as long.
 
 #include "inside.hpp"
 #include "desk.hpp"
@@ -28,6 +31,8 @@ using namespace inside;
 namespace {
 constexpr double borne_after = 3000;   ///< as live.cpp has it: after a change so many milliseconds ago nothing falls by it any more
 constexpr double looks_at_files = 500; ///< whether somebody wrote into one
+constexpr double looks_at_own = 1000, writes_own = 10000; ///< what it set itself is looked at and written no more often
+constexpr double worth_it = 200; ///< and looked at so much longer apart than one look takes, as all that it keeps is read for it
 constexpr std::size_t most_of_a_list = 256 * 1024;
 constexpr const char* not_kept = "# tried, not kept yet";
 const std::string its = "settings/";
@@ -187,6 +192,7 @@ bool Session::lay_settings(Piece& p) {
   const auto all = kept_of(p);
   const auto at = all ? settings_in(*all) : std::nullopt;
   if (!at) return false;
+  p.set.own.clear(), p.set.own_until = now_ms() + looks_at_own * 10; // what it has until it has heard this is no wish of anybody's
   for (const Option& o : p.set.list->options) {
     const std::string whole = Where{at->state, its + o.name}.whole();
     const zen::Kept* const is = all->at(whole);
@@ -228,6 +234,39 @@ void Session::write_settings(Piece& p) {
   read_yours(p);
 }
 
+/// What it has otherwise than it was given: somebody set that in its own window. One that never took what it was given says nothing by
+/// that, as when it holds a value to limits of its own. `ends`: it closes now, and a slider that was moved just before is not forgotten.
+void Session::own_settings(Piece& p, bool ends) {
+  if (!p.set.list || p.set.lay || !p.id.valid() || p.stopped || broke_down(p) || (!ends && !well(p))) return;
+  const double now = now_ms();
+  // One that takes no step sets nothing, and is left in peace.
+  if (!ends && p.steps_taken == p.set.own_steps && now > p.set.own_until && std::ranges::none_of(p.set.own, [](const auto& each) { return !each.second.words.empty(); })) return;
+  p.set.own_steps = p.steps_taken;
+  const auto all = kept_of(p);
+  const auto at = all ? settings_in(*all) : std::nullopt;
+  if (!at) return;
+  std::set<std::string> set;
+  for (const Option& o : p.set.list->options) {
+    const zen::Kept* const is = all->at(Where{at->state, its + o.name}.whole());
+    std::string why, words;
+    const auto counts = is ? read_as(*is, setting_now(p, o.name), {}, &why) : std::nullopt;
+    if (!counts) continue;
+    Piece::Set::Own& own = p.set.own[o.name];
+    if (as_asked(*is, *counts)) own = {.agreed = true};
+    else if (own.agreed && misfit(o, written(*is), &words).empty()) {
+      if (own.words != words) own.words = words, own.since = now;
+      if (ends || (now - own.since >= borne_after && now - p.set.own_wrote >= writes_own)) set.insert(o.name);
+    }
+  }
+  p.set.own_next = now + std::max(looks_at_own, (now_ms() - now) * worth_it);
+  if (set.empty()) return;
+  for (const std::string& name : set) p.set.waits[name] = p.set.own[name].words, p.set.own[name] = {.agreed = true};
+  p.set.own_wrote = now;
+  if (std::erase_if(_live, [&](const LiveChange& c) { return c.piece == p.name && set.contains(setting_of(p, c.path)); })) write_live(); // a hand did it since
+  else ++_live_news;
+  write_settings(p);
+}
+
 /// Each turn: what is to be given, to be written, and whether somebody wrote into a file themselves, which counts as they save it.
 void Session::settings_turn() {
   const double now = now_ms();
@@ -242,6 +281,7 @@ void Session::settings_turn() {
     }
     if (!p.set.waits.empty() && now - p.set.waits_since > borne_after && well(p)) write_settings(p);
     if (!look || !p.set.waits.empty()) continue;
+    if (now >= p.set.own_next) own_settings(p, false);
     std::error_code none;
     const auto stamp = fs::last_write_time(settings_file(p.name), none);
     if ((none ? fs::file_time_type{} : stamp) == p.set.stamp) continue;

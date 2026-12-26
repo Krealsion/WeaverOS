@@ -237,10 +237,15 @@ otherwise: that is kept in a file of theirs, and goes on with your next version.
 | `words` | `std::string` | |
 | `colour` | `zen::Color` | |
 
-**What has settled can be built firm:** with `FIRM` behind the names in `living_add_piece` the same header has each as a constant. It costs nothing then, and nobody can set it. The code that uses it is the same.
+**What has settled can be built firm:** with `FIRM` behind the names in `living_add_piece` the same header has each as a constant. It costs nothing then, and nobody can set it. The code that uses it is the same. One that changes
+a setting itself, as by a slider, does not compile so: it has not settled.
 
-Three things to know: the application is given its settings after its first moment and not in its constructor, so read them where you use them. What it says of them itself, by changing `settings.grows_in`, is
-not written into anybody's file, and is as they set it again when it begins anew. And a setting that you take out or make another kind of is set aside in their file, and said.
+Three things to know:
+
+- **It is given them after its first moment**, and not in its constructor: read them where you use them.
+- **What a person sets in your own window is kept as well.** Let a slider change `settings.volume`, and nothing more: once it rests for three seconds, or as the application closes, it is theirs, as if
+  they had set it in `live`. So put nothing there that your application changes by itself all the time; that belongs to how far it has come.
+- **A setting that you take out, or make another kind of,** is set aside in their file, and said. It counts again should they go back to the version before.
 
 ## Have the source of one that is there
 

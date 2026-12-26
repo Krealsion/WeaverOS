@@ -403,7 +403,7 @@ bool Session::reload(const std::string& name, const std::string& path, loom::Mai
 
 void Session::unmount(Piece& p) {
   if (p.id.valid()) {
-    write_settings(p);
+    own_settings(p, true), write_settings(p);
     put_down(p);
     _kernel->unload(p.name);
     _granted.erase(p.id.value);

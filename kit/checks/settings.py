@@ -4,7 +4,7 @@ For cmake/piece_settings.cmake and LivingPiece.cmake, which make names of C++ of
 session does, and session/live.cpp, by which one is changed while it runs. kit/checks/settled is the application, with the six values of
 a garden.
 """
-CHECK = {"seconds": 40, "parts": {"header": {"needs": ["nothing"]}, "runs": {}, "boxed": {"needs": ["box"]}, "yours": {}, "opened": {}, "place": {"needs": ["desk"]}, "by_hand": {}, "newer": {}, "native": {}, "installed": {"needs": ["box"]}, "settled": {}, "falls": {"needs": ["box"]}}}
+CHECK = {"seconds": 40, "parts": {"header": {"needs": ["nothing"]}, "runs": {}, "boxed": {"needs": ["box"]}, "yours": {}, "opened": {}, "place": {"needs": ["desk"]}, "by_hand": {}, "newer": {}, "own_hand": {}, "native": {}, "installed": {"needs": ["box"]}, "settled": {}, "falls": {"needs": ["box"]}}}
 
 import json
 import os
@@ -319,6 +319,43 @@ def installed(p):
     p.that("and goes with all else when it is to go", until(lambda: not os.path.exists(p.file()), 8), p.rows())
 
 
+def own_hand(p):
+    """What a person sets in the application's own window is theirs too: a game that forgot its volume would be called broken."""
+    until(lambda: "grows in 20" in p.says())
+    press = lambda what: p.s.guest("do", "settled", "click:" + what, who="joshua")  # noqa: E731
+    time.sleep(1.5)
+    press("Larger letters")
+    p.that("a button of its own makes it another", until(lambda: "letters 15" in p.says()), p.says())
+    p.that("which is theirs once it was borne, with no mark and in no list: a hand did it", until(lambda: p.rows() == ["letters = 15"], 9) and p.yours() == {"letters": "15"} and p.changed() == [], (p.rows(), p.yours(), p.changed()))
+    p.again()
+    p.that("and holds over a restart", until(lambda: "letters 15" in p.says(), 6) and p.rows() == ["letters = 15"], (p.says(), p.rows()))
+    p.set("letters", "20")
+    until(lambda: p.rows() == ["letters = 20" + MARK], 8)
+    time.sleep(1.5)
+    press("Larger letters")
+    p.that("one that was changed in `live` and then by its own button is as the button has it, and waits for no yes", until(lambda: p.rows() == ["letters = 21"], 16) and p.changed() == [], (p.rows(), p.changed()))
+    with open(p.file(), "w", encoding="utf-8") as f:
+        f.write("letters = 21\nhedgehog_x = 16\n")
+    p.that("what it is given and does not take is no wish of anybody's: the file stays as they wrote it", until(lambda: "hedgehog at 17" in p.says(), 6) and own.stays(lambda: p.rows() == ["letters = 21", "hedgehog_x = 16"], 9), (p.says(), p.rows()))
+    # Without a person, again and again.
+    seen, end = [], time.time() + 24
+    press("Restless")
+    while time.time() < end:
+        try:
+            at = os.stat(p.file()).st_mtime_ns
+        except OSError:
+            at = 0
+        if at not in seen:
+            seen.append(at)
+        time.sleep(0.05)
+    p.that("one that sets something again and again does not write the file each time", len(seen) in (2, 3) and "hedgehog_y" in "".join(p.rows()), (len(seen), p.rows()))
+    press("Restless")
+    press("Larger letters")
+    until(lambda: "letters 22" in p.says())
+    p.s.guest("unload", "settled", who="joshua")
+    p.that("closed right after, it is theirs all the same", "letters = 22" in p.rows(), p.rows())
+
+
 def native(p):
     """A native one ends the session by what it cannot bear. As it is back it goes by what was borne, and not by that."""
     until(lambda: "grows in 20" in p.says())
@@ -431,7 +468,7 @@ def place(p):
     p.that("and a slip is said as before", t.until(lambda: "There is no option `lettres`. `letters` perhaps?" in t.said()), t.said()[-900:])
 
 
-PARTS = {"header": (header, {}), "runs": (runs, {}), "boxed": (runs, {"library": BOXED}), "yours": (yours, {}), "opened": (opened, {}), "place": (place, {}), "by_hand": (by_hand, {}), "newer": (newer, {}), "native": (native, {}), "installed": (installed, {}), "settled": (settled, {"library": FIRM}), "falls": (falls, {"library": BOXED})}
+PARTS = {"header": (header, {}), "runs": (runs, {}), "boxed": (runs, {"library": BOXED}), "yours": (yours, {}), "opened": (opened, {}), "place": (place, {}), "by_hand": (by_hand, {}), "newer": (newer, {}), "own_hand": (own_hand, {}), "native": (native, {}), "installed": (installed, {}), "settled": (settled, {"library": FIRM}), "falls": (falls, {"library": BOXED})}
 
 
 def made_for(name, **how):

@@ -271,6 +271,14 @@ struct Piece {
     bool lay = false;  ///< it is to be given what counts
     double lay_next = 0, lay_after = 0; ///< it said nothing of any yet, and is asked again then: less and less often
     std::string words; ///< what became of the file as this version came
+    struct Own { ///< one that the application sets itself, as by a slider in its own window
+      bool agreed = false; ///< it had what counts, since it was last given that
+      std::string words;   ///< and has this now
+      double since = 0;
+    };
+    std::map<std::string, Own> own;
+    double own_next = 0, own_wrote = -1e9, own_until = 0; ///< until then it is looked at though it takes no step
+    std::int64_t own_steps = -1;
   } set;
 };
 
@@ -894,6 +902,7 @@ private:
   bool lay_settings(Piece& p);
   void set_by_hand(Piece& p, const std::string& path, const zen::Kept& value);
   void write_settings(Piece& p);
+  void own_settings(Piece& p, bool ends);
   bool open_settings(Piece& p, std::string* words); ///< the file, with a row for each
   living::Options with_waits(const Piece& p) const;
   bool waits_for_a_yes(const Piece& p, const std::string& name) const; ///< changed by hand, and neither kept nor taken back

@@ -233,6 +233,14 @@ struct Layers::Impl {
       ask(w, above ? above : HWND_TOP);
     }
   }
+  /// The session is known from now on, and has windows already: nobody was told as they came, and as the desk was fetched they were
+  /// taken for others'. So it is after `restart`, where the session is there before the new terminal is. They lie over it, as they lay.
+  void came_before() {
+    if (!desk || !::IsWindowVisible(desk)) return;
+    HWND after = next_above(desk);
+    for (const HWND w : ours())
+      if (process_of(w) == session && !covers(w) && !lies_over(w, desk)) ask(w, after ? after : HWND_TOP), after = w;
+  }
   bool awaits() const { return awaited > ::GetTickCount64(); }
   /// Zengine makes all its windows by one class; the session's dialog has another, and colours of its own.
   void dress(HWND w) const {
@@ -318,6 +326,7 @@ void Layers::session(unsigned long process) {
     _->minimised = ::SetWinEventHook(EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZEEND, nullptr, Impl::hear_of, process, 0, WINEVENT_OUTOFCONTEXT);
   }
   _->dress_all(), ++_->came_and_went;
+  if (process) _->came_before(), _->tend_taskbar();
 }
 
 void Layers::fetch() { _->fetch(), _->tend_taskbar(); }

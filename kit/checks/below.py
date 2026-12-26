@@ -347,6 +347,18 @@ def stands(p):
     p.up()
     p.that("and after a restart of the session", t.until(lambda: p.order().count("check-piece") == 2, 15) and (61, 73, 61 + size[0], 73 + size[1]) in [w[2] for w in p.lie()], p.lie())
     p.that("over the desk, though nobody opened it from there", t.until(lambda: p.order()[-1:] == ["desk"] and len(p.order()) == 3), p.order())
+    # As by `restart`: the new terminal comes up in the place of the one before, over the session's windows that are there already. It
+    # asks for the session once the other is gone, and learns only then whose they are.
+    was, before = [w[1] for w in p.lie()][:-1], t.process
+    with open(os.path.join(p.data, "config.txt"), "w", encoding="utf-8") as f:
+        f.write("full_screen = yes\n")
+    t.process, pid, t.tid = p.desktop.start([t.program, "--silent", "--again", str(t.pid)], t.env, t.out)
+    until(lambda: any(w[2] and w[1] == "WeaverOS" for w in p.desktop.windows(pid)), 15)
+    time.sleep(0.3)
+    k.TerminateProcess(W.HANDLE(before), 0)
+    t.pid = pid
+    p.that("a terminal that takes another's place has the windows over it that were there before", t.until(lambda: t.shows().get("process") == pid and t.let_in(), 15)
+           and t.until(lambda: t.shows()["full"] and [w[1] for w in p.lie()][:-1] == was and p.order()[-1:] == ["desk"], 6), (p.lie(), was))
 
     def stood(**at):
         t.until(lambda: t.let_in())

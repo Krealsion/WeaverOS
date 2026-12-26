@@ -36,12 +36,21 @@ bool mouse_has_to_wait(const SDL_Event& e) {
   if (button_went && mouse_waits.size() < 200) return mouse_waits.push_back(e), true;
   return button_went = button_went || button, false;
 }
-std::deque<SDL_Event> keys_wait;
+/// What a key writes waits in the same row as the keys: before a Backspace that it stood behind it would be gone, and that would take a
+/// letter of what was there already. SDL has its words for a moment only, so they are kept here: the last thousand, as after a slow
+/// picture several steps are taken before anybody looks at the events again.
+struct Waiting {
+  SDL_Event e;
+  std::string words;
+};
+std::deque<Waiting> keys_wait;
+std::deque<std::string> words_given;
 bool one_key = false, key_went = false;
 bool key_has_to_wait(const SDL_Event& e) {
-  if (e.type != SDL_EVENT_KEY_DOWN && e.type != SDL_EVENT_KEY_UP) return false;
+  const bool words = e.type == SDL_EVENT_TEXT_INPUT;
+  if (!words && e.type != SDL_EVENT_KEY_DOWN && e.type != SDL_EVENT_KEY_UP) return false;
   if (keys_wait.empty() && (!key_went || e.type == SDL_EVENT_KEY_UP)) return key_went = key_went || (one_key && e.type == SDL_EVENT_KEY_DOWN), false;
-  if (keys_wait.size() < 200) keys_wait.push_back(e);
+  if (keys_wait.size() < 1000) keys_wait.push_back({e, words && e.text.text ? e.text.text : ""});
   return true;
 }
 struct Click {
@@ -66,7 +75,13 @@ bool clicked_twice() {
 void one_key_a_step(bool now) { one_key = now; }
 void mouse_goes_on() {
   key_went = false;
-  for (SDL_Event& e : std::exchange(keys_wait, {})) SDL_PushEvent(&e);
+  for (Waiting& w : std::exchange(keys_wait, {})) {
+    if (w.e.type == SDL_EVENT_TEXT_INPUT) {
+      words_given.push_back(std::move(w.words)), w.e.text.text = words_given.back().c_str();
+      if (words_given.size() > 1000) words_given.pop_front();
+    }
+    SDL_PushEvent(&w.e);
+  }
   button_went = false;
   for (SDL_Event& e : std::exchange(mouse_waits, {})) SDL_PushEvent(&e); // each comes by the filter again, and may wait once more
 }

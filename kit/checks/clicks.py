@@ -432,6 +432,18 @@ def of_a_row(p):
         t.key(apart.DOWN)
     t.key(ESC)
     p.that("nor does the line hear of them", t.until(lambda: not menu()) and own.stays(lambda: p.line == "status" and "joshua: status" not in t.said() and t.shows()["at"] == "you", 0.5), (p.line, t.shows()["at"]))
+    if system.WINDOWS:  # Escape, a, Backspace, b in one step: the first is the menu's, the others are the line's, in the order of the fingers
+        for _ in range(4):
+            t.click(a[2], a[3], 3)
+            t.until(lambda: menu()[:1] == ["help"])
+            t.at_once((2, "41 1 0 0"), (2, "41 0 0 0"), (2, "4 1 0 0"), (1, "a"), (2, "4 0 0 0"),
+                      (2, "42 1 0 0"), (2, "42 0 0 0"), (2, "5 1 0 0"), (1, "b"), (2, "5 0 0 0"))
+            good = t.until(lambda: p.line == "statusb" and not menu(), 2)
+            got = p.line
+            t.clear(), t.type("status")
+            if not good:
+                break
+        p.that("what is typed right behind the Escape that closed it comes in its order", good, got)
     t.click(a[2], a[3], 3)
     t.until(lambda: menu()[:1] == ["help"])
     time.sleep(0.45)

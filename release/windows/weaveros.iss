@@ -109,6 +109,8 @@ Name: "{userstartup}\WeaverOS"; Filename: "{app}\{#Exe}"; Parameters: "--out-of-
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\aside"
+; What `make` built there for every application.
+Type: filesandordirs; Name: "{app}\source\WeaverOS\build"
 
 [Code]
 const

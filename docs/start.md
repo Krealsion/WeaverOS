@@ -11,17 +11,25 @@ You type its lines in **the folder with `weaveros.py` in it**: `source\WeaverOS`
 
 ## Change it while it runs
 
-`make` ends with two lines for WeaverOS's terminal. `take` is for what is finished. The one for work begins with `load`:
+`python weaveros.py make mine --watch` builds it, says a line that begins with `load`, and goes on. Say that line in WeaverOS's terminal:
 
 ```text
 load mine C:\src\mine\build-boxed\pieces\mine.wasm --watch --assets C:\src\mine\assets
 ```
 
-It opens at once: what you make yourself, and the box holds, is asked about nobody. Do something in its window, change a word in `mine.cpp`, and
-`python weaveros.py make mine` again: the open window has it a moment later, and goes on where it was. What `ZEN_KEEP` names goes on through new code and through a
+It opens at once: what you make yourself, and the box holds, is asked about nobody. Do something in its window, change a word in `mine.cpp`, and save it: a second or
+two later the open window has it, and goes on where it was. What `ZEN_KEEP` names goes on through new code and through a
 restart of the PC; [keeping state](https://github.com/Krealsion/Zengine/blob/main/docs/keeping-state.md) says what can be kept. When something goes wrong, `notes mine` says what.
 
 A [native](#boxed-and-native) one can do all that you can, so WeaverOS asks you before the first one runs, and again at each new build. While you are at it, allow its rebuilds for a day.
+
+- **A slip** stands at the foot of the window, with its file and its row. What ran goes on until it is mended.
+- **While it is watched, your own files are not optimised**, and all the rest is. If your application computes much and becomes slow by that, put what computes into
+  [a library of its own](#stand-on-a-library), as `PARTS` in its CMakeLists.txt: a library is always optimised.
+- **`make mine` without `--watch`** builds it whole. An open window takes that too, and it is what the .zip has in it.
+- **A native one** is not watched so: say its `make --native` again.
+
+`make` ends with a second line, `take`, for what is finished.
 
 ## Put its folder elsewhere
 

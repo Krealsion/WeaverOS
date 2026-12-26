@@ -720,7 +720,7 @@ msg::Status Session::status() const {
     s.weaves.push_back(std::format("{} at {}, {}'s{}{}", w->name, w->role, w->owner, w->watch ? ", watched" : "", [&] { const std::string gone = folder_gone(w->name, w->file); return gone.empty() ? "" : "; " + gone; }()));
   for (const auto& p : _pieces) {
     s.pieces.push_back({p->name, p->owner, utf8(p->file), utf8(p->assets_folder), p->step, p->paused,
-                        p->screen->game.picture.rests, p->watch, !p->screen->hidden(), p->trouble.empty() ? folder_gone(p->name, p->file) : p->trouble});
+                        p->screen->game.picture.rests, p->watch, !p->screen->hidden(), !p->making.wrong.empty() ? "what was saved last does not build, and what runs is from before: " + p->making.wrong : !p->trouble.empty() ? p->trouble : folder_gone(p->name, p->file)});
   }
   for (const Absent& a : _absent) {
     if (a.weave) s.weaves.push_back(std::format("{} at {}, {}'s, NOT RUNNING: {}", a.load.name, a.role, a.owner, a.why));
@@ -787,6 +787,7 @@ void Session::look_for_new_code() {
   for (std::size_t i = 0; i < _pieces.size(); ++i) {
     Piece& p = *_pieces[i];
     if (!p.watch || held_back(p.owner)) continue;
+    look_at_making(p);
     std::error_code bad;
     const auto stamp = fs::last_write_time(p.file, bad);
     const auto size = bad ? 0 : fs::file_size(p.file, bad);
@@ -794,7 +795,7 @@ void Session::look_for_new_code() {
       p.newer = {};
       continue;
     }
-    if (p.newer.stands(p.file, stamp, size)) {
+    if (p.making.quick ? !written_to(p.file) : p.newer.stands(p.file, stamp, size)) {
       std::string words;
       (void)reload(std::string(p.name), "", nullptr, &words); // may take the piece out, so nothing after it uses `p`
       drain();
@@ -845,7 +846,7 @@ void Session::look_for_new_files() {
 }
 
 int Session::run() {
-  double last = now_ms(), last_look = 0, last_keep = now_ms(), played = 0;
+  double last = now_ms(), last_look = 0, last_code = 0, last_keep = now_ms(), played = 0;
   std::set<std::string> guests_seen;
   // Connections not yet admitted, by number: since when, and whether it has been said.
   std::map<std::uint64_t, std::pair<double, bool>> unadmitted;
@@ -853,6 +854,8 @@ int Session::run() {
     for (auto& p : _pieces)
       if (p->screen->take(e)) break;
   };
+  // Whoever writes on one waits for it: for some minutes after they saved something it is looked at more often.
+  const auto waited_for = [this] { return now_ms() - _made_lately < 600'000; };
   bool moving = false, drew = false;
   const auto turn = [&] { // false once all is over
     _door->service();
@@ -860,7 +863,8 @@ int Session::run() {
 
     const double now = now_ms(), gone = now - std::exchange(last, now);
     played += gone / 1000;
-    if (now - last_look > 250) look_for_new_code(), look_for_new_files(), look_at_windows(), last_look = now;
+    if (now - last_code > (waited_for() ? 40 : 250)) look_for_new_code(), last_code = now;
+    if (now - last_look > 250) look_for_new_files(), look_at_windows(), last_look = now;
     beat(gone / 1000);
     lock_turn(gone / 1000);
     if (const double t = now_ms(); t - _guests_looked > 1000) _guests_looked = t, read_guests(true);
@@ -981,7 +985,7 @@ int Session::run() {
     const int rest = waits_for_messages || _options.headless || _pieces.empty() ? 100 : 15;
     if (drew && _options.screen > 0) // as a real one has it: until its next picture, whenever that is
       SDL_DelayPrecise(Uint64((1000 - std::fmod(now_ms() * _options.screen, 1000)) / _options.screen * 1e6));
-    (void)_wait.after_turn(moving ? 1 : rest);
+    (void)_wait.after_turn(moving ? 1 : waited_for() ? std::min(rest, 40) : rest);
     drain();
   }
   _by_hand.reset();

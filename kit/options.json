@@ -86,6 +86,7 @@
     {"name": "living-session --home <folder>", "says": "Where the session keeps everything."}
   ],
   "cmake": [
+    {"name": "LIVING_BOX_COMMON", "says": "Where that lies which every boxed application has in it, made beforehand. `weaveros.py make` makes it in `build/quick` of WeaverOS, and says it. Without it each build makes its own."},
     {"name": "LIVING_WASI_SDK", "says": "Where a wasi-sdk is, with which [boxed pieces](start.md#boxed-and-native) are made. Without one they are native alone."},
     {"name": "WEAVEROS_FIRST_STEPS", "says": "The tutorial as a .zip, to go into what is handed out."},
     {"name": "WEAVEROS_OWN_SDL", "says": "On Linux, SDL is built from its source along with WeaverOS, also where the system has one. What is handed out is made so."},

@@ -300,8 +300,8 @@ std::vector<zen::Mark> Session::live_mark(const Piece& p) const {
 }
 
 std::vector<zen::Mark> Session::signs_over(const Piece& p) const {
-  std::vector<zen::Mark> out = mark_of(p), live = live_mark(p);
-  out.insert(out.end(), live.begin(), live.end());
+  std::vector<zen::Mark> out = mark_of(p);
+  for (const auto& more : {making_mark(p), live_mark(p)}) out.insert(out.end(), more.begin(), more.end());
   return out;
 }
 

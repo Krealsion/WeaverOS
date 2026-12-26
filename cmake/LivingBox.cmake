@@ -4,7 +4,10 @@
 #   -DLIVING_WASI_SDK=<folder>        an unpacked wasi-sdk (github.com/WebAssembly/wasi-sdk, 34 is what is tried)
 #   -DLIVING_WASI_SDK=wsl:<folder>    on Windows: one that is unpacked in its Linux, which is a third of the size
 #
-# The engine and Loom's core are compiled once for all the pieces of a build.
+# The engine and Loom's core are compiled once for all the pieces of a build; or, with -DLIVING_BOX_COMMON=<folder>, once for all the
+# applications that a WeaverOS makes, in a folder that kit/setup/quick makes. Then there is `<name>-quick` too, for one that is
+# watched while it is written: only its own sources are compiled, and not optimised.
+set(LIVING_BOX_COMMON "" CACHE PATH "What every application has in it, made beforehand by kit/setup/quick; empty: each build makes it")
 set(LIVING_WASI_SDK "" CACHE STRING "An unpacked wasi-sdk, or wsl:<folder> for one in Windows' Linux; empty: pieces are built native alone")
 
 # A path as that compiler knows it.
@@ -25,7 +28,8 @@ function(living_box_tool out tool)
   endif()
 endfunction()
 
-# One object from one source; what stands after the folder it goes to are more folders to include from.
+# One object from one source; what stands after the folder it goes to are more folders to include from. With living_box_quickly set it is
+# not optimised, and what every application has is taken as it was made beforehand.
 function(living_box_object out source folder)
   get_property(loom GLOBAL PROPERTY LIVING_LOOM_DIR)
   string(REGEX REPLACE "^wsl:" "" sdk "${LIVING_WASI_SDK}")
@@ -48,8 +52,14 @@ function(living_box_object out source folder)
   if(LIVING_WASI_SDK MATCHES "^wsl:")
     set(in_our_words COMMAND wsl -e sed -i -E "s,/mnt/([a-z])/,\\1:/,g" "${to}.d")
   endif()
-  add_custom_command(OUTPUT "${object}" VERBATIM DEPENDS "${source}" DEPFILE "${object}.d" COMMENT "boxed: ${stem}"
-    COMMAND ${compiler} --target=wasm32-wasip1 "--sysroot=${sdk}/share/wasi-sysroot" -std=c++23 -O2 -g0 -fwasm-exceptions -mllvm -wasm-use-legacy-eh=false
+  set(how -O2)
+  set(before "")
+  if(living_box_quickly)
+    set(how -O0 -include-pch "${LIVING_BOX_COMMON}/common.pch")
+    set(before "${LIVING_BOX_COMMON}/common.pch")
+  endif()
+  add_custom_command(OUTPUT "${object}" VERBATIM DEPENDS "${source}" ${before} DEPFILE "${object}.d" COMMENT "boxed: ${stem}"
+    COMMAND ${compiler} --target=wasm32-wasip1 "--sysroot=${sdk}/share/wasi-sysroot" -std=c++23 ${how} -g0 -fwasm-exceptions -mllvm -wasm-use-legacy-eh=false
             ${where} -DZENGINE_AS_WEAVE -MMD -MF "${to}.d" -MT "${to}" -c "${from}" -o "${to}"
     ${in_our_words})
   set(${out} "${object}" PARENT_SCOPE)
@@ -126,65 +136,89 @@ function(living_box_parts piece sources folders)
   set(${folders} "${all_folders}" PARENT_SCOPE)
 endfunction()
 
+# <out>: what every boxed application has in it, Zengine and Loom's core, as one library, and the target living-box-engine that makes it.
+function(living_box_engine out)
+  get_property(engine GLOBAL PROPERTY LIVING_BOX_ENGINE)
+  if(engine)
+    set(${out} "${engine}" PARENT_SCOPE)
+    return()
+  endif()
+  if(LIVING_BOX_COMMON) # it is made already
+    set(engine "${LIVING_BOX_COMMON}/boxed/engine/libengine.a")
+    add_custom_target(living-box-engine)
+    set_property(GLOBAL PROPERTY LIVING_BOX_ENGINE "${engine}")
+    set(${out} "${engine}" PARENT_SCOPE)
+    return()
+  endif()
+  get_property(loom GLOBAL PROPERTY LIVING_LOOM_DIR)
+  set(folder "${CMAKE_BINARY_DIR}/boxed/engine")
+  set(objects "")
+  get_target_property(sources zengine SOURCES)
+  get_target_property(home zengine SOURCE_DIR)
+  foreach(each IN LISTS sources)
+    cmake_path(ABSOLUTE_PATH each BASE_DIRECTORY "${home}" NORMALIZE)
+    if(each MATCHES "\\.cpp$")
+      if(LIVING_BOX_ALONE AND each MATCHES "/basic_font\\.cpp$")
+        # The font as a source, which Zengine's own build writes. Written here, or it would bring that build along.
+        set(each "${folder}/basic_font.cpp")
+        if(NOT EXISTS "${each}")
+          execute_process(COMMAND "${CMAKE_COMMAND}" "-DFROM=${home}/third_party/Basic/Basic-Regular.ttf" "-DTO=${each}" -P "${home}/cmake/embed_font.cmake" COMMAND_ERROR_IS_FATAL ANY)
+        endif()
+      endif()
+      living_box_object(object "${each}" "${folder}")
+      list(APPEND objects "${object}")
+    endif()
+  endforeach()
+  foreach(each IN LISTS _LOOM_WASM_CORE)
+    living_box_object(object "${loom}/${each}" "${folder}")
+    list(APPEND objects "${object}")
+  endforeach()
+  set(engine "${folder}/libengine.a")
+  set(names "")
+  foreach(each IN LISTS objects)
+    living_box_path(each "${each}")
+    list(APPEND names "${each}")
+  endforeach()
+  living_box_path(to "${engine}")
+  living_box_tool(ar llvm-ar)
+  living_box_named(named "${folder}/engine.names" ${names})
+  add_custom_command(OUTPUT "${engine}" VERBATIM DEPENDS ${objects} "${folder}/engine.names" COMMENT "boxed: the engine"
+    COMMAND "${CMAKE_COMMAND}" -E rm -f "${engine}" COMMAND ${ar} rcs "${to}" "${named}")
+  # The parts are made by a target of their own, here and below: MSBuild without its file tracking, as agents' account has it,
+  # keeps no order among what one project makes.
+  add_custom_target(living-box-engine-parts DEPENDS ${objects})
+  if(NOT LIVING_BOX_ALONE)
+    add_dependencies(living-box-engine-parts zengine) # which writes the font it carries as a source
+  endif()
+  add_custom_target(living-box-engine DEPENDS "${engine}")
+  add_dependencies(living-box-engine living-box-engine-parts)
+  set_property(GLOBAL PROPERTY LIVING_BOX_ENGINE "${engine}")
+  set(${out} "${engine}" PARENT_SCOPE)
+endfunction()
+
 # living_box(<name> <sources...> [PARTS <libraries...>]): the target <name>-box, and its file <build>/pieces/<name>.wasm.
 function(living_box name)
   cmake_parse_arguments(PARSE_ARGV 1 box "" "" "PARTS")
   living_box_parts(${name} part_sources part_folders ${box_PARTS})
   get_property(loom GLOBAL PROPERTY LIVING_LOOM_DIR)
-  get_property(engine GLOBAL PROPERTY LIVING_BOX_ENGINE)
   string(REGEX REPLACE "^wsl:" "" sdk "${LIVING_WASI_SDK}")
-  if(NOT engine)
-    set(folder "${CMAKE_BINARY_DIR}/boxed/engine")
-    set(objects "")
-    get_target_property(sources zengine SOURCES)
-    get_target_property(home zengine SOURCE_DIR)
-    foreach(each IN LISTS sources)
-      cmake_path(ABSOLUTE_PATH each BASE_DIRECTORY "${home}" NORMALIZE)
-      if(each MATCHES "\\.cpp$")
-        if(LIVING_BOX_ALONE AND each MATCHES "/basic_font\\.cpp$")
-          # The font as a source, which Zengine's own build writes. Written here, or it would bring that build along.
-          set(each "${folder}/basic_font.cpp")
-          if(NOT EXISTS "${each}")
-            execute_process(COMMAND "${CMAKE_COMMAND}" "-DFROM=${home}/third_party/Basic/Basic-Regular.ttf" "-DTO=${each}" -P "${home}/cmake/embed_font.cmake" COMMAND_ERROR_IS_FATAL ANY)
-          endif()
-        endif()
-        living_box_object(object "${each}" "${folder}")
-        list(APPEND objects "${object}")
-      endif()
-    endforeach()
-    foreach(each IN LISTS _LOOM_WASM_CORE)
-      living_box_object(object "${loom}/${each}" "${folder}")
-      list(APPEND objects "${object}")
-    endforeach()
-    set(engine "${folder}/libengine.a")
-    set(names "")
-    foreach(each IN LISTS objects)
-      living_box_path(each "${each}")
-      list(APPEND names "${each}")
-    endforeach()
-    living_box_path(to "${engine}")
-    living_box_tool(ar llvm-ar)
-    living_box_named(named "${folder}/engine.names" ${names})
-    add_custom_command(OUTPUT "${engine}" VERBATIM DEPENDS ${objects} "${folder}/engine.names" COMMENT "boxed: the engine"
-      COMMAND "${CMAKE_COMMAND}" -E rm -f "${engine}" COMMAND ${ar} rcs "${to}" "${named}")
-    # The parts are made by a target of their own, here and below: MSBuild without its file tracking, as agents' account has it,
-    # keeps no order among what one project makes.
-    add_custom_target(living-box-engine-parts DEPENDS ${objects})
-    if(NOT LIVING_BOX_ALONE)
-      add_dependencies(living-box-engine-parts zengine) # which writes the font it carries as a source
-    endif()
-    add_custom_target(living-box-engine DEPENDS "${engine}")
-    add_dependencies(living-box-engine living-box-engine-parts)
-    set_property(GLOBAL PROPERTY LIVING_BOX_ENGINE "${engine}")
-  endif()
+  living_box_engine(engine)
 
   set(folder "${CMAKE_BINARY_DIR}/boxed/${name}")
   set(objects "")
+  set(shared "") # with the quick one, below: what is not its own
   foreach(each IN LISTS box_UNPARSED_ARGUMENTS part_sources ITEMS "${loom}/cmake/loom-wasm-glue.cpp")
+    set(its_own OFF)
+    if(each IN_LIST box_UNPARSED_ARGUMENTS)
+      set(its_own ON)
+    endif()
     cmake_path(ABSOLUTE_PATH each BASE_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}" NORMALIZE)
     if(each MATCHES "\\.cpp$")
       living_box_object(object "${each}" "${folder}" ${part_folders})
       list(APPEND objects "${object}")
+      if(NOT its_own)
+        list(APPEND shared "${object}")
+      endif()
     endif()
   endforeach()
   set(names "")
@@ -197,11 +231,53 @@ function(living_box name)
   living_box_path(to "${module}")
   living_box_tool(compiler clang++)
   # A megabyte of stack, as a program has on Windows; and nothing in it that it does not reach.
+  set(link --target=wasm32-wasip1 "--sysroot=${sdk}/share/wasi-sysroot" -O2 -fwasm-exceptions -mexec-model=reactor -Wl,-z,stack-size=1048576 -Wl,--gc-sections -Wl,--strip-all)
   living_box_named(named "${folder}/${name}.names" ${names})
   add_custom_command(OUTPUT "${module}" VERBATIM DEPENDS ${objects} "${engine}" "${folder}/${name}.names" COMMENT "boxed: ${name}.wasm"
-    COMMAND ${compiler} --target=wasm32-wasip1 "--sysroot=${sdk}/share/wasi-sysroot" -O2 -fwasm-exceptions -mexec-model=reactor
-            -Wl,-z,stack-size=1048576 -Wl,--gc-sections -Wl,--strip-all "${named}" -lunwind -o "${to}")
+    COMMAND ${compiler} ${link} "${named}" -lunwind -o "${to}")
   add_custom_target(${name}-box-parts DEPENDS ${objects})
   add_custom_target(${name}-box DEPENDS "${module}")
   add_dependencies(${name}-box living-box-engine ${name}-box-parts)
+
+  # The same for one that is watched while it is written: `<build>/quick/<name>.wasm`. What stands in its PARTS is optimised all the
+  # same, so that is where what computes much belongs.
+  if(LIVING_BOX_COMMON)
+    set(living_box_quickly ON)
+    set(folder "${CMAKE_BINARY_DIR}/quick/${name}")
+    set(objects "")
+    foreach(each IN LISTS box_UNPARSED_ARGUMENTS)
+      cmake_path(ABSOLUTE_PATH each BASE_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}" NORMALIZE)
+      if(each MATCHES "\\.cpp$")
+        living_box_object(object "${each}" "${folder}" ${part_folders})
+        list(APPEND objects "${object}")
+      endif()
+    endforeach()
+    list(APPEND objects ${shared} "${LIVING_BOX_COMMON}/common.o")
+    living_box_named(named "${folder}/${name}.names" ${objects} "${engine}")
+    set(module "${CMAKE_BINARY_DIR}/quick/${name}.wasm")
+    add_custom_command(OUTPUT "${module}" VERBATIM DEPENDS ${objects} "${engine}" "${folder}/${name}.names" COMMENT "boxed, quickly: ${name}.wasm"
+      COMMAND ${compiler} ${link} "${named}" -lunwind -o "${module}")
+    add_custom_target(${name}-quick DEPENDS "${module}")
+  endif()
+endfunction()
+
+# What kit/setup/quick makes for all applications: the engine, and in `common.pch` and `common.o` what each of them has besides, which is
+# most of what a compiler does for one: Zengine's headers, and the example in common.hpp with all that it brings. The header is of the kind
+# that the quick ones are, and what it brings is optimised, once.
+function(living_box_common header)
+  living_box_engine(engine)
+  set(to "${CMAKE_BINARY_DIR}/common")
+  get_property(loom GLOBAL PROPERTY LIVING_LOOM_DIR)
+  living_box_tool(compiler clang++)
+  set(all --target=wasm32-wasip1 "--sysroot=${LIVING_WASI_SDK}/share/wasi-sysroot" -std=c++23 -g0 -fwasm-exceptions -mllvm -wasm-use-legacy-eh=false)
+  set(where "")
+  foreach(each "${loom}/include" "${loom}/src" "${ZENGINE_DIR}/include" "${ZENGINE_DIR}/src" "${ZENGINE_DIR}/third_party")
+    cmake_path(NORMAL_PATH each)
+    list(APPEND where "-I${each}")
+  endforeach()
+  add_custom_command(OUTPUT "${to}.pch" VERBATIM DEPENDS "${header}" DEPFILE "${to}.pch.d" COMMENT "boxed: what every application reads"
+    COMMAND ${compiler} ${all} -O0 ${where} -DZENGINE_AS_WEAVE -fpch-instantiate-templates -fpch-codegen -MMD -MF "${to}.pch.d" -MT "${to}.pch" -x c++-header "${header}" -o "${to}.pch")
+  add_custom_command(OUTPUT "${to}.o" VERBATIM DEPENDS "${to}.pch" COMMENT "boxed: what every application has"
+    COMMAND ${compiler} ${all} -O2 -Xclang -fno-validate-pch -c "${to}.pch" -o "${to}.o")
+  add_custom_target(living-box-common ALL DEPENDS "${to}.pch" "${to}.o" "${engine}")
 endfunction()

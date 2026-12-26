@@ -1,10 +1,11 @@
 """made: builds an application that `new` began, or any folder with a living_add_piece in its CMakeLists.txt.
 
-    python weaveros.py make <folder> [--native] [--as <guest>] [-D <NAME>=<value>]...
+    python weaveros.py make <folder> [--native] [--watch] [--as <guest>] [-D <NAME>=<value>]...
 
 For the box, where its compiler is here (`weaveros.py needs applications` gets that): one file for Windows and Linux, and
 no compiler for this system is wanted. Where only that one is here, or with --native, the application is native. It says
 which it made, and the line that loads it. With --as it loads it too, as that guest, and the session asks its person.
+With --watch it goes on, and builds it again whenever a file of it is saved (watched.py).
 """
 import os
 import re
@@ -18,6 +19,7 @@ sys.path.insert(0, os.path.normpath(os.path.join(HERE, "..")))
 sys.path.insert(0, HERE)
 import new  # noqa: E402
 import source  # noqa: E402
+import watched  # noqa: E402
 import where  # noqa: E402
 import system  # noqa: E402
 from system import WINDOWS  # noqa: E402
@@ -38,12 +40,17 @@ def find(folder, repo):
     return ""
 
 
-def make(folder, repo, native=False, who="", home="", define=()):
+def make(folder, repo, native=False, who="", home="", define=(), watch=False):
     helper, at = where.needs(), find(folder, repo)
     if not at:
         return say("weaveros: there is no application in %s: `%s weaveros.py new <name>` begins one" % (os.path.abspath(folder), PYTHON), True)
     cmake, ninja, box = helper.program("cmake"), helper.program("ninja"), helper.box_compiler()
     boxed = not native and bool(cmake and ninja and box)
+    if watch and native:
+        return say("weaveros: `make --watch` is for the boxed one alone: say it without --native", True)
+    if watch and not boxed:
+        return say("weaveros: `make --watch` is for the boxed one, and that takes what is not here yet: %s.\n`%s weaveros.py needs applications` shows that, and gets it once you say yes." % (
+            ", ".join(n["name"] for n in helper.look("applications") if n["state"] != "here"), PYTHON), True)
     if not boxed:
         lacks = [n["name"] for n in helper.look("native" if native else "applications") if n["state"] != "here"]
         there = native or not [n for n in helper.look("native") if n["state"] != "here"]
@@ -58,25 +65,42 @@ def make(folder, repo, native=False, who="", home="", define=()):
     # For the WeaverOS that makes it, by either name that such a project has for its folder.
     first = [cmake, "-S", at, "-B", build, "-Wno-unused-cli", *("-D%s=%s" % (name, repo.replace("\\", "/")) for name in ("WEAVEROS", "WEAVEROS_DIR")), *("-D" + each for each in define)]
     if boxed:
-        first += ["-G", "Ninja", "-DCMAKE_MAKE_PROGRAM=" + ninja, "-DCMAKE_TOOLCHAIN_FILE=" + os.path.join(repo, "cmake", "box.toolchain.cmake"), "-DLIVING_WASI_SDK=" + box]
+        shared = watched.common_folder(repo, build)
+
+        def common():
+            return watched.common(repo, shared, cmake, ninja, box, helper.env(), lambda at: made_elsewhere(at, {"LIVING_WASI_SDK": box}, os.path.join(HERE, "quick")), say)
+        first += ["-G", "Ninja", "-DLIVING_BOX_COMMON=" + shared.replace("\\", "/"), "-DCMAKE_MAKE_PROGRAM=" + ninja, "-DCMAKE_TOOLCHAIN_FILE=" + os.path.join(repo, "cmake", "box.toolchain.cmake"), "-DLIVING_WASI_SDK=" + box]
     elif not WINDOWS:
         first += ["-DCMAKE_BUILD_TYPE=Release"]
     began = time.monotonic()
     if made_elsewhere(build, {"WEAVEROS_DIR": repo, **({"LIVING_WASI_SDK": box, "CMAKE_CXX_COMPILER_AR": os.path.join(box, "bin", system.program("llvm-ar")), "CMAKE_MAKE_PROGRAM": ninja} if boxed else {})}):
         say("(It is built anew from the beginning: its folder, WeaverOS or a tool is in another place than the last time.)")
         shutil.rmtree(build)
-    for step in (first, [cmake, "--build", build, "--config", "Release", "--target", "living-pieces", "--parallel", os.environ.get("CMAKE_BUILD_PARALLEL_LEVEL") or str(os.cpu_count() or 4)]):
-        r = subprocess.run(step, capture_output=True, text=True, encoding="utf-8", errors="replace", env=helper.env())
+    pieces = os.path.join(build, "pieces")
+    if boxed:
+        try:
+            common()
+        except watched.No as e:
+            return say(wrong_with(str(e)) + "\nWhat every application has could not be built.", True)
+    if watch:
+        r = subprocess.run(first, capture_output=True, text=True, encoding="utf-8", errors="replace", env=helper.env())
         if r.returncode != 0:
             return say(wrong_with(r.stdout + r.stderr) + "\nIt was not built.", True)
-    pieces = os.path.join(build, "pieces")
+        return watch_it(at, build, ninja, shared, common, helper.env(), who, home)
+    with watched.Alone(build):
+        r, quick = None, watched.set_aside(pieces)  # what lies there of `--watch`, so that the whole one is linked in its place
+        for step in (first, [cmake, "--build", build, "--config", "Release", "--target", "living-pieces", "--parallel", os.environ.get("CMAKE_BUILD_PARALLEL_LEVEL") or str(os.cpu_count() or 4)]):
+            r = subprocess.run(step, capture_output=True, text=True, encoding="utf-8", errors="replace", env=helper.env())
+            if r.returncode != 0:
+                watched.put_back(quick)
+                return say(wrong_with(r.stdout + r.stderr) + "\nIt was not built.", True)
+        watched.done_with(quick)
     names = sorted(f[:-4] for f in os.listdir(pieces) if f.endswith(".zip")) if os.path.isdir(pieces) else []
     if not names:
         return say("weaveros: no application was made: its CMakeLists.txt has no living_add_piece", True)
     for name in names:
         library = os.path.join(pieces, name + ".wasm") if boxed else built_native(build, name)
-        assets = os.path.join(at, "assets")
-        load = ["load", name, library, "--watch", *(["--assets", assets] if os.path.isdir(assets) else [])]
+        load = loads(at, name, library)
         say("%s is built, %s, in %d s: %s" % (name, "for the box" if boxed else "NATIVE, so that it can do what you can", time.monotonic() - began, library))
         if who:
             code = into_session(name, load, who, home)
@@ -90,10 +114,43 @@ def make(folder, repo, native=False, who="", home="", define=()):
     return 0
 
 
-def made_elsewhere(build, now):
+def loads(at, name, library):
+    assets = os.path.join(at, "assets")
+    return ["load", name, library, "--watch", *(["--assets", assets] if os.path.isdir(assets) else [])]
+
+
+def watch_it(at, build, ninja, shared, common, env, who, home):
+    r = subprocess.run([ninja, "-C", build, "-t", "targets", "all"], capture_output=True, text=True, encoding="utf-8", errors="replace", env=env)
+    names = sorted(set(re.findall(r"^([\w-]+)-quick: phony$", r.stdout, re.M)))
+    if not names:
+        return say("weaveros: there is no application in %s: its CMakeLists.txt has no living_add_piece" % at, True)
+    begun = []
+
+    def tell(words):
+        say(words)
+        if not begun and not words.endswith("goes on."):  # it lies there now
+            begun.append(True)
+            for name in names:
+                load = loads(at, name, os.path.join(build, "pieces", name + ".wasm"))
+                if who:
+                    into_session(name, load, who, home)
+                else:
+                    say("Open it in WeaverOS's terminal, and its window changes whenever you save:\n     " + " ".join('"%s"' % w if re.search(r"[\s\\]", w) else w for w in load))
+            say("Its files are watched until you press Ctrl+C. It is not optimised meanwhile: `make` without --watch builds it whole.")
+    try:
+        with watched.Alone(build, "watching", waits=False):
+            watched.watch(at, build, names, ninja, shared, env, tell, wrong_with, common)
+    except KeyboardInterrupt:
+        say("It is watched no more. `make` without --watch builds it whole, for a window that is open too.")
+    except watched.No as e:
+        return say("weaveros: " + str(e) if "\n" not in str(e) else wrong_with(str(e)) + "\nWhat every application has could not be built.", True)
+    return 0
+
+
+def made_elsewhere(build, now, source=""):
     """Whether this build folder was begun with a WeaverOS or a tool that is somewhere else now, or when the application itself
     was: CMake keeps to what it began with, and to where."""
-    now = {"CMAKE_HOME_DIRECTORY": os.path.dirname(build), **now}
+    now = {"CMAKE_HOME_DIRECTORY": source or os.path.dirname(build), **now}
     try:
         with open(os.path.join(build, "CMakeCache.txt"), encoding="utf-8", errors="replace") as f:
             was = dict(re.findall(r"^(\w+):\w+=(.*)$", f.read(), re.M))

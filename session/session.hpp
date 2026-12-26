@@ -177,6 +177,14 @@ struct Stood {
   bool operator==(const Stood&) const = default;
 };
 
+/// What `make --watch` says of one that is written just now (watched.cpp).
+struct Making {
+  bool quick = false; ///< what lies there is of `--watch`: it is not optimised, and is put there whole in one step
+  std::string wrong;  ///< in the text that was saved last, which does not build
+  std::string builds; ///< since when that text is being built, where it takes long
+  fs::file_time_type stamp{};
+};
+
 /// One piece in the session.
 struct Piece {
   std::string name, owner; ///< `owner`: whose library it runs, who loaded or last reloaded it from there
@@ -186,6 +194,7 @@ struct Piece {
   std::uintmax_t size = 0;
   bool watch = false;
   Newer newer;
+  Making making;
   loom::WeaveId id;
   std::unique_ptr<zen::Watch> files; ///< its assets folder, when it is watched
   std::unique_ptr<zen::Assets> assets;
@@ -544,6 +553,9 @@ private:
   void allow_again(const std::string& artifact, const fs::path& running, bool boxed);
   bool keep_core(const fs::path& core, const std::string& build, fs::path* kept, std::string* words);
   void look_for_new_code();
+  void look_at_making(Piece& p);
+  std::vector<zen::Mark> making_mark(const Piece& p) const; ///< over its picture, while the text that was saved last does not build
+  double _made_lately = -1e12; ///< when somebody last saved something of an application that is watched
   void mount_participants(); ///< those who hear for it on the bus (desk.cpp)
   void open_door();
   /// The guests file, read. `again`: only when it is another than it was, and one that cannot be read

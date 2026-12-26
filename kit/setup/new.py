@@ -64,6 +64,7 @@ def make(name, repo, into=""):
      %(python)s %(tool)s make "%(folder)s"
    It says how it is opened. If something is missing that it takes, it says how to get that.
 2. Change something in %(name)s.cpp, and say the same line again. The window changes while it is open.
+   With --watch at its end the line goes on, and builds whenever you save: that is for somebody who sits there, as it does not end.
 
 What one can be made of: %(pages)s, with reference/components.md first.""" % {
         "folder": folder, "name": name, "pages": pages(repo), "python": "python" if os.name == "nt" else "python3", "tool": "weaveros.py" if not into and beside(repo) == os.path.dirname(os.path.abspath(repo)) else '"%s"' % os.path.join(repo, "weaveros.py")}

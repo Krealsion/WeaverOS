@@ -102,17 +102,21 @@ def _made():
         return {}
 
 
+def box_compiler():
+    """The wasi-sdk that this checkout is built with, or "". A check has nothing of whoever runs it, so `make` finds none by itself there."""
+    try:
+        with open(os.path.join(BUILD, "CMakeCache.txt"), encoding="utf-8", errors="replace") as f:
+            return next((line.split("=", 1)[1].strip() for line in f if line.startswith("LIVING_WASI_SDK:")), "")
+    except OSError:
+        return ""
+
+
 def can(kind):
     """Whether this checkout can build it at all, or why not."""
     if kind == "ship" and not system.WINDOWS:
         return "nothing is handed out for Linux yet"
     if kind == "box":
-        try:
-            with open(os.path.join(BUILD, "CMakeCache.txt"), encoding="utf-8", errors="replace") as f:
-                sdk = [line for line in f if line.startswith("LIVING_WASI_SDK:")]
-        except OSError:
-            sdk = []
-        if not sdk or not sdk[0].split("=", 1)[1].strip():
+        if not box_compiler():
             return "this build has no wasi-sdk: `cmake -S . -B build -DLIVING_WASI_SDK=<its folder>` gives it one (CONTRIBUTING.md)"
     return ""
 

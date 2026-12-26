@@ -5,6 +5,7 @@
     python weaveros.py new <name>          a small application of your own to begin from, beside this clone
     python weaveros.py source <name>       the source of an application, with all that it stands on, shown and asked first
     python weaveros.py make <folder>       build such an application, for the box, and say how it is loaded
+    python weaveros.py make <folder> --watch    and again whenever you save something in it, until Ctrl+C
     python weaveros.py try <folder> ...    begin it where no screen shows it, play it, and say what it shows
     python weaveros.py needs [<for what>]  what WeaverOS wants from outside; gets what is missing, once you say yes
     python weaveros.py install             fetch Loom and Zengine, build the session, put it in place
@@ -150,7 +151,7 @@ def source(a):
 def make_it(a):
     sys.path.insert(0, os.path.join(HERE, "kit", "setup"))
     import made
-    return made.make(a.folder, HERE, native=a.native, who=a.who, home=a.home, define=a.define)
+    return made.make(a.folder, HERE, native=a.native, who=a.who, home=a.home, define=a.define, watch=a.watch)
 
 
 def try_it(a):
@@ -354,6 +355,7 @@ def main():
     s = sub.add_parser("make", help="build an application that `new` began")
     s.add_argument("folder", help="its folder, or its name when that is beside this clone")
     s.add_argument("--native", action="store_true", help="for this system alone, and not for the box: it can then do what you can")
+    s.add_argument("--watch", action="store_true", help="go on, and build it again within seconds whenever a file of it is saved")
     s.add_argument("--as", dest="who", default="", help="load it into the session too, as this guest")
     s.add_argument("-D", dest="define", action="append", default=[], metavar="NAME=VALUE", help="for its CMakeLists.txt; may be given again")
     s = sub.add_parser("try", help="begin one that was built where no screen shows it, play it, and say what it shows")

@@ -205,6 +205,7 @@ They are given to the first command of a build, as `-DZENGINE_ASAN=ON`.
 
 | Option | What it does |
 |---|---|
+| `LIVING_BOX_COMMON` | Where that lies which every boxed application has in it, made beforehand. `weaveros.py make` makes it in `build/quick` of WeaverOS, and says it. Without it each build makes its own. |
 | `LIVING_WASI_SDK` | Where a wasi-sdk is, with which [boxed pieces](start.md#boxed-and-native) are made. Without one they are native alone. |
 | `WEAVEROS_FIRST_STEPS` | The tutorial as a .zip, to go into what is handed out. |
 | `WEAVEROS_OWN_SDL` | On Linux, SDL is built from its source along with WeaverOS, also where the system has one. What is handed out is made so. |

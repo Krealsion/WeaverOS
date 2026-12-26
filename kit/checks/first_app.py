@@ -11,6 +11,7 @@ import re
 import subprocess
 import sys
 
+import built
 import own
 
 c = own.Check()
@@ -20,7 +21,7 @@ os.makedirs(top)
 app = os.path.join(top, "score")
 source = os.path.join(app, "score.cpp")
 home = os.path.join(top, "home")
-env = {**os.environ, "WEAVEROS_HOME": home}
+env = {**os.environ, "WEAVEROS_HOME": home, **({"LIVING_WASI_SDK": built.box_compiler()} if built.box_compiler() else {})}
 
 
 def say(*words):

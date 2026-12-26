@@ -62,6 +62,13 @@ std::string whole_file(const fs::path& file) {
   std::ifstream in(file, std::ios::binary);
   return in ? std::string(std::istreambuf_iterator<char>(in), {}) : std::string{};
 }
+/// Of an application that takes each newer build: that it is watched, or since when one is made of what was saved last, as
+/// `make --watch` writes it down beside its library.
+std::string watched(const std::string& library) {
+  const auto said = Kept::from_text(whole_file(path_of(library + ".watched")));
+  const Kept* const since = said ? said->find("builds") : nullptr;
+  return since && since->as_text() && !since->as_text()->empty() ? ", building since " + harmless(*since->as_text()) : ", watched";
+}
 std::int64_t now_is() { return std::int64_t(std::time(nullptr)); }
 std::string when(const std::string& how, std::int64_t moment) { return how == "none" ? "" : how == "clock" ? clock(moment, now_is()) : ago(moment, now_is()); }
 } // namespace
@@ -1481,8 +1488,8 @@ Page Terminal::how_it_is(int place) {
       trouble += !wrong.empty();
       if (wrong.empty() && a.option(place, "open") != "yes") continue;
       const std::string name = text(p, "name"), id = an_app + name;
-      const std::string how = !yes(p, "shown") ? "put away" : yes(p, "paused") ? "paused" : yes(p, "rests") ? "rests" : "open";
-      page.rows.push_back({.id = id, .sign = wrong.empty() ? "\xc2\xb7" : "\xc3\x97", .words = one_line_of(name), .right = how + (a.option(place, "steps") == "yes" ? std::format(", step {}", whole(p, "step")) : ""), .rows = 1, .sign_tone = wrong.empty() ? Tone::Faint : Tone::Bad, .more = wrong});
+      const std::string how = !yes(p, "shown") ? "put away" : yes(p, "paused") ? "paused" : yes(p, "rests") ? "rests" : "open", making = yes(p, "watched") ? watched(text(p, "file")) : "";
+      page.rows.push_back({.id = id, .sign = wrong.empty() ? "\xc2\xb7" : "\xc3\x97", .words = one_line_of(name), .right = how + making + (a.option(place, "steps") == "yes" ? std::format(", step {}", whole(p, "step")) : ""), .rows = 1, .sign_tone = wrong.empty() ? Tone::Faint : Tone::Bad, .more = wrong});
       if (id == in.chosen && in.view && (in.view->focused() || a.buttons)) page.rows.back().deeds.push_back({"Enter", "Bring it to the front", [this, place, id] { open_row(place, id); }});
     }
     if (!_live_all.empty()) {

@@ -10,6 +10,7 @@ living_add_piece(check-jar jar/jar.cpp ABOUT "A jar." SOURCE "https://github.com
 foreach(other names carried more order poems) # the same as somebody changed it
   living_add_piece(check-jar-${other} jar/${other}.cpp ABOUT "A jar, changed." SOURCE "https://github.com/Krealsion/WeaverOS, kit/checks/jar")
 endforeach()
+living_add_piece(check-settled settled/settled.cpp ASSETS "${CMAKE_CURRENT_SOURCE_DIR}/settled/assets" ABOUT "It can be set." SOURCE "https://github.com/Krealsion/WeaverOS, kit/checks/settled")
 
 add_library(check-weave SHARED weave.cpp)
 add_library(check-faulty SHARED faulty.cpp)

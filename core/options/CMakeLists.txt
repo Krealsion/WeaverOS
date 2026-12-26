@@ -29,6 +29,13 @@ if(PROJECT_IS_TOP_LEVEL AND COMMAND zen_add_test) # a piece's ctest has the piec
   zen_add_test(test-app-options test_app_options.cpp)
   target_link_libraries(test-app-options PRIVATE living-app-options)
   target_compile_definitions(test-app-options PRIVATE "GARDEN=\"${garden}\"")
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${garden}" "${PROJECT_SOURCE_DIR}/cmake/piece_settings.cmake")
+  foreach(firm 0 1)
+    execute_process(COMMAND "${CMAKE_COMMAND}" "-DFROM=${garden}" "-DTO=${CMAKE_CURRENT_BINARY_DIR}/settings-${firm}/settings.hpp" "-DFIRM=${firm}" -P "${PROJECT_SOURCE_DIR}/cmake/piece_settings.cmake" COMMAND_ERROR_IS_FATAL ANY)
+    zen_add_test(test-settings-${firm} test_settings.cpp)
+    target_include_directories(test-settings-${firm} PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/settings-${firm}")
+    target_compile_definitions(test-settings-${firm} PRIVATE FIRM=${firm})
+  endforeach()
   # What it makes of a file, for kit/checks/options.py, which holds it against kit/options.py.
   add_executable(say-options say_options.cpp)
   target_link_libraries(say-options PRIVATE living-options living-app-options)

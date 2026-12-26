@@ -1,0 +1,69 @@
+{
+ "form": 1,
+ "title": "A tour of the house",
+ "says": "Seven rooms, ten minutes, and one game all the way through.",
+ "game": "field",
+ "absent": "This room is played with The Field: `get field` has it here.",
+ "closed": "This room is played with The Field: `launch field` opens it.",
+ "no-net": "GitHub cannot be reached just now, and the game comes from there. Once this PC is on the internet, `tour` goes on here.",
+ "rooms": [
+  {
+   "id": "game",
+   "title": "A game from the internet",
+   "steps": [
+    {
+     "say": "Type `get field`, and press Enter. WeaverOS asks you once whether it may run.",
+     "had": "You have the game already: `launch field` opens it.",
+     "done": {"open": true},
+     "so": "It came from a stranger's page on GitHub, and cannot see a single file of yours: it is in a box."}]},
+  {
+   "id": "money",
+   "title": "What runs can be changed",
+   "steps": [
+    {"say": "Play first: press Enter in the game, and do what it says there until the first foes come.", "done": {"live": "wave_running", "is": "yes"}},
+    {
+     "say": "While they come, type `live field money 9999` down here, and look at your money.",
+     "lacks": "Play first: press Enter in the game, and do what it says there until the first foes come.",
+     "done": {"live": "money", "least": 5000},
+     "so": "What runs can be changed while it runs. `live field back`, if you have a conscience."},
+    {
+     "opens": "towers/0/kind",
+     "say": "Now without typing. Beside your line stands all that the game keeps. Drag the box of \"kind\" a little to the right, and look at your first archer.",
+     "done": {"live": "towers/0/kind", "other": true},
+     "so": "It is somebody else now, and fights on. Nothing was begun anew."}]},
+  {
+   "id": "breath",
+   "title": "It holds its breath",
+   "steps": [
+    {
+     "say": "Have the next foes come. Then press *{hotkey}*: everything goes, these words too. Press it once more, and look at the game.",
+     "away": "All of it is away, and the game holds its breath. Press {hotkey} once more.",
+     "done": {"away": true},
+     "so": "It went on from where it hung. That key does it from anywhere, whatever you are at."}]},
+  {
+   "id": "restart",
+   "title": "Everything ends, and everything begins",
+   "steps": [
+    {
+     "say": "Look where the foes are. Then type `restart`.",
+     "done": {"anew": true},
+     "so": "The same wave, at the same step. It is the same after your PC was off."}]},
+  {
+   "id": "letters",
+   "title": "The house is yours",
+   "game": "aside",
+   "steps": [
+    {"say": "The game waits in the row below. Take Letters by its title, and drop it somewhere else.", "done": {"moved": true}},
+    {"say": "Now press *{take-back}*.", "done": {"back": true}, "so": "Nothing here can be spoiled: that key takes back whatever you moved."}]},
+  {
+   "id": "colours",
+   "title": "The colours too",
+   "steps": [
+    {"say": "Type `theme ember`.", "done": {"looks": true}, "so": "All of it is yours, the colours too. `theme` lists the others, and `theme dark` goes back."}]},
+  {
+   "id": "door",
+   "title": "You have seen the house. The rest of it you build.",
+   "rows": [
+    {"key": "help", "say": "has quests: small things to do, in a practice room where you can break nothing."},
+    {"say": "`begin` shows what else there is: another game, and a plant that teaches you all of this slowly."},
+    {"say": "You have an agent, such as Claude Code? `add claude` lets it in. The page docs/agents.md has the line for its own side."}]}]}

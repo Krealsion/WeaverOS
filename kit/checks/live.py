@@ -399,6 +399,13 @@ def place(p):
     t = p.open()
     first = p.row("ball")
     p.that("one that goes on by itself does so here, also when nobody touches anything", own.stays(lambda: (p.row("ball"), time.sleep(0.4))[0] != p.row("ball"), 6), first)
+    p.choose("ball")
+    middles, lengths, end = [], set(), time.monotonic() + 4
+    while time.monotonic() < end:
+        spot = next((x for x in (x for w in t.shows()["places"] if w["what"] == "live" for x in w["spots"]) if x[0].startswith("[ball  ") and x[1] > 0), None)
+        if spot:
+            middles.append(round(spot[1])), lengths.add(len(spot[0]))
+    p.that("the box that one takes hold of gets no narrower, however short the number is at a time", len(lengths) > 1 and middles == sorted(middles), (sorted(set(middles)), sorted(lengths)))
     p.s.guest("do", "lively", "press:R")
     time.sleep(7)  # both rest by now
     still = p.row("ball")

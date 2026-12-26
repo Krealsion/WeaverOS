@@ -72,6 +72,7 @@ struct PageRow {
   int least = 0;                    ///< room for so many rows is kept, so that what is under it stays where it is
   std::vector<PageRow> talk = {}; ///< what was said about it, each a row of its own under it, before its deeds
   bool takes = false;   ///< its words are a value that the person can take hold of: they stand in a box
+  std::string as_wide = {}; ///< and that is at least as wide as with these in it, so that it gets no narrower under a hand
   /// It was moved so many letters to the right while the mouse has hold of it, and whether it is let go: gives what it says now.
   std::function<std::string(double letters, bool over)> drag = {};
   bool goes_on = false; ///< its words are others again and again: they change where they stand, and nothing is built anew for it

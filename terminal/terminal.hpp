@@ -511,6 +511,7 @@ private:
     std::string only; ///< this value alone is in sight, and what it is in: the tour asks for it, and nobody is to look for it among all the others
     bool native = false, more = false;
     std::set<std::string> open; ///< the groups that are unfolded
+    std::map<std::string, std::string> longest; ///< of each number, by its path, the longest that it was: its box stays as wide
     struct Hand { ///< what was set here just now, which stands until the session has said it too
       std::string path, value;
       std::chrono::steady_clock::time_point until{};

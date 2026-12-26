@@ -286,7 +286,11 @@ Page Terminal::living_data(int place) {
     r.sign = "\xc2\xb7", r.takes = !v.fixed, r.tone = v.fixed ? Tone::Faint : Tone::Plain;
     if (changed != _live.changed.end()) r.sign = "\xe2\x97\x8f", r.sign_tone = Tone::Ask, r.right = "was " + changed->was + (small(changed->by) == small(_settings.name) ? ", by you" : ", by " + changed->by);
     else if (v.fixed) r.right = v.why.starts_with("its maker") ? "only to be read" : "not changed here";
-    if (v.goes() && !v.yes_or_no())
+    if (v.goes() && !v.yes_or_no()) {
+      // A number that goes on by itself is 163 now and 161.66666666666663 a step before. A hand that takes hold of it takes the box that it sees.
+      std::string& longest = _live.longest[v.path];
+      if (r.words.size() > longest.size()) longest = r.words;
+      r.as_wide = longest;
       r.drag = [this, path = v.path](double letters, bool over) {
         const LiveValue* v = live_value(path);
         if (!v) return std::string("(gone)");
@@ -298,6 +302,7 @@ Page Terminal::living_data(int place) {
         if (over) _live.drag_of.clear();
         return harmless(shown_as(*v, to));
       };
+    }
     if (chosen) {
       std::string may = v.kind;
       if (!v.names.empty()) {

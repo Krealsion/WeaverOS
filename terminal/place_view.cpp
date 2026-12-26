@@ -407,7 +407,7 @@ protected:
   Rectangle box_of() {
     const Rectangle in = inside();
     const double w = measured().letter, room = in.width - before() - end(in.width);
-    if (_wide_for != measured().size) _wide = measured().thin->width(all, measured().size), _wide_for = measured().size;
+    if (_wide_for != measured().size) _wide = std::max(measured().thin->width(all, measured().size), _r.as_wide.empty() ? 0.0 : measured().thin->width(_r.as_wide, measured().size)), _wide_for = measured().size;
     return {in.x + before() - w * 0.5, in.y - 1, std::min(room, std::max(w * 4, _wide)) + w, measured().tall + 2};
   }
   void on_press(Vector2 at) override { _from = at, _moved = false, _taken = _r.drag && box_of().contains(at); }

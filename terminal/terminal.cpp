@@ -2139,12 +2139,12 @@ void Terminal::write_told() {
   Kept bar_of_edit(Kept::List{});
   if (_edit) {
     all["chosen"] = _edit->line >= 0 ? "the line between " + arrangement().between(_edit->line) : arrangement().what(_edit->chosen);
-    const auto walk = [&](auto& self, const Layout& l) -> void {
+    const auto words_in = [&](auto& self, const Layout& l) -> void {
       for (std::size_t i = 0; i < l.count(); ++i)
         if (const auto* inner = dynamic_cast<const Layout*>(&l.child(i))) self(self, *inner);
         else if (const std::string says = l.child(i).words(); !says.empty() && l.child(i).box().width > 0) bar_of_edit.push(Kept::List{Kept(says), Kept(l.child(i).box().center().x), Kept(l.child(i).box().center().y)});
     };
-    walk(walk, *_edit_bar);
+    words_in(words_in, *_edit_bar);
   }
   all["edit_bar"] = std::move(bar_of_edit);
   const Cursor pointer = _grasp->pointer();

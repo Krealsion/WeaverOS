@@ -11,7 +11,6 @@
 #include <iterator>
 #include <map>
 #include <ranges>
-#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -51,19 +50,22 @@ HWND next_above(HWND w) {
     if (to_be_seen(w) && by_itself(w)) return w;
   return nullptr;
 }
-/// Right below `after`, or with HWND_TOP over all. Windows does not always let a program put another's window up there; as
-/// one of those that lie over all, and then no longer, it lets everybody.
-bool put(HWND w, HWND after, UINT more = 0) {
+/// Right below `after`, or with HWND_TOP over all. Windows does not always let a program put a window up there; as one of those
+/// that lie over all, and then no longer, it lets everybody. For a window of this program alone: whoever does this with
+/// another's stands still for as long as that one does.
+bool put(HWND w, HWND after) {
   const auto there = [&] { return after == HWND_TOP ? !next_above(w) : lies_over(after, w); };
-  if (::SetWindowPos(w, after, 0, 0, 0, 0, stays | more) && there()) return true;
-  if (after == HWND_TOP) ::SetWindowPos(w, HWND_TOPMOST, 0, 0, 0, 0, stays | more), ::SetWindowPos(w, HWND_NOTOPMOST, 0, 0, 0, 0, stays | more);
+  if (::SetWindowPos(w, after, 0, 0, 0, 0, stays | SWP_SHOWWINDOW) && there()) return true;
+  if (after == HWND_TOP) ::SetWindowPos(w, HWND_TOPMOST, 0, 0, 0, 0, stays | SWP_SHOWWINDOW), ::SetWindowPos(w, HWND_NOTOPMOST, 0, 0, 0, 0, stays | SWP_SHOWWINDOW);
   return there();
 }
-/// The session is at work for longer now and then, and nothing here waits for that.
-bool answers(HWND w) {
-  DWORD_PTR none = 0;
-  return process_of(w) == ::GetCurrentProcessId() || ::SendMessageTimeoutW(w, WM_NULL, 0, 0, SMTO_ABORTIFHUNG | SMTO_BLOCK, 60, &none);
+/// The same asked of another program's, which does it when it gets to it, one thing after the other. Nobody waits for that.
+void ask(HWND w, HWND after) {
+  const auto asks = [&](HWND to) { ::SetWindowPos(w, to, 0, 0, 0, 0, stays | SWP_SHOWWINDOW | SWP_ASYNCWINDOWPOS); };
+  after == HWND_TOP ? (asks(HWND_TOPMOST), asks(HWND_NOTOPMOST)) : asks(after);
 }
+bool is_done(HWND w, HWND after) { return ::IsWindowVisible(w) && by_itself(w) && next_above(w) == (after == HWND_TOP ? nullptr : after); }
+bool is_mine(HWND w) { return process_of(w) == ::GetCurrentProcessId(); }
 } // namespace
 
 struct Layers::Impl {
@@ -77,7 +79,7 @@ struct Layers::Impl {
   HWINEVENTHOOK hook = nullptr, minimised = nullptr, fronts = nullptr;
   int lifts = 0;               ///< it is this that moves the desk now, and nobody else may
   std::vector<HWND> with_it;   ///< put away together with the desk, the one on top first
-  std::set<HWND> shown;        ///< and there again: that they are is said a little later, and is no news
+  std::map<HWND, ULONGLONG> shown; ///< and there again, since when: that they are is said a little later, and is no news
   HWND given = nullptr;        ///< for a check: who has the keys
   HWND before_click = nullptr; ///< who had them until the click that is worked at
   bool clicked = false;
@@ -124,44 +126,50 @@ struct Layers::Impl {
 
   void fetch() {
     same.clear(), before_click = nullptr;
-    std::vector<HWND> all = ours(), below;
-    std::vector<std::pair<HWND, HWND>> late; // which, and below which
-    for (const HWND w : std::exchange(with_it, {}))
-      if (::IsWindow(w) && !::IsWindowVisible(w)) all.push_back(w), shown.insert(w);
-    ++lifts;
-    std::map<DWORD, bool> hear; // asked once of each process: were it at once of one window and later of the next, their order would be lost
-    const auto hears = [&](HWND w) {
-      const auto [at, fresh] = hear.try_emplace(process_of(w), false);
-      return fresh ? at->second = answers(w) : at->second;
-    };
-    // From the top down, each below the one before it and the desk last: it covers none of them on its way.
-    HWND after = HWND_TOP, last = HWND_TOP;
-    const auto lay = [&](HWND w) {
-      if (!hears(w)) late.emplace_back(w, last), last = w;
-      else if (put(w, after, SWP_SHOWWINDOW)) after = last = w;
-    };
-    for (const HWND w : all)
-      if (covers(w)) below.push_back(w);
-      else lay(w);
-    if (!put(desk, after)) put(desk, HWND_TOP);
-    after = last = desk;
-    for (const HWND w : below) lay(w);
-    for (const auto& [w, over] : late) { // done when its program gets to it, one after the other. Up by the way that nobody is denied, as nothing here sees what came of it
-      const auto asks = [&](HWND to) { ::SetWindowPos(w, to, 0, 0, 0, 0, stays | SWP_SHOWWINDOW | SWP_ASYNCWINDOWPOS); };
-      over == HWND_TOP ? (asks(HWND_TOPMOST), asks(HWND_NOTOPMOST)) : asks(over);
+    std::vector<HWND> all, below;
+    const ULONGLONG now = ::GetTickCount64();
+    for (const HWND w : ours()) covers(w) ? below.push_back(w) : all.push_back(w);
+    for (const HWND w : std::exchange(with_it, {})) {
+      if (!::IsWindow(w)) continue;
+      shown[w] = now;
+      if (std::ranges::find(all, w) == all.end() && std::ranges::find(below, w) == below.end()) covers(w) ? below.push_back(w) : all.push_back(w);
     }
+    ++lifts;
+    // From the top down, each below the one before it and the desk last: it covers none of them on its way. The session is at
+    // work for longer now and then, as it loads a game. It has a moment; then the desk comes without its windows, and they follow.
+    const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(80);
+    bool in_time = true;
+    const auto lay = [&](const std::vector<HWND>& which, HWND after) {
+      HWND first_after = after; // of those that were asked in one go
+      for (std::size_t i = 0, asked = 0; i < which.size(); ++i) {
+        const HWND w = which[i];
+        if (is_mine(w)) {
+          (void)put(w, after), after = first_after = w, asked = i + 1;
+          continue;
+        }
+        ask(w, after), after = w;
+        if (i + 1 < which.size() && !is_mine(which[i + 1])) continue;
+        for (HWND above = first_after; asked <= i; above = which[asked++])
+          while (in_time && !is_done(which[asked], above)) in_time = std::chrono::steady_clock::now() < until, ::Sleep(1);
+        first_after = w;
+      }
+      return after;
+    };
+    const HWND last = lay(all, HWND_TOP);
+    if (!in_time || !put(desk, last)) (void)put(desk, HWND_TOP);
+    if (!in_time) (void)lay(all, HWND_TOP); // some of them were there already, and lie below it now
+    (void)lay(below, desk);
     --lifts;
   }
 
   /// A window of the session's is there now. Windows puts that of a program that is not in front below the one that is.
   void came(HWND w) {
-    if (shown.erase(w) || !desk || lifts || !::IsWindowVisible(desk) || !::IsWindowVisible(w) || !by_itself(w)) return;
-    if (awaits() && front() == desk) awaited = 0, give(w);
+    if (const auto at = shown.extract(w); at && ::GetTickCount64() - at.mapped() < 10000) return;
+    if (!desk || lifts || !::IsWindowVisible(desk) || !::IsWindowVisible(w) || !by_itself(w)) return;
+    if (awaits() && front() == desk) return awaited = 0, give(w);
     if (!lies_over(w, desk)) {
-      ++lifts;
       const HWND above = next_above(desk);
-      if (!put(w, above ? above : HWND_TOP) || !lies_over(w, desk)) ::SetWindowPos(desk, w, 0, 0, 0, 0, stays);
-      --lifts;
+      ask(w, above ? above : HWND_TOP);
     }
   }
   bool awaits() const { return awaited > ::GetTickCount64(); }
@@ -179,8 +187,8 @@ struct Layers::Impl {
   }
   void give(HWND w) {
     const Quiet quiet;
-    if (tried) given = w, (void)put(w, HWND_TOP);
-    else ::SetForegroundWindow(w);
+    if (tried) given = w;
+    if (tried || !::SetForegroundWindow(w)) ask(w, HWND_TOP); // Windows says no, and it is to be seen all the same
   }
 
   static void CALLBACK hear_of(HWINEVENTHOOK, DWORD what, HWND w, LONG object, LONG child, DWORD, DWORD) {
@@ -285,7 +293,6 @@ void Layers::forward(Window w) {
   if (!::IsWindow(it)) return;
   if (::IsIconic(it)) ::ShowWindowAsync(it, SW_RESTORE);
   _->give(it);
-  if (_->desk && !lies_over(it, _->desk)) _->came(it);
 }
 void Layers::front_is(Window w) { _->given = reinterpret_cast<HWND>(w); }
 

@@ -281,6 +281,8 @@ def whole(p):
     try:
         p.key()
         p.that("fetched meanwhile it comes over another program's at once", t.until(lambda: p.order()[:1] == ["desk"] and OTHERS in p.order(), 1), p.order())
+        t.send(1, "meanwhile")
+        p.that("and takes what is typed", t.until(lambda: t.shows()["line"] == "meanwhile", 2), t.shows()["line"])
     finally:
         trial.suspend(p.pid, False)
     p.that("and they over it, in their order, as soon as they can", p.lies(*was, OTHERS), (p.order(), was))

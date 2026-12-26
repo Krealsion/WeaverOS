@@ -400,11 +400,12 @@ F2, F4, F11, TAB, ENTER = (59, 61, 68, 43, 40) if system.WINDOWS else ("F2", "F4
 
 
 def settled(t, kind):
-    """Where that place stands once it stands still."""
+    """Where that place stands once it stands still. After F11 all places are there at once, and for a step or more, on a busy PC for
+    longer, they still stand as in the window's size before."""
     was = None
-    for _ in range(40):
+    for _ in range(100):
         now = box(t, kind)
-        if now and now == was:
+        if now and now == was and (not system.WINDOWS or t.shows()["tall"] == t.window()[3][3] - t.window()[3][1]):
             break
         was = now
         time.sleep(0.05)

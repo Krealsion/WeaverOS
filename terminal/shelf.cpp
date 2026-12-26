@@ -55,7 +55,7 @@ void Shelf::lay_out(double k) {
   // keep their width when the pictures are small, as they would stand in more rows.
   const int n = std::max<int>(1, int(_all.size()));
   const double room = (width() - 120 * k) / n - 38 * k;
-  const double tall = std::clamp(height() - 236 * k, 84 * k, 200 * k);
+  const double tall = _plain ? 0 : std::clamp(height() - 236 * k, 84 * k, 200 * k);
   const double wide = std::min(tall * 1.6, room), across = std::max(wide, std::min(270 * k, room));
   auto& card = root.add<Layout>().panel().padding({26 * k, 18 * k}).spacing(10 * k).pin(Spot::Middle).align(Align::Center);
   _card = &card;
@@ -66,11 +66,13 @@ void Shelf::lay_out(double k) {
     const ToHave& one = _all[std::size_t(i)];
     auto& tile = row.add<Tile>().panel().padding(10 * k).spacing(5 * k).width(across + 20 * k).name("tile-" + one.name);
     tile.border([this, i] { return i == _at ? theme.accent : theme.line; }, 2).background([this, i] { return i == _at ? theme.raised : theme.panel; });
-    auto& plain = tile.add<Layout>().background(theme.ground).rounded(6 * k).size(across, wide / 1.6);
-    if (!one.picture.empty()) plain.add<Image>(one.picture).size(wide, wide / 1.6).pin(Spot::Middle);
-    else { // its first letter, large and quiet
-      const std::size_t from = one.title.starts_with("The ") ? 4 : 0;
-      plain.add<Text>(one.title.substr(from, 1)).text_size(tall * 0.5).color(theme.line).pin(Spot::Middle);
+    if (!_plain) {
+      auto& plain = tile.add<Layout>().background(theme.ground).rounded(6 * k).size(across, wide / 1.6);
+      if (!one.picture.empty()) plain.add<Image>(one.picture).size(wide, wide / 1.6).pin(Spot::Middle);
+      else { // its first letter, large and quiet
+        const std::size_t from = one.title.starts_with("The ") ? 4 : 0;
+        plain.add<Text>(one.title.substr(from, 1)).text_size(tall * 0.5).color(theme.line).pin(Spot::Middle);
+      }
     }
     tile.add<Text>(one.title).text_size(18 * k).color(theme.text);
     tile.add<Text>(one.is).text_size(13.5 * k).faint().width(fill());
@@ -123,7 +125,9 @@ void Shelf::update(double) {
   t->card = root.find("question")->words() + " | " + _all[std::size_t(_at)].name + " | " + root.find("answer")->words() + (_shown_for > before_it_hears ? "" : " (waits)") + (cut ? " (cut off)" : "");
   if ((input.pressed(Key::Enter) || input.pressed(Key::PadEnter)) && t->enter_counts()) choose(_at);
   // All of it is to be read, however low the window is. After the keys of this step, or they would be nobody's.
-  if (cut && _k > 0.6 * larger()) lay_out(std::max(0.6 * larger(), _k * std::clamp((height() - 8) / tall, 0.6, 0.95)));
+  // Letters are to stay letters: where they would be too small it goes without its pictures.
+  if (cut && _k > 0.6 * larger()) lay_out(std::max(0.57 * larger(), _k * std::clamp((height() - 8) / tall, 0.6, 0.95)));
+  else if (cut && !_plain) _plain = true, lay_out(larger());
 }
 
 void Shelf::draw(Graphics& g) {

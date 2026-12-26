@@ -508,7 +508,7 @@ def run(c, args):
             a = c.call(shape, fields, role="living.mail", timeout=t)
         except (client.NotAnswered, client.SendRefused, client.DispatchRefused,
                 client.UnknownShape) as e:
-            print("not answered: %s" % e, file=sys.stderr)
+            print(OLDER if shape == "living.mail.PostAlert" and isinstance(e, client.UnknownShape) else "not answered: %s" % e, file=sys.stderr)
             sys.exit(1)
         if args.command == "post":
             print(a["words"] if a["ok"] else "refused: " + a["words"])
@@ -523,6 +523,9 @@ def run(c, args):
                 print("(no letters%s%s)" % (" on %s" % args.about if args.about else "", " since then" if args.since > 0 else ""))
             print("(next: --since %d)" % a["next"])
     return 0
+
+
+OLDER = "nothing was sent: the session that runs is from before there were alerts, and `restart` in the terminal begins the newer one. Without `--alert` it goes as a letter"
 
 
 def wait_for_seen(c, n, all_, seconds):

@@ -87,7 +87,7 @@ def letter(c):
         return [c_.decode(e.payload)[0] for e in c_.unsolicited]
     c.that("who asked to hear of alerts is told of one, and who did not hears of a letter alone", until(lambda: came(asks) == ["living.mail.AlertCame"], 5) and came(quiet) == ["living.mail.Arrived"], (came(asks), came(quiet)))
     # Whoever waits is told as it is seen.
-    waits = subprocess.Popen([sys.executable, "-B", GUEST, "--home", s.home, "--as", "vision", "--timeout", "30", "alerts", "--wait", "1"], stdout=subprocess.PIPE, text=True, encoding="utf-8")
+    waits = subprocess.Popen([sys.executable, "-B", GUEST, "--home", s.home, "--as", "vision", "--timeout", "12", "alerts", "--wait", "1"], stdout=subprocess.PIPE, text=True, encoding="utf-8")
     time.sleep(1.5)
     c.that("who waits for that goes on waiting", waits.poll() is None, waits.poll())
     began = time.monotonic()
@@ -102,6 +102,21 @@ def letter(c):
     line = agent.Agent("vision", REPO, shared=s.home, own=own.folder("alerts-own"))
     said = line.send("tell joshua --alert on the gate: It is red.")
     c.that("the agents' tools send one by a word in `tell`, with the talk it is in", "letter 5 kept, as an alert" in said and "vision -> joshua on the gate: It is red." in s.guest("mail", who="joshua"), said)
+    # A session from before knows no such letter. Whoever has to be heard now is to know that they were not.
+    ways, real = [], agent.Loom.call
+
+    def older(self, shape, *rest, **more):
+        if shape == "living.mail.PostAlert":
+            raise agent.client.UnknownShape("the host resolves no shape living.mail.PostAlert v1")
+        return real(self, shape, *rest, **more)
+    agent.Loom.call = older
+    try:
+        ways.append(line.send("tell joshua --alert Now, please."))
+    except agent.Said as e:
+        ways.append(str(e))
+    finally:
+        agent.Loom.call = real
+    c.that("a session from before there were alerts: it is said that nothing was sent, and what does as well", "nothing was sent" in ways[0] and "Without `--alert` it goes as a letter" in ways[0], ways)
     c.that("and list them", re.search(r"#5 .*vision -> joshua: It is red\.  \[not seen yet\]", line.send("alerts")), line.send("alerts"))
 
 
@@ -192,6 +207,16 @@ def whose(p):
     t.until(lambda: button(t) == "2 alerts \u00b7 vision")
     t.enter("show letter %d" % n)
     p.that("one that was seen stays so", t.until(lambda: button(t) == "1 alert \u00b7 vision") and until(lambda: alerts(p).count("[not seen yet]") == 1, 6), (button(t), alerts(p)))
+    call(p, "For ada alone.", to="ada")
+    t.key(apart.ESCAPE)
+    t.until(lambda: t.shows()["at"] == "you")
+    t.enter("call-me ada")
+    p.that("under another name one has the alerts of that one, and no others", t.until(lambda: [a[2] for a in t.shows()["alerts"]] == ["For ada alone."]), t.shows()["alerts"])
+    p.s.stop()
+    t.until(lambda: "connected" not in t.shows()["standing"])
+    p.that("they stay while no session is up", own.stays(lambda: button(t) == "1 alert \u00b7 vision", 0.5), button(t))
+    t.enter("call-me grace")
+    p.that("but not under a name whose they are not", t.until(lambda: "grace" in t.shows()["standing"] and button(t) == ""), (t.shows()["standing"], button(t)))
 
 
 def places_(p):

@@ -771,8 +771,13 @@ class Agent(object):
         if not m:
             raise Said("tell <who>[,<who>] [--alert] [on <conversation>:] <words>")
         to, about, text = m.group(1), (m.group(3) or "").strip(), m.group(4).strip()
-        a = self.loom(home).call("living.mail.PostAlert" if m.group(2) else "living.mail.Post",
-                                 {"to": to, "about": about, "text": text, "tag": 0}, "living.mail")
+        try:
+            a = self.loom(home).call("living.mail.PostAlert" if m.group(2) else "living.mail.Post",
+                                     {"to": to, "about": about, "text": text, "tag": 0}, "living.mail")
+        except client.UnknownShape:
+            if not m.group(2):
+                raise
+            raise Said(guest.OLDER) from None
         if not a["ok"]:
             return "refused: " + a["words"]
         # Only a letter in the shared session itself wakes anyone: a trial's or a

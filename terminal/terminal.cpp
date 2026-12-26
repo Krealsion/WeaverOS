@@ -174,7 +174,7 @@ Terminal::Terminal() {
   window_ways.frameless = window_ways.on_top = Panel::lies_over();
   _settings = Settings::read(place.own() / "settings.json");
   _panel = std::make_unique<Panel>(place.data, title, !place.told.empty());
-  _panel->on_news([w = waker()] { w.wake(); });
+  _panel->on_news([w = waker()] { w.wake(); }), _away.says = [p = _panel.get()](const std::string& words, bool anew) { p->calls(words, anew); };
   Beside::on_news([w = waker()] { w.wake(); }), Beside::tried = !place.told.empty() && !as_on_linux; // there a check has a desktop on which windows do have the keyboard
   const std::string not_made = make_options();
   std::error_code no_stamp;
@@ -537,7 +537,8 @@ void Terminal::begin_link() {
   _post_ask = 0, _post_wrong.clear(), _post_again = {};
   _alerts_ask = 0, _alerts_old = true, _alerts_known = false, _alerts_all.clear(), _alerts_seen.clear(), _alerts_unsaid.clear(), settle_alerts();
   if (_settings.name.empty() || _welcome) return void(_stood = {false, "", "no name yet", 0});
-  _link = std::make_unique<Link>(Link::Setup{Place::here().home, _settings.name, 500, [w = waker()] { w.wake(); }});
+  _link = std::make_shared<Link>(Link::Setup{Place::here().home, _settings.name, 500, [w = waker()] { w.wake(); }, [this](const Arrival& a) { _away.came(a); }});
+  tell_away();
 }
 
 void Terminal::say(Said::By by, std::string who, std::string words) {

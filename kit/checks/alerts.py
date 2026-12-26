@@ -1,7 +1,7 @@
 """alerts: an agent calls the person. A letter with a mark on it has a red button at the top of the terminal, in each of its windows,
 until the person saw that letter, and whoever wrote it hears that they did. For core/mail, session/mail.cpp, terminal/alerts and
 alerts_here, and what the guest tool and the agents' tools say of it. On a desktop that is not shown (apart.py)."""
-CHECK = {"seconds": 45, "needs": ["desk"], "parts": {"letter": {"needs": []}, "button": {}, "whose": {}, "places": {}, "stands": {}, "windows": {"needs": ["desk", "windows"]}, "pulse": {"needs": ["desk", "windows"], "alone": True}}}
+CHECK = {"seconds": 45, "needs": ["desk"], "parts": {"letter": {"needs": []}, "button": {}, "whose": {}, "places": {}, "stands": {}, "windows": {"needs": ["desk", "windows"]}, "sign": {"needs": ["desk", "windows"]}, "below": {"needs": ["desk", "windows"]}, "pulse": {"needs": ["desk", "windows"], "alone": True}}}
 
 import os
 import re
@@ -298,6 +298,152 @@ def windows_(p):
     p.that("with its row, once the hand has gone", t.until(lambda: not w()["room"] and top() == before, 6), (w(), before, top()))
 
 
+def signs(t):
+    """The signs that it has in the taskbar for an alert, each with whether it stands there and nowhere else: (words, only there)."""
+    small = lambda h: bool(t.desktop.there.submit(lambda: apart.u.IsIconic(apart.W.HWND(h))).result())  # noqa: E731
+    return [(w[1], small(w[0])) for w in t.desktop.windows(t.pid) if w[2] and " alert" in w[1]]
+
+
+def tell_sign(t, message, a=0):
+    """What Windows says to it: 0x112 with 0xF120, that it was clicked, and 0x10, its cross."""
+    w = next(w[0] for w in t.desktop.windows(t.pid) if w[2] and " alert" in w[1])
+    t.desktop.there.submit(lambda: apart.u.PostMessageW(apart.W.HWND(w), message, a, 0)).result()
+
+
+ONE, TWO = [("1 alert \u00b7 vision  \u00b7  WeaverOS", True)], [("2 alerts \u00b7 vision  \u00b7  WeaverOS", True)]
+
+
+def sign(p):
+    """While the terminal is put away: its sign in the taskbar, and nothing else is anywhere."""
+    sys.path.insert(0, os.path.join(REPO, "kit", "mcp"))
+    import agent
+    t = p.begin()
+    t.key(apart.ESCAPE)
+    p.that("Escape puts it away, and it has no sign", t.until(lambda: not t.shown()) and signs(t) == [], signs(t))
+    p.s.guest("post", "joshua", "a letter without a mark", who="vision")
+    call(p, "From ada, whom nobody asked for.", who="ada")
+    p.that("a letter lights none, nor does an alert of somebody whom the person did not name", own.stays(lambda: signs(t) == [], 1.5), signs(t))
+    first = call(p, "Please don't push yet.")
+    p.that("an alert has its sign in the taskbar, at once and in the button's words", t.until(lambda: signs(t) == ONE, 3), signs(t))
+    p.that("and nothing comes up", own.stays(lambda: not t.shown() and signs(t) == ONE, 1), (t.shown(), signs(t)))
+    told = os.path.getmtime(t.told)
+    p.that("nor does the terminal work on for it, unseen", own.stays(lambda: os.path.getmtime(t.told) == told, 4), time.time() - told)
+    second = call(p, "It is still red.")
+    p.that("a second one is said by the same sign", t.until(lambda: signs(t) == TWO, 3), signs(t))
+    elsewhere = agent.Loom(p.s.home, "joshua", credential="secret-of-joshua")
+    elsewhere.call("living.mail.SeeAlert", {"n": first, "tag": 0}, "living.mail")
+    p.that("one that was seen at another terminal is not on it any more", t.until(lambda: signs(t) == ONE, 3), signs(t))
+    elsewhere.call("living.mail.SeeAlert", {"n": second, "tag": 0}, "living.mail")
+    p.that("and with the last of them it goes", t.until(lambda: signs(t) == [], 3) and not t.shown(), signs(t))
+    elsewhere.close()
+
+    call(p, "Now, please.")
+    t.until(lambda: signs(t) == ONE)
+    tell_sign(t, 0x112, 0xF120)
+    p.that("a click on it brings the terminal, with the button in it, and the sign is gone", t.until(t.shown) and t.until(lambda: button(t) == "1 alert \u00b7 vision") and signs(t) == [], (t.shown(), t.shows()["alert"], signs(t)))
+    time.sleep(0.6)
+    t.key(apart.ESCAPE)
+    p.that("put away without having seen it, one has the sign again", t.until(lambda: not t.shown() and signs(t) == ONE), (t.shown(), signs(t)))
+    tell_sign(t, 0x10)
+    p.that("its cross takes the sign away, and not what it stands for", t.until(lambda: signs(t) == []) and "[not seen yet]" in alerts(p), signs(t))
+    call(p, "And one more.")
+    p.that("the next one has it there again", t.until(lambda: signs(t) == TWO, 3), signs(t))
+    t.hotkey()
+    p.that("the hotkey brings the terminal as ever", t.until(t.shown) and t.until(lambda: signs(t) == []), (t.shown(), signs(t)))
+    for _ in range(2):
+        t.until(lambda: button(t))
+        press(t)
+        t.until(lambda: t.shows()["at"] == "shown")
+        time.sleep(0.8)
+    p.that("both are seen", button(t) == "", button(t))
+    t.key(apart.ESCAPE)
+    t.until(lambda: t.shows()["at"] == "you")
+    time.sleep(0.6)
+    t.key(apart.ESCAPE)
+    p.that("then there is none any more", t.until(lambda: not t.shown()) and own.stays(lambda: signs(t) == [], 1), signs(t))
+
+    # It takes no step while it is away. Whoever comes and goes meanwhile is looked after beside it.
+    p.s.stop()
+    time.sleep(1)
+    p.that("a session that began anew meanwhile", p.s.start(), p.s.read("said.txt"))
+    until(lambda: "joshua" in p.s.guest("who", who="vision").split("not here")[0], 10, 0.5)
+    time.sleep(4)  # it asks to be told, at the next look around
+    call(p, "The other session is up.")
+    p.that("has its alerts there too", t.until(lambda: signs(t) == ONE, 3), signs(t))
+    p.that("asked to quit it does, sign and all", t.again("--chore", "quit") == 0 and until(lambda: not t.running(), 5), (t.running(), signs(t)))
+
+    # As it comes with the sign-in: it was never seen.
+    t.more = ["--out-of-sight"]
+    t.start()
+    p.that("one that began out of sight has the sign for what waits, and does not come up", t.until(lambda: signs(t) == ONE, 12) and not t.shown(), (t.shown(), signs(t)))
+
+
+def desk_of():
+    import below
+    return below.Desk
+
+
+def below_(p):
+    """Over the whole screen the terminal is the desk, and goes and comes with all that lies over it."""
+    import below
+    t = below.begin(p)
+    there = lambda: [w for w in p.order() if " alert" not in w]  # noqa: E731
+    p.opens("one")
+    p.another(90, 80, *below.MOST)
+    p.has_keys(below.OTHERS)
+    p.lies(below.OTHERS, "one", "desk")
+    box = p.box(below.OTHERS)
+    p.key()
+    p.lies("one", "desk", below.OTHERS)
+    p.key()
+    p.that("all of it is put away", t.until(lambda: p.order() == [below.OTHERS]), p.order())
+    call(p, "Please don't push yet.")
+    p.that("an alert has its sign, and brings up neither the desk nor a game, nor does it touch another program's window", t.until(lambda: signs(t) == ONE, 3) and own.stays(lambda: there() == [below.OTHERS] and p.box(below.OTHERS) == box, 1.5), (p.order(), signs(t)))
+    tell_sign(t, 0x112, 0xF120)
+    p.that("a click on it brings the desk with the game over it, as the hotkey does", p.lies("one", "desk", below.OTHERS) and signs(t) == [], (p.order(), signs(t)))
+    p.that("and the button is there", t.until(lambda: button(t) == "1 alert \u00b7 vision"), button(t))
+    p.key()
+    p.that("put away once more, unseen: the sign, and nothing else of ours", t.until(lambda: signs(t) == ONE and there() == [below.OTHERS]), (p.order(), signs(t)))
+    p.key()
+    p.that("and the hotkey brings all of it back as it lay", p.lies("one", "desk", below.OTHERS) and signs(t) == [] and p.box(below.OTHERS) == box, (p.order(), signs(t)))
+    # Somebody plays, over the whole screen, and the terminal is put away: once a game of another program's, and once one of ours.
+    x0, y0, x1, y1 = p.box("desk")
+    p.key()
+    t.until(lambda: there() == [below.OTHERS])
+    tell_sign(t, 0x10)
+    t.until(lambda: signs(t) == [])
+    t.put_window(p.handle(below.OTHERS), x0, y0, x1 - x0, y1 - y0)
+    p.rises(below.OTHERS)
+    p.has_keys(below.OTHERS)
+    whole = t.until(lambda: p.box(below.OTHERS) == (x0, y0, x1, y1))
+    call(p, "While you play.")
+    small = lambda h: bool(p.there(lambda: apart.u.IsIconic(apart.W.HWND(h))))  # noqa: E731
+    p.that("over a game that has the whole screen nothing comes, and the game stays as it is", whole and t.until(lambda: signs(t) == TWO, 3) and own.stays(lambda: there() == [below.OTHERS] and p.box(below.OTHERS) == (x0, y0, x1, y1) and not small(p.handle(below.OTHERS)), 1.5), (p.order(), p.box(below.OTHERS)))
+    t.put_window(p.handle(below.OTHERS), *box[:2], box[2] - box[0], box[3] - box[1])
+    p.key()
+    p.lies("one", "desk", below.OTHERS)
+    one, was = p.handle("one"), p.box("one")
+    t.put_window(one, x0, y0, x1 - x0, y1 - y0)
+    t.until(lambda: p.box("one") == (x0, y0, x1, y1))
+    p.rises("one")
+    p.has_keys("one")
+    p.key()
+    t.until(lambda: p.order()[0] == "desk")  # fetched from under it
+    p.key()
+    t.until(lambda: there() == [below.OTHERS])
+    call(p, "And now?")
+    p.that("a game of ours that went away with the desk stays away with it", t.until(lambda: signs(t) and signs(t)[0][0].startswith("3 alerts"), 3) and own.stays(lambda: there() == [below.OTHERS], 1.5), (p.order(), signs(t)))
+    tell_sign(t, 0x112, 0xF120)
+    p.that("and is there again once somebody clicks the sign", t.until(lambda: sorted(there()) == sorted(["one", "desk", below.OTHERS])) and not small(one) and signs(t) == [], (p.order(), signs(t)))
+    t.put_window(one, *was[:2], was[2] - was[0], was[3] - was[1])
+    p.rises("one")
+    p.rises(below.OTHERS)
+    p.has_keys(below.OTHERS)
+    p.lies(below.OTHERS, "one", "desk")
+    call(p, "And another one.")
+    p.that("while it is up behind something it has its button, and no sign", t.until(lambda: button(t) == "4 alerts \u00b7 vision") and own.stays(lambda: signs(t) == [] and p.order() == [below.OTHERS, "one", "desk"], 1), (button(t), p.order(), signs(t)))
+
+
 def pulse(p):
     """At rest a window with an alert takes no more steps than one without, and shows a few pictures in some seconds."""
     t = p.begin()
@@ -322,7 +468,7 @@ def pulse(p):
     p.that("the letter is there as before", (press(t), t.until(lambda: "Please don't push yet." in face.words(t, "shown")))[1], t.shows()["at"])
 
 
-PARTS = {"letter": (letter, {}), "button": (button_, {}), "whose": (whose, {}), "places": (places_, {}), "stands": (stands, {}), "windows": (windows_, {}), "pulse": (pulse, {})}
+PARTS = {"letter": (letter, {}), "button": (button_, {}), "whose": (whose, {}), "places": (places_, {}), "stands": (stands, {}), "windows": (windows_, {}), "sign": (sign, {}), "below": (below_, {}), "pulse": (pulse, {})}
 
 if __name__ == "__main__":
-    sys.exit(own.tried(lambda name, **how: (Tools if name == "letter" else Part)(name, **how), PARTS))
+    sys.exit(own.tried(lambda name, **how: (Tools if name == "letter" else desk_of() if name == "below" else Part)(name, **how), PARTS))

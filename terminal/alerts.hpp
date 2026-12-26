@@ -4,11 +4,15 @@
 // row at the top of each window of the terminal, red and pulsing calmly, until that letter was seen. Whose are shown is the
 // person's to say: `alerts = ada, grace` in their config.txt. Everybody else's is a letter like any other.
 
+#include "link.hpp"
+
 #include <zengine/ui/component.hpp>
 
 #include <chrono>
 #include <cstdint>
 #include <functional>
+#include <memory>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -42,6 +46,27 @@ public:
 private:
   Clock::time_point _from{};
   bool _up = false;
+};
+
+/// While the window is put away it takes no step. This keeps what calls the person then: `look` on the thread of the window's beat,
+/// and `came` on the link's. What it comes to is said to the taskbar's sign (window.hpp).
+class Away {
+public:
+  std::function<void(const std::string& words, bool anew)> says; ///< set before the first of the others
+  /// By the window, in a step: whose session, who one is, whose alerts are shown, and those that its button has.
+  void now(const std::shared_ptr<Link>& link, std::string name, std::vector<std::string> may, std::vector<Alert> all);
+  /// A session that does not know yet that this one wants to hear of alerts is asked for them.
+  void look();
+  void came(const Arrival& a);
+
+private:
+  void tell(bool anew);
+  std::mutex _m; ///< all below. Nothing is asked of the link under it: `came` has the link's own
+  std::weak_ptr<Link> _link;
+  std::string _name, _said;
+  std::vector<std::string> _may;
+  std::vector<Alert> _all;
+  std::uint64_t _asked = 0; ///< the session, by its number
 };
 
 /// The button: "● 1 alert, vision".

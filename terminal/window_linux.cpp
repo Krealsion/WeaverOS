@@ -385,6 +385,7 @@ void Panel::put_away() {
   if (_->news) _->news();
 }
 void Panel::went() {}
+void Panel::calls(const std::string&, bool) {}
 bool Panel::to_hide(bool) { return std::exchange(_->away, false); }
 Layers& Panel::layers() { return _->layers; }
 bool Panel::to_quit() { return std::exchange(_->quit, false); }

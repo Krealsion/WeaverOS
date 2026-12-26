@@ -105,6 +105,9 @@ public:
   void put_away();
   void raise(); ///< to the front, with the keyboard, where it stands
   zen::Rectangle box() const; ///< its window's
+  /// Somebody calls the person, in these words, or nobody does any more: from any thread. While the terminal is put away its sign
+  /// stands in the taskbar for it (sign.hpp); one that is up has a button. On Linux there is no such sign.
+  void calls(const std::string& words, bool anew);
   /// Called when something of the system's is there to be looked at (to_hide, to_quit): the window may rest.
   void on_news(std::function<void()> what);
   void news(); ///< there is some

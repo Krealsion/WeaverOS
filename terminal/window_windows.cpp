@@ -3,6 +3,7 @@
 #include "keys.hpp"
 #include "layers.hpp"
 #include "place.hpp"
+#include "sign.hpp"
 
 #include <small.hpp>
 #include <zengine/assets.hpp>
@@ -37,7 +38,7 @@ namespace terminal {
 namespace {
 std::function<zen::Rectangle()> the_panel_box; ///< the first window's
 
-constexpr UINT show_yourself = WM_APP + 1, quit_yourself = WM_APP + 2, can_be_seen = WM_APP + 3;
+constexpr UINT show_yourself = WM_APP + 1, quit_yourself = WM_APP + 2, can_be_seen = WM_APP + 3, look_at_the_sign = WM_APP + 4;
 constexpr int the_hotkey = 1;
 
 /// One name for each data folder, so that a terminal tried out in another is another terminal.
@@ -104,11 +105,16 @@ struct Panel::Impl {
   DWORD turned_from = 0, turned = 0; ///< when that began, and when it could last be seen, as Windows counts for its messages
   Opening how;
   std::unique_ptr<Layers> layers;
+  std::mutex calling; // the two below
+  std::string called;
+  bool called_anew = false;
+  std::unique_ptr<Sign> sign;
 
   static LRESULT CALLBACK hear(HWND w, UINT m, WPARAM a, LPARAM b) {
     auto* self = reinterpret_cast<Impl*>(::GetWindowLongPtrW(w, GWLP_USERDATA));
     if (self && self->news && (m == WM_HOTKEY || m == show_yourself || m == quit_yourself)) self->news();
     if (self && m == can_be_seen) return self->has_turned(), 0;
+    if (self && m == look_at_the_sign) return self->look_at_sign(), 0;
     if (self && m == WM_HOTKEY) return self->pressed(), 0;
     if (self && m == show_yourself) return a ? self->pressed() : void(self->show()), 0;
     if (self && m == quit_yourself) return self->asked_to_quit(), 0;
@@ -165,6 +171,17 @@ struct Panel::Impl {
     }, reinterpret_cast<LPARAM>(this));
     return window;
   }
+  void look_at_sign() {
+    std::string words;
+    bool anew = false;
+    {
+      std::lock_guard lock(calling);
+      words = called, anew = std::exchange(called_anew, false);
+    }
+    if (words.empty() || !the_window() || ::IsWindowVisible(window)) return sign ? sign->goes() : void();
+    if (!sign) sign = std::make_unique<Sign>([this] { show(); });
+    sign->stands(words, anew);
+  }
   bool in_front() { return the_window() && ::IsWindowVisible(window) && ::GetForegroundWindow() == window; }
   /// Root's window lies over this one, and goes with it.
   static bool root_in_front() {
@@ -220,6 +237,7 @@ struct Panel::Impl {
     put_at(on_which(here));
     raise();
     away = unseen = false, came_up = ::GetTickCount64(), ++times;
+    if (sign) sign->goes();
     turns();
     enter_was_down = ::GetAsyncKeyState(VK_RETURN) < 0;
     return true;
@@ -356,7 +374,14 @@ void Panel::look() {
   // It is drawn at the end of this step, and this is read after that: behind every key that was pressed before.
   if (_->turning && !_->away && ::IsWindowVisible(_->the_window())) (void)::PostMessageW(_->ear, can_be_seen, 0, 0);
 }
-void Panel::went() { _->has_turned(); }
+void Panel::went() { _->has_turned(), (void)::PostMessageW(_->ear, look_at_the_sign, 0, 0); }
+void Panel::calls(const std::string& words, bool anew) {
+  {
+    std::lock_guard lock(_->calling);
+    _->called = words, _->called_anew = _->called_anew || anew;
+  }
+  (void)::PostMessageW(_->ear, look_at_the_sign, 0, 0);
+}
 int Panel::times_up() const { return _->times; }
 bool Panel::lies_over() { return true; }
 void before_windows(bool) {

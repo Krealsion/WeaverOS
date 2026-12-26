@@ -497,6 +497,7 @@ private:
   void look_at_alerts();
   void alerts_heard(const Arrival& a, const Asked& asked);
   void settle_alerts();
+  void tell_away();
   void show_alert(std::int64_t n = 0); ///< 0: the first of them
   void saw_letter(std::int64_t n);
   AlertButton::Shows alert_shows();
@@ -717,7 +718,8 @@ private:
   std::vector<Stroke> _left; ///< keys of the window that came in one step with another, for the next
   std::filesystem::file_time_type _keys_stamp{};
   std::unique_ptr<Panel> _panel;
-  std::unique_ptr<Link> _link;
+  Away _away; ///< before the link and the beat, whose threads have it
+  std::shared_ptr<Link> _link;
   std::string _text, _drafted;
   LineEditor* _line = nullptr;
   Stands _stands;                                       ///< what is on the line

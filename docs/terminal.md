@@ -109,7 +109,9 @@ An agent can mark a letter as an alert: something you have to know now, and not 
 leaves the keyboard where it is and makes no sound. A click on it, or `Ctrl+Shift+A`, shows that letter whole, and with it the button is gone; the agent hears that you saw it, and when. A letter that you open in another way was seen as well; one that only stands in Letters was not. With more than
 one the button shows the oldest first, and one that has waited for some minutes stands first in [Decisions](#decisions) too.
 
-`alerts` lists those for you and those from you, each with when it was seen. Whose alerts you see is yours to say: `alerts = ada, grace` in [your file](options.md). While you say nothing it is the agent that your sentences go to. Everybody else's alert is a letter like any other, and with `alerts = nobody` all are.
+`alerts` lists those for you and those from you, each with when it was seen. While the terminal is put away nothing comes up. On Windows its sign stands in the taskbar then, lit and with the button's words, until you saw what waits; a click on it brings the terminal, as your hotkey does. On Linux there is none, and the button waits for you.
+
+Whose alerts you see is yours to say: `alerts = ada, grace` in [your file](options.md). While you say nothing it is the agent that your sentences go to. Everybody else's alert is a letter like any other, and with `alerts = nobody` all are.
 
 ## The words
 

@@ -610,9 +610,10 @@ void Terminal::look_at_rest(Clock::time_point now) {
   }
   if (!_beat) {
     _beat = std::make_unique<Beat>();
-    _beat->thread = std::jthread([beat = _beat.get(), wake = waker()](std::stop_token over) {
+    _beat->thread = std::jthread([beat = _beat.get(), wake = waker(), away = &_away](std::stop_token over) {
       std::unique_lock lock(beat->m);
       for (int n = 1; !beat->over.wait_for(lock, over, beat->files.empty() ? std::chrono::milliseconds(3000) : std::chrono::milliseconds(500), [&] { return over.stop_requested(); }); ++n) {
+        if (beat->files.empty() || n % 6 == 0) lock.unlock(), away->look(), lock.lock();
         if (!beat->beats) continue;
         if (beat->files.empty() || n % 6 == 0) {
           wake.wake();

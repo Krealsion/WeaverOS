@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <format>
+#include <utility>
 
 namespace terminal {
 
@@ -39,6 +40,69 @@ std::string call_in_a_row(const std::string& text, std::size_t most) {
   for (; at < row.size(); ++at)
     if ((std::uint8_t(row[at]) & 0xC0) != 0x80 && ++letters > most) break;
   return harmless(row.substr(0, at)) + (at < row.size() ? "\xe2\x80\xa6" : "");
+}
+
+void Away::now(const std::shared_ptr<Link>& link, std::string name, std::vector<std::string> may, std::vector<Alert> all) {
+  std::lock_guard lock(_m);
+  // Never held here: were this the last to let go of a link, it would wait under the lock for the thread that waits for the lock.
+  if (_link.owner_before(link) || link.owner_before(_link)) _link = link, _asked = 0;
+  _name = std::move(name), _may = std::move(may), _all = std::move(all);
+  tell(false);
+}
+void Away::look() {
+  std::shared_ptr<Link> link;
+  std::uint64_t asked = 0;
+  {
+    std::lock_guard lock(_m);
+    link = _link.lock(), asked = _asked;
+  }
+  if (!link) return;
+  const Standing stands = link->standing();
+  if (!stands.connected || stands.session == asked) return;
+  const auto shape = link->shape("living.mail.LookAlerts", 1); // known a moment after it is first asked for
+  if (!shape) return;
+  loom::Value v(shape);
+  v.set("hears", loom::Cell::boolean(true)).set("tag", loom::Cell::integer(0));
+  (void)link->ask({"living.mail"}, v);
+  std::lock_guard lock(_m);
+  if (_link.lock() == link) _asked = stands.session;
+}
+void Away::came(const Arrival& a) {
+  if (!a.value) return;
+  const std::string shape = a.value->schema().name();
+  const auto text = [](const loom::Value& v, const char* field) {
+    const loom::Cell* c = v.get(field);
+    return c && c->is(loom::Kind::Text) ? c->as_text() : std::string{};
+  };
+  const auto number = [](const loom::Value& v) { return v.get("n")->as_int(); };
+  std::lock_guard lock(_m);
+  const auto has = [&](std::int64_t n) { return std::ranges::find(_all, n, &Alert::n) != _all.end(); };
+  const auto wanted = [&](const loom::Value& v) { return std::ranges::find(_may, small(text(v, "from"))) != _may.end(); };
+  const bool mail = a.as_role == "living.mail"; // anybody can say a word that looks like it
+  if (shape == "living.mail.AlertCame" && mail) {
+    if (!wanted(*a.value) || has(number(*a.value))) return;
+    _all.push_back({number(*a.value), text(*a.value, "from"), text(*a.value, "text"), {}});
+    tell(true);
+  } else if (shape == "living.mail.AlertSeen" && mail) {
+    if (small(text(*a.value, "by")) != small(_name)) return;
+    std::erase_if(_all, [n = number(*a.value)](const Alert& each) { return each.n == n; });
+    tell(false);
+  } else if (shape == "living.mail.Alerts" && a.kind == Arrival::Kind::Answer) {
+    std::vector<Alert> now;
+    bool anew = false;
+    for (const loom::Cell& c : a.value->get("all")->as_list()) {
+      const loom::Value& v = *c.as_message();
+      if (small(text(v, "to")) != small(_name) || !text(v, "seen").empty() || !wanted(v)) continue;
+      anew = anew || !has(number(v)), now.push_back({number(v), text(v, "from"), text(v, "text"), {}});
+    }
+    _all = std::move(now);
+    tell(anew);
+  }
+}
+void Away::tell(bool anew) {
+  const std::string words = calls(_all);
+  if (says && (anew || words != _said)) says(words, anew);
+  _said = words;
 }
 
 double Pulse::at(Clock::time_point now) {

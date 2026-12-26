@@ -67,6 +67,9 @@ public:
     std::string name;
     std::size_t most_words = 500;
     std::function<void()> wake; ///< called, on the link's thread, each time something is there to take
+    /// Called there with each answer and each Word as it comes, also while nobody takes them, as a window that is put away does
+    /// not. It asks nothing of this link.
+    std::function<void(const Arrival&)> came = {};
   };
   explicit Link(Setup setup);
   ~Link();

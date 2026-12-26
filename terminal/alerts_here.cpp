@@ -64,7 +64,8 @@ void Terminal::look_at_alerts() {
       v.set("hears", loom::Cell::boolean(true)).set("tag", loom::Cell::integer(0));
       _alerts_old = false, _asked[_alerts_ask = _link->ask({"living.mail"}, v)] = {"", nullptr, Asked::Why::Alerts, {}};
     }
-    if (const auto shape = _alerts_unsaid.empty() ? nullptr : _link->shape("living.mail.SeeAlert", 1))
+    // It is asked for while there is one, and not only then: whoever saw it may put the terminal away at once, and no step comes after.
+    if (const auto shape = _alerts_all.empty() && _alerts_unsaid.empty() ? nullptr : _link->shape("living.mail.SeeAlert", 1))
       for (const std::int64_t n : std::exchange(_alerts_unsaid, {})) {
         loom::Value v(shape);
         v.set("n", loom::Cell::integer(n)).set("tag", loom::Cell::integer(n));
@@ -105,7 +106,9 @@ void Terminal::settle_alerts() {
   if (_alerts.empty() && !now.empty()) _pulse.begin(Clock::now());
   if (now.size() != _alerts.size()) _pages_old = true;
   _alerts = std::move(now);
+  tell_away();
 }
+void Terminal::tell_away() { _away.now(_link, _settings.name, who_may_call(_options.words("alerts"), _settings.prose_to), _alerts); }
 
 // ---- seen ----
 

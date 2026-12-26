@@ -97,6 +97,7 @@ struct Link::Impl {
 
   /// Under the lock. An end of an ask is always kept; of plain words, the newest.
   void put(Arrival a) {
+    if (setup.came) setup.came(a);
     if (a.kind == Arrival::Kind::Word) {
       if (words_held == setup.most_words) {
         in.erase(std::ranges::find(in, Arrival::Kind::Word, &Arrival::kind));

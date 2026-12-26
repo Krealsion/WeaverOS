@@ -1,6 +1,7 @@
 // Whose alerts are shown, what their button says, and that its pulse wakes nothing.
 #include "alerts.hpp"
 
+#include <mail.hpp>
 #include <zengine/rehearsal.hpp>
 
 #include <set>
@@ -14,6 +15,39 @@ std::string names(const std::string& option, const std::string& prose_to) {
   for (const std::string& n : who_may_call(option, prose_to)) out += n + ";";
   return out;
 }
+
+namespace mail = living::mail;
+/// A terminal that is put away, and what its sign says: "+" before the words where it is something new.
+struct PutAway {
+  Away away;
+  std::vector<std::string> said;
+  PutAway() {
+    away.says = [this](const std::string& words, bool anew) { said.push_back((anew ? "+" : "") + words); };
+    away.now(nullptr, "Joshua", {"vision", "ada"}, {});
+  }
+  std::string last() const { return said.empty() ? "nothing" : said.back(); }
+  void came(std::int64_t n, const char* from, const char* as_role = "living.mail") {
+    loom::Value v(loom::schema_of<mail::AlertCame>());
+    v.set("n", loom::Cell::integer(n)).set("from", loom::Cell::text(from)).set("text", loom::Cell::text("now"));
+    away.came({Arrival::Kind::Word, 0, std::move(v), "", 0, as_role});
+  }
+  void seen(std::int64_t n, const char* by) {
+    loom::Value v(loom::schema_of<mail::AlertSeen>());
+    v.set("n", loom::Cell::integer(n)).set("by", loom::Cell::text(by)).set("at", loom::Cell::text("09:00"));
+    away.came({Arrival::Kind::Word, 0, std::move(v), "", 0, "living.mail"});
+  }
+  void answer(const std::vector<mail::Alert>& all) {
+    loom::Cell::Array rows;
+    for (const mail::Alert& a : all) {
+      loom::Value v(loom::schema_of<mail::Alert>());
+      v.set("n", loom::Cell::integer(a.n)).set("from", loom::Cell::text(a.from)).set("to", loom::Cell::text(a.to)).set("about", loom::Cell::text(a.about)).set("text", loom::Cell::text(a.text)).set("at", loom::Cell::text(a.at)).set("seen", loom::Cell::text(a.seen));
+      rows.push_back(loom::Cell::message(std::move(v)));
+    }
+    loom::Value v(loom::schema_of<mail::Alerts>());
+    v.set("tag", loom::Cell::integer(0)).set("all", loom::Cell::list(std::move(rows))).set("words", loom::Cell::text(""));
+    away.came({Arrival::Kind::Answer, 7, std::move(v), "", 0, ""});
+  }
+};
 } // namespace
 
 ZEN_TEST("whose alerts are shown is the person's to say, and to begin with it is whoever plain words go to") {
@@ -65,4 +99,37 @@ ZEN_TEST("the pulse is a few pictures in some seconds, and goes from the one red
     ends.insert(is);
   }
   ZEN_CHECK(ends == (std::set<double>{0, 1}));
+}
+
+ZEN_TEST("while the terminal is put away its sign says who calls, once for each, until that was seen") {
+  PutAway p;
+  p.came(1, "grace");
+  ZEN_CHECK_SAME(p.last(), "nothing"); // whose are shown is the person's to say, here too
+  p.came(2, "Vision", "check.faulty");
+  ZEN_CHECK_SAME(p.last(), "nothing"); // it was not the session's mail that said so
+  p.came(2, "Vision");
+  ZEN_CHECK_SAME(p.last(), "+1 alert \xc2\xb7 Vision");
+  const std::size_t before = p.said.size();
+  p.came(2, "Vision");
+  ZEN_CHECK_SAME(p.said.size(), before);
+  p.came(3, "ada");
+  ZEN_CHECK_SAME(p.last(), "+2 alerts \xc2\xb7 Vision, ada");
+  p.seen(3, "grace"); // of one that this person sent her
+  ZEN_CHECK_SAME(p.last(), "+2 alerts \xc2\xb7 Vision, ada");
+  p.seen(2, "joshua"); // at another terminal
+  ZEN_CHECK_SAME(p.last(), "1 alert \xc2\xb7 ada");
+  p.away.now(nullptr, "Joshua", {"vision", "ada"}, {});
+  ZEN_CHECK_SAME(p.last(), "");
+}
+
+ZEN_TEST("a session that began anew says which there are: what is known already is no news") {
+  PutAway p;
+  p.came(2, "vision");
+  const std::size_t before = p.said.size();
+  p.answer({{1, "vision", "joshua", "", "old", "", "09:00"}, {2, "vision", "joshua", "", "now", "", ""}, {4, "joshua", "vision", "", "mine", "", ""}, {5, "vision", "grace", "", "hers", "", ""}, {6, "grace", "joshua", "", "not wanted", "", ""}});
+  ZEN_CHECK_SAME(p.said.size(), before);
+  p.answer({{2, "vision", "joshua", "", "now", "", ""}, {7, "vision", "joshua", "", "meanwhile", "", ""}});
+  ZEN_CHECK_SAME(p.last(), "+2 alerts \xc2\xb7 vision");
+  p.answer({{7, "vision", "joshua", "", "meanwhile", "", ""}});
+  ZEN_CHECK_SAME(p.last(), "1 alert \xc2\xb7 vision");
 }

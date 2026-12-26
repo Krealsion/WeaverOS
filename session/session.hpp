@@ -841,8 +841,8 @@ private:
   struct LiveChange {
     std::int64_t n = 0;
     std::string piece, path, by, at, state;
-    zen::Kept was, now;
-    std::string was_said, now_said; ///< with the name that a number had then
+    zen::Kept was, now, before; ///< `before`: what the last of it changed, where it was changed several times
+    std::string was_said, now_said, before_said; ///< with the name that a number had then
     double since = 0;
     loom::WeaveId asker{}; ///< who changed it, to be told when it does not stand; nobody once the session began anew
     std::int64_t steps = 0;
@@ -888,6 +888,7 @@ private:
   void back_to(loom::WeaveId id, const std::string& whole, const zen::Kept& was);
   bool alter(const std::string& name, const std::string& path, const std::string& words, const zen::Kept* exactly, bool sure, const std::string& by, LiveChange* done, std::string* said);
   void live_turn();
+  bool falls_by_a_change();
   void write_live();
   void read_live();
   // What can be set of an application (settings.cpp).

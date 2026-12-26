@@ -203,13 +203,13 @@ bool Session::alter(const std::string& name, const std::string& path, const std:
     return no(std::format("'{}' did not take it: {} is {} as before, and {} does not fit there", p->name, one_line(path, 80), said_of(was), said_of(*to)));
   }
   set_by_hand(*p, path, *is);
-  *done = {.n = 0, .piece = p->name, .path = path, .by = by, .at = local_time(), .state = "", .was = was, .now = *is, .was_said = said_of(was), .now_said = said_of(*is), .since = now_ms(), .steps = p->steps_taken};
+  *done = {.n = 0, .piece = p->name, .path = path, .by = by, .at = local_time(), .state = "", .was = was, .now = *is, .before = was, .was_said = said_of(was), .now_said = said_of(*is), .before_said = said_of(was), .since = now_ms(), .steps = p->steps_taken};
   return true;
 }
 
 /// Whoever changed it heard that it is so, a moment before the application fell by it. In one sentence what became of that.
 void Session::does_not_stand(const LiveChange& c, const char* how) {
-  if (c.asker.valid()) tell(c.asker, msg::OnItsWay{c.piece, std::format("{} {} a moment after its {} was made {}. It goes on, with {} as before", c.piece, how, one_line(c.path, 80), c.now_said, c.was_said)});
+  if (c.asker.valid()) tell(c.asker, msg::OnItsWay{c.piece, std::format("{} {} a moment after its {} was made {}. It goes on, with {} as before", c.piece, how, one_line(c.path, 80), c.now_said, c.before_said)});
 }
 
 void Session::change_live(const msg::ChangeLive& m, const std::string& by, loom::WeaveId asker, std::string* said, bool* ok) {
@@ -340,12 +340,17 @@ void Session::live_turn() {
   if (!_live_tried.piece.empty()) // it has borne it long enough, or is not there any more
     if (const Piece* p = piece_named(_live_tried.piece); !p || now_ms() > p->tried_until) _live_tried = {}, write_live();
   if (_live.empty()) return;
-  const double now = now_ms();
   for (const LiveChange& c : _live)
     if (const Piece* p = c.looked ? nullptr : piece_named(c.piece); p && !p->to_pick_up && p->steps_taken > 0) {
       look_what_stands(*p);
       break; // the list may be another now
     }
+  (void)falls_by_a_change();
+}
+
+/// Each change is watched for some seconds. What an application fell by is as it was before that; true when there was one.
+bool Session::falls_by_a_change() {
+  const double now = now_ms();
   for (std::size_t i = _live.size(); i-- > 0;) { // the last first: it is the likeliest, where several were changed just now
     LiveChange& c = _live[i];
     if (now - c.since > tried_for) continue;
@@ -363,14 +368,17 @@ void Session::live_turn() {
     const LiveChange was = c;
     const char* const how = p->quits ? "wanted to end" : p->boxed ? "fell" : "broke down";
     const loom::WeaveId id = p->id;
-    if (where) back_to(id, where->whole(), was.was);
-    if (Piece* const back = piece_of(id)) set_by_hand(*back, was.path, was.was);
-    std::erase_if(_live, [&](const LiveChange& each) { return each.n == was.n; });
+    if (where) back_to(id, where->whole(), was.before);
+    if (Piece* const back = piece_of(id)) set_by_hand(*back, was.path, was.before);
+    const auto at = std::ranges::find(_live, was.n, &LiveChange::n);
+    if (at != _live.end() && as_asked(was.before, was.was)) _live.erase(at);
+    else if (at != _live.end()) at->now = was.before, at->now_said = was.before_said, at->before = was.was, at->before_said = was.was_said; // it bore that. Should it not, there is where all of it began
     write_live();
     note(was.piece, std::format("it {} right after {} was changed live, so that is as it was before", how, one_line(was.path, 80)), true);
     does_not_stand(was, how);
-    break; // the list is another now
+    return true; // the list is another now
   }
+  return false;
 }
 
 /// It closed itself. Where that came of a change just now, what it keeps is as it was before, or it would close each time that it is opened.

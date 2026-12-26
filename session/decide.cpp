@@ -245,12 +245,7 @@ bool Session::root_does(What what, const std::string& name, const std::string& r
 
 // ---- opening it ----
 
-bool Session::open_root(loom::WeaveId sender, msg::RootOpens* out, std::string* words) {
-  std::string by;
-  if (!person(sender, &by)) {
-    root_log().write(local_time(), "root", "TURNED AWAY: " + who(sender) + " asked for root, and is no person of this session", true);
-    return *words = "root is for a person of this session: a guest with \"person\": true in guests.json", false;
-  }
+bool Session::open_root(const std::string& by, msg::RootOpens* out, std::string* words) {
   if (_root && _root->open()) return *words = "root is open already, for " + _root->by(), false;
   _root.reset(); // one that waits for its window gives way: the newest asking is the one that counts
   if (!_root_wake) _root_wake = std::make_unique<Wake>();
@@ -274,13 +269,12 @@ void Session::root_turn() {
 void Desk::does(const msg::OpenRoot&, loom::Mail& mail) {
   msg::RootOpens out;
   std::string words;
-  if (!_s->open_root(mail.sender(), &out, &words)) return (void)mail.answer(loom::Refused{words});
+  if (!_s->open_root(_s->who(mail.sender()), &out, &words)) return (void)mail.answer(loom::Refused{words});
   (void)mail.answer(out);
 }
 
-bool Session::ask_lift(loom::WeaveId sender, const std::string& name, std::string* words) {
-  std::string by, does, right;
-  if (!person(sender, &by)) return *words = "only a person of this session lifts a hold or a denial: a guest with \"person\": true in guests.json", false;
+bool Session::ask_lift(const std::string& by, const std::string& name, std::string* words) {
+  std::string does, right;
   if (!root_would(What::Lift, name, {}, &does, &right)) return *words = does, false;
   if (std::ranges::any_of(_liftings, [&](const auto& l) { return same_name(l.second.name, name); })) return true; // asked already: they hear it too
   Question q;
@@ -313,7 +307,7 @@ void Session::lift_answered(int question, bool yes) {
 // they: a program that runs as they do can type in the terminal too, or read their secret. There is none to be had, as
 // all that such a person can do goes through a program. But none comes in by a press in the dialog, or by mistake: it has to
 // read the warning, and to say in the person's name that they did.
-bool Session::presses(loom::WeaveId sender, const std::string& how, std::string* words) {
+bool Session::presses(const std::string& by, const std::string& how, std::string* words) {
   if (!Asker::tells_programs) return *words = "nothing here tells a program's press from yours, so the dialog takes both", false;
   const std::string since = _presses ? "since " + _presses->at + ", as " + _presses->by + " had seen the warning" : "";
   if (how.empty()) {
@@ -321,8 +315,6 @@ bool Session::presses(loom::WeaveId sender, const std::string& how, std::string*
                       : "what a program presses in the dialog is refused, where that can be told: under X11. The first time the dialog warns of it; `presses allow` then says that you have seen that";
     return true;
   }
-  std::string by;
-  if (!person(sender, &by)) return *words = "only a person of this session says that: a guest with \"person\": true in guests.json", false;
   if (how != "allow" && how != "refuse") return *words = "`presses`, `presses allow` or `presses refuse`, and not '" + how + "'", false;
   if ((how == "allow") == _presses.has_value()) return *words = _presses ? "it is so already, " + since : "it is so already: they are refused", true;
   if (how == "allow" && !_asker->warned()) return *words = "no program has pressed in the dialog since this session began, so there was no warning that you could have seen: it comes with the first such press", false;
@@ -343,14 +335,14 @@ void Session::take_presses(bool yes, const std::string& by, std::string* words) 
 
 void Desk::does(const msg::Presses& m, loom::Mail& mail) {
   std::string words;
-  if (_s->presses(mail.sender(), m.how, &words)) (void)mail.answer(loom::Result{words});
+  if (_s->presses(_s->who(mail.sender()), m.how, &words)) (void)mail.answer(loom::Result{words});
   else (void)mail.answer(loom::Refused{words});
 }
 
 void Desk::does(const msg::Lift& m, loom::Mail& mail) {
   if (!RootPipe::there) {
     std::string words;
-    if (!_s->ask_lift(mail.sender(), m.name, &words)) return (void)mail.answer(loom::Refused{words});
+    if (!_s->ask_lift(_s->who(mail.sender()), m.name, &words)) return (void)mail.answer(loom::Refused{words});
     return void(_awaiting.emplace_back("lift " + m.name, mail.defer_answer())); // answered when the person answers
   }
   (void)mail.answer(loom::Refused{"lifting is root's: a person opens root with `root` in the terminal, and says `lift " + m.name + "` there"});

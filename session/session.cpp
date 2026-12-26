@@ -156,8 +156,7 @@ void Sounds::on(const zen::msg::StopSound& m, loom::Mail& mail) {
 
 void Desk::does(const msg::Load& m, loom::Mail& mail) {
   std::string words;
-  if (words = _s->not_to_be_named(mail.sender(), m.path, true); words.empty()) words = _s->not_to_be_named(mail.sender(), m.assets, false);
-  if (!words.empty()) return (void)mail.answer(loom::Refused{words});
+  const who::Standing by = _s->standing(mail.sender());
   const bool own = m.assets.empty() || path_of(m.assets).lexically_normal() == (path_of(m.path).parent_path() / "assets").lexically_normal();
   if (!on_a_disk_here(m.path) || !on_a_disk_here(m.assets)) {
     const auto then = [s = _s, m, by = _s->who(mail.sender())](std::string* said) { return s->load(m, by, nullptr, said); };
@@ -165,16 +164,15 @@ void Desk::does(const msg::Load& m, loom::Mail& mail) {
   }
   // Said here, where it was typed: one that is brought back does without a folder that has gone. `assets` beside the
   // library is where they are when nobody says, and `take` names it: a piece without pictures has none.
-  if (std::error_code bad; !own && !_s->by_a_pass(mail.sender()) && !fs::is_directory(path_of(m.assets), bad))
+  if (std::error_code bad; !own && who::may(who::Rule::load_no_library, by) && !fs::is_directory(path_of(m.assets), bad))
     return (void)mail.answer(loom::Refused{"there is no folder at " + m.assets + ", for its pictures and sounds"});
-  if (!_s->may_end(mail.sender()) && _s->has_other_files(m)) return (void)mail.answer(loom::Refused{"'" + m.name + "' is installed, and has the files that it came with. The person would not be asked about others, as its code is allowed: a person of this session loads it so, and `launch " + m.name + "` opens it as it is"});
+  if (!who::may(who::Rule::load_other_files, by) && _s->has_other_files(m)) return (void)mail.answer(loom::Refused{who::no(who::Rule::load_other_files, m.name)});
   if (_s->load(m, _s->who(mail.sender()), &mail, &words)) (void)mail.answer(loom::Result{words});
   else (void)mail.answer(loom::Refused{words});
 }
 
 void Desk::does(const msg::Reload& m, loom::Mail& mail) {
-  std::string words = _s->not_to_be_named(mail.sender(), m.path, true);
-  if (!words.empty()) return (void)mail.answer(loom::Refused{words});
+  std::string words;
   if (!on_a_disk_here(m.path)) {
     const auto then = [s = _s, m, by = _s->who(mail.sender())](std::string* said) { return s->reload(m.name, m.path, nullptr, said, by); };
     return (void)_awaiting.emplace_back(_s->look_first(m.path, "", then), mail.defer_answer());
@@ -191,8 +189,7 @@ void Desk::does(const msg::Unload& m, loom::Mail& mail) {
 }
 
 void Desk::does(const msg::LoadWeave& m, loom::Mail& mail) {
-  std::string words = _s->not_to_be_named(mail.sender(), m.path, true);
-  if (!words.empty()) return (void)mail.answer(loom::Refused{words});
+  std::string words;
   if (!on_a_disk_here(m.path)) {
     const auto then = [s = _s, m, by = _s->who(mail.sender())](std::string* said) { return s->load_weave(m, by, said); };
     return (void)_awaiting.emplace_back(_s->look_first(m.path, "", then), mail.defer_answer());
@@ -278,9 +275,8 @@ void Desk::does(const msg::Keep&, loom::Mail& mail) {
 }
 
 void Desk::does(const msg::HandOver& m, loom::Mail& mail) {
-  std::string words = _s->not_to_be_named(mail.sender(), m.core, true);
-  if (!words.empty()) return (void)mail.answer(loom::Refused{words});
-  const auto give_way = [s = _s, m, by = _s->who(mail.sender()), may_end = _s->may_end(mail.sender())](std::string* said) {
+  std::string words;
+  const auto give_way = [s = _s, m, by = _s->who(mail.sender()), may = who::may(who::Rule::hand_over_to_itself, _s->standing(mail.sender()))](std::string* said) {
     const auto no = [&](std::string why) { return *said = std::move(why), false; };
     const fs::path core = path_of(m.core);
     std::error_code bad;
@@ -290,8 +286,7 @@ void Desk::does(const msg::HandOver& m, loom::Mail& mail) {
       return no(m.core + " is no session core: that is the " + session_core + " of a build");
     s->note("", "asked by " + by + " to give way to the core at " + m.core + (m.why.empty() ? std::string() : ": " + m.why), false);
     // The one that runs already is no new one: that would be the session ended and begun anew, over and over if need be.
-    if (!may_end && s->runs_core(fs::absolute(core)))
-      return no("that core runs already; to begin it anew is for a person of this session, who types `restart`");
+    if (!may && s->runs_core(fs::absolute(core))) return no(who::no(who::Rule::hand_over_to_itself));
     // A new core runs the session itself, so the person decides on its build.
     fs::path kept;
     if (!s->may_hand_over(fs::absolute(core), by, &kept, said)) return false;
@@ -306,8 +301,6 @@ void Desk::does(const msg::HandOver& m, loom::Mail& mail) {
 
 void Desk::does(const msg::Shutdown& m, loom::Mail& mail) {
   const std::string by = _s->who(mail.sender());
-  if (!_s->may_end(mail.sender()))
-    return (void)mail.answer(loom::Refused{"only a person of this session ends it: a guest with \"person\": true in guests.json. Ask them, with `post`"});
   _s->note("", "asked to end by " + by + (m.why.empty() ? std::string(", saying nothing of why") : ": " + m.why), false);
   _s->quit();
   (void)mail.answer(loom::Result{"the session ends after this turn; what each piece keeps is put down first"});

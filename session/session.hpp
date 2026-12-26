@@ -609,15 +609,8 @@ public:
   }
   /// What of it is written down.
   void keep_turned_away(who::Rule rule, loom::WeaveId sender);
-  /// Whether the sender is a person, as the guests file says; and their name.
-  bool person(loom::WeaveId sender, std::string* name);
-  /// Whether the sender may end the session: a person; or anyone, where the guests file names no person.
-  bool may_end(loom::WeaveId sender);
   /// Whether the core that runs is this one, by its build.
   bool runs_core(const fs::path& core) const;
-  /// Why the sender may not name this path, or nothing. A person names what they like; anybody else one on this PC. One that
-  /// came by a pass is told of a `library` that is none no more than of one that is not there.
-  std::string not_to_be_named(loom::WeaveId sender, const std::string& path, bool library);
   /// A path that is not on a disk here, which only a person names, is looked for on a thread of its own, as another PC may
   /// take long to answer or never do. `then` is done in the session's turn once it is there, and says what came of it. The
   /// name under which the desk hears of that (`Answered`).
@@ -633,9 +626,7 @@ public:
   void change_live(const msg::ChangeLive& m, const std::string& by, std::string* said, bool* ok);
   void end_live(const msg::EndLive& m, const std::string& by, std::string* said, bool* ok);
   /// The folder of an application goes elsewhere (move.cpp). What its answer waits for, or nothing and why.
-  std::string ask_move(const msg::Move& m, const std::string& who, bool person, std::string* words);
-  /// Whether the sender is a guest from an account of its own, which may see less of this PC than the session does.
-  bool by_a_pass(loom::WeaveId sender);
+  std::string ask_move(const msg::Move& m, const std::string& who, const who::Standing& as, std::string* words);
   bool hold_back(const std::string& name, const std::string& by, const std::string& why, std::string* words);
   /// The hold this name is under, or null.
   const HeldBack* held_back(const std::string& name) const;
@@ -655,12 +646,12 @@ public:
   std::string may_say(loom::WeaveId id) const;
 
   // ---- root (root.cpp), and what is decided there (decide.cpp) ----
-  bool open_root(loom::WeaveId sender, msg::RootOpens* out, std::string* words);
+  bool open_root(const std::string& by, msg::RootOpens* out, std::string* words);
   /// Where there is no root, the person is asked in the dialog whether a hold or a denial is lifted.
-  bool ask_lift(loom::WeaveId sender, const std::string& name, std::string* words);
+  bool ask_lift(const std::string& by, const std::string& name, std::string* words);
   void lift_answered(int question, bool yes);
   /// Whether programs' presses in the dialog are taken, said by a guest (living.Presses). False: `words` say why not.
-  bool presses(loom::WeaveId sender, const std::string& how, std::string* words);
+  bool presses(const std::string& by, const std::string& how, std::string* words);
   void take_presses(bool yes, const std::string& by, std::string* words);
   /// What root's line would do, in words; false when it can do nothing, and then why, and what would.
   bool root_would(RootLine::What what, const std::string& name, const std::string& rule, std::string* does, std::string* right) const;
@@ -674,16 +665,16 @@ public:
 
   // ---- what is installed (apps.cpp) ----
   /// Unpack this .zip, on a thread of its own, and put in what is in it: what came of it is said under `key`, as an
-  /// Answered. `person`: who asks may decide for the person. False, and why, when it is not begun.
-  bool take(const std::string& zip, const std::string& by, bool person, std::string* key, std::string* words);
+  /// Answered. `as`: how who asks stands. False, and why, when it is not begun.
+  bool take(const std::string& zip, const std::string& by, const who::Standing& as, std::string* key, std::string* words);
   bool launch(const std::string& name, const std::string& by, std::string* words);
   bool go_back(const std::string& name, bool as_it_was, const std::string& by, std::string* words);
   bool drop(const std::string& name, bool keep, bool delete_kept, std::string* words);
   msg::Apps look_apps(const std::string& name);
   /// Fetch what a list calls so, or what lies at this address, and put it in as `take` does (get.cpp).
-  bool get(const std::string& asked, const std::string& by, bool person, loom::WeaveId asker, std::string* key, std::string* words);
+  bool get(const std::string& asked, const std::string& by, const who::Standing& as, loom::WeaveId asker, std::string* key, std::string* words);
   /// Ask of all that was fetched whether there is a newer one. What comes of it is words, under `key`, and nothing else.
-  bool look_for_newer(const std::string& by, bool person, std::string* key, std::string* words);
+  bool look_for_newer(const std::string& by, const who::Standing& as, std::string* key, std::string* words);
   /// Whether this is what is installed under that name, but with other files beside it, and nobody would be asked.
   bool has_other_files(const msg::Load& m) const;
   /// What is called so here, as it is written: names that differ in case alone are one.
@@ -785,7 +776,7 @@ private:
   void go_on_with_apps(); ///< after: what waited for the person asks again
   void close_ended();   ///< those that asked to quit, as by `close`
   void apps_turn();     ///< what was unpacked is put in; of what nobody allowed nothing is left
-  bool put_in(apps::Unpacked u, const std::string& by, bool person, std::string* words);
+  bool put_in(apps::Unpacked u, const std::string& by, const who::Standing& as, std::string* words);
   bool bring_in(const std::string& name, const std::string& by, std::string* words); ///< its next version, in place of the one there is
   bool is_next(const std::string& name, const fs::path& file) const; ///< whether that is what this library is
   bool is_installed(const std::string& name, const fs::path& file) const;
@@ -919,7 +910,8 @@ private:
   /// A .zip that is being unpacked, and before that fetched when it has a `repo`; or only words that are fetched.
   struct Taking {
     std::string key, by, zip, repo;
-    bool person = false, only_looks = false, by_address = false; ///< `by_address`: which a person named, and no list
+    who::Standing as;
+    bool only_looks = false, by_address = false; ///< `by_address`: which a person named, and no list
     apps::Unpacked got;
     std::optional<places::Release> release;
     bool is_newest = false; ///< it is here already, and there is no newer one

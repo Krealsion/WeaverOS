@@ -168,14 +168,14 @@ std::string Session::was_closed(const std::string& name) {
 
 // ---- putting in ----
 
-bool Session::take(const std::string& zip, const std::string& by, bool person, std::string* key, std::string* words) {
+bool Session::take(const std::string& zip, const std::string& by, const who::Standing& as, std::string* key, std::string* words) {
   if (zip.find("://") != std::string::npos) return *words = zip + " is no file on this PC. `get` fetches an application from GitHub, by its name or the address of its page; what another place has, your browser saves, and `take` puts it in", false;
   std::error_code bad;
   const fs::path file = fs::absolute(path_of(zip), bad);
   // The last place is a person's: were all of them an agent's, over and over, nobody else could put anything in.
-  if (_taking.size() >= (person ? most_taking : most_taking - 1)) return *words = std::format("{} are being unpacked already; ask again in a moment", _taking.size()), false;
+  if (_taking.size() >= (who::may(who::Rule::take_last_place, as) ? most_taking : most_taking - 1)) return *words = std::format("{} are being unpacked already; ask again in a moment", _taking.size()), false;
   auto t = std::make_unique<Taking>();
-  t->key = *key = std::format("take-{}", _next_taking++), t->by = by, t->person = person, t->zip = utf8(file.filename());
+  t->key = *key = std::format("take-{}", _next_taking++), t->by = by, t->as = as, t->zip = utf8(file.filename());
   // Not in the session's turn: all the windows would stand still for a large one, and for a PC that does not answer.
   t->thread = std::jthread([this, file, to = t.get()](std::stop_token stop) {
     try {
@@ -193,7 +193,7 @@ bool Session::take(const std::string& zip, const std::string& by, bool person, s
   return true;
 }
 
-bool Session::put_in(apps::Unpacked u, const std::string& by, bool person, std::string* words) {
+bool Session::put_in(apps::Unpacked u, const std::string& by, const who::Standing& as, std::string* words) {
   const auto no = [&](std::string why) { return _apps.leave(u), *words = std::move(why), false; };
   const std::string name = u.name;
   const apps::Version v = u.version;
@@ -219,10 +219,10 @@ bool Session::put_in(apps::Unpacked u, const std::string& by, bool person, std::
     return *words = there + ". " + *words, ok;
   }
   if (had && _apps.there(*had, had->before) && had->before.sum == v.sum) return _apps.leave(u), go_back(name, false, by, words);
-  if (had && had->now && !person) {
-    if (had->denied == v.build) return no("the person said no to this build of '" + name + "'. They can `take` it themselves, should they want it after all");
+  if (had && had->now) {
+    if (had->denied == v.build && !who::may(who::Rule::take_what_was_refused, as)) return no(who::no(who::Rule::take_what_was_refused, name));
     // The person is asked about code. Were only what lies beside it another, nobody would be asked.
-    if (rule && rule->may_run && rule->content_id == v.build) return no("its code is the one '" + name + "' has, and only its files are others. Nobody would be asked about those, so a person of this session has to `take` it");
+    if (rule && rule->may_run && rule->content_id == v.build && !who::may(who::Rule::take_other_files, as)) return no(who::no(who::Rule::take_other_files, name));
   }
 
   std::string why;
@@ -463,14 +463,14 @@ void Session::apps_turn() {
     const bool fetched = !t->repo.empty();
     if (t->only_looks || t->is_newest) ok = true, words = t->got.why;
     else if (!t->got.why.empty()) words = (fetched ? "" : t->zip + " could not be taken: ") + t->got.why;
-    else ok = put_in(std::move(t->got), t->by, t->person, &words);
+    else ok = put_in(std::move(t->got), t->by, t->as, &words);
     if (t->is_newest) came_from(t->release->name, *t->release);
     if (ok && t->by_address) {
       const std::string name = t->release->name;
       _by_address.insert_or_assign(name, *t->release);
       if (const apps::App* a = _apps.named(name); a && a->now && !a->next) add_place(*a); // it was here already
     }
-    if (ok && fetched && t->person && request_named(t->release->name)) words = is_here(*t);
+    if (ok && fetched && who::is(who::Who::person, t->as) && request_named(t->release->name)) words = is_here(*t);
     if (!ok) note("", t->by + (fetched ? " asked for " : " asked to put in ") + log::as_said(short_of(t->zip, 80)) + ": " + words, false);
     tell(_desk_id, Answered{t->key, ok, words});
   }
@@ -637,9 +637,8 @@ void answer(loom::Mail& mail, bool ok, const std::string& words) {
 } // namespace
 
 void Desk::does(const msg::Take& m, loom::Mail& mail) {
-  std::string key, words = _s->not_to_be_named(mail.sender(), m.path, false);
-  if (!words.empty()) return answer(mail, false, words);
-  if (!_s->take(m.path, _s->who(mail.sender()), _s->may_end(mail.sender()), &key, &words)) return answer(mail, false, words);
+  std::string key, words;
+  if (!_s->take(m.path, _s->who(mail.sender()), _s->standing(mail.sender()), &key, &words)) return answer(mail, false, words);
   _awaiting.emplace_back(key, mail.defer_answer());
 }
 
@@ -650,23 +649,18 @@ void Desk::does(const msg::Launch& m, loom::Mail& mail) {
 }
 
 void Desk::does(const msg::Move& m, loom::Mail& mail) {
-  // The answer says which folders there are, and what is written in files.
-  if (_s->by_a_pass(mail.sender()) && !_s->may_end(mail.sender())) return answer(mail, false, "where things are on this PC is not for a guest from another account to ask");
   std::string words;
-  const std::string key = _s->ask_move(m, _s->who(mail.sender()), _s->may_end(mail.sender()), &words);
+  const std::string key = _s->ask_move(m, _s->who(mail.sender()), _s->standing(mail.sender()), &words);
   if (key.empty()) return answer(mail, false, words);
   _awaiting.emplace_back(key, mail.defer_answer());
 }
 void Desk::does(const msg::Back& m, loom::Mail& mail) {
-  // What was done since then is lost by it, and is the person's. Where the guests file names none, whoever is here is.
-  if (m.as_it_was && !_s->may_end(mail.sender())) return answer(mail, false, "--as-it-was takes what was done since then away, so a person of this session says it. Ask them, with `post`; without it, `back` is anybody's");
   std::string words;
   const bool ok = _s->go_back(m.name, m.as_it_was, _s->who(mail.sender()), &words);
   answer(mail, ok, words);
 }
 
 void Desk::does(const msg::Drop& m, loom::Mail& mail) {
-  if (!_s->may_end(mail.sender())) return answer(mail, false, "only a person of this session takes an application out, since what it kept and what they decided about it are theirs. `close " + m.name + "` closes it; ask them for the rest, with `post`");
   std::string words;
   const bool ok = _s->drop(m.name, m.keep, m.delete_kept, &words);
   answer(mail, ok, words);

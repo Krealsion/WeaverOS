@@ -133,34 +133,6 @@ void Session::keep_turned_away(who::Rule rule, loom::WeaveId sender) {
   if (rule == who::Rule::open_root) root_log().write(local_time(), "root", "TURNED AWAY: " + who(sender) + " asked for root, and is no person of this session", true);
 }
 
-bool Session::person(loom::WeaveId sender, std::string* name) {
-  std::string kind, writer;
-  if (!space_of(sender, &kind, name, &writer) || kind != "guests") return false;
-  read_guests(true);
-  const auto g = _guests.find(*name);
-  return g != _guests.end() && g->second.person;
-}
-
-bool Session::may_end(loom::WeaveId sender) {
-  std::string name;
-  return person(sender, &name) || std::ranges::none_of(_guests, [](const auto& g) { return g.second.person; });
-}
-
-bool Session::by_a_pass(loom::WeaveId sender) {
-  std::string kind, name, writer;
-  if (!space_of(sender, &kind, &name, &writer) || kind != "guests") return false;
-  const auto g = _guests.find(name);
-  return g != _guests.end() && !g->second.fingerprint.empty();
-}
-
-std::string Session::not_to_be_named(loom::WeaveId sender, const std::string& path, bool library) {
-  std::string name;
-  if (!on_a_disk_here(path) && !person(sender, &name))
-    return "a path is on a disk of this PC, such as C:\\pieces\\counter.dll, and '" + path + "' is not: only a person names another";
-  if (library && !path.empty() && by_a_pass(sender) && !is_library(path_of(path))) return "there is no library at " + path + " that can be loaded";
-  return {};
-}
-
 std::string Session::look_first(std::string library, std::string folder, std::function<bool(std::string*)> then) {
   auto l = std::make_unique<Looking>();
   const std::string key = l->key = std::format("look-{}", _next_looking++);
@@ -221,10 +193,8 @@ std::string Session::under_way(const std::string& name) const {
 }
 
 void Desk::does(const msg::Hold& m, loom::Mail& mail) {
-  std::string by, words;
-  if (!_s->person(mail.sender(), &by))
-    return (void)mail.answer(loom::Refused{"only a person of this session holds an agent: a guest with \"person\": true in guests.json"});
-  if (!_s->hold_back(m.name, by, m.why, &words)) return (void)mail.answer(loom::Refused{words});
+  std::string words;
+  if (!_s->hold_back(m.name, _s->who(mail.sender()), m.why, &words)) return (void)mail.answer(loom::Refused{words});
   (void)mail.answer(loom::Result{words});
 }
 

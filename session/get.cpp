@@ -56,13 +56,12 @@ std::string another_than_said(const apps::Unpacked& u, const places::Release& r)
 std::string and_nothing(std::string why) { return why += why.ends_with('.') || why.ends_with('?') ? " Nothing was changed" : ". Nothing was changed"; }
 } // namespace
 
-bool Session::get(const std::string& asked, const std::string& by, bool person, loom::WeaveId asker, std::string* key, std::string* words) {
+bool Session::get(const std::string& asked, const std::string& by, const who::Standing& as, loom::WeaveId asker, std::string* key, std::string* words) {
   const auto no = [&](std::string why) { return *words = std::move(why), false; };
   const bool by_address = asked.find_first_of("/:.") != std::string::npos;
   std::string name, repo;
   if (by_address) {
     if (asked.size() > 4 && same_name(asked.substr(asked.size() - 4), ".zip")) return no("`take` puts in a .zip that is on this PC, and `get` fetches what the list has, by its name");
-    if (!person) return no("a person of this session names an address that is not in the list, since one can carry words out. `apps` has what `get` takes by name; ask them for others, with `post`");
     if (repo = places::repo_of(asked, words); repo.empty()) return false;
   } else {
     name = as_written(asked);
@@ -81,10 +80,10 @@ bool Session::get(const std::string& asked, const std::string& by, bool person, 
     return no("'" + name + "' was denied by the person of this session. To take that back: " + (RootPipe::there ? "`root`, yes to Windows, and there `lift " + name + "`" : "`lift " + name + "`") + ". Then `get " + name + "` asks anew");
   if (said_no_to(name, "", by, words)) return false;
   if (std::ranges::any_of(_taking, [&](const auto& t) { return !t->repo.empty() && places::same_repo(t->repo, repo); })) return no((name.empty() ? places::shown(repo) : "'" + name + "'") + " is being fetched already");
-  if (_taking.size() >= (person ? most_taking : most_taking - 1)) return no(std::format("{} are being put in already; ask again in a moment", _taking.size()));
+  if (_taking.size() >= (who::may(who::Rule::get_last_place, as) ? most_taking : most_taking - 1)) return no(std::format("{} are being put in already; ask again in a moment", _taking.size()));
 
   auto t = std::make_unique<Taking>();
-  t->key = *key = std::format("take-{}", _next_taking++), t->by = by, t->person = person, t->zip = name.empty() ? places::shown(repo) : name, t->repo = repo, t->by_address = by_address, t->asker = asker, t->tell_at = now_ms() + 1500;
+  t->key = *key = std::format("take-{}", _next_taking++), t->by = by, t->as = as, t->zip = name.empty() ? places::shown(repo) : name, t->repo = repo, t->by_address = by_address, t->asker = asker, t->tell_at = now_ms() + 1500;
   const apps::App* a = _apps.named(name);
   // What there is now, as it is while this is asked.
   const std::string has = a && a->now ? a->now.version : "", sum = a && a->now && _apps.there(*a, a->now) ? a->now.sum : "";
@@ -119,7 +118,7 @@ bool Session::get(const std::string& asked, const std::string& by, bool person, 
   return true;
 }
 
-bool Session::look_for_newer(const std::string& by, bool person, std::string* key, std::string* words) {
+bool Session::look_for_newer(const std::string& by, const who::Standing& as, std::string* key, std::string* words) {
   struct Has {
     std::string name, version, sum, repo;
   };
@@ -133,9 +132,9 @@ bool Session::look_for_newer(const std::string& by, bool person, std::string* ke
   }
   const std::string rest = along + (by_hand.empty() ? "" : "\n" + by_hand + ": put in by hand, so nobody here knows where a newer one would be");
   if (all.empty()) return *words = (rest.empty() ? "Nothing is installed yet. `apps` shows what can be had." : "Nothing you have has a newer one to look for." + rest), true; // which is an answer, and nothing went wrong
-  if (_taking.size() >= (person ? most_taking : most_taking - 1)) return *words = "something is being put in; ask again in a moment", false;
+  if (_taking.size() >= (who::may(who::Rule::get_last_place, as) ? most_taking : most_taking - 1)) return *words = "something is being put in; ask again in a moment", false;
   auto t = std::make_unique<Taking>();
-  t->key = *key = std::format("take-{}", _next_taking++), t->by = by, t->person = person, t->only_looks = true;
+  t->key = *key = std::format("take-{}", _next_taking++), t->by = by, t->as = as, t->only_looks = true;
   t->thread = std::jthread([all = std::move(all), rest, to = t.get(), there = places::GitHub(_options.stand_in)](std::stop_token stop) {
     std::string out;
     int newer = 0;
@@ -198,7 +197,8 @@ std::string Session::offer_words(const std::string& name) const {
 void Desk::does(const msg::Get& m, loom::Mail& mail) {
   std::string key, words;
   const std::string by = _s->who(mail.sender());
-  const bool person = _s->may_end(mail.sender()), begun = m.name.empty() ? _s->look_for_newer(by, person, &key, &words) : _s->get(m.name, by, person, mail.sender(), &key, &words);
+  const who::Standing as = _s->standing(mail.sender());
+  const bool begun = m.name.empty() ? _s->look_for_newer(by, as, &key, &words) : _s->get(m.name, by, as, mail.sender(), &key, &words);
   if (!begun) return (void)mail.answer(loom::Refused{words});
   if (key.empty()) return (void)mail.answer(loom::Result{words});
   _awaiting.emplace_back(key, mail.defer_answer());

@@ -457,16 +457,16 @@ std::unique_ptr<Session::Moving> Session::plan_move(const std::string& asked, co
   return m;
 }
 
-std::string Session::ask_move(const msg::Move& asked, const std::string& who, bool person, std::string* words) {
+std::string Session::ask_move(const msg::Move& asked, const std::string& who, const who::Standing& as, std::string* words) {
   std::shared_ptr<Moving> m = plan_move(asked.name, asked.to, words);
   if (!m) return {};
-  m->person = person;
-  return look_apart([m](std::stop_token stop) { m->look(stop); }, [this, m, asked, who, person](std::string* said) {
+  m->person = who::may(who::Rule::move_theirs, as);
+  return look_apart([m](std::stop_token stop) { m->look(stop); }, [this, m, asked, who, may = who::may(who::Rule::move_now, as)](std::string* said) {
     std::string rows = m->first() + "\n";
     for (const std::string& row : m->all()) rows += row + "\n";
     Shown& shown = _moves_shown[who];
     const bool seen = shown.mark == m->mark() && now_ms() - shown.at < shown_for;
-    if (asked.now && !person) return *said = rows + "Nothing is done: that is a person's to say. They type it themselves, with `now` at its end", false;
+    if (asked.now && !may) return *said = rows + who::no(who::Rule::move_now), false;
     if (asked.now && seen) {
       shown = {};
       std::string why;

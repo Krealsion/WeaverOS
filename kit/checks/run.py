@@ -150,6 +150,9 @@ def environment(folder, name, ports):
     if system.WINDOWS:
         env.update(TEMP=tmp, TMP=tmp, USERPROFILE=home, LOCALAPPDATA=os.path.join(home, "AppData", "Local"), APPDATA=os.path.join(home, "AppData", "Roaming"),
                    HOMEDRIVE=os.path.splitdrive(home)[0], HOMEPATH=os.path.splitdrive(home)[1])
+        # Microsoft's tools lend their helpers to every other build of the same account. What a check has begun is ended with it, and
+        # took them away under somebody else's build ("Child node exited prematurely"). So each has its own, and lends none.
+        env.update(MSBUILDDISABLENODEREUSE="1", _MSPDBSRV_ENDPOINT_="weaveros-%d-%s" % (os.getpid(), name))
     else:
         env.update(TMPDIR=tmp)
     return env

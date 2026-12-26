@@ -16,6 +16,14 @@ project(weaveros VERSION 0.1.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
+# Nothing here is a C++ module, and to look for them each file would be read once more before it is compiled. Nor is anything in an
+# application that stands on this; one that has some says `set(CMAKE_CXX_SCAN_FOR_MODULES ON)`.
+if(NOT DEFINED CMAKE_CXX_SCAN_FOR_MODULES)
+  set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
+  if(NOT PROJECT_IS_TOP_LEVEL)
+    set(CMAKE_CXX_SCAN_FOR_MODULES OFF PARENT_SCOPE)
+  endif()
+endif()
 set(CMAKE_POSITION_INDEPENDENT_CODE ON) # the session is a library, and all it is made of goes into it
 option(WEAVEROS_REPEATABLE "The same source gives the same programs, byte for byte: with no time in them, and no name of who built them" OFF)
 if(WEAVEROS_REPEATABLE AND MSVC)

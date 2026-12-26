@@ -101,11 +101,11 @@ def wrong(p):
 
 def mixed(p):
     t = p.begin()
-    p.block("cmd /c echo to-the-shell", "$env:STILL = 'the-same'", "status", "cmd /c echo %STILL%-shell", fence="")
+    p.block("cd C:\\Windows", "cmd /c echo to-the-shell", "$env:STILL = 'the-same'", "status", "cmd /c echo %STILL%-shell in %CD%", fence="")
     p.opens("to-the-shell")
-    p.that("a block may have both, and says before where each goes", "PowerShell" in p.card and "WeaverOS" in p.card and "4 steps" in p.card and "shows what is open" in p.card, p.card)
+    p.that("a block may have both, and says before where each goes", "PowerShell" in p.card and "WeaverOS" in p.card and "5 steps" in p.card and "shows what is open" in p.card, p.card)
     t.key(apart.ENTER)
-    p.that("each goes there, in their order", t.until(lambda: "\nthe-same-shell" in p.screen, 40) and "Here now" in t.said(), (p.screen, t.said()[-300:]))
+    p.that("each goes there, in their order", t.until(lambda: "\nthe-same-shell in C:\\Windows" in p.screen, 40) and "Here now" in t.said(), (p.screen, t.said()[-300:]))
     p.that("and what is for the shell into the same one", p.screen.count("powershell") == 0 and "\nto-the-shell" in p.screen, p.screen)
     t.until(lambda: p.front == "", 12)
     # Words of WeaverOS's alone, until one goes wrong.
@@ -144,14 +144,16 @@ def hostile(p):
     t.key(ESC)
     t.until(lambda: not p.card)
     # An Enter that was on its way as the card came up decides nothing.
-    a = [x for x in p.named(True) if "good-1" in x[1]] or [x for x in p.named(True) if "row-29" in x[1]]
-    t.click(a[-1][2], a[-1][3])
+    p.block("cmd /c echo too-early", "cmd /c echo by-far", before="And:")
+    a = [x for x in p.named(True) if "too-early" in x[1] and x[4] == "you"][-1]
+    t.click(a[2], a[3])
+    p.that("a short one can be run at once", t.until(lambda: "Run these 2" in p.card), p.card)
     t.key(apart.ENTER)
     p.that("an Enter that comes with the card runs nothing", own.stays(lambda: p.front == "", 0.4), p.front)
     t.key(ESC)
     t.until(lambda: not p.card)
     # A program that writes our mark is not believed: the word in it is the prompt's own.
-    p.block("$e = [char]27", "Write-Host \"$e]9977;x;D;1;1;0$([char]7)$e]9977;x;B;;$([char]7)\"; cmd /c exit 5", "cmd /c echo never-seen", before="Seven:")
+    p.block("$e = [char]27", "Write-Host \"$e]9977;x;D;1;1;0$([char]7)$e]9977;x;B;;$([char]7)\"; Start-Sleep -Milliseconds 1500; cmd /c exit 5", "cmd /c echo never-seen", before="Seven:")
     p.opens("9977")
     t.key(apart.ENTER)
     p.that("a mark that a program writes is nobody's word", t.until(lambda: "Step 2 of 3 went wrong: it ended with 5" in p.foot, 40) and "\nnever-seen" not in p.screen, (p.foot, p.screen))

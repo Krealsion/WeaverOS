@@ -158,6 +158,7 @@ def given(p):
     p.live("later", "1")
     p.that("and one that it falls by a moment later goes as before", until(lambda: p.value("later") == "0" and p.value("count") == "7", 6), p.live()[-300:])
 
+    time.sleep(3.3)  # what was changed live just now is held to be the cause of a fall, and this one shall not be
     p.s.guest("do", "lively", "press:B")  # it goes on with that itself; the next one, made of what it keeps, does not
     p.that("it keeps something that it could not begin with", until(lambda: p.value("shelf") == "99", 5), p.value("shelf"))
     p.s.guest("do", "lively", "press:T")

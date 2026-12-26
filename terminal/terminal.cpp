@@ -647,11 +647,11 @@ void Terminal::step(double dt) {
 
   const bool ctrl = input.ctrl() && !input.alt();
   // While a menu is open all keys are its own, and in the step in which it closes too: the one that closed it, or chose in it, is for
-  // nothing else. Then they go back to who had them.
+  // nothing else. Then they go back to who had them; while places are edited, or over a block, that is neither the line nor a place.
   const bool menu = _back->menu() || std::ranges::any_of(_in, [](const auto& each) { return each.second.view->menu_open(); });
   const bool keys_of_menu = menu || _menu_was;
   one_key_a_step(menu);
-  if (!menu && std::exchange(_menu_was, menu) && (_keys_were == arrangement().you() || _in.contains(_keys_were))) {
+  if (!menu && std::exchange(_menu_was, menu) && !covered && !_drag && !_edit && !_block && (_keys_were == arrangement().you() || _in.contains(_keys_were))) {
     const auto at = _in.find(_keys_were);
     if (at == _in.end() ? !_line->focused() && _front < 0 && std::ranges::none_of(_in, [](const auto& each) { return each.second.view->has_keys(); }) : at->second.view->nobody_has_keys()) go_to(_keys_were);
   }

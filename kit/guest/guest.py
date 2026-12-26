@@ -280,6 +280,9 @@ def parser():
     po.add_argument("to")
     po.add_argument("text", nargs="+")
     po.add_argument("--about", default="", help="the conversation it is in; anyone may read one whole")
+    po.add_argument("--alert", action="store_true", help="it cannot wait until they look: their terminal shows it over whatever they do, if they let you. For what they have to know now")
+    al = sub.add_parser("alerts", help="the alerts that you sent, each with when it was seen, and those for you")
+    al.add_argument("--wait", type=int, metavar="N", help="wait until alert N was seen, say when, and end; `--timeout` says how long at most")
     ml = sub.add_parser("mail", help="the letters you may read since --since, or a conversation whole")
     ml.add_argument("--since", type=int, default=0)
     ml.add_argument("--about", default="")
@@ -483,9 +486,21 @@ def run(c, args):
             if x["from"].lower() != me:  # one's own are taken with them, and are no news
                 print(letter_text(x))
         print("(answer with `post <name> \"<words>\"`: nothing else reaches them. Wait again to hear the next.)")
+    elif args.command == "alerts":
+        try:
+            a = c.call("living.mail.LookAlerts", {"hears": args.wait is not None, "tag": 0}, role="living.mail", timeout=t)
+        except (client.NotAnswered, client.SendRefused, client.DispatchRefused, client.UnknownShape) as e:
+            print("not answered: %s" % e, file=sys.stderr)
+            sys.exit(1)
+        if args.wait is not None:
+            sys.exit(wait_for_seen(c, args.wait, a["all"], t))
+        for x in a["all"]:
+            print("#%d %s  %s -> %s: %s  [%s]" % (x["n"], x["at"], x["from"], x["to"], x["text"].split("\n")[0][:80], "seen " + x["seen"] if x["seen"] else "not seen yet"))
+        if not a["all"]:
+            print("(no alerts%s)" % (": " + a["words"] if a["words"] else ""))
     elif args.command in ("post", "mail"):
         if args.command == "post":
-            shape = "living.mail.Post"
+            shape = "living.mail.PostAlert" if args.alert else "living.mail.Post"
             fields = {"to": args.to, "about": args.about, "text": " ".join(args.text), "tag": 0}
         else:
             shape, fields = "living.mail.Take", {"since": args.since, "about": args.about, "tag": 0}
@@ -508,6 +523,26 @@ def run(c, args):
                 print("(no letters%s%s)" % (" on %s" % args.about if args.about else "", " since then" if args.since > 0 else ""))
             print("(next: --since %d)" % a["next"])
     return 0
+
+
+def wait_for_seen(c, n, all_, seconds):
+    """Say when alert `n` was seen by each whom it names: 0, or 1 when that was not within the time."""
+    of = {x["to"].lower(): x["seen"] for x in all_ if x["n"] == n}
+    if not of:
+        print("there is no alert %d of yours: `alerts` lists them" % n, file=sys.stderr)
+        return 1
+    until = time.monotonic() + seconds
+    while not all(of.values()) and time.monotonic() < until:
+        c.poll(min(5.0, max(0.1, until - time.monotonic())))
+        while c.unsolicited:
+            shape, _, fields = c.decode(c.unsolicited.popleft().payload)
+            if shape == "living.mail.AlertSeen" and fields["n"] == n:
+                of[fields["by"].lower()] = fields["at"]
+        if c.channel.closed:
+            raise Disconnected("the session closed its door")
+    for who, seen in of.items():
+        print("alert %d: %s" % (n, "%s saw it, %s" % (who, seen) if seen else "%s has not seen it yet" % who))
+    return 0 if all(of.values()) else 1
 
 
 def someone_text(x, whole):

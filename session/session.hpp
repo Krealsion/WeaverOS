@@ -267,11 +267,14 @@ private:
 class Mail : public loom::WeaveBase<
                  Mail, zen::msg::Held,
                  loom::Accept<mail::Post, mail::Take, mail::Unread, mail::Hand, mail::Taken,
-                              mail::Listen, Settle>,
-                 loom::Emit<mail::Posted, mail::Letters, mail::Kept, mail::Handed, mail::Listening, mail::Arrived, Settle>> {
+                              mail::Listen, mail::PostAlert, mail::LookAlerts, mail::SeeAlert, Settle>,
+                 loom::Emit<mail::Posted, mail::Letters, mail::Kept, mail::Handed, mail::Listening, mail::Arrived, mail::Alerts, mail::AlertCame, mail::AlertSeen, Settle>> {
 public:
   explicit Mail(Session* s) : _s(s) {}
   void on(const mail::Post& m, loom::Mail& mail);
+  void on(const mail::PostAlert& m, loom::Mail& mail);
+  void on(const mail::LookAlerts& m, loom::Mail& mail);
+  void on(const mail::SeeAlert& m, loom::Mail& mail);
   void on(const mail::Take& m, loom::Mail& mail);
   void on(const mail::Unread& m, loom::Mail& mail);
   void on(const mail::Hand& m, loom::Mail& mail);
@@ -283,6 +286,7 @@ private:
   /// A letter kept, its writer not yet told: those who hear of it say first who they brought it to.
   struct Telling {
     std::int64_t tag = 0;
+    bool alert = false;
     std::string from, to;
     std::vector<std::string> nobody; ///< the names in `to` that nobody has here
     std::vector<mail::Taken> taken;
@@ -290,10 +294,14 @@ private:
     loom::WeaveId reply_to;
     std::uint64_t correlation = 0;
   };
+  void keep(const mail::Post& m, bool alert, loom::Mail& mail);
+  /// To those of these names that want to hear of alerts.
+  template <class M> void tell_of_alert(const std::vector<std::string>& names, const M& m, loom::Mail& mail);
   mail::Posted told(std::int64_t n, const Telling& t) const;
   Session* _s;
   std::map<std::int64_t, Telling> _telling; ///< by the letter's number
   std::map<std::uint64_t, bool> _listening; ///< by the connection that listens; whether that wakes its reader
+  std::set<std::uint64_t> _hears_alerts;    ///< the connections that do
 };
 
 /// The one lock over the shared session, at `living.lock` (turns.cpp; living.hpp says the

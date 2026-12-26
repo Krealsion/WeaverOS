@@ -12,7 +12,9 @@ terminal and the guest tool already use, after the aliases have made common phra
     send @<role> <Shape> [field=value | value]...   a word to whoever holds the role (Loom's own
     ask @<role> <Shape> [field=value | value]...    address grammar); ask waits for the answer. A list is
                                   field=[one "and another"]
-    tell <who>[,<who>] [on <conversation>:] <words>  a letter by the session's mail
+    tell <who>[,<who>] [--alert] [on <conversation>:] <words>  a letter by the session's mail; with --alert it calls them
+                                                     now, over whatever they do, if they let you
+    alerts                                           the alerts you sent, each with when it was seen
     mail [all] [on <conversation>]                   the letters since you last looked
     talk [all | read <note>]                         the talk notes since you last looked
     lock [take <why> | release]                      the shared session's lock
@@ -677,6 +679,8 @@ class Agent(object):
             return self._loom_word(verb, rest, home)
         if verb == "tell":
             return self._tell(rest, home)
+        if verb == "alerts" and not rest:
+            return self._alerts(home)
         if verb == "mail":
             return self.mail(rest, home)
         if verb == "talk":
@@ -763,11 +767,11 @@ class Agent(object):
     # ---- mail -------------------------------------------------------------------------------
 
     def _tell(self, rest, home):
-        m = re.match(r"^(\S+)\s+(?:on\s+([^:]+):\s*)?(.+)$", rest, re.S)
+        m = re.match(r"^(\S+)\s+(--alert\s+)?(?:on\s+([^:]+):\s*)?(.+)$", rest, re.S)
         if not m:
-            raise Said("tell <who>[,<who>] [on <conversation>:] <words>")
-        to, about, text = m.group(1), (m.group(2) or "").strip(), m.group(3).strip()
-        a = self.loom(home).call("living.mail.Post",
+            raise Said("tell <who>[,<who>] [--alert] [on <conversation>:] <words>")
+        to, about, text = m.group(1), (m.group(3) or "").strip(), m.group(4).strip()
+        a = self.loom(home).call("living.mail.PostAlert" if m.group(2) else "living.mail.Post",
                                  {"to": to, "about": about, "text": text, "tag": 0}, "living.mail")
         if not a["ok"]:
             return "refused: " + a["words"]
@@ -776,6 +780,10 @@ class Agent(object):
         real = home == "shared" and os.path.normcase(os.path.abspath(self.shared)) == \
             os.path.normcase(SHARED_HOME)
         return a["words"] + (self._wake(to, about, text) if real else "")
+
+    def _alerts(self, home):
+        a = self.loom(home).call("living.mail.LookAlerts", {"hears": False, "tag": 0}, "living.mail")
+        return "\n".join("#%d %s  %s -> %s: %s  [%s]" % (x["n"], x["at"], x["from"], x["to"], x["text"].split("\n")[0][:80], "seen " + x["seen"] if x["seen"] else "not seen yet") for x in a["all"]) or "no alerts"
 
     def _wake(self, to, about, text):
         """A letter in the shared session is owed to whom it is for: their Claude Code session is

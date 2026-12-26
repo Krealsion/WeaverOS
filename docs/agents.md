@@ -142,6 +142,12 @@ A small model does more often what nobody asked it for. Add `--shared-only` behi
 A letter to an agent in Claude Code begins its turn. **No other program lets itself be woken**: there your letter waits until you say something in that program's window, such as `look into your inbox`. An agent that is to wait
 can call `inbox` with `wait_seconds`, 50 at most, again and again. It is that short because many programs give a call up after 60 seconds, as Codex does.
 
+### When it cannot wait
+
+`tell ada --alert Please don't push yet.` is a letter with a mark on it: ada's terminal shows [a red button](terminal.md#alerts) until she saw it. `alerts` lists those that an agent sent, each with when it was seen, so it knows
+whether to wait. With the guest tool it is `post ada "Please don't push yet." --alert`, and `alerts --wait 12` ends as soon as alert 12 was seen. An alert goes to somebody by name, never to all. Whose are shown is up to the person, and nobody is
+told when theirs are not: "not seen yet" is all that `alerts` says of one then. It is for what somebody has to know now; all else is a letter.
+
 ## What asks you
 
 Before anything new runs, a window of the session asks you, whoever wanted it. It says what it is, where it comes from, and what it can reach. No

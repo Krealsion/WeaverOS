@@ -88,6 +88,11 @@ bool PostOffice::ready() {
       l.from = text_of(row, "from"), l.to = text_of(row, "to"), l.about = text_of(row, "about");
       l.text = text_of(row, "text"), l.at = text_of(row, "at");
       if (l.n > _last) _last = l.n;
+      if (const zen::Kept* seen = row.find("alert"); seen && seen->map()) {
+        auto& by = _alerts[l.n];
+        for (const auto& [name, when] : *seen->map())
+          if (when.as_text()) by[name] = *when.as_text();
+      }
       _letters.push_back(std::move(l));
     }
   }
@@ -95,25 +100,58 @@ bool PostOffice::ready() {
 }
 
 std::int64_t PostOffice::post(const std::string& from, const Post& p, const std::string& at,
-                              std::string* words) {
+                              std::string* words, bool alert) {
   if (!ready()) return *words = _trouble, 0;
   if (names_in(p.to).empty()) return *words = "a letter wants someone to go to (to=, or all)", 0;
   if (p.text.empty()) return *words = "a letter wants words", 0;
   if (p.text.size() > kLongest)
     return *words = "a letter is at most " + std::to_string(kLongest) + " bytes", 0;
+  if (alert && std::ranges::any_of(names_in(p.to), [](const std::string& n) { return same_name(n, "all"); }))
+    return *words = "an alert calls somebody by name, and never all", 0;
   if (p.to.size() > kAround || p.about.size() > kAround)
     return *words = "whom a letter goes to, and what it is about, are at most " + std::to_string(kAround) + " bytes each", 0;
   const Letter l{_last + 1, from, p.to, p.about, p.text, at};
   const std::vector<Letter> before = _letters;
+  const auto alerts_before = _alerts;
   _letters.push_back(l);
-  if (_letters.size() > kKept) _letters.erase(_letters.begin());
+  if (alert) _alerts[l.n];
+  if (_letters.size() > kKept) _alerts.erase(_letters.front().n), _letters.erase(_letters.begin());
   ++_last;
   if (!write(words)) {
-    _letters = before; // the oldest too, which had to go for it
+    _letters = before, _alerts = alerts_before; // the oldest too, which had to go for it
     --_last;
     return 0;
   }
   return l.n;
+}
+
+Alerts PostOffice::alerts(const std::string& reader, std::int64_t tag) const {
+  Alerts out;
+  out.tag = tag;
+  for (const auto& [n, seen] : _alerts) {
+    const Letter* const l = letter(n);
+    if (!l) continue;
+    for (const std::string& who : names_in(l->to)) {
+      if (!same_name(l->from, reader) && !same_name(who, reader)) continue;
+      const auto when = std::ranges::find_if(seen, [&](const auto& each) { return same_name(each.first, who); });
+      out.all.push_back({n, l->from, who, l->about, l->text, l->at, when == seen.end() ? "" : when->second});
+    }
+  }
+  if (out.all.size() > kAlerts) out.all.erase(out.all.begin(), out.all.end() - std::ptrdiff_t(kAlerts));
+  return out;
+}
+
+std::string PostOffice::see(const std::string& reader, std::int64_t n, const std::string& at, std::string* words, bool* first) {
+  *first = false;
+  const Letter* const l = letter(n);
+  const auto alert = _alerts.find(n);
+  if (!l || alert == _alerts.end()) return *words = std::format("letter {} is no alert that is kept here", n), "";
+  if (std::ranges::none_of(names_in(l->to), [&](const std::string& who) { return same_name(who, reader); }))
+    return *words = std::format("alert {} is for {}, and only they can have seen it", n, l->to), "";
+  if (std::ranges::any_of(alert->second, [&](const auto& each) { return same_name(each.first, reader); })) return *words = "", l->from;
+  alert->second[reader] = at;
+  if (!write(words)) return alert->second.erase(reader), "";
+  return *first = true, l->from;
 }
 
 std::int64_t PostOffice::at(const std::string& name) const {
@@ -187,6 +225,10 @@ Letters PostOffice::unread(const std::string& reader, std::int64_t tag) const {
           waiting.erase(waiting.begin(), waiting.end() - said);
     for (std::size_t i = 0; i < waiting.size(); ++i) out.words += (i ? "; " : "") + waiting[i];
   }
+  std::string called; // the alerts of its own that nobody has seen, for who has no other way to hear of it
+  for (const Alert& a : alerts(reader, 0).all)
+    if (same_name(a.from, reader) && !same_name(a.to, reader) && a.seen.empty()) called += std::format("{}#{} by {}", called.empty() ? "" : "; ", a.n, a.to);
+  if (!called.empty()) out.words += (out.words.empty() ? "" : ". ") + ("alerts not seen yet: " + called);
   out.next = cursor(reader);
   return out;
 }
@@ -224,6 +266,11 @@ bool PostOffice::write(std::string* words) const {
     zen::Kept row(zen::Kept::Map{});
     row["n"] = l.n, row["from"] = l.from, row["to"] = l.to, row["about"] = l.about;
     row["text"] = l.text, row["at"] = l.at;
+    if (const auto alert = _alerts.find(l.n); alert != _alerts.end()) {
+      zen::Kept seen(zen::Kept::Map{});
+      for (const auto& [name, when] : alert->second) seen[name] = when;
+      row["alert"] = std::move(seen);
+    }
     rows.push_back(std::move(row));
   }
   all["letters"] = zen::Kept(std::move(rows));

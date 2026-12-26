@@ -31,6 +31,31 @@ ZEN_TEST("a letter is read by those it goes to, by all when to all, and by its w
   ZEN_CHECK_SAME(po.take("linus", {}).letters[0].from, std::string("grace"));
 }
 
+ZEN_TEST("an alert is a letter with a mark, and who wrote it knows when each whom it names has seen it") {
+  Root r;
+  std::string words;
+  bool first = false;
+  {
+    PostOffice po(r.dir);
+    po.post("ada", {"grace", "", "a letter", 0}, "09:00", &words);
+    ZEN_CHECK_SAME(po.post("ada", {"grace, alan", "gate", "do not push yet", 0}, "09:01", &words, true), std::int64_t(2));
+    ZEN_CHECK_SAME(po.take("grace", {}).letters.size(), std::size_t(2)); // both are letters
+    ZEN_CHECK_SAME(po.alerts("grace", 5).all.size(), std::size_t(1));
+    ZEN_CHECK_SAME(po.alerts("grace", 5).all[0].text + " " + po.alerts("grace", 5).all[0].to, std::string("do not push yet grace"));
+    ZEN_CHECK_SAME(po.alerts("ada", 0).all.size(), std::size_t(2)); // one row for each
+    ZEN_CHECK_SAME(po.alerts("linus", 0).all.size(), std::size_t(0));
+    ZEN_CHECK(po.unread("ada", 0).words.ends_with("alerts not seen yet: #2 by grace; #2 by alan"));
+    ZEN_CHECK_SAME(po.see("Grace", 2, "09:05", &words, &first), std::string("ada"));
+    ZEN_CHECK(first && po.see("grace", 2, "09:09", &words, &first) == "ada" && !first); // once
+    ZEN_CHECK(po.see("ada", 2, "09:05", &words, &first).empty() && words == "alert 2 is for grace, alan, and only they can have seen it");
+    ZEN_CHECK(po.see("grace", 1, "09:05", &words, &first).empty() && po.see("grace", 77, "09:05", &words, &first).empty());
+    ZEN_CHECK(po.post("ada", {"grace,all", "", "all of you", 0}, "", &words, true) == 0 && words == "an alert calls somebody by name, and never all");
+  }
+  const PostOffice again(r.dir); // and it is so for a session that begins anew
+  const Alerts a = again.alerts("ada", 0);
+  ZEN_CHECK(a.all.size() == 2 && a.all[0].seen == "09:05" && a.all[1].seen.empty() && again.unread("ada", 0).words.ends_with("alerts not seen yet: #2 by alan"));
+}
+
 ZEN_TEST("a conversation is read whole by anyone who names it") {
   Root r;
   PostOffice po(r.dir);

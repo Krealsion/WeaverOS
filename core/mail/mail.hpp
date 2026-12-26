@@ -28,6 +28,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -54,6 +55,54 @@ struct Posted {
   bool ok = false;
   std::string words;
   ZENGINE_SHAPE(Posted, "living.mail.Posted", 1, ZEN_FIELDS(tag, n, ok, words));
+};
+
+/// The same, with a mark on it: it calls whoever it names, and does not wait until they look. It is a letter all the same, so
+/// one who knows nothing of alerts finds it with the others. Whether it is shown to the person as one is theirs to say, and
+/// their terminal's to do. It goes to somebody by name, never to `all`. Answered by Posted.
+struct PostAlert {
+  std::string to, about, text;
+  std::int64_t tag = 0;
+  ZENGINE_SHAPE(PostAlert, "living.mail.PostAlert", 1, ZEN_FIELDS(to, about, text, tag));
+};
+
+/// The alerts that the asker was sent, and those that it sent, of the letters that are kept: a row for each whom one names.
+/// Answered by Alerts, the oldest first. A guest that `hears` is told from then on, until its connection ends: AlertCame of each
+/// that is for it, and AlertSeen of each that it sent, or that was seen by itself at another terminal. Nobody else is, as one
+/// who knows none of these would take them for somebody's words.
+struct LookAlerts {
+  bool hears = false;
+  std::int64_t tag = 0;
+  ZENGINE_SHAPE(LookAlerts, "living.mail.LookAlerts", 1, ZEN_FIELDS(hears, tag));
+};
+struct Alert {
+  std::int64_t n = 0;                      ///< the letter's number
+  std::string from, to, about, text, at;
+  std::string seen;                        ///< when `to` had seen it, or nothing
+  ZENGINE_SHAPE(Alert, "living.mail.Alert", 1, ZEN_FIELDS(n, from, to, about, text, at, seen));
+};
+struct Alerts {
+  std::int64_t tag = 0;
+  std::vector<Alert> all;
+  std::string words;
+  ZENGINE_SHAPE(Alerts, "living.mail.Alerts", 1, ZEN_FIELDS(tag, all, words));
+};
+
+struct AlertCame {
+  std::int64_t n = 0;
+  std::string from;
+  ZENGINE_SHAPE(AlertCame, "living.mail.AlertCame", 1, ZEN_FIELDS(n, from));
+};
+
+/// From one whom alert `n` names: it was seen. Answered by Posted.
+struct SeeAlert {
+  std::int64_t n = 0, tag = 0;
+  ZENGINE_SHAPE(SeeAlert, "living.mail.SeeAlert", 1, ZEN_FIELDS(n, tag));
+};
+struct AlertSeen {
+  std::int64_t n = 0;
+  std::string by, at;
+  ZENGINE_SHAPE(AlertSeen, "living.mail.AlertSeen", 1, ZEN_FIELDS(n, by, at));
 };
 
 /// The letters after number `since`: with no `about`, those the asker may read (to it, to all, or
@@ -153,7 +202,12 @@ public:
 
   /// Keep a letter from `from`; its number, or 0 with `words` saying why not.
   std::int64_t post(const std::string& from, const Post& p, const std::string& at,
-                    std::string* words);
+                    std::string* words, bool alert = false);
+  /// Those that `reader` was sent, and those it sent; at most the newest `kAlerts`.
+  static constexpr std::size_t kAlerts = 100;
+  Alerts alerts(const std::string& reader, std::int64_t tag) const;
+  /// `reader` has seen alert `n`: who wrote it, or nothing with `words` saying why not. `first`: they had not until now.
+  std::string see(const std::string& reader, std::int64_t n, const std::string& at, std::string* words, bool* first);
   /// `t.since == -1` reads from `reader`'s cursor and moves it (written to the disk).
   Letters take(const std::string& reader, const Take& t);
   /// Past `reader`'s cursor, not moving it; `words` names its letters others have not read.
@@ -179,6 +233,7 @@ private:
   bool write(std::string* words) const;
   std::filesystem::path _folder;
   std::vector<Letter> _letters;
+  std::map<std::int64_t, std::map<std::string, std::string>> _alerts; ///< by number: which of them are one, and who saw it when
   std::vector<std::pair<std::string, std::int64_t>> _cursors; ///< each reader's, by name
   std::int64_t _last = 0;
 };

@@ -31,7 +31,8 @@ python kit/guest/guest.py --as ada read garden
 | `do` | what a player does: `press:`, `hold:`, `release:`, `type:`, `click:` (words or a place), `move:`, `down:` and `up:` (a place), `wheel:` (where the mouse is) |
 | `read`, `picture`, `notes` | the words on its window, a picture of it, what it said and what went wrong |
 | `drive` | `pause`, `play`, `again`, `show` or `step` |
-| `post`, `mail` | letters: to one name, several, or `all`; `vision` and `Vision` are one. The answer says first when nobody has that name; `mail --wait` ends when one comes |
+| `post`, `mail` | letters: to one name, several, or `all`; `vision` and `Vision` are one. The answer says first when nobody has that name; `mail --wait` ends when one comes. `post ... --alert` marks one that cannot wait: whom it names has [a red button](../../docs/terminal.md#alerts) until they saw it |
+| `alerts` | those that you sent, each with when it was seen; `alerts --wait 12` ends once that one was |
 | `store-put`, `store-get`, `store-keys`, `store-drop` | your own private space in the session |
 | `who [<name>]` | who is here, or what one of them is and may say |
 | `log`, `log find <words>`, `show <n>`, `follow`, `note <words>` | the shared log, which every guest reads and may note in; `--of <person>` is a person's own, for them and its readers |

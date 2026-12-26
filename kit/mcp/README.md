@@ -51,7 +51,8 @@ status | read <piece> | do <piece> press:Space "click:Buy" | ...      any ask of
 apps [<name>] | get [<name>] | take <file.zip> | launch|close|back <name>    the person's applications
 send @<role> <Shape> [field=value | value]...    a word to whoever holds the role
 ask @<role> <Shape> [field=value | value]...     the same, waiting for the answer; a list is doing=[press:Space "click:Buy"]
-tell <who>[,<who>|all] [on <conversation>:] <words>
+tell <who>[,<who>|all] [--alert] [on <conversation>:] <words>
+alerts                                           those you sent, each with when it was seen
 mail [all] [on <conversation>]
 talk [all | read <note>] | talk write <title>    with text: a note, to `shared` or committed here
 lock [take <why> | release]

@@ -76,13 +76,42 @@ std::string Session::addressed(const std::string& to, std::vector<std::string>* 
   });
 }
 
-void Mail::on(const mail::Post& m, loom::Mail& mail) {
+void Mail::on(const mail::Post& m, loom::Mail& mail) { keep(m, false, mail); }
+void Mail::on(const mail::PostAlert& m, loom::Mail& mail) { keep({m.to, m.about, m.text, m.tag}, true, mail); }
+
+void Mail::on(const mail::LookAlerts& m, loom::Mail& mail) {
+  std::string kind, name, writer;
+  if (!_s->space_of(mail.sender(), &kind, &name, &writer)) return (void)mail.reply(mail::Alerts{m.tag, {}, unknown});
+  if (m.hears && kind == "guests") {
+    const auto here = _s->connected();
+    std::erase_if(_hears_alerts, [&](std::uint64_t id) { return std::ranges::none_of(here, [&](const auto& c) { return c.first.value == id; }); });
+    _hears_alerts.insert(mail.sender().value);
+  }
+  respond(mail, kind, _s->post_office().alerts(name, m.tag));
+}
+
+template <class M> void Mail::tell_of_alert(const std::vector<std::string>& names, const M& m, loom::Mail& mail) {
+  for (const auto& [id, who] : _s->connected())
+    if (_hears_alerts.contains(id.value) && std::ranges::any_of(names, [&](const std::string& each) { return same_name(each, who); })) (void)mail.as_role(mail::role).send(id, m);
+}
+
+void Mail::on(const mail::SeeAlert& m, loom::Mail& mail) {
+  std::string kind, name, writer, words;
+  if (!_s->space_of(mail.sender(), &kind, &name, &writer)) return (void)mail.reply(mail::Posted{m.tag, 0, false, unknown});
+  const std::string at = now_text();
+  bool first = false;
+  const std::string from = _s->post_office().see(name, m.n, at, &words, &first);
+  respond(mail, kind, mail::Posted{m.tag, from.empty() ? 0 : m.n, !from.empty(), from.empty() ? words : std::format("{} hears that you have seen it", from)});
+  if (first) tell_of_alert({from, name}, mail::AlertSeen{m.n, name, at}, mail);
+}
+
+void Mail::keep(const mail::Post& m, bool alert, loom::Mail& mail) {
   std::string kind, name, writer, words;
   if (!_s->space_of(mail.sender(), &kind, &name, &writer))
     return (void)mail.reply(mail::Posted{m.tag, 0, false, unknown});
-  Telling t{.tag = m.tag, .from = name};
+  Telling t{.tag = m.tag, .alert = alert, .from = name};
   t.to = m.to.size() > mail::PostOffice::kAround ? m.to : _s->addressed(m.to, &t.nobody); // more is refused, and not read first
-  const std::int64_t n = _s->post_office().post(name, {t.to, m.about, m.text, m.tag}, now_text(), &words);
+  const std::int64_t n = _s->post_office().post(name, {t.to, m.about, m.text, m.tag}, now_text(), &words, alert);
   if (n == 0) return respond(mail, kind, mail::Posted{m.tag, 0, false, words});
   // Those who listen hear of it now.
   for (const auto& [id, reader] : _s->connected()) {
@@ -91,6 +120,7 @@ void Mail::on(const mail::Post& m, loom::Mail& mail) {
     if (theirs && reader != name && _listening.contains(id.value))
       (void)mail.as_role(mail::role).send(id, mail::Arrived{n, name, m.about, m.text, kind == "guests" && _s->is_person(name)});
   }
+  if (alert) tell_of_alert(mail::names_in(t.to), mail::AlertCame{n, name}, mail);
   const mail::Kept kept{n, name, t.to, m.about};
   if (mail.as_role(mail::role).publish(kept).recipients == 0)
     return respond(mail, kind, told(n, t));
@@ -152,7 +182,7 @@ void Mail::on(const Settle& m, loom::Mail& mail) {
 }
 
 mail::Posted Mail::told(std::int64_t n, const Telling& t) const {
-  std::string words = std::format("letter {} kept", n);
+  std::string words = std::format("letter {} kept{}", n, t.alert ? ", as an alert; `alerts` says when it was seen" : "");
   // Who it names that is not here now, and was not brought it, finds it when they look.
   std::string nobody, away, asleep, woken;
   const auto connected = _s->connected();

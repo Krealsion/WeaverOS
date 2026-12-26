@@ -153,7 +153,7 @@ told when theirs are not: "not seen yet" is all that `alerts` says of one then. 
 Before anything new runs, a window of the session asks you, whoever wanted it. It says what it is, where it comes from, and what it can reach. No
 guest can answer it, and nothing anyone can say to the session does the same. What runs is what you allowed, byte for byte, or what the one you
 allowed has built anew within the day, when you allowed that. An agent may open, close, look and go back to an older one; it may fetch what
-[the list](your-applications.md) has by its name. It takes nothing out, and undoes nothing that you decided.
+[the list](your-applications.md) has by its name. It takes nothing out, and undoes nothing that you decided. [All that is yours alone](../kit/guest/README.md#what-not-everybody-may-say) stands in one table.
 
 Know as well what that window does not hold:
 

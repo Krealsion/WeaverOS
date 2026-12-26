@@ -51,6 +51,42 @@ refused at once with the words that it waits, and a dialog of the session's own 
 `--timeout 600 approvals wait garden` waits for the answer. In a home started with `--developer`
 nothing waits; that is for a session of your own, to try things in.
 
+## What not everybody may say
+
+The session has one table of it, and refuses what stands there in the same way to every guest it is not for: with why, and with what does instead. What
+is not in it anybody may say.
+
+| To | Is |
+|---|---|
+| take an application out | a person's |
+| end the session | a person's |
+| change what an application keeps while it runs | a person's |
+| take back such a change, or let it stand | a person's |
+| go back to an older version with what was kept back then | a person's |
+| fetch an application by an address, and not by a name of the list | a person's |
+| hold an agent | a person's, by name |
+| open root | a person's, by name |
+| lift a hold or a denial, where that is not root's | a person's, by name |
+| say whether the dialog takes what a program presses in it | a person's, by name |
+| name a path that is on no disk of this PC | a person's, by name |
+| be told of a file that it is there, and is no library | not for one from another account |
+| ask what moving a folder would do | not for one from another account, but a person |
+| move the folder of an application, and not only ask what that would do | a person's |
+| begin the session anew with the core that runs | a person's |
+| put other files beside code that is allowed | a person's |
+| open an installed application with other files than its own | a person's |
+| ask once more for a build that was refused | a person's |
+| see what stands in what an application keeps | a person's |
+| see which rows of their own files name a folder | a person's |
+| put something in while three others are being put in | a person's |
+
+A person is a guest with `"person": true` in `guests.json`. Where that file calls nobody one, as in a session of an agent's own, whoever is there counts as a person, but not
+as one *by name*. Another account is one of this PC whose guest comes in by a pass.
+
+To lift a hold or a denial, and to say what an application may say, is [root's](../../docs/terminal.md#root). The yes about what may run is given in the session's own window, and by no line at all.
+
+## From another account, and how to say who you are
+
 A guest that runs under another Windows account comes in by a pass: `take-pass <file>` there, once, and then
 `--as` alone ([how](../../docs/agents.md#an-agent-with-a-windows-account-of-its-own)).
 

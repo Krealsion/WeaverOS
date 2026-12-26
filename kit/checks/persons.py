@@ -9,6 +9,7 @@ CHECK = {"seconds": 60}
 import hashlib
 import json
 import os
+import re
 import shutil
 import sys
 import time
@@ -16,7 +17,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import trial  # noqa: E402
-from trial import PIECE, WEAVE, Check, Trial, client, own, system, until  # noqa: E402
+from trial import PIECE, REPO, Check, Trial, client, own, system, until  # noqa: E402
 import apps  # noqa: E402 - its .zips
 
 DESK = "living.desk"
@@ -58,6 +59,36 @@ STRICT = {"hold", "open root", "lift", "presses", "load from elsewhere", "load w
 ANYBODYS = {"Unload": dict(name="nothing"), "Back": dict(name="nothing", as_it_was=False), "Move": dict(name="runs", to="C:/nowhere/there", now=False), "Get": dict(name="nothing-is-called-this"), "Presses": dict(how=""),
             "Launch": dict(name="nothing"), "LookApps": dict(name=""), "Who": dict(name=""), "LookApprovals": {}, "AskStatus": {}, "ReadNotes": dict(piece="", since=0), "LookWindows": {}, "AwaitApproval": dict(name="nothing")}
 A_PERSONS = ("a person", "root is for", "is for a person")
+#: Each rule of core/who, and what it is tried by: one of those above, words that are held to further down, or another check.
+TRIED = {"drop": "drop", "change_live": "change live", "end_live": "end live", "back_as_it_was": "back as it was", "get_an_address": "get an address", "hold": "hold", "open_root": "open root", "lift": "lift", "presses": "presses",
+         "load_elsewhere": "load from elsewhere", "reload_elsewhere": "reload from elsewhere", "load_weave_elsewhere": "load a weave from elsewhere", "hand_over_elsewhere": "hand over to one elsewhere", "take_elsewhere": "take from elsewhere",
+         "move_now": "move now", "hand_over_to_itself": "hand over to the core that runs", "shut_down": "only a person of this session ends it", "move_from_another_account": "is not for a guest from another account to ask",
+         "take_other_files": "only its files are others", "load_other_files": "has the files that it came with", "take_what_was_refused": "the person said no to this build", "look_live": "what stands in them is for a person to see",
+         "load_no_library": "there is no library at", "reload_no_library": "paths.py", "load_weave_no_library": "paths.py", "hand_over_no_library": "paths.py", "move_theirs": "moves.py",
+         "take_last_place": "", "get_last_place": ""}  # which of two that ask at one moment is the first cannot be held to
+WHOSE = {"person": "a person's", "named": "a person's, by name", "this_account": "not for one from another account", "this_account_or_person": "not for one from another account, but a person"}
+
+
+def table():
+    """The rows of core/who as they are written: [(rule, word, when, who, asked, what)]."""
+    with open(os.path.join(REPO, "core", "who", "who.hpp"), encoding="utf-8") as f:
+        return re.findall(r'\{Rule::(\w+), "([\w.]+)", When::(\w+), Who::(\w+), Asked::(\w+),\s*"((?:[^"\\]|\\.)*)",', f.read())
+
+
+def written(c):
+    """The table, this check and the page say the same."""
+    all_ = table()
+    c.that("each rule of the table is tried here, or it is said by what", len(all_) > 20 and {r[0] for r in all_} == set(TRIED), {r[0] for r in all_} ^ set(TRIED))
+    with open(__file__, encoding="utf-8") as f:
+        here = f.read().replace(f.name, "")
+    lost = [r for r, by in TRIED.items() if by and not by.endswith(".py") and here.count('"%s' % by) + here.count(by) < 3]
+    c.that("and what it is tried by is there", not lost, lost)
+    named = {r[0] for r in all_ if r[3] == "named"}
+    c.that("those for whom a person has to be named are the ones that are held to that", {r for r, by in TRIED.items() if by in STRICT} == named, {r for r, by in TRIED.items() if by in STRICT} ^ named)
+    with open(os.path.join(REPO, "kit", "guest", "README.md"), encoding="utf-8") as f:
+        page = re.findall(r"^\| (.*?) \| ((?:a person's|not for one).*?) \|$", f.read().split("## What not everybody may say")[-1], re.M)
+    says = list(dict.fromkeys((r[5], WHOSE[r[3]]) for r in all_))
+    c.that("the page for guests has each row of it, and no other", page == says, [x for x in page + says if (x in page) != (x in says)])
 
 
 def piece_of_its_own():
@@ -88,6 +119,7 @@ def says(s):
 
 def main():
     c, zips = Check(), own.folder("zips")
+    written(c)
     s = Trial("persons", guests=("ada", "grace", "joshua"))
     guests = json.loads(s.read("guests.json"))
     guests["guests"][1] = {"name": "grace", "credential_sha256": hashlib.sha256(b"secret-of-grace").hexdigest()}  # by a pass, from another account
@@ -115,7 +147,7 @@ def main():
                 c.that("the person says `%s`, and is not refused for that" % what, words not in said and not said.startswith("DispatchRefused"), said)
         for shape, fields in ANYBODYS.items():
             said = say("ada", shape, **fields)
-            c.that("`%s` is an agent's to say too" % shape, not any(x in said for x in A_PERSONS) and not said.startswith("DispatchRefused"), said)
+            c.that("`%s` is an agent's to say too" % shape, not (said.startswith("Refused") and any(x in said for x in A_PERSONS)) and not said.startswith("DispatchRefused"), said)
 
         # ---- who is given another answer ----
         said = {who: say(who, "LookLive", name="runs", seen="", colour="") for who in ("ada", "joshua")}

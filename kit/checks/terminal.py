@@ -430,7 +430,13 @@ def first(p):
     garden(p)
     t = p.t.start()
     p.that("a card asks for a name", t.until(lambda: "What is your name?" in t.shows().get("card", "")), t.shows())
-    t.hotkey() if system.WINDOWS else t.again("--silent")  # it comes up anew, and so does the moment in which it takes nothing
+    if system.WINDOWS:  # it comes up anew, and so does the moment in which it takes nothing
+        t.hotkey()
+        t.until(lambda: not t.shown())
+        t.hotkey()
+        t.until(t.shown)
+    else:
+        t.again("--silent")
     time.sleep(0.1)
     t.send(1, "help")
     t.key(apart.ENTER)

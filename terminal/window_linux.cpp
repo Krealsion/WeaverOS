@@ -382,6 +382,7 @@ void Panel::put_away() {
   if (_->news) _->news();
 }
 bool Panel::to_hide() { return std::exchange(_->away, false); }
+void Panel::went() {}
 bool Panel::to_quit() { return std::exchange(_->quit, false); }
 void Panel::come_up() {}
 void Panel::look() {

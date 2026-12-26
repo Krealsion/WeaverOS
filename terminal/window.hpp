@@ -21,7 +21,7 @@
 namespace terminal {
 
 /// Tell the terminal of this data folder that is up already to show itself. False when none is. `as_hotkey`: what the
-/// hotkey does, so one that is in front is put away.
+/// hotkey does, so one that is in sight is put away.
 bool show_the_other(const std::filesystem::path& data, bool as_hotkey = false);
 /// The program of the terminal of this data folder that is open now, or nothing: for an installer, which wants its place.
 std::filesystem::path the_other(const std::filesystem::path& data);
@@ -104,7 +104,8 @@ public:
   /// Called when something of the system's is there to be looked at (to_hide, to_quit): the window may rest.
   void on_news(std::function<void()> what);
   void news(); ///< there is some
-  /// The hotkey was pressed while it was in front: it is to be put away, which is Zengine's to do.
+  void went(); ///< it is out of sight now
+  /// The hotkey was pressed while it was in sight (on Linux: in front): it is to be put away, which is Zengine's to do.
   bool to_hide();
   /// It was asked to quit (quit_the_other).
   bool to_quit();

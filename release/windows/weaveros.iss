@@ -88,7 +88,7 @@ UninstalledAll=WeaverOS is taken out.
 
 [Tasks]
 Name: "desktop"; Description: "An icon on the desktop"; Flags: unchecked
-Name: "signin"; Description: "Ready when I sign in to Windows: it starts by itself, and stays out of sight until I call it with Ctrl+Alt and the key left of the 1"; Flags: unchecked
+Name: "signin"; Description: "Ready when I sign in to Windows: it starts by itself, and stays out of sight until I call it with Ctrl+Alt+W"; Flags: unchecked
 Name: "path"; Description: "The word `weaveros` in any command line (adds its folder to your PATH)"; Flags: unchecked
 
 [Files]
@@ -594,7 +594,7 @@ var
   Words: String;
 begin
   if PageID <> wpFinished then Exit;
-  Words := 'Tomorrow it is in the Start menu: type `weaver`, and press Enter. While it runs, Ctrl+Alt and the key left of the 1 bring it up from anywhere, and Escape puts it away.';
+  Words := 'Tomorrow it is in the Start menu: type `weaver`, and press Enter. While it runs, Ctrl+Alt+W brings it up from anywhere, and Escape puts it away.';
   if SessionRan then Words := 'What runs in WeaverOS goes on as it was. To have the {#Version} there too, type `restart` in it when it suits you: all of it comes back as it was.' + NL + NL + Words;
   if NotGot <> '' then Words := Words + NL + NL + 'Not all that you ticked could be fetched. WeaverOS runs without it, and `needs` in it offers it again.';
   WizardForm.FinishedLabel.Caption := Words;

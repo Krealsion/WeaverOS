@@ -10,7 +10,7 @@ go wrong. It tells it as it is on Windows; [on Linux](linux.md) little of it dif
 
 | In the Task Manager | Its file | What it does |
 |---|---|---|
-| **WeaverOS** | `weaveros.exe` | the window you type in, which `Ctrl+Alt` and the key left of the 1 bring up. It runs while it is out of sight as well, until you type `quit` |
+| **WeaverOS** | `weaveros.exe` | the window you type in, which `Ctrl+Alt+W` brings up. It runs while it is out of sight as well, until you type `quit` |
 | **WeaverOS: the session** | `living-session.exe` | your applications live in it, and it draws their windows |
 | **WeaverOS keeper** | `weaveros-keeper.exe` | it waits for the session to end, and starts it again when nobody asked for that end, as after a fault. It has no window |
 | **WeaverOS root** | `weaveros-root.exe` | a red window, open only while you use [`root`](terminal.md#root). Windows asks you each time before it opens |

@@ -93,7 +93,7 @@ Each counts at once, as you save, where nothing else stands there.
 
 | Option | By itself | It may be | What it does |
 |---|---|---|---|
-| `hotkey` | `Ctrl+Alt+backtick` | keys, with `+` between them | The keys that bring the terminal up over whatever you are doing, and put it away again. Ctrl, Alt, Shift or Win, and a letter, a digit, F1 to F24, Space or backtick. On Windows alone. |
+| `hotkey` | `Ctrl+Alt+W` | keys, with `+` between them | The keys that bring the terminal up over whatever you are doing, and put it away again when you see it. Ctrl, Alt, Shift or Win, and a letter, a digit, F1 to F24, Space or backtick. On Windows alone. |
 | `opens` | `top` | `top`, `bottom`, `left`, `right`, `middle` | At which edge of the screen the terminal comes up, or in its middle. |
 | `height` | `40` | 20 to 100 | How much of the screen's height it takes, in hundredths. 50 is half of it, 100 is all of it but for the taskbar. |
 | `width` | `100` | 30 to 100 | How much of the screen's width it takes, in hundredths. |

@@ -5,9 +5,12 @@
 WeaverOS's window is the one you type in. This page says what a line comes to, which words there are, and how to run programs in it, find
 something again, have the whole screen with what you want in sight, and make words of your own. Its last sections are about root, and about what the window guards and what it does not.
 
-`Ctrl+Alt` and the key left of the 1 bring it up over whatever has the keyboard, on the screen the mouse is on. The same key, or `Escape`, puts it
-away, and it goes on while it is away. `quit` closes it, and your applications stay open: WeaverOS runs on without a window, in two programs, until you type `stop`. Opened after your PC was off, it starts all of it
-again; what you ended by `stop` stays so until `start`. The key, the letters and the place are [yours to set](options.md), and so is [how it looks](themes.md).
+`Ctrl+Alt+W` brings it up over whatever has the keyboard, on the screen the mouse is on. When you see it, the same key puts it away, wherever
+the keyboard is, and `Escape` does so too. It goes on while it is away. However often you press the key while it is on its way, it comes or goes once.
+
+`quit` closes it, and your applications stay open: WeaverOS runs on without a window, in two programs, until you type `stop`. Opened after your
+PC was off, it starts all of it again; what you ended by `stop` stays so until `start`. The key, the letters and the place are
+[yours to set](options.md), and so is [how it looks](themes.md). On a keyboard on which `AltGr+W` writes a letter, take another key.
 
 On Linux it is the same, but for [what this page says](linux.md#the-terminal).
 
@@ -284,7 +287,7 @@ The top row is the terminal's, and no program can draw there. It says **YOU** wh
 | `Ctrl+Shift+W` | ends the program, and all it started |
 | `Ctrl+Shift+C`, `Ctrl+V` | copies what you chose with the mouse; pastes |
 | `Shift+PageUp`, `Shift+PageDown`, the wheel | back through what it wrote |
-| `Ctrl+Alt+backtick` | hides the terminal; the program goes on |
+| `Ctrl+Alt+W` | hides the terminal; the program goes on |
 
 When a program asks for the mouse, the mouse is its own; hold `Shift` to choose words all the same. A program
 that has ended leaves its last screen, and `Enter` closes the tab.

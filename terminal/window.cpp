@@ -53,6 +53,7 @@ bool SDLCALL change_event(void*, SDL_Event* e) {
   if (the_panel && mouse_has_to_wait(*e)) return the_panel->news(), false; // at rest no step would come for it
   // A window that rests has to draw itself anew in another size.
   if (the_panel && (e->type == SDL_EVENT_WINDOW_RESIZED || e->type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED || e->type == SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED || e->type == SDL_EVENT_WINDOW_EXPOSED)) the_panel->news();
+  if (the_panel && e->type == SDL_EVENT_WINDOW_HIDDEN) the_panel->went(); // each other window of ours has been asked about above
   if (closing_hides && (e->type == SDL_EVENT_WINDOW_CLOSE_REQUESTED || (e->type == SDL_EVENT_QUIT && !quit_is_the_systems()))) {
     if (the_panel) the_panel->put_away();
     return false;

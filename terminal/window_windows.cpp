@@ -36,7 +36,7 @@ namespace terminal {
 namespace {
 std::function<zen::Rectangle()> the_panel_box; ///< the first window's
 
-constexpr UINT show_yourself = WM_APP + 1, quit_yourself = WM_APP + 2;
+constexpr UINT show_yourself = WM_APP + 1, quit_yourself = WM_APP + 2, can_be_seen = WM_APP + 3;
 constexpr int the_hotkey = 1;
 
 /// One name for each data folder, so that a terminal tried out in another is another terminal.
@@ -98,13 +98,17 @@ struct Panel::Impl {
   bool away = false, quit = false, unseen = false, enter_was_down = false;
   ULONGLONG came_up = 0;
   int times = 0;
+  /// The window is being brought up or put away. A key that is pressed until one can see it was pressed because it took so long, and is dropped.
+  bool turning = false;
+  DWORD turned_from = 0, turned = 0; ///< when that began, and when it could last be seen, as Windows counts for its messages
   Opening how;
 
   static LRESULT CALLBACK hear(HWND w, UINT m, WPARAM a, LPARAM b) {
     auto* self = reinterpret_cast<Impl*>(::GetWindowLongPtrW(w, GWLP_USERDATA));
     if (self && self->news && (m == WM_HOTKEY || m == show_yourself || m == quit_yourself)) self->news();
-    if (self && m == WM_HOTKEY) return self->toggle(), 0;
-    if (self && m == show_yourself) return a ? self->toggle() : void(self->show()), 0;
+    if (self && m == can_be_seen) return self->has_turned(), 0;
+    if (self && m == WM_HOTKEY) return self->pressed(), 0;
+    if (self && m == show_yourself) return a ? self->pressed() : void(self->show()), 0;
     if (self && m == quit_yourself) return self->asked_to_quit(), 0;
     if (self && self->tried && m == WM_COPYDATA) return self->take(*reinterpret_cast<const COPYDATASTRUCT*>(b)), TRUE;
     return ::DefWindowProcW(w, m, a, b);
@@ -171,7 +175,37 @@ struct Panel::Impl {
     unseen = true;
     ::SetWindowPos(window, nullptr, -20000, -20000, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW);
   }
-  void toggle() { in_front() || root_in_front() ? void(away = true) : void(show()); }
+  /// Whether one who looks at the screen sees it: it is up, and other programs' windows lie over less than half of it. Where
+  /// the keyboard is does not count, as it may be in another window of ours, or on another screen.
+  bool in_sight() {
+    if (!the_window() || unseen || !::IsWindowVisible(window) || ::IsIconic(window)) return false;
+    if (in_front() || root_in_front()) return true;
+    RECT r{};
+    ::GetWindowRect(window, &r);
+    constexpr int each_way = 6;
+    int ours = 0, all = 0;
+    for (int i = 0; i < each_way * each_way; ++i) {
+      const POINT at{r.left + (r.right - r.left) * (2 * (i % each_way) + 1) / (2 * each_way), r.top + (r.bottom - r.top) * (2 * (i / each_way) + 1) / (2 * each_way)};
+      if (!::MonitorFromPoint(at, MONITOR_DEFAULTTONULL)) continue;
+      DWORD whose = 0;
+      ::GetWindowThreadProcessId(::WindowFromPoint(at), &whose);
+      ++all, ours += whose == ::GetCurrentProcessId();
+    }
+    return 2 * ours > all;
+  }
+  /// The hotkey. One change at a time, however often it is pressed and however late this hears of it.
+  void pressed() {
+    const DWORD at = DWORD(::GetMessageTime());
+    if (turning && LONG(at - turned_from) < 5000) return; // also one from before it began; and one that never came to an end does not hold the key for good
+    if (turned && LONG(at - turned) < 0) return;
+    toggle();
+  }
+  void turns() { turning = true, turned_from = ::GetTickCount(); }
+  void has_turned() { turning = false, turned = ::GetTickCount(); }
+  void toggle() {
+    if (!in_sight()) return void(show());
+    away = true, turns();
+  }
   bool show() {
     POINT mouse{};
     ::GetCursorPos(&mouse);
@@ -182,6 +216,7 @@ struct Panel::Impl {
     put_at(on_which(here));
     ::SetForegroundWindow(window);
     away = unseen = false, came_up = ::GetTickCount64(), ++times;
+    turns();
     enter_was_down = ::GetAsyncKeyState(VK_RETURN) < 0;
     return true;
   }
@@ -216,6 +251,8 @@ struct Panel::Impl {
 
 Panel::Panel(const std::filesystem::path& data, std::string title, bool tried) : _(std::make_unique<Impl>()) {
   _->name = class_of(data), _->title = zen::detail::path_of(title).wstring(), _->tried = tried;
+  // It rests nearly always, and somebody waits for it when it does not: it goes before what works for long, as a build does.
+  (void)::SetThreadPriority(::GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL);
   WNDCLASSW c{};
   c.lpfnWndProc = Impl::hear, c.hInstance = ::GetModuleHandleW(nullptr), c.lpszClassName = _->name.c_str();
   ::RegisterClassW(&c);
@@ -297,7 +334,10 @@ void Panel::come_up() {
 }
 void Panel::look() {
   if (_->enter_was_down) _->enter_was_down = ::GetAsyncKeyState(VK_RETURN) < 0;
+  // It is drawn at the end of this step, and this is read after that: behind every key that was pressed before.
+  if (_->turning && !_->away && ::IsWindowVisible(_->the_window())) (void)::PostMessageW(_->ear, can_be_seen, 0, 0);
 }
+void Panel::went() { _->has_turned(); }
 int Panel::times_up() const { return _->times; }
 bool Panel::lies_over() { return true; }
 void before_windows(bool) {}
@@ -502,7 +542,7 @@ void delete_those_before() {
   }
 }
 
-const char* had_back() { return "Ctrl+Alt and the key left of the 1 bring it back."; }
+const char* had_back() { return "Ctrl+Alt+W brings it back."; }
 std::string called_here() {
   wchar_t name[256] = {}, folded[512] = {};
   DWORD n = 256;

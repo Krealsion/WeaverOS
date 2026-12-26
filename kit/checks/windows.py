@@ -1,7 +1,7 @@
 """windows: a place of the terminal in a window of its own: out and back, on any screen, over all of it, when that screen is gone, as a
 hand moves it, and at rest. The screens are only said to be there: 1920x1080 at 100 %, 2560x1440 at 150 %, and one that stands
 upright. For terminal/own_window, beside and windows. On a desktop that is not shown (apart.py)."""
-CHECK = {"seconds": 60, "needs": ["desk"], "parts": {"here": {}, "out": {"needs": ["desk", "windows"]}, "screens": {"needs": ["desk", "windows"]}, "keys": {"needs": ["desk", "windows"]}, "back": {"needs": ["desk", "windows"]}, "hand": {"needs": ["desk", "windows"]}, "again": {"needs": ["desk", "windows"]}, "themed": {"needs": ["desk", "windows"]}, "rest": {"needs": ["desk", "windows"], "alone": True}}}
+CHECK = {"seconds": 60, "needs": ["desk"], "parts": {"called": {"needs": ["desk", "windows"]}, "here": {}, "out": {"needs": ["desk", "windows"]}, "screens": {"needs": ["desk", "windows"]}, "keys": {"needs": ["desk", "windows"]}, "back": {"needs": ["desk", "windows"]}, "hand": {"needs": ["desk", "windows"]}, "again": {"needs": ["desk", "windows"]}, "themed": {"needs": ["desk", "windows"]}, "rest": {"needs": ["desk", "windows"], "alone": True}}}
 
 import json
 import os
@@ -357,7 +357,74 @@ def themed(p):
            (colour(2, tall // 2), colour(wide - 40, tall // 2), looks))
 
 
-PARTS = {"here": (here, {}), "back": (back, {}), "out": (out, {}), "screens": (screens_, {}), "keys": (keys, {}), "hand": (hand, {}), "again": (again, {"up": False}), "themed": (themed, {}), "rest": (rest, {})}
+COVER = """
+import ctypes as C, ctypes.wintypes as W
+u = C.WinDLL('user32'); u.CreateWindowExW.restype = W.HWND
+u.CreateWindowExW(0x08000088, 'STATIC', 'something over it', 0x90000000, -2000, -2000, 9000, 9000, None, None, None, None)
+m = W.MSG()
+while u.GetMessageW(C.byref(m), None, 0, 0) > 0: u.DispatchMessageW(C.byref(m))
+"""
+
+
+def called(p):
+    """The key that brings the terminal up and puts it away. On this desktop no window ever has the keyboard: it is always somewhere else."""
+    t = p.t
+    t.start()
+    p.that("it is up", t.until(t.let_in) and t.until(t.shown), t.window())
+    time.sleep(0.5)
+
+    def once(up):
+        """One press: how long it took, or None when it did not come to that."""
+        began = time.monotonic()
+        t.hotkey()
+        return time.monotonic() - began if own.until(lambda: t.shown() == up, 4, 0.005) else None
+
+    def stays(up, seconds=1.0):
+        return own.until(lambda: t.shown() == up, 4, 0.01) and not own.until(lambda: t.shown() != up, seconds, 0.01)
+
+    took = []
+    for up in (False, True) * 6:
+        if None not in took:
+            took.append(once(up))
+            time.sleep(0.4)
+    p.that("one press puts away what one sees, wherever the keyboard is, and one brings it back, six times over", None not in took, took)
+    if None in took:
+        return  # all that follows begins with a key that does this
+    print("to put away: %s ms; to bring up: %s ms" % tuple(" ".join("%.0f" % (1000 * x) for x in sorted(took[i::2])) for i in (0, 1)))
+
+    # The program stands still, as on a PC that is too busy for it, and the key is pressed again and again.
+    nt = apart.C.WinDLL("ntdll")
+    for up in (False, True):
+        for times in (2, 5):
+            nt.NtSuspendProcess(apart.W.HANDLE(t.process))
+            for _ in range(times):
+                t.hotkey()
+                time.sleep(0.12)
+            nt.NtResumeProcess(apart.W.HANDLE(t.process))
+            p.that("pressed %d times while it stood still, it %s once and stays so" % (times, "comes up" if up else "goes away"), stays(up), t.window())
+            time.sleep(0.4)
+            if t.shown() == up:
+                once(not up)
+                time.sleep(0.4)
+        if t.shown() != up:
+            once(up)
+            time.sleep(0.4)
+
+    # What lies under another program's window is not seen: there the key brings it to the front.
+    over = lambda: t.desktop.there.submit(lambda: apart.C.WinDLL("user32").WindowFromPoint(apart.W.POINT(400, 100))).result()  # noqa: E731
+    p.that("(nothing lies over it)", t.shown() and over() == t.window()[0], (over(), t.window()))
+    cover, _, _ = t.desktop.start([sys.executable, "-c", COVER])
+    try:
+        p.that("(now something does)", t.until(lambda: over() not in (0, t.window()[0])), (over(), t.window()))
+        t.hotkey()
+        p.that("under another program's window it comes to the front, and does not go away", t.until(lambda: over() == t.window()[0]) and stays(True), (over(), t.window()))
+        time.sleep(0.4)
+        p.that("and goes away by the next press", once(False) is not None, t.window())
+    finally:
+        apart.k.TerminateProcess(apart.W.HANDLE(cover), 0)
+
+
+PARTS = {"called": (called, {}), "here": (here, {}), "back": (back, {}), "out": (out, {}), "screens": (screens_, {}), "keys": (keys, {}), "hand": (hand, {}), "again": (again, {"up": False}), "themed": (themed, {}), "rest": (rest, {})}
 
 if __name__ == "__main__":
     sys.exit(own.tried(Part, PARTS))

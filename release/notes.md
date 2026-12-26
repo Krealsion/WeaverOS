@@ -34,7 +34,7 @@ Please say so to whoever gave you the file.
 2. It shows what there is to begin with. Choose **Grow a plant**: six small things to do, and you know how it all works.
 3. WeaverOS asks you before anything new runs. Press `Yes, put it in`.
    {sound}
-4. `Escape` puts the strip away, and `Ctrl+Alt` with the key left of the `1` brings it back. Whatever you typed there and lost, `Ctrl+Z` brings back.
+4. `Escape` puts the strip away, and `Ctrl+Alt+W` brings it back. Whatever you typed there and lost, `Ctrl+Z` brings back.
 
 Tomorrow it is in your Start menu: type `weaver`, and press Enter. All is there as it was.
 

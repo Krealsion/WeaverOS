@@ -23,7 +23,7 @@ std::int64_t number(std::string_view s) {
   return got.ec == std::errc{} && got.ptr == s.data() + s.size() && n > 0 ? n : 0;
 }
 bool has_a_digit(const std::string& s) { return s.find_first_of("0123456789") != std::string::npos; }
-std::string quoted(const std::string& s) { return s.find(' ') == std::string::npos ? s : "\"" + s + "\""; }
+std::string in_quotes(const std::string& s) { return s.find(' ') == std::string::npos ? s : "\"" + s + "\""; }
 ToShow wrong(std::string why, std::string right, bool near = false) { return {.what = What::Letter, .wrong = std::move(why), .right = std::move(right), .near = near}; }
 } // namespace
 
@@ -56,7 +56,7 @@ ToShow to_show(const std::string& words) {
     if (left == 1) return wrong("which letter? By its number, `show letter 174`, or", "show last letter");
     if (const std::int64_t n = left == 2 || word ? number(w.back()) : 0) return {.what = What::Letter, .n = n};
     if (left == 2 && has_a_digit(w.back())) return wrong("a letter goes by its number, and '" + as.back() + "' is none", "show letter 174");
-    if (left == 3 && any(w[i + 1], {"from", "by"})) return wrong("which of them? This is the last one, and `show letters from " + quoted(as.back()) + "` has them all", "show last letter from " + quoted(as.back()), true);
+    if (left == 3 && any(w[i + 1], {"from", "by"})) return wrong("which of them? This is the last one, and `show letters from " + in_quotes(as.back()) + "` has them all", "show last letter from " + in_quotes(as.back()), true);
     return {};
   }
   // By another word that people have for it, or by one with a slip in it.
@@ -92,8 +92,8 @@ std::string line_of(const ToShow& t) {
   case What::Nothing: case What::Newer: return {};
   case What::All: return "show";
   case What::Letter: return "show letter " + std::to_string(t.n);
-  case What::LastLetter: return "show last letter" + (t.name.empty() ? "" : " from " + quoted(t.name));
-  case What::Letters: return "show letters" + (!t.about.empty() ? " about " + t.about : !t.name.empty() ? " from " + quoted(t.name) : "");
+  case What::LastLetter: return "show last letter" + (t.name.empty() ? "" : " from " + in_quotes(t.name));
+  case What::Letters: return "show letters" + (!t.about.empty() ? " about " + t.about : !t.name.empty() ? " from " + in_quotes(t.name) : "");
   }
   return {};
 }

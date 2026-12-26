@@ -21,6 +21,7 @@ else()
   target_link_options(living-core PRIVATE "LINKER:--exclude-libs,ALL")
 endif()
 zen_detail_same_runtime(living-core)
+weaveros_often(living-core)
 target_compile_definitions(living-core PRIVATE "WEAVEROS_VERSION=\"${PROJECT_VERSION}\"")
 if(MSVC) # getenv is asked on one thread, at the start
   target_compile_definitions(living-core PRIVATE _CRT_SECURE_NO_WARNINGS)

@@ -79,6 +79,7 @@ function(weaveros_described target described)
     target_sources(${target} PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/${target}.rc")
   endif()
 endfunction()
+include(cmake/often.cmake)
 if(PROJECT_IS_TOP_LEVEL) # a piece's own project takes what is above, and builds no session
   add_subdirectory(keeper)
   add_subdirectory(session)

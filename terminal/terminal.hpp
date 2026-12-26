@@ -144,6 +144,9 @@ private:
   void look_at_theme(); ///< whether a file of it was saved
   void watch_theme();   ///< and so also while the window rests
   void theme_word(const Resolved& r);
+  /// From now on, also after a restart, and for as long as the person's file says no other than it does now.
+  void wear_by_hand(const std::string& name);
+  std::string worn_by_hand(); ///< what is kept of it is gone once the file says another
   std::string theme_back() const { return _tried.empty() ? "" : "`theme " + _options.words("colors") + "` goes back."; }
   void alias(const Resolved& r);
   /// For the line, and for whoever has one to give away: `alias_plan` at each letter of its name, then this once.
@@ -780,7 +783,7 @@ private:
   Scrollback* _back = nullptr;
   Hands _hands;
   std::string _colors_set; ///< what the person's file said of it the last time
-  std::string _tried; ///< the theme that `theme` put on for now; empty: the one of the person's file
+  std::string _tried; ///< the theme that was put on by hand; empty: the one of the person's file
   std::vector<std::filesystem::path> _theme_files;
   std::string _theme_stamps, _theme_next; ///< of its files, and of their folder
   std::vector<std::string> _theme_said; ///< what was wrong in it, and in which

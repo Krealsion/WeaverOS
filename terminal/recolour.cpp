@@ -89,7 +89,7 @@ void Terminal::give_colour(const std::string& value, const std::string& did, con
     std::filesystem::create_directories(themes.folder(), none);
     now.theme = themes.free_name(was + "-mine");
     if (!write_text(themes.folder() / zen::detail::path_of(now.theme + ".theme"), themes.fresh(now.theme, was))) return notice(now.theme + ".theme could not be written");
-    say(Said::By::Terminal, "", "Your own theme is begun with it: `" + now.theme + "`. To keep it: `config open`, and write `colors = " + now.theme + "`. `theme " + was + "` goes back.");
+    say(Said::By::Terminal, "", "Your own theme is begun with it, `" + now.theme + "`, and it stays. `theme " + was + "` goes back.");
   }
   if (!put_colour(now)) return;
   // By hand nothing is made that words cannot be read on: it stops where that would begin, and says so.
@@ -103,7 +103,7 @@ bool Terminal::put_colour(const Colouring& c) {
   if (const auto file = themes.file_of(c.theme); !file.empty()) {
     if (const std::string is = themes.text(c.theme), then = Themes::with(is, c.name, c.value); then != is && !write_text(file, then)) return notice(c.theme + ".theme could not be written"), false;
   }
-  _tried = small(c.theme) == small(_options.words("colors")) ? "" : c.theme;
+  if (small(c.theme) != small(theme_now())) wear_by_hand(c.theme);
   wear_theme(true);
   return true;
 }

@@ -335,7 +335,7 @@ living::Options Terminal::read_options() const {
 void Terminal::go_by_options() {
   _letters = int(_options.whole("letters")), _letters_since.reset();
   letters_larger = _letters / letters;
-  if (_colors_set != _options.words("colors")) _colors_set = _options.words("colors"), _tried.clear(); // what the file says anew goes before what was tried
+  if (_colors_set != _options.words("colors")) _colors_set = _options.words("colors"), _tried = worn_by_hand(); // what the file says anew goes before what was tried
   wear_theme();
   if (_options.yes("full_screen") != _full_set || _options.words("screen") != _screen_set) { // what the file says anew goes before what a key did
     _full_set = _options.yes("full_screen"), _screen_set = _options.words("screen"), _on_screen.clear();
@@ -436,6 +436,23 @@ void Terminal::look_at_theme() {
   wear_theme();
 }
 
+void Terminal::wear_by_hand(const std::string& name) {
+  _tried = small(name) == small(_options.words("colors")) ? "" : name;
+  (void)write_whole(Place::here().own() / "worn.txt", _tried + "\n" + _options.words("colors") + "\n");
+}
+std::string Terminal::worn_by_hand() {
+  const std::filesystem::path file = Place::here().own() / "worn.txt";
+  std::string name, then;
+  {
+    std::ifstream in(file, std::ios::binary);
+    std::getline(in, name), std::getline(in, then);
+  }
+  if (then == _options.words("colors")) return Themes(themes_folder()).has(name) ? name : "";
+  std::error_code none;
+  std::filesystem::remove(file, none); // or it would come back with what the file said before
+  return "";
+}
+
 void Terminal::theme_word(const Resolved& r) {
   const Themes themes(themes_folder());
   const std::string& word = r.command->word;
@@ -448,9 +465,9 @@ void Terminal::theme_word(const Resolved& r) {
   if (word == "theme" && name.empty()) {
     std::size_t wide = 0;
     for (const ThemeThere& t : all) wide = std::max(wide, t.name.size());
-    std::string out = "How the terminal looks. Each of these tries one, and `theme new mine` begins one of your own from what you see now.";
+    std::string out = "How the terminal looks. Each of these puts one on, and `theme new mine` begins one of your own from what you see now.";
     for (const ThemeThere& t : all) out += std::format("\n  `theme {}`{}  {}{}{}", t.name, std::string(wide - t.name.size(), ' '), t.title, t.own ? t.title.empty() ? "yours" : ", yours" : "", small(t.name) == small(theme_now()) ? _tried.empty() ? "  (now)" : "  (now, tried)" : "");
-    if (!_tried.empty()) out += "\nTo keep it: `config open`, and write `colors = " + _tried + "`. " + theme_back();
+    if (!_tried.empty()) out += "\nYou chose it by hand, and it stays. Your file says `" + _options.words("colors") + "`: " + theme_back();
     say(Said::By::Terminal, "", out + "\nYours are files in " + utf8(themes.folder()) + ". What you save in one is seen at once.");
     for (const std::string& each : _theme_said) say(Said::By::Trouble, "", each + (each.ends_with('?') ? "" : "."));
     return;
@@ -462,9 +479,9 @@ void Terminal::theme_word(const Resolved& r) {
       for (const ThemeThere& t : all) list += (list.empty() ? "" : ", ") + t.name;
       return say(Said::By::Trouble, "", "There is no theme `" + harmless(name) + "`. There are " + list + ". `theme new " + (Themes::wrong_name(name).empty() ? name : "mine") + "` would begin one.");
     }
-    _tried = small(is) == small(_options.words("colors")) ? "" : is;
+    wear_by_hand(is);
     wear_theme();
-    return say(Said::By::Terminal, "", _tried.empty() ? "This is " + is + ", as your file has it." : "This is " + is + ", for as long as this window is there. To keep it: `config open`, and write `colors = " + is + "`. " + theme_back());
+    return say(Said::By::Terminal, "", _tried.empty() ? "This is " + is + ", as your file has it." : "This is " + is + ", and it stays. " + theme_back());
   }
   const bool fresh = word == "theme new";
   if (const std::string wrong = Themes::wrong_name(name); fresh && !wrong.empty()) return say(Said::By::Trouble, "", wrong + ".");
@@ -478,11 +495,11 @@ void Terminal::theme_word(const Resolved& r) {
     file = themes.folder() / path_of(name + ".theme");
     if (!write_text(file, themes.fresh(name, theme_now()))) return say(Said::By::Trouble, "", utf8(file) + " could not be made.");
   }
-  if (const std::string is = utf8(file.stem()); small(is) != small(theme_now())) _tried = small(is) == small(_options.words("colors")) ? "" : is;
+  if (const std::string is = utf8(file.stem()); small(is) != small(theme_now())) wear_by_hand(is);
   wear_theme();
   // A check looks at what is said, and has nobody to close an editor.
   if (const std::string wrong = Place::here().told.empty() && !Place::unseen ? open_text(file) : ""; !wrong.empty()) return say(Said::By::Trouble, "", wrong + ". The file is " + utf8(file));
-  say(Said::By::Terminal, "", (fresh ? "Your theme is made, and open: " : "It is open: ") + utf8(file) + ". What you save is seen here at once, and a mistake is said with its row." + (_tried.empty() ? "" : " To keep it: `config open`, and write `colors = " + _tried + "`. " + theme_back()));
+  say(Said::By::Terminal, "", (fresh ? "Your theme is made, and open: " : "It is open: ") + utf8(file) + ". What you save is seen here at once, and a mistake is said with its row." + (_tried.empty() ? "" : " " + theme_back()));
 }
 
 void Terminal::alias(const Resolved& r) {

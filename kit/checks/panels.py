@@ -804,7 +804,7 @@ def colours(p):
     text = lambda: open(file, encoding="utf-8").read() if os.path.exists(file) else ""  # noqa: E731
     light = now()["panel"]
     p.that("a theme of one's own is begun with it, and has it in the row where it stands", t.shows()["theme"] == "dark-mine" and "\npanel: %s " % light in text() and "# a place\n" in text() and text().count("panel:") == 1, text()[:900])
-    p.that("and how it is kept is said", "`colors = dark-mine`" in t.said(), t.said()[-300:])
+    p.that("and that it stays is said", "`dark-mine`, and it stays" in t.said(), t.said()[-300:])
     p.that("the line is as it was, and none of the letters is in it", t.shows()["line"] == "half a line", t.shows()["line"])
     p.that("all of that was one step, by its name", t.shows()["back"] == "`panel` lighter", t.shows()["back"])
     t.key(apart.ESCAPE), t.until(lambda: bar(t, "Colours")), t.send(1, "c"), t.until(lambda: bar(t, "faint")), t.send(1, "w"), t.until(lambda: bar(t, "Darker"))

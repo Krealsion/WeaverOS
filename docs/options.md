@@ -87,7 +87,7 @@ Each counts at once, as you save, where nothing else stands there.
 | Option | By itself | It may be | What it does |
 |---|---|---|---|
 | `letters` | `16` | 10 to 40 | How large the letters are, in the terminal and in its tabs, on a screen at 100 %. At 150 % they are half as large again, so that they look the same. |
-| `colors` | `dark` | `dark`, `light`, `contrast`, `ember`, `slate`, `night`, `dark-before`, or one of yours | How the terminal looks: one of those that come with it, or one of your own, a file in your folder `themes`. `theme` shows them, and `theme new mine` begins one. A program in a tab has its own colours. |
+| `colors` | `dark` | `dark`, `light`, `contrast`, `ember`, `slate`, `night`, `dark-before`, or one of yours | How the terminal looks: one of those that come with it, or one of your own, a file in your folder `themes`. `theme` shows them, and `theme new mine` begins one. What you put on by `theme` goes before this until you change it here. A program in a tab has its own colours. |
 
 ### Where the terminal comes up
 

@@ -2,18 +2,18 @@
 
 ## Summary
 
-The terminal has seven looks, and any number of your own. `theme` lists them, `theme ember` tries one, and `theme new mine` begins one of yours from what you see at that moment: a file with
+The terminal has seven looks, and any number of your own. `theme` lists them, `theme ember` puts one on, and `theme new mine` begins one of yours from what you see at that moment: a file with
 every colour and what it is for. What you save in it is seen at once.
 
-## Try one, and keep it
+## Put one on
 
 | You type | It does |
 |---|---|
 | `theme` | lists what there is, and which one it is now. A click on one of them puts its word onto your line |
-| `theme ember` | puts that one on, for as long as this window is there |
+| `theme ember` | puts that one on, and it stays, also when the window opens again |
 | `theme dark` | goes back |
 
-To keep one, write `colors = ember` into [your file](options.md): `config open` opens it. No program writes there for you.
+`colors = ember` in [your file](options.md) says it for good, and no program writes there for you. What you put on by hand goes before it, until you write another one there.
 
 | Name | How it is |
 |---|---|
@@ -27,7 +27,7 @@ To keep one, write `colors = ember` into [your file](options.md): `config open` 
 `F4`, and a right click on what is to be another colour. It asks which of those that stand there: the place, its words, the bar beside them. Then `l` and `d` make it lighter and darker, `m` and `g` stronger and
 greyer, `h` goes round the hues, each for as long as you hold it, and a click takes one of the colours in the row. `c` lists all of them, without the mouse. All of the window shows it at once.
 
-- **One that came with WeaverOS stays as it is.** The first change begins a theme of your own from it, `dark-mine`, and says how you keep it. Each change is written into its file, in the row where that colour stands, and whatever else you wrote there stays.
+- **One that came with WeaverOS stays as it is.** The first change begins a theme of your own from it, `dark-mine`, and puts it on. Each change is written into its file, in the row where that colour stands, and whatever else you wrote there stays.
 - **`z` takes it back**, and so does `Alt+Shift+Z` later on, among [what you did to the places](terminal.md#the-whole-screen).
 - **It goes no further than words can be read.**
 
@@ -70,7 +70,7 @@ A theme may come from anybody, so it can do nothing but colour.
 
 You should now be able to do the following:
 
-- Try a look, keep it, and go back to the one before.
+- Put on a look, and go back to the one before.
 - Change a colour where you see it, and take that back.
 - Make one of your own, and see each change as you save it.
 - Say what happens to a word that could not be read, and to a row with a mistake in it.

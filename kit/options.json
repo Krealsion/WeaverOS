@@ -10,7 +10,7 @@
      "says": "How large the letters are, in the terminal and in its tabs, on a screen at 100 %. At 150 % they are half as large again, so that they look the same.",
      "first": 1, "wish": "larger or smaller letters", "such_as": ["letters = 20"]},
     {"name": "colors", "group": "look", "kind": "theme", "one_of": ["dark", "light", "contrast", "ember", "slate", "night", "dark-before"], "value": "dark", "counts": "at once",
-     "says": "How the terminal looks: one of those that come with it, or one of your own, a file in your folder `themes`. `theme` shows them, and `theme new mine` begins one. A program in a tab has its own colours.",
+     "says": "How the terminal looks: one of those that come with it, or one of your own, a file in your folder `themes`. `theme` shows them, and `theme new mine` begins one. What you put on by `theme` goes before this until you change it here. A program in a tab has its own colours.",
      "first": 2, "wish": "dark letters on light, as on paper, or other colours", "such_as": ["colors = light", "colors = ember"]},
 
     {"name": "hotkey", "group": "place", "kind": "keys", "value": "Ctrl+Alt+W", "counts": "at once", "on": "windows",

@@ -239,10 +239,11 @@ def parser():
     mo.add_argument("name")
     mo.add_argument("to", help="a folder that is there is gone into, any other is the new name; or `back`")
     mo.add_argument("now", nargs="?", choices=["now"])
-    lv = sub.add_parser("live", help="what an open application keeps, as it is now; `live garden watered 7` changes one value of it while it runs, `live garden back` takes that back, `live garden keep` lets it stand")
+    lv = sub.add_parser("live", help="what an open application keeps, as it is now; `live garden watered 7` changes one value of it while it runs, `live garden back` takes that back, `live garden keep` lets it stand; `live garden give spring` makes a file of what is yours of it, `live garden lay <file>` lays one on it")
     lv.add_argument("name", nargs="?", default="", help="none: all that was changed live, in any of them")
-    lv.add_argument("path", nargs="?", default="", help="one of the names that `live <name>` shows, such as plants/2/grown; or `back` or `keep`")
-    lv.add_argument("to", nargs="?", help="what it is to be; or, after `back` or `keep`, the number of the change")
+    lv.add_argument("path", nargs="?", default="", help="one of the names that `live <name>` shows, such as plants/2/grown; or `back`, `keep`, `give` or `lay`")
+    lv.add_argument("to", nargs="?", help="what it is to be; or, after `back` or `keep`, the number of the change; after `give`, what the file is called; after `lay`, the file")
+    lv.add_argument("only", nargs="*", help="after `give <as>`: these of it alone")
     lv.add_argument("--all", action="store_true", help="with `back` or `keep`: all that was changed of it")
     lv.add_argument("--sure", action="store_true", help="take it back though it is another by now; or change a native one without being told first what that may come to")
     tr = sub.add_parser("trust", help="a person's word: let an application out of its box, where it brought a build without one; `back` puts it into it again")
@@ -368,6 +369,10 @@ def run(c, args):
     elif args.command == "live":
         if args.path in ("back", "keep"):
             print(said(ask(c, "living.EndLive", {"name": args.name, "n": int(args.to or 0), "keep": args.path == "keep", "sure": args.sure, "all": args.all}, t)))
+        elif args.path == "give":
+            print(said(ask(c, "living.GiveSettings", {"name": args.name, "as": args.to or "", "only": " ".join(args.only)}, t)))
+        elif args.path == "lay":
+            print(said(ask(c, "living.LaySettings", {"name": args.name, "path": os.path.abspath(args.to or "")}, t)))
         elif args.path and args.to is not None:
             print(said(ask(c, "living.ChangeLive", {"name": args.name, "path": args.path, "to": args.to, "sure": args.sure}, t)))
         else:

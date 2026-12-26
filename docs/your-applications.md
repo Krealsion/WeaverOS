@@ -130,7 +130,9 @@ what the newer one brings besides is as its maker meant it.
 ## Set it as you like
 
 `live garden` shows first what its maker lets you set: how fast it grows, how large its letters are. Change one, and the garden has it at once. It is yours from then on, `b` brings back what was meant, and
-`config garden open` opens the file in which all of it stands. What an application does not name there cannot be set. [The terminal's page](terminal.md#live) has the keys.
+`config garden open` opens the file in which all of it stands. What an application does not name there cannot be set.
+
+`live garden give spring` makes a small file of what you set, to hand on. Whoever drops it on the window of their garden has it so too. [The terminal's page](terminal.md#live) has the keys.
 
 ## Look inside while it runs
 

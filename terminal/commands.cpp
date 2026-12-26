@@ -175,7 +175,15 @@ const Command& live_line(LiveLine what) {
   static const Command change{"live", "one value of it is to be another, while it runs", desk, "living.ChangeLive", {{"name"}, {"path"}, {"sure", What::Flag, "", false, "--sure"}, {"to", What::Rest}}, nullptr, 60};
   static const Command end{"live", "what was changed live is taken back, or kept", desk, "living.EndLive",
                            {{"name"}, {"n", What::Number, "0", false}, {"keep", What::Flag, "", false, "--keep"}, {"all", What::Flag, "", false, "--all"}, {"sure", What::Flag, "", false, "--sure"}}, nullptr, 60};
-  return what == LiveLine::All ? all : what == LiveLine::Change ? change : end;
+  static const Command give{"live", "what is yours of it, as a small file to hand on", desk, "living.GiveSettings", {{"name"}, {"as"}, {"only", What::Rest, "", false}}, nullptr, 30};
+  static const Command lay{"live", "such a file is laid on it: each row is a change of yours, and can be taken back", desk, "living.LaySettings", {{"name"}, {"path", What::Path}}, nullptr, 60};
+  switch (what) {
+  case LiveLine::All: return all;
+  case LiveLine::Change: return change;
+  case LiveLine::Give: return give;
+  case LiveLine::Lay: return lay;
+  default: return end;
+  }
 }
 
 const std::vector<Command>& commands() {
@@ -194,7 +202,7 @@ const std::vector<Command>& commands() {
        {{"name"}, {"back", What::Flag, "", false, "back"}}, nullptr, 900},
       {"move", "take the folder of an application that you work on elsewhere, while it is open: `move garden D:\\things` says what would be done, `move garden D:\\things now` does it, and `move garden back` is the way back", desk, "living.Move",
        {{"name"}, {"to", What::Place}, {"now", What::Flag, "", false, "now"}}, nullptr, 120},
-      {"live", "what an open application keeps, as it is now, in a place beside your line, each value of it to be changed while it runs; `live garden watered 7` changes one from here, `live garden back` takes the last back, `live garden keep` lets it stand", "", "", {{"name", What::Word, "", false}, {"path", What::Word, "", false}, {"to", What::Rest, "", false}}},
+      {"live", "what an open application keeps, as it is now, in a place beside your line, each value of it to be changed while it runs; `live garden watered 7` changes one from here, `live garden back` takes the last back, `live garden keep` lets it stand, `live garden give spring` makes a small file of what you set of it, and `live garden lay` with the path of one lays that on it", "", "", {{"name", What::Word, "", false}, {"path", What::Word, "", false}, {"to", What::Rest, "", false}}},
       {"drop", "take an application out, and what you decided about it; it asks about what it kept", desk, "living.Drop",
        {{"name"}, {"keep", What::Flag, "", false, "--keep"}, {"delete_kept", What::Flag, "", false, "--delete-kept"}}},
       {"reload", "new code under a running piece; what it keeps goes on", desk, "living.Reload",

@@ -571,6 +571,34 @@ string remark_of(const string& row) {
 constexpr const char *of_ours = "# tried, not kept yet", *aside = "# set aside, ";
 } // namespace
 
+string Options::given(const string& as, const std::vector<string>& these) const {
+  string out = "# " + _list->title() + ", as somebody set it: " + as + ".\n"
+               "# Drop this file on the window of " + _list->title() + ", or type `live " + _list->of + " lay` and its path. It is no program: each row sets one thing,\n"
+               "# within what its maker allows, and each can be taken back.\n[" + _list->of + "]\n";
+  for (std::size_t i = 0; i < _values.size(); ++i)
+    if (const Option& o = _list->options[i]; _values[i].words != o.value && (these.empty() || std::ranges::find(these, o.name) != these.end())) out += row_of(o.name, _values[i].words) + "\n";
+  return out;
+}
+
+Options::Given Options::read_given(const string& text) {
+  Given out;
+  for (const string& each : rows_of(as_utf8(text))) {
+    string row = trimmed(each.substr(0, each.size() - end_of(each).size()));
+    if (row.starts_with("\xef\xbb\xbf")) row = trimmed(row.substr(3));
+    if (row.empty() || row.starts_with('#')) continue;
+    if (out.of.empty()) {
+      if (!row.starts_with('[') || !row.ends_with(']') || row.size() < 3) return {}; // any other text
+      out.of = trimmed(row.substr(1, row.size() - 2));
+      continue;
+    }
+    const std::size_t eq = row.find('=');
+    string value;
+    if (eq == string::npos || !value_in(trimmed(row.substr(eq + 1)), &value) || out.rows.size() == 200) continue;
+    out.rows.emplace_back(name_in(row.substr(0, eq)), value);
+  }
+  return out;
+}
+
 string Options::begun(const OptionList& list) {
   return "# What is yours of " + list.title() + ": a row for each thing that you want otherwise than its maker meant it.\n"
          "# Take a row out, and what its maker meant counts again. `" + list.word() + "` says what there is.\n";

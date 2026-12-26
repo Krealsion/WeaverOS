@@ -35,7 +35,7 @@ struct Set {
     using namespace living;
     know<msg::AskStatus, msg::Load, msg::Reload, msg::Unload, msg::LoadWeave, msg::UnloadWeave, msg::Do, msg::Drive, msg::TakePicture,
          msg::Read, msg::ReadNotes, msg::Keep, msg::HandOver, msg::Shutdown, mail::Post, mail::Take, mail::LookAlerts, store::Put, store::Get, store::Keys,
-         store::Drop, msg::LookApprovals, msg::AskSeed, msg::AwaitApproval, msg::Who, msg::Hold, msg::Lift, msg::Presses, msg::OpenRoot, msg::Move, msg::LookLive, msg::ChangeLive, msg::EndLive, msg::Take, msg::Get, msg::Launch, msg::Back, msg::Trust, msg::Drop, msg::LookApps, log::Look, log::Show, log::Write>();
+         store::Drop, msg::LookApprovals, msg::AskSeed, msg::AwaitApproval, msg::Who, msg::Hold, msg::Lift, msg::Presses, msg::OpenRoot, msg::Move, msg::LookLive, msg::ChangeLive, msg::EndLive, msg::GiveSettings, msg::LaySettings, msg::Take, msg::Get, msg::Launch, msg::Back, msg::Trust, msg::Drop, msg::LookApps, log::Look, log::Show, log::Write>();
     around.aliases = &aliases;
     around.standing = {true, "joshua", "", 7};
     around.prose_to = "vision";
@@ -460,6 +460,10 @@ ZEN_TEST("live looks, changes, takes back and keeps") {
   ZEN_CHECK_SAME(s.spoken("live garden back"), std::string("ask @living.desk living.EndLive name=garden | not given: n (0), keep (false), sure (false), all (false)"));
   ZEN_CHECK_SAME(s.spoken("live garden back 3 --sure"), std::string("ask @living.desk living.EndLive name=garden n=3 sure=true | not given: keep (false), all (false)"));
   ZEN_CHECK_SAME(s.spoken("live garden keep --all"), std::string("ask @living.desk living.EndLive name=garden keep=true all=true | not given: n (0), sure (false)"));
+  ZEN_CHECK_SAME(s.spoken("live garden give spring"), std::string("ask @living.desk living.GiveSettings name=garden as=spring | not given: only"));
+  ZEN_CHECK_SAME(s("live garden give spring letters grass").message->get("only")->as_text(), std::string("letters grass"));
+  ZEN_CHECK(s("live garden lay spring.txt").message && s("live garden lay spring.txt").message->schema().name() == "living.LaySettings" && s("live garden lay spring.txt").message->get("path")->as_text().ends_with("spring.txt"));
+  ZEN_CHECK(s("live garden give").kind == Kind::Wrong && s("live garden lay").kind == Kind::Wrong);
   ZEN_CHECK(s("live garden watered").kind == Kind::Wrong && s("live garden back three").kind == Kind::Wrong && s.sends_nothing("live garden back 1 2"));
 }
 
@@ -470,7 +474,7 @@ ZEN_TEST("completion offers what may stand there") {
               [](const std::string& begun) { return std::vector<std::string>{begun + "lib.dll"}; }};
   const auto c = [&](const char* typed) { return completions(typed, s.aliases, there); };
   using V = std::vector<std::string>;
-  ZEN_CHECK(c("sta") == (V{"start", "status"}) && c("li") == (V{"live", "lift", "lights"}) && c("live cal") == V{"calendar"} && c("live calendar ") == (V{"back", "keep"}) && c("log f") == (V{"find", "follow"}) && c("log show") == V{} && c("read c") == (V{"counter", "calendar"}));
+  ZEN_CHECK(c("sta") == (V{"start", "status"}) && c("li") == (V{"live", "lift", "lights"}) && c("live cal") == V{"calendar"} && c("live calendar ") == (V{"lay", "back", "keep", "give"}) && c("log f") == (V{"find", "follow"}) && c("log show") == V{} && c("read c") == (V{"counter", "calendar"}));
   ZEN_CHECK(c("send @living.d") == V{"@living.desk"} && c("ask @living.mail living.m") == V{"living.mail.Post"});
   ZEN_CHECK(c("ask @living.mail living.mail.Post to=ada t") == (V{"tag=", "text="}));
   ZEN_CHECK(c("load counter bu") == V{"bulib.dll"} && c("load counter x --w") == V{"--watch"} && c("> sta").empty() && c("Hello sta").empty());

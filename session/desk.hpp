@@ -12,7 +12,7 @@ using DeskHears = loom::Accept<msg::Load, msg::Reload, msg::Unload, msg::LoadWea
     msg::HandOver, Stepped,
     msg::LookApprovals, msg::AskSeed, msg::AwaitApproval, Answered,
     msg::Who, msg::Hold, msg::Lift, msg::Presses, msg::OpenRoot,
-    msg::Take, msg::Get, msg::Launch, msg::Back, msg::Trust, msg::Drop, msg::LookApps, msg::Move, msg::LookLive, msg::ChangeLive, msg::EndLive, msg::LookSettings, msg::LookText, msg::ChangeText, msg::KeepText, msg::LookWindows, LiveNews>;
+    msg::Take, msg::Get, msg::Launch, msg::Back, msg::Trust, msg::Drop, msg::LookApps, msg::Move, msg::LookLive, msg::ChangeLive, msg::EndLive, msg::LookSettings, msg::GiveSettings, msg::LaySettings, msg::LookText, msg::ChangeText, msg::KeepText, msg::LookWindows, LiveNews>;
 static_assert(all_decided(DeskHears{}), "somebody has to decide in core/who whose each word is that is heard here");
 /// The guests' door into the session: every ask a guest makes lands here.
 class Desk : public loom::WeaveBase<
@@ -64,6 +64,8 @@ private:
   void does(const msg::ChangeText& m, loom::Mail& mail);
   void does(const msg::KeepText& m, loom::Mail& mail);
   void does(const msg::LookSettings& m, loom::Mail& mail);
+  void does(const msg::GiveSettings& m, loom::Mail& mail);
+  void does(const msg::LaySettings& m, loom::Mail& mail);
   void does(const LiveNews& m, loom::Mail& mail);
   void does(const msg::LookWindows& m, loom::Mail& mail);
   void does(const msg::Drop& m, loom::Mail& mail);

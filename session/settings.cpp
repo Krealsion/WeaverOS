@@ -54,6 +54,10 @@ std::optional<Where> settings_in(const zen::Kept& all) {
       if (const zen::Kept* set = own->find("settings"); set && set->map() && !set->map()->empty()) return Where{i, "settings"};
   return {};
 }
+/// By which it is seen and changed in `live`.
+std::string said_path(const zen::Kept& all, const Where& at, const std::string& name) {
+  return (at.state + 1 == all.find("states")->list()->size() ? "" : "under " + std::to_string(at.state) + "/") + its + name;
+}
 } // namespace
 
 /// "letters" of `settings/letters`, when that can be set of it, wherever its states have it; else nothing.
@@ -274,6 +278,7 @@ void Session::settings_turn() {
   if (look) _settings_looked = now;
   for (const auto& each : _pieces) {
     Piece& p = *each;
+    if (!p.says.empty() && now > p.says_until && !p.to_pick_up) p.says.clear(), step(p, 0); // a picture without it
     if (!p.set.list || p.to_pick_up || !p.id.valid()) continue;
     if (p.set.lay && look && now >= p.set.lay_next) { // it began in a state that has none, and may have another by now
       p.set.lay = !lay_settings(p);
@@ -361,7 +366,7 @@ msg::Settings Session::look_settings(const msg::LookSettings& m, bool person) {
     for (const Option& o : p->set.list->options) {
       if (std::string_view(o.group) != g.id) continue;
       msg::Setting s;
-      s.path = (at->state + 1 == all->find("states")->list()->size() ? "" : "under " + std::to_string(at->state) + "/") + its + o.name;
+      s.path = said_path(*all, *at, o.name);
       s.name = o.name, s.group = g.title, s.kind = o.kind, s.meant = o.value, s.says = o.says;
       if (person) s.yours = setting_now(*p, o.name), s.mine = s.yours != s.meant;
       out.rows.push_back(std::move(s));
@@ -369,6 +374,122 @@ msg::Settings Session::look_settings(const msg::LookSettings& m, bool person) {
   return out;
 }
 
+// ---- to hand on, and to lay on another ----
+
+void Session::give_settings(const msg::GiveSettings& m, std::string* said, bool* ok) {
+  const auto no = [&](std::string words) { *said = std::move(words), *ok = false; };
+  Piece* const p = piece_named(m.name);
+  if (!p) return no("nothing called '" + one_line(m.name, 60) + "' is open");
+  if (!p->set.list) return no("'" + p->name + "' says nothing that can be set of it");
+  if (!good_name(m.as)) return no("it is called by letters, digits, - and _, and not '" + one_line(m.as, 60) + "'");
+  const living::Options mine = with_waits(*p);
+  std::vector<std::string> these; // "letters grass"; and "a lot, letters", as one of them may have a blank in it
+  const char between = m.only.contains(',') || mine.value(m.only) ? ',' : ' ';
+  for (std::size_t at = 0; at < m.only.size();) {
+    const std::size_t end = std::min(m.only.find(between, at), m.only.size());
+    if (const living::Options::Value* const v = mine.value(m.only.substr(at, end - at))) these.push_back(p->set.list->options[mine.place(*v)].name);
+    else if (m.only.find_first_not_of(' ', at) < end) return no(mine.shown(m.only.substr(at, end - at), false));
+    at = end + 1;
+  }
+  for (const std::string& each : these)
+    if (mine.value(each)->words == p->set.list->options[p->set.list->place_of(each)].value) return no("'" + each + "' is as its maker meant it, so there is nothing of it to hand on");
+  std::string of;
+  for (const Option& o : p->set.list->options)
+    if (mine.value(o.name)->words != o.value && (these.empty() || std::ranges::find(these, o.name) != these.end())) of += (of.empty() ? "" : ", ") + std::string(o.name);
+  if (of.empty()) return no("nothing of '" + p->name + "' is otherwise than its maker meant it, so there is nothing to hand on");
+  const std::string text = mine.given(m.as, these);
+  const fs::path folder = _options.home / "settings" / "given";
+  std::error_code none;
+  fs::create_directories(folder, none);
+  // One that is there already may have been written in, or be on its way to somebody.
+  fs::path file;
+  for (int n = 1; n < 1000; ++n) {
+    file = folder / (Held::file_name(p->name) + "-" + Held::file_name(m.as) + (n == 1 ? "" : "-" + std::to_string(n)) + ".txt");
+    if (!fs::exists(file, none) || read_file(file) == text) break;
+  }
+  if (!write_file(file, text)) return no(utf8(file) + " could not be written");
+  *said = of + ": they are in " + utf8(file) + ". Whoever drops that on the window of their " + p->name + " has them so", *ok = true;
+}
+
+void Session::lay_given(const msg::LaySettings& m, const std::string& by, loom::WeaveId asker, std::string* said, bool* ok) {
+  const auto no = [&](std::string words) { *said = std::move(words), *ok = false; };
+  const Piece* p = piece_named(m.name);
+  if (!p) return no("nothing called '" + one_line(m.name, 60) + "' is open");
+  const std::string name = p->name;
+  const fs::path file = path_of(m.path);
+  const std::string called = "'" + one_line(utf8(file.filename()), 60) + "'";
+  std::error_code none;
+  if (!fs::is_regular_file(file, none)) return no("there is no file " + one_line(m.path, 200));
+  const auto given = fs::file_size(file, none) <= 64 * 1024 ? living::Options::read_given(read_file(file).value_or("")) : living::Options::Given{};
+  if (given.of.empty()) return no(called + " holds no settings that somebody handed on");
+  if (!same_name(given.of, name)) return no(called + " is for '" + one_line(given.of, 60) + "', and this is '" + name + "'");
+  if (!p->set.list) return no("'" + name + "' says nothing that can be set of it");
+  if (given.rows.empty()) return no(called + " sets nothing");
+  std::string laid, so, wrong;
+  const auto add = [](std::string& to, const std::string& words) { to += (to.empty() ? "" : "; ") + words; };
+  for (const auto& [option, value] : given.rows) {
+    p = piece_named(name); // it may be another by now, where a value before was one that it fell by
+    const auto all = p ? kept_of(*p) : std::nullopt;
+    const auto at = all ? settings_in(*all) : std::nullopt;
+    if (!at) return no("what can be set of '" + name + "' was settled as it was built");
+    std::string words;
+    if (p->set.list->place_of(option) == p->set.list->options.size()) add(wrong, "there is no '" + one_line(option, 60) + "' in this one");
+    else if (!misfit(p->set.list->options[p->set.list->place_of(option)], value, &words).empty()) add(wrong, "'" + option + "' stays: " + misfit(p->set.list->options[p->set.list->place_of(option)], value, nullptr));
+    else if (setting_now(*p, option) == words) add(so, option);
+    else if (bool did = false; change_live({name, said_path(*all, *at, option), value, false}, by, asker, &words, &did), did) {
+      // A step with it, so that what it falls by is found here, and not among those that come after it.
+      if (Piece* const q = piece_named(name); q && !q->paused && !q->out_of_sight()) step(*q, 1), drain();
+      if (falls_by_a_change()) add(wrong, "'" + option + "' stays: it cannot bear " + one_line(value, 60));
+      else add(laid, option + " is " + one_line(value, 60));
+    }
+    else add(wrong, words);
+  }
+  *ok = !laid.empty() || (wrong.empty() && !so.empty());
+  *said = laid.empty() ? "nothing of " + called + " is another now" : called + " is laid on " + name + ": " + laid + ". Each can be taken back, in `live " + name + "`";
+  if (!so.empty()) *said += ". So already: " + so;
+  if (!wrong.empty()) *said += ". Not laid: " + wrong;
+}
+
+/// Somebody let go of a file over its window. It is read here only where it can be what is meant: settings of this application.
+void Session::dropped_on(Piece& p, const std::string& path) {
+  std::string person;
+  for (const auto& [name, row] : _guests)
+    if (row.person) person = person.empty() ? name : "somebody at its window";
+  live_soon([this, id = p.id, name = p.name, path, person = person.empty() ? "somebody at its window" : person](std::string* said, bool* ok) {
+    lay_given({name, path}, person, {}, said, ok);
+    note(name, "a file was dropped on its window: " + *said, !*ok);
+    if (Piece* const now = piece_named(name)) now->says = *said, now->says_until = now_ms() + 7000, step(*now, 0);
+  });
+}
+
+std::vector<zen::Mark> Session::words_over(const Piece& p) const {
+  if (p.says.empty() || !p.screen->wished()) return {};
+  const zen::Vector2 size = p.screen->size() / p.screen->density();
+  zen::Graphics g(size, p.assets.get());
+  const double letters = 14, side = 10, row = zen::Font::basic()->measure("X", letters).y + 2;
+  // Broken where there is a blank, into as many rows as it takes, of which so many are shown.
+  std::vector<std::string> rows{""};
+  for (std::size_t at = 0; at < p.says.size();) {
+    const std::size_t end = std::min(p.says.find(' ', at), p.says.size());
+    const std::string word = p.says.substr(at, end - at), with = rows.back().empty() ? word : rows.back() + " " + word;
+    if (!rows.back().empty() && zen::Font::basic()->measure(with, letters).x > size.x - side * 2) rows.push_back(word);
+    else rows.back() = with;
+    at = end + 1;
+  }
+  const std::size_t most = std::max<std::size_t>(1, std::size_t(size.y / 2 / row));
+  if (rows.size() > most) rows.resize(most), rows.back() += " ...";
+  const double tall = double(rows.size()) * row + side * 1.4;
+  g.fill_rectangle({0, size.y - tall, size.x, tall}, zen::Color::hex(0x14181f).faded(0.94));
+  for (std::size_t i = 0; i < rows.size(); ++i) g.draw_text(rows[i], {side, size.y - tall + side * 0.7 + double(i) * row}, letters, zen::colors::white);
+  return zen::read_ink(g.take_ink());
+}
+
+void Desk::does(const msg::GiveSettings& m, loom::Mail& mail) {
+  _awaiting.emplace_back(_s->live_soon([s = _s, m](std::string* said, bool* ok) { s->give_settings(m, said, ok); }), mail.defer_answer());
+}
+void Desk::does(const msg::LaySettings& m, loom::Mail& mail) {
+  _awaiting.emplace_back(_s->live_soon([s = _s, m, by = _s->who(mail.sender()), asker = mail.sender()](std::string* said, bool* ok) { s->lay_given(m, by, asker, said, ok); }), mail.defer_answer());
+}
 void Desk::does(const msg::LookSettings& m, loom::Mail& mail) { (void)mail.answer(_s->look_settings(m, who::may(who::Rule::look_settings, _s->standing(mail.sender())))); }
 
 } // namespace living

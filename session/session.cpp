@@ -858,6 +858,9 @@ int Session::run() {
   // Connections not yet admitted, by number: since when, and whether it has been said.
   std::map<std::uint64_t, std::pair<double, bool>> unadmitted;
   const auto hears = [this](const SDL_Event& e) {
+    if (e.type == SDL_EVENT_DROP_FILE && e.drop.data)
+      for (auto& p : _pieces)
+        if (p->window == e.drop.windowID) return dropped_on(*p, e.drop.data);
     for (auto& p : _pieces)
       if (p->screen->take(e)) break;
   };

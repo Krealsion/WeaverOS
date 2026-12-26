@@ -118,6 +118,7 @@ public:
   std::string made_anew() const;
 
   const Value& value(std::size_t at) const { return _values[at]; }
+  std::size_t place(const Value& v) const { return std::size_t(&v - _values.data()); } ///< of which option it is
   /// Whether that is one of them, or a group, as somebody types it.
   bool knows(const std::string& what) const;
   /// It has rows of a list that shows all of them, behind a #, and not only what somebody set.
@@ -139,6 +140,13 @@ public:
   /// Those that were set aside and mean something again, as when the version before came back: each is a row of its own once more,
   /// where none sets it meanwhile. `again`: their names.
   static std::string taken_back_in(const OptionList& list, const std::string& text, std::vector<std::string>* again);
+  /// What is theirs of an application, to be handed on: a file of its own, that says of what it is. `these`: which of it; empty: all.
+  std::string given(const std::string& as, const std::vector<std::string>& these) const;
+  struct Given {
+    std::string of; ///< the application; empty: it is no such file
+    std::vector<std::pair<std::string, std::string>> rows;
+  };
+  static Given read_given(const std::string& text);
   /// How such a file begins that has only what was set.
   static std::string begun(const OptionList& list);
 

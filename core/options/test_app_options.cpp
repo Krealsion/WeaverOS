@@ -101,6 +101,18 @@ ZEN_TEST("one row of the file is another, and all else in it is as its person ha
     }
 }
 
+ZEN_TEST("what is theirs is handed on as a file, whole or in part, and is read again as what it was") {
+  const Options mine = yours("letters = 20\ngrass = #abc\nevening = 18\n");
+  const std::string all = mine.given("spring", {}), one = mine.given("spring", {"grass"});
+  ZEN_CHECK(all.starts_with("# garden, as somebody set it: spring.\n"));
+  ZEN_CHECK(all.ends_with("\n[garden]\nletters = 20\ngrass = #aabbcc\n")); // and not what is as it was meant
+  ZEN_CHECK(one.ends_with("\n[garden]\ngrass = #aabbcc\n"));
+  using Rows = std::vector<std::pair<std::string, std::string>>;
+  ZEN_CHECK(Options::read_given(all).of == "garden" && Options::read_given(all).rows == (Rows{{"letters", "20"}, {"grass", "#aabbcc"}}));
+  ZEN_CHECK(Options::read_given("\xef\xbb\xbf\r\n [ garden ] \r\nLetters = 9   # mine\r\nwhat\r\n").rows == (Rows{{"letters", "9"}}));
+  for (const char* other : {"", "letters = 20\n", "\x7f" "ELF\x01", "{\"garden\": 1}", "[]\nletters = 20\n", "# [garden]\n"}) ZEN_CHECK(Options::read_given(other).of.empty());
+}
+
 ZEN_TEST("a row that means nothing any more is set aside with why, and is not lost") {
   const Options o = yours("# mine\nspeed = 4\nletters = blue\ngrass = #abc\n");
   ZEN_CHECK(o.strange() == (std::vector<int>{2, 3}) && !o.shows_all());

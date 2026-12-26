@@ -263,6 +263,11 @@ maker meant it, once it was borne for some seconds. So it is still so after a re
 | `config garden` | lists all that can be set of the garden, with what counts now |
 | `config garden letters` | says all about one |
 | `config garden open` | opens your file, with a row for every one of them. What you save counts at once |
+| `live garden give spring` | makes a small file of what is yours of it, to hand on. `live garden give spring letters grass` takes these two alone |
+| `live garden lay` and a file | lays such a file on it. You can also drop the file on the garden's window |
+
+**A file that is handed on** is text, and no program. It says of which application it is, and has a row for each thing. Laid on yours, each row is a change as if you had made it in `live`: held to what the application's
+maker allows, marked "not kept yet", and taken back by `b`. A row that does not fit is left out, and said. The file has nothing in it of who made it.
 
 The names of WeaverOS's own [options](options.md) come first: were an application called `sound`, `config sound` would be the option, and `live sound` the application.
 

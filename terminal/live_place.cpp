@@ -442,6 +442,7 @@ Page Terminal::living_data(int place) {
     const LiveSetting* const last = live_setting(_live.changed.back().path);
     page.deeds.push_back({"b", "Take back the last", [this] { end_live(_live.changed.back().n, false, false); }, false, last ? last->name : harmless(_live.changed.back().path)});
   }
+  if (std::ranges::any_of(_live.settings, &LiveSetting::mine)) page.deeds.push_back({"h", "Hand on what is yours", [this] { begin_line("live " + _live.of + " give "); }, false, "as a small file"});
   page.deeds.push_back({"g", "Another application", [this, place] { if (!leave_live(place, [this] { look_into(""); })) look_into(""); }});
   return page;
 }

@@ -280,6 +280,8 @@ struct Piece {
     double own_next = 0, own_wrote = -1e9, own_until = 0; ///< until then it is looked at though it takes no step
     std::int64_t own_steps = -1;
   } set;
+  std::string says;       ///< of WeaverOS, over its picture (settings.cpp)
+  double says_until = 0;
 };
 
 /// One weave with no window, at a role of its own: a service the pieces ask.
@@ -436,6 +438,8 @@ public:
   /// `live_soon` says what its answer waits for.
   msg::LiveFields look_live(const msg::LookLive& m, bool person);
   msg::Settings look_settings(const msg::LookSettings& m, bool person);
+  void give_settings(const msg::GiveSettings& m, std::string* said, bool* ok);
+  void lay_given(const msg::LaySettings& m, const std::string& by, loom::WeaveId asker, std::string* said, bool* ok);
   std::string live_soon(std::function<void(std::string* said, bool* ok)> does);
   std::string live_waits(const msg::LookLive& m, bool person);
   void live_waits_no_more(const std::string& key);
@@ -908,6 +912,8 @@ private:
   living::Options with_waits(const Piece& p) const;
   bool waits_for_a_yes(const Piece& p, const std::string& name) const; ///< changed by hand, and neither kept nor taken back
   void settings_turn();
+  void dropped_on(Piece& p, const std::string& path); ///< a file, on its window
+  std::vector<zen::Mark> words_over(const Piece& p) const; ///< what became of that, for some seconds
   // The folder of an application goes elsewhere (move.cpp).
   struct Moving;
   struct Holder;

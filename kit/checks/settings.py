@@ -4,7 +4,7 @@ For cmake/piece_settings.cmake and LivingPiece.cmake, which make names of C++ of
 session does, and session/live.cpp, by which one is changed while it runs. kit/checks/settled is the application, with the six values of
 a garden.
 """
-CHECK = {"seconds": 40, "parts": {"header": {"needs": ["nothing"]}, "runs": {}, "boxed": {"needs": ["box"]}, "yours": {}, "opened": {}, "place": {"needs": ["desk"]}, "by_hand": {}, "newer": {}, "own_hand": {}, "native": {}, "installed": {"needs": ["box"]}, "settled": {}, "falls": {"needs": ["box"]}}}
+CHECK = {"seconds": 40, "parts": {"header": {"needs": ["nothing"]}, "runs": {}, "boxed": {"needs": ["box"]}, "yours": {}, "opened": {}, "given": {"needs": ["box"]}, "place": {"needs": ["desk"]}, "by_hand": {}, "newer": {}, "own_hand": {}, "native": {}, "installed": {"needs": ["box"]}, "settled": {}, "falls": {"needs": ["box"]}}}
 
 import json
 import os
@@ -191,6 +191,50 @@ def yours(p):
     p.set("letters", "22")
     p.s.guest("close", "settled", who="joshua") if p.s.runs("settled") else None
     p.that("closed right after a change, it is in the file all the same", until(lambda: p.rows() == ["letters = 22" + MARK], 6), p.rows())
+
+
+def given(p):
+    """What is theirs, or some of it, as a file for somebody else, and such a file laid on theirs."""
+    until(lambda: "grows in 20" in p.says())
+    live = lambda *w, who="joshua": p.s.guest("live", "settled", *w, who=who).strip()  # noqa: E731
+    p.that("with nothing set there is nothing to hand on, and that is said", "so there is nothing to hand on" in live("give", "spring"), live("give", "spring"))
+    p.set("letters", "20"), p.set("grass", "#c08a3a"), p.set("evening", "16")
+    said = live("give", "spring")
+    file = os.path.join(p.s.home, "settings", "given", "settled-spring.txt")
+    text = open(file, encoding="utf-8").read() if os.path.exists(file) else ""
+    p.that("a word makes a file of what is theirs, also of what was set a moment ago", file in said and text.split("[settled]\n")[-1] == "evening = 16\nletters = 20\ngrass = #c08a3a\n", (said, text))
+    p.that("it says what it is, and holds nothing of whose it is", text.startswith("# settled, as somebody set it: spring.") and "joshua" not in text and p.s.home not in text and len(text) < 500, text)
+    p.that("some of it alone", live("give", "colours", "grass").startswith("grass: they are in ") and open(file.replace("spring", "colours"), encoding="utf-8").read().endswith("[settled]\ngrass = #c08a3a\n"), live("give", "colours", "grass"))
+    p.that("what is as it was meant, and what there is not, are said", "there is nothing of it to hand on" in live("give", "x", "grows_in") and "There is no option `leters`" in live("give", "x", "leters"), (live("give", "x", "grows_in"), live("give", "x", "leters")))
+    with open(file, "a", encoding="utf-8") as f:
+        f.write("# with my love\n")
+    live("give", "spring")
+    p.that("a file that is there already stays as it is", open(file, encoding="utf-8").read().endswith("# with my love\n") and os.path.exists(file.replace("spring", "spring-2")), os.listdir(os.path.dirname(file)))
+    p.that("a name that is a path is none", "it is called by letters" in live("give", "../spring"), live("give", "../spring"))
+    p.that("an agent makes none, and lays none", "only a person" in live("give", "mine", who="ada") and "only a person" in live("lay", file, who="ada"), (live("give", "mine", who="ada"), live("lay", file, who="ada")))
+    # On somebody else's: as it was meant, but for the letters.
+    p.ask("living.EndLive", name="settled", n=0, keep=False, sure=False, all=True)
+    until(lambda: "grows in 20, evening at 18, letters 14" in p.says())
+    p.set("evening", "16")
+    said = live("lay", file)
+    p.that("laid on another it is so there, at once", "'settled-spring.txt' is laid on settled: letters is 20; grass is #c08a3a" in said and "So already: evening" in said and until(lambda: "letters 20" in p.says() and "grass c08a3a" in p.says()), (said, p.says()))
+    p.that("each as a change of theirs, that waits for a yes and can be taken back by itself", sorted(c[0] for c in p.changed()) == ["settings/evening", "settings/grass", "settings/letters"] and until(lambda: len(p.rows()) == 3 and all(r.endswith(MARK) for r in p.rows()), 8), (p.changed(), p.rows()))
+    other = os.path.join(own.folder("theirs"), "theirs.txt")
+
+    def lays(text):
+        with open(other, "w", encoding="utf-8") as f:
+            f.write(text)
+        return live("lay", other)
+    said = lays("[settled]\nletters = 99\nspeed = 3\ngrass = green\nhedgehog_x = 100\n")
+    p.that("of a file with rows that do not fit the others are laid, and those are said", "hedgehog_x is 100" in said and "'letters' stays: it goes from 8 to 28" in said and "there is no 'speed' in this one" in said and "'grass' stays" in said and p.yours()["letters"] == "20", said)
+    p.that("one for another application is refused", "is for 'calendar', and this is 'settled'" in lays("[calendar]\nletters = 9\n"), lays("[calendar]\nletters = 9\n"))
+    for what, text in (("any other text", "letters = 9\n"), ("nothing", ""), ("a large one", "[settled]\nletters = 9\n" + "# \n" * 30000)):
+        p.that("%s is no such file" % what, "holds no settings that somebody handed on" in lays(text) and p.yours()["letters"] == "20", lays(text))
+    p.that("and where there is none, that is said", "there is no file" in live("lay", other + "x"), live("lay", other + "x"))
+    said = lays("[settled]\nhedgehog_x = 13\nletters = 22\n")
+    p.that("one by which it falls stands as it was borne before, and is said; what comes after it is laid", "letters is 22" in said and "'hedgehog_x' stays: it cannot bear 13" in said and until(lambda: "hedgehog at 100" in p.says() and "letters 22" in p.says(), 8), (said, p.says()))
+    time.sleep(3.6)
+    p.that("and so it is in their file", "hedgehog_x = 100" + MARK in p.rows() and "letters = 22" + MARK in p.rows(), p.rows())
 
 
 def by_hand(p):
@@ -474,7 +518,7 @@ def place(p):
     p.that("and a slip is said as before", t.until(lambda: "There is no option `lettres`. `letters` perhaps?" in t.said()), t.said()[-900:])
 
 
-PARTS = {"header": (header, {}), "runs": (runs, {}), "boxed": (runs, {"library": BOXED}), "yours": (yours, {}), "opened": (opened, {}), "place": (place, {}), "by_hand": (by_hand, {}), "newer": (newer, {}), "own_hand": (own_hand, {}), "native": (native, {}), "installed": (installed, {}), "settled": (settled, {"library": FIRM}), "falls": (falls, {"library": BOXED})}
+PARTS = {"header": (header, {}), "runs": (runs, {}), "boxed": (runs, {"library": BOXED}), "yours": (yours, {}), "opened": (opened, {}), "given": (given, {"library": BOXED}), "place": (place, {}), "by_hand": (by_hand, {}), "newer": (newer, {}), "own_hand": (own_hand, {}), "native": (native, {}), "installed": (installed, {}), "settled": (settled, {"library": FIRM}), "falls": (falls, {"library": BOXED})}
 
 
 def made_for(name, **how):

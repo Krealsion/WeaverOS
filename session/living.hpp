@@ -378,6 +378,18 @@ struct Settings {
   ZENGINE_SHAPE(Settings, "living.Settings", 1, ZEN_FIELDS(name, file, shown, rows, words));
 };
 
+/// What is theirs of an application, or some of it, as a small file to be handed on: it says of what it is, and holds a row for each. `as`:
+/// what it is called. `only`: these of it, with blanks between; empty: all.
+struct GiveSettings {
+  std::string name, as, only;
+  ZENGINE_SHAPE(GiveSettings, "living.GiveSettings", 1, ZEN_FIELDS(name, as, only));
+};
+/// Such a file is laid on an application that runs: each row is a change as by a hand in `live`, held to what fits, and taken back as one.
+struct LaySettings {
+  std::string name, path;
+  ZENGINE_SHAPE(LaySettings, "living.LaySettings", 1, ZEN_FIELDS(name, path));
+};
+
 /// Take the folder of an application that is worked on elsewhere while it runs, and tell whoever has to know where it is.
 /// `to`: a whole path, a folder that is there being gone into, or "back". Without `now`, or when what would be done was not
 /// shown to the same guest just before, nothing is done, and the answer says what would be. `now` is a person's to say.

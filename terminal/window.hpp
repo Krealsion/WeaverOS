@@ -36,6 +36,9 @@ std::string after_run();
 void take_all_keys(bool panel);
 /// A step of the terminal begins: what the mouse did after a button, and had to wait for that, comes now.
 void mouse_goes_on();
+/// Whether the click that is worked at now is the second of two, quickly after one another, in one place, and with no drag in
+/// either. By the clock of whoever clicked: how long a step takes, and how late it comes, has no part in it. Once for each pair.
+bool clicked_twice();
 /// The one that closing puts away: none, or this.
 void hear_closing(class Panel* panel);
 /// What SDL is to be told before it makes any window, and whether its "quit" is the system's word and not a window's.

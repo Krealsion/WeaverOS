@@ -81,7 +81,7 @@ std::vector<std::pair<Component*, Rectangle>> Terminal::lay_hands(const Rectangl
     grip.taken = [this, which](Vector2 at) { take_line(which, at); };
     grip.moved = [this](Vector2 at) { drag_on(at); };
     grip.let_go = [this](Vector2 at) { drag_on(at), let_go_of_it(false); };
-    grip.on_double_click([this, which] { even_line(which); });
+    grip.on_click([this, which] { clicked_twice() ? even_line(which) : void(); });
     grip.on_context([this](Vector2 at) { ask_colour(at, 0); });
     _grips.push_back(&grip);
   }
@@ -91,8 +91,8 @@ std::vector<std::pair<Component*, Rectangle>> Terminal::lay_hands(const Rectangl
     title.taken = [this, which](Vector2 at) { take_place(which, at); };
     title.moved = [this](Vector2 at) { drag_on(at); };
     title.let_go = [this](Vector2 at) { drag_on(at), let_go_of_it(false); };
-    title.on_double_click([this, which] { // as a window's title does it
-      if (!_edit && which < _puts.size()) maximise(_puts[which].place);
+    title.on_click([this, which] { // twice, as a window's title does it
+      if (!_edit && clicked_twice() && which < _puts.size()) maximise(_puts[which].place);
     });
     title.on_context([this, which](Vector2 at) { which < _puts.size() ? ask_colour(at, _puts[which].place) : void(); });
     _titles.push_back(&title);

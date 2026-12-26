@@ -268,11 +268,27 @@ def at_once(p):
     for i in range(12):
         x, y = middle(line(t, ONE))
         to = x + (70 if i % 2 == 0 else -70)
-        time.sleep(0.6)  # sooner it would be a double click
+        time.sleep(0.1)  # as quick as this they are two drags all the same, and no double click
         for says in ((x, y, 1), (to, y, -1), (to, y, 0)):
             t.send(3, "%d %d %d" % says)
         moved += bool(t.until(lambda: abs(middle(line(t, ONE))[0] - to) < 12, 2))  # noqa: B023
     p.that("a line that is dragged in one go goes along each time", moved == 12, "%d of 12" % moved)
+    # As a hand has it, with steps in between, and taken hold of again at once: then each of them ends as a click does.
+    moved, even = 0, 0
+    for i in range(16):
+        x, y = middle(line(t, ONE))
+        to = x + (70 if i % 2 == 0 else -70)
+        time.sleep(0.1)
+        for says in ((x, y, 1), (to, y, -1), (to, y, 0)):
+            t.send(3, "%d %d %d" % says)
+            time.sleep(0.06)
+        moved += bool(t.until(lambda: abs(middle(line(t, ONE))[0] - to) < 12, 2))  # noqa: B023
+        even += "even room" in t.shows()["back"]
+    p.that("two drags right after one another are two, and no double click", (moved, even) == (16, 0), (moved, even))
+    time.sleep(0.7)
+    x, y = middle(line(t, ONE))
+    t.click(x, y), t.click(x, y)
+    p.that("and a double click is one", t.until(lambda: "even room" in t.shows()["back"], 3), t.shows()["back"])
     p.that("and nothing is held then", t.until(lambda: not t.shows()["held"], 2), t.shows()["held"])
 
 

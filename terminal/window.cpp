@@ -36,7 +36,25 @@ bool mouse_has_to_wait(const SDL_Event& e) {
   if (button_went && mouse_waits.size() < 200) return mouse_waits.push_back(e), true;
   return button_went = button_went || button, false;
 }
+struct Click {
+  Uint64 at = 0; ///< when the button went down
+  float x = 0, y = 0;
+  bool still = false; ///< and the mouse has not moved since
+};
+Click last, before;
+/// Of what goes on to the window now, as its steps see it: one button at a time.
+void count_clicks(const SDL_Event& e) {
+  const auto near = [](const Click& c, float x, float y, float most) { return std::abs(c.x - x) + std::abs(c.y - y) < most; };
+  if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN) before = last, last = {e.button.timestamp, e.button.x, e.button.y, e.button.button == SDL_BUTTON_LEFT};
+  else if (e.type == SDL_EVENT_MOUSE_MOTION && e.motion.state) last.still = last.still && near(last, e.motion.x, e.motion.y, 4);
+  else if (e.type == SDL_EVENT_MOUSE_BUTTON_UP) last.still = last.still && near(last, e.button.x, e.button.y, 4);
+}
 } // namespace
+bool clicked_twice() {
+  const bool yes = before.still && last.still && last.at - before.at < 500'000'000 && std::abs(last.x - before.x) + std::abs(last.y - before.y) < 8;
+  if (yes) last.still = false; // a third begins anew
+  return yes;
+}
 void mouse_goes_on() {
   button_went = false;
   for (SDL_Event& e : std::exchange(mouse_waits, {})) SDL_PushEvent(&e); // each comes by the filter again, and may wait once more
@@ -51,6 +69,7 @@ bool SDLCALL change_event(void*, SDL_Event* e) {
   }
   if (Beside::takes(*e)) return false; // it is of another window of ours, and SDL would give it to the first
   if (the_panel && mouse_has_to_wait(*e)) return the_panel->news(), false; // at rest no step would come for it
+  count_clicks(*e);
   // A window that rests has to draw itself anew in another size.
   if (the_panel && (e->type == SDL_EVENT_WINDOW_RESIZED || e->type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED || e->type == SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED || e->type == SDL_EVENT_WINDOW_EXPOSED)) the_panel->news();
   if (the_panel && e->type == SDL_EVENT_WINDOW_HIDDEN) the_panel->went(); // each other window of ours has been asked about above

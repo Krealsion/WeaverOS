@@ -11,23 +11,41 @@
 // notes for itself is kept elsewhere. Nothing that decides who may do what is an option (docs/options.md).
 
 #include <cstdint>
+#include <deque>
 #include <filesystem>
 #include <map>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <vector>
 
 namespace living {
 
-/// A row of kit/options.json.
+/// A row of kit/options.json, or of an application's own options.json.
 struct Option {
   const char *name, *group, *kind, *value, *counts, *says, *on;
-  std::int64_t least, most;
+  double least, most;
   const char* one_of; ///< with `|` between them
 };
 struct Group {
   const char *id, *title;
 };
+
+/// The options that there are, of WeaverOS or of one application: what each is called and what it is for, what counts by itself,
+/// and what may stand there.
+struct OptionList {
+  std::string of; ///< whose they are: an application's name, or nothing for WeaverOS's own
+  std::vector<Group> groups;
+  std::vector<Option> options;
+  static const std::shared_ptr<const OptionList>& ours();
+  std::size_t place_of(const std::string& name) const; ///< past the end: there is none
+  /// "What you can set in garden." and "`config garden`", as its texts say them.
+  std::string title() const { return of.empty() ? "WeaverOS" : of; }
+  std::string word() const { return of.empty() ? "config" : "config " + of; }
+  std::deque<std::string> words; ///< what the rows above point at, where they were read and not compiled
+};
+/// Why this value cannot be that option's, or nothing with `taken`: as it is written in the file.
+std::string misfit(const Option& o, const std::string& value, std::string* taken);
 
 } // namespace living
 
@@ -63,6 +81,11 @@ public:
 
   /// `switches`: "letters=20" each, as `--set` was given them. A file that is not there, or cannot be read, sets nothing.
   static Options read(const std::filesystem::path& file, const std::vector<std::string>& switches = {});
+  /// The same for an application, by its own list: nothing in the environment and no switch goes before its file.
+  static Options read(std::shared_ptr<const OptionList> list, const std::filesystem::path& file);
+  const OptionList& list() const { return *_list; }
+  /// By its name, where that is known only as it runs: null when there is none.
+  const Value* value(const std::string& name) const;
 
   bool yes(Named<'y'> o) const { return _values[o.at].words == "yes"; }
   std::int64_t whole(Named<'n'> o) const;
@@ -88,14 +111,17 @@ public:
 
   /// The file as it is made: every option with its sentence, behind a #, but for those in `set`.
   static std::string made(const std::map<std::string, std::string>& set = {}, const std::vector<std::string>& not_understood = {});
+  static std::string made(const OptionList& list, const std::map<std::string, std::string>& set = {}, const std::vector<std::string>& not_understood = {});
   /// The same with all that this one sets, for a file that was made before there were some of them.
   std::string made_anew() const;
 
   const Value& value(std::size_t at) const { return _values[at]; }
 
 private:
+  void take_file();
   void take(const std::string& bytes);
   void take_row(int row, const std::string& words);
+  std::shared_ptr<const OptionList> _list = OptionList::ours();
   std::filesystem::path _file;
   bool _there = false;
   std::vector<Value> _values, _in; ///< what counts; and what the file says, also where something else goes before it

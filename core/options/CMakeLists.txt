@@ -12,12 +12,26 @@ if(COMMAND zen_detail_same_runtime)
   zen_detail_same_runtime(living-options)
 endif()
 
+# An application's own options.json, read by the same.
+if(TARGET zengine)
+  add_library(living-app-options STATIC app_options.cpp app_options.hpp)
+  target_link_libraries(living-app-options PUBLIC living-options PRIVATE zengine)
+  target_include_directories(living-app-options PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+  if(COMMAND zen_detail_same_runtime)
+    zen_detail_same_runtime(living-app-options)
+  endif()
+endif()
+
 if(PROJECT_IS_TOP_LEVEL AND COMMAND zen_add_test) # a piece's ctest has the piece's own
   zen_add_test(test-living-options test_options.cpp)
-  target_link_libraries(test-living-options PRIVATE living-options)
+  target_link_libraries(test-living-options PRIVATE living-options living-app-options)
+  set(garden "${PROJECT_SOURCE_DIR}/kit/checks/settled/assets/options.json")
+  zen_add_test(test-app-options test_app_options.cpp)
+  target_link_libraries(test-app-options PRIVATE living-app-options)
+  target_compile_definitions(test-app-options PRIVATE "GARDEN=\"${garden}\"")
   # What it makes of a file, for kit/checks/options.py, which holds it against kit/options.py.
   add_executable(say-options say_options.cpp)
-  target_link_libraries(say-options PRIVATE living-options)
+  target_link_libraries(say-options PRIVATE living-options living-app-options)
   zen_detail_same_runtime(say-options)
   zen_detail_utf8_names(say-options)
 endif()

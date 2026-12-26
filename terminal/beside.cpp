@@ -302,6 +302,10 @@ unsigned Beside::id_with_keys() {
   const Beside* const b = with_keys();
   return b ? b->id() : 0;
 }
+bool Beside::any_in_sight() {
+  std::lock_guard lock(all().m);
+  return std::ranges::any_of(all().windows, [](const Beside* b) { return b->_->window && !(SDL_GetWindowFlags(b->_->window) & SDL_WINDOW_HIDDEN); });
+}
 bool Beside::is(unsigned id) {
   std::lock_guard lock(all().m);
   return std::ranges::any_of(all().windows, [&](const Beside* b) { return b->id() == id; });

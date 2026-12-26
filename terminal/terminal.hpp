@@ -302,6 +302,12 @@ private:
   void set_up_places();
   std::vector<std::pair<zen::Component*, zen::Rectangle>> lay_places(const zen::Rectangle& room);
   int at_place() const; ///< the one that has the keys
+  /// The first window is put away. Where a further one stands there all goes on: what comes in is seen in it, and it takes keys and
+  /// clicks. Nothing that comes in brings the first back, and nothing counts as seen that stands in that alone.
+  bool is_away() const { return !Place::unseen && !_panel->is_up(); }
+  /// Somebody asks for something, by a key or a click in a further window, that is to be seen in the first alone: it comes for that.
+  /// Escape and what closes do not ask for it: whoever wants something gone does not want something else to come.
+  void fetch();
   void go_to(int place);
   bool places_hear(const std::function<bool(const char*)>& wanted, const std::vector<Stroke>& strokes);
   void place_hears(int place, const std::vector<Stroke>& strokes);

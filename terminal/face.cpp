@@ -186,6 +186,9 @@ int Terminal::at_place() const {
     if (n && in.window == n) return place;
   return arrangement().you();
 }
+void Terminal::fetch() {
+  if (is_away()) (void)_panel->show(), _panel->raise();
+}
 void Terminal::go_to(int place) {
   if (place != over_all && holds(place).minimised(place)) return minimise(place, false); // and then it has the keys
   if (_alone && _alone != place) _alone = 0; // one that has the keys is in sight
@@ -196,7 +199,10 @@ void Terminal::go_to(int place) {
   else // a program has the keys, once nothing of ours has
     for (const auto& [_, in] : _in)
       if (in.window == 0 && in.view->has_keys()) _places->focus();
-  if (const int n = at == _in.end() ? 0 : at->second.window; n != window_with_keys()) n ? _beside[n].window->raise() : _panel->raise();
+  if (const int n = at == _in.end() ? 0 : at->second.window; n != window_with_keys()) {
+    if (at != _in.end() && !n) fetch();
+    n ? _beside[n].window->raise() : _panel->raise();
+  }
   _pages_old = true;
 }
 /// All that can be gone to by a number: those in the first window, and then those in each other.
@@ -323,7 +329,7 @@ bool Terminal::places_hear(const std::function<bool(const char*)>& wanted, const
         Chord c = chords.front();
         c.key = s.key;
         const auto all = places_in_order();
-        if (const std::size_t n = std::size_t(int(s.key) - int(Key::Num1)); c.is(s) && n < all.size()) return go_to(all[n]), true;
+        if (const std::size_t n = std::size_t(int(s.key) - int(Key::Num1)); c.is(s) && n < all.size()) return window_of(all[n]) ? void() : fetch(), go_to(all[n]), true;
         else if (c.is(s) && number_in_bar(n + 1)) return true;
       }
   return false;
@@ -429,7 +435,7 @@ void Terminal::place_hears(int place, const std::vector<Stroke>& came) {
       if (in.settings) in.settings = false;
       else if (talks && !in.changing.empty()) in.kept = std::exchange(in.changing, "");
       else if (!in.open.empty() && !talks) in.open.clear();
-      else if (s.key == Key::Escape) { // what was typed after it in this same step is typed there
+      else if (s.key == Key::Escape && !is_away()) { // what was typed after it in this same step is typed there
         const std::vector<Stroke> rest(strokes.begin() + (&s - strokes.data()) + 1, strokes.end());
         go_to(arrangement().you());
         return _front < 0 ? _line->take(rest) : void();
@@ -559,7 +565,7 @@ void Terminal::ask_otherwise() {
   was.look = arrangement().buttons ? "with buttons" : "in rows";
   was.window = std::format("{}, {:.0f} by {:.0f}", _full ? "over the whole screen" : "as a strip", width(), height()) + (screens.size() > 1 && on != screens.end() ? std::format(", on screen {}", on - screens.begin() + 1) : "");
   was.where = at != arrangement().you() ? (at == over_all ? over_name() : widget_named(holds(at).what(at))->name) : _front >= 0 ? "the program " + _tabs[std::size_t(_front)].pane->name() : "your line";
-  if (window) was.window = std::format("in a window of its own, {:.0f} by {:.0f}", _beside[window].box.width, _beside[window].box.height), was.picture = _beside[window].window->picture(), _panel->raise(), _asked_at = at; // the card is in the first
+  if (window) was.window = std::format("in a window of its own, {:.0f} by {:.0f}", _beside[window].box.width, _beside[window].box.height), was.picture = _beside[window].window->picture(), fetch(), _panel->raise(), _asked_at = at; // the card is in the first
   else if (!Place::unseen) was.picture = _panel->picture();
   card = "What would you have otherwise?";
   Otherwise& asks = push<Otherwise>();
@@ -864,7 +870,7 @@ Page Terminal::decisions(int place) {
       page.rows.push_back(std::move(r));
     }
   if (!_talks_known) saw_talks(); // what was over before anybody looked is no news
-  const bool keys = in.view && in.view->has_keys(), hand = keys || (in.view && in.view->hovered() && Clock::now() - _mouse_stirred < std::chrono::seconds(3)), left = std::exchange(in.had_keys, keys) && !keys;
+  const bool keys = in.view && in.view->has_keys() && (in.window || !is_away()), hand = keys || (in.view && in.view->hovered() && Clock::now() - _mouse_stirred < std::chrono::seconds(3)), left = std::exchange(in.had_keys, keys) && !keys;
   if (left) saw_talks();
   if (!keys) in.typed = {}, in.next.clear();
   const std::vector<Talk> all = talks();
@@ -1216,7 +1222,7 @@ bool Terminal::words_go() const {
 /// A line for the person to go on with. What stood there comes back after it.
 void Terminal::begin_line(const std::string& line) {
   if (_front >= 0) to_front(-1);
-  _chain.reset(), put(line, {"", "", line}, true), go_to(arrangement().you());
+  _chain.reset(), put(line, {"", "", line}, true), fetch(), go_to(arrangement().you());
 }
 
 /// An answer of the session's that a place wants. False: it was asked for by somebody else.
@@ -1376,7 +1382,7 @@ Page Terminal::mail(int place) {
     if (chosen) r.deeds.push_back({"Enter", "Open it", [this, n = l->n] { open_letter(n); }}), r.deeds.push_back({"c", "Copy it", [words = l->text] { copy_words(words); }});
     page.rows.push_back(std::move(r));
   }
-  if (in.view && in.view->focused()) _mail_seen = _mail_next; // they stand before the person now
+  if (in.view && in.view->focused() && (in.window || !is_away())) _mail_seen = _mail_next; // they stand before the person now
   page.count = fresh ? std::format("{} new", fresh) : "", page.loud = fresh > 0;
   page.calm = _stood.connected ? "No letters yet. Whoever writes to you stands here, and what you type as a sentence goes to your agent." : _stood.words;
   return page;

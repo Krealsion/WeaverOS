@@ -61,6 +61,15 @@ void mouse_goes_on() {
 }
 
 namespace {
+/// Zengine takes no step for a window that is hidden, and goes by SDL's events for that. While a further window of ours still stands
+/// there the program is not done: so Zengine is told that the first one is back. It is not, and SDL draws nothing in one that is
+/// hidden: only the steps go on. Once there is no further window any more, the terminal asks for it to be hidden again (Terminal::update).
+void goes_on(SDL_WindowID first) {
+  if (!Beside::any_in_sight()) return;
+  SDL_Event e{};
+  e.type = SDL_EVENT_WINDOW_RESTORED, e.window.windowID = first;
+  SDL_PushEvent(&e);
+}
 bool SDLCALL change_event(void*, SDL_Event* e) {
   if (e->type == SDL_EVENT_KEY_DOWN || e->type == SDL_EVENT_KEY_UP) {
     if (e->key.scancode == SDL_SCANCODE_F1) e->key.scancode = SDL_Scancode(f1_as);
@@ -72,7 +81,7 @@ bool SDLCALL change_event(void*, SDL_Event* e) {
   count_clicks(*e);
   // A window that rests has to draw itself anew in another size.
   if (the_panel && (e->type == SDL_EVENT_WINDOW_RESIZED || e->type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED || e->type == SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED || e->type == SDL_EVENT_WINDOW_EXPOSED)) the_panel->news();
-  if (the_panel && e->type == SDL_EVENT_WINDOW_HIDDEN) the_panel->went(); // each other window of ours has been asked about above
+  if (the_panel && e->type == SDL_EVENT_WINDOW_HIDDEN) the_panel->went(), goes_on(e->window.windowID); // each other window of ours has been asked about above
   if (closing_hides && (e->type == SDL_EVENT_WINDOW_CLOSE_REQUESTED || (e->type == SDL_EVENT_QUIT && !quit_is_the_systems()))) {
     if (the_panel) the_panel->put_away();
     return false;

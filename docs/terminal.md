@@ -307,8 +307,12 @@ key there brings it back to where it was, and so does closing that window. With 
 |---|---|
 | `F11` | the whole screen for this window, and back |
 | `Shift+F11` | takes it to your next screen |
-| `Escape` | goes to your line, which stays in the first window |
+| `Escape` | goes to your line, which stays in the first window, unless that is put away |
 | `Alt+1` and on | goes to a place by its number, in whichever window it stands |
+
+**It goes on while the terminal is put away.** What comes in stands in it at once, and keys and clicks do there what they always do. Nothing that comes in brings the terminal up. What you ask for there, and is to be seen in the first window alone, does: a click
+on a command or on an alert, `Alt+1`, help, a tab, or `Alt+Shift+Enter`, which takes the place back there. `Escape` and closing the window bring nothing. A letter counts as read only once the terminal has been up. Over the whole screen the terminal takes its windows along when
+it goes, and brings them with it.
 
 Its title has the same four signs. Minimised it goes into the first window's bar, and comes back in its window, where that stood. In a window of its own `x` takes the place away with its window. `Alt+Shift+Z` brings it back, in its window, where that stood; it takes back as well that a place went out or came home.
 

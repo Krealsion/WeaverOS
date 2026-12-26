@@ -345,6 +345,10 @@ std::vector<ScreenIs> screens_now() {
   }
   return out;
 }
+bool Panel::is_up() const {
+  SDL_Window* const w = _->the_window();
+  return !w || !(SDL_GetWindowFlags(w) & SDL_WINDOW_HIDDEN);
+}
 void Panel::raise() {
   if (Beside::tried) Beside::keys_to(0);
   if (SDL_Window* const w = _->the_window(); w && !(SDL_GetWindowFlags(w) & SDL_WINDOW_HIDDEN)) SDL_RaiseWindow(w);

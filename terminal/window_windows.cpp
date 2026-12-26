@@ -415,6 +415,7 @@ std::vector<ScreenIs> screens_now() {
   std::ranges::sort(out, [](const ScreenIs& a, const ScreenIs& b) { return a.all.x != b.all.x ? a.all.x < b.all.x : a.all.y < b.all.y; });
   return out;
 }
+bool Panel::is_up() const { return !_->the_window() || ::IsWindowVisible(_->window); }
 void Panel::raise() {
   if (_->tried) Beside::keys_to(0);
   if (_->the_window() && ::IsWindowVisible(_->window)) _->raise(); // put away, it does not take the keys unseen

@@ -103,6 +103,7 @@ public:
   /// on it. Empty where that cannot be had.
   std::string picture() const;
   void put_away();
+  bool is_up() const; ///< it is not put away, whatever lies over it
   void raise(); ///< to the front, with the keyboard, where it stands
   zen::Rectangle box() const; ///< its window's
   /// Somebody calls the person, in these words, or nobody does any more: from any thread. While the terminal is put away its sign

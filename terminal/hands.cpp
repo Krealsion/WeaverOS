@@ -364,7 +364,7 @@ void Terminal::toggle_edit() {
   if (_edit) return leave_edit();
   if (_in.contains(over_all)) return; // help lies over them
   int at = at_place();
-  if (window_of(at)) at = arrangement().you(), _panel->raise(); // it is the first window that is arranged
+  if (window_of(at)) at = arrangement().you(), fetch(), _panel->raise(); // it is the first window that is arranged
   _alone = 0, _edit = Editing{.was = arrangement(), .chosen = at, .keys_at = at};
   (void)_grasp->heard(), _grasp->focus();
 }

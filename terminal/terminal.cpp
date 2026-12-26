@@ -598,6 +598,8 @@ void Terminal::update(double dt) {
   step(dt);
   look_at_windows(std::chrono::steady_clock::now());
   windows_end(dt);
+  // The last of the further windows has gone while the first is put away: it rests from now on (window.cpp, goes_on).
+  if (_updates >= 3 && is_away() && !Beside::any_in_sight()) window_ways.hide = true;
 }
 void Terminal::step(double dt) {
   // By the clock, and not by how many steps were taken: at rest there are few.
@@ -652,7 +654,10 @@ void Terminal::step(double dt) {
   }
   const int place = at_place();
   const bool beside = place != arrangement().you();
-  std::vector<Stroke> strokes = _block ? _block->view->heard() : _edit ? _grasp->heard() : beside ? _in[place].view->heard() : _line->focused() ? _line->heard() : strokes_of(input);
+  // What lies over the first window has the keys while that is there. A further one goes on without it.
+  const bool gone = is_away();
+  if (_drag && gone) let_go_of_it(true);
+  std::vector<Stroke> strokes = _block && !gone ? _block->view->heard() : _edit && !gone ? _grasp->heard() : beside ? _in[place].view->heard() : _line->focused() ? _line->heard() : strokes_of(input);
   // Where a step took long, more than one key of the window's lies in the next: each does its work, one in a step and in their
   // order. Letters are none of these: whoever has the keys took them already.
   strokes.insert(strokes.begin(), _left.begin(), _left.end()), _left.clear();
@@ -672,7 +677,7 @@ void Terminal::step(double dt) {
   const auto wanted = [&](const char* id) {
     return _keys.pressed(id, strokes, _front >= 0 && !beside) && (_front >= 0 || beside || std::ranges::none_of(_keys.chords(id), [&](const Chord& c) { return _aliases.for_key(name_of(c)); }));
   };
-  if (_block) { // it is over all else, and has the keys; a click beside it leaves it
+  if (_block && !gone) { // it is over all else, and has the keys; a click beside it leaves it
     look_at_block();
     if (std::chrono::steady_clock::now() - _block->since > unread && input.pressed(Mouse::Left) && !_block->box->box().contains(input.mouse())) return leave_block();
     if (!_block->view->has_keys()) _block->view->focus();
@@ -682,7 +687,12 @@ void Terminal::step(double dt) {
     if (_drag->by->escaped()) let_go_of_it(true);
     return;
   }
-  if (!covered) {
+  if (!covered || gone) { // a card lies over the first window alone
+    if (gone) { // each of these is in the first; and where a card lies over that, it is what one sees there
+      const bool there = std::ranges::any_of(std::initializer_list<const char*>{"next-tab", "tab-before", "desk", "help", "edit"}, wanted);
+      if (covered && (there || wanted("otherwise"))) return fetch();
+      if (there) fetch();
+    }
     if (wanted("next-tab")) return to_next(false); // from You it is the line's to say
     if (wanted("tab-before")) return to_next(true);
     if (wanted("desk")) return to_desk_or_back();
@@ -691,8 +701,9 @@ void Terminal::step(double dt) {
     if (wanted("otherwise")) return ask_otherwise();
     if (wanted("next-screen")) return window ? window_to_next_screen(window) : to_next_screen();
     if (wanted("alert")) return show_alert();
-    if (wanted("help")) return toggle_help();
-    if (wanted("edit")) return toggle_edit();
+    // Either may lie there since before it was put away: then that is what was asked for, and it is not closed unseen.
+    if (wanted("help")) return gone && _help && _in.contains(over_all) && !_shown.open ? go_to(over_all) : toggle_help();
+    if (wanted("edit")) return gone && _edit ? void() : toggle_edit();
     if (_edit && !window && !wanted("take-back") && !wanted("do-again") && !wanted("buttons") && !wanted("help")) return edit_hears(strokes);
     if (places_hear(wanted, strokes)) return;
     if (beside) return place != over_all ? place_hears(place, strokes) : _shown.open ? shown_hears(strokes) : help_hears(strokes);
@@ -1913,11 +1924,13 @@ void Terminal::ended(const Arrival& a, const Asked& asked) {
 
 void Terminal::ask_by_itself() {
   // Letters for the person come up by themselves, and so does that something waits for them.
-  if (!_link || !_stood.connected || (_by_itself < 3 && !(_letter_came && !_letters_ask))) return;
+  // They are taken from the post office by that, and whoever wrote them hears that they were: not while nobody can see them here.
+  const bool may_take = !_letters_ask && !is_away();
+  if (!_link || !_stood.connected || (_by_itself < 3 && !(_letter_came && may_take))) return;
   const auto take = _link->shape("living.mail.Take", 1), look = _link->shape("living.LookApprovals", 1);
   if (!take || !look) return;
   _by_itself = 0;
-  if (!_letters_ask) {
+  if (may_take) {
     _letter_came = false;
     loom::Value v(take);
     v.set("since", loom::Cell::integer(-1)).set("about", loom::Cell::text("")).set("tag", loom::Cell::integer(0));
@@ -2180,7 +2193,7 @@ void Terminal::write_told() {
   for (const Alert& a : _alerts) called.push(Kept::List{Kept(a.n), Kept(a.from), Kept(a.text)});
   const Component& alert = *root.find("alert");
   all["alerts"] = std::move(called), all["alert"] = Kept::List{Kept(alert.words()), Kept(alert.box().center().x), Kept(alert.box().center().y), Kept(alert.box().width), Kept(alert.box().height)};
-  all["pulses"] = _pulses, all["pulse"] = _pulse_is, all["steps"] = Kept::List{Kept(_steps_said.first), Kept(_steps_said.second)};
+  all["ups"] = std::int64_t(_panel->times_up()), all["pulses"] = _pulses, all["pulse"] = _pulse_is, all["steps"] = Kept::List{Kept(_steps_said.first), Kept(_steps_said.second)};
   all["enter"] = _panel->enter_counts();
   all["said"] = _back->words();
   all["card"] = card;

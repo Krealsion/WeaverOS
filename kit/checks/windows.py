@@ -1,7 +1,7 @@
 """windows: a place of the terminal in a window of its own: out and back, on any screen, over all of it, when that screen is gone, as a
 hand moves it, and at rest. The screens are only said to be there: 1920x1080 at 100 %, 2560x1440 at 150 %, and one that stands
 upright. For terminal/own_window, beside and windows. On a desktop that is not shown (apart.py)."""
-CHECK = {"seconds": 60, "needs": ["desk"], "parts": {"called": {"needs": ["desk", "windows"]}, "here": {}, "out": {"needs": ["desk", "windows"]}, "screens": {"needs": ["desk", "windows"]}, "keys": {"needs": ["desk", "windows"]}, "back": {"needs": ["desk", "windows"]}, "hand": {"needs": ["desk", "windows"]}, "again": {"needs": ["desk", "windows"]}, "themed": {"needs": ["desk", "windows"]}, "rest": {"needs": ["desk", "windows"], "alone": True}}}
+CHECK = {"seconds": 60, "needs": ["desk"], "parts": {"called": {"needs": ["desk", "windows"]}, "here": {}, "out": {"needs": ["desk", "windows"]}, "screens": {"needs": ["desk", "windows"]}, "keys": {"needs": ["desk", "windows"]}, "back": {"needs": ["desk", "windows"]}, "hand": {"needs": ["desk", "windows"]}, "again": {"needs": ["desk", "windows"]}, "themed": {"needs": ["desk", "windows"]}, "alone": {"needs": ["desk", "windows"]}, "fetched": {"needs": ["desk", "windows"]}, "costs": {"needs": ["desk", "windows"], "alone": True}, "rest": {"needs": ["desk", "windows"], "alone": True}}}
 
 import json
 import os
@@ -13,7 +13,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import face  # noqa: E402
 from terminal import Part, apart, letters  # noqa: E402
-from trial import own, system, until  # noqa: E402,F401
+from trial import REPO, own, system, until  # noqa: E402,F401
 
 F1, F2, F3, F11, LEFT, RIGHT, ENTER = 58, 59, 60, 68, 80, 79, 40
 FIRST, LARGE, UPRIGHT = "0 0 1920 1080 100 DEL40F4-1", "1920 0 2560 1440 150 GSM5B7F-2", "-1080 -300 1080 1920 100 DEL40F4-3"  # as they are counted: 2, 3, 1
@@ -324,6 +324,208 @@ def rest(p):
     p.that("what comes in while all of them rest is there at once", t.until(lambda: "Are you there?" in face.words(t, "decisions"), 2.5), face.words(t, "decisions"))
 
 
+def put_away(p, what="decisions", *more):
+    """One place in a window of its own, and the first window, a strip, put away: how often that had come up by then."""
+    t = begin(p)
+    for each in (what, *more):
+        take_out(t, each)
+        t.key(apart.ESCAPE)
+        t.until(lambda: t.shows()["at"] == "you")
+    t.key(F11)
+    t.until(lambda: not t.shows()["full"])
+    ups = t.shows()["ups"]
+    time.sleep(0.6)
+    t.key(apart.ESCAPE)
+    p.that("the first window is put away, and the further one stands there", t.until(lambda: not t.shown()) and OUT in t.windows(), t.windows())
+    in_it(t)
+    return t, ups
+
+
+def in_it(t, n=2):
+    """Somebody clicks into it: the keys and the mouse are there."""
+    t.send(4, str(window(t, n)["id"]))
+    t.until(lambda: t.shows()["keys_in"] == n)
+
+
+def alone(p):
+    """The first window is put away, and a further one goes on by itself."""
+    t, ups = put_away(p)
+    here = lambda: face.words(t, "decisions")  # noqa: E731
+    own.until(lambda: t.shows()["rests"], 12)
+    face.outbox(p, [face.asks(7, "Boxed or native?", ["boxed", "native"]), face.asks(8, "Larger letters?", ["yes", "no"]), face.asks(9, "While it is away?", ["now", "later"])])
+    p.that("what is asked meanwhile stands there within a moment", t.until(lambda: "While it is away?" in here(), 1.5), here())
+    spot = next(s for x in t.shows()["places"] if x["what"] == "decisions" for s in x["spots"] if "While it is away?" in s[0])
+    t.click(spot[1], spot[2])
+    t.until(lambda: "[a] now" in here())
+    time.sleep(0.6)
+    t.send(1, "a")
+    p.that("a click opens it, and a letter answers it", t.until(lambda: "you:  now" in here()), here())
+    p.that("and the answer goes to whoever asked", t.until(lambda: "a) now" in letters(p), 14), letters(p)[-200:])
+    in_it(t)
+    t.send(1, "2")
+    time.sleep(0.6)
+    t.send(1, "i")
+    time.sleep(0.3)
+    t.send(1, "words of my own")
+    p.that("one's own words are written there", t.until(lambda: "[i] words of my own" in here()), here())
+    t.key(apart.ESCAPE)
+    t.key(apart.ESCAPE)
+    t.key(apart.ESCAPE)
+    p.that("Escape brings nothing up, and the keys stay where they are", own.stays(lambda: not t.shown() and t.shows()["keys_in"] == 2, 1), (t.shown(), t.shows()["keys_in"]))
+    # Nobody sees the strip, where a letter would be said.
+    p.s.guest("post", "joshua", "Are you there?", who="ada")
+    p.that("a letter is not taken while nobody can see it: whoever wrote it knows that", own.stays(lambda: "Are you there?" not in t.said(), 4) and "not read yet" in unread(p, "ada"), (t.said()[-200:], unread(p, "ada")))
+    p.s.guest("post", "joshua", "Please don't push yet.", "--alert", who="vision")
+    p.that("an alert has its button there", t.until(lambda: window(t)["alert"][0] == "1 alert \u00b7 vision", 6), window(t))
+    p.that("through all of it the first window stayed away", not t.shown() and t.shows()["ups"] == ups, (t.shown(), ups, t.shows()["ups"]))
+    t.hotkey()
+    p.that("the hotkey brings it, and the letters are there", t.until(t.shown) and t.until(lambda: "Are you there?" in t.said()) and until(lambda: "not read yet" not in unread(p, "ada"), 6), (t.said()[-300:], unread(p, "ada")))
+    t.send(4, "0")
+    t.until(lambda: t.shows()["keys_in"] == 0)
+    time.sleep(0.6)
+    t.key(apart.ESCAPE)
+    t.until(lambda: not t.shown())
+    t.tell_window(t.windows()[OUT][0], 0x10)  # its X
+    p.that("closed by its X while the first is away it goes, and nothing comes for it", t.until(lambda: list(t.windows()) in ([], [ONE])) and own.stays(lambda: not t.shown(), 1), (t.windows(), t.shown()))
+    still = lambda told: own.stays(lambda: os.path.getmtime(t.told) == told, 7)  # noqa: E731
+    p.that("then nothing is at work any more", still(os.path.getmtime(t.told)), time.time() - os.path.getmtime(t.told))
+    t.hotkey()
+    p.that("and all is there with the hotkey", t.until(t.shown) and t.until(lambda: "Decisions is back in the first window." in t.said()), t.said()[-300:])
+    # Taken away by its key, of which SDL knows nothing: by the X it says itself that the last window goes.
+    t.key(F11)
+    t.until(lambda: t.shows()["full"])
+    take_out(t)
+    t.key(apart.ESCAPE)
+    t.until(lambda: t.shows()["at"] == "you")
+    t.key(F11)
+    t.until(lambda: not t.shows()["full"])
+    time.sleep(0.6)
+    t.key(apart.ESCAPE)
+    t.until(lambda: not t.shown())
+    in_it(t)
+    t.send(1, "x")
+    p.that("taken away by its key while the first is away it goes as well", t.until(lambda: OUT not in t.windows()) and not t.shown(), (t.windows(), t.shown()))
+    time.sleep(1)
+    p.that("and nothing is at work then either", still(os.path.getmtime(t.told)), time.time() - os.path.getmtime(t.told))
+
+
+ONE = "1 alert \u00b7 vision  \u00b7  WeaverOS"
+
+
+def unread(p, who):
+    """What the session tells who wrote a letter that nobody read yet."""
+    sys.path.insert(0, os.path.join(REPO, "kit", "mcp"))
+    import agent
+    way = agent.Loom(p.s.home, who, credential="secret-of-" + who)
+    try:
+        return way.call("living.mail.Unread", {"tag": 0}, "living.mail")["words"]
+    finally:
+        way.close()
+
+
+def away(t):
+    """The first window put away by the hotkey, whatever is in it, by somebody who has seen it come."""
+    time.sleep(0.6)
+    t.hotkey()
+    t.until(lambda: not t.shown())
+
+
+def fetched(p):
+    """What is asked for in a further window by hand, and is to be seen in the first alone, brings that."""
+    t, _ = put_away(p, "decisions", "letters")
+    ways = [("Alt and the number of one's line", lambda: t.key(face.digit(1), apart.ALT), lambda: t.shows()["at"] == "you"),
+            ("help", lambda: t.key(F3), lambda: t.shows()["at"] == "help"),
+            ("the next tab", lambda: t.key(43, apart.CTRL), lambda: True),
+            ("what one would have otherwise", lambda: t.key(F1), lambda: "otherwise" in t.shows()["card"])]
+    for what, does, seen in ways:
+        in_it(t)
+        p.that("it is away", t.until(lambda: not t.shown()), t.shown())
+        does()
+        p.that("%s: the first window comes, with that in it and the keys" % what, t.until(t.shown) and t.until(lambda: seen() and t.shows()["keys_in"] == 0), (t.shown(), t.shows()["at"], t.shows()["card"], t.shows()["keys_in"]))  # noqa: B023
+        if t.shows()["card"]:
+            time.sleep(0.6)
+            t.key(apart.ESCAPE)
+            t.until(lambda: not t.shows()["card"])
+        away(t)
+    # A click on what is named in a letter: it goes onto one's line, and that is in the first window.
+    letters_in = next(int(n) for n, w in t.shows()["windows"].items() if "Letters" in w["names"])
+    p.s.guest("post", "joshua", "Look at it with `status`, please.", who="vision")
+    t.until(lambda: "Look at it with" in face.words(t, "letters"), 6)
+    in_it(t, letters_in)
+    named = lambda: next((x for x in t.shows()["things"] if x[1] == "status" and x[4] != "you"), None)  # noqa: E731
+    p.that("what is named in a letter there can be clicked", t.until(named) and not t.shown(), t.shows()["things"])
+    t.click(named()[2], named()[3])
+    p.that("a click on it brings one's line, with that on it and not entered", t.until(t.shown) and t.until(lambda: t.shows()["line"] == "status" and t.shows()["at"] == "you" and t.shows()["keys_in"] == 0) and "Here now" not in t.said(), (t.shown(), t.shows()["line"], t.shows()["at"], t.shows()["keys_in"]))
+    t.clear()
+    away(t)
+    # An alert, by its button in the further window.
+    n = p.s.guest("post", "joshua", "Please don't push yet.", "--alert", who="vision")
+    p.that("an alert has its button in it", t.until(lambda: window(t)["alert"][0] == "1 alert \u00b7 vision", 8), (n, window(t)))
+    p.that("and it brings nothing by itself", own.stays(lambda: not t.shown(), 1), t.shown())
+    in_it(t)
+    t.click(*window(t)["alert"][1:3])
+    p.that("a click on it brings the letter", t.until(t.shown) and t.until(lambda: "Please don't push yet." in face.words(t, "shown")), (t.shown(), t.shows()["at"]))
+    t.key(apart.ESCAPE)
+    p.that("Escape leaves it, and one is where one was", t.until(lambda: t.shows()["at"] == "decisions" and t.shows()["keys_in"] == 2), (t.shows()["at"], t.shows()["keys_in"]))
+    away(t)
+    in_it(t)
+    # A card that lies over the first window lies over that alone.
+    t.key(F1)
+    p.that("a card, in the first", t.until(t.shown) and t.until(lambda: "otherwise" in t.shows()["card"]), t.shows()["card"])
+    away(t)
+    in_it(t)
+    chosen = face.words(t, "decisions")
+    t.send(1, "2")
+    p.that("put away with it, the further window takes keys all the same", t.until(lambda: face.words(t, "decisions") != chosen, 3) and not t.shown(), face.words(t, "decisions"))
+    t.key(F1)
+    p.that("and asked for again it is that same card", t.until(t.shown) and t.until(lambda: "otherwise" in t.shows()["card"]), t.shows()["card"])
+    t.send(4, "0")
+    time.sleep(0.6)
+    t.key(apart.ESCAPE)
+    p.that("of which there is one", t.until(lambda: t.shows()["card"] == ""), t.shows()["card"])
+    away(t)
+    in_it(t)
+    t.key(ENTER, apart.ALT, apart.SHIFT)
+    p.that("Alt+Shift+Enter takes the place back, and the first window comes and says where it went", t.until(t.shown) and t.until(lambda: "2" not in t.shows()["windows"] and "back in the first window" in t.shows()["notice"]), (t.shown(), list(t.shows()["windows"]), t.shows()["notice"]))
+
+
+def spent(t):
+    """How long a processor was at work for it, in seconds."""
+    at = [apart.W.FILETIME() for _ in range(4)]
+    apart.k.GetProcessTimes(apart.W.HANDLE(t.process), *map(apart.C.byref, at))
+    return sum(x.dwHighDateTime << 32 | x.dwLowDateTime for x in at[2:]) / 1e7
+
+
+def costs(p):
+    """At rest, with the first window away: with a further one it costs what it does with both, and without one nothing."""
+    t = begin(p)
+    take_out(t)
+    t.key(apart.ESCAPE)
+    t.key(F11)
+    t.until(lambda: not t.shows()["full"])
+
+    def measured(seconds=15):
+        t.until(lambda: t.shows()["rests"], 12) if os.path.getmtime(t.told) > time.time() - 5 else None
+        time.sleep(9)  # what it said last of its steps is some seconds old, and may be from before it came to rest
+        a, before = t.shows()["steps"], spent(t)
+        time.sleep(seconds)
+        b, more = t.shows()["steps"], spent(t)
+        return (b[0] - a[0]) / max(b[1] - a[1], seconds), 100 * (more - before) / seconds
+    both = measured()
+    t.key(apart.ESCAPE)
+    t.until(lambda: not t.shown())
+    one = measured()
+    t.tell_window(t.windows()[OUT][0], 0x10)
+    t.until(lambda: not t.windows())
+    time.sleep(2)
+    none = measured()
+    for what, (steps, part) in (("both windows", both), ("the further one alone", one), ("none", none)):
+        print("%-22s %5.1f steps a second, %.2f %% of a core" % (what, steps, part))
+    p.that("the further one alone takes no more steps than both do", 0 < one[0] < both[0] * 1.25 + 2, (both, one))
+    p.that("and costs no more", one[1] < both[1] + 0.8, (both, one))
+    p.that("without one the terminal takes none, as before", none[0] == 0 and none[1] < 0.3, none)
+
+
 def themed(p):
     """A window of its own looks as the first one does, whatever that is made to look like."""
     t = begin(p)
@@ -424,7 +626,7 @@ def called(p):
         apart.k.TerminateProcess(apart.W.HANDLE(cover), 0)
 
 
-PARTS = {"called": (called, {}), "here": (here, {}), "back": (back, {}), "out": (out, {}), "screens": (screens_, {}), "keys": (keys, {}), "hand": (hand, {}), "again": (again, {"up": False}), "themed": (themed, {}), "rest": (rest, {})}
+PARTS = {"called": (called, {}), "here": (here, {}), "back": (back, {}), "out": (out, {}), "screens": (screens_, {}), "keys": (keys, {}), "hand": (hand, {}), "again": (again, {"up": False}), "themed": (themed, {}), "alone": (alone, {}), "fetched": (fetched, {}), "costs": (costs, {}), "rest": (rest, {})}
 
 if __name__ == "__main__":
     sys.exit(own.tried(Part, PARTS))

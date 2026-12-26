@@ -66,6 +66,7 @@ public:
   static bool is(unsigned id);
   static inline bool tried = false;        ///< by a check: a window that is raised has the keyboard from then on
   static bool takes(const SDL_Event& e);
+  static bool any_in_sight(); ///< one of them is there, and not put away with the desk
   static void on_news(std::function<void()> what); ///< something was done in one of them: the program may be at rest
 
 private:

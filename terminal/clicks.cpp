@@ -162,7 +162,7 @@ void Terminal::put_by_hand(const std::string& line, const std::string& from, std
   if (_front >= 0) to_front(-1);
   if (_in.contains(over_all)) clear_over();
   if (_text != line) put(line, {"", from, line}, true);
-  go_to(arrangement().you());
+  fetch(), go_to(arrangement().you());
   _chain.reset();
   if (!rest.empty()) _chain = Chain{.from = from, .now = line, .rest = std::move(rest), .many = 0}, _chain->many = int(_chain->rest.size()) + 1;
 }
@@ -171,7 +171,7 @@ void Terminal::show_file(const std::string& path) {
   const Looks::Is is = _looks->at(path);
   if (!is.there) return say(Said::By::Trouble, "", "It is not there any more: " + path);
   const Shows how = how_shown(path, is);
-  how == Shows::Here ? _looks->read(path) : open_outside(path, how == Shows::Not);
+  how == Shows::Here ? fetch(), _looks->read(path) : open_outside(path, how == Shows::Not);
 }
 
 void Terminal::open_outside(const std::string& path, bool in_its_folder) {
@@ -206,10 +206,10 @@ std::vector<MenuRow> Terminal::menu_of(const Thing& t, const std::string& from) 
     else if (is == "put-it") row.act = [this, t, from] { put_steps(t, from); };
     else if (is == "run-it") row.enabled = shown.acts(), row.act = [this, line = t.line, shown, meant] { if (meant()) run_as_shown(line, shown); };
     else if (is == "what-is-it") {
-      if (t.kind == Thing::Kind::Shell) row.act = [this, line = t.line] { say(Said::By::Terminal, "", about_shell(line)); };
+      if (t.kind == Thing::Kind::Shell) row.act = [this, line = t.line] { fetch(), say(Said::By::Terminal, "", about_shell(line)); };
       else {
         const std::string mine = shown.through.empty() ? "" : shown.through.front(), word = shown.command ? shown.command->word : words_of(t.line).front().text;
-        row.act = [this, line = mine.empty() ? "help " + (word.find(' ') == std::string::npos ? word : "\"" + word + "\"") : "alias " + mine] { do_it(resolved_for(line)); };
+        row.act = [this, line = mine.empty() ? "help " + (word.find(' ') == std::string::npos ? word : "\"" + word + "\"") : "alias " + mine] { fetch(), do_it(resolved_for(line)); };
       }
     } else if (is == "name-it" || is == "key-it") {
       const std::string before = is == "key-it" ? "alias key Ctrl+" : "alias ", line = (t.kind == Thing::Kind::Shell ? "shell " : "") + t.line;
@@ -261,6 +261,7 @@ void Terminal::see_block(const Thing& t, const std::string& from) {
   c.view->on_choose = [this](const std::string& id) { take_step(std::size_t(std::atoi(id.c_str()))); };
   c.view->not_mine = [this](const Stroke& s) { return _keys.wants(s); };
   c.at_front = _front, c.at = at_place();
+  fetch();
   if (_panel) _panel->raise();
   look_at_block(), c.view->focus();
 }
@@ -367,6 +368,7 @@ void Terminal::run_as_shown(const std::string& line, const Resolved& shown) {
   const Resolved now = resolved_for(line);
   if (!now.acts() || !same(now, shown))
     return put_by_hand(line, "", {}), say(Said::By::Terminal, "", "Nothing was done: what the line comes to had changed. It stands on your line, and the row under it says what it is now.");
+  fetch();
   if (_front >= 0) to_front(-1);
   if (_in.contains(over_all)) clear_over(); // what comes of it is to be seen
   remember(line), do_it(now);

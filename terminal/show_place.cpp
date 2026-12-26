@@ -109,6 +109,7 @@ void Terminal::show_over(ToShow t) {
     _shown.open = true;
   } else if (!(_shown.is == t)) _shown.before.push_back(_shown.is);
   shown_is(std::move(t));
+  fetch(); // its letter may have come only after a moment, and the keys be elsewhere by then
   go_to(over_all);
 }
 void Terminal::shown_is(ToShow t) {
@@ -175,7 +176,7 @@ void Terminal::shown_heard(const Arrival& a) {
 void Terminal::look_at_shown() {
   if (_shown.open && _in.contains(over_all)) // its page says by which key they are reached
     if (const auto n = _in[over_all].view->many_things(); n && *n != std::exchange(_shown.things, *n)) _pages_old = true;
-  if (_box.ask || !(_shown.open || _shown.wants) || (_shown.is.what == What::Newer && !_shown.wants)) return;
+  if (_box.ask || !(_shown.open || _shown.wants) || (is_away() && !_shown.wants) || (_shown.is.what == What::Newer && !_shown.wants)) return;
   if (_shown.wants) return ask_for_letters("");
   if (Clock::now() - _box.looked < std::chrono::seconds(3) && !_letter_came) return;
   const auto is = _box.all.find(_shown.is.n);

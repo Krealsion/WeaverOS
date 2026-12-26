@@ -53,7 +53,8 @@ int Terminal::first_in(int n) const {
   return arrangement().you();
 }
 int Terminal::window_beside(int n, Way way) const {
-  std::vector<std::pair<int, Rectangle>> all{{0, _panel->box()}};
+  std::vector<std::pair<int, Rectangle>> all;
+  if (!is_away()) all.emplace_back(0, _panel->box());
   for (const auto& [each, own] : _beside) all.emplace_back(each, own.window->box());
   const auto here = std::ranges::find(all, n, [](const auto& each) { return each.first; });
   if (here == all.end()) return -1;
@@ -236,7 +237,9 @@ void Terminal::own_window(int place) {
     _arranged[full].windows.push_back(row);
   }
   _alone = 0;
-  changed(full, name, was), go_to(place);
+  changed(full, name, was);
+  if (!meant_for(place)) fetch(); // it goes there, and that is said there
+  go_to(place);
 }
 void Terminal::bring_home(int n) {
   const bool full = n < of_strip;

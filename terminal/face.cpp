@@ -344,6 +344,8 @@ void Terminal::choose_row(int place, const std::string& id) {
   InPlace& in = _in[place];
   if (place != over_all && holds(place).what(place) == "live" && !in.settings && live_value(id)) return live_clicked(place, id);
   if (id.starts_with("alert:")) return show_alert(std::atoll(id.c_str() + 6));
+  // A click does what its row is for, whichever it is and wherever the keys were: a letter is there to be read.
+  if (place != over_all && holds(place).what(place) == "letters" && !in.settings) return in.chosen = id, go_to(place), open_row(place, id);
   if (id == earlier) in.unfolded = !in.unfolded;
   else if (in.chosen == id && holds(place).what(place) != "decisions") return go_to(place), open_row(place, id);
   in.chosen = id;

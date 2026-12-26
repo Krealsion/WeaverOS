@@ -281,9 +281,19 @@ def keys(p):
     time.sleep(0.3)
     spot = lambda: next((s for x in t.shows()["places"] if x["what"] == "letters" for s in x["spots"] if "One thing alone" in s[0]), [0, 5, 5])  # noqa: E731
     t.click(*spot()[1:3])
-    p.that("a click chooses another", t.until(lambda: "One thing alone" in chosen()) and own.stays(lambda: not p.page(), 0.5), chosen())
-    t.click(*spot()[1:3])
-    p.that("and the second one opens it", t.until(lambda: p.says().startswith("Letter 2")), p.says()[:80])
+    p.that("one click opens a letter, whichever is chosen", t.until(lambda: p.says().startswith("Letter 2")), p.says()[:80])
+    for back in ("letters", "you"):
+        t.key(ESC)
+        t.until(lambda: ends() == back)  # noqa: B023
+    time.sleep(0.3)
+    where = spot()[1:3]
+    t.click(*where)
+    t.click(*where)  # as one who is used to two
+    p.that("and also from the line, where a second click right behind it does nothing more", t.until(lambda: p.says().startswith("Letter 2")) and own.stays(lambda: p.says().startswith("Letter 2") and p.line == "", 0.6), (p.says()[:80], p.line))
+    t.key(ESC)
+    t.until(lambda: not p.page())
+    t.key(apart.UP)
+    p.that("the arrows choose, and open nothing", t.until(lambda: "And this is new." in chosen()) and own.stays(lambda: not p.page(), 0.5), chosen())
 
 
 PARTS = {f.__name__: (f, {}) for f in (letter, look, keys, none)}

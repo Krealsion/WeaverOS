@@ -195,7 +195,7 @@ std::string Session::offer_words(const std::string& name) const {
                      p->name, places::shown(p->repo), p->own ? ", which you added," : "");
 }
 
-void Desk::on(const msg::Get& m, loom::Mail& mail) {
+void Desk::does(const msg::Get& m, loom::Mail& mail) {
   std::string key, words;
   const std::string by = _s->who(mail.sender());
   const bool person = _s->may_end(mail.sender()), begun = m.name.empty() ? _s->look_for_newer(by, person, &key, &words) : _s->get(m.name, by, person, mail.sender(), &key, &words);

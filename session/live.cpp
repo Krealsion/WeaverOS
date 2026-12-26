@@ -449,7 +449,7 @@ void Session::look_what_stands(const Piece& p) {
 
 // ---- the desk ----
 
-void Desk::on(const msg::LookLive& m, loom::Mail& mail) {
+void Desk::does(const msg::LookLive& m, loom::Mail& mail) {
   const bool person = _s->may_end(mail.sender());
   msg::LiveFields now = _s->look_live(m, person);
   if (!now.same) return (void)mail.answer(now);
@@ -461,7 +461,7 @@ void Desk::on(const msg::LookLive& m, loom::Mail& mail) {
   });
   _looking.push_back({_s->live_waits(m, person), mail.sender(), m, person, mail.defer_answer()});
 }
-void Desk::on(const LiveNews& m, loom::Mail& mail) {
+void Desk::does(const LiveNews& m, loom::Mail& mail) {
   if (mail.sender() != _s->conductor_id()) return;
   const auto at = std::ranges::find(_looking, m.key, &LookWaits::key);
   if (at == _looking.end()) return;
@@ -469,12 +469,12 @@ void Desk::on(const LiveNews& m, loom::Mail& mail) {
   _looking.erase(at);
 }
 
-void Desk::on(const msg::ChangeLive& m, loom::Mail& mail) {
+void Desk::does(const msg::ChangeLive& m, loom::Mail& mail) {
   // It is somebody else's application, and what it keeps: an agent says what it would change, and the person does it.
   if (!_s->may_end(mail.sender())) return (void)mail.answer(loom::Refused{"only a person changes what an application keeps while it runs. Write to them what you would change, and to what"});
   _awaiting.emplace_back(_s->live_soon([s = _s, m, by = _s->who(mail.sender())](std::string* said, bool* ok) { s->change_live(m, by, said, ok); }), mail.defer_answer());
 }
-void Desk::on(const msg::EndLive& m, loom::Mail& mail) {
+void Desk::does(const msg::EndLive& m, loom::Mail& mail) {
   if (!_s->may_end(mail.sender())) return (void)mail.answer(loom::Refused{"only a person takes back or keeps what was changed live"});
   _awaiting.emplace_back(_s->live_soon([s = _s, m, by = _s->who(mail.sender())](std::string* said, bool* ok) { s->end_live(m, by, said, ok); }), mail.defer_answer());
 }

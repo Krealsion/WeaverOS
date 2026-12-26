@@ -271,7 +271,7 @@ void Session::root_turn() {
   if (_root->over()) _root.reset();
 }
 
-void Desk::on(const msg::OpenRoot&, loom::Mail& mail) {
+void Desk::does(const msg::OpenRoot&, loom::Mail& mail) {
   msg::RootOpens out;
   std::string words;
   if (!_s->open_root(mail.sender(), &out, &words)) return (void)mail.answer(loom::Refused{words});
@@ -341,13 +341,13 @@ void Session::take_presses(bool yes, const std::string& by, std::string* words) 
   if (!lasts) *words += "\nIT WILL NOT LAST A RESTART: " + wrong;
 }
 
-void Desk::on(const msg::Presses& m, loom::Mail& mail) {
+void Desk::does(const msg::Presses& m, loom::Mail& mail) {
   std::string words;
   if (_s->presses(mail.sender(), m.how, &words)) (void)mail.answer(loom::Result{words});
   else (void)mail.answer(loom::Refused{words});
 }
 
-void Desk::on(const msg::Lift& m, loom::Mail& mail) {
+void Desk::does(const msg::Lift& m, loom::Mail& mail) {
   if (!RootPipe::there) {
     std::string words;
     if (!_s->ask_lift(mail.sender(), m.name, &words)) return (void)mail.answer(loom::Refused{words});

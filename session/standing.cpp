@@ -133,6 +133,6 @@ msg::Windows Session::windows() const {
   return out;
 }
 
-void Desk::on(const msg::LookWindows&, loom::Mail& mail) { (void)mail.answer(_s->windows()); }
+void Desk::does(const msg::LookWindows&, loom::Mail& mail) { (void)mail.answer(_s->windows()); }
 
 } // namespace living

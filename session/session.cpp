@@ -154,7 +154,7 @@ void Sounds::on(const zen::msg::StopSound& m, loom::Mail& mail) {
 
 // ---- the desk ----
 
-void Desk::on(const msg::Load& m, loom::Mail& mail) {
+void Desk::does(const msg::Load& m, loom::Mail& mail) {
   std::string words;
   if (words = _s->not_to_be_named(mail.sender(), m.path, true); words.empty()) words = _s->not_to_be_named(mail.sender(), m.assets, false);
   if (!words.empty()) return (void)mail.answer(loom::Refused{words});
@@ -172,7 +172,7 @@ void Desk::on(const msg::Load& m, loom::Mail& mail) {
   else (void)mail.answer(loom::Refused{words});
 }
 
-void Desk::on(const msg::Reload& m, loom::Mail& mail) {
+void Desk::does(const msg::Reload& m, loom::Mail& mail) {
   std::string words = _s->not_to_be_named(mail.sender(), m.path, true);
   if (!words.empty()) return (void)mail.answer(loom::Refused{words});
   if (!on_a_disk_here(m.path)) {
@@ -184,13 +184,13 @@ void Desk::on(const msg::Reload& m, loom::Mail& mail) {
   else (void)mail.answer(loom::Refused{words});
 }
 
-void Desk::on(const msg::Unload& m, loom::Mail& mail) {
+void Desk::does(const msg::Unload& m, loom::Mail& mail) {
   std::string words;
   if (_s->unload(_s->as_written(m.name), &words)) (void)mail.answer(loom::Result{words});
   else (void)mail.answer(loom::Refused{words});
 }
 
-void Desk::on(const msg::LoadWeave& m, loom::Mail& mail) {
+void Desk::does(const msg::LoadWeave& m, loom::Mail& mail) {
   std::string words = _s->not_to_be_named(mail.sender(), m.path, true);
   if (!words.empty()) return (void)mail.answer(loom::Refused{words});
   if (!on_a_disk_here(m.path)) {
@@ -201,13 +201,13 @@ void Desk::on(const msg::LoadWeave& m, loom::Mail& mail) {
   else (void)mail.answer(loom::Refused{words});
 }
 
-void Desk::on(const msg::UnloadWeave& m, loom::Mail& mail) {
+void Desk::does(const msg::UnloadWeave& m, loom::Mail& mail) {
   std::string words;
   if (_s->unload_weave(m.name, &words)) (void)mail.answer(loom::Result{words});
   else (void)mail.answer(loom::Refused{words});
 }
 
-void Desk::on(const msg::Do& m, loom::Mail& mail) {
+void Desk::does(const msg::Do& m, loom::Mail& mail) {
   Piece* p = _s->piece_named(m.piece);
   if (!p) return (void)mail.answer(loom::Refused{_s->no_piece(m.piece)});
   std::string trouble;
@@ -220,7 +220,7 @@ void Desk::on(const msg::Do& m, loom::Mail& mail) {
   _waiting.push_back({p->name, at, mail.defer_answer()});
 }
 
-void Desk::on(const Stepped& m, loom::Mail& mail) {
+void Desk::does(const Stepped& m, loom::Mail& mail) {
   Piece* p = _s->piece_named(m.piece);
   for (auto it = _waiting.begin(); it != _waiting.end();) {
     if (it->piece == m.piece && it->step <= m.step) {
@@ -233,7 +233,7 @@ void Desk::on(const Stepped& m, loom::Mail& mail) {
   }
 }
 
-void Desk::on(const msg::Drive& m, loom::Mail& mail) {
+void Desk::does(const msg::Drive& m, loom::Mail& mail) {
   Piece* p = _s->piece_named(m.piece);
   if (!p) return (void)mail.answer(loom::Refused{_s->no_piece(m.piece)});
   static const std::set<std::string> known{"pause", "play", "again", "show", "put-away", "step"};
@@ -245,7 +245,7 @@ void Desk::on(const msg::Drive& m, loom::Mail& mail) {
   (void)mail.answer(loom::Result{m.piece + ": " + m.what});
 }
 
-void Desk::on(const msg::TakePicture& m, loom::Mail& mail) {
+void Desk::does(const msg::TakePicture& m, loom::Mail& mail) {
   Piece* p = _s->piece_named(m.piece);
   if (!p) return (void)mail.answer(loom::Refused{_s->no_piece(m.piece)});
   msg::Pictured out;
@@ -254,7 +254,7 @@ void Desk::on(const msg::TakePicture& m, loom::Mail& mail) {
   else (void)mail.answer(loom::Refused{trouble});
 }
 
-void Desk::on(const msg::Read& m, loom::Mail& mail) {
+void Desk::does(const msg::Read& m, loom::Mail& mail) {
   Piece* p = _s->piece_named(m.piece);
   if (!p) return (void)mail.answer(loom::Refused{_s->no_piece(m.piece)});
   msg::Words out;
@@ -268,16 +268,16 @@ void Desk::on(const msg::Read& m, loom::Mail& mail) {
   (void)mail.answer(out);
 }
 
-void Desk::on(const msg::ReadNotes& m, loom::Mail& mail) { (void)mail.answer(_s->notes_since(m.piece, m.since)); }
+void Desk::does(const msg::ReadNotes& m, loom::Mail& mail) { (void)mail.answer(_s->notes_since(m.piece, m.since)); }
 
-void Desk::on(const msg::AskStatus&, loom::Mail& mail) { (void)mail.answer(_s->status()); }
+void Desk::does(const msg::AskStatus&, loom::Mail& mail) { (void)mail.answer(_s->status()); }
 
-void Desk::on(const msg::Keep&, loom::Mail& mail) {
+void Desk::does(const msg::Keep&, loom::Mail& mail) {
   const int n = _s->keep_all();
   (void)mail.answer(loom::Result{std::format("{} piece(s) put down", n)});
 }
 
-void Desk::on(const msg::HandOver& m, loom::Mail& mail) {
+void Desk::does(const msg::HandOver& m, loom::Mail& mail) {
   std::string words = _s->not_to_be_named(mail.sender(), m.core, true);
   if (!words.empty()) return (void)mail.answer(loom::Refused{words});
   const auto give_way = [s = _s, m, by = _s->who(mail.sender()), may_end = _s->may_end(mail.sender())](std::string* said) {
@@ -304,7 +304,7 @@ void Desk::on(const msg::HandOver& m, loom::Mail& mail) {
   else (void)mail.answer(loom::Refused{words});
 }
 
-void Desk::on(const msg::Shutdown& m, loom::Mail& mail) {
+void Desk::does(const msg::Shutdown& m, loom::Mail& mail) {
   const std::string by = _s->who(mail.sender());
   if (!_s->may_end(mail.sender()))
     return (void)mail.answer(loom::Refused{"only a person of this session ends it: a guest with \"person\": true in guests.json. Ask them, with `post`"});

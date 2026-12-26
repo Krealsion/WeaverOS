@@ -121,6 +121,18 @@ const HeldBack* Session::held_back(const std::string& name) const {
   return at == _held_back.end() ? nullptr : &*at;
 }
 
+who::Standing Session::standing(loom::WeaveId sender) {
+  std::string kind, name, writer;
+  auto g = _guests.cend();
+  if (space_of(sender, &kind, &name, &writer) && kind == "guests") read_guests(true), g = _guests.find(name);
+  const bool there = g != _guests.cend();
+  return {.person = there && g->second.person, .nobody = std::ranges::none_of(_guests, [](const auto& each) { return each.second.person; }), .pass = there && !g->second.fingerprint.empty()};
+}
+
+void Session::keep_turned_away(who::Rule rule, loom::WeaveId sender) {
+  if (rule == who::Rule::open_root) root_log().write(local_time(), "root", "TURNED AWAY: " + who(sender) + " asked for root, and is no person of this session", true);
+}
+
 bool Session::person(loom::WeaveId sender, std::string* name) {
   std::string kind, writer;
   if (!space_of(sender, &kind, name, &writer) || kind != "guests") return false;
@@ -208,7 +220,7 @@ std::string Session::under_way(const std::string& name) const {
   return out;
 }
 
-void Desk::on(const msg::Hold& m, loom::Mail& mail) {
+void Desk::does(const msg::Hold& m, loom::Mail& mail) {
   std::string by, words;
   if (!_s->person(mail.sender(), &by))
     return (void)mail.answer(loom::Refused{"only a person of this session holds an agent: a guest with \"person\": true in guests.json"});
@@ -236,7 +248,7 @@ bool Session::hold_back(const std::string& asked, const std::string& by, const s
 
 // ---- who ----
 
-void Desk::on(const msg::Who& m, loom::Mail& mail) { (void)mail.answer(_s->who_is(m.name)); }
+void Desk::does(const msg::Who& m, loom::Mail& mail) { (void)mail.answer(_s->who_is(m.name)); }
 
 msg::Someones Session::who_is(const std::string& name) {
   msg::Someones out;

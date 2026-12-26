@@ -636,20 +636,20 @@ void answer(loom::Mail& mail, bool ok, const std::string& words) {
 }
 } // namespace
 
-void Desk::on(const msg::Take& m, loom::Mail& mail) {
+void Desk::does(const msg::Take& m, loom::Mail& mail) {
   std::string key, words = _s->not_to_be_named(mail.sender(), m.path, false);
   if (!words.empty()) return answer(mail, false, words);
   if (!_s->take(m.path, _s->who(mail.sender()), _s->may_end(mail.sender()), &key, &words)) return answer(mail, false, words);
   _awaiting.emplace_back(key, mail.defer_answer());
 }
 
-void Desk::on(const msg::Launch& m, loom::Mail& mail) {
+void Desk::does(const msg::Launch& m, loom::Mail& mail) {
   std::string words;
   const bool ok = _s->launch(m.name, _s->who(mail.sender()), &words);
   answer(mail, ok, words);
 }
 
-void Desk::on(const msg::Move& m, loom::Mail& mail) {
+void Desk::does(const msg::Move& m, loom::Mail& mail) {
   // The answer says which folders there are, and what is written in files.
   if (_s->by_a_pass(mail.sender()) && !_s->may_end(mail.sender())) return answer(mail, false, "where things are on this PC is not for a guest from another account to ask");
   std::string words;
@@ -657,7 +657,7 @@ void Desk::on(const msg::Move& m, loom::Mail& mail) {
   if (key.empty()) return answer(mail, false, words);
   _awaiting.emplace_back(key, mail.defer_answer());
 }
-void Desk::on(const msg::Back& m, loom::Mail& mail) {
+void Desk::does(const msg::Back& m, loom::Mail& mail) {
   // What was done since then is lost by it, and is the person's. Where the guests file names none, whoever is here is.
   if (m.as_it_was && !_s->may_end(mail.sender())) return answer(mail, false, "--as-it-was takes what was done since then away, so a person of this session says it. Ask them, with `post`; without it, `back` is anybody's");
   std::string words;
@@ -665,13 +665,13 @@ void Desk::on(const msg::Back& m, loom::Mail& mail) {
   answer(mail, ok, words);
 }
 
-void Desk::on(const msg::Drop& m, loom::Mail& mail) {
+void Desk::does(const msg::Drop& m, loom::Mail& mail) {
   if (!_s->may_end(mail.sender())) return answer(mail, false, "only a person of this session takes an application out, since what it kept and what they decided about it are theirs. `close " + m.name + "` closes it; ask them for the rest, with `post`");
   std::string words;
   const bool ok = _s->drop(m.name, m.keep, m.delete_kept, &words);
   answer(mail, ok, words);
 }
 
-void Desk::on(const msg::LookApps& m, loom::Mail& mail) { (void)mail.answer(_s->look_apps(m.name)); }
+void Desk::does(const msg::LookApps& m, loom::Mail& mail) { (void)mail.answer(_s->look_apps(m.name)); }
 
 } // namespace living

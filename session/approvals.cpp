@@ -697,11 +697,11 @@ bool Session::write_rebuilds() {
 
 // ---- the desk's part: asks and waits, never a decision ----
 
-void Desk::on(const msg::LookApprovals&, loom::Mail& mail) {
+void Desk::does(const msg::LookApprovals&, loom::Mail& mail) {
   (void)mail.answer(loom::Result{_s->approvals_list()});
 }
 
-void Desk::on(const msg::AskSeed& m, loom::Mail& mail) {
+void Desk::does(const msg::AskSeed& m, loom::Mail& mail) {
   std::string words;
   const std::string by = _s->who(mail.sender());
   if (!_s->ask_seed(by, &words)) return (void)mail.answer(loom::Refused{words});
@@ -709,12 +709,12 @@ void Desk::on(const msg::AskSeed& m, loom::Mail& mail) {
   _awaiting.emplace_back("seed", mail.defer_answer()); // answered when the person answers
 }
 
-void Desk::on(const msg::AwaitApproval& m, loom::Mail& mail) {
+void Desk::does(const msg::AwaitApproval& m, loom::Mail& mail) {
   if (!_s->awaiting(m.name)) return (void)mail.answer(loom::Result{_s->decision_of(m.name)});
   _awaiting.emplace_back(m.name, mail.defer_answer());
 }
 
-void Desk::on(const Answered& m, loom::Mail& mail) {
+void Desk::does(const Answered& m, loom::Mail& mail) {
   // The session's own word, after the person's answer was recorded. From anyone else it is not
   // heard: it would decide nothing, but it could tell a waiting guest something untrue.
   if (mail.sender() != _s->conductor_id()) {

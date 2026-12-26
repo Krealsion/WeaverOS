@@ -1,7 +1,7 @@
 """paths: what a guest learns by naming one, and where it cannot make the session go. The session looks at a path with its
 person's eyes and in its person's name, and a guest with an account of its own can see less than that.
 
-For load, reload and hand-over in session/session.cpp, and session/system_windows.cpp.
+For load, reload and hand-over in session/pieces.cpp and desk.cpp, and session/system_windows.cpp.
 """
 CHECK = {"seconds": 60}
 

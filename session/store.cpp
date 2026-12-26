@@ -3,6 +3,7 @@
 // ask from a sender it does not know is refused in words. Each ask is answered by a reply to the
 // asker. core/store says the shapes and keeps the spaces on disk.
 
+#include "participants.hpp"
 #include "session.hpp"
 
 #include <format>

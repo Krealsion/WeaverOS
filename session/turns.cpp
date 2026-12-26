@@ -4,6 +4,7 @@
 // the stale lock"), so what reads those files reads them as before, and lock.py works on the file
 // alone while the session is down. The file is what holds: each ask reads it.
 
+#include "participants.hpp"
 #include "session.hpp"
 #include "small.hpp"
 

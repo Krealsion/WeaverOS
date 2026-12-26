@@ -8,6 +8,7 @@
 // (decide.cpp). What root took from anybody's speech is kept here as well; and that a person has seen the warning about
 // programs that press in the dialog, which is taken back here too, and by no older copy given back.
 
+#include "desk.hpp"
 #include "session.hpp"
 #include "small.hpp"
 

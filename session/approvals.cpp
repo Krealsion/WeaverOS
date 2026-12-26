@@ -9,6 +9,7 @@
 // bus; the desk's shapes for approvals ask and wait, and carry no decision.
 
 #include "names.hpp"
+#include "desk.hpp"
 #include "session.hpp"
 #include "small.hpp"
 

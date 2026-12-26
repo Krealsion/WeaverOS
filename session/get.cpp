@@ -5,6 +5,7 @@
 // Nobody on the network is asked before somebody here says `get`. An agent may say it of what a list names, whose addresses stand
 // fast; an address of one's own is a person's to name, as one can carry words out.
 
+#include "desk.hpp"
 #include "session.hpp"
 #include "small.hpp"
 

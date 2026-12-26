@@ -5,6 +5,7 @@
 // reader here, and its writer is told what came of it. core/mail says the shapes and keeps the
 // letters on disk.
 
+#include "participants.hpp"
 #include "session.hpp"
 #include "small.hpp"
 

@@ -2,7 +2,7 @@
 in a session whose guests file names no person at all. An agent is refused, and told why and what to do instead; the person is not refused
 for that reason. It is the proof that a change to how that is asked changed nothing for anybody.
 
-For core/who, the desk's gate in session/session.cpp, and what the rest of the session asks of it.
+For core/who, the desk's gate in session/gate.hpp and desk.hpp, and what the rest of the session asks of it.
 """
 CHECK = {"seconds": 60}
 

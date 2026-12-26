@@ -1,7 +1,7 @@
 """files: a piece's pictures and sounds, changed by whoever makes it while the piece runs, in a session of its own: a
 native piece and a boxed one, watched and not.
 
-For what the session does with a piece's files (session/session.cpp, boxed.cpp) and what the piece itself does with
+For what the session does with a piece's files (session/pieces.cpp, boxed.cpp) and what the piece itself does with
 them (Zengine's src/stage.cpp, player/watch.cpp).
 """
 CHECK = {"seconds": 60, "parts": {"native": {}, "boxed": {"needs": ["box"]}}}

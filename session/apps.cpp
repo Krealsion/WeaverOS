@@ -7,6 +7,7 @@
 // Whether a load waits, was allowed or came to nothing is seen here each turn from what is left of it. approvals.cpp knows of
 // none of this, but for a no to a newer version, which it hands on (`said_no`): it is none to the application.
 
+#include "desk.hpp"
 #include "session.hpp"
 #include "small.hpp"
 

@@ -7,6 +7,7 @@
 // anything there has been told a thing, and again whenever it changes, so that root takes a word back from
 // what is running. The bus decides by it at every delivery.
 
+#include "participants.hpp"
 #include "session.hpp"
 #include "small.hpp"
 

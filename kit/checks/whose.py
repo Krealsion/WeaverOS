@@ -1,7 +1,7 @@
 """Whose an answer is, and what it covers: the rules behind the dialog that nobody sees. The person's
 "rebuilds" is for the guest they read about and nobody else; their answer goes to what they were shown;
 a denial holds, whoever has left; nothing is called what a guest is. Run it after changing
-session/approvals.cpp, or load and reload in session.cpp.
+session/approvals.cpp, or load and reload in pieces.cpp.
 """
 CHECK = {"seconds": 70}
 

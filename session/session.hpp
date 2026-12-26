@@ -54,6 +54,9 @@ inline constexpr const char* piece_role_prefix = "living.piece.";
 /// The name the session's own core is decided about under.
 inline constexpr const char* core_artifact = "living.core";
 
+/// Seconds that a piece's step takes.
+inline constexpr double dt = 1.0 / 60;
+
 /// Someone the guests file names.
 struct Guest {
   std::string credential;        ///< its secret, or
@@ -232,256 +235,6 @@ struct Service {
   loom::WeaveId id;
   Crashes crashes;
   bool boxed = false;
-};
-
-/// What the session does for its weaves, at `living.weaves` (stand_ins.cpp; weaves.hpp says the
-/// shapes): stand-ins for one that speaks for others, and its state put down when it asks.
-class Weaves : public loom::WeaveBase<
-                   Weaves, zen::msg::Held,
-                   loom::Accept<weaves::KeepMe, weaves::Stand, weaves::Leave>,
-                   loom::Emit<weaves::Begins, weaves::Beat, weaves::Stood, weaves::Heard>> {
-public:
-  explicit Weaves(Session* s) : _s(s) {}
-  void on(const weaves::KeepMe& m, loom::Mail& mail);
-  void on(const weaves::Stand& m, loom::Mail& mail);
-  void on(const weaves::Leave& m, loom::Mail& mail);
-
-private:
-  Session* _s;
-};
-
-using StoreHears = loom::Accept<store::Put, store::Get, store::Drop, store::Keys>;
-static_assert(all_decided(StoreHears{}), "somebody has to decide in core/who whose each word is that is heard here");
-/// The storage broker, at `living.store`: a private space for each piece, weave and guest, told by
-/// who sends, kept under <home>/store (store.cpp; core/store says the shapes).
-class Store : public loom::WeaveBase<Store, zen::msg::Held,
-                                     StoreHears,
-                                     loom::Emit<store::Kept, store::Got, store::KeyList>> {
-public:
-  explicit Store(Session* s) : _s(s) {}
-  void on(const store::Put& m, loom::Mail& mail);
-  void on(const store::Get& m, loom::Mail& mail);
-  void on(const store::Drop& m, loom::Mail& mail);
-  void on(const store::Keys& m, loom::Mail& mail);
-
-private:
-  Session* _s;
-};
-
-using MailHears = loom::Accept<mail::Post, mail::Take, mail::Unread, mail::Hand, mail::Taken,
-    mail::Listen, mail::PostAlert, mail::LookAlerts, mail::SeeAlert, Settle>;
-static_assert(all_decided(MailHears{}), "somebody has to decide in core/who whose each word is that is heard here");
-/// The session's mail, at `living.mail` (mail.cpp; core/mail says the shapes and keeps the letters
-/// under <home>/mail): letters between guests, pieces and weaves, told who wrote them by who sent.
-class Mail : public loom::WeaveBase<
-                 Mail, zen::msg::Held,
-                 MailHears,
-                 loom::Emit<mail::Posted, mail::Letters, mail::Kept, mail::Handed, mail::Listening, mail::Arrived, mail::Alerts, mail::AlertCame, mail::AlertSeen, Settle>> {
-public:
-  explicit Mail(Session* s) : _s(s) {}
-  void on(const mail::Post& m, loom::Mail& mail);
-  void on(const mail::PostAlert& m, loom::Mail& mail);
-  void on(const mail::LookAlerts& m, loom::Mail& mail);
-  void on(const mail::SeeAlert& m, loom::Mail& mail);
-  void on(const mail::Take& m, loom::Mail& mail);
-  void on(const mail::Unread& m, loom::Mail& mail);
-  void on(const mail::Hand& m, loom::Mail& mail);
-  void on(const mail::Taken& m, loom::Mail& mail);
-  void on(const mail::Listen& m, loom::Mail& mail);
-  void on(const Settle& m, loom::Mail& mail);
-
-private:
-  /// A letter kept, its writer not yet told: those who hear of it say first who they brought it to.
-  struct Telling {
-    std::int64_t tag = 0;
-    bool alert = false;
-    std::string from, to;
-    std::vector<std::string> nobody; ///< the names in `to` that nobody has here
-    std::vector<mail::Taken> taken;
-    loom::DeferredAnswer answer; ///< a guest's; a piece or weave hears a reply, at `reply_to`
-    loom::WeaveId reply_to;
-    std::uint64_t correlation = 0;
-  };
-  void keep(const mail::Post& m, bool alert, loom::Mail& mail);
-  /// To those of these names that want to hear of alerts.
-  template <class M> void tell_of_alert(const std::vector<std::string>& names, const M& m, loom::Mail& mail);
-  mail::Posted told(std::int64_t n, const Telling& t) const;
-  Session* _s;
-  std::map<std::int64_t, Telling> _telling; ///< by the letter's number
-  std::map<std::uint64_t, bool> _listening; ///< by the connection that listens; whether that wakes its reader
-  std::set<std::uint64_t> _hears_alerts;    ///< the connections that do
-};
-
-using TurnsHears = loom::Accept<turns::Take, turns::Give, turns::Look>;
-static_assert(all_decided(TurnsHears{}), "somebody has to decide in core/who whose each word is that is heard here");
-/// The one lock over the shared session, at `living.lock` (turns.cpp; living.hpp says the
-/// shapes): held by the guest that took it, freed when its time runs out or its holder has gone.
-class Turns : public loom::WeaveBase<Turns, zen::msg::Held,
-                                     TurnsHears,
-                                     loom::Emit<turns::Lock>> {
-public:
-  explicit Turns(Session* s) : _s(s) {}
-  void on(const turns::Take& m, loom::Mail& mail);
-  void on(const turns::Give& m, loom::Mail& mail);
-  void on(const turns::Look& m, loom::Mail& mail);
-
-private:
-  Session* _s;
-};
-
-using LogsHears = loom::Accept<log::Look, log::Show, log::Write>;
-static_assert(all_decided(LogsHears{}), "somebody has to decide in core/who whose each word is that is heard here");
-/// The session's logs, at `living.log` (logs.cpp; core/log says the shapes, and who may read which).
-class Logs : public loom::WeaveBase<Logs, zen::msg::Held, LogsHears, loom::Emit<log::Entries>> {
-public:
-  explicit Logs(Session* s) : _s(s) {}
-  void on(const log::Look& m, loom::Mail& mail);
-  void on(const log::Show& m, loom::Mail& mail);
-  void on(const log::Write& m, loom::Mail& mail);
-
-private:
-  Session* _s;
-};
-
-/// Installs what each may say on the bus, which is done from inside a delivery (speech.cpp). It hears
-/// the session alone, and decides nothing.
-class Warden : public loom::WeaveBase<Warden, zen::msg::Held, loom::Accept<Regrant>, loom::Emit<>> {
-public:
-  explicit Warden(Session* s) : _s(s) {}
-  void on(const Regrant& m, loom::Mail& mail);
-
-private:
-  Session* _s;
-};
-
-/// Hears what the pieces tell the one that keeps time, and tells them when to move.
-class Conductor : public loom::WeaveBase<
-                      Conductor, zen::msg::Held,
-                      loom::Accept<zen::msg::Note, zen::msg::Quit, zen::msg::Drive>,
-                      loom::Emit<zen::msg::Begin, zen::msg::Step, zen::msg::Recall, zen::msg::Closing,
-                                 zen::msg::ShowBoxes, zen::msg::AssetsChanged, Stepped>> {
-public:
-  explicit Conductor(Session* s) : _s(s) {}
-  void on(const zen::msg::Note& m, loom::Mail& mail);
-  void on(const zen::msg::Quit& m, loom::Mail& mail);
-  void on(const zen::msg::Drive& m, loom::Mail& mail);
-
-private:
-  Session* _s;
-};
-
-/// Takes each piece's pictures to its own window.
-class Windows : public loom::WeaveBase<Windows, zen::msg::Held,
-                                       loom::Accept<zen::msg::Picture, zen::msg::WindowWish, zen::msg::WindowWays, zen::msg::Copy>> {
-public:
-  explicit Windows(Session* s) : _s(s) {}
-  void on(const zen::msg::Picture& m, loom::Mail& mail);
-  void on(const zen::msg::WindowWish& m, loom::Mail& mail);
-  void on(const zen::msg::WindowWays& m, loom::Mail& mail);
-  void on(const zen::msg::Copy& m, loom::Mail& mail);
-
-private:
-  Session* _s;
-};
-
-/// Keeps each piece's saves in a folder of its own.
-class Shelves : public loom::WeaveBase<Shelves, zen::msg::Held,
-                                       loom::Accept<zen::msg::Save, zen::msg::DropSave, zen::msg::Remember>,
-                                       loom::Emit<zen::msg::Note>> {
-public:
-  explicit Shelves(Session* s) : _s(s) {}
-  void on(const zen::msg::Remember& m, loom::Mail& mail);
-  void on(const zen::msg::Save& m, loom::Mail& mail);
-  void on(const zen::msg::DropSave& m, loom::Mail& mail);
-
-private:
-  Session* _s;
-};
-
-/// Plays each piece's sounds, from its own files.
-class Sounds : public loom::WeaveBase<Sounds, zen::msg::Held, loom::Accept<zen::msg::PlaySound, zen::msg::StopSound>> {
-public:
-  explicit Sounds(Session* s) : _s(s) {}
-  void on(const zen::msg::PlaySound& m, loom::Mail& mail);
-  void on(const zen::msg::StopSound& m, loom::Mail& mail);
-
-private:
-  Session* _s;
-};
-
-using DeskHears = loom::Accept<msg::Load, msg::Reload, msg::Unload, msg::LoadWeave, msg::UnloadWeave, msg::Do, msg::Drive, msg::TakePicture,
-    msg::Read, msg::ReadNotes, msg::AskStatus, msg::Keep, msg::Shutdown,
-    msg::HandOver, Stepped,
-    msg::LookApprovals, msg::AskSeed, msg::AwaitApproval, Answered,
-    msg::Who, msg::Hold, msg::Lift, msg::Presses, msg::OpenRoot,
-    msg::Take, msg::Get, msg::Launch, msg::Back, msg::Drop, msg::LookApps, msg::Move, msg::LookLive, msg::ChangeLive, msg::EndLive, msg::LookWindows, LiveNews>;
-static_assert(all_decided(DeskHears{}), "somebody has to decide in core/who whose each word is that is heard here");
-/// The guests' door into the session: every ask a guest makes lands here.
-class Desk : public loom::WeaveBase<
-                 Desk, zen::msg::Held,
-                 DeskHears,
-                 loom::Emit<msg::Done, msg::Pictured, msg::Words, msg::Word, msg::Notes, msg::Note,
-                            msg::Status, msg::PieceStatus, msg::Someones, msg::RootOpens, msg::Apps, msg::OnItsWay, msg::LiveFields, msg::LiveField, msg::LiveChanged, msg::Windows, msg::Window, loom::Result, loom::Refused, zen::msg::Begin,
-                            zen::msg::Recall, zen::msg::Step, zen::msg::Drive>> {
-public:
-  explicit Desk(Session* s) : _s(s) {}
-  /// All that is said to the desk: refused here to whom it is not for (gate.hpp), and otherwise done.
-  template <class M> void on(const M& m, loom::Mail& mail);
-
-private:
-  void does(const msg::Load& m, loom::Mail& mail);
-  void does(const msg::Reload& m, loom::Mail& mail);
-  void does(const msg::Unload& m, loom::Mail& mail);
-  void does(const msg::LoadWeave& m, loom::Mail& mail);
-  void does(const msg::UnloadWeave& m, loom::Mail& mail);
-  void does(const msg::Do& m, loom::Mail& mail);
-  void does(const msg::Drive& m, loom::Mail& mail);
-  void does(const msg::TakePicture& m, loom::Mail& mail);
-  void does(const msg::Read& m, loom::Mail& mail);
-  void does(const msg::ReadNotes& m, loom::Mail& mail);
-  void does(const msg::AskStatus& m, loom::Mail& mail);
-  void does(const msg::Keep& m, loom::Mail& mail);
-  void does(const msg::Shutdown& m, loom::Mail& mail);
-  void does(const msg::HandOver& m, loom::Mail& mail);
-  void does(const Stepped& m, loom::Mail& mail);
-  void does(const msg::LookApprovals& m, loom::Mail& mail);
-  void does(const msg::AskSeed& m, loom::Mail& mail);
-  void does(const msg::AwaitApproval& m, loom::Mail& mail);
-  void does(const Answered& m, loom::Mail& mail);
-  void does(const msg::Who& m, loom::Mail& mail);
-  void does(const msg::Hold& m, loom::Mail& mail);
-  void does(const msg::Lift& m, loom::Mail& mail);
-  void does(const msg::Presses& m, loom::Mail& mail);
-  void does(const msg::OpenRoot& m, loom::Mail& mail);
-  void does(const msg::Take& m, loom::Mail& mail);
-  void does(const msg::Get& m, loom::Mail& mail);
-  void does(const msg::Launch& m, loom::Mail& mail);
-  void does(const msg::Back& m, loom::Mail& mail);
-  void does(const msg::Move& m, loom::Mail& mail);
-  void does(const msg::LookLive& m, loom::Mail& mail);
-  void does(const msg::ChangeLive& m, loom::Mail& mail);
-  void does(const msg::EndLive& m, loom::Mail& mail);
-  void does(const LiveNews& m, loom::Mail& mail);
-  void does(const msg::LookWindows& m, loom::Mail& mail);
-  void does(const msg::Drop& m, loom::Mail& mail);
-  void does(const msg::LookApps& m, loom::Mail& mail);
-
-  struct Waiting {
-    std::string piece;
-    std::int64_t step = 0;
-    loom::DeferredAnswer answer;
-  };
-  Session* _s;
-  std::vector<Waiting> _waiting;
-  std::vector<std::pair<std::string, loom::DeferredAnswer>> _awaiting; ///< the person's answers
-  struct LookWaits {
-    std::string key;
-    loom::WeaveId of;
-    msg::LookLive m;
-    bool person = false;
-    loom::DeferredAnswer answer;
-  };
-  std::vector<LookWaits> _looking; ///< who waits for what is new in an application (live.cpp)
 };
 
 /// A piece or weave that is remembered and does not run: its library was not there, the session did not
@@ -777,6 +530,7 @@ private:
   void allow_again(const std::string& artifact, const fs::path& running, bool boxed);
   bool keep_core(const fs::path& core, const std::string& build, fs::path* kept, std::string* words);
   void look_for_new_code();
+  void mount_participants(); ///< those who hear for it on the bus (desk.cpp)
   void open_door();
   /// The guests file, read. `again`: only when it is another than it was, and one that cannot be read
   /// then changes nothing.
@@ -1093,12 +847,5 @@ private:
   double _lock_looked = 0;  ///< seconds since the lock was last looked at by its turn
   double _holder_unseen = 0; ///< seconds the lock's holder has had no connection, when it matters
 };
-
-template <class M> void Desk::on(const M& m, loom::Mail& mail) {
-  static_assert(can_be_asked<M>(), "a row of core/who is about this word by a test that session/gate.hpp does not have for it");
-  if constexpr (who::has_a_row(M::zen_name))
-    if (std::string no = _s->turned_away(m, mail.sender()); !no.empty()) return (void)mail.answer(loom::Refused{std::move(no)});
-  does(m, mail);
-}
 
 } // namespace living

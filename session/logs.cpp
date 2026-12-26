@@ -1,5 +1,6 @@
 // The session's logs, at `living.log` (core/log says the shapes and who may read which).
 
+#include "participants.hpp"
 #include "session.hpp"
 #include "small.hpp"
 

@@ -2,6 +2,7 @@
 // where it never stood or that screen is gone. It is never larger than that. What a window lies over or under is not said here:
 // that is the terminal's (terminal/layers.hpp), which has the front when something is opened.
 
+#include "desk.hpp"
 #include "session.hpp"
 #include "small.hpp"
 #include "system.hpp"

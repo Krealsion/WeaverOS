@@ -4,6 +4,7 @@
 // gives nothing back.
 
 #include "root.hpp"
+#include "desk.hpp"
 #include "session.hpp"
 #include "small.hpp"
 

@@ -12,6 +12,7 @@
 // What was changed stands in a list until it is taken back, or kept, which means that it is the application's own from then on.
 
 #include "inside.hpp"
+#include "desk.hpp"
 #include "session.hpp"
 #include "small.hpp"
 

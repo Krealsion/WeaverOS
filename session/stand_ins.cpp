@@ -4,6 +4,7 @@
 // shapes and its weave: what it hears goes to the weave as bytes, and what the weave tells it to
 // say goes out as the stand-in's own word. The weave alone moves it.
 
+#include "participants.hpp"
 #include "session.hpp"
 
 #include <algorithm>

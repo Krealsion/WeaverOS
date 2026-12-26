@@ -1,7 +1,7 @@
 """words: lines as somebody in a hurry types them, wrong, half or odd, in a session of its own. Each is answered with
 what is wrong with it and what to type instead, does nothing, and leaves an exit code that is not 0.
 
-For the guest tool (kit/guest/guest.py) and what the session's desk answers (session/session.cpp).
+For the guest tool (kit/guest/guest.py) and what the session's desk answers (session/desk.cpp).
 """
 CHECK = {"seconds": 40}
 

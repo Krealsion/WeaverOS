@@ -3,7 +3,7 @@
 # living-session.exe is the launcher, with no Loom in it; living-core.dll is the session and its
 # Loom, which a running session can hand everything to a new build of (core_api.h).
 
-add_library(living-core SHARED core.cpp core_api.h session.cpp store.cpp mail.cpp
+add_library(living-core SHARED core.cpp core_api.h session.cpp desk.cpp pieces.cpp store.cpp mail.cpp
             turns.cpp stand_ins.cpp speech.cpp gate.cpp gate.hpp boxed.cpp root.cpp root.hpp root_pipe.hpp decide.cpp system.hpp logs.cpp holds.cpp apps.cpp get.cpp move.cpp live.cpp standing.cpp inside.cpp inside.hpp small.hpp pace.hpp held_by_hand.hpp session.hpp living.hpp weaves.hpp approvals.cpp first_look.cpp
             asker.cpp approvals.hpp)
 target_link_libraries(living-core PRIVATE zengine-player living-held living-store living-mail living-log living-apps living-places

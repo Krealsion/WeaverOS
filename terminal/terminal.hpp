@@ -404,6 +404,8 @@ private:
   void show_it(ToShow t);
   void open_letter(std::int64_t n); ///< one that the widget has: also where the session is not there
   bool one_click_too_many() const;
+  void what_the_widget_has(); ///< of the letters, for a page that opens before the session has answered
+  void find_letters(std::vector<Stroke> next = {}); ///< the list of them, with a caret for the words one looks for; and what came with that key
   void open_shown();
   void shown_is(ToShow t);
   void close_shown();

@@ -2,7 +2,7 @@
 about what and the ones beside it in its talk; its keys, what is named in it, and that Escape is where one was. For terminal/shows,
 written and show_place. On a desktop that is not shown.
 """
-CHECK = {"seconds": 90, "needs": ["desk"], "parts": {"letter": {}, "look": {}, "keys": {}, "none": {}}}
+CHECK = {"seconds": 90, "needs": ["desk"], "parts": {"letter": {}, "look": {}, "keys": {}, "finds": {}, "none": {}}}
 
 import os
 import sys
@@ -324,7 +324,55 @@ def keys(p):
     p.that("the arrows choose, and open nothing", t.until(lambda: "The newest of hers." in chosen() or "who ada" in chosen()) and own.stays(lambda: not p.page(), 0.5), chosen())
 
 
-PARTS = {f.__name__: (f, {}) for f in (letter, look, keys, none)}
+def finds(p):
+    """`/` and Ctrl+F: only those letters stay that have the words one types."""
+    t = p.begin()
+    at = lambda: t.shows()["at"]  # noqa: E731
+    p.letters(("ada", "joshua", "the realm", "A river goes through it."), ("vision", "joshua", "", "The mill turns, by the river."), ("joshua", "vision", "", "Good, and the bridge?"),
+              ("vision", "joshua", "", "It holds. " + "One more sentence that nobody looks for. " * 8 + "Its lantern is lit."), ("grace", "joshua", "", "Reply when you can."))
+    t.until(lambda: "Reply when" in t.said())
+    t.type("kept")
+    t.key(9 if system.WINDOWS else "f", apart.CTRL)
+    p.that("Ctrl+F has all letters, and a caret for the words", t.until(lambda: "Letters (5)" in p.says() and "find > |" in p.says()), p.says())
+    p.that("and what stands on the line stays there", p.line == "kept", p.line)
+    t.send(1, "river")
+    p.that("only those stay that have them", t.until(lambda: "Letters (2 of 5)" in p.says() and "mill" in p.says() and "A river" in p.says() and "bridge" not in p.says()), p.says())
+    t.send(1, " ada")
+    p.that("in any part of them, also by who wrote it", t.until(lambda: "Letters (1 of 5)" in p.says() and "mill" not in p.says()), p.says())
+    t.key(apart.ENTER)
+    p.that("Enter opens the one that is chosen", t.until(lambda: p.says().startswith("Letter 1")), p.says()[:80])
+    time.sleep(0.45)
+    t.key(BACKSPACE)
+    p.that("and Backspace goes back to those that were found", t.until(lambda: "Letters (1 of 5)" in p.says() and "find > river ada|" in p.says()), p.says())
+    t.key(ESC)
+    p.that("Escape has all of them back", t.until(lambda: "Letters (5)" in p.says() and "find > |" in p.says()), p.says())
+    t.send(1, "lantern")
+    p.that("one that has it far behind its beginning is shown from there", t.until(lambda: "Letters (1 of 5)" in p.says() and "Its lantern is lit." in p.says() and "It holds." not in p.says()), p.says())
+    t.send(1, "s and more")
+    p.that("where none has them, that is said", t.until(lambda: "No letter has all of these words." in p.says()), p.says())
+    t.key(ESC), t.until(lambda: "find > |" in p.says()), t.key(ESC)
+    p.that("one more Escape is back at the line", t.until(lambda: not p.page() and at() == "you") and p.line == "kept", (at(), p.line))
+    t.clear()
+
+    # From the widget, by somebody who types fast: `r` would begin an answer there, and `x` close the place.
+    t.key(68 if system.WINDOWS else "F11")
+    t.until(lambda: any(x["what"] == "letters" and "Reply when" in x["words"] for x in t.shows()["places"]), 16)
+    n = [x["what"] for x in t.shows()["places"]].index("letters")
+    t.key(30 + n if system.WINDOWS else str(n + 1), apart.ALT)
+    t.until(lambda: at() == "letters")
+    time.sleep(0.45)
+    places = [x["what"] for x in t.shows()["places"]]
+    t.send(1, "/")
+    for letter_ in "rix":  # on Linux both are real keys
+        t.presses(letter_) if system.WINDOWS else t.send(1, letter_)
+    p.that("`/` in the letters does the same, and what is typed right behind it are the words", t.until(lambda: "find > rix|" in p.says()) and p.line == "", (p.says()[:200], p.line))
+    t.key(BACKSPACE), t.send(1, "ver")
+    p.that("which can be mended", t.until(lambda: "find > river|" in p.says() and "Letters (2 of 5)" in p.says()), p.says()[:200])
+    t.key(ESC), t.until(lambda: "find > |" in p.says()), t.key(ESC)
+    p.that("and Escape is back there, with all places as they were", t.until(lambda: at() == "letters") and [x["what"] for x in t.shows()["places"]] == places, (at(), places))
+
+
+PARTS = {f.__name__: (f, {}) for f in (letter, look, keys, finds, none)}
 
 if __name__ == "__main__":
     sys.exit(own.tried(Shows, PARTS))

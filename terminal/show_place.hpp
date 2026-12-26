@@ -2,6 +2,7 @@
 
 // What `show` has over the whole window: one letter whole, or a list of them (show_place.cpp).
 
+#include "help_book.hpp"
 #include "shows.hpp"
 #include "written.hpp"
 
@@ -39,6 +40,8 @@ struct ShownHere {
   int things = 0;              ///< so many are named in it, as it is seen
   std::chrono::steady_clock::time_point clicked{}; ///< the click that opened it, and where in the window that was
   zen::Vector2 clicked_at;
+  Typing finder;               ///< in the list of letters: only those that have these words stand there
+  bool finds = false;          ///< and the caret stands in it
   std::chrono::steady_clock::time_point since{}; ///< a letter on the keyboard that was on its way to the line is no mark
 };
 

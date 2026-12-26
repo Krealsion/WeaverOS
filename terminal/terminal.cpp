@@ -702,6 +702,7 @@ void Terminal::step(double dt) {
     if (wanted("desk")) return to_desk_or_back();
     const int window = window_with_keys();
     if (!window && !gone && wanted("take")) return show_marks();
+    if (!gone && (_shown.open || !_in.contains(over_all)) && wanted("find")) return find_letters(); // help has a finder of its own
     if (wanted("full")) return window ? full_window(window) : toggle_full();
     if (wanted("otherwise")) return ask_otherwise();
     if (wanted("next-screen")) return window ? window_to_next_screen(window) : to_next_screen();

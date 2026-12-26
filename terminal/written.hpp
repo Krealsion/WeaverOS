@@ -23,6 +23,11 @@ std::string other_in(const Written& w, const std::string& me);
 std::vector<const Written*> talk_of(const AllWritten& all, std::int64_t n, const std::string& me);
 /// Those with this name, in either direction, or about this; both empty: all. The newest first.
 std::vector<const Written*> letters_with(const AllWritten& all, const std::string& name, const std::string& about, const std::string& me);
+/// Whether all of these words are in it, in any order and as parts of words too: in what it says, who wrote it, to whom, about what,
+/// or its number, as `#12` says it. No words: yes.
+bool has_words(const Written& w, const std::string& words);
+/// What it says in one row, beginning a little before the first of these words where that is far behind its beginning.
+std::string around_words(const Written& w, const std::string& words);
 /// The last that came to `me`, from `name` where one is given; null: there is none.
 const Written* last_to(const AllWritten& all, const std::string& name, const std::string& me);
 /// "to you, about realm".

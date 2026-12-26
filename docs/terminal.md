@@ -105,6 +105,8 @@ link shows where it leads. What can be clicked reads there exactly as it is run.
 
 A click on a letter in the [widget](#the-whole-screen) opens the same page. By the arrows you choose one there, and `Enter` opens it. So by the keys alone: `Enter` opens it, and where one thing is named in it, one more `Enter` takes that.
 
+`Ctrl+F`, or `/` in the letters, has all of them with a line to type on, and only those stay that have the words: in what they say, who wrote them, about what, or their number. `Enter` opens one, `Backspace` is back at what you found.
+
 `show last letter` is the last that came to you, and `show last letter from ada` hers. `show letters` lists them, the newest first, `show letters from ada` what went between you, and `show letters about realm` that talk.
 `show` alone says what it can show. A sentence stays one: "show me what you did" goes to your agent.
 

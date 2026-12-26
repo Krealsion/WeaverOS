@@ -77,6 +77,20 @@ ZEN_TEST("a talk is what has one name, or what went between two without any") {
   ZEN_CHECK_SAME(whom_and_what(all[8], "joshua"), std::string("to all"));
 }
 
+ZEN_TEST("a letter is found by any words that it has, whoever wrote it, and is shown from where they stand") {
+  Written w{12, "ada", "joshua", "the realm", "A river goes\nthrough it now.\n" + std::string(30, '-') + " and after many words more that nobody looks for, and some more of them, the MILL turns", ""};
+  for (const char* words : {"", "  ", "river", "RIV", "river ada", "realm mill", "goes through", "12", "#12", "joshua now"}) ZEN_CHECK_SAME(std::string(words) + (has_words(w, words) ? " yes" : " no"), std::string(words) + " yes");
+  for (const char* words : {"lake", "river lake", "#1", "13", "grace"}) ZEN_CHECK_SAME(std::string(words) + (has_words(w, words) ? " yes" : " no"), std::string(words) + " no");
+  ZEN_CHECK(around_words(w, "river").starts_with("A river goes through it now."));
+  ZEN_CHECK(around_words(w, "").starts_with("A river"));
+  const std::string far = around_words(w, "mill");
+  ZEN_CHECK(far.starts_with("\xe2\x80\xa6") && far.contains("the MILL turns") && !far.contains("river") && far.size() < 80);
+  // Never half of a letter at its beginning.
+  w.text = "";
+  for (int i = 0; i < 90; ++i) w.text += "\xc3\xa9";
+  ZEN_CHECK(around_words(w = {1, "a", "b", "", w.text + "mill", ""}, "mill").starts_with("\xe2\x80\xa6" "\xc3\xa9"));
+}
+
 ZEN_TEST("when it was is said as one says it") {
   const std::int64_t now = moment_of("2026-12-25 08:30:00");
   ZEN_CHECK_SAME(told_when("2026-12-25 08:12:09", now), std::string("today, 08:12"));

@@ -507,6 +507,7 @@ void Terminal::place_hears(int place, const std::vector<Stroke>& came) {
       continue;
     }
     if (s.typed.size() != 1) continue;
+    if (s.typed == "/" && !in.settings && holds(place).what(place) == "letters") return find_letters({strokes.begin() + (&s - strokes.data()) + 1, strokes.end()});
     in.next.assign(strokes.begin() + (&s - strokes.data()) + 1, strokes.end()); // one letter does one thing, in each step: what comes of it may be another place
     // What came under the finger just now was not meant: the key was on its way before it stood there.
     // But what was just answered can be taken back at once.
@@ -1436,6 +1437,7 @@ Page Terminal::mail(int place) {
     if (chosen) r.deeds.push_back({"Enter", "Open it", [this, n = l->n] { open_letter(n); }}), r.deeds.push_back({"c", "Copy it", [words = l->text] { copy_words(words); }});
     page.rows.push_back(std::move(r));
   }
+  if (!page.rows.empty()) page.deeds.push_back({"/", "Find one", [this] { find_letters(); }});
   if (in.view && in.view->focused() && in_sight(in)) _mail_seen = _mail_next; // they stand before the person now
   page.count = fresh ? std::format("{} new", fresh) : "", page.loud = fresh > 0;
   page.calm = _stood.connected ? "No letters yet. Whoever writes to you stands here, and what you type as a sentence goes to your agent." : _stood.words;

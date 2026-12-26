@@ -66,8 +66,19 @@ bool Terminal::one_click_too_many() const {
 void Terminal::open_letter(std::int64_t n) {
   ToShow t{.what = What::Letter, .n = n};
   if (_stood.connected) return show_it(std::move(t));
+  what_the_widget_has(), _shown.wants = std::move(t), open_shown();
+}
+void Terminal::what_the_widget_has() {
   for (const Letter& l : _mail) _box.all.try_emplace(l.n, Written{l.n, l.from, l.to, l.about, l.text, l.when});
-  _shown.wants = std::move(t), open_shown();
+}
+/// It opens at once, with what is here already: what is typed right behind that key are the words, and in the widget each letter
+/// of them would do something else. The others come as soon as the session gives them.
+void Terminal::find_letters(std::vector<Stroke> next) {
+  if (!(_shown.open && _shown.is.what == What::Letters)) {
+    what_the_widget_has(), _shown.wants = ToShow{.what = What::Letters}, _shown.finds = true, open_shown(), _shown.finder.set("");
+    _box.mine.whole = false, ask_for_letters("");
+  }
+  _shown.finds = true, _pages_old = true, _in[over_all].next = std::move(next);
 }
 
 void Terminal::show_it(ToShow t) {
@@ -90,7 +101,7 @@ void Terminal::open_shown() {
     const Written* w = last_to(_box.all, "", _settings.name);
     return none(std::format("There is no letter {} that you may read.{}", t.n, w ? std::format(" The last that came to you is `show letter {}`.", w->n) : ""));
   }
-  if (t.what == What::Letters && letters_with(_box.all, t.name, t.about, _settings.name).empty())
+  if (t.what == What::Letters && !_shown.finds && letters_with(_box.all, t.name, t.about, _settings.name).empty())
     return none(t.name.empty() && t.about.empty() ? "There are no letters yet." : "There is no letter " + (t.about.empty() ? "between you and " + t.name : "about " + t.about) + ".");
   show_over(std::move(t));
 }
@@ -117,6 +128,7 @@ void Terminal::shown_is(ToShow t) {
   _shown.is = std::move(t), _shown.since = Clock::now(), _pages_old = true;
   InPlace& in = _in[over_all];
   in.chosen = _shown.is.what == What::Letter ? top : "", in.ids.clear(), in.view->body().scroll_to({}), in.view->leave_thing(), in.next.clear(), _shown.things = 0;
+  _shown.finds = _shown.is.what == What::Letters && !_shown.finder.text.empty(); // back from one that was found
   if (_shown.is.what != What::Letter) return;
   const Written& w = _box.all.at(_shown.is.n);
   saw_letter(w.n);
@@ -126,7 +138,7 @@ void Terminal::shown_is(ToShow t) {
 }
 void Terminal::close_shown() {
   const auto at = _in.find(over_all);
-  _shown.open = false, _shown.wants.reset();
+  _shown.open = _shown.finds = false, _shown.wants.reset(), _shown.finder.set("");
   if (at == _in.end()) return;
   at->second.view->remove(), _in.erase(at);
   go_to(_in.contains(_shown.from) ? _shown.from : arrangement().you());
@@ -200,16 +212,26 @@ Page Terminal::shown_page() {
     return r;
   };
   if (_shown.is.what == What::Letters) {
-    const auto all = letters_with(_box.all, _shown.is.name, _shown.is.about, me);
-    page.title = "Letters", page.count = (!_shown.is.about.empty() ? "about " + _shown.is.about + ", " : !_shown.is.name.empty() ? "with " + _shown.is.name + ", " : "") + std::to_string(all.size());
+    auto all = letters_with(_box.all, _shown.is.name, _shown.is.about, me);
+    const std::string& words = _shown.finder.text;
+    const std::size_t of = all.size();
+    if (_shown.finds || !words.empty()) {
+      std::erase_if(all, [&](const Written* w) { return !has_words(*w, words); });
+      page.rows.push_back({.words = words, .tone = Tone::Strong, .sign_tone = Tone::Good, .shape = PageRow::Shape::Sheet, .prompt = "find > ", .caret = _shown.finds ? std::ptrdiff_t(_shown.finder.caret) : -1});
+      const bool asks = !_box.mine.whole && _stood.connected;
+      if (all.empty()) page.rows.push_back({.words = asks ? "One moment: the session is asked for your letters." : of == 0 ? "There are no letters yet." : "No letter has all of these words. Escape has the others back.", .tone = Tone::Faint});
+    }
+    page.title = "Letters", page.count = (!_shown.is.about.empty() ? "about " + _shown.is.about + ", " : !_shown.is.name.empty() ? "with " + _shown.is.name + ", " : "") + std::to_string(all.size()) + (all.size() < of ? " of " + std::to_string(of) : "");
     for (const Written* w : all) {
-      if (page.rows.size() == most_listed) break;
+      if (page.rows.size() >= most_listed) break;
       PageRow r = in_a_list(*w);
+      if (!words.empty()) r.words = around_words(*w, words);
       r.right = std::format("{}   {:>4}", r.right, w->n), r.name = who(*w) + " " + whom_and_what(*w, me) + ":", r.rows = 2;
       page.rows.push_back(std::move(r));
     }
     if (all.size() > most_listed) page.rows.push_back({.words = std::format("The {} newest. An older one opens by its number.", most_listed), .tone = Tone::Faint});
     page.deeds.push_back({"Enter", "Open it", [this] { shown_chosen(_in[over_all].chosen, false); }, true});
+    if (!_shown.finds) page.deeds.push_back({"/", "Find one", [this] { find_letters(); }});
   } else {
     const Written w = _box.all.at(_shown.is.n);
     const auto talk = talk_of(_box.all, w.n, me);
@@ -283,7 +305,16 @@ void Terminal::shown_hears(const std::vector<Stroke>& came) {
         if (r.mark == mark && !mark.empty()) return shown_chosen(r.id, false), true;
       return false;
     };
-    if (in.view->leaf(s)) continue;
+    if (!(_shown.finds && (s.key == Key::Home || s.key == Key::End)) && in.view->leaf(s)) continue; // where one writes, those two are the line's
+    if (_shown.finds && s.key != Key::Up && s.key != Key::Down && s.key != Key::Enter && s.key != Key::PadEnter) {
+      if (s.key != Key::Escape) {
+        const std::string was = _shown.finder.text;
+        if (_shown.finder.takes(s) && _shown.finder.text != was) in.chosen.clear(), body.scroll_to({}); // the first of those that are left
+      } else if (s.again) continue;
+      else if (!_shown.finder.text.empty()) _shown.finder.set("");
+      else return close_shown();
+      continue;
+    }
     if (s.key == Key::Up || s.key == Key::Down) {
       const int by = s.key == Key::Up ? -1 : 1;
       _newer.by_hand = true;
@@ -293,7 +324,7 @@ void Terminal::shown_hears(const std::vector<Stroke>& came) {
     else if (s.key == Key::Escape) {
       if (!in.view->leave_thing()) return close_shown();
     }
-    else if (Clock::now() - _shown.since < unread) continue; // what was on its way to the line is no mark here
+    else if (Clock::now() - _shown.since < unread && !_shown.finds) continue; // what was on its way to the line is no mark here
     else if (s.key == Key::Backspace) in.view->leave_thing() || _shown.before.empty() ? void() : shown_back(); // one step back, and it never leaves
     else if (const bool tab = s.key == Key::Tab && !s.ctrl && !s.alt; letter && (tab || s.key == Key::Enter || s.key == Key::PadEnter) && !in.view->many_things())
       return in.next.assign(strokes.begin() + (&s - strokes.data()), strokes.end()); // it was built anew just now, and is not looked through yet
@@ -303,6 +334,7 @@ void Terminal::shown_hears(const std::vector<Stroke>& came) {
     else if (s.key == Key::Enter || s.key == Key::PadEnter) (void)among("Enter");
     else if (s.typed == " " && _shown.is.what == What::Newer) (void)among("Space");
     else if (s.typed == " ") scroll(0.85 * body.box().height);
+    else if (s.typed == "/" && _shown.is.what == What::Letters) return find_letters({strokes.begin() + (&s - strokes.data()) + 1, strokes.end()});
     else if (!s.typed.empty() && !s.ctrl && !s.alt) (void)among(small(s.typed));
   }
 }

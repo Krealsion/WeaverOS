@@ -2,9 +2,12 @@
 #include "line_words.hpp"
 #include "outbox.hpp"
 
+#include <zengine/words.hpp>
+
 #include <algorithm>
 #include <ctime>
 #include <format>
+#include <utility>
 
 namespace terminal {
 
@@ -54,6 +57,39 @@ std::vector<const Written*> letters_with(const AllWritten& all, const std::strin
     if (with && (about.empty() || same_name(l.about, about))) out.push_back(&l);
   }
   return out;
+}
+
+namespace {
+std::vector<std::string> each_of(const std::string& words) {
+  std::vector<std::string> out;
+  std::string word;
+  for (const char c : small(words) + ' ')
+    if (c != ' ' && c != '\t' && c != '\n') word += c;
+    else if (!word.empty()) out.push_back(std::exchange(word, {}));
+  return out;
+}
+} // namespace
+
+bool has_words(const Written& w, const std::string& words) {
+  const std::vector<std::string> all = each_of(words);
+  if (all.empty()) return true;
+  const std::string in = small(w.from + '\n' + w.to + '\n' + w.about + '\n' + w.text), n = std::to_string(w.n);
+  return std::ranges::all_of(all, [&](const std::string& each) { return in.contains(each) || each == n || each == "#" + n; });
+}
+
+std::string around_words(const Written& w, const std::string& words) {
+  constexpr std::size_t before = 40, soon = 100, most = 600;
+  std::string row;
+  for (const char c : w.text)
+    if (c != '\n' && c != ' ') row += c;
+    else if (!row.empty() && row.back() != ' ') row += ' ';
+  const std::string in = small(row);
+  std::size_t first = std::string::npos;
+  for (const std::string& each : each_of(words)) first = std::min(first, in.find(each));
+  std::size_t from = first == std::string::npos || first < soon ? 0 : first - before;
+  if (const std::size_t blank = row.find(' ', from); from && blank < first) from = blank + 1; // at the beginning of a word
+  while (from < row.size() && (std::uint8_t(row[from]) & 0xC0) == 0x80) ++from;
+  return (from ? "\xe2\x80\xa6" : "") + zen::detail::whole_text(row.substr(from, most));
 }
 
 const Written* last_to(const AllWritten& all, const std::string& name, const std::string& me) {

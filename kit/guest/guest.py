@@ -259,7 +259,7 @@ def parser():
                                          "down:x,y, up:x,y, right-click:x,y, right-down:x,y, right-up:x,y, wheel:1")
     d.add_argument("piece")
     d.add_argument("doing", nargs="+")
-    dr = sub.add_parser("drive", help="pause, play, again, show or step")
+    dr = sub.add_parser("drive", help="pause, play, again, show, put-away or step")
     dr.add_argument("piece")
     dr.add_argument("what")
     pc = sub.add_parser("picture", help="a picture of the piece's window; prints where it is")

@@ -545,3 +545,97 @@ ZEN_TEST("wherever places are put, all of them are there, one types, and nothing
   }
   ZEN_CHECK(moved > 3000);
 }
+
+namespace {
+/// Who stands where, in hundredths of a window: "decisions 0,0 27x100".
+std::string stood(const Arrangement& a) {
+  std::string out;
+  for (const auto& p : a.boxes({0, 0, 100, 100}, 0)) out += std::format("{}{} {:.0f},{:.0f} {:.0f}x{:.0f}", out.empty() ? "" : "; ", a.what(p.place), p.box.x, p.box.y, p.box.width, p.box.height);
+  return out;
+}
+} // namespace
+
+ZEN_TEST("what is minimised leaves its room to its neighbours, and comes back to just where it was") {
+  struct Case {
+    const char *what, *meanwhile;
+  };
+  const Case cases[] = {
+      {"decisions", "letters 0,0 66x42; you 0,42 66x58; agents 66,0 34x60; status 66,60 34x40"},
+      {"letters", "decisions 0,0 27x100; you 27,0 48x100; agents 75,0 25x60; status 75,60 25x40"},
+      {"agents", "decisions 0,0 27x100; letters 27,0 48x42; you 27,42 48x58; status 75,0 25x100"},
+      {"status", "decisions 0,0 27x100; letters 27,0 48x42; you 27,42 48x58; agents 75,0 25x100"},
+  };
+  for (const Case& c : cases) {
+    Arrangement a = Arrangement::usual();
+    const std::string was = a.to_text(), first = stood(a);
+    const int place = named(a, c.what);
+    ZEN_CHECK(a.minimise(place, true) && a.minimised(place) && !a.minimise(place, true) && a.count() == 5 && a.has(place));
+    ZEN_CHECK_SAME(stood(a), std::string(c.meanwhile));
+    ZEN_CHECK(a.to_text().contains(std::string(c.what) + "  minimised=yes\n") && Arrangement::from_text(a.to_text(), "", nullptr).to_text() == a.to_text());
+    ZEN_CHECK(a.minimise(place, false) && !a.minimise(place, false));
+    ZEN_CHECK_SAME(a.to_text(), was);
+    ZEN_CHECK_SAME(stood(a), first);
+  }
+}
+
+ZEN_TEST("whatever is moved while it is down, it has its place in the tree still") {
+  Arrangement a = Arrangement::usual();
+  const int letters = named(a, "letters"), agents = named(a, "agents"), status = named(a, "status"), decisions = named(a, "decisions");
+  (void)a.minimise(letters, true);
+  (void)a.close(agents); // one goes, a line is moved, another goes under the line where one types, and one changes sides
+  const auto lines = a.lines(room, 0, {});
+  ZEN_CHECK(lines.size() == 2 && a.line_to(lines, lines[0].id, 960));
+  ZEN_CHECK(a.move(status, a.you(), Side::Below) && a.move(decisions, 0, Side::Right, 30));
+  ZEN_CHECK_SAME(stood(a), "you 0,0 70x50; status 0,50 70x50; decisions 70,0 30x100");
+  (void)a.minimise(letters, false);
+  ZEN_CHECK_SAME(stood(a), "letters 0,0 70x42; you 0,42 70x29; status 0,71 70x29; decisions 70,0 30x100"); // over you, with the share it had
+}
+
+ZEN_TEST("all but the line where one types can go, and that one never") {
+  Arrangement a = Arrangement::usual();
+  ZEN_CHECK(!a.minimise(a.you(), true) && !a.minimise(77, true) && !a.minimise(-1, true));
+  for (const int place : a.places()) (void)a.minimise(place, true);
+  ZEN_CHECK_SAME(stood(a), "you 0,0 100x100");
+  const int letters = [&] { for (const int p : a.places()) if (a.what(p) == "letters") return p; return 0; }();
+  a.put(letters, "you"); // they change places, and whatever comes there is to be seen
+  ZEN_CHECK_SAME(stood(a), "you 0,0 100x42; letters 0,42 100x58");
+  std::vector<std::string> t;
+  Arrangement b = Arrangement::from_text("split across 50\n  you  minimised=yes\n  letters  minimised=maybe\n", "full.txt", &t);
+  ZEN_CHECK(t.size() == 2 && t[0].contains("`you` has no option `minimised`") && t[1].contains("`minimised` is yes or no"));
+  ZEN_CHECK_SAME(stood(b), "you 0,0 50x100; letters 50,0 50x100");
+}
+
+ZEN_TEST("whatever is done while some are down, one types, no room is lost, and all of them come back") {
+  std::mt19937 any(31);
+  Arrangement a = Arrangement::usual();
+  int downs = 0;
+  for (int i = 0; i < 20'000; ++i) {
+    const auto seen = a.boxes(room, 11, least);
+    const std::vector<int> all = a.places();
+    const int place = seen[any() % seen.size()].place, other = seen[any() % seen.size()].place, any_one = all[any() % all.size()];
+    switch (any() % 9) {
+    case 0: case 1: downs += a.minimise(any_one, true); break;
+    case 2: (void)a.minimise(any_one, false); break;
+    case 3: (void)a.split(place, any() % 2, "status"); break;
+    case 4: (void)a.close(any_one); break;
+    case 5: (void)a.move(place, any() % 4 ? other : 0, Side(any() % 5), double(5 + any() % 90)); break;
+    case 6: if (const auto lines = a.lines(room, 11, least); !lines.empty()) (void)a.line_to(lines, lines[any() % lines.size()].id, double(any() % 1920)); break;
+    case 7: if (const auto lines = a.lines(room, 11, least); !lines.empty()) (void)a.join(lines[any() % lines.size()].id, lines[any() % lines.size()].id); break;
+    default: a.put(any_one, any() % 5 ? "agents" : "you");
+    }
+    const auto now = a.boxes(room, 11, least);
+    if (const zen::Rectangle you = box_of(now, a, "you"); you.width < 319.5 || you.height < 149.5) return ZEN_CHECK_SAME(a.to_text(), "room to type");
+    double used = 0;
+    for (const auto& p : a.boxes(room, 0)) used += p.box.width * p.box.height;
+    if (std::abs(used - room.width * room.height) > 1) return ZEN_CHECK_SAME(a.to_text(), "no room is lost");
+    if (a.minimised(a.you())) return ZEN_CHECK(!"that one never");
+    if (i % 61 == 0) {
+      std::vector<std::string> t;
+      if (Arrangement::from_text(a.to_text(), "", &t).to_text() != a.to_text() || !t.empty()) return ZEN_CHECK_SAME(a.to_text(), "the same from the file");
+      Arrangement back = a;
+      for (const int each : back.places()) (void)back.minimise(each, false);
+      if (back.boxes(room, 0).size() != back.count()) return ZEN_CHECK_SAME(a.to_text(), "all of them come back");
+    }
+  }
+  ZEN_CHECK(downs > 1000);
+}

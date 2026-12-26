@@ -193,7 +193,7 @@ const std::vector<Command>& commands() {
       {"unload-weave", "take a weave out, what it keeps put down first", desk, "living.UnloadWeave", {{"name"}}},
       {"do", "press:Space, hold:Left, type:words, click:words, click:x,y and the like, in a piece", desk, "living.Do",
        {{"piece"}, {"doing", What::Each}}, show_done},
-      {"drive", "pause, play, again, show or step a piece", desk, "living.Drive", {{"piece"}, {"what"}}},
+      {"drive", "pause, play, again, show, put-away or step a piece", desk, "living.Drive", {{"piece"}, {"what"}}},
       {"picture", "a picture of a piece's window; says where it is", desk, "living.TakePicture", {{"piece"}}, show_picture},
       {"read", "the words on a piece's window", desk, "living.Read", {{"piece"}}, show_words},
       {"notes", "what a piece, or the whole session, said", desk, "living.ReadNotes",

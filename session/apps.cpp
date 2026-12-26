@@ -303,7 +303,7 @@ bool Session::launch(const std::string& asked, const std::string& by, std::strin
   const std::string name = as_written(asked);
   if (Piece* p = piece_named(name)) {
     if (p->stopped) return reload(name, "", nullptr, words, by);
-    const bool away = p->screen->hidden();
+    const bool away = p->out_of_sight();
     if (away) p->screen->reveal();
     p->paused = false;
     return *words = "'" + name + "' is open" + (away ? " again, where it was put away" : " already"), true;

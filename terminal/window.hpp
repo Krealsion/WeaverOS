@@ -53,7 +53,7 @@ struct Opening {
   int height = 40, width = 100; ///< in hundredths of the screen
   std::string screen = "mouse"; ///< the one the mouse is on, the main one, or "2": by its number, as `screens` has them
   bool above = true;        ///< it stays in front of other windows
-  bool full = false;        ///< over all of that screen, also over what bars it has; and it does not stay above others then
+  bool full = false;        ///< over all of that screen, also over what bars it has; and it lies below all other windows then
   bool operator==(const Opening&) const = default;
 };
 /// That on a screen, of which `room` is what no bar of the desktop's takes.
@@ -69,6 +69,7 @@ std::vector<ScreenIs> screens_said(bool* are); ///< by a check, when one does
 
 /// A window's frame in these colours, and what is asked as a hand moves it: where it comes to rest. `sdl`: SDL's window.
 void dress_frame(void* sdl, const zen::Color& ground, const zen::Color& text);
+void dress_frame(std::uintptr_t window, const zen::Color& ground, const zen::Color& text); ///< by the system's number
 void when_moved(void* sdl, std::function<zen::Rectangle(const zen::Rectangle& hand, std::optional<Moves> x, std::optional<Moves> y)> rests);
 bool alt_is_held(); ///< now, whichever window has the keyboard
 /// As much of its box as nobody sees: Windows' frame has some pixels around it that are only to be taken hold of.
@@ -105,8 +106,11 @@ public:
   void on_news(std::function<void()> what);
   void news(); ///< there is some
   void went(); ///< it is out of sight now
-  /// The hotkey was pressed while it was in sight (on Linux: in front): it is to be put away, which is Zengine's to do.
-  bool to_hide();
+  /// The hotkey was pressed while it was in sight (on Linux: in front): it is to be put away, which is Zengine's to do. As the desk it takes along
+  /// all windows that lie over it, unless `all` says that another terminal takes its place.
+  bool to_hide(bool all = true);
+  /// How it lies among the other windows.
+  class Layers& layers();
   /// It was asked to quit (quit_the_other).
   bool to_quit();
   /// It was asked to while it was out of sight, and does not: whoever asked sees why.

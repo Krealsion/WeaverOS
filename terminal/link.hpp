@@ -47,6 +47,7 @@ struct Standing {
   std::string name;          ///< who the session let in
   std::string words;         ///< while it is not connected: why
   std::uint64_t session = 0; ///< goes up each time a session lets us in: another number, another session
+  unsigned long process = 0;  ///< the session's
 };
 
 /// Whom a message goes to.

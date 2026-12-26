@@ -55,6 +55,7 @@ public:
   std::int64_t shown() const;   ///< how often its picture was another
   std::string picture() const;  ///< a PNG's bytes
   unsigned id() const;          ///< SDL's
+  std::uintptr_t number() const; ///< the system's, on Windows; 0 elsewhere
 
   /// Which of them has the keyboard: null for the first window, and for another program's.
   static Beside* with_keys();

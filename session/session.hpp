@@ -165,6 +165,12 @@ struct Crashes {
 
 inline double now_ms() { return double(SDL_GetTicksNS()) / 1e6; }
 
+/// Where a window stands and how large it is, without its frame.
+struct Stood {
+  int x = 0, y = 0, w = 0, h = 0;
+  bool operator==(const Stood&) const = default;
+};
+
 /// One piece in the session.
 struct Piece {
   std::string name, owner; ///< `owner`: whose library it runs, who loaded or last reloaded it from there
@@ -178,6 +184,9 @@ struct Piece {
   std::unique_ptr<zen::Watch> files; ///< its assets folder, when it is watched
   std::unique_ptr<zen::Assets> assets;
   std::unique_ptr<zen::Screen> screen;
+  SDL_WindowID window = 0; ///< the screen's, once it was shown (standing.cpp)
+  Stood stood;             ///< when that was last looked at
+  bool out_of_sight() const; ///< it was put away, alone or with all others: it takes no step and is not drawn
   std::unique_ptr<zen::Shelf> shelf;
   std::unique_ptr<zen::Sounder> sounder;
   std::string since; ///< it is open; a restart of the session does not count
@@ -388,9 +397,9 @@ class Desk : public loom::WeaveBase<
                               msg::HandOver, Stepped,
                               msg::LookApprovals, msg::AskSeed, msg::AwaitApproval, Answered,
                               msg::Who, msg::Hold, msg::Lift, msg::Presses, msg::OpenRoot,
-                              msg::Take, msg::Get, msg::Launch, msg::Back, msg::Drop, msg::LookApps, msg::Move, msg::LookLive, msg::ChangeLive, msg::EndLive, LiveNews>,
+                              msg::Take, msg::Get, msg::Launch, msg::Back, msg::Drop, msg::LookApps, msg::Move, msg::LookLive, msg::ChangeLive, msg::EndLive, msg::LookWindows, LiveNews>,
                  loom::Emit<msg::Done, msg::Pictured, msg::Words, msg::Word, msg::Notes, msg::Note,
-                            msg::Status, msg::PieceStatus, msg::Someones, msg::RootOpens, msg::Apps, msg::OnItsWay, msg::LiveFields, msg::LiveField, msg::LiveChanged, loom::Result, loom::Refused, zen::msg::Begin,
+                            msg::Status, msg::PieceStatus, msg::Someones, msg::RootOpens, msg::Apps, msg::OnItsWay, msg::LiveFields, msg::LiveField, msg::LiveChanged, msg::Windows, msg::Window, loom::Result, loom::Refused, zen::msg::Begin,
                             zen::msg::Recall, zen::msg::Step, zen::msg::Drive>> {
 public:
   explicit Desk(Session* s) : _s(s) {}
@@ -427,6 +436,7 @@ public:
   void on(const msg::ChangeLive& m, loom::Mail& mail);
   void on(const msg::EndLive& m, loom::Mail& mail);
   void on(const LiveNews& m, loom::Mail& mail);
+  void on(const msg::LookWindows& m, loom::Mail& mail);
   void on(const msg::Drop& m, loom::Mail& mail);
   void on(const msg::LookApps& m, loom::Mail& mail);
 
@@ -538,6 +548,7 @@ public:
   std::int64_t give(Piece& p, const std::vector<std::string>& doing, std::string* trouble);
   bool picture(Piece& p, msg::Pictured* out, std::string* trouble);
   msg::Status status() const;
+  msg::Windows windows() const;
   msg::Notes notes_since(const std::string& piece, std::int64_t since) const;
   int keep_all(bool by_the_clock = false);
   void drive(Piece& p, const std::string& what);
@@ -827,6 +838,11 @@ private:
   std::unique_ptr<loom::BridgeServer> _door;
   loom::WeaveId _conductor_id, _desk_id, _weaves_id, _warden_id;
   std::vector<std::unique_ptr<Piece>> _pieces;
+  std::map<std::string, Stood> _windows_stood; ///< by a piece's name, also of those that are closed: windows.json
+  bool _windows_anew = false;
+  void look_for_windows(), look_no_more(), look_at_windows(), remember_windows();
+  static bool SDLCALL comes_up(void* me, SDL_Event* e);
+  void place(Piece& p);
   std::vector<std::unique_ptr<Service>> _weaves;
   std::vector<Absent> _absent;
   std::deque<msg::Note> _notes;

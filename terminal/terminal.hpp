@@ -18,6 +18,7 @@
 #include "looks.hpp"
 #include "link.hpp"
 #include "look.hpp"
+#include "open_things.hpp"
 #include "outbox.hpp"
 #include "outbox_watch.hpp"
 #include "pane.hpp"
@@ -84,6 +85,7 @@ public:
   bool session_is_up() const { return Link::session_runs(Place::here().home); }
   bool enter_counts() { return _panel->enter_counts(); }
   bool to_hide() { return _panel->to_hide(); }
+  bool on_top() const { return opening().above; } ///< as what covers it for a moment is then too
   int times_up() const { return _panel->times_up(); }
 
   // ---- for what one can have, on its card (shelf.hpp) ----
@@ -100,7 +102,7 @@ private:
   struct Asked {
     std::string label;
     const Command* command = nullptr;
-    enum class Why { Person, Letters, Approvals, Own, Follow, Reader, Fell, Status, People, Mail, Answer, Otherwise, Listens, Live, LiveDone, LiveAll, Shown } why = Why::Person;
+    enum class Why { Person, Letters, Approvals, Own, Follow, Reader, Fell, Status, People, Mail, Answer, Otherwise, Listens, Live, LiveDone, LiveAll, Shown, Windows } why = Why::Person;
     std::vector<std::string> wake; ///< whom a letter is for
     bool prose = false;
   };
@@ -117,6 +119,16 @@ private:
   living::Options read_options() const;
   void go_by_options();       ///< all that counts at once
   void lay_out(double larger); ///< than usual, all of it
+  // ---- the applications' windows, over the desk (over_desk.cpp) ----
+  /// Those of the applications, for whoever shows what is open. It is what is known, and asks nobody.
+  std::vector<OpenThing> open_applications();
+  /// "app garden" or "window 2"; "" for the desk, and for another program's. At a click in the desk: who was it until then.
+  std::string who_is_in_front();
+  void look_at_app_windows(double dt);
+  bool app_windows_heard(const Arrival& a, const Asked& asked);
+  void drive_app(const std::string& piece, const char* what);
+  void bring_app(const std::string& piece); ///< over all others, with the keys
+  bool would_cover() const;   ///< what comes up elsewhere now
   Opening opening() const;    ///< as the file has it, but for what a key made otherwise meanwhile
   void to_next_screen();
   void letters_for_now(int size); ///< by Ctrl and the wheel, plus, minus or 0; 0: as the person's file has them
@@ -202,6 +214,8 @@ private:
   int first_in(int n) const;
   WindowRow* row_of_window(int n);
   std::string names_in(int n) const;
+  bool out_of_sight(int place) const; ///< it is minimised
+  std::map<int, std::pair<std::string, std::string>> _closed_with; ///< what was chosen and opened in places that are gone, by their numbers
   std::vector<int> places_in_order() const;
   Arrangement seen_in(int n) const;
   void look_at_windows(std::chrono::steady_clock::time_point now);
@@ -290,6 +304,18 @@ private:
   void place_hears(int place, const std::vector<Stroke>& strokes);
   bool a_sentence(int place, const Stroke& s, bool key); ///< it goes on, and none of its letters was meant as a key
   void close_place(int place);
+  // ---- as a window has it (bar.cpp) ----
+  std::vector<TitleDeed> title_deeds(int place);
+  void settings(int place);
+  void minimise(int place, bool down);
+  void minimise_window(int n);
+  void maximise(int place);
+  std::vector<OpenThing> open_things();
+  std::string mark_of_number(std::size_t n) const; ///< "Alt+3"
+  std::string mark_of(const OpenThing& t, std::size_t others) const;
+  void draw_titles();
+  void draw_bar();
+  bool number_in_bar(std::size_t n);
   void toggle_full();
   void draw_head(); ///< what can be done with the window, at its top
   void ask_otherwise();
@@ -623,11 +649,28 @@ private:
   bool _errand_failed = false;
   Places* _places = nullptr;
   zen::Layout* _you = nullptr;
+  YouTitle* _you_title = nullptr;
+  zen::Rectangle _you_all; ///< and all of its place, with the title
+  zen::Layout* _desk_bar = nullptr;
+  std::string _desk_bar_is;
+  InFront _in_front;
+  int _you_signs_of = 0; ///< the place whose signs those are
   zen::Layout* _where = nullptr; ///< in it: where one types
   zen::Rectangle _you_box; ///< where that stands in the window
   std::array<Arranged, 2> _arranged; ///< the strip's, and the whole screen's
   std::map<int, OwnWindow> _beside; ///< the strip's from 102 on
   std::vector<std::map<int, OwnWindow>::node_type> _shut; ///< until this step is over
+  struct AppWindow {
+    std::string piece, title;
+    std::uintptr_t number = 0; ///< as the system has it; 0 where there is none
+    bool away = false;
+  };
+  std::vector<AppWindow> _app_windows; ///< in the order in which they were opened, as the session last said
+  std::uint64_t _app_windows_ask = 0;
+  int _app_windows_news = -1;
+  double _app_windows_since = 0;
+  std::vector<std::pair<std::string, std::string>> _drives; ///< an application and what is to be done with it, in the next step
+  std::string _brings; ///< it was asked for, and may be there already, under something else
   std::vector<ScreenIs> _screens;
   std::chrono::steady_clock::time_point _screens_looked{};
   bool _windows_old = true;

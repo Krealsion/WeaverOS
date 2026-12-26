@@ -1,6 +1,7 @@
 #include "beside.hpp"
 #include "window.hpp"
 #include "keys.hpp"
+#include "layers.hpp"
 #include "place.hpp"
 
 #include <small.hpp>
@@ -102,6 +103,7 @@ struct Panel::Impl {
   bool turning = false;
   DWORD turned_from = 0, turned = 0; ///< when that began, and when it could last be seen, as Windows counts for its messages
   Opening how;
+  std::unique_ptr<Layers> layers;
 
   static LRESULT CALLBACK hear(HWND w, UINT m, WPARAM a, LPARAM b) {
     auto* self = reinterpret_cast<Impl*>(::GetWindowLongPtrW(w, GWLP_USERDATA));
@@ -122,6 +124,8 @@ struct Panel::Impl {
       typed.push_back(said);
       if (typed.size() > 1000) typed.pop_front();
       e.type = SDL_EVENT_TEXT_INPUT, e.text.windowID = Beside::id_with_keys(), e.text.text = typed.back().c_str();
+    } else if (d.dwData == 5) { // who has the keys, as far as Windows would know
+      return layers->front_is(Layers::Window(std::strtoull(said.c_str(), nullptr, 10)));
     } else if (d.dwData == 4) { // from now on the keys and the mouse are for this one; 0: the first
       to = SDL_WindowID(std::strtoul(said.c_str(), nullptr, 10));
       return Beside::keys_to(to);
@@ -176,10 +180,11 @@ struct Panel::Impl {
     ::SetWindowPos(window, nullptr, -20000, -20000, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW);
   }
   /// Whether one who looks at the screen sees it: it is up, and other programs' windows lie over less than half of it. Where
-  /// the keyboard is does not count, as it may be in another window of ours, or on another screen.
+  /// the keyboard is does not count, as it may be in another window of ours, or on another screen. An application of the session's
+  /// that lies over the desk belongs to it, but for one that leaves nothing of it to be seen.
   bool in_sight() {
     if (!the_window() || unseen || !::IsWindowVisible(window) || ::IsIconic(window)) return false;
-    if (in_front() || root_in_front()) return true;
+    if (in_front() || root_in_front() || (layers->is_desk() && layers->in_front())) return true;
     RECT r{};
     ::GetWindowRect(window, &r);
     constexpr int each_way = 6;
@@ -187,9 +192,7 @@ struct Panel::Impl {
     for (int i = 0; i < each_way * each_way; ++i) {
       const POINT at{r.left + (r.right - r.left) * (2 * (i % each_way) + 1) / (2 * each_way), r.top + (r.bottom - r.top) * (2 * (i / each_way) + 1) / (2 * each_way)};
       if (!::MonitorFromPoint(at, MONITOR_DEFAULTTONULL)) continue;
-      DWORD whose = 0;
-      ::GetWindowThreadProcessId(::WindowFromPoint(at), &whose);
-      ++all, ours += whose == ::GetCurrentProcessId();
+      ++all, ours += layers->belongs(Layers::Window(::GetAncestor(::WindowFromPoint(at), GA_ROOT)));
     }
     return 2 * ours > all;
   }
@@ -214,11 +217,17 @@ struct Panel::Impl {
   bool show_over(POINT here) {
     if (!the_window()) return false;
     put_at(on_which(here));
-    ::SetForegroundWindow(window);
+    raise();
     away = unseen = false, came_up = ::GetTickCount64(), ++times;
     turns();
     enter_was_down = ::GetAsyncKeyState(VK_RETURN) < 0;
     return true;
+  }
+  /// The keys, and no more: a desk stays below what lies over it.
+  void raise() {
+    const Layers::Quiet quiet;
+    if (tried) layers->front_is(reinterpret_cast<Layers::Window>(window));
+    ::SetForegroundWindow(window);
   }
   static std::vector<zen::Rectangle> screens() {
     std::vector<zen::Rectangle> all;
@@ -240,9 +249,12 @@ struct Panel::Impl {
     ::GetMonitorInfoW(::MonitorFromPoint(here, MONITOR_DEFAULTTOPRIMARY), &screen);
     if (how.full) {
       const RECT& all = screen.rcMonitor;
-      ::SetWindowPos(window, HWND_NOTOPMOST, all.left, all.top, all.right - all.left, all.bottom - all.top, SWP_SHOWWINDOW);
+      const auto lay = [&](UINT how) { ::SetWindowPos(window, HWND_NOTOPMOST, all.left, all.top, all.right - all.left, all.bottom - all.top, SWP_NOACTIVATE | how); };
+      layers->desk(nullptr), lay(0); // it may have been a strip, which lies over all
+      layers->desk(window), layers->fetch(), lay(SWP_NOZORDER | SWP_SHOWWINDOW);
       return;
     }
+    if (layers->is_desk()) layers->desk(nullptr), ::SetWindowPos(window, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); // or Windows takes it for one that lies over all already, if somebody asked that of the desk
     const RECT& r = screen.rcWork; // the taskbar stays in sight
     const zen::Rectangle at = place_on({double(r.left), double(r.top), double(r.right - r.left), double(r.bottom - r.top)}, how);
     ::SetWindowPos(window, how.above ? HWND_TOPMOST : HWND_NOTOPMOST, int(at.x), int(at.y), int(at.width), int(at.height), SWP_SHOWWINDOW);
@@ -253,6 +265,7 @@ Panel::Panel(const std::filesystem::path& data, std::string title, bool tried) :
   _->name = class_of(data), _->title = zen::detail::path_of(title).wstring(), _->tried = tried;
   // It rests nearly always, and somebody waits for it when it does not: it goes before what works for long, as a build does.
   (void)::SetThreadPriority(::GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL);
+  _->layers = std::make_unique<Layers>(tried, [this] { news(); });
   WNDCLASSW c{};
   c.lpfnWndProc = Impl::hear, c.hInstance = ::GetModuleHandleW(nullptr), c.lpszClassName = _->name.c_str();
   ::RegisterClassW(&c);
@@ -327,7 +340,12 @@ std::string Panel::picture() const {
   for (std::size_t i = 0; i + 3 < out.pixels.size(); i += 4) std::swap(out.pixels[i], out.pixels[i + 2]), out.pixels[i + 3] = 255;
   return zen::write_png(out);
 }
-bool Panel::to_hide() { return std::exchange(_->away, false); }
+bool Panel::to_hide(bool all) {
+  if (!std::exchange(_->away, false)) return false;
+  if (all && _->layers->is_desk()) _->layers->put_away();
+  return true;
+}
+Layers& Panel::layers() { return *_->layers; }
 bool Panel::to_quit() { return std::exchange(_->quit, false); }
 void Panel::come_up() {
   if (_->unseen) (void)_->show();
@@ -340,7 +358,10 @@ void Panel::look() {
 void Panel::went() { _->has_turned(); }
 int Panel::times_up() const { return _->times; }
 bool Panel::lies_over() { return true; }
-void before_windows(bool) {}
+void before_windows(bool) {
+  // SDL keeps a click to itself that brings the keys into a window. From a game back to the desk each would have to be made twice.
+  SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
+}
 std::vector<ScreenIs> screens_now() {
   bool said = false;
   if (auto all = screens_said(&said); said) return all;
@@ -370,7 +391,7 @@ std::vector<ScreenIs> screens_now() {
 }
 void Panel::raise() {
   if (_->tried) Beside::keys_to(0);
-  if (_->the_window() && ::IsWindowVisible(_->window)) ::SetForegroundWindow(_->window); // put away, it does not take the keys unseen
+  if (_->the_window() && ::IsWindowVisible(_->window)) _->raise(); // put away, it does not take the keys unseen
 }
 zen::Rectangle Panel::box() const {
   RECT r{};
@@ -422,10 +443,11 @@ void when_moved(void* sdl, std::function<zen::Rectangle(const zen::Rectangle&, s
   now.rests = std::move(rests);
   if (!now.before) now.before = reinterpret_cast<WNDPROC>(::SetWindowLongPtrW(w, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(hear_moving)));
 }
-void dress_frame(void* sdl, const zen::Color& ground, const zen::Color& text) {
-  const HWND w = window_of(sdl);
+void dress_frame(void* sdl, const zen::Color& ground, const zen::Color& text) { dress_frame(reinterpret_cast<std::uintptr_t>(window_of(sdl)), ground, text); }
+void dress_frame(std::uintptr_t window, const zen::Color& ground, const zen::Color& text) {
+  const HWND w = reinterpret_cast<HWND>(window);
   if (!w) return;
-  const auto as = [](const zen::Color& c) { return RGB(BYTE(std::lround(c.red * 255)), BYTE(std::lround(c.green * 255)), BYTE(std::lround(c.blue * 255))); };
+  const auto as = [](const zen::Color& c) { return RGB(c.red, c.green, c.blue); };
   // By their numbers, as an older Windows has none of these, says so, and has its own frame then.
   const BOOL dark = ground.brightness() < 0.5;
   const COLORREF title = as(ground), words = as(text);

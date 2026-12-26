@@ -213,6 +213,9 @@ void Beside::to(const Rectangle& at, bool full) {
   std::lock_guard lock(all().m);
   _->went = false, _->other_size = true;
 }
+std::uintptr_t Beside::number() const {
+  return _->window ? reinterpret_cast<std::uintptr_t>(SDL_GetPointerProperty(SDL_GetWindowProperties(_->window), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr)) : 0;
+}
 void Beside::raise() {
   if (tried) with_keys(this);
   if (_->window) SDL_RaiseWindow(_->window);

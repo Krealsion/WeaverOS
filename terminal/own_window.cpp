@@ -30,6 +30,7 @@ int Terminal::meant_for(int place) const {
 }
 /// The one that it stands in: the first, too, where its own is not open, as its screen is gone.
 int Terminal::window_of(int place) const {
+  if (holds(place).minimised(place)) return 0; // it is kept in the first, out of sight, whichever it comes back to
   const int n = meant_for(place);
   return _beside.contains(n) ? n : 0;
 }
@@ -71,7 +72,7 @@ std::string Terminal::names_in(int n) const {
   std::string out;
   for (const Arranged& in : _arranged)
     for (const int place : in.is.places())
-      if (meant_for(place) == n) out += (out.empty() ? "" : ", ") + std::string(widget_named(in.is.what(place))->name);
+      if (meant_for(place) == n && !in.is.minimised(place)) out += (out.empty() ? "" : ", ") + std::string(widget_named(in.is.what(place))->name);
   return out;
 }
 
@@ -112,7 +113,7 @@ void Terminal::put_windows_right() {
     }
     for (const WindowRow& r : in.windows) {
       const int n = full ? r.number : r.number + of_strip, screen = screen_of(r, _screens);
-      const bool used = std::ranges::any_of(in.is.places(), [&](int place) { return meant_for(place) == n; }), open = _beside.contains(n);
+      const bool used = std::ranges::any_of(in.is.places(), [&](int place) { return meant_for(place) == n && !in.is.minimised(place); }), open = _beside.contains(n);
       if (used && screen >= 0) {
         const Rectangle box = box_of(r, _screens[std::size_t(screen)]);
         if (!open) other = open_window(n, r, box) || other;
@@ -234,7 +235,7 @@ void Terminal::bring_home(int n) {
   const Arrangement was = _arranged[full].is;
   const std::string name = names_in(n) + " back in the first window";
   for (const int place : was.places())
-    if (meant_for(place) == n) _arranged[full].is.set(place, "window", "");
+    if (window_of(place) == n) _arranged[full].is.set(place, "window", ""); // one that is minimised keeps where it was
   changed(full, name, was), go_to(arrangement().you());
 }
 

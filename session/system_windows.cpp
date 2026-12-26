@@ -124,6 +124,13 @@ bool on_a_disk_here(const std::string& path) {
   return false; // links that lead round in a circle
 }
 
+bool person_is_at(int* x, int* y) {
+  RECT r{};
+  const HWND w = ::GetForegroundWindow();
+  if (!w || ::IsIconic(w) || !::GetWindowRect(w, &r)) return false;
+  return *x = (r.left + r.right) / 2, *y = (r.top + r.bottom) / 2, true;
+}
+
 void wait_no_more(std::jthread& thread) { (void)::CancelSynchronousIo(thread.native_handle()); }
 
 // The session's program may be from before there was a box, with a newer core in it; and to look for what runs a

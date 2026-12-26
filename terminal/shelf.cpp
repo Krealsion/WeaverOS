@@ -106,6 +106,7 @@ void Shelf::update(double dt) {
     _waits = false, _why = t->why_not();
     if (_why.empty()) return t->card.clear(), pop(); // it is open
   }
+  window_ways.on_top = t->on_top();
   if (t->to_hide()) window_ways.hide = true;
   const bool cut = _card->box().height > height() - 8;
   if (cut && _k > 0.6 * larger()) return lay_out(_k * 0.95); // all of it is to be read, however low the window is

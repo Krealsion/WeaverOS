@@ -273,7 +273,7 @@ def at_once(p):
             t.send(3, "%d %d %d" % says)
         moved += bool(t.until(lambda: abs(middle(line(t, ONE))[0] - to) < 12, 2))  # noqa: B023
     p.that("a line that is dragged in one go goes along each time", moved == 12, "%d of 12" % moved)
-    p.that("and nothing is held then", not t.shows()["held"], t.shows()["held"])
+    p.that("and nothing is held then", t.until(lambda: not t.shows()["held"], 2), t.shows()["held"])
 
 
 def small(p):

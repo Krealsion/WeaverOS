@@ -32,6 +32,7 @@ Otherwise::Otherwise() {
 
 void Otherwise::update(double) {
   Terminal* t = below<Terminal>();
+  if (t) window_ways.on_top = t->on_top();
   if (t && t->to_hide()) window_ways.hide = true;
   if (input.pressed(Key::Escape)) {
     if (t) t->card.clear();

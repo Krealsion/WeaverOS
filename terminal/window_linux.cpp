@@ -1,5 +1,6 @@
 #include "beside.hpp"
 #include "window.hpp"
+#include "layers.hpp"
 #include "place.hpp"
 #include "program.hpp"
 
@@ -148,6 +149,7 @@ bool quit_the_other(const fs::path& data, double seconds) {
 
 struct Panel::Impl {
   std::string title;
+  Layers layers{false, {}};
   SDL_WindowID window = 0;
   bool away = false, quit = false, enter_was_down = false;
   std::function<void()> news;
@@ -354,6 +356,7 @@ zen::Rectangle Panel::box() const {
 }
 // The frame is the desktop's there, in its own colours, and what a hand does with it is the desktop's too.
 void dress_frame(void*, const zen::Color&, const zen::Color&) {}
+void dress_frame(std::uintptr_t, const zen::Color&, const zen::Color&) {}
 void when_moved(void*, std::function<zen::Rectangle(const zen::Rectangle&, std::optional<Moves>, std::optional<Moves>)>) {}
 zen::Sides unseen_of(void*) { return {}; }
 
@@ -381,8 +384,9 @@ void Panel::put_away() {
   _->away = true;
   if (_->news) _->news();
 }
-bool Panel::to_hide() { return std::exchange(_->away, false); }
 void Panel::went() {}
+bool Panel::to_hide(bool) { return std::exchange(_->away, false); }
+Layers& Panel::layers() { return _->layers; }
 bool Panel::to_quit() { return std::exchange(_->quit, false); }
 void Panel::come_up() {}
 void Panel::look() {

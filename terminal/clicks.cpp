@@ -175,7 +175,7 @@ void Terminal::open_outside(const std::string& path, bool in_its_folder) {
   const std::string wrong = !Place::here().told.empty() || Place::unseen ? "" : in_its_folder ? show_in_folder(path_of(path)) : open_text(path_of(path));
   if (!wrong.empty()) return say(Said::By::Trouble, "", wrong + ". It is " + path);
   say(Said::By::Terminal, "", (in_its_folder ? "Its folder is open, with it chosen: " : "Open: ") + path);
-  window_ways.hide = !Place::unseen && Place::here().told.empty() && Panel::lies_over() && _options.yes("stays_above"); // it would lie over it
+  window_ways.hide = Place::here().told.empty() && would_cover(); // it would lie over it
 }
 
 // ---- its menu ----

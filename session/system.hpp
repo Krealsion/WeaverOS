@@ -83,6 +83,9 @@ void wait_no_more(std::jthread& thread);
 /// Whether what runs a boxed piece is with this session.
 bool box_is_here();
 
+/// The middle of the window that the person is at, whichever program's it is. False where nobody says, as on Linux.
+bool person_is_at(int* x, int* y);
+
 /// Whether what is done in a window ends the session's wait: on Windows it comes as this thread's messages. On Linux it
 /// comes to SDL alone, and to nothing that can be waited on.
 inline constexpr bool waits_for_messages =

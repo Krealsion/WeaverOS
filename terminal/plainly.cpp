@@ -131,6 +131,7 @@ const std::map<std::string, std::function<Row(Saying&)>>& sentences() {
          if (what == "play") return Row{"lets " + piece + " go on", "`drive " + piece + " pause` holds it still"};
          if (what == "again") return Row{"begins " + piece + " anew, from its start", ""};
          if (what == "show") return Row{"shows the window of " + piece + " again", ""};
+         if (what == "put-away") return Row{"puts the window of " + piece + " out of sight; it stands still until then", "`drive " + piece + " show` brings it back"};
          if (what == "step") return Row{"lets " + piece + " take one step, and holds it still", "`drive " + piece + " play` lets it go on"};
          return Row{"there is only pause, play, again, show and step, and no `" + what + "`, for " + piece, ""};
        }},

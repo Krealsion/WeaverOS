@@ -20,6 +20,8 @@
 #include "looks.hpp"
 #include "link.hpp"
 #include "look.hpp"
+#include "made_of.hpp"
+#include "palette_view.hpp"
 #include "open_things.hpp"
 #include "outbox.hpp"
 #include "outbox_watch.hpp"
@@ -274,11 +276,41 @@ private:
     int keys_at = 0;  ///< where they go back to
     Asks asks = Asks::Nothing;
     std::string colour; ///< the one that is being changed, by its name in the theme
+    bool everywhere = false; ///< a colour is for all places, and not for this one alone
+    std::vector<Seen> seen;  ///< what the part that is chosen shows now, and the same by what it is
+    std::vector<Made> made;
+    int made_is = 0;         ///< of which part that is
+    std::vector<Made> elsewhere; ///< the same of all the window, for a colour that is everywhere
+    std::string brought;     ///< the colour that could not be taken as it was wanted, as words on it could not be read
+    int behind = 0;          ///< so much of it has a colour that nothing is known of
+    std::string of;          ///< what that was read from
+    std::chrono::steady_clock::time_point read{};
+    std::string tries;       ///< the colour that the mouse is on: it is seen, and not taken
+    bool tries_all = false;  ///< and it is seen everywhere
+    zen::Vector2 rests{-1, -1}; ///< where the mouse was as one was given: until it moves it tries none, and keys can turn that one
+    int row = -1;            ///< the one that the keys are at, once they are in the list
+    int pressed_on = 0;      ///< the place that was chosen already as the button went down
+    std::string lit;         ///< the row that the mouse is on, or whose thing it is on in the place
     zen::Color colour_seen; ///< as it was put there last, and the same without what a screen's 255 steps take from it
     living::colour::Three colour_is{};
   };
   void toggle_edit();
   // The colours of what stands there (recolour.cpp).
+  /// A place's own look, or null: then it is as all the others.
+  const Look* look_of(int place);
+  const Look& plain_look(int place) const; ///< the same as the theme has it, and not told apart
+  void look_through();  ///< what the chosen part is made of, read from the window as it is drawn
+  std::vector<std::vector<zen::Color>> wanted_colours(const Look& is, const std::string& name) const; ///< that go with it, and all round
+  void choose_edge(int which); ///< the row at the top, or the bar at the foot
+  zen::Rectangle part_box(int place) const; ///< of a place, or of one of those two
+  std::string name_of_part(int place) const;
+  void take_part(zen::Vector2 at); ///< the row of what is seen there
+  void as_others(int place);
+  void colour_all(bool everywhere); ///< what is coloured from now on
+  void try_colour(const std::string& value);
+  void draw_palette();  ///< the list of it, and what lights up
+  zen::Rectangle palette_box();
+  std::optional<zen::Color> ground_of(int place);
   void ask_colour(zen::Vector2 at, int place); ///< a right click there: which of those that are seen there
   void take_colour(const std::string& name);
   void turn_colour(double lightness, double chroma, double hue, const std::string& run);
@@ -286,7 +318,6 @@ private:
   bool put_colour(const Colouring& c); ///< into its theme's file, which is worn then
   std::vector<Deed> deeds_of_colours();
   std::string about_colour() const, kept_in() const;
-  void add_swatches(zen::Layout& to);
   void leave_edit();
   void edit_hears(const std::vector<Stroke>& strokes);
   void choose_thing(int place, int line = -1);
@@ -825,6 +856,20 @@ private:
   int _window_refused = 0;
   std::map<int, WindowRow> _window_stood; ///< where each place's window was before it came home
   Grasp* _grasp = nullptr;
+  Palette* _palette = nullptr;
+  std::string _palette_is;
+  std::vector<std::pair<ColourRow*, std::size_t>> _palette_rows; ///< and which of `made` each is
+  std::vector<Swatch*> _palette_swatches;
+  std::vector<Choice*> _palette_choices;
+  zen::Vector2 _palette_hand; ///< where the mouse was as it was put there
+  zen::Rectangle _palette_at; ///< where it was put; it stays there for as long as that is as good as any
+  int _themes_worn = 0;
+  Look _look_plain;
+  struct OwnLook {
+    std::string of;
+    Look plain, worn;
+  };
+  std::map<int, OwnLook> _own_looks;
   std::vector<Arrangement::Line> _lines; ///< as they stand in the window now
   std::vector<Hold*> _grips;             ///< one for each
   zen::Rectangle _all_places;            ///< where all of them stand

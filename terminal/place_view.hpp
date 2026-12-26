@@ -9,6 +9,7 @@
 #include "arrangement.hpp"
 #include "keys.hpp"
 #include "pointing.hpp"
+#include "look.hpp"
 #include "title.hpp"
 
 #include <zengine/ui/components.hpp>
@@ -123,6 +124,7 @@ public:
   void deaf(bool now);         ///< that line takes nothing of what is typed
   void sleeps(bool now);
   const zen::Rectangle& caret() const;
+  std::function<const Look*()> wears; ///< a look of its own, or none
   std::function<void(const std::string& id)> on_choose;
   std::function<void(const std::string& id, zen::Vector2 at)> on_menu; ///< the right button on a row, or beside them all: then with no id
   void open_menu(std::vector<MenuRow> rows, zen::Vector2 at);
@@ -177,9 +179,13 @@ protected:
   bool takes_focus() const override { return false; } // Tab goes from part to part of nothing here: it is the line's, or a program's
   bool focus_on_click() const override { return true; }
   void draw(zen::Graphics& g) override;
+  void draw_over(zen::Graphics& g) override;
+  void refresh() override; ///< its words get their colours here
   void update(double dt) override;
 
 private:
+  std::optional<Wearing> _worn; ///< from the first of it that is drawn to the last
+  bool show_worn(Page page, const std::string& chosen, const std::string& at, bool buttons);
   bool _elsewhere = false;
   void add_row(zen::Layout& to, const PageRow& r, bool buttons, double w, double gap);
   Page _page;
@@ -222,7 +228,11 @@ public:
   /// What stands in which box, asked each time the window is laid out.
   std::function<std::vector<std::pair<zen::Component*, zen::Rectangle>>(const zen::Rectangle& room)> boxes;
   std::vector<zen::Rectangle> lines; ///< between them, and the focused one's edge last
-  std::vector<zen::Rectangle> surfaces; ///< the ground that each stands on
+  struct Surface {
+    zen::Rectangle box;
+    std::optional<zen::Color> own = {}; ///< where the place has one of its own
+  };
+  std::vector<Surface> surfaces; ///< the ground that each stands on
   zen::Rectangle edge;
   zen::Assets* assets() const { return ui() ? ui()->assets() : nullptr; } ///< for another window of the same program
 

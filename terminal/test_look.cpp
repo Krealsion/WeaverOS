@@ -1,5 +1,6 @@
 // How the window looks: that whatever a theme says can be read, that a mistake in one is named by its row and costs nothing but
 // itself, and that a theme is found in its folder and nowhere else.
+#include "made_of.hpp"
 #include "themes.hpp"
 
 #include <options.hpp>
@@ -243,4 +244,57 @@ ZEN_TEST("a new one has every name with what it is for, and looks like the one i
   }
   for (const char* name : {"", "new", "Open", "nul", "COM1", "a/b", "..", "a.b", " a", "a\nb", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}) ZEN_CHECK_SAME(Themes::wrong_name(name).empty() ? name : "", "");
   for (const char* name : {"mine", "My own 2", "fr\xc3\xbchling", "com"}) ZEN_CHECK_SAME(Themes::wrong_name(name), "");
+}
+
+ZEN_TEST("a place wears its own for as long as it is drawn, and all else is as before") {
+  const Themes themes{fs::path()};
+  zen::Theme now = look().zen;
+  const zen::Theme was = now;
+  const Color before = look().zen.panel;
+  const Look own = themes.with_own("dark", {{"panel", "#402020"}, {"text", "#413030"}});
+  ZEN_CHECK(own.zen.panel == Color::hex(0x402020) && own.zen.ground == themes.read("dark").look.zen.ground);
+  ZEN_CHECK_SAME(unread(own), ""); // also what one place alone has is brought to what can be read
+  {
+    const Wearing it(&own, now);
+    ZEN_CHECK(look().zen.panel == own.zen.panel && now.panel == own.zen.panel);
+    {
+      const Wearing none(nullptr, now);
+      ZEN_CHECK(look().zen.panel == own.zen.panel); // one that has none of its own, in one that has
+    }
+  }
+  ZEN_CHECK(look().zen.panel == before && now == was);
+}
+
+ZEN_TEST("a picture says what a place is made of: no two names are one colour, and a mixed one names both") {
+  for (const std::string& name : came_with()) {
+    const Look l = told_apart(Themes(fs::path()).read(name).look), plain = Themes(fs::path()).read(name).look;
+    std::vector<Color> seen;
+    for (const LookName& n : look_names())
+      if (const auto c = worn(l, n.name)) {
+        ZEN_CHECK_SAME(name + (std::ranges::contains(seen, *c) ? " has twice " : " has ") + n.name, name + " has " + n.name);
+        const Color p = *worn(plain, n.name);
+        ZEN_CHECK(std::abs(int(c->red) - p.red) <= 1 && std::abs(int(c->green) - p.green) <= 1 && std::abs(int(c->blue) - p.blue) <= 1); // nobody sees it
+        seen.push_back(*c);
+      }
+  }
+  const Look l = told_apart(Themes(fs::path()).read("dark").look);
+  const auto fill = [](zen::Rectangle box, Color c) {
+    zen::Mark m;
+    return m.box = box, m.color = c, m;
+  };
+  const auto words = [&](zen::Rectangle box, Color c) {
+    zen::Mark m = fill(box, c);
+    return m.kind = zen::Mark::Kind::Text, m;
+  };
+  const Color &a = l.zen.panel, &b = l.zen.text;
+  const auto mix = [](int x, int y) { return std::uint8_t(x + (y - x) * 3 / 10); };
+  const Color half{mix(a.red, b.red), mix(a.green, b.green), mix(a.blue, b.blue)};
+  const std::vector<zen::Mark> all{fill({0, 0, 98, 100}, a), fill({100, 0, 100, 100}, a), words({10, 10, 30, 10}, b), words({44, 10, 30, 10}, b), words({10, 60, 30, 10}, b), fill({100, 10, 30, 10}, half), fill({300, 10, 30, 10}, l.zen.danger), fill({150, 60, 10, 10}, Color::hex(0x00ff00))};
+  int behind = 0;
+  const auto seen = seen_in(all, l, {0, 0, 200, 100}, &behind);
+  const auto made = made_of(seen);
+  std::string is;
+  for (const Made& m : made) is += m.name + (m.meets.empty() ? "" : "+" + m.meets) + std::format(" {}; ", m.at.size());
+  ZEN_CHECK_SAME(is + std::to_string(behind), "panel 2; text 2; panel+text 1; 1"); // words beside each other are one, and two grounds are two; what is outside the room is none
+  ZEN_CHECK(seen_at(seen, {12, 12}) && seen_at(seen, {12, 12})->name == "text" && seen_at(seen, {5, 50})->name == "panel" && !seen_at(seen, {250, 50}));
 }

@@ -4,10 +4,13 @@
 // drawn and not written, calm until the mouse is over the title, and each is an entry of the list of actions (actions.hpp), so
 // it has a key, and says it.
 
+#include "look.hpp"
+
 #include <zengine/ui/components.hpp>
 #include <zengine/ui/layout.hpp>
 
 #include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -51,8 +54,26 @@ private:
   bool _buttons = false, _away = true, _over = false, _crowded = false;
 };
 
+/// What stands in a place and is no page: it wears that place's look too.
+class Dressed : public zen::Layout {
+public:
+  std::function<const Look*()> wears;
+  bool grounded = false; ///< nobody else draws what it stands on, where that is its own
+  std::function<bool()> pressable = [] { return true; }; ///< whether a click on it does something now
+
+protected:
+  bool takes_focus() const override { return false; }
+  zen::Cursor cursor(zen::Vector2) const override { return clickable() && pressable() ? zen::Cursor::Hand : zen::Cursor::Arrow; }
+  void draw(zen::Graphics& g) override;
+  void draw_over(zen::Graphics& g) override;
+  void refresh() override; ///< its words get their colours here
+
+private:
+  std::optional<Wearing> _worn;
+};
+
 /// The title of the place where one types. That place cannot be moved or closed, but it is a place as the others are.
-class YouTitle : public zen::Layout {
+class YouTitle : public Dressed {
 public:
   YouTitle();
   void show(const std::string& at, const std::string& name);

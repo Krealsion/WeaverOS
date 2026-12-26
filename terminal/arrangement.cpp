@@ -1,4 +1,5 @@
 #include "arrangement.hpp"
+#include "look.hpp"
 #include "line_words.hpp"
 
 #include <algorithm>
@@ -502,8 +503,30 @@ std::string Arrangement::option(int place, const std::string& name) const {
       if (name == o.name) return o.value;
   return {};
 }
+namespace {
+constexpr std::string_view colour_of = "color.";
+bool is_colour(const std::string& option, const std::string& value) {
+  const std::string_view name = std::string_view(option).substr(colour_of.size());
+  return name != "rounded" && std::ranges::any_of(look_names(), [&](const LookName& n) { return name == n.name; }) && value.size() == 7 && value[0] == '#' && value.find_first_not_of("0123456789abcdef", 1) == std::string::npos;
+}
+} // namespace
+std::vector<std::pair<std::string, std::string>> Arrangement::colours(int place) const {
+  std::vector<std::pair<std::string, std::string>> out;
+  const int at = place > 0 ? find(place) : -1;
+  const auto edge = edges.find(place);
+  if (at >= 0 || edge != edges.end())
+    for (const auto& [name, value] : at >= 0 ? _nodes[std::size_t(at)].set : edge->second)
+      if (name.starts_with(colour_of)) out.emplace_back(name.substr(colour_of.size()), value);
+  return out;
+}
 int Arrangement::number(int place, const std::string& name) const { return std::max(1, std::atoi(option(place, name).c_str())); }
 void Arrangement::set(int place, const std::string& name, const std::string& value) {
+  if (place == top_row || place == foot_bar) {
+    if (!value.empty()) return void(edges[place][name] = value);
+    edges[place].erase(name);
+    if (edges[place].empty()) edges.erase(place);
+    return;
+  }
   const int at = find(place);
   if (at < 0) return;
   if (value.empty()) _nodes[std::size_t(at)].set.erase(name);
@@ -551,6 +574,12 @@ std::string Arrangement::to_text(const std::string& about) const {
   for (std::string row; std::getline(all, row);) out += "# " + row + "\n";
   out += std::string("buttons = ") + (buttons ? "yes" : "no") + "\n";
   write(_root, 0, out);
+  for (const auto& [name, place] : {std::pair{"top", top_row}, {"bar", foot_bar}})
+    if (const auto its = edges.find(place); its != edges.end() && !its->second.empty()) {
+      out += name;
+      for (const auto& [option, value] : its->second) out += "  " + option + "=" + value;
+      out += "\n";
+    }
   return out;
 }
 
@@ -584,6 +613,15 @@ Arrangement Arrangement::from_text(const std::string& text, const std::string& n
     Row r{number, deep, {}};
     std::stringstream parts(words);
     for (std::string part; parts >> part;) r.words.push_back(part);
+    if (const std::string first = small(r.words[0]); first == "top" || first == "bar") {
+      for (std::size_t i = 1; i < r.words.size(); ++i) {
+        const std::string said = small(r.words[i]);
+        const std::size_t eq = said.find('=');
+        if (eq != std::string::npos && said.starts_with(colour_of) && is_colour(said.substr(0, eq), said.substr(eq + 1))) out.edges[first == "top" ? top_row : foot_bar][said.substr(0, eq)] = said.substr(eq + 1);
+        else wrong(number, "`" + first + "` has colours and nothing else, as `color.text=#ffffff`: `" + harmless(r.words[i]) + "` is none");
+      }
+      continue;
+    }
     rows.push_back(std::move(r));
   }
 
@@ -634,7 +672,10 @@ Arrangement Arrangement::from_text(const std::string& text, const std::string& n
       const auto is = std::ranges::find_if(kind->options, [&](const WidgetOption& o) { return option == o.name; });
       const auto digits = [](const std::string& s) { return !s.empty() && s.size() < 5 && std::ranges::all_of(s, [](char c) { return c >= '0' && c <= '9'; }); };
       if (option == "window" && digits(value) && word != "you") out._nodes[std::size_t(me)].set[option] = value; // windows.hpp
-      else if (option == "minimised" && word != "you") {
+      else if (option.starts_with(colour_of)) {
+        if (is_colour(option, value)) out._nodes[std::size_t(me)].set[option] = value;
+        else wrong(r.number, "`" + harmless(r.words[i]) + "` is no colour of a place: `color.panel=#14202c` is one, with any name that a theme has");
+      } else if (option == "minimised" && word != "you") {
         if (value == "yes" || value == "no") out._nodes[std::size_t(me)].minimised = value == "yes";
         else wrong(r.number, "`minimised` is yes or no");
       } else if (is == kind->options.end()) wrong(r.number, "`" + word + "` has no option `" + harmless(option) + "`");

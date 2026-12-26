@@ -521,7 +521,9 @@ def arranged(p):
     panels.drag(t, panels.inside(t, "live"), panels.inside(t, "status"))
     p.that("it changes places with another", t.until(lambda: panels.settled(t, "live")[:2] == other[:2] or face.what(t) != was) and "changed live: 1" in p.words().splitlines()[0], (one, other, panels.settled(t, "live"), face.what(t)))
     t.key(LEFT), t.key(RIGHT)  # an arrow goes to another, which it is not to change
-    panels.mouse(t, *panels.inside(t, "live"), 1), panels.mouse(t, *panels.inside(t, "live"), 0)
+    time.sleep(0.3)
+    if t.shows()["chosen"] != "live":  # a click on one that is chosen already is about what is under it, and its colours
+        panels.mouse(t, *panels.inside(t, "live"), 1), panels.mouse(t, *panels.inside(t, "live"), 0)
     t.until(lambda: t.shows()["chosen"] == "live")
     t.send(1, "x")
     p.that("taken out it asks first, there, and the keys are the question's", t.until(lambda: p.under(ASKS) and not t.shows()["editing"] and t.shows()["at"] == "live"), (t.shows()["editing"], t.shows()["at"], p.words()))

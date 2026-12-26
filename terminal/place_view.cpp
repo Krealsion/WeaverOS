@@ -882,6 +882,10 @@ void PlaceView::add_row(Layout& to, const PageRow& r, bool buttons, double w, do
 }
 
 bool PlaceView::show(Page page, const std::string& chosen, const std::string& at, bool buttons) {
+  const Wearing its(wears ? wears() : nullptr, theme()); // some colours are taken as a row is built
+  return show_worn(std::move(page), chosen, at, buttons);
+}
+bool PlaceView::show_worn(Page page, const std::string& chosen, const std::string& at, bool buttons) {
   const bool other = chosen != _chosen;
   Page was = std::exchange(_page, std::move(page));
   const std::string before = std::exchange(_chosen, chosen);
@@ -1067,7 +1071,25 @@ void PlaceView::update(double dt) {
   _body->reveal(all);
 }
 
+void Dressed::draw(Graphics& g) {
+  const Look* const own = wears ? wears() : nullptr;
+  _worn.emplace(own, theme());
+  if (own && grounded) g.fill_rectangle(box().grown(4), own->zen.ground, 4);
+}
+void Dressed::draw_over(Graphics&) { _worn.reset(); }
+
+void Dressed::refresh() {
+  const Wearing its(wears ? wears() : nullptr, theme());
+  Layout::refresh();
+}
+void PlaceView::refresh() {
+  const Wearing its(wears ? wears() : nullptr, theme());
+  Layout::refresh();
+}
+
+void PlaceView::draw_over(Graphics&) { _worn.reset(); }
 void PlaceView::draw(Graphics& g) {
+  _worn.emplace(wears ? wears() : nullptr, theme());
   // Its title has a ground of its own, and that of what is chosen where the keys are, with a line under it.
   const Theme& t = theme();
   draw_title(g, t, box(), title_bottom() - box().y, lit(), _page.live, _folded);
@@ -1098,7 +1120,7 @@ void Places::place(const Rectangle& b) {
 void Places::draw(Graphics& g) {
   // Each on a ground of its own; a line between them only where that cannot be told from the window's (Grasp draws one under the
   // mouse in any case, and there the pointer is another).
-  for (const Rectangle& s : surfaces) g.fill_rectangle(s, theme().panel, s.x > 0 ? theme().rounded : 0);
+  for (const Surface& s : surfaces) g.fill_rectangle(s.box, s.own.value_or(theme().panel), s.box.x > 0 ? theme().rounded : 0);
   if (!look().parted)
     for (const Rectangle& line : lines) g.fill_rectangle(line, theme().line);
 }

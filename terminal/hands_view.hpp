@@ -55,9 +55,11 @@ class Swatch : public zen::Component {
 public:
   Swatch(zen::Color color, bool now, std::function<void()> take) : _color(color), _now(now) { take ? void(on_click(std::move(take))) : void(); }
   std::string words() const override { return "[colour]"; }
+  bool at() const { return hovered(); }
+  const zen::Color& color() const { return _color; }
 
 protected:
-  double fit_width(double) override { return std::ceil(theme().text_size * 1.9); }
+  double fit_width(double) override { return std::ceil(theme().text_size * 1.55); }
   double fit_height(double) override { return std::round(font("machine:monospace")->line_height(theme().text_size) * 1.45); }
   bool covers() const override { return true; }
   bool takes_focus() const override { return false; }
@@ -100,6 +102,11 @@ public:
     std::vector<Spot> spots;
     std::vector<zen::Rectangle> knobs; ///< on the lines
     zen::Rectangle frame, chosen_line;
+    /// What a row of the list is about, or the thing in the place that the mouse is on: these light up, and all else in that
+    /// place steps back. `goes`: how far the light has gone around them.
+    std::vector<zen::Rectangle> lit;
+    zen::Rectangle lit_in;
+    double goes_round = 0;
   };
   Seen seen;
   zen::Cursor pointer() const; ///< as the window shows it now, for a check
@@ -108,6 +115,7 @@ public:
 
   /// While it has the keys nobody else has any: no Tab goes to a row of a place, and no letter onto the line.
   std::vector<Stroke> heard() { return std::exchange(_heard, {}); }
+  static constexpr zen::Rectangle begins{-7001, -7002, 3, 5}, ends{-7001, -7002, 5, 3}; ///< marks that nobody sees: what is drawn between them is of the edits, and no part of the window
 
 protected:
   void draw(zen::Graphics& g) override;

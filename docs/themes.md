@@ -24,12 +24,24 @@ every colour and what it is for. What you save in it is seen at once.
 
 ## Change a colour where you see it
 
-`F4`, and a right click on what is to be another colour. It asks which of those that stand there: the place, its words, the bar beside them. Then `l` and `d` make it lighter and darker, `m` and `g` stronger and
-greyer, `h` goes round the hues, each for as long as you hold it, and a click takes one of the colours in the row. `c` lists all of them, without the mouse. All of the window shows it at once.
+`F4`, and a click on a place: beside it stands the list of what that place is made of, its ground, its title, its words, each with its colour. Hold the mouse on a row, and what it is about lights up; hold it on a thing in the
+place, and its row does. A click on either opens its colours: first those that go well with your theme, then all round. The place has the colour that the mouse is on, and a click keeps it.
 
-- **One that came with WeaverOS stays as it is.** The first change begins a theme of your own from it, `dark-mine`, and puts it on. Each change is written into its file, in the row where that colour stands, and whatever else you wrote there stays.
-- **`z` takes it back**, and so does `Alt+Shift+Z` later on, among [what you did to the places](terminal.md#the-whole-screen).
-- **It goes no further than words can be read.**
+- **It counts only here**, for that one place, until you click on *everywhere*, and for the next place that you choose it is *only here* again. With *everywhere* the row says in how many places that colour is.
+- `l` and `d` make it lighter and darker, `m` and `g` stronger and greyer, and `h` goes round the hues, each for as long as you hold it. `e` is *everywhere*, and back.
+- **By keys:** `Tab` or an arrow chooses the place, `c` goes into its list, `Up` and `Down` through it, and `Enter` takes a row.
+- **A right click on the thing itself** goes to its colours at once.
+- The top row and the bar below are chosen as places are.
+- **`Alt+Shift+Z` takes it back**, as [everything that you do to the places](terminal.md#the-whole-screen). `o` makes a colour as the others have it.
+- **It goes no further than words can be read.** A colour in which they could not be is brought to the nearest in which they can, and the row says so.
+
+What counts only here stands in the row of that place, in the file of your places: `letters  color.panel=#182d50`, with any name that [a theme has](#make-one-of-your-own). It stays when you put another theme on. The top row and the bar
+below have rows of their own at the end, `top` and `bar`, with colours and nothing else.
+
+What counts everywhere stands in your theme. One that came with WeaverOS stays as it is: the first change begins one of your own from it, `dark-mine`, and puts it on. Each change is written in the row where that colour stands, and
+whatever else you wrote there stays.
+
+A place in [a window of its own](terminal.md#a-window-of-its-own) keeps its colours. To change them, bring it back first.
 
 ## Make one of your own
 

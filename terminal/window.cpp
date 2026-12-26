@@ -78,6 +78,7 @@ bool clicked_twice() {
   return yes;
 }
 void one_key_a_step(bool now) { one_key = now; }
+bool clicked_still() { return last.still; }
 void keys_go_on() {
   if (SDL_HasEvent(SDL_EVENT_KEY_DOWN)) return; // nobody has looked at the one before them: after a slow picture several steps are taken at once
   key_went = false;

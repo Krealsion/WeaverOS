@@ -183,7 +183,13 @@ Terminal::Terminal() {
   _options = read_options();
 
   go_by_options();
-  auto& head = root.add<Layout>().horizontal().spacing(head_between).width(fill());
+  auto& head = root.add<Dressed>().horizontal().spacing(head_between).width(fill());
+  const auto edge = [this](Dressed& it, int which) {
+    it.wears = [this, which] { return look_of(which); }, it.grounded = true;
+    it.pressable = [this] { return _edit.has_value(); };
+    it.on_click([this, which] { _edit ? choose_edge(which) : void(); });
+  };
+  edge(head, Arrangement::top_row);
   // Whose the keys are now, in the terminal's own look: no program can draw up here.
   head.add<Text>([this] {
     if (_edit && !window_with_keys()) return std::string("MAKING EDITS");
@@ -213,11 +219,17 @@ Terminal::Terminal() {
   _places->boxes = [this](const Rectangle& room) { return lay_places(room); };
   _grasp = &over_another.add<Grasp>();
   _grasp->boxes = [this](const Rectangle& room) { return lay_hands(room); };
+  auto& over_hands = over_another.add<Places>(); // over what takes hold of a place
+  _palette = &over_hands.add<Palette>();
+  over_hands.boxes = [this](const Rectangle&) { return std::vector<std::pair<Component*, Rectangle>>{{_palette, _palette_is.empty() ? Rectangle{-5000, -5000, 10, 10} : palette_box()}}; };
   _edit_bar = &root.add<Layout>().width(fill()).shown_when([this] { return _edit.has_value(); });
-  _desk_bar = &root.add<Layout>().horizontal().width(fill()).shown_when([this] { return _desk_bar->count() > 0; });
-  auto& you = _places->add<Layout>().width(fill()).height(fill()).spacing(6).shown_when([this] { return _front < 0; });
+  auto& foot = root.add<Dressed>().horizontal().width(fill()).shown_when([this] { return _desk_bar->count() > 0; });
+  edge(foot, Arrangement::foot_bar), _desk_bar = &foot;
+  auto& you = _places->add<Dressed>().width(fill()).height(fill()).spacing(6).shown_when([this] { return _front < 0; });
   _you = &you;
+  you.wears = [this] { return look_of(arrangement().you()); };
   _you_title = &_places->add<YouTitle>();
+  _you_title->wears = you.wears;
   _back = &you.add<Scrollback>();
   _back->on_larger = [this](int by) { letters_for_now(_letters + by); };
   _back->hands = &_hands;
@@ -408,7 +420,8 @@ void Terminal::wear_theme(bool by_hand) {
   watch_theme();
   std::vector<std::string> said = read.troubles;
   for (const std::string& each : read.look.mended) said.push_back(theme_now() + ".theme: " + each);
-  wear(std::move(read.look));
+  _look_plain = read.look, _own_looks.clear(), ++_themes_worn;
+  wear(_edit ? told_apart(read.look) : read.look); // while they are arranged one can ask of anything what colour it is
   theme = look().zen;
   lay_out(drawn_larger());
   if (_panel) _panel->layers().colours(theme.ground, theme.text);
@@ -2217,6 +2230,18 @@ void Terminal::write_told() {
     words_in(words_in, *_edit_bar);
   }
   all["edit_bar"] = std::move(bar_of_edit);
+  Kept palette(Kept::List{});
+  for (const auto& [row, i] : _palette_rows) palette.push(Kept::List{Kept(row->words()), Kept(row->box().center().x), Kept(row->box().center().y), Kept(row->lit), Kept(int(_edit ? _edit->made[i].at.size() : 0))});
+  all["palette"] = std::move(palette);
+  Kept choices(Kept::List{});
+  for (const Choice* c : _palette_choices) choices.push(Kept::List{Kept(c->words()), Kept(c->box().center().x), Kept(c->box().center().y), Kept(c->is_on())});
+  all["choices"] = std::move(choices);
+  Kept swatches(Kept::List{});
+  for (const Swatch* s : _palette_swatches) swatches.push(Kept::List{Kept(living::theme::hex_of(s->color())), Kept(s->box().center().x), Kept(s->box().center().y)});
+  all["swatches"] = std::move(swatches);
+  Kept grounds(Kept::Map{});
+  for (const int place : arrangement().places()) grounds[arrangement().what(place)] = living::theme::hex_of(ground_of(place).value_or(look().zen.panel));
+  all["grounds"] = std::move(grounds);
   const Cursor pointer = _grasp->pointer();
   all["pointer"] = pointer == Cursor::Across ? "across" : pointer == Cursor::Down ? "down" : pointer == Cursor::Hand ? "hand" : pointer == Cursor::Words ? "words" : "arrow";
   all["wide"] = width(), all["tall"] = height();
@@ -2265,8 +2290,8 @@ void Terminal::write_told() {
   all["letters"] = theme.text_size, all["colors"] = std::format("{:.0f} on {:.0f}", theme.text.brightness() * 100, theme.ground.brightness() * 100);
   all["theme"] = theme_now();
   Kept looks(Kept::Map{});
-  for (const Ground& each : grounds_of(terminal::look())) looks[each.name] = living::theme::hex_of(each.color);
-  for (const Ink& each : inks_of(terminal::look())) looks[each.name] = living::theme::hex_of(each.color);
+  for (const Ground& each : grounds_of(_look_plain)) looks[each.name] = living::theme::hex_of(each.color);
+  for (const Ink& each : inks_of(_look_plain)) looks[each.name] = living::theme::hex_of(each.color);
   all["looks"] = std::move(looks), all["looked"] = std::int64_t(_live_looks);
   if (_front >= 0) {
     const Pane& pane = *_tabs[std::size_t(_front)].pane;

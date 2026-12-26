@@ -20,6 +20,7 @@ void Layers::awaits() {}
 bool Layers::awaiting() const { return false; }
 void Layers::colours(const zen::Color&, const zen::Color&) {}
 std::vector<Layers::Window> Layers::without_taskbar() const { return {}; }
+std::vector<zen::Rectangle> Layers::covered() const { return {}; }
 int Layers::news() const { return 0; }
 bool Layers::is_down(Window) const { return false; }
 Layers::Window Layers::with_keys() { return 0; }

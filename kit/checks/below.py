@@ -3,7 +3,7 @@ its key fetches it with all windows of WeaverOS over it and puts them away toget
 With a session whose windows are real ones, on a desktop that is not shown (apart.py). No window has the keys there: who has
 them is told to the terminal, and what Windows does at a click or Alt+Tab is done by hand. For terminal/layers, over_desk and
 session/standing."""
-CHECK = {"seconds": 60, "needs": ["desk", "windows"], "parts": {"order": {}, "whole": {}, "stands": {}, "known": {}, "bar": {}, "asked": {}, "held": {}, "over": {}}}
+CHECK = {"seconds": 60, "needs": ["desk", "windows"], "parts": {"order": {}, "whole": {}, "stands": {}, "known": {}, "bar": {}, "asked": {}, "held": {}, "over": {}, "beside": {}}}
 
 import ctypes as C
 import ctypes.wintypes as W
@@ -18,7 +18,7 @@ import trial  # noqa: E402
 from terminal import PIECE, Part, apart  # noqa: E402
 from trial import PROGRAM, client, own, system, until, where  # noqa: E402
 
-F11, OTHERS = 68, "another program's"
+F4, F11, OTHERS = 61, 68, "another program's"
 TICKS, SIZED, HAND = (os.path.join(where.checks(), system.library(name)) for name in ("check-ticks", "check-sized", "check-hand"))
 QUIET = {"WEAVEROS_SET_SOUND": "no", "SDL_AUDIO_DRIVER": "dummy"}
 u, k = apart.u, C.WinDLL("kernel32")
@@ -656,7 +656,28 @@ def over(p):
     p.up()
 
 
-PARTS = {"order": (order, {}), "whole": (whole, {}), "stands": (stands, {}), "known": (known, {}), "bar": (bar, {}), "asked": (asked, {"asking": True}), "held": (held, {"also": AS_BEFORE_A_SCREEN}), "over": (over, {})}
+def beside(p):
+    """While places are edited, the list of what one is made of keeps clear of a game that lies over them."""
+    t = begin(p)
+    one = p.opens("one")
+    t.key(F4)
+    t.until(lambda: t.shows()["editing"])
+    t.send(1, "2")
+    rows = lambda: [(r[1], r[2]) for r in t.shows()["palette"]]  # noqa: E731
+    x0, y0 = p.box("desk")[:2]
+    p.that("the list stands beside the place", t.until(lambda: len(rows()) > 3), t.shows()["palette"])
+    time.sleep(0.5)
+    left, top, right, foot = p.box("one")
+    x, y = rows()[0]
+    t.put_window(one, int(x0 + x - (right - left) / 2), int(y0 + y - 40), right - left, foot - top)
+
+    def clear():
+        a, b, c, d = p.box("one")
+        return rows() and not any(a - x0 <= x <= c - x0 and b - y0 <= y <= d - y0 for x, y in rows())
+    p.that("a game that comes to lie over it has it go where one sees it", t.until(lambda: p.box("one")[1] == int(y0 + y - 40)) and t.until(clear), (p.box("one"), p.box("desk"), rows()))
+
+
+PARTS = {"order": (order, {}), "whole": (whole, {}), "stands": (stands, {}), "known": (known, {}), "bar": (bar, {}), "asked": (asked, {"asking": True}), "held": (held, {"also": AS_BEFORE_A_SCREEN}), "over": (over, {}), "beside": (beside, {})}
 
 if __name__ == "__main__":
     sys.exit(own.tried(Desk, PARTS))

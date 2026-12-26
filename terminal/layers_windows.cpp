@@ -356,6 +356,14 @@ std::vector<Layers::Window> Layers::without_taskbar() const {
   for (const HWND w : _->fills) out.push_back(reinterpret_cast<Window>(w));
   return out;
 }
+std::vector<zen::Rectangle> Layers::covered() const {
+  std::vector<zen::Rectangle> out;
+  RECT d{}, r{}, both{};
+  if (!_->desk || !::GetWindowRect(_->desk, &d)) return out;
+  for (HWND w = _->desk; (w = next_above(w));)
+    if (::GetWindowRect(w, &r) && ::IntersectRect(&both, &d, &r)) out.push_back({double(both.left - d.left), double(both.top - d.top), double(both.right - both.left), double(both.bottom - both.top)});
+  return out;
+}
 int Layers::news() const { return _->came_and_went; }
 bool Layers::is_down(Window w) const {
   const HWND it = reinterpret_cast<HWND>(w);

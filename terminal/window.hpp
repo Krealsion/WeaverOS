@@ -42,6 +42,8 @@ void keys_go_on(); ///< when a step is through: only then it is known whether th
 /// Whether the click that is worked at now is the second of two, quickly after one another, in one place, and with no drag in
 /// either. By the clock of whoever clicked: how long a step takes, and how late it comes, has no part in it. Once for each pair.
 bool clicked_twice();
+/// Whether the mouse stood still from the moment that the button went down until it was let go.
+bool clicked_still();
 /// The one that closing puts away: none, or this.
 void hear_closing(class Panel* panel);
 /// What SDL is to be told before it makes any window, and whether its "quit" is the system's word and not a window's.

@@ -46,6 +46,8 @@ enum class Side { Left, Right, Above, Below, Middle };
 class Arrangement {
 public:
   static constexpr std::size_t most = 12; ///< places
+  /// The row at the top and the bar at the foot are no places: they have colours of their own, and nothing else that is kept.
+  static constexpr int top_row = -1, foot_bar = -2;
 
   Arrangement(); ///< `you`, and nothing else
   /// As a whole screen is when nobody has said otherwise.
@@ -136,6 +138,8 @@ public:
 
   /// An option of what stands there: as it was set, or by itself.
   std::string option(int place, const std::string& name) const;
+  /// The colours that this place has for itself alone, by their names in a theme: `color.panel=#14202c` behind it in the file.
+  std::vector<std::pair<std::string, std::string>> colours(int place) const;
   int number(int place, const std::string& name) const;
   void set(int place, const std::string& name, const std::string& value);
 
@@ -145,8 +149,9 @@ public:
   std::vector<int> places() const; ///< all of them, in the order in which one reads
   /// Another arrangement's places are counted from elsewhere, so that no two have one number.
   void count_from(int first);
+  std::map<int, std::map<std::string, std::string>> edges; ///< what those two have, as a place has its options
   /// Where its places stand is not asked: that is the windows' matter.
-  bool operator==(const Arrangement& o) const { return buttons == o.buttons && _root == o._root && _next == o._next && _nodes == o._nodes; }
+  bool operator==(const Arrangement& o) const { return buttons == o.buttons && edges == o.edges && _root == o._root && _next == o._next && _nodes == o._nodes; }
 
 private:
   struct Node {

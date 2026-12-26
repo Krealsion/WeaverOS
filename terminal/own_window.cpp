@@ -206,7 +206,7 @@ std::vector<std::pair<Component*, Rectangle>> Terminal::lay_window(int n, const 
     if (const auto at = _in.find(p.place); at != _in.end()) at->second.view->fold(false), at->second.box = p.box, at->second.away = false;
     if (p.box.right() < room.right() - 2) own.places->lines.push_back({std::round(p.box.right() + between / 2), p.box.y, 1, p.box.height});
     if (p.box.bottom() < room.bottom() - 2) own.places->lines.push_back({p.box.x, std::round(p.box.bottom() + between / 2), p.box.width, 1});
-    own.places->surfaces.push_back(p.box);
+    own.places->surfaces.push_back({p.box, ground_of(p.place)});
     if (const auto at = _in.find(p.place); at != _in.end()) out.emplace_back(at->second.view, p.box);
   }
   return out;

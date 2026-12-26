@@ -82,7 +82,7 @@ void Terminal::face(const std::string& name) {
   if (!_full) toggle_full(), turn_full(true); // what follows is for its places
   Arrangement& a = arrangement();
   const Arrangement was = a;
-  a = Arrangement::from_text(is->rows, "", nullptr), a.count_from(of_full), a.buttons = buttons, _alone = 0; // each of these is for one window
+  a = Arrangement::from_text(is->rows, "", nullptr), a.count_from(of_full), a.buttons = buttons, a.edges = was.edges, _alone = 0; // each of these is for one window
   while (!_in.empty()) _in.begin()->second.view->remove(), _in.erase(_in.begin()); // the numbers begin anew
   changed("`face " + std::string(is->name) + "`", was), go_to(a.you());
 }
@@ -181,6 +181,7 @@ void Terminal::set_up_places() {
       in.window = n;
       in.view = &(n ? _beside[n].places : _places)->add<PlaceView>();
       in.view->hands = n ? &_beside[n].hands : &_hands;
+      in.view->wears = [this, place] { return look_of(place); };
       in.view->on_choose = [this, place](const std::string& id) { choose_row(place, id); };
       in.view->on_menu = [this, place](const std::string& id, Vector2 at) { row_menu(place, id, at); };
       in.view->on_clicked_in = [this] { _pages_old = true; };
@@ -262,7 +263,7 @@ std::vector<std::pair<Component*, Rectangle>> Terminal::lay_places(const Rectang
     out.emplace_back(_you_title, away);
     for (auto& [place, in] : _in)
       if (in.window == 0 && out_of_sight(place)) out.emplace_back(in.view, away);
-    out.emplace_back(help->second.view, room), _places->surfaces.push_back(room);
+    out.emplace_back(help->second.view, room), _places->surfaces.push_back({room});
     return out;
   }
   if (!arrangement().has(_alone)) _alone = 0;
@@ -280,7 +281,7 @@ std::vector<std::pair<Component*, Rectangle>> Terminal::lay_places(const Rectang
     if ((!_alone ? !p.away : p.place == _alone) && !(you && in_tab)) {
       // Alone in its window it is the window, under the row at the top, and has no edge that would take room.
       const bool all = arrangement().count() == 1 && !_edit;
-      _places->surfaces.push_back(all ? Rectangle{0, b.y - 2, width(), height() - b.y + 2} : b);
+      _places->surfaces.push_back({all ? Rectangle{0, b.y - 2, width(), height() - b.y + 2} : b, ground_of(p.place)});
     }
     if (you) {
       _you_all = b;

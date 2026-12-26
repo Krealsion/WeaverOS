@@ -48,6 +48,7 @@ struct Look {
 struct LookName {
   const char *name, *says;
   const char* under; ///< the heading that it comes after, or null
+  const char* here;  ///< what it is in one place, in few words: "Its title"
 };
 const std::vector<LookName>& look_names();
 
@@ -60,9 +61,28 @@ zen::Color of_oklch(const living::colour::Three& c);
 
 /// The look that a theme makes. `theme` was read over `dark` (themes.hpp), so it has every name.
 Look look_from(const living::theme::Theme& theme);
-/// The one that counts now: `dark`, until something else is worn.
+/// The one that counts now: `dark`, until something else is worn; and a place's own for as long as that is drawn or built.
 const Look& look();
 void wear(Look now);
+/// The same, in which no two names have the very same colour, so that one can tell from a picture what is what: where two had, one
+/// of them is another by a step of 1 in 255, which nobody sees.
+Look told_apart(Look l);
+/// A place wears a look of its own from here on, and for as long as there is this: `look()` is that, and so is Zengine's part of it
+/// in `theme`. With none, nothing is other.
+class Wearing {
+public:
+  Wearing(const Look* own, const zen::Theme& theme);
+  ~Wearing();
+  Wearing(const Wearing&) = delete;
+  Wearing& operator=(const Wearing&) = delete;
+
+private:
+  const Look* _before;
+  zen::Theme* _theme = nullptr;
+  zen::Theme _was;
+};
+/// Another number for a look that is worn somewhere: what was built with the one before is built anew.
+int next_look();
 
 /// What is not the person's own, and not wrong either.
 inline zen::Color amber(const zen::Theme&) { return look().ask; }

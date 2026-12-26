@@ -14,6 +14,8 @@ using living::theme::hex_of;
 namespace {
 
 Look* now_worn = nullptr;
+const Look* here = nullptr; ///< a place's own, while that is drawn
+int looks = 0;
 
 /// What is behind a colour that something is seen through.
 Color over(Color top, Color behind) { return Color{behind.red, behind.green, behind.blue}.mixed({top.red, top.green, top.blue}, top.alpha / 255.0); }
@@ -33,25 +35,25 @@ template <class Enough> Color toward(Color from, Color to, Enough enough) {
 
 const std::vector<LookName>& look_names() {
   static const std::vector<LookName> all{
-      {"ground", "the window, seen between the places and behind all of them", "What things stand on, from the back to the front."},
-      {"panel", "a place", nullptr},
-      {"title", "the row with a place's name", nullptr},
-      {"chosen", "the row that is chosen", nullptr},
-      {"field", "where you type", nullptr},
-      {"raised", "a button, a menu", nullptr},
-      {"key", "the cap of a key that you can press now", nullptr},
-      {"line", "between two things in a place, and between places that stand on the window's own colour", "Lines."},
-      {"rim", "around a button, and around where you type", nullptr},
-      {"text", "words", "Words."},
-      {"faint", "words that are only said beside others", nullptr},
-      {"on-key", "the letter on the cap of a key", nullptr},
-      {"accent", "where you are: what is chosen, what has the keys, and your own name", "Colours that say something."},
-      {"on-accent", "words on a button in that colour", nullptr},
-      {"theirs", "the bar beside what somebody else wrote", nullptr},
-      {"ask", "what waits for you, what you would better look at twice, and the frame while you arrange", nullptr},
-      {"good", "what is done, and as it should be", nullptr},
-      {"danger", "what is wrong, or lost if you go on", nullptr},
-      {"rounded", "how round the corners are, from 0 to 16", "And one number."},
+      {"ground", "the window, seen between the places and behind all of them", "What things stand on, from the back to the front.", "The window between the places"},
+      {"panel", "a place", nullptr, "Its ground"},
+      {"title", "the row with a place's name", nullptr, "Its title"},
+      {"chosen", "the row that is chosen", nullptr, "What is chosen"},
+      {"field", "where you type", nullptr, "Where one types"},
+      {"raised", "a button, a menu", nullptr, "Buttons"},
+      {"key", "the cap of a key that you can press now", nullptr, "The caps of keys"},
+      {"line", "between two things in a place, and between places that stand on the window's own colour", "Lines.", "Lines"},
+      {"rim", "around a button, and around where you type", nullptr, "Edges"},
+      {"text", "words", "Words.", "Words"},
+      {"faint", "words that are only said beside others", nullptr, "Words that step back"},
+      {"on-key", "the letter on the cap of a key", nullptr, "The letters on the caps"},
+      {"accent", "where you are: what is chosen, what has the keys, and your own name", "Colours that say something.", "Where you are"},
+      {"on-accent", "words on a button in that colour", nullptr, "Words on that colour"},
+      {"theirs", "the bar beside what somebody else wrote", nullptr, "The bar beside what others wrote"},
+      {"ask", "what waits for you, what you would better look at twice, and the frame while you arrange", nullptr, "What waits for you"},
+      {"good", "what is done, and as it should be", nullptr, "What is done"},
+      {"danger", "what is wrong, or lost if you go on", nullptr, "What is wrong"},
+      {"rounded", "how round the corners are, from 0 to 16", "And one number.", "Corners"},
   };
   return all;
 }
@@ -160,12 +162,38 @@ living::colour::Three turned(living::colour::Three c, double lightness, double c
 }
 
 const Look& look() {
+  if (here) return *here;
   if (!now_worn) now_worn = new Look(look_from(living::theme::Theme::parse(came_with("dark")))); // it stays for as long as the program does
   return *now_worn;
 }
 void wear(Look now) {
-  now.n = look().n + 1;
+  (void)look();
+  now.n = next_look();
   *now_worn = std::move(now);
+}
+int next_look() { return ++looks; }
+
+Wearing::Wearing(const Look* own, const zen::Theme& theme) : _before(here) {
+  if (!own) return;
+  here = own;
+  _theme = const_cast<zen::Theme*>(&theme), _was = theme; // its window's, which draws with it one thing after the other
+  *_theme = own->zen, _theme->text_size = _was.text_size, _theme->font = _was.font;
+}
+Wearing::~Wearing() {
+  here = _before;
+  if (_theme) *_theme = _was;
+}
+
+Look told_apart(Look l) {
+  Color* const all[] = {&l.zen.ground, &l.zen.panel, &l.title, &l.chosen, &l.field, &l.zen.raised, &l.key, &l.zen.line, &l.rim, &l.zen.text, &l.zen.faint, &l.on_key, &l.zen.accent, &l.zen.on_accent, &l.theirs, &l.ask, &l.good, &l.zen.danger};
+  std::vector<Color> had{l.hover, l.picked, l.kept, l.calls, l.calls_dark, l.on_calls};
+  const auto step = [](std::uint8_t c, int by) { return std::uint8_t(c + by >= 0 && c + by <= 255 ? c + by : c - by); };
+  for (Color* const c : all) {
+    const Color is = *c;
+    for (int i = 1; std::ranges::contains(had, *c) && i < 27; ++i) *c = is, c->blue = step(is.blue, i % 3 - 1), c->red = step(is.red, i / 3 % 3 - 1), c->green = step(is.green, i / 9 - 1);
+    had.push_back(*c);
+  }
+  return l;
 }
 
 } // namespace terminal

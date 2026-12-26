@@ -639,3 +639,29 @@ ZEN_TEST("whatever is done while some are down, one types, no room is lost, and 
   }
   ZEN_CHECK(downs > 1000);
 }
+
+ZEN_TEST("a colour that is a place's alone stands in its row, goes where it goes, and costs nothing when it is wrong") {
+  std::vector<std::string> t;
+  Arrangement a = Arrangement::from_text("split across 50\n  you\n  letters  color.panel=#1A2B3C  color.text=#ffffff\ntop  color.faint=#aabbcc\n", "full.txt", &t);
+  const int letters = named(a, "letters");
+  ZEN_CHECK(t.empty() && a.colours(a.you()).empty() && a.colours(Arrangement::foot_bar).empty());
+  ZEN_CHECK_SAME(a.colours(letters).size(), std::size_t(2));
+  ZEN_CHECK_SAME(a.colours(letters)[0].first + a.colours(letters)[0].second, "panel#1a2b3c");
+  ZEN_CHECK_SAME(a.colours(Arrangement::top_row).at(0).first, "faint");
+  ZEN_CHECK_SAME(Arrangement::from_text(a.to_text(), "", &t).to_text(), a.to_text());
+  ZEN_CHECK(t.empty() && Arrangement::from_text(a.to_text(), "", nullptr) == a);
+
+  const std::string was = a.to_text();
+  a.set(Arrangement::foot_bar, "color.text", "#123456");
+  ZEN_CHECK(a.to_text().ends_with("\nbar  color.text=#123456\n") && !(a == Arrangement::from_text(was, "", nullptr)));
+  a.set(Arrangement::foot_bar, "color.text", "");
+  ZEN_CHECK_SAME(a.to_text(), was);
+  ZEN_CHECK(a.move(letters, a.you(), Side::Below) && a.colours(letters).size() == 2);
+
+  const Arrangement b = Arrangement::from_text("split across 50\n  you  color.rounded=#111111\n  letters  color.nothing=#111111  color.text=red  color.accent=#33dd88\ntop  color.text=#12  size=3\nbar\n", "full.txt", &t);
+  ZEN_CHECK_SAME(t.size(), std::size_t(5));
+  std::string rows;
+  for (const std::string& each : t) rows += each.substr(0, each.find(':')) + "; ";
+  ZEN_CHECK_SAME(rows, "full.txt, row 4; full.txt, row 4; full.txt, row 2; full.txt, row 3; full.txt, row 3; ");
+  ZEN_CHECK(b.count() == 2 && b.colours(named(b, "letters")).size() == 1 && b.colours(Arrangement::top_row).empty() && b.edges.empty());
+}

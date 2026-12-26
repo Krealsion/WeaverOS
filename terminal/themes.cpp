@@ -136,6 +136,17 @@ Themes::Read Themes::read(const std::string& name) const {
   return out;
 }
 
+Look Themes::with_own(const std::string& name, const std::vector<std::pair<std::string, std::string>>& colours) const {
+  const auto find = [&](const std::string& of) -> std::optional<std::string> {
+    if (const fs::path file = file_of(of); !file.empty()) return text_of(file);
+    const std::string_view ours = came_with(plain(of));
+    return ours.empty() ? std::nullopt : std::optional<std::string>(ours);
+  };
+  std::string text = "from " + name + ".theme\n";
+  for (const auto& [of, is] : colours) text += of + ": " + is + "\n";
+  return look_from(Theme::parse(text, nullptr, "a place", find, came_with("dark")));
+}
+
 std::string Themes::stamps_of(const std::vector<fs::path>& files) {
   std::string out;
   for (const fs::path& f : files) {

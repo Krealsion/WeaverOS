@@ -45,6 +45,8 @@ public:
   };
   /// Reads one. What is missing in it, or cannot be read, is as in `dark`; so is all of it when there is no such theme.
   Read read(const std::string& name) const;
+  /// The same with other colours for some names, as one place may have them: what the theme works out from one of these goes by it.
+  Look with_own(const std::string& name, const std::vector<std::pair<std::string, std::string>>& colours) const;
 
   /// When these were written, and how large they are: other words when somebody saved one of them.
   static std::string stamps_of(const std::vector<std::filesystem::path>& files);

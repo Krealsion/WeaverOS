@@ -44,6 +44,8 @@ public:
   /// Those of ours that Windows' taskbar steps back for while they have the keys, as it does for the desk itself: it would
   /// come up over the desk's foot else.
   std::vector<Window> without_taskbar() const;
+  /// What other windows cover of the desk now, in its own pixels.
+  std::vector<zen::Rectangle> covered() const;
   int news() const; ///< goes up when one of the session's windows came, went, or was shown or hidden
 
   /// The one with the keys. While a click in the desk is worked at, the one that had them until then.

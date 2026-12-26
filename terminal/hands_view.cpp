@@ -37,8 +37,49 @@ void Swatch::draw(Graphics& g) {
   g.draw_rectangle(box(), _now || hovered() ? theme().text : look().rim, _now ? 2 : 1, 4);
 }
 
+namespace {
+/// That room without these: what is left of it, in rectangles.
+std::vector<Rectangle> without(const Rectangle& room, const std::vector<Rectangle>& these) {
+  std::vector<Rectangle> left{room};
+  for (const Rectangle& h : these) {
+    std::vector<Rectangle> next;
+    for (const Rectangle& r : left) {
+      const Rectangle c = r.common(h);
+      if (c.width <= 0 || c.height <= 0) {
+        next.push_back(r);
+        continue;
+      }
+      for (const Rectangle& part : {Rectangle{r.x, r.y, r.width, c.y - r.y}, {r.x, c.bottom(), r.width, r.bottom() - c.bottom()}, {r.x, c.y, c.x - r.x, c.height}, {c.right(), c.y, r.right() - c.right(), c.height}})
+        if (part.width > 0.5 && part.height > 0.5) next.push_back(part);
+    }
+    left = std::move(next);
+    if (left.size() > 2000) break;
+  }
+  return left;
+}
+/// A rim that goes round, in short strokes.
+void light(Graphics& g, const Rectangle& b, double from, const Color& c) {
+  constexpr double stroke = 7, gap = 5;
+  const double all = 2 * (b.width + b.height);
+  const auto spot = [&](double at) {
+    if (at < b.width) return Vector2{b.x + at, b.y};
+    if ((at -= b.width) < b.height) return Vector2{b.right(), b.y + at};
+    if ((at -= b.height) < b.width) return Vector2{b.right() - at, b.bottom()};
+    return Vector2{b.x, b.bottom() - (at - b.width)};
+  };
+  const double corners[] = {b.width, b.width + b.height, 2 * b.width + b.height, all};
+  for (double at = std::fmod(from, stroke + gap) - stroke; at < all; at += stroke + gap) {
+    double a = std::max(0.0, at);
+    const double end = std::min(all, at + stroke);
+    for (const double corner : corners)
+      if (a < corner && a < end) g.draw_line(spot(a), spot(std::min(end, corner - 0.001)), c, 2), a = corner;
+  }
+}
+} // namespace
+
 void Grasp::draw(Graphics& g) {
   const Theme& t = theme();
+  g.fill_rectangle(begins, t.ground); // where nobody sees it
   if (seen.editing) { // one always sees which of the two it is, by the frame and by a word at the top
     g.draw_rectangle(seen.frame, amber(t), 2, 6);
     for (const Seen::Spot& s : seen.spots) {
@@ -53,6 +94,12 @@ void Grasp::draw(Graphics& g) {
     }
     for (const Rectangle& k : seen.knobs) g.fill_rectangle(k, t.faint.mixed(t.ground, 0.2), 3);
     if (const Rectangle& l = seen.chosen_line; l.width > 0) g.draw_rectangle(l.grown(1), amber(t), 2, 4);
+  }
+  if (!seen.lit.empty()) {
+    std::vector<Rectangle> these;
+    for (const Rectangle& r : seen.lit) these.push_back(r.grown(3).common(seen.lit_in.grown(3)));
+    for (const Rectangle& r : without(seen.lit_in, these)) g.fill_rectangle(r, t.ground.faded(0.25));
+    for (const Rectangle& r : these) light(g, r, seen.goes_round, amber(t));
   }
   if (seen.from.width > 0) g.fill_rectangle(seen.from, t.ground.faded(0.6), 4), g.draw_rectangle(seen.from, look().rim, 1, 4);
   for (std::size_t i = 0; i < seen.goes.size(); ++i) {

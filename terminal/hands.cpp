@@ -92,6 +92,7 @@ std::vector<std::pair<Component*, Rectangle>> Terminal::lay_hands(const Rectangl
     title.moved = [this](Vector2 at) { drag_on(at); };
     title.let_go = [this](Vector2 at) { drag_on(at), let_go_of_it(false); };
     title.on_click([this, which] { // twice, as a window's title does it
+      if (_edit && _edit->pressed_on && which < _puts.size() && _edit->pressed_on == _puts[which].place && clicked_still()) return take_part(_grasp->in()->mouse());
       if (!_edit && clicked_twice() && which < _puts.size()) maximise(_puts[which].place);
     });
     title.on_context([this, which](Vector2 at) { which < _puts.size() ? ask_colour(at, _puts[which].place) : void(); });
@@ -116,6 +117,14 @@ std::vector<std::pair<Component*, Rectangle>> Terminal::lay_hands(const Rectangl
     }
     out.emplace_back(_titles[i], b);
   }
+  if (_edit && !_edit->lit.empty()) {
+    seen.lit_in = _edit->everywhere ? Rectangle{0, 0, width(), height()} : part_box(_edit->chosen);
+    for (const Made& m : _edit->everywhere ? _edit->elsewhere : _edit->made)
+      if (m.name + "+" + m.meets == _edit->lit) seen.lit = m.at;
+    seen.goes_round = std::fmod(std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count() * 24, 12);
+    _stirred = std::chrono::steady_clock::now(); // the light goes on
+  }
+  if (_edit && _edit->chosen < 0) seen.spots.push_back({part_box(_edit->chosen), "", 0, true});
   seen.editing = _edit.has_value(), seen.plain = _edit && (_edit->asks == Editing::Asks::Colour || _edit->asks == Editing::Asks::Colours), seen.frame = _all_places.grown(8);
   for (std::size_t i = 0; i < _grips.size(); ++i) {
     if (i >= _lines.size()) {
@@ -293,6 +302,7 @@ void Terminal::even_line(std::size_t which) {
 void Terminal::take_place(std::size_t which, Vector2 at) {
   if (which >= _puts.size()) return keys_back();
   _drag = Drag{.by = _titles[which], .from = at, .was = arrangement(), .place = _puts[which].place};
+  if (_edit) _edit->pressed_on = _edit->line < 0 ? _edit->chosen : 0;
   (void)_drag->by->escaped(), _drag->by->focus();
 }
 void Terminal::take_new(Hold* by, const std::string& what, Vector2 at) {
@@ -366,6 +376,7 @@ void Terminal::toggle_edit() {
   int at = at_place();
   if (window_of(at)) at = arrangement().you(), fetch(), _panel->raise(); // it is the first window that is arranged
   _alone = 0, _edit = Editing{.was = arrangement(), .chosen = at, .keys_at = at};
+  wear_theme(true);
   (void)_grasp->heard(), _grasp->focus();
 }
 void Terminal::leave_edit() {
@@ -373,12 +384,13 @@ void Terminal::leave_edit() {
   if (_drag) let_go_of_it(true);
   const int to = _edit->keys_at;
   _edit.reset();
+  wear_theme(true);
   _keys_at = arrangement().has(to) ? to : arrangement().you(), _wrote = false, keys_back();
 }
 
 void Terminal::choose_thing(int place, int line) {
   if (!_edit) return;
-  if (place != _edit->chosen || line != _edit->line) _edit->asks = Editing::Asks::Nothing;
+  if (place != _edit->chosen || line != _edit->line) _edit->asks = Editing::Asks::Nothing, _edit->row = -1, _edit->everywhere = false, _palette_at = {}; // that is said for each anew, so that nobody colours all by one that he meant alone
   if (line < 0) _edit->chosen = place;
   _edit->line = line;
 }
@@ -387,6 +399,8 @@ void Terminal::next_thing(bool back) {
   std::vector<std::pair<int, int>> all;
   for (const Arrangement::Put& p : _puts) all.emplace_back(p.place, -1);
   for (const Arrangement::Line& l : _lines) all.emplace_back(0, l.id);
+  for (const int edge : {Arrangement::top_row, Arrangement::foot_bar})
+    if (part_box(edge).height > 0) all.emplace_back(edge, -1);
   if (all.empty()) return;
   const auto now = std::ranges::find_if(all, [&](const auto& each) { return _edit->line >= 0 ? each.second == _edit->line : each.first == _edit->chosen && each.second < 0; });
   const std::size_t at = now == all.end() ? 0 : (std::size_t(now - all.begin()) + (back ? all.size() - 1 : 1)) % all.size();
@@ -406,7 +420,7 @@ void Terminal::put_in(const std::string& what, int onto, Side side) {
 /// By keys: past the one where one types, in exchange with any other, and at the window's edge beside all of them.
 void Terminal::move_chosen(Way way) {
   const int place = _edit->chosen;
-  if (_edit->line >= 0) return;
+  if (_edit->line >= 0 || place < 0) return;
   if (place == arrangement().you()) return notice("this is where you type, and it stays: put the others around it");
   const Arrangement was = arrangement();
   const Side side = way == Way::Left ? Side::Left : way == Way::Right ? Side::Right : way == Way::Up ? Side::Above : Side::Below;
@@ -460,6 +474,7 @@ std::vector<Deed> Terminal::deeds_of_chosen() {
     return out;
   }
   const int place = _edit->chosen;
+  if (place < 0) return out; // it has colours, and nothing else
   if (_edit->asks == Asks::Options) {
     out = std::move(settings_of(place).rows.front().deeds);
     return out;
@@ -500,7 +515,8 @@ std::vector<Deed> Terminal::deeds_of_edit() {
                                              arrangement() = was, changed("all as it was when you came in", now), came_back(_full, now);
                                              if (!arrangement().has(_edit->chosen)) choose_thing(arrangement().you());
                                            }, false, "when you came in"});
-  if (_edit->asks == Editing::Asks::Nothing) out.push_back({"c", "Colours", [this] { _edit->asks = Editing::Asks::Colours; }}), out.push_back({"Escape", "Done", [this] { leave_edit(); }, true});
+  if (_edit->asks == Editing::Asks::Nothing && _edit->line < 0) out.push_back({"c", "Colour it", [this] { _edit->asks = Editing::Asks::Colours, _edit->row = 0, _edit->rests = _grasp->in()->mouse(); }});
+  if (_edit->asks == Editing::Asks::Nothing) out.push_back({"Escape", "Done", [this] { leave_edit(); }, true});
   return out;
 }
 
@@ -516,6 +532,18 @@ void Terminal::edit_hears(const std::vector<Stroke>& strokes) {
     static constexpr std::pair<Key, Way> ways[] = {{Key::Left, Way::Left}, {Key::Right, Way::Right}, {Key::Up, Way::Up}, {Key::Down, Way::Down}};
     for (const auto& [key, is] : ways)
       if (s.key == key) way = &is;
+    if (_edit->line < 0 && (_edit->asks == Asks::Colours || _edit->asks == Asks::Colour) && _edit->made_is != _edit->chosen) look_through(); // it was chosen by a key of this same step
+    if ((_edit->asks == Asks::Colours || _edit->asks == Asks::Colour) && !s.shift && !s.alt && !_edit->made.empty()) { // the keys are in the list
+      const int n = int(_edit->made.size());
+      if (s.key == Key::Up || s.key == Key::Down) {
+        _edit->row = std::clamp(_edit->row + (s.key == Key::Up ? -1 : 1), 0, n - 1), _edit->asks = Asks::Colours, _edit->rests = _grasp->in()->mouse();
+        continue;
+      }
+      if ((s.key == Key::Enter || s.key == Key::PadEnter) && !s.again && _edit->row >= 0 && _edit->row < n) {
+        take_colour(_edit->made[std::size_t(_edit->row)].name);
+        continue;
+      }
+    }
     if (way) {
       if (_edit->line >= 0) {
         const auto l = std::ranges::find(_lines, _edit->line, &Arrangement::Line::id);
@@ -532,6 +560,10 @@ void Terminal::edit_hears(const std::vector<Stroke>& strokes) {
     else if (s.typed.size() == 1 || _edit->asks == Asks::Colour) for (const char letter : small(s.typed)) { // of a key that is held, several may come in one step
       if (!_edit) return;
       const std::string mark(1, letter);
+      if (mark == "e" && _edit->asks == Asks::Colour) {
+        if (!s.again) colour_all(!_edit->everywhere);
+        continue;
+      }
       if (mark[0] >= '1' && mark[0] <= '9') {
         const auto all = arrangement().boxes({0, 0, 1000, 1000}, 0);
         if (const std::size_t n = std::size_t(mark[0] - '1'); n < all.size()) choose_thing(all[n].place);
@@ -549,13 +581,13 @@ void Terminal::draw_edit_bar() {
   if (!_edit) return void(_edit_is.clear());
   using Asks = Editing::Asks;
   const Arrangement& a = arrangement();
-  if (_edit->line < 0 && !a.has(_edit->chosen)) _edit->chosen = a.you(), _edit->asks = Asks::Nothing;
-  const std::string name = _edit->line >= 0 ? "The line between " + a.between(_edit->line) : called(a, _edit->chosen);
+  if (_edit->line < 0 && _edit->chosen > 0 && !a.has(_edit->chosen)) _edit->chosen = a.you(), _edit->asks = Asks::Nothing;
+  const std::string name = _edit->line >= 0 ? "The line between " + a.between(_edit->line) : name_of_part(_edit->chosen);
   std::string about = _edit->asks == Asks::Right ? "What is to stand to the right of " + name + "?" : _edit->asks == Asks::Below ? "What is to stand below " + name + "?" :
-                      _edit->asks == Asks::Instead ? "What is to stand in the place of " + name + "?" : _edit->asks == Asks::Options ? name + ", its options:" : _edit->asks == Asks::Colours ? "Which colour?" : _edit->asks == Asks::Colour ? about_colour() : name;
+                      _edit->asks == Asks::Instead ? "What is to stand in the place of " + name + "?" : _edit->asks == Asks::Options ? name + ", its options:" : _edit->asks == Asks::Colours ? name + ": the arrows go through its list, and Enter takes a row" : _edit->asks == Asks::Colour ? about_colour() : name;
   if (!about.empty()) about[0] = char(std::toupper(std::uint8_t(about[0])));
   const auto mine = deeds_of_chosen(), all = deeds_of_edit();
-  std::string is = about + (a.buttons ? "b" : "k") + std::format("{} {}", _larger, look().n);
+  std::string is = about + (a.buttons ? "b" : "k") + std::format("{} {} {}", _larger, look().n, _edit->everywhere);
   for (const auto* each : {&mine, &all})
     for (const Deed& d : *each) is += "\x01" + d.mark + d.name + d.faint;
   if (is == _edit_is) return;
@@ -566,7 +598,7 @@ void Terminal::draw_edit_bar() {
   const std::function<void()> first = [] {};
   auto& one = _edit_bar->add<Layout>().wrap().width(fill()).align(Align::Center).spacing(w * 1.6).line_spacing(4 * _larger);
   one.add<Text>(about).font("machine:monospace bold").color([this] { return amber(theme); });
-  add_deeds(one, mine, a.buttons, live, first);
+  if (_edit->asks != Asks::Colour) add_deeds(one, mine, a.buttons, live, first); // those stand in the list, under the colour that they are about
   auto& two = _edit_bar->add<Layout>().wrap().width(fill()).align(Align::Center).spacing(w * 1.6).line_spacing(4 * _larger);
   if (_edit->asks == Asks::Nothing) {
     two.add<Text>("Drag in:").font(mono).faint();
@@ -578,13 +610,12 @@ void Terminal::draw_edit_bar() {
         chip.let_go = [this](Vector2 at) { drag_on(at), let_go_of_it(false); };
       }
   }
-  if (_edit->asks == Asks::Colour) add_swatches(two);
   add_deeds(two, all, a.buttons, live, first);
   if (_edit->asks == Asks::Colour)
-    _edit_bar->add<Text>("A click takes a colour. The letters turn it, and go on while they are held. " + kept_in()).font(mono).faint().width(fill());
+    _edit_bar->add<Text>("A click takes a colour. The letters turn it, and go on while they are held. `e` is everywhere, or only here. " + kept_in()).font(mono).faint().width(fill());
   if (_edit->asks == Asks::Nothing)
     _edit_bar->add<Text>(_edit->line >= 0 ? "The arrows move it, with Shift by one pixel. Tab goes on to the next." :
-                                            "Drag a place onto another: near an edge it comes beside it, in the middle they change. Arrows choose, with Shift they move it. Tab goes round, also to the lines. A right click changes a colour.")
+                                            "Drag a place onto another: near an edge it comes beside it, in the middle they change. Arrows choose, with Shift they move it. Tab goes round, also to the lines. The list says what a place is made of: a click on a row, or on the thing itself, colours it.")
         .font(mono).faint().width(fill());
 }
 
@@ -595,7 +626,7 @@ void Terminal::look_at_hands(double dt) {
   if (_drag && !_drag->by->held()) let_go_of_it(true); // the press ended somewhere that nobody heard, as when the window went away
   if (_drag) return;
   if (_edit && !_grasp->focused() && !_grasp->in()->open_menu_now()) _grasp->focus(); // a click on what takes no keys
-  draw_edit_bar();
+  draw_edit_bar(), draw_palette();
   _keys_at = at_place();
   if (window_of(_keys_at)) _keys_at = arrangement().you(); // what a hand does here gives them back to this window
   const auto has = _in.find(_keys_at);

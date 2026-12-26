@@ -139,6 +139,6 @@ void YouTitle::update(double) {
   const double w = font(mono)->advance(U'0', theme().text_size);
   _signs->stand(box(), w * (double(_is.size()) + 1), buttons, away);
 }
-void YouTitle::draw(Graphics& g) { draw_title(g, theme(), box(), box().height, lit, false, tab); }
+void YouTitle::draw(Graphics& g) { Dressed::draw(g), draw_title(g, theme(), box(), box().height, lit, false, tab); }
 
 } // namespace terminal

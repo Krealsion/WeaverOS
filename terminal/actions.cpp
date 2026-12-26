@@ -35,7 +35,7 @@ const std::vector<Action>& actions() {
       {"buttons", "Buttons", "buttons, or rows with the same marks: there and back", "F2"},
       {"otherwise", "Otherwise?", "asks what you would have otherwise, and keeps it with how it was just then", "F1"},
       {"help", "Help", "help over the whole window: about what stands on your line, or the board of quests; and back", "F3"},
-      {"edit", "Make edits", "takes hold of the places: move them, put others in, take them out, and see their options; and back", "F4", Where::Anywhere, "arrange widgets layout resize drag theme colors"},
+      {"edit", "Make edits", "a click on a place says what it is made of, to colour it; move places, put others in, take them out; and back", "F4", Where::Anywhere, "arrange widgets layout resize drag theme colors"},
       {"split-right", "Split", "another place to the right of this one", "Alt+Shift+Plus", Where::Anywhere, "widgets add panel"},
       {"split-down", "Split below", "another place under this one", "Alt+Shift+Minus"},
       {"to-place", "Go to a place", "to the place with that number, also one that is minimised: Alt+2, Alt+3 and so on", "Alt+1"},

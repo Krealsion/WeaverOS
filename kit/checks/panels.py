@@ -1,6 +1,6 @@
 """panels: the window's places as hands move them: taken back and done again, lines and places dragged, caught by others, and the
 mode in which all of it is shown. For terminal/hands, recolour, steps, snap and arrangement. On a desktop that is not shown (apart.py)."""
-CHECK = {"seconds": 60, "needs": ["desk"], "parts": {"undo": {}, "one_moment": {}, "at_once": {"needs": ["desk", "windows"]}, "lines": {}, "small": {}, "snap": {}, "titles": {}, "arrange": {}, "joint": {}, "colours": {}, "meanwhile": {"needs": ["desk", "windows"]}}}
+CHECK = {"seconds": 60, "needs": ["desk"], "parts": {"undo": {}, "one_moment": {}, "at_once": {"needs": ["desk", "windows"]}, "lines": {}, "small": {}, "snap": {}, "titles": {}, "arrange": {}, "joint": {}, "colours": {}, "alone": {}, "meanwhile": {"needs": ["desk", "windows"]}}}
 
 import json
 import os
@@ -777,8 +777,17 @@ def meanwhile(p):
     p.that("and afterwards the keys are the program's again, and it heard none of the others", t.until(lambda: "echo so-it-is" in t.shows()["screen"]) and "qqq" not in t.shows()["screen"], t.shows()["screen"][-200:])
 
 
+def made(t, says):
+    """The row of the list that says what a place is made of: its words, its middle, whether it is lit, and how often it is seen."""
+    return next((r for r in t.shows()["palette"] if r[0].startswith(says)), None)
+
+
+def everywhere(t):
+    return next((on for w, x, y, on in t.shows()["choices"] if w.endswith("everywhere")), None)
+
+
 def colours(p):
-    """The colours of what stands there, changed where it stands."""
+    """The colours of what stands there, changed where it stands, for the whole window."""
     write_face(p, "split across 50\n  you\n  letters\n")
     t = p.begin()
     now, themes = (lambda: t.shows()["looks"]), os.path.join(p.data, "themes")
@@ -787,17 +796,17 @@ def colours(p):
     t.type("half a line")
     if system.WINDOWS:
         t.click(*inside(t, "letters", 0.5, 0.03), 3)
-        p.that("a right click asks for no colour while one works", own.stays(lambda: not t.shows()["menu"], 0.4) and not t.shows()["editing"], t.shows()["menu"])
+        p.that("a right click asks for no colour while one works", own.stays(lambda: not t.shows()["palette"], 0.4) and not t.shows()["editing"], (t.shows()["menu"], t.shows()["palette"]))
     t.key(F4)
     t.until(lambda: t.shows()["editing"])
     time.sleep(0.4)
     if system.WINDOWS:
         t.click(*inside(t, "letters", 0.5, 0.5), 3)
-        p.that("in the edit mode it asks which of those that are seen there, the ground first", t.until(lambda: "Another colour for" in str(t.shows()["menu"])) and str(t.shows()["menu"]).index("A place") < str(t.shows()["menu"]).index("Words"), t.shows()["menu"])
-        t.key(apart.ENTER)
     else:
-        t.send(1, "c"), t.until(lambda: bar(t, "panel")), t.send(1, "s")
-    p.that("the row below says which one it is, and what can be made of it", t.until(lambda: bar(t, "Lighter") and bar(t, "Hue")), t.shows()["edit_bar"])
+        t.send(1, "2"), t.until(lambda: made(t, "Its ground")), t.send(1, "c"), time.sleep(0.2), t.key(apart.ENTER)
+    p.that("in the edit mode it asks for what is there, and its colours stand under its row", t.until(lambda: len(t.shows()["swatches"]) > 14 and bar(t, "`panel`")) and t.shows()["chosen"] == "letters" and not t.shows()["menu"], (t.shows()["palette"], t.shows()["edit_bar"], t.shows()["menu"]))
+    t.send(1, "e")
+    p.that("a letter says that it is to be so everywhere, and the row says in how many places it is", t.until(lambda: everywhere(t) and "(in 2)" in made(t, "Its ground")[0]), (t.shows()["choices"], t.shows()["palette"]))
     t.send(1, "lll")
     p.that("a letter makes it lighter, at once and in the whole window", t.until(lambda: apart_by(now()["panel"], "#000000") > apart_by(dark["panel"], "#000000") + 0.1) and now()["ground"] == dark["ground"], (dark["panel"], now()["panel"]))
     file = os.path.join(themes, "dark-mine.theme")
@@ -807,7 +816,15 @@ def colours(p):
     p.that("and that it stays is said", "`dark-mine`, and it stays" in t.said(), t.said()[-300:])
     p.that("the line is as it was, and none of the letters is in it", t.shows()["line"] == "half a line", t.shows()["line"])
     p.that("all of that was one step, by its name", t.shows()["back"] == "`panel` lighter", t.shows()["back"])
-    t.key(apart.ESCAPE), t.until(lambda: bar(t, "Colours")), t.send(1, "c"), t.until(lambda: bar(t, "faint")), t.send(1, "w"), t.until(lambda: bar(t, "Darker"))
+    t.send(1, "1")
+    p.that("for the next place it is that one alone again", t.until(lambda: t.shows()["chosen"] == "you") and everywhere(t) is False, t.shows()["choices"])
+    t.send(1, "2"), t.until(lambda: t.shows()["chosen"] == "letters" and bar(t, "Colour it")), t.send(1, "c"), t.until(lambda: made(t, "Its ground")[3])
+    for _ in range(12):
+        if made(t, "Words that step back")[3]:
+            break
+        t.key(apart.DOWN), time.sleep(0.15)
+    t.send(1, "e"), t.until(lambda: everywhere(t)), t.key(apart.ENTER)
+    p.that("the arrows go through the list, and Enter takes a row", t.until(lambda: bar(t, "`faint`")), (t.shows()["palette"], t.shows()["edit_bar"]))
     for _ in range(10):
         t.send(1, "dddddd")
         time.sleep(0.1)
@@ -828,9 +845,94 @@ def colours(p):
     p.that("before the first of them it is the one that came with WeaverOS", t.until(lambda: t.shows()["theme"] == "dark" and now() == dark), t.shows()["theme"])
     again(), again()
     p.that("the other key does them again", t.until(lambda: t.shows()["theme"] == "dark-mine" and now()["faint"] == faint and now()["panel"] == light), (t.shows()["theme"], now()))
+    t.end()
+    t.start()
+    p.that("and the window opens with it again, though the person's file says nothing of it", t.until(lambda: t.let_in() and t.shows()["theme"] == "dark-mine") and now()["panel"] == light, t.shows().get("theme"))
 
 
-PARTS = {"undo": (undo, {}), "one_moment": (one_moment, {}), "at_once": (at_once, {}), "lines": (lines, {}), "small": (small, {}), "snap": (snap, {}), "titles": (titles, {}), "arrange": (arrange, {}), "joint": (joint, {}), "colours": (colours, {}), "meanwhile": (meanwhile, {})}
+def alone(p):
+    """What one place alone is coloured with: seen before it is taken, kept in its row, and nothing else is another colour."""
+    write_face(p, "split across 50\n  you\n  split down 50\n    letters\n    status\n")
+    t = p.begin()
+    t.until(lambda: what(t) == ["you", "letters", "status"])
+    grounds, looks, before = (lambda: t.shows()["grounds"]), t.shows()["looks"], t.shows()["grounds"]
+    t.key(F4)
+    t.until(lambda: t.shows()["editing"])
+    time.sleep(0.4)
+    t.send(1, "2")
+    p.that("a place that is chosen says what it is made of, its ground first", t.until(lambda: made(t, "Its ground")) and t.shows()["palette"][0][0] == "Its ground" and made(t, "Words") and made(t, "Its title") and everywhere(t) is False, t.shows()["palette"])
+    if system.WINDOWS:
+        time.sleep(0.4)
+        row = made(t, "Words")
+        t.point(int(row[1]), int(row[2]))
+        p.that("the mouse on a row lights up what it is about", t.until(lambda: made(t, "Words")[3] and not made(t, "Its ground")[3]), t.shows()["palette"])
+        t.point(*inside(t, "letters", 0.3, 0.9))
+        p.that("and the mouse on a thing lights up its row", t.until(lambda: made(t, "Its ground")[3] and not made(t, "Words")[3]), t.shows()["palette"])
+        t.click(*inside(t, "letters", 0.3, 0.9))
+        p.that("a click on the thing takes that row", t.until(lambda: len(t.shows()["swatches"]) > 14 and bar(t, "`panel`")), t.shows()["edit_bar"])
+        held, x, y = t.shows()["swatches"][-4]
+        t.point(int(x), int(y))
+        p.that("a colour that the mouse is on is seen in that place, and taken nowhere", t.until(lambda: grounds()["letters"] == held) and {**grounds(), "letters": ""} == {**before, "letters": ""} and "color." not in file_of(p), (held, grounds(), file_of(p)))
+        t.point(*inside(t, "you", 0.5, 0.5))
+        p.that("once the mouse goes on it is as it was", t.until(lambda: grounds() == before), grounds())
+        t.click(int(x), int(y))
+        p.that("a click takes it", t.until(lambda: "color.panel=" + held in file_of(p)), file_of(p))
+    else:
+        t.send(1, "c"), t.until(lambda: made(t, "Its ground")[3]), t.key(apart.ENTER), t.until(lambda: bar(t, "`panel`")), t.send(1, "llllll")
+        t.until(lambda: "color.panel=" in file_of(p))
+    time.sleep(0.4)
+    is_ = grounds()["letters"]
+    p.that("it stands in the row of that place, and no other place and no theme has it", "letters  color.panel=" + is_ in file_of(p) and is_ != before["letters"] and {**grounds(), "letters": ""} == {**before, "letters": ""} and t.shows()["looks"] == looks and t.shows()["theme"] == "dark" and not os.path.exists(os.path.join(p.data, "themes")), (grounds(), file_of(p)))
+    p.that("its row says that it is its own, and the step has the place's name", "(its own)" in made(t, "Its ground")[0] and t.shows()["back"].startswith("Letters: its ground"), (t.shows()["palette"], t.shows()["back"]))
+    if system.WINDOWS:
+        p.that("and nothing moved from under the mouse", t.until(lambda: t.shows()["swatches"][-4] == [held, x, y]), (held, x, y, t.shows()["swatches"]))
+        t.send(1, "ll")
+        p.that("a letter turns it, though the mouse rests on another one", t.until(lambda: grounds()["letters"] not in (is_, before["letters"])), grounds())
+        t.key(Z, apart.ALT, apart.SHIFT), t.until(lambda: grounds()["letters"] == is_)
+    t.send(1, "o")
+    p.that("a letter makes it as the others again", t.until(lambda: grounds() == before and "color." not in file_of(p)), file_of(p))
+    t.key(Z, apart.ALT, apart.SHIFT)
+    p.that("and that is taken back as any other step", t.until(lambda: grounds()["letters"] == is_ and "color.panel=" + is_ in file_of(p)), file_of(p))
+    t.key(apart.ESCAPE), t.key(apart.ESCAPE), t.until(lambda: not t.shows()["editing"])
+    t.enter("theme light", "This is light")
+    p.that("under another theme it is still its own, and all others go along", t.until(lambda: grounds()["you"] != before["you"]) and grounds()["letters"] == is_, grounds())
+    t.enter("theme dark", "This is dark")
+    t.key(F4), t.until(lambda: t.shows()["editing"]), time.sleep(0.4)
+    for _ in range(9):
+        t.key(apart.TAB), time.sleep(0.3)
+        if not t.shows()["chosen"] and made(t, "Words that step back"):
+            break
+    p.that("the row at the top is chosen as a place is", not t.shows()["chosen"] and made(t, "Words that step back") and not made(t, "Its title"), t.shows()["palette"])
+    t.send(1, "c"), t.until(lambda: t.shows()["palette"][0][3])
+    for _ in range(9):
+        if made(t, "Words that step back")[3]:
+            break
+        t.key(apart.DOWN), time.sleep(0.15)
+    t.key(apart.ENTER), t.until(lambda: bar(t, "`faint`")), t.send(1, "llllll")
+    p.that("and has a row of its own in the file", t.until(lambda: "\ntop  color.faint=#" in file_of(p)), file_of(p))
+    p.that("its words are drawn in it", t.until(lambda: "(its own)" in made(t, "Words that step back")[0] and made(t, "Words that step back")[4] > 0) and own.stays(lambda: made(t, "Words that step back")[4] > 0, 1), t.shows()["palette"])
+    t.key(apart.ESCAPE), t.until(lambda: not t.shows()["swatches"])
+    if system.WINDOWS:
+        t.at_once((1, "2"), (1, "c"), *((2, "%d %d 0 0" % (k, down)) for k in (apart.DOWN, apart.ENTER) for down in (1, 0)))
+        p.that("of keys that come in one step each counts, and they are about the place that the first of them chose", t.until(lambda: t.shows()["chosen"] == "letters" and bar(t, "`title`")), (t.shows()["chosen"], t.shows()["edit_bar"]))
+        t.key(apart.ESCAPE), t.until(lambda: not t.shows()["swatches"])
+    t.send(1, "2"), t.until(lambda: made(t, "Its title")), t.send(1, "c"), t.until(lambda: made(t, "Its ground")[3])
+    many = made(t, "Words that step back")[4]
+    for _ in range(9):
+        if made(t, "Words that step back")[3]:
+            break
+        t.key(apart.DOWN), time.sleep(0.15)
+    t.key(apart.ENTER), t.until(lambda: bar(t, "`faint`")), t.send(1, "llllll")
+    p.that("and so are those of a place, each of them", t.until(lambda: "(its own)" in made(t, "Words that step back")[0] and made(t, "Words that step back")[4] == many) and own.stays(lambda: made(t, "Words that step back")[4] == many, 1), (many, t.shows()["palette"]))
+    t.send(1, "o"), t.until(lambda: "letters  color.faint" not in file_of(p) and "(its own)" not in made(t, "Words that step back")[0])
+    t.key(apart.ESCAPE), t.key(apart.ESCAPE), t.until(lambda: not t.shows()["editing"])
+    kept = file_of(p)
+    t.end()
+    t.start()
+    p.that("all of it is there again when the window opens", t.until(lambda: t.let_in() and t.shows().get("grounds", {}).get("letters") == is_) and file_of(p) == kept, (t.shows().get("grounds"), file_of(p)))
+
+
+PARTS = {"undo": (undo, {}), "one_moment": (one_moment, {}), "at_once": (at_once, {}), "lines": (lines, {}), "small": (small, {}), "snap": (snap, {}), "titles": (titles, {}), "arrange": (arrange, {}), "joint": (joint, {}), "colours": (colours, {}), "alone": (alone, {}), "meanwhile": (meanwhile, {})}
 
 if __name__ == "__main__":
     sys.exit(own.tried(Part, PARTS))

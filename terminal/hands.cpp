@@ -173,6 +173,8 @@ void Terminal::drag_on(Vector2 at) {
   if (!_drag->goes && std::abs(by.x) + std::abs(by.y) < 3) return;
   _drag->goes = true;
   if (_drag->line < 0) {
+    // The bar is the window's lower edge: whoever goes there with a place means below all of them.
+    if (_desk_bar->count() && at.y >= _desk_bar->box().y) at.y = _all_places.bottom() - 1;
     _drag->drop = arrangement().drop_at(at, _all_places, line_wide(), least_room(), std::round(24 * _larger), _drag->place);
     if (int place = 0; _drag->drop && as_dropped(&place) == arrangement()) _drag->drop.reset(); // it stands there already
     return;

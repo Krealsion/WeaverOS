@@ -2099,7 +2099,7 @@ void Terminal::write_told() {
       one["x"] = b.center().x, one["y"] = b.center().y, one["wide"] = b.width, one["tall"] = b.height;
       desk.push(std::move(one));
     }
-  all["desk_bar"] = std::move(desk);
+  all["desk_bar"] = std::move(desk), all["bar_top"] = _desk_bar->count() ? _desk_bar->box().y : height();
   Kept lines(Kept::List{});
   for (const Arrangement::Line& l : _lines) {
     Kept one(Kept::Map{});

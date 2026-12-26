@@ -147,7 +147,8 @@ void Terminal::draw_bar() {
   const auto front = std::ranges::find_if(all, &OpenThing::front);
   _in_front.is(front == all.end() ? "" : front->id, std::chrono::steady_clock::now());
   if (_grasp->in() && _grasp->in()->held()) return; // what was pressed is there still when it is let go
-  std::string is = std::format("{} {} {}", _larger, look().n, width());
+  const std::string key = _keys.of("edit");
+  std::string is = std::format("{} {} {} {} {}", _larger, look().n, width(), _full, key);
   std::vector<std::string> marks;
   std::size_t others = 0;
   for (const OpenThing& t : all) {
@@ -158,7 +159,11 @@ void Terminal::draw_bar() {
   _desk_bar_is = is, _desk_bar->clear();
   const double between = std::round(6 * _larger);
   _desk_bar->spacing(between).padding({0, std::round(6 * _larger), 0, 0});
-  for (std::size_t i = 0; i < all.size(); ++i) _desk_bar->add<BarItem>(all[i], marks[i], [this, id = all[i].id] { return _in_front.was(id, std::chrono::steady_clock::now()); }).max_width(std::max(60.0, (width() - 28 - between * double(all.size() - 1)) / double(all.size())));
+  const double plus = _full ? std::round(theme.text_size * 2.4) + between : 0;
+  for (std::size_t i = 0; i < all.size(); ++i) _desk_bar->add<BarItem>(all[i], marks[i], [this, id = all[i].id] { return _in_front.was(id, std::chrono::steady_clock::now()); }).max_width(std::max(60.0, (width() - 28 - plus - between * double(all.size() - 1)) / double(all.size())));
+  if (!_full) return; // the strip has no room to spare
+  _desk_bar->add<Space>().width(fill());
+  _desk_bar->add<BarPlus>(key.empty() ? "" : ": " + key, [this] { return _edit.has_value(); }).on_click([this] { toggle_edit(); });
 }
 
 /// Alt with a number past the places: what stands in the bar after them.

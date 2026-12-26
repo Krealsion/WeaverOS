@@ -38,4 +38,24 @@ private:
   double _warm = 0;
 };
 
+/// The + at its end, for what is not there yet. By it the bar is always there, and nothing moves as the first thing comes into it.
+class BarPlus : public zen::Component {
+public:
+  BarPlus(std::string key, std::function<bool()> on);
+  std::string words() const override { return "[+]"; }
+
+protected:
+  bool covers() const override { return true; }
+  bool takes_focus() const override { return false; }
+  zen::Cursor cursor(zen::Vector2) const override { return zen::Cursor::Hand; }
+  double fit_width(double) override;
+  double fit_height(double) override;
+  void update(double dt) override;
+  void draw(zen::Graphics& g) override;
+
+private:
+  std::function<bool()> _on;
+  double _warm = 0;
+};
+
 } // namespace terminal

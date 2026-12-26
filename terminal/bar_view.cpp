@@ -68,4 +68,21 @@ void BarItem::draw(Graphics& g) {
   g.draw_text(_t.count, {x, y}, size, _t.loud ? look().ask : t.faint);
 }
 
+BarPlus::BarPlus(std::string key, std::function<bool()> on) : _on(std::move(on)) {
+  tooltip(Words(std::function<std::string()>([this, key] { return _on() ? "Done" + key : "Another place: Decisions, Agents, Letters, Status, Live" + key; })));
+}
+double BarPlus::fit_width(double) { return std::round(theme().text_size * 2.4); }
+double BarPlus::fit_height(double) { return std::round(font(mono)->line_height(theme().text_size) * 1.55); }
+void BarPlus::update(double dt) { _warm = std::clamp(_warm + (hovered() ? dt : -dt) * 8, 0.0, 1.0); }
+void BarPlus::draw(Graphics& g) {
+  const Theme& t = theme();
+  g.fill_rectangle(box(), (_on() ? look().chosen : t.panel).mixed(look().hover, _warm), t.rounded * 0.7);
+  const double s = std::round(t.text_size * 0.7), thick = std::max(1.0, t.text_size / 10);
+  const Vector2 c{std::round(box().center().x), std::round(box().center().y)};
+  const Color ink = t.faint.mixed(t.text, _warm);
+  const double a = s / 2 * (_on() ? 0.7071 : 0); // turned by an eighth it closes
+  if (_on()) g.draw_line({c.x - a, c.y - a}, {c.x + a, c.y + a}, ink, thick), g.draw_line({c.x + a, c.y - a}, {c.x - a, c.y + a}, ink, thick);
+  else g.draw_line({c.x - s / 2, c.y}, {c.x + s / 2, c.y}, ink, thick), g.draw_line({c.x, c.y - s / 2}, {c.x, c.y + s / 2}, ink, thick);
+}
+
 } // namespace terminal

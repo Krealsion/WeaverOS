@@ -182,10 +182,10 @@ stays in sight over it. An application's window comes up where it stood last, an
 
 | What you do | What comes of it |
 |---|---|
-| the hotkey, from another program | the terminal comes, with all windows of WeaverOS over it as they lay; what lay over them is behind it |
-| the hotkey, in the terminal or in one of these windows | all of it goes out of sight together. A game stands still meanwhile, and goes on when you fetch it |
+| the hotkey, while other programs lie over most of it | the terminal comes, with all windows of WeaverOS over it as they lay; what lay over them is behind it |
+| the hotkey, while you see it | all of it goes out of sight together. A game stands still meanwhile, and goes on when you fetch it |
 | the hotkey, in a game over the whole screen | the terminal comes over it; once more puts all away. `launch` with its name brings the game to the front again |
-| `Alt+Tab` to the terminal, or a click on it in the taskbar | the same as the hotkey from another program |
+| `Alt+Tab` to the terminal, or a click on it in the taskbar | it comes in the same way |
 
 What other programs have open is never moved, and what WeaverOS asks you lies over everything until you answer. On Linux your desktop says which window lies over which, and
 the terminal is one like any other there.
@@ -252,8 +252,8 @@ before you let go. A double click on a title has that place over the whole windo
 | maximise | `Alt+Enter` | over all of the window, and back |
 | close | `Alt+Shift+W` | out of the window. `Alt+Shift+Z` has it back |
 
-**The bar at the foot** has what is minimised, and each [window of its own](#a-window-of-its-own) that is open. A click brings it back, or to the front; a click on the one in front minimises it. Its number stays
-the same whether it is up or down, so `Alt+2` brings back what was `Alt+2`. A place comes back to just where it was, whatever you moved meanwhile, with what was chosen in it and what you had half written there. With nothing in it there is no bar.
+**The bar at the foot** is always there over the whole screen. Its `+` has the places that you do not have yet, to be dragged in. In it stands what is minimised, and each [window of its own](#a-window-of-its-own) that is open. A click brings it back, or to the front; a click on the one in front minimises it. Its number stays
+the same whether it is up or down, so `Alt+2` brings back what was `Alt+2`. A place comes back to just where it was, whatever you moved meanwhile, with what was chosen in it and what you had half written there. The strip has a bar only while something is in it.
 
 The place where you type has settings and maximise, and neither of the others.
 

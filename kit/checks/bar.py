@@ -61,7 +61,7 @@ def fills(t):
     s = t.shows()
     all_ = [x["box"] for x in s["places"] if not x["minimised"]]
     over = any(a is not b and min(a[0] + a[2], b[0] + b[2]) - max(a[0], b[0]) > 0.5 and min(a[1] + a[3], b[1] + b[3]) - max(a[1], b[1]) > 0.5 for a in all_ for b in all_)
-    foot = min([x["y"] - x["tall"] / 2 for x in s["desk_bar"]] or [s["tall"]])
+    foot = s["bar_top"]
     return not over and max(b[0] + b[2] for b in all_) >= s["wide"] - EDGE and foot - EDGE <= max(b[1] + b[3] for b in all_) <= foot + 1
 
 
@@ -170,7 +170,18 @@ def bar_(p):
     for _ in range(4):
         t.key(Z, apart.ALT, apart.SHIFT)
     p.that("until all of it stands as it did", t.until(lambda: rows(p) == USUAL.strip() and not bar(t)) and t.until(lambda: fills(t)), (rows(p), bar(t)))
-    p.that("nothing in it, and no bar", not t.shows()["desk_bar"] and max(x["box"][1] + x["box"][3] for x in t.shows()["places"]) >= t.shows()["tall"] - EDGE, t.shows()["tall"])
+    lowest = lambda: max(x["box"][1] + x["box"][3] for x in t.shows()["places"] if not x["minimised"])  # noqa: E731
+    p.that("with nothing in it the bar is there all the same", not t.shows()["desk_bar"] and t.shows()["tall"] - 60 < t.shows()["bar_top"] < t.shows()["tall"] - 20, (t.shows()["bar_top"], t.shows()["tall"]))
+    before, top = lowest(), t.shows()["bar_top"]
+    press(t, "status", "Minimise")
+    p.that("and no place moves up or down as the first thing comes into it", t.until(lambda: len(bar(t)) == 1) and (time.sleep(0.4), lowest(), t.shows()["bar_top"])[1:] == (before, top), (lowest(), before, t.shows()["bar_top"], top))
+    click_bar(t, "Status")
+    t.until(lambda: not bar(t))
+    t.click(t.shows()["wide"] - 14 - 18, t.shows()["bar_top"] + 20)
+    p.that("a click on its + has the row from which a place is dragged in", t.until(lambda: t.shows()["editing"]), t.shows()["editing"])
+    t.click(t.shows()["wide"] - 14 - 18, t.shows()["bar_top"] + 20)
+    p.that("and another ends that", t.until(lambda: not t.shows()["editing"]), t.shows()["editing"])
+    t.key(apart.ESCAPE)
     for kind in ("letters", "agents"):
         press(t, kind, "Minimise")
         t.until(lambda: kind not in seen(t))  # noqa: B023

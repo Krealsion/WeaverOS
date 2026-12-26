@@ -142,7 +142,8 @@ def looked_up(p):
     import guest
     all_ = next(x for x in guest.parser()._actions if x.dest == "command").choices
     has = {line.replace(">", " ").strip().split("  ")[0] for line in words(t).splitlines()}
-    p.that("each word that the guest tool has is there", set(all_) - {"take-pass"} <= has, set(all_) - has)
+    # Neither is a word of the terminal's line: a pass is taken by an agent, and `map` is asked in the folder of a source.
+    p.that("each word that the guest tool has is there", set(all_) - {"take-pass", "map"} <= has, set(all_) - has)
     typed(t, "/")
     t.until(lambda: "find > |" in words(t))
     typed(t, "status")

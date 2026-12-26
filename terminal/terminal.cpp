@@ -221,7 +221,7 @@ Terminal::Terminal() {
   _grasp->boxes = [this](const Rectangle& room) { return lay_hands(room); };
   auto& over_hands = over_another.add<Places>(); // over what takes hold of a place
   _palette = &over_hands.add<Palette>();
-  over_hands.boxes = [this](const Rectangle&) { return std::vector<std::pair<Component*, Rectangle>>{{_palette, _palette_is.empty() ? Rectangle{-5000, -5000, 10, 10} : palette_box()}}; };
+  over_hands.boxes = [this](const Rectangle&) { return std::vector<std::pair<Component*, Rectangle>>{{_palette, !_edit || _palette_is.empty() ? Rectangle{-5000, -5000, 10, 10} : palette_box()}}; };
   _edit_bar = &root.add<Layout>().width(fill()).shown_when([this] { return _edit.has_value(); });
   auto& foot = root.add<Dressed>().horizontal().width(fill()).shown_when([this] { return _desk_bar->count() > 0; });
   edge(foot, Arrangement::foot_bar), _desk_bar = &foot;

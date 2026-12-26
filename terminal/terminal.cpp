@@ -598,6 +598,7 @@ void Terminal::update(double dt) {
   step(dt);
   look_at_windows(std::chrono::steady_clock::now());
   windows_end(dt);
+  keys_go_on();
   // The last of the further windows has gone while the first is put away: it rests from now on (window.cpp, goes_on).
   if (_updates >= 3 && is_away() && !Beside::any_up()) window_ways.hide = true;
 }

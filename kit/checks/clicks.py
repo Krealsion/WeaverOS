@@ -450,6 +450,13 @@ def of_a_row(p):
     t.key(apart.ENTER)
     p.that("and Enter in it puts that on the line, and does no more", t.until(lambda: p.line == "help") and own.stays(lambda: "joshua: " not in t.said(), 0.5), (p.line, t.said()[-200:]))
     t.clear()
+    if system.WINDOWS:  # the space bar chooses as Enter does, and it writes as well: that is no part of what stands on the line then
+        t.click(a[2], a[3], 3)
+        t.until(lambda: menu()[:1] == ["help"])
+        time.sleep(0.45)
+        t.at_once((2, "44 1 0 0"), (1, " "), (2, "44 0 0 0"))
+        p.that("the space bar does the same, and what it writes goes nowhere", t.until(lambda: p.line == "help") and own.stays(lambda: p.line == "help" and not menu(), 0.5), (p.line, menu()))
+        t.clear()
     spot = next(s for x in t.shows()["places"] if x["what"] == "letters" for s in x["spots"] if "The river" in s[0])
     t.click(spot[1], spot[2])
     t.until(lambda: p.page_of("shown"))

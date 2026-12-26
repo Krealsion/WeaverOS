@@ -38,6 +38,7 @@ void take_all_keys(bool panel);
 void mouse_goes_on();
 /// So with the keys while a menu is open: it does one of them in a step, and would lose the others that came in a slow one.
 void one_key_a_step(bool now);
+void keys_go_on(); ///< when a step is through: only then it is known whether the menu is still there
 /// Whether the click that is worked at now is the second of two, quickly after one another, in one place, and with no drag in
 /// either. By the clock of whoever clicked: how long a step takes, and how late it comes, has no part in it. Once for each pair.
 bool clicked_twice();

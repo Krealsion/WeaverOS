@@ -46,10 +46,15 @@ struct Waiting {
 std::deque<Waiting> keys_wait;
 std::deque<std::string> words_given;
 bool one_key = false, key_went = false;
+bool of_menu = false; ///< the key that went last was the menu's, and is still down
 bool key_has_to_wait(const SDL_Event& e) {
   const bool words = e.type == SDL_EVENT_TEXT_INPUT;
   if (!words && e.type != SDL_EVENT_KEY_DOWN && e.type != SDL_EVENT_KEY_UP) return false;
-  if (keys_wait.empty() && (!key_went || e.type == SDL_EVENT_KEY_UP)) return key_went = key_went || (one_key && e.type == SDL_EVENT_KEY_DOWN), false;
+  if (keys_wait.empty() && (!key_went || e.type != SDL_EVENT_KEY_DOWN)) {
+    if (words) return of_menu; // the space bar chooses in a menu, and writes too: that is for nobody, also when it comes a step later
+    of_menu = one_key && e.type == SDL_EVENT_KEY_DOWN;
+    return key_went = key_went || of_menu, false;
+  }
   if (keys_wait.size() < 1000) keys_wait.push_back({e, words && e.text.text ? e.text.text : ""});
   return true;
 }
@@ -73,7 +78,8 @@ bool clicked_twice() {
   return yes;
 }
 void one_key_a_step(bool now) { one_key = now; }
-void mouse_goes_on() {
+void keys_go_on() {
+  if (SDL_HasEvent(SDL_EVENT_KEY_DOWN)) return; // nobody has looked at the one before them: after a slow picture several steps are taken at once
   key_went = false;
   for (Waiting& w : std::exchange(keys_wait, {})) {
     if (w.e.type == SDL_EVENT_TEXT_INPUT) {
@@ -82,6 +88,8 @@ void mouse_goes_on() {
     }
     SDL_PushEvent(&w.e);
   }
+}
+void mouse_goes_on() {
   button_went = false;
   for (SDL_Event& e : std::exchange(mouse_waits, {})) SDL_PushEvent(&e); // each comes by the filter again, and may wait once more
 }

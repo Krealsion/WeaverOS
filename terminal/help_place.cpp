@@ -741,17 +741,14 @@ void Terminal::help_chosen(const std::string& id, bool by_mouse) {
   InPlace& in = _in[over_all];
   const std::string rest = id.substr(std::min(id.size(), id.find(':') + 1));
   _pages_old = true;
-  if (id.starts_with("quest:")) {
-    if (h.at == At::Board && by_mouse && in.chosen != id) return void((in.chosen = id, h.moved = true));
-    return open_quest(rest);
-  }
+  if (id.starts_with("quest:")) return open_quest(rest);
   if (id.starts_with("step:")) return void((h.step = std::size_t(std::atoi(rest.c_str())), h.on.clear(), h.writes = Writes::None, in.chosen = id));
   if (id.starts_with("word:")) return help_to(At::Word, rest);
   if (id == "line") {
     // Just as the row under it said: what it comes to is looked at once more by `enter`.
     const std::string line = trimmed(h.finder.text);
-    if (by_mouse && in.chosen != id) return void((in.chosen = id, h.moved = true));
     h.finder.set(""), close_help();
+    if (by_mouse) return put_by_hand(line, "", {}); // a click runs nothing: it stands on the line, and the row under it says what it does
     if (_front >= 0) to_front(-1);
     put(line, {"", "", line}), _put = {}, _row = resolved(), _changed = false;
     return enter();

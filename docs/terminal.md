@@ -287,6 +287,7 @@ deletes anything, but for a button that says so.
 | Decisions | opens it, with its answers |
 | Status | brings that application to the front, also from where it was put away |
 | Live | shows what can be done with that value. In the box that has it a click writes another one there, or makes a yes a no |
+| [Help](#help) | opens that quest or that word |
 
 | Key | What it does |
 |---|---|

@@ -339,6 +339,15 @@ def mouse(p):
     t.send(3, "%d %d -1" % (x, y + 400))
     p.that("after a click one stands on it, wherever the mouse is", t.until(lambda: is_ in words(t)) and own.stays(lambda: is_ in words(t), 0.4), words(t))
     p.that("a click tries the step", click(t, "Try it in the room") and t.until(lambda: "> 1 ✓ First see" in words(t)), words(t))
+    click(t, "Back")
+    t.until(lambda: "What do you want to be able to do?" in words(t))
+    typed(t, "status")
+    t.until(lambda: "find > status|" in words(t))
+    p.that("a click on what a line does puts it on yours, and runs nothing", click(t, "Enter does it on your line.") and t.until(lambda: t.shows()["line"] == "status" and not page(t)) and own.stays(lambda: "joshua: status" not in t.said(), 0.5), (t.shows()["line"], t.said()[-200:]))
+    t.clear()
+    t.key(F3)
+    t.until(lambda: "What do you want to be able to do?" in words(t))
+    p.that("one click opens a quest", click(t, "Before you press Enter") and t.until(lambda: "What do you want to be able to do?" not in words(t) and "Before you press Enter" in words(t)), words(t)[:300])
 
 
 def none(p):

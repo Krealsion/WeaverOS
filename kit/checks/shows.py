@@ -363,8 +363,8 @@ def finds(p):
     time.sleep(0.45)
     places = [x["what"] for x in t.shows()["places"]]
     t.send(1, "/")
-    for letter_ in "rix":  # on Linux both are real keys
-        t.presses(letter_) if system.WINDOWS else t.send(1, letter_)
+    for letter_ in "rix":
+        t.send(1, letter_)
     p.that("`/` in the letters does the same, and what is typed right behind it are the words", t.until(lambda: "find > rix|" in p.says()) and p.line == "", (p.says()[:200], p.line))
     t.key(BACKSPACE), t.send(1, "ver")
     p.that("which can be mended", t.until(lambda: "find > river|" in p.says() and "Letters (2 of 5)" in p.says()), p.says()[:200])

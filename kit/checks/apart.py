@@ -59,6 +59,21 @@ ENTER, ESCAPE, BACK, TAB, A, E, L, UP, CTRL, SHIFT = 40, 41, 42, 43, 4, 8, 15, 8
 D, W_KEY, DOWN, ALT = 7, 26, 81, 226
 
 
+LETTER_BY_LETTER = os.environ.get("WEAVEROS_CHECK_KEYS") == "each"  # longer words too: slower, and as somebody types them
+KEYS = {**{c: (4 + i, 0) for i, c in enumerate("abcdefghijklmnopqrstuvwxyz")}, **{c: (30 + i, 0) for i, c in enumerate("1234567890")}, **{c: (45 + i, 0) for i, c in enumerate("-=[]\\")},
+        **{c: (51 + i, 0) for i, c in enumerate(";'`,./")}, " ": (44, 0), **{c: (4 + i, 1) for i, c in enumerate("ABCDEFGHIJKLMNOPQRSTUVWXYZ")}, **{c: (30 + i, 1) for i, c in enumerate("!@#$%^&*()")},
+        **{c: (45 + i, 1) for i, c in enumerate("_+{}|")}, **{c: (51 + i, 1) for i, c in enumerate(":\"~<>?")}}  # a US keyboard's: which key, and whether with Shift
+
+
+def keyed(letter):
+    """What a keyboard says for it: Shift where it wants that, the key, which says no letter yet, and then what it writes. What no key
+    of it writes comes as words alone, as an input method gives them."""
+    code, shift = KEYS.get(letter, (0, 0))
+    if not code:
+        return [(1, letter)]
+    return [(2, "225 1 0 1")] * shift + [(2, "%d 1 0 %d" % (code, shift)), (1, letter), (2, "%d 0 0 %d" % (code, shift))] + [(2, "225 0 0 0")] * shift
+
+
 class _Data(C.Structure):
     _fields_ = [("what", C.c_void_p), ("size", W.DWORD), ("at", C.c_char_p)]
 
@@ -236,18 +251,16 @@ class Seat:
         return self.desktop.there.submit(find).result()
 
     def send(self, what, words):
-        w, data = self.ear(), words.encode("utf-8")
-        self.desktop.there.submit(lambda: u.SendMessageW(w, 0x4A, 0, C.byref(_Data(what, len(data), data)))).result()
+        """What the terminal takes from a check: 1 words, 2 a key, 3 the mouse, 4 and 5 which window has the keys. One letter alone
+        comes as a keyboard gives it, the key first and what it writes behind it: a fault that only a person had was not seen else."""
+        if what == 1 and (len(words) == 1 or LETTER_BY_LETTER):
+            return self.at_once(*(part for letter in words for part in keyed(letter)))
+        self.at_once((what, words))
 
     def at_once(self, *all_):
-        """Several of what `send` takes, one right behind the other: they come in one step, as what a person does in a slow one."""
+        """Several of these, one right behind the other: they come in one step, as what a person does in a slow one."""
         w, data = self.ear(), [(what, words.encode("utf-8")) for what, words in all_]
         self.desktop.there.submit(lambda: [u.SendMessageW(w, 0x4A, 0, C.byref(_Data(what, len(d), d))) for what, d in data]).result()
-
-    def presses(self, letter):
-        """A letter as a keyboard gives it: the key first, which says no letter yet, and what it writes right behind it."""
-        code = 4 + ord(letter) - ord("a")
-        self.send(2, "%d 1 0 0" % code), self.send(1, letter), self.send(2, "%d 0 0 0" % code)
 
     def key(self, code, *with_, again=0, up=True):
         """A key down and up, with others held; `again`: it repeats so often, as one that is held does."""

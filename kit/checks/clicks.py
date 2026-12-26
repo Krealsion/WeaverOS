@@ -476,7 +476,7 @@ def by_letter(p):
     t = p.begin()
     show = lambda: t.key(44 if system.WINDOWS else "space", apart.CTRL)  # noqa: E731
     takes = lambda: t.shows()["takes"]  # noqa: E731
-    press = t.presses if system.WINDOWS else lambda letter: t.send(1, letter)  # there each is a real key
+    press = lambda letter: t.send(1, letter)  # noqa: E731
     named = lambda line, where: next((x[0] for x in takes() if x[1] == line and x[2] == where), "")  # noqa: E731
     p.s.guest("post", "joshua", "Look with `who ada`, and then `apps`.", who="ada")
     t.until(lambda: "and then" in t.said() and [x for x in p.named() if x[1] == "apps"])

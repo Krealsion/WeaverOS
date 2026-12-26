@@ -438,20 +438,20 @@ void Terminal::place_hears(int place, const std::vector<Stroke>& came) {
     if ((s.key == Key::Enter || s.key == Key::PadEnter) && talks) {
       return in.chosen == earlier ? choose_row(place, earlier) : in.view->write({strokes.begin() + (&s - strokes.data()) + 1, strokes.end()}), void(_pages_old = true);
     }
-    if ((s.key == Key::Enter || s.key == Key::PadEnter) && !in.chosen.empty()) return open_row(place, std::string(in.chosen));
+    if ((s.key == Key::Enter || s.key == Key::PadEnter) && !in.chosen.empty()) return in.next.assign(strokes.begin() + (&s - strokes.data()) + 1, strokes.end()), open_row(place, std::string(in.chosen));
     const auto has = [&](const PageRow& r) { return std::ranges::contains(r.deeds, small(s.typed), &Deed::mark); };
     if (talks && !s.typed.empty() && a_sentence(place, s, std::ranges::any_of(page.rows, [&](const PageRow& r) { return r.id == in.chosen && (has(r) || std::ranges::any_of(r.talk, has)); }))) {
       if (!page.own.to.empty()) return in.view->write({strokes.begin() + (&s - strokes.data()) + 1, strokes.end()});
       continue;
     }
     if (s.typed.size() != 1) continue;
-    if (talks) in.next.assign(strokes.begin() + (&s - strokes.data()) + 1, strokes.end()); // one letter does one thing, in each step
+    in.next.assign(strokes.begin() + (&s - strokes.data()) + 1, strokes.end()); // one letter does one thing, in each step: what comes of it may be another place
     // What came under the finger just now was not meant: the key was on its way before it stood there.
     // But what was just answered can be taken back at once.
     const std::string mark = small(s.typed);
     // Nor is `i` ever lost: the letters after it would each do something else.
     if (talks && s.typed == "I") return; // nobody holds Shift for a key: so a sentence begins
-    if (mark == "i" && !page.own.to.empty()) return in.view->write(talks ? std::exchange(in.next, {}) : std::vector<Stroke>(strokes.begin() + (&s - strokes.data()) + 1, strokes.end())), void(_pages_old = true);
+    if (mark == "i" && !page.own.to.empty()) return in.view->write(std::exchange(in.next, {})), void(_pages_old = true);
     if (Clock::now() - in.changed < unread && mark != "u") return;
     if (Clock::now() - in.asked < unread && mark >= "a" && mark <= "h") return;
     const bool just_answered = Clock::now() - in.answered < unread && mark != "u";

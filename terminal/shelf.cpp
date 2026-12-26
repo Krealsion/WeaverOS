@@ -8,6 +8,7 @@
 #include <zengine/assets.hpp>
 
 #include <algorithm>
+#include <chrono>
 #include <format>
 
 namespace terminal {
@@ -37,7 +38,7 @@ namespace {
 class Tile : public Layout {
   bool takes_focus() const override { return false; }
 };
-constexpr double before_it_hears = 0.6; ///< seconds in which it takes no key, as whoever opened it may be typing already
+constexpr double before_it_hears = 0.6; ///< seconds in which it puts nothing in, as whoever opened it may be typing already
 }
 
 Shelf::Shelf() {
@@ -96,7 +97,11 @@ void Shelf::choose(int which) {
   _waits = true, _why.clear();
 }
 
-void Shelf::update(double dt) {
+void Shelf::update(double) {
+  // By the clock: where steps take long it would hear nothing for longer.
+  const auto now = std::chrono::steady_clock::now();
+  const double dt = _stepped == std::chrono::steady_clock::time_point{} ? 0 : std::clamp(std::chrono::duration<double>(now - _stepped).count(), 0.0, 1.0);
+  _stepped = now;
   Terminal* t = below<Terminal>();
   if (!t) return;
   _first = t->is_new();
@@ -108,15 +113,17 @@ void Shelf::update(double dt) {
   }
   window_ways.on_top = t->on_top();
   if (t->to_hide()) window_ways.hide = true;
-  const bool cut = _card->box().height > height() - 8;
-  if (cut && _k > 0.6 * larger()) return lay_out(_k * 0.95); // all of it is to be read, however low the window is
+  const double tall = _card->box().height;
+  const bool cut = tall > height() - 8;
   const int n = int(_all.size());
-  if (n == 0 || (input.pressed(Key::Escape) && _shown_for > before_it_hears)) return t->card.clear(), pop();
+  if (n == 0 || input.pressed(Key::Escape)) return t->card.clear(), pop();
   if (_waits) _shown_for = std::max(_shown_for, before_it_hears + 0.01); // Escape goes back to the terminal, where what comes of it is said as well
   else if (input.pressed(Key::Right) || input.pressed(Key::Tab)) _at = (_at + 1) % n, _why.clear();
   if (!_waits && input.pressed(Key::Left)) _at = (_at + n - 1) % n, _why.clear();
   t->card = root.find("question")->words() + " | " + _all[std::size_t(_at)].name + " | " + root.find("answer")->words() + (_shown_for > before_it_hears ? "" : " (waits)") + (cut ? " (cut off)" : "");
   if ((input.pressed(Key::Enter) || input.pressed(Key::PadEnter)) && t->enter_counts()) choose(_at);
+  // All of it is to be read, however low the window is. After the keys of this step, or they would be nobody's.
+  if (cut && _k > 0.6 * larger()) lay_out(std::max(0.6 * larger(), _k * std::clamp((height() - 8) / tall, 0.6, 0.95)));
 }
 
 void Shelf::draw(Graphics& g) {

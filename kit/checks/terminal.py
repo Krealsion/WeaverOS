@@ -511,6 +511,10 @@ def fresh(p):
         t.key(apart.ESCAPE), t.until(lambda: not t.shows()["card"])
         with open(os.path.join(p.data, "config.txt"), "w", encoding="utf-8") as f:  # as low as it is on a laptop's screen that Windows enlarges
             f.write("height = 27\n")
+        t.enter("begin", "begin")
+        t.until(lambda: "What you can have" in t.shows()["card"])
+        t.key(apart.ESCAPE)
+        p.that("Escape closes it in its first moment too, while it makes itself smaller for a low window", t.until(lambda: not t.shows()["card"], 3), t.shows()["card"])
         t.enter("begin", "begin"), card(p, "What you can have"), time.sleep(0.5)
         p.that("and all of the card is to be read in a low window too", "What you can have" in t.shows()["card"] and "cut off" not in t.shows()["card"], t.shows())
         t.key(apart.ESCAPE), t.until(lambda: not t.shows()["card"])

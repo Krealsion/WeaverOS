@@ -38,6 +38,7 @@ private:
   double _k = 1;
   bool _waits = false; ///< for the one that was chosen
   std::string _why;    ///< it did not open
+  std::chrono::steady_clock::time_point _stepped{};
   double _shown_for = 0; ///< seconds it has been in sight
   int _came_up = 0;
   bool _first = true; ///< right after the first questions

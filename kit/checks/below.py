@@ -255,6 +255,7 @@ def whole(p):
     p.that("a large one, that leaves an edge of the desk, is the desk's: one press puts all of it away", t.until(lambda: p.order() == [], 3), p.order())
     p.key()
     p.that("and one brings it back", p.lies("one", "two", "desk", seconds=3), p.order())
+    p.that("Windows' taskbar steps back for each of them, and with it from the bar at the foot", t.until(lambda: sorted(t.shows()["without_taskbar"]) == sorted([one, p.handle("two")])), (t.shows()["without_taskbar"], one, p.handle("two")))
     t.put_window(one, x1 + 40, y1 + 40, 400, 300)
     p.has_keys("one")
     t.until(lambda: p.box("one")[0] == x1 + 40)
@@ -262,6 +263,8 @@ def whole(p):
     p.that("one beside the desk goes with it", t.until(lambda: p.order() == []), p.order())
     p.key()
     p.that("and comes with it", t.until(lambda: sorted(p.order()) == ["desk", "one", "two"] and p.order()[-1] == "desk"), p.order())
+    if len(p.screens()) > 1:
+        p.that("and that one's screen keeps its taskbar", t.until(lambda: t.shows()["without_taskbar"] == [p.handle("two")]), (t.shows()["without_taskbar"], p.handle("two")))
     # A session that is long at something, as one that loads a game: whoever presses the key does not wait for it.
     trial.suspend(p.pid, True)
     try:

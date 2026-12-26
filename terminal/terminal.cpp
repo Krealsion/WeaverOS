@@ -2116,6 +2116,9 @@ void Terminal::write_told() {
   walk(walk, root);
   all["clicked"] = std::move(clicked);
   all["desk_bar"] = std::move(desk), all["bar_top"] = _desk_bar->count() ? _desk_bar->box().y : height();
+  Kept without(Kept::List{});
+  for (const Layers::Window w : _panel->layers().without_taskbar()) without.push(std::int64_t(w));
+  all["without_taskbar"] = std::move(without);
   Kept lines(Kept::List{});
   for (const Arrangement::Line& l : _lines) {
     Kept one(Kept::Map{});

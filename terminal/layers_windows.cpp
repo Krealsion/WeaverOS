@@ -6,12 +6,19 @@
 #include <windows.h>
 
 #include <dwmapi.h>
+#include <shobjidl.h>
 
 #include <algorithm>
+#include <chrono>
+#include <condition_variable>
+#include <deque>
 #include <iterator>
 #include <map>
+#include <mutex>
+#include <set>
 #include <ranges>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -66,6 +73,45 @@ void ask(HWND w, HWND after) {
 }
 bool is_done(HWND w, HWND after) { return ::IsWindowVisible(w) && by_itself(w) && next_above(w) == (after == HWND_TOP ? nullptr : after); }
 bool is_mine(HWND w) { return process_of(w) == ::GetCurrentProcessId(); }
+
+/// Windows' taskbar lies over all windows, and steps back while one has the keys that fills its screen, or is marked as one that
+/// does. It is another program's, which may be busy: it is told by a thread of its own, and nobody waits.
+class Taskbar {
+public:
+  void step_back_for(HWND w, bool yes) {
+    if (!_) std::thread(tell, _ = std::make_shared<Shared>()).detach();
+    const std::lock_guard lock(_->m);
+    _->to_say.emplace_back(w, yes), _->wakes.notify_all();
+  }
+  /// What was to be said is said, or a moment is over.
+  ~Taskbar() {
+    if (!_) return;
+    std::unique_lock lock(_->m);
+    (void)_->wakes.wait_for(lock, std::chrono::milliseconds(300), [&] { return _->to_say.empty(); });
+    _->over = true, _->wakes.notify_all();
+  }
+
+private:
+  struct Shared {
+    std::mutex m;
+    std::condition_variable wakes;
+    std::deque<std::pair<HWND, bool>> to_say;
+    bool over = false;
+  };
+  static void tell(std::shared_ptr<Shared> s) {
+    (void)::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE); // as the taskbar's object wants it
+    ITaskbarList2* bar = nullptr;
+    if (FAILED(::CoCreateInstance(CLSID_TaskbarList, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&bar))) || FAILED(bar->HrInit())) bar = nullptr;
+    for (std::unique_lock lock(s->m); s->wakes.wait(lock, [&] { return s->over || !s->to_say.empty(); }), !s->over;) {
+      const auto [w, yes] = s->to_say.front();
+      lock.unlock();
+      if (bar) (void)bar->MarkFullscreenWindow(w, yes);
+      lock.lock();
+      s->to_say.pop_front(), s->wakes.notify_all();
+    }
+  }
+  std::shared_ptr<Shared> _;
+};
 } // namespace
 
 struct Layers::Impl {
@@ -76,7 +122,7 @@ struct Layers::Impl {
   HWND desk = nullptr, heard = nullptr;
   WNDPROC before = nullptr;
   DWORD session = 0;
-  HWINEVENTHOOK hook = nullptr, minimised = nullptr, fronts = nullptr;
+  HWINEVENTHOOK hook = nullptr, minimised = nullptr, fronts = nullptr, moves = nullptr;
   int lifts = 0;               ///< it is this that moves the desk now, and nobody else may
   std::vector<HWND> with_it;   ///< put away together with the desk, the one on top first
   std::map<HWND, ULONGLONG> shown; ///< and there again, since when: that they are is said a little later, and is no news
@@ -88,6 +134,21 @@ struct Layers::Impl {
   zen::Color ground, text;
   bool coloured = false;
   int came_and_went = 0;
+  std::set<HWND> fills; ///< the taskbar steps back for these
+  Taskbar taskbar;
+  /// Those on the desk's own screen, while there is a desk to be seen.
+  void tend_taskbar() {
+    std::set<HWND> now;
+    if (desk && ::IsWindowVisible(desk))
+      for (const HWND w : ours())
+        if (::MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST) == ::MonitorFromWindow(desk, MONITOR_DEFAULTTONEAREST)) now.insert(w);
+    const auto says = [&](const std::set<HWND>& which, const std::set<HWND>& not_these, bool yes) {
+      for (const HWND w : which)
+        if (!not_these.contains(w) && ::IsWindow(w) && !tried) taskbar.step_back_for(w, yes); // a check's windows are on a desktop that has none
+    };
+    says(now, fills, true), says(fills, now, false);
+    fills = std::move(now);
+  }
 
   HWND front() const { return tried ? given : ::GetForegroundWindow(); }
   /// This program's, also of another that runs it (`--run`), and the session's.
@@ -193,9 +254,9 @@ struct Layers::Impl {
 
   static void CALLBACK hear_of(HWINEVENTHOOK, DWORD what, HWND w, LONG object, LONG child, DWORD, DWORD) {
     if (!the || !w || object != OBJID_WINDOW || child != CHILDID_SELF || (what != EVENT_OBJECT_DESTROY && ::GetAncestor(w, GA_ROOT) != w)) return;
-    if (what == EVENT_SYSTEM_FOREGROUND) return the->news ? the->news() : void(); // from one game to another nothing happens in this window
+    if (what == EVENT_SYSTEM_FOREGROUND || what == EVENT_SYSTEM_MOVESIZEEND) return the->tend_taskbar(), the->news ? the->news() : void(); // from one game to another nothing happens in this window
     if (what == EVENT_OBJECT_CREATE) return the->dress(w); // before it can be seen
-    if (what == EVENT_OBJECT_SHOW) the->dress(w), the->came(w); // once more, as SDL has the system's dark or light by then
+    if (what == EVENT_OBJECT_SHOW) the->dress(w), the->came(w), the->tend_taskbar(); // once more, as SDL has the system's dark or light by then
     ++the->came_and_went;
     if (the->news) the->news();
   }
@@ -227,10 +288,12 @@ struct Layers::Impl {
 Layers::Layers(bool tried, std::function<void()> news) : _(std::make_unique<Impl>()) { 
   _->tried = tried, _->news = std::move(news), Impl::the = _.get();
   _->fronts = ::SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, nullptr, Impl::hear_of, 0, 0, WINEVENT_OUTOFCONTEXT);
+  _->moves = ::SetWinEventHook(EVENT_SYSTEM_MOVESIZEEND, EVENT_SYSTEM_MOVESIZEEND, nullptr, Impl::hear_of, 0, 0, WINEVENT_OUTOFCONTEXT);
 }
 Layers::~Layers() {
-  for (const HWINEVENTHOOK h : {_->hook, _->minimised, _->fronts})
+  for (const HWINEVENTHOOK h : {_->hook, _->minimised, _->fronts, _->moves})
     if (h) ::UnhookWinEvent(h);
+  _->desk = nullptr, _->tend_taskbar();
   // Nobody would bring them back: they are there again, and in nobody's way.
   for (const HWND w : _->with_it)
     if (process_of(w) != ::GetCurrentProcessId()) ::SetWindowPos(w, HWND_BOTTOM, 0, 0, 0, 0, stays | SWP_SHOWWINDOW | SWP_ASYNCWINDOWPOS);
@@ -242,6 +305,7 @@ void Layers::desk(void* window) {
   const HWND w = static_cast<HWND>(window);
   _->desk = w;
   if (w && _->heard != w) _->heard = w, _->before = reinterpret_cast<WNDPROC>(::SetWindowLongPtrW(w, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(Impl::hear)));
+  if (!w) _->tend_taskbar();
 }
 bool Layers::is_desk() const { return _->desk != nullptr; }
 
@@ -256,7 +320,7 @@ void Layers::session(unsigned long process) {
   _->dress_all(), ++_->came_and_went;
 }
 
-void Layers::fetch() { _->fetch(); }
+void Layers::fetch() { _->fetch(), _->tend_taskbar(); }
 void Layers::put_away() {
   const Quiet quiet;
   const std::vector<HWND> before = std::exchange(_->with_it, _->ours());
@@ -277,6 +341,11 @@ bool Layers::awaiting() const { return _->awaits(); }
 void Layers::colours(const zen::Color& ground, const zen::Color& text) {
   _->ground = ground, _->text = text, _->coloured = true;
   _->dress_all();
+}
+std::vector<Layers::Window> Layers::without_taskbar() const {
+  std::vector<Window> out;
+  for (const HWND w : _->fills) out.push_back(reinterpret_cast<Window>(w));
+  return out;
 }
 int Layers::news() const { return _->came_and_went; }
 bool Layers::is_down(Window w) const {

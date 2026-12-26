@@ -13,11 +13,13 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <vector>
 
 namespace terminal {
 
 class Layers {
 public:
+  using Window = std::uintptr_t; ///< a window's number, as the system has it, whichever program it is of
   /// `tried`: by a check, on a desktop where no window ever has the keys: who has them is what was last given them here.
   explicit Layers(bool tried, std::function<void()> news);
   ~Layers();
@@ -39,9 +41,11 @@ public:
   bool awaiting() const; ///< and nothing was typed or clicked here since
   /// The frames of the session's windows are in these from now on, as this program's own are.
   void colours(const zen::Color& ground, const zen::Color& text);
+  /// Those of ours that Windows' taskbar steps back for while they have the keys, as it does for the desk itself: it would
+  /// come up over the desk's foot else.
+  std::vector<Window> without_taskbar() const;
   int news() const; ///< goes up when one of the session's windows came, went, or was shown or hidden
 
-  using Window = std::uintptr_t; ///< a window's number, as the system has it, whichever program it is of
   /// The one with the keys. While a click in the desk is worked at, the one that had them until then.
   Window with_keys();
   void forward(Window w); ///< over all others, with the keys

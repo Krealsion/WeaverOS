@@ -29,6 +29,16 @@ void draw_title(Graphics& g, const Theme& t, const Rectangle& box, double tall, 
   if (live || lit || !look().parted) g.fill_rectangle({box.x, y, box.width, live || lit ? 2.0 : 1.0}, live ? look().ask : lit ? t.accent : t.line);
 }
 
+void draw_wheel(Graphics& g, Vector2 c, double size, double thick, Color ink, Color ground) {
+  const double r = size * 0.62;
+  for (int i = 0; i < 8; ++i) {
+    const double a = 3.14159265 / 4 * i;
+    g.draw_line({c.x + std::cos(a) * r * 0.62, c.y + std::sin(a) * r * 0.62}, {c.x + std::cos(a) * r, c.y + std::sin(a) * r}, ink, thick * 1.7);
+  }
+  g.fill_circle(c, r * 0.72, ink);
+  g.fill_circle(c, r * 0.34, ground);
+}
+
 /// One of them. It has all of the title's height to be hit, and more room to its sides than its sign takes.
 class TitleSign : public Component {
 public:
@@ -70,17 +80,10 @@ protected:
       } else g.draw_rectangle({x0, y0, s, s}, ink, thick, 1);
       break;
     case TitleDeed::Sign::Close: g.draw_line({x0, y0}, {x1, y1}, ink, thick), g.draw_line({x1, y0}, {x0, y1}, ink, thick); break;
-    case TitleDeed::Sign::Settings: { // a wheel with teeth
-      const double r = s * 0.62;
-      for (int i = 0; i < 8; ++i) {
-        const double a = 3.14159265 / 4 * i;
-        g.draw_line({c.x + std::cos(a) * r * 0.62, c.y + std::sin(a) * r * 0.62}, {c.x + std::cos(a) * r, c.y + std::sin(a) * r}, ink, thick * 1.7);
-      }
-      g.fill_circle({double(c.x), double(c.y)}, r * 0.72, ink);
-      g.fill_circle({double(c.x), double(c.y)}, r * 0.34, _in._buttons ? t.raised.mixed(look().hover, _warm) : look().title.mixed(look().hover, _warm));
+    case TitleDeed::Sign::Settings:
+      draw_wheel(g, c, s, thick, ink, (_in._buttons ? t.raised : look().title).mixed(look().hover, _warm));
       if (_d.on && _d.on()) g.fill_rectangle({x0 - 1, box().bottom() - 3, s + 2, 2}, t.accent);
       break;
-    }
     }
   }
 

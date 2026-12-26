@@ -31,6 +31,9 @@ double title_tall(double text_size, double row);
 /// The ground of a title: `box` is all of what it stands over. `lit`: the keys are there.
 void draw_title(zen::Graphics& g, const zen::Theme& t, const zen::Rectangle& box, double tall, bool lit, bool live, bool alone);
 
+/// The wheel with teeth that stands for settings, wherever it stands: its middle, how large it is, and what it lies on.
+void draw_wheel(zen::Graphics& g, zen::Vector2 c, double size, double thick, zen::Color ink, zen::Color ground);
+
 /// The signs, in a row at the right end. They belong to who draws the title, and are laid out over it.
 class TitleSigns : public zen::Layout {
 public:

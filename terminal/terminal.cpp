@@ -2233,6 +2233,7 @@ void Terminal::write_told() {
       Kept one(Kept::Map{});
       one["id"] = item->thing().id, one["name"] = item->thing().name, one["count"] = item->thing().count, one["mark"] = item->mark(), one["down"] = item->thing().down, one["front"] = item->thing().front;
       one["x"] = b.center().x, one["y"] = b.center().y, one["wide"] = b.width, one["tall"] = b.height;
+      if (const Rectangle w = item->wheel(); w.width > 0) one["wheel"] = Kept::List{Kept(w.center().x), Kept(w.center().y)};
       desk.push(std::move(one));
     }
   // All that can be clicked but where one types, and whether Tab would end at it: none of it may (head_word.hpp).

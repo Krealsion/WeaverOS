@@ -474,6 +474,15 @@ def bar(p):
     press("ticks")
     p.that("and comes back from there", t.until(lambda: items()[named["ticks"]] == (False, True)) and p.order()[0] == "ticks", (p.order(), items()))
 
+    wheel = lambda name: next(x for x in t.shows()["desk_bar"] if x["name"] == named[name]).get("wheel")  # noqa: E731
+    at = next(x for x in t.shows()["desk_bar"] if x["name"] == named["one"])
+    t.point(at["x"], at["y"])
+    p.that("the one under the mouse has the sign of its settings, and no other", t.until(lambda: wheel("one")) and not wheel("ticks"), t.shows()["desk_bar"])
+    was = items(), p.order()
+    p.clicked(*[round(x) for x in wheel("one")])
+    p.that("which shows what can be set of it, and leaves its window where it is", t.until(lambda: any(x["what"] == "live" for x in t.shows()["places"]) and "Live: one" in t.shows()["row"] + str(t.shows()["places"])) and items()[named["one"]][0] == was[0][named["one"]][0], (items(), was, t.shows()["places"]))
+    t.key(apart.ESCAPE), t.until(lambda: t.shows()["at"] == "you")
+
     def row(name):
         """One click on its row in Status."""
         at = next(s for x in t.shows()["places"] if x["what"] == "status" for s in x["spots"] if s[0].split()[:2] == ["\u00b7", name] or s[0].split()[:1] == [name])

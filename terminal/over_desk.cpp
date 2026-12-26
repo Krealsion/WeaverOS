@@ -75,6 +75,7 @@ std::vector<OpenThing> Terminal::open_applications() {
     t.front = !t.down && t.id == front;
     t.forward = [this, piece = w.piece] { bring_app(piece); };
     t.put_down = [this, piece = w.piece] { drive_app(piece, "put-away"); };
+    t.settings = [this, piece = w.piece] { live(piece); };
     out.push_back(std::move(t));
   }
   return out;

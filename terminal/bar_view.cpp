@@ -1,5 +1,8 @@
 #include "bar_view.hpp"
 #include "look.hpp"
+#include "title.hpp"
+
+#include <zengine/ui/interface.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -26,8 +29,15 @@ std::string first_of(const std::string& s, double most) {
 BarItem::BarItem(OpenThing thing, std::string mark, std::function<bool()> in_front) : _t(std::move(thing)), _mark(std::move(mark)), _in_front(std::move(in_front)) {
   on_click([this] {
     const OpenThing t = _t; // the bar may be another once it is done
+    if (_on_wheel) return t.settings();
     press(t, _was_front);
   });
+  if (_t.settings) tooltip(Words(std::function<std::string()>([this] { return ui() && wheel().contains(ui()->mouse()) ? "What can be set of " + _t.name : std::string(); })));
+}
+Rectangle BarItem::wheel() const {
+  if (!_t.settings || !(hovered() || held())) return {};
+  const double wide = std::round(theme().text_size * 1.7);
+  return {box().right() - wide, box().y, wide, box().height};
 }
 std::string BarItem::words() const { return (_mark.empty() ? "" : "[" + _mark + "] ") + _t.name + (_t.count.empty() ? "" : " " + _t.count) + (_t.down ? ", minimised" : _t.front ? ", in front" : ""); }
 
@@ -57,7 +67,12 @@ void BarItem::draw(Graphics& g) {
     const auto fixed = g.font(mono);
     g.draw_text(_mark, {x, y}, size, t.faint), x += w * (letters_of(_mark) + 1);
   }
-  const double room = (box().right() - x) / w - 1 - (_t.count.empty() ? 0 : letters_of(_t.count) + 1);
+  const Rectangle set = wheel();
+  if (set.width > 0) {
+    const bool over = ui() && set.contains(ui()->mouse());
+    draw_wheel(g, {std::round(set.center().x), std::round(set.center().y)}, std::round(size * 0.66), std::max(1.0, size / 11), over ? t.text : t.faint, ground.mixed(look().hover, _warm));
+  }
+  const double room = (box().right() - set.width - x) / w - (set.width > 0 ? 0 : 1) - (_t.count.empty() ? 0 : letters_of(_t.count) + 1);
   const std::string name = first_of(_t.name, std::max(3.0, room));
   {
     const auto fixed = g.font(_t.down ? mono : bold);

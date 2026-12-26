@@ -76,6 +76,7 @@ void Terminal::what_the_widget_has() {
 void Terminal::find_letters(std::vector<Stroke> next) {
   if (!(_shown.open && _shown.is.what == What::Letters)) {
     what_the_widget_has(), _shown.wants = ToShow{.what = What::Letters}, _shown.finds = true, open_shown(), _shown.finder.set("");
+    if (!_in.contains(over_all)) return void(_shown.finds = false);
     _box.mine.whole = false, ask_for_letters("");
   }
   _shown.finds = true, _pages_old = true, _in[over_all].next = std::move(next);

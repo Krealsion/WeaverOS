@@ -38,14 +38,14 @@ public:
   PutDown put_down(loom::Switchboard& bus, loom::WeaveId id, std::string_view name);
 
   struct PickUp {
-    enum class Was { PickedUp, NothingKept, Refused, Failed } was = Was::Failed;
+    enum class Was { PickedUp, NothingKept, Refused, Fell, Failed } was = Was::Failed; ///< Fell: over what it was given back
     std::size_t bytes = 0;
     std::filesystem::path aside; ///< where refused bytes were moved, or the old ones kept after an upgrade
     bool upgraded = false;       ///< picked up after the weave's upgrade made it the new shape
     std::string words;           ///< what happened, said for a log
   };
   /// Give the weave the state last put down for that name. When there is none, or the gate
-  /// refuses it, the weave keeps the state it was loaded with. What is kept and cannot be read is moved
+  /// refuses it, or the weave falls over it, it keeps the state it was loaded with. What is kept and cannot be read is moved
   /// aside before anything is put down for that name again, or stays, and then nothing is.
   PickUp pick_up(loom::Switchboard& bus, loom::WeaveId id, std::string_view name);
 
@@ -58,6 +58,10 @@ public:
   /// As above, with the upgrade the weave's library exports (`LIVING_UPGRADE`), if it has one.
   PickUp pick_up(loom::Switchboard& bus, loom::WeaveId id, std::string_view name,
                  const std::filesystem::path& library);
+
+  /// What a weave kept, and falls over as it is given back: into a file beside its own, `.refused-<when>`, which is said, and its own
+  /// goes. Empty when it could not be written; then its own stays.
+  std::filesystem::path set_aside(std::string_view name, std::string_view bytes);
 
   /// What this name kept was taken away or is another now, by somebody else than this.
   void forget(std::string_view name);

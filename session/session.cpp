@@ -865,8 +865,13 @@ bool Session::reload(const std::string& name, const std::string& path, loom::Mai
   };
   const double from = now_ms();
   asking_for(owner, fresh, file, coming ? file.parent_path() / "assets" : p->assets_folder);
-  const loom::ReloadResult r = _kernel->reload_from(name, utf8(fresh));
-  say_policy_notes();
+  const bool another = loom::file_content_id_or_empty(utf8(fresh)) != loom::file_content_id_or_empty(utf8(before));
+  Renewed made = renew(name, fresh);
+  loom::ReloadResult& r = made.is;
+  // Newer code that falls over what the one before kept does not take its place. The same code can do no better a second time: it
+  // begins without that.
+  std::string without;
+  if (made.fell && !another) r.reloaded = true, without = set_aside(name, *made.fell);
   if (!r.reloaded && _undecided && _undecided->artifact == name) {
     // The new code waits for the person; the old goes on meanwhile, as it was.
     fs::remove(fresh, bad);
@@ -882,10 +887,17 @@ bool Session::reload(const std::string& name, const std::string& path, loom::Mai
   if (!r.reloaded) {
     // Loom puts new code behind a weave in place only when both hear the same messages. A piece
     // that now hears others comes back as another weave, and what it keeps goes over by hand.
-    const zen::msg::Held held = zen::held_by(_bus, p->id);
+    zen::msg::Held held;
+    try {
+      if (!made.fell) held = zen::held_by(_bus, p->id);
+      else if (const auto was = loom::admit(loom::parse(*made.fell), loom::schema_of<zen::msg::Held>()); was.ok()) held = loom::from_value<zen::msg::Held>(was.value());
+    } catch (const std::exception&) { // it says no more what it kept
+    }
     _kernel->unload(name);
     const std::string role = piece_role_prefix + name;
-    loom::LoadResult l = _kernel->load(name, utf8(fresh), role);
+    loom::LoadResult l;
+    l.ok = false, l.error = r.error;
+    if (!made.fell) l = _kernel->load(name, utf8(fresh), role);
     say_policy_notes();
     if (l.ok && !begins(l.id)) _kernel->unload(name), l.ok = false, l.error = another_zengine;
     std::string failed;
@@ -942,6 +954,7 @@ bool Session::reload(const std::string& name, const std::string& path, loom::Mai
   const std::string came = coming ? came_in(name) : "";
   if (told) remember_pieces(); // from now on it is loaded from there, after a restart too
   if (before != fresh) fs::remove(before, bad);
+  if (!without.empty()) return *words = without, note(name, without, true), true;
   *words = !came.empty() ? came : std::format("new code is running in '{}' ({:.0f} ms{})", name, now_ms() - from,
                        r.reloaded ? ", in place" : ", as a new weave with what it kept");
   note(name, *words, false);
@@ -1070,7 +1083,7 @@ bool Session::load_weave(const msg::LoadWeave& m, const std::string& owner, std:
   drop_absent(m.name);
   w->id = r.id, w->boxed = is_boxed(w->running);
   const Held::PickUp up = _held.pick_up(_bus, w->id, w->name, w->running); // its library may upgrade an older shape
-  note(m.name, without_name(up.words, m.name), up.was == Held::PickUp::Was::Refused || up.was == Held::PickUp::Was::Failed);
+  note(m.name, without_name(up.words, m.name), up.was != Held::PickUp::Was::PickedUp && up.was != Held::PickUp::Was::NothingKept);
   _weaves.push_back(std::move(w));
   regrant(_weaves.back()->id), regrant_guests();
   weave_begins(*_weaves.back());
@@ -1115,8 +1128,9 @@ bool Session::reload_weave(Service& w, const std::string& path, std::string* wor
   }
   const std::string kernel_name = "weave." + w.name;
   asking_for(owner, {}, {}, {});
-  const loom::ReloadResult r = _kernel->reload_from(kernel_name, utf8(fresh));
-  say_policy_notes();
+  Renewed made = renew(kernel_name, fresh);
+  loom::ReloadResult& r = made.is;
+  if (made.fell) r.reloaded = true; // it is in place, and has only not what the one before kept
   if (!r.reloaded && _undecided && _undecided->artifact == kernel_name) {
     fs::remove(fresh, bad);
     Request held;
@@ -1138,7 +1152,8 @@ bool Session::reload_weave(Service& w, const std::string& path, std::string* wor
     weave_begins(w);
     taken();
     *words = std::format("new code is running in the weave '{}', in place", w.name);
-    note(w.name, *words, false);
+    if (made.fell) *words += "; " + set_aside(w.name, *made.fell);
+    note(w.name, *words, made.fell.has_value());
     return true;
   }
   // Its state or what it hears changed: it comes back as a new weave, given what it kept through
@@ -1179,7 +1194,7 @@ bool Session::reload_weave(Service& w, const std::string& path, std::string* wor
   fs::remove(before, bad);
   taken();
   *words = std::format("new code is running in the weave '{}', as a new weave; {}", w.name, up.words);
-  note(w.name, *words, up.was == Held::PickUp::Was::Refused);
+  note(w.name, *words, up.was == Held::PickUp::Was::Refused || up.was == Held::PickUp::Was::Fell);
   return true;
 }
 
@@ -1231,8 +1246,8 @@ void Session::pick_up_waiting() {
     const Held::PickUp got = _held.pick_up(_bus, p->id, p->name);
     // What it kept has the folder in it that its files were in then, which is another after an upgrade. Said again, as
     // after new code, it looks where they are.
-    if (got.was == Held::PickUp::Was::PickedUp && !p->boxed) begin(*p, nullptr);
-    note(p->name, without_name(got.words, p->name), got.was == Held::PickUp::Was::Refused || got.was == Held::PickUp::Was::Failed);
+    if (got.was == Held::PickUp::Was::PickedUp ? !p->boxed : got.was == Held::PickUp::Was::Fell) begin(*p, nullptr); // one that fell was made anew
+    note(p->name, without_name(got.words, p->name), got.was != Held::PickUp::Was::PickedUp && got.was != Held::PickUp::Was::NothingKept);
     p->fresh = true;
   }
 }

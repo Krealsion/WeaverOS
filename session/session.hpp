@@ -744,7 +744,17 @@ private:
   bool folder_allowed(const std::string& artifact, const std::string& folder, const fs::path& library) const;
   void asking_for(const std::string& owner, const fs::path& copy, const fs::path& library, const fs::path& folder); ///< what the policy is asked about next
   void tell_traps();         ///< which of them stopped on a fault, and go on
-  bool made_anew(Piece& p);  ///< boxed: the code that runs once more, with what it kept and none of its faults counted
+  /// Boxed: the code that runs once more, with what it kept and none of its faults counted. Where it falls over that as well, it has
+  /// `instead`, or else begins as if nothing had been kept.
+  bool made_anew(Piece& p, const zen::Kept* instead = nullptr);
+  /// Code put behind a weave in place, by which it is given what the one before kept. It may fall over that, and nothing else goes
+  /// with it: then it is there as one that was only just made, and `fell` has what was kept.
+  struct Renewed {
+    loom::ReloadResult is;
+    std::optional<std::string> fell;
+  };
+  Renewed renew(const std::string& name, const fs::path& library);
+  std::string set_aside(const std::string& name, const std::string& kept); ///< what it fell over; said, with the file that has it now
   void step(Piece& p, int times);
   fs::path copy_of(const std::string& name, const fs::path& file);
   bool put_down(Piece& p);

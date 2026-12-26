@@ -2,7 +2,7 @@
 
 For session/live.cpp and inside.cpp, `may(...)` of Zengine where it is there, and terminal/live_place.cpp.
 """
-CHECK = {"seconds": 60, "parts": {"seen": {}, "changed": {}, "falls": {"needs": ["box"]}, "native": {}, "back": {}, "ends": {}, "waits": {}, "limits": {}, "place": {"needs": ["desk"]}, "hand": {"needs": ["desk"]}, "arranged": {"needs": ["desk"]}, "out": {"needs": ["desk", "windows"]}}}
+CHECK = {"seconds": 60, "parts": {"seen": {}, "changed": {}, "falls": {"needs": ["box"]}, "given": {"needs": ["box"]}, "native": {}, "back": {}, "ends": {}, "waits": {}, "limits": {}, "place": {"needs": ["desk"]}, "hand": {"needs": ["desk"]}, "arranged": {"needs": ["desk"]}, "out": {"needs": ["desk", "windows"]}}}
 
 import json
 import os
@@ -36,7 +36,8 @@ class Part(Check):
         self.s = trial.Trial("live-" + name)
         self.s.write("guests.json", {"listen": self.s.port, "guests": [{"name": "joshua", "credential": "secret-of-joshua", "person": True}, {"name": "ada", "credential": "secret-of-ada"}]})
         self.that("the session starts", self.s.start(), self.s.last_words())
-        self.s.guest("load", "lively", self.s.lib(library, "lively" + os.path.splitext(library)[1]))
+        self.library = self.s.lib(library, "lively" + os.path.splitext(library)[1])
+        self.s.guest("load", "lively", self.library)
         self.that("and the application in it", until(lambda: self.s.runs("lively")), self.s.guest("notes"))
 
     def end(self):
@@ -139,6 +140,52 @@ def falls(p):
     p.that("and is as it was before once it fell", until(lambda: p.value("later") == "0" and "later" not in p.live().split("changed live: ", 1)[-1], 6) and "it fell right after later was changed live" in p.s.guest("notes", "lively"), p.live()[-200:] + p.s.guest("notes", "lively"))
     time.sleep(1)
     p.that("it goes on, with all else as it was", p.s.runs("lively") and p.value("count") == "7", (p.s.guest("status"), p.value("count")))
+
+
+def aside(p):
+    """What it kept, and could not begin with."""
+    folder = os.path.join(p.s.home, "held")
+    return sorted(f for f in os.listdir(folder) if f.startswith("lively.held.refused-"))
+
+
+def given(p):
+    """It falls as it is given back what it kept, and nothing else goes with it."""
+    p.live("count", "7")
+    for i in range(6):
+        said = p.live("shelf", str(99 + i))
+    p.that("a value that it cannot begin with is not so either, however often", "'lively' cannot bear shelf as 104: it fell by it, and has 2 again" in said and p.s.runs("lively") and p.value("shelf") == "2", (said, p.s.last_words()))
+    p.that("all else that it keeps is as it was", p.value("count") == "7" and "TROUBLE" not in p.s.guest("notes", "lively"), (p.value("count"), p.s.guest("notes", "lively")))
+    p.live("later", "1")
+    p.that("and one that it falls by a moment later goes as before", until(lambda: p.value("later") == "0" and p.value("count") == "7", 6), p.live()[-300:])
+
+    p.s.guest("do", "lively", "press:B")  # it goes on with that itself; the next one, made of what it keeps, does not
+    p.that("it keeps something that it could not begin with", until(lambda: p.value("shelf") == "99", 5), p.value("shelf"))
+    p.s.guest("do", "lively", "press:T")
+    p.that("it falls, and is stopped, and that is said", until(lambda: "is stopped now" in p.s.guest("notes", "lively"), 8), p.s.guest("notes", "lively"))
+    said = p.s.guest("reload", "lively")
+    p.that("`reload` begins it anew without that, and says where it is now", "begins anew" in said and "lively.held.refused-" in said and until(lambda: p.s.runs("lively") and p.value("shelf") == "2" and p.value("count") == "3", 8), (said, p.live()[-300:]))
+    p.that("which is there", len(aside(p)) == 1, aside(p))
+    p.that("and it goes on as any other", "count of lively is 5" in p.live("count", "5"), p.value("count"))
+
+    p.s.guest("do", "lively", "press:B")
+    until(lambda: p.value("shelf") == "99", 5)
+    said = p.s.guest("reload", "lively")
+    p.that("so it does when it had not even fallen yet", "begins anew" in said and len(aside(p)) == 2 and until(lambda: p.value("shelf") == "2", 8), (said, aside(p)))
+
+    p.s.guest("do", "lively", "press:B")
+    until(lambda: p.value("shelf") == "99", 5)
+    file = os.path.join(p.s.home, "lively.wasm")
+    with open(p.library, "rb") as f, open(file, "wb") as to:
+        to.write(f.read() + b"\x00\x04\x03new")  # a part of a module that nobody reads: other code by its sum
+    said = p.s.guest("reload", "lively", file)
+    p.that("newer code that falls over what the one before kept is not put in its place", "the old code goes on" in said and p.s.runs("lively"), said)
+
+    p.s.guest("keep")
+    p.s.guest("shutdown", "to begin again", who="joshua")
+    until(lambda: p.s.proc.poll() is not None, 15)
+    p.that("the session starts with such a one in it", p.s.start(), p.s.last_words())
+    p.that("which begins as if nothing had been kept, and that is set aside", until(lambda: p.s.runs("lively") and p.value("shelf") == "2", 10) and aside(p), (p.live()[-300:], aside(p), p.s.guest("notes", "lively")))
+    p.that("through all of it the session never went", p.s.proc.poll() is None and "could not go on" not in p.s.read("said.txt"), p.s.last_words())
 
 
 def native(p):
@@ -575,7 +622,7 @@ def colour_at(file, x, y):
 
 F2 = 59 if system.WINDOWS else "F2"
 W, Y, Z = (26, 28, 29) if system.WINDOWS else ("w", "y", "z")
-PARTS = {"seen": (seen, {}), "changed": (changed, {}), "falls": (falls, {"library": BOXED}), "native": (native, {}), "back": (back, {}), "ends": (ends, {}), "waits": (waits, {}), "limits": (limits, {}), "place": (place, {}), "hand": (hand, {}), "arranged": (arranged, {}), "out": (out, {})}
+PARTS = {"seen": (seen, {}), "changed": (changed, {}), "falls": (falls, {"library": BOXED}), "given": (given, {"library": BOXED}), "native": (native, {}), "back": (back, {}), "ends": (ends, {}), "waits": (waits, {}), "limits": (limits, {}), "place": (place, {}), "hand": (hand, {}), "arranged": (arranged, {}), "out": (out, {})}
 
 if __name__ == "__main__":
     kind = Seat if len(sys.argv) > 1 and sys.argv[1] in ("place", "hand", "arranged", "out") else Part

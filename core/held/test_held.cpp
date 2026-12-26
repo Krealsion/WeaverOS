@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <stdexcept>
 
 #if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
@@ -46,6 +47,12 @@ class CounterV2 : public loom::WeaveBase<CounterV2, CountV2, loom::Accept<Bump>>
 public:
   void on(const Bump& b, loom::Mail&) { state_.n += double(b.by); }
   CountV2& state() { return state_; }
+};
+
+/// Which falls over what it is given back, as a boxed one does that looks something up by it.
+class Falls : public Counter {
+public:
+  void revive(const loom::Value&) override { throw std::runtime_error("it fell"); }
 };
 
 static int failures = 0;
@@ -89,6 +96,19 @@ int main() {
     CHECK(!fs::exists(fs::path(held.file_of("counter")) += ".writing"));
     const auto b = held.put_down(bus, id, "counter");
     CHECK(b.was == living::Held::PutDown::Was::Unchanged);
+  }
+  { // one that falls over what it kept has nothing of it, and it is set aside, and never lost
+    loom::Switchboard bus;
+    auto [id, w] = mount<Counter>(bus);
+    w->state().n = 5;
+    CHECK(held.put_down(bus, id, "falls").was == living::Held::PutDown::Was::Written);
+    loom::Switchboard again;
+    auto [other, f] = mount<Falls>(again);
+    const auto r = held.pick_up(again, other, "falls");
+    std::printf("%s\n", r.words.c_str());
+    CHECK(r.was == living::Held::PickUp::Was::Fell);
+    CHECK(!fs::exists(held.file_of("falls")) && fs::exists(r.aside) && fs::file_size(r.aside) == r.bytes);
+    CHECK(held.put_down(again, other, "falls").was == living::Held::PutDown::Was::Written); // and goes on as any other
   }
   { // names that differ in case are two, though Windows makes no difference between them
     loom::Switchboard bus;

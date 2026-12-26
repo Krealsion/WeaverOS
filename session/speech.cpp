@@ -185,15 +185,39 @@ void Session::tell_traps() {
     if (w->boxed && all.contains(w->id.value)) note(w->name, "a fault in it: " + _kernel->containment("weave." + w->name), true);
 }
 
-bool Session::made_anew(Piece& p) {
+Session::Renewed Session::renew(const std::string& name, const fs::path& library) {
+  std::string kept;
+  try { // before anything is tried: after a fall nobody has it any more
+    if (const Piece* p = piece_named(name)) kept = _bus.snapshot_bytes(p->id);
+    else if (const Service* w = name.starts_with("weave.") ? weave_named(name.substr(6)) : nullptr) kept = _bus.snapshot_bytes(w->id);
+  } catch (const std::exception&) {
+  }
+  Renewed out;
+  try {
+    out.is = _kernel->reload_from(name, utf8(library));
+  } catch (const std::exception&) { // Loom says so when the code is in place, and could not be given what the one before kept
+    out.is = {true, false, false, "it fell as it was given back what the one before kept"};
+    out.fell = std::move(kept);
+  }
+  say_policy_notes();
+  return out;
+}
+
+std::string Session::set_aside(const std::string& name, const std::string& kept) {
+  const fs::path to = kept.empty() ? fs::path() : _held.set_aside(name, kept);
+  return "it fell as it was given back what it kept, and begins anew without that" + (to.empty() ? std::string() : ". What it kept is now " + utf8(to.filename()) + ", in " + utf8(to.parent_path()));
+}
+
+bool Session::made_anew(Piece& p, const zen::Kept* instead) {
   allow_again(p.name, p.running, p.boxed);
   asking_for(p.owner, p.running, p.file, p.assets_folder);
-  const loom::ReloadResult r = _kernel->reload_from(p.name, utf8(p.running));
-  say_policy_notes();
-  if (!r.reloaded) return false;
+  const Renewed r = renew(p.name, p.running);
+  if (!r.is.reloaded && !r.fell) return false;
   hold_to_box(p, p.running);
   regrant(p.id);
   begin(p, nullptr); // it is handed its files and the time, as one that is new
+  if (r.fell && instead) tell(p.id, zen::msg::Recall{zen::as_bytes(instead->to_bytes())});
+  else if (r.fell) note(p.name, set_aside(p.name, *r.fell), true);
   return true;
 }
 

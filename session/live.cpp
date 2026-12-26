@@ -125,7 +125,13 @@ void Session::back_to(loom::WeaveId id, const std::string& whole, const zen::Kep
   }
   // The box gives a piece four falls, and this one was not its own doing: it is made anew there, with that count, and has no
   // files until it is handed them.
-  if (p = piece_of(id); p && p->boxed && !p->stopped && !well(*p) && made_anew(*p)) p->faults = 0, drain();
+  if (p = piece_of(id); p && p->boxed && !p->stopped && !well(*p)) {
+    // It may fall over that value as it is given back what it kept, too: then it has all of that but for this one.
+    auto all = kept_of(*p);
+    zen::Kept* const at = all ? all->at(whole) : nullptr;
+    if (at) *at = was;
+    if (made_anew(*p, at ? &*all : nullptr)) p->faults = 0, drain();
+  }
   if (piece_of(id)) (void)told_and_well(id, whole, was);
   if (p = piece_of(id); p) p->trouble.clear();
   std::erase_if(_trapped, [&](loom::WeaveId each) { return each.value == id.value; }); // that is dealt with, and no trouble of its own

@@ -162,6 +162,16 @@ Held::PutDown Held::put_down(loom::Switchboard& bus, loom::WeaveId id, std::stri
   return out;
 }
 
+fs::path Held::set_aside(std::string_view name, std::string_view bytes) {
+  std::error_code bad;
+  fs::create_directories(_folder, bad);
+  const fs::path to = beside(file_of(name), ".refused-"); // never over an earlier one
+  if (!write_whole(to, bytes).empty()) return {};
+  fs::remove(file_of(name), bad);
+  forget(name);
+  return to;
+}
+
 Held::PickUp Held::pick_up(loom::Switchboard& bus, loom::WeaveId id, std::string_view name) {
   return pick_up(bus, id, name, Upgrade());
 }
@@ -200,8 +210,11 @@ Held::PickUp Held::pick_up(loom::Switchboard& bus, loom::WeaveId id, std::string
   loom::ReviveOutcome r;
   try {
     r = bus.swap_state(id, bytes);
-  } catch (const std::exception& e) {
-    out.words = std::format("{}: the state could not be given back: {}", name, e.what());
+  } catch (const std::exception&) { // what it threw is about a library's bytes, and says nothing to whoever reads this
+    out.was = PickUp::Was::Fell;
+    out.aside = set_aside(name, bytes);
+    out.words = std::format("{}: it fell as it was given back what it kept, and starts as it was loaded{}", name,
+                            out.aside.empty() ? std::string() : ". What it kept is now " + out.aside.filename().string());
     return out;
   }
   if (r.revived) {

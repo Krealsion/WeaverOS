@@ -1,7 +1,9 @@
 // check-lively: for kit/checks/live.py. It goes on by itself, and what it keeps is of every kind that a person can change
 // while it runs: a ball that is elsewhere at each step, a sum that is worked out anew, a place in a table that it looks up
 // without asking whether there is one, one that it falls by only a moment later, one at which it closes, words that nobody but its person is to see,
-// and a tree that says of itself what it likes. R has it rest, and G go on.
+// and a tree that says of itself what it likes. R has it rest, and G go on. A word on its picture is looked up without asking as
+// well, and that is done while it is still being given back what it kept: `shelf`. After B it keeps one that it cannot begin with, and
+// T has it fall.
 #include <zengine.hpp>
 #if __has_include(<zengine/allowed.hpp>)
 #define SAYS_WHAT_FITS // its Zengine knows `may(...)`
@@ -28,12 +30,14 @@ public:
   std::vector<int> row{1, 2, 3};
   int kind = 1, most = 9;
   double warm = 20;
+  int shelf = 2;
   Kept lies{Kept::Map{}};
-  ZEN_KEEP(ball, speed, count, sum, place, later, leaves, narrow, half, dry, weather, words, secret, sky, row, kind, most, warm, lies);
+  ZEN_KEEP(ball, speed, count, sum, place, later, leaves, narrow, half, dry, weather, words, secret, sky, row, kind, most, warm, shelf, lies);
 
   static Window window() { return {.title = "check-lively", .width = 320, .height = 180}; }
 
   Lively() {
+    root.add<Text>([this] { return on_shelf(); }).pin(Spot::Top);
     root.add<Text>("Count {}", &count).pin(Spot::Middle, {0, -30});
     root.add<Text>("Row {}", [this] { return row.empty() ? 0 : row.back(); }).pin(Spot::Middle, {0, 0});
 #ifdef SAYS_WHAT_FITS
@@ -52,6 +56,8 @@ public:
     if (Kept::Map* all = lies.map()) all->emplace_back("twice", Kept(5)), all->emplace_back("twice", Kept(6));
   }
   void update(double dt) override {
+    if (input.pressed(Key::T)) std::abort();
+    if (input.pressed(Key::B)) shelf = 99, _bears = true;
     if (input.pressed(Key::R)) rests = true;
     if (input.pressed(Key::G)) rests = false;
     ball += speed * dt;
@@ -68,6 +74,11 @@ public:
 
 private:
   double _late = 0;
+  bool _bears = false;
+  std::string on_shelf() const {
+    if (!_bears && (shelf < 0 || shelf > 4)) std::abort();
+    return "shelf " + std::to_string(shelf);
+  }
 };
 
 ZEN_GAME(Lively)

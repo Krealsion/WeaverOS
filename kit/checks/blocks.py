@@ -135,6 +135,8 @@ def hostile(p):
     p.that("a long one says that there is more", t.until(lambda: "Read on: there is more below" in p.card), p.card[-300:])
     t.key(apart.ENTER)
     p.that("and Enter reads on, and runs nothing", own.stays(lambda: p.card and p.front == "", 0.6), (p.card[-200:], p.front))
+    t.key(77)
+    p.that("nor does End pass over what is to be read", own.stays(lambda: "Run these 30" not in p.card, 0.6), p.card[-200:])
     for _ in range(12):
         if "Run these 30" in p.card:
             break

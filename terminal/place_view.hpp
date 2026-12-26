@@ -131,6 +131,14 @@ public:
   std::function<bool(const Stroke&)> not_mine;
   std::string words() const override; ///< all of it, for a check
   zen::ScrollView& body() { return *_body; }
+  /// Page Up, Page Down, Home and End go through what is longer than its place, in every view alike. Whether it was one of them.
+  bool leaf(const Stroke& s);
+  /// In a letter the keys go from one thing that is named in it to the next, as the mouse would, and it comes into sight.
+  std::optional<int> many_things() const; ///< nothing: it is not known yet
+  bool step_on(int by);    ///< false: there is none
+  bool take_thing();       ///< as a click on the one that is stood on; false: none is
+  bool leave_thing();      ///< whether one was stood on
+  const std::optional<Thing>& on_thing() const { return _on; }
   /// What stands at the right end of its title. `grasped`: all of it is taken hold of now, and they are not to be seen.
   TitleSigns& signs() { return *_signs; }
   const TitleSigns& signs() const { return *_signs; }
@@ -189,6 +197,7 @@ private:
   zen::Component* _chosen_row = nullptr;
   zen::Component* _chosen_last = nullptr; ///< of what belongs to it
   bool _reveal = false, _folded = false;
+  std::optional<Thing> _on; ///< in its letter, by the keys
   std::chrono::steady_clock::time_point _until{};
   zen::Rectangle _laid;
   zen::Vector2 _scrolled;

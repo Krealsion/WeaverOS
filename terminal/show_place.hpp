@@ -34,6 +34,7 @@ struct ShownHere {
   std::vector<ToShow> before;  ///< to go back to
   std::optional<ToShow> wants; ///< the letters are asked for, and it opens when they are here
   int from = 0;                ///< the place one came from
+  int things = 0;              ///< so many are named in it, as it is seen
   std::chrono::steady_clock::time_point since{}; ///< a letter on the keyboard that was on its way to the line is no mark
 };
 

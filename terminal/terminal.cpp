@@ -2065,7 +2065,7 @@ void Terminal::write_told() {
   if (const auto in = _in.find(over_all); in != _in.end()) {
     const Rectangle& b = in->second.view->box();
     Kept one(Kept::Map{}), spots(Kept::List{});
-    one["what"] = what_in(over_all), one["words"] = in->second.view->words();
+    one["what"] = what_in(over_all), one["words"] = in->second.view->words(), one["on"] = in->second.view->on_thing() ? in->second.view->on_thing()->line : "";
     for (const auto& [words, box] : in->second.view->spots()) spots.push(Kept::List{Kept(words), Kept(box.x + box.width / 2), Kept(box.y + box.height / 2), Kept(box.x)});
     one["spots"] = std::move(spots), one["x"] = std::int64_t(b.x), one["y"] = std::int64_t(b.y), one["wide"] = std::int64_t(b.width), one["tall"] = std::int64_t(b.height);
     there.push(std::move(one));

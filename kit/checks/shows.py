@@ -2,7 +2,7 @@
 about what and the ones beside it in its talk; its keys, what is named in it, and that Escape is where one was. For terminal/shows,
 written and show_place. On a desktop that is not shown.
 """
-CHECK = {"seconds": 90, "needs": ["desk"], "parts": {"letter": {}, "look": {}, "none": {}}}
+CHECK = {"seconds": 90, "needs": ["desk"], "parts": {"letter": {}, "look": {}, "keys": {}, "none": {}}}
 
 import os
 import sys
@@ -204,7 +204,89 @@ def look(p):
     p.that("and stands under the mouse where it is seen", t.until(lambda: p.line == "who ada"), p.line)
 
 
-PARTS = {f.__name__: (f, {}) for f in (letter, look, none)}
+def keys(p):
+    """From the widget to what a letter names, without the mouse: and the same keys do the same in both."""
+    t = p.begin()
+    ends = lambda: t.shows()["at"]  # noqa: E731
+    p.letters(("vision", "joshua", "", "Look with `who ada`, and\n```\nstatus\nwho vision\n```\n" + "\n".join("%d. A row that is only read." % i for i in range(40)) + "\nAnd `apps` at its end."),
+              ("ada", "joshua", "", "One thing alone:\n```\nstatus\nwho grace\n```"))
+    t.until(lambda: "One thing alone" in t.said())
+    t.key(68 if system.WINDOWS else "F11")
+    t.until(lambda: any(x["what"] == "letters" and "One thing alone" in x["words"] for x in t.shows()["places"]), 16)
+    n = [x["what"] for x in t.shows()["places"]].index("letters")
+    t.key(30 + n if system.WINDOWS else str(n + 1), apart.ALT)
+    p.that("a number goes to the letters", t.until(lambda: ends() == "letters"), ends())
+    t.key(BACKSPACE)
+    p.that("Backspace is one step back, and never leaves", own.stays(lambda: ends() == "letters", 0.4), ends())
+    t.until(lambda: "[Enter] Open it" in next(x for x in t.shows()["places"] if x["what"] == "letters")["words"])
+    t.key(apart.ENTER)
+    p.that("Enter opens the letter that is chosen, on a page of its own", t.until(lambda: p.says().startswith("Letter 2")), p.says()[:80])
+    p.that("which says by which key what it names is taken", t.until(lambda: "[Enter] See it whole, and run it" in p.says() or "[Enter] Take it" in p.says()) and "[Tab]" not in p.says(), p.says())
+    time.sleep(0.45)
+    t.key(BACKSPACE)
+    p.that("nor does Backspace leave that one", own.stays(lambda: p.page() is not None, 0.4))
+    t.key(apart.ENTER)
+    p.that("of one thing alone Enter shows the steps, and runs none", t.until(lambda: "2 steps" in (t.shows().get("block") or "")) and "Here now" not in t.said(), t.shows().get("block"))
+    t.key(ESC)
+    t.until(lambda: not t.shows().get("block"))
+    p.that("Escape goes back to the letter", p.page() is not None and ends() == "shown", ends())
+    p.that("with that still stood on", p.page()["on"] != "", p.page()["on"])
+    t.key(ESC)
+    t.until(lambda: p.page()["on"] == "")
+    t.key(ESC)
+    p.that("one more lets it go, and one more is back at the letters", t.until(lambda: not p.page() and ends() == "letters"), ends())
+
+    t.key(apart.DOWN)
+    t.key(apart.ENTER)
+    t.until(lambda: p.says().startswith("Letter 1"))
+    p.that("of several it says how many", t.until(lambda: "[Tab] 3 things to take here" in p.says()), p.says()[-300:])
+    time.sleep(0.45)
+    t.key(apart.ENTER)
+    p.that("Enter goes to the first of several, and takes none", t.until(lambda: p.page()["on"] == "who ada") and own.stays(lambda: p.line == "" and p.page() is not None, 0.4), (p.page(), p.line))
+    t.key(BACKSPACE)
+    t.until(lambda: p.page()["on"] == "")
+    seen = []
+    for _ in range(4):
+        t.key(apart.TAB)
+        time.sleep(0.2)
+        seen.append((p.page()["on"], p.sees("And `apps` at its end") or p.page()["on"] != "apps"))
+    p.that("Tab goes from one to the next, and round again", [x[0].split("\n")[0] for x in seen] == ["who ada", "status", "apps", "who ada"], seen)
+    for _ in range(9):  # as fast as they come: none is lost while the page is built anew
+        t.key(apart.TAB)
+    p.that("however fast they come", t.until(lambda: p.page()["on"] == "who ada") and own.stays(lambda: p.page()["on"] == "who ada", 0.4), p.page()["on"])
+    t.key(apart.TAB, apart.SHIFT)
+    p.that("Shift+Tab goes back", t.until(lambda: p.page()["on"] == "apps"), p.page()["on"])
+    here = lambda: next((x for x in p.named(True) if x[1] == "apps" and x[4] == ""), [0, 0, 0, -1])  # noqa: E731
+    p.that("and what is stood on is in sight", p.page()["y"] < here()[3] < p.page()["y"] + p.page()["tall"], (here(), p.page()["y"], p.page()["tall"]))
+    t.key(apart.ENTER)
+    p.that("Enter puts it on the line, and runs nothing", t.until(lambda: p.line == "apps" and not p.page()) and "joshua: apps" not in t.said(), (p.line, t.said()[-200:]))
+    t.clear()
+
+    # News, while nobody is at the letters; and then no session, where what the widget has can still be read whole.
+    p.letters(("ada", "joshua", "", "And this is new."))
+    t.until(lambda: "And this is new." in t.said())
+    time.sleep(0.5)
+    p.s.stop()
+    t.type("who")
+    t.until(lambda: "no session" in t.row() or "closed its door" in t.row())
+    t.clear()
+    t.key(30 + n if system.WINDOWS else str(n + 1), apart.ALT)
+    t.until(lambda: ends() == "letters")
+    chosen = lambda: next((r for x in t.shows()["places"] if x["what"] == "letters" for r in x["words"].splitlines() if r.startswith("> ")), "")  # noqa: E731
+    p.that("whoever goes to the letters stands on the newest", t.until(lambda: "And this is new." in chosen()), chosen())
+    t.key(apart.ENTER)
+    p.that("and reads it whole, where no session is too", t.until(lambda: p.says().startswith("Letter 3")), p.says()[:80])
+    t.key(ESC)
+    t.until(lambda: not p.page() and "And this is new." in chosen())  # the rows stand otherwise once the keys are there
+    time.sleep(0.3)
+    spot = lambda: next((s for x in t.shows()["places"] if x["what"] == "letters" for s in x["spots"] if "One thing alone" in s[0]), [0, 5, 5])  # noqa: E731
+    t.click(*spot()[1:3])
+    p.that("a click chooses another", t.until(lambda: "One thing alone" in chosen()) and own.stays(lambda: not p.page(), 0.5), chosen())
+    t.click(*spot()[1:3])
+    p.that("and the second one opens it", t.until(lambda: p.says().startswith("Letter 2")), p.says()[:80])
+
+
+PARTS = {f.__name__: (f, {}) for f in (letter, look, keys, none)}
 
 if __name__ == "__main__":
     sys.exit(own.tried(Shows, PARTS))

@@ -52,6 +52,13 @@ void Terminal::show(const std::string& words) {
   show_it(t);
 }
 
+void Terminal::open_letter(std::int64_t n) {
+  ToShow t{.what = What::Letter, .n = n};
+  if (_stood.connected) return show_it(std::move(t));
+  for (const Letter& l : _mail) _box.all.try_emplace(l.n, Written{l.n, l.from, l.to, l.about, l.text, l.when});
+  _shown.wants = std::move(t), open_shown();
+}
+
 void Terminal::show_it(ToShow t) {
   _shown.wants = std::move(t);
   if (_box.mine.whole && _shown.wants->what == What::Letter && _box.all.contains(_shown.wants->n)) return open_shown(); // it is here already
@@ -96,7 +103,7 @@ void Terminal::show_over(ToShow t) {
 void Terminal::shown_is(ToShow t) {
   _shown.is = std::move(t), _shown.since = Clock::now(), _pages_old = true;
   InPlace& in = _in[over_all];
-  in.chosen = _shown.is.what == What::Letter ? top : "", in.ids.clear(), in.view->body().scroll_to({});
+  in.chosen = _shown.is.what == What::Letter ? top : "", in.ids.clear(), in.view->body().scroll_to({}), in.view->leave_thing(), in.next.clear(), _shown.things = 0;
   if (_shown.is.what != What::Letter) return;
   const Written& w = _box.all.at(_shown.is.n);
   saw_letter(w.n);
@@ -155,6 +162,8 @@ void Terminal::shown_heard(const Arrival& a) {
 }
 /// While one looks at them, what is new comes by itself.
 void Terminal::look_at_shown() {
+  if (_shown.open && _in.contains(over_all)) // its page says by which key they are reached
+    if (const auto n = _in[over_all].view->many_things(); n && *n != std::exchange(_shown.things, *n)) _pages_old = true;
   if (_box.ask || !(_shown.open || _shown.wants) || (_shown.is.what == What::Newer && !_shown.wants)) return;
   if (_shown.wants) return ask_for_letters("");
   if (Clock::now() - _box.looked < std::chrono::seconds(3) && !_letter_came) return;
@@ -204,6 +213,12 @@ Page Terminal::shown_page() {
     it.whose = who(w), it.dressed = true;
     page.rows.push_back(std::move(it));
     if (after) page.rows.push_back(in_a_list(*after)), page.rows.back().mark = "n";
+    if (_shown.things > 0) {
+      PlaceView& view = *_in[over_all].view;
+      const bool on = view.on_thing().has_value();
+      if (_shown.things > 1) page.deeds.push_back({"Tab", on ? "The next one" : std::format("{} things to take here", _shown.things), [this] { step_in_letter(1); }});
+      if (on || _shown.things == 1) page.deeds.push_back({"Enter", !on || view.on_thing()->kind == Thing::Kind::File ? "Take it" : view.on_thing()->kind == Thing::Kind::Command ? "Put it on my line" : "See it whole, and run it", [this] { take_in_letter(); }, true});
+    }
     page.deeds.push_back({"r", mine ? "Write on" : "Answer", [this, to = other_in(w, me), about = w.about] { begin_line("post " + (to.find(' ') == std::string::npos ? to : "\"" + to + "\"") + (about.empty() ? "" : " --about " + (about.find(' ') == std::string::npos ? about : "\"" + about + "\"")) + " "); }, true});
     page.deeds.push_back({"c", "Copy it", [words = w.text] { copy_words(words); }});
     if (talk.size() > 1) page.deeds.push_back({"l", "All of this talk", [this, other = other_in(w, me), about = w.about] { show_it({.what = What::Letters, .name = about.empty() ? other : "", .about = about}); }});
@@ -226,7 +241,17 @@ void Terminal::shown_chosen(const std::string& id, bool by_mouse) {
   if (InPlace& in = _in[over_all]; by_mouse && _shown.is.what == What::Letters && in.chosen != id) return void((in.chosen = id, _pages_old = true)); // the first click chooses, as in the other lists
   show_it({.what = What::Letter, .n = std::atoll(id.c_str() + 7)});
 }
-void Terminal::shown_hears(const std::vector<Stroke>& strokes) {
+/// What is named in a letter, by the keys: Tab goes from one to the next, and Enter does what a click on it does.
+void Terminal::step_in_letter(int by) { (void)_in[over_all].view->step_on(by), _pages_old = true; }
+void Terminal::take_in_letter() {
+  PlaceView& view = *_in[over_all].view;
+  _pages_old = true;
+  if (view.on_thing()) return void(view.take_thing());
+  if (view.step_on(1) && view.many_things() == 1) (void)view.take_thing(); // there is no other that could be meant
+}
+void Terminal::shown_hears(const std::vector<Stroke>& came) {
+  std::vector<Stroke> strokes = _in.contains(over_all) ? std::exchange(_in[over_all].next, {}) : std::vector<Stroke>{};
+  strokes.insert(strokes.end(), came.begin(), came.end());
   for (const Stroke& s : strokes) {
     if (!_shown.open || !_in.contains(over_all)) return;
     InPlace& in = _in[over_all];
@@ -243,18 +268,22 @@ void Terminal::shown_hears(const std::vector<Stroke>& strokes) {
         if (r.mark == mark && !mark.empty()) return shown_chosen(r.id, false), true;
       return false;
     };
-    if (s.key == Key::PageUp || s.key == Key::PageDown) scroll((s.key == Key::PageUp ? -0.85 : 0.85) * body.box().height);
-    else if (s.key == Key::Home) body.scroll_to({});
-    else if (s.key == Key::End) scroll(1e7);
-    else if (s.key == Key::Up || s.key == Key::Down) {
+    if (in.view->leaf(s)) continue;
+    if (s.key == Key::Up || s.key == Key::Down) {
       const int by = s.key == Key::Up ? -1 : 1;
       _newer.by_hand = true;
       if (letter) scroll(by * 3 * row);
       else if (const auto at = std::ranges::find(in.ids, in.chosen); !in.ids.empty()) in.chosen = in.ids[std::size_t(std::clamp<std::ptrdiff_t>((at == in.ids.end() ? 0 : at - in.ids.begin()) + by, 0, std::ptrdiff_t(in.ids.size()) - 1))];
     } else if (s.again) continue;
-    else if (s.key == Key::Escape) return close_shown();
+    else if (s.key == Key::Escape) {
+      if (!in.view->leave_thing()) return close_shown();
+    }
     else if (Clock::now() - _shown.since < unread) continue; // what was on its way to the line is no mark here
-    else if (s.key == Key::Backspace) shown_back();
+    else if (s.key == Key::Backspace) in.view->leave_thing() || _shown.before.empty() ? void() : shown_back(); // one step back, and it never leaves
+    else if (const bool tab = s.key == Key::Tab && !s.ctrl && !s.alt; letter && (tab || s.key == Key::Enter || s.key == Key::PadEnter) && !in.view->many_things())
+      return in.next.assign(strokes.begin() + (&s - strokes.data()), strokes.end()); // it was built anew just now, and is not looked through yet
+    else if (letter && tab) step_in_letter(s.shift ? -1 : 1);
+    else if (letter && (s.key == Key::Enter || s.key == Key::PadEnter)) return take_in_letter();
     else if (letter && (s.key == Key::Left || s.key == Key::Right)) (void)among(s.key == Key::Left ? "b" : "n");
     else if (s.key == Key::Enter || s.key == Key::PadEnter) (void)among("Enter");
     else if (s.typed == " " && _shown.is.what == What::Newer) (void)among("Space");

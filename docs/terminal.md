@@ -90,11 +90,15 @@ link shows where it leads. What can be clicked reads there exactly as it is run.
 | Key | What it does |
 |---|---|
 | `Up`, `Down`, `Page Up`, `Page Down`, `Home`, `End` | through a long one |
+| `Tab`, `Shift+Tab` | from one thing that is named in it to the next, and back |
+| `Enter` | takes the one you stand on, as a click does: a command comes onto your line, a block shows its steps. Nothing runs by it |
 | `b` and `n`, or `Left` and `Right` | the letter before it in this talk, and the next one |
 | `r` | your answer: `post`, with whom and about what, stands on your line |
 | `l` | all of this talk, as a list |
 | `c` | copies it, as it was written |
 | `Backspace`, `Escape` | back to what you had before; and away, to where you were |
+
+`Enter`, or a second click, on a letter in the [widget](#the-whole-screen) opens the same page. So by the keys alone: `Enter` opens it, and where one thing is named in it, one more `Enter` takes that.
 
 `show last letter` is the last that came to you, and `show last letter from ada` hers. `show letters` lists them, the newest first, `show letters from ada` what went between you, and `show letters about realm` that talk.
 `show` alone says what it can show. A sentence stays one: "show me what you did" goes to your agent.

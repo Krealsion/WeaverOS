@@ -218,7 +218,8 @@ private:
 /// A letter whole, as it was meant. What is named in it is found in it as it was written, and stands where that is seen.
 class Letter : public Component {
 public:
-  Letter(std::string words, std::string whose, Hands* hands, bool theirs) : _words(std::move(words)), _whose(std::move(whose)), _hands(hands), _theirs(theirs) {
+  /// `on`: the one of its things that the keys stand on.
+  Letter(std::string words, std::string whose, Hands* hands, bool theirs, std::optional<Thing>& on) : _words(std::move(words)), _whose(std::move(whose)), _hands(hands), _theirs(theirs), _on(on) {
     width(fill());
     if (!_hands) return;
     on_click([this] {
@@ -233,6 +234,26 @@ public:
     for (const auto& [i, boxes] : _seen)
       for (const LookBox& b : boxes)
         if (!what(_things[i], box_of(b))) return;
+  }
+  /// Nothing, as long as it was not laid out and looked through: one that was made just now is no letter without things.
+  std::optional<int> many() const { return _rows.empty() || !_hands || _looked != _hands->news ? std::nullopt : std::optional(int(_seen.size())); }
+  /// From the one that is stood on to the next that is seen, and round again. Where it stands, with all of its rows.
+  std::optional<Rectangle> step(int by) {
+    if (_seen.empty()) return _on.reset(), std::nullopt;
+    const auto at = std::ranges::find_if(_seen, [&](const auto& s) { return _on && _things[s.first] == *_on; });
+    const std::ptrdiff_t many = std::ptrdiff_t(_seen.size()), now = at == _seen.end() ? (by > 0 ? -1 : many) : at - _seen.begin();
+    const auto& [i, boxes] = _seen[std::size_t((now + by + many) % many)];
+    _on = _things[i];
+    Rectangle all = box_of(boxes.front());
+    for (const LookBox& b : boxes) all = around(all, box_of(b));
+    return all;
+  }
+  bool take() {
+    const auto at = std::ranges::find_if(_seen, [&](const auto& s) { return _on && _things[s.first] == *_on; });
+    if (at == _seen.end()) return false; // it is none any more, or is not seen as it would be run
+    const Thing one = _things[at->first];
+    const std::vector<Thing> all = _things;
+    return _hands->click(one, all, std::string(_whose)), true; // and by then this letter may be gone
   }
 
 protected:
@@ -268,7 +289,7 @@ protected:
         for (const LookPiece& p : row.pieces)
           if (p.code) g.fill_rectangle({left + w * p.col - w * 0.25, y + 1, w * (p.cells + 0.5), _row - 2}, look().field, std::min(3.0, t.rounded * 0.5));
     }
-    if (_hands) each_thing([&](const Thing& one, const Rectangle& b) { return _hands->draw(g, t, b, _hands->is_at(one, _whose)), true; });
+    if (_hands) each_thing([&](const Thing& one, const Rectangle& b) { return _hands->draw(g, t, b, _hands->is_at(one, _whose) || (_on && one == *_on)), true; });
     for (std::size_t i = 0; i < _rows.size(); ++i) {
       const LookRow& row = _rows[i];
       const double y = room.y + _at[i];
@@ -343,6 +364,7 @@ private:
   std::string _words, _whose;
   Hands* _hands;
   bool _theirs;
+  std::optional<Thing>& _on;
   std::vector<LookRow> _rows;
   std::vector<double> _at;   ///< where each begins, from the top
   std::vector<int> _wide_of; ///< in letters, of the table that it is in
@@ -688,6 +710,42 @@ std::vector<std::pair<Thing, Vector2>> PlaceView::things() const {
   return out;
 }
 
+namespace {
+Letter* letter_in(Layout& l) {
+  for (std::size_t i = 0; i < l.count(); ++i) {
+    if (auto* letter = dynamic_cast<Letter*>(&l.child(i))) return letter;
+    if (auto* inner = dynamic_cast<Layout*>(&l.child(i)))
+      if (Letter* const letter = letter_in(*inner)) return letter;
+  }
+  return nullptr;
+}
+} // namespace
+
+std::optional<int> PlaceView::many_things() const {
+  const Letter* l = letter_in(const_cast<PlaceView&>(*this));
+  return l ? l->many() : 0;
+}
+bool PlaceView::step_on(int by) {
+  Letter* l = letter_in(*this);
+  const auto at = l ? l->step(by) : std::nullopt;
+  if (at) _body->reveal({at->x, at->y, at->width, std::min(at->height, _body->box().height)});
+  return at.has_value();
+}
+bool PlaceView::take_thing() {
+  Letter* l = letter_in(*this);
+  return l && l->take();
+}
+bool PlaceView::leave_thing() { return std::exchange(_on, std::nullopt).has_value(); }
+
+bool PlaceView::leaf(const Stroke& s) {
+  if (s.ctrl || s.alt || s.shift) return false;
+  const Vector2 at = _body->scrolled();
+  if (s.key == Key::PageUp || s.key == Key::PageDown) return _body->scroll_to(at + Vector2{0, (s.key == Key::PageUp ? -0.85 : 0.85) * _body->box().height}), true;
+  if (s.key == Key::Home) return _body->scroll_to({}), true;
+  if (s.key == Key::End) return _body->scroll_to(at + Vector2{0, 1e7}), true;
+  return false;
+}
+
 std::string PlaceView::words() const {
   std::string out = _page.title + (_page.count.empty() ? "" : " (" + _page.count + ")") + "\n";
   const auto say = [&](const PageRow& r) {
@@ -716,7 +774,7 @@ void PlaceView::add_row(Layout& to, const PageRow& r, bool buttons, double w, do
   const std::function<void()> clicked = [this] { focus(), on_clicked_in ? on_clicked_in() : void(); };
   const std::function<bool()> live = [this] { return focused() && !_elsewhere; };
   if (r.shape != PageRow::Shape::Usual) return add_shaped(to, r, buttons, w, gap);
-  if (r.dressed && r.rows == 0 && r.name.empty()) return void(to.add<Letter>(r.words, r.whose, hands, r.theirs).padding({w * 0.5, gap * 0.4}));
+  if (r.dressed && r.rows == 0 && r.name.empty()) return void(to.add<Letter>(r.words, r.whose, hands, r.theirs, _on).padding({w * 0.5, gap * 0.4}));
   const bool is = !r.id.empty() && r.id == _chosen;
   const auto dress = [&](Component& c) {
     c.padding({w * 0.5, buttons ? gap * 0.8 : gap * 0.2});

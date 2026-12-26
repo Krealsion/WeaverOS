@@ -345,9 +345,15 @@ void Terminal::choose_row(int place, const std::string& id) {
   if (place != over_all && holds(place).what(place) == "live" && !in.settings && live_value(id)) return live_clicked(place, id);
   if (id.starts_with("alert:")) return show_alert(std::atoll(id.c_str() + 6));
   if (id == earlier) in.unfolded = !in.unfolded;
-  else if (in.chosen == id && holds(place).what(place) != "decisions") in.open = in.open == id ? "" : id;
+  else if (in.chosen == id && holds(place).what(place) != "decisions") return go_to(place), open_row(place, id);
   in.chosen = id;
   go_to(place);
+}
+void Terminal::open_row(int place, const std::string& id) {
+  InPlace& in = _in[place];
+  _pages_old = true;
+  if (place != over_all && holds(place).what(place) == "letters" && !in.settings) return open_letter(std::atoll(id.c_str()));
+  in.open = in.open == id ? "" : id;
 }
 
 /// In Decisions a letter does something, and it is where one is asked: so somebody types a sentence there that was meant for a
@@ -404,7 +410,7 @@ void Terminal::place_hears(int place, const std::vector<Stroke>& came) {
       if (in.view->writing()) return in.view->write({strokes.begin() + (&s - strokes.data()) + 1, strokes.end()});
       continue;
     }
-    if (live && s.key == Key::Escape && !s.again && _live.leaving >= 0) {
+    if (live && (s.key == Key::Escape || s.key == Key::Backspace) && !s.again && _live.leaving >= 0) {
       _live.leaving = -1, _pages_old = true;
       continue;
     }
@@ -414,14 +420,13 @@ void Terminal::place_hears(int place, const std::vector<Stroke>& came) {
       in.chosen = ids[std::size_t(std::clamp<std::ptrdiff_t>(now + (s.key == Key::Up ? -1 : 1), 0, std::ptrdiff_t(ids.size()) - 1))], in.open.clear();
       _pages_old = true;
     }
-    if (s.key == Key::PageUp || s.key == Key::PageDown) in.view->body().scroll_to(in.view->body().scrolled() + Vector2{0, (s.key == Key::PageUp ? -0.85 : 0.85) * in.view->body().box().height});
-    if (s.again) continue;
-    if (s.key == Key::Escape) {
+    if (in.view->leaf(s) || s.again) continue;
+    if (s.key == Key::Escape || s.key == Key::Backspace) { // both are one step back, and Backspace never leaves the place
       _pages_old = true;
       if (in.settings) in.settings = false;
       else if (talks && !in.changing.empty()) in.kept = std::exchange(in.changing, "");
       else if (!in.open.empty() && !talks) in.open.clear();
-      else { // what was typed after it in this same step is typed there
+      else if (s.key == Key::Escape) { // what was typed after it in this same step is typed there
         const std::vector<Stroke> rest(strokes.begin() + (&s - strokes.data()) + 1, strokes.end());
         go_to(arrangement().you());
         return _front < 0 ? _line->take(rest) : void();
@@ -431,7 +436,7 @@ void Terminal::place_hears(int place, const std::vector<Stroke>& came) {
     if ((s.key == Key::Enter || s.key == Key::PadEnter) && talks) {
       return in.chosen == earlier ? choose_row(place, earlier) : in.view->write({strokes.begin() + (&s - strokes.data()) + 1, strokes.end()}), void(_pages_old = true);
     }
-    if ((s.key == Key::Enter || s.key == Key::PadEnter) && !in.chosen.empty()) return in.open = in.open == in.chosen ? "" : in.chosen, void(_pages_old = true);
+    if ((s.key == Key::Enter || s.key == Key::PadEnter) && !in.chosen.empty()) return open_row(place, std::string(in.chosen));
     const auto has = [&](const PageRow& r) { return std::ranges::contains(r.deeds, small(s.typed), &Deed::mark); };
     if (talks && !s.typed.empty() && a_sentence(place, s, std::ranges::any_of(page.rows, [&](const PageRow& r) { return r.id == in.chosen && (has(r) || std::ranges::any_of(r.talk, has)); }))) {
       if (!page.own.to.empty()) return in.view->write({strokes.begin() + (&s - strokes.data()) + 1, strokes.end()});
@@ -1227,8 +1232,12 @@ bool Terminal::place_heard(const Arrival& a, const Asked& asked) {
     for (const loom::Cell& c : list(*a.value, "letters")) {
       const loom::Value& l = *c.as_message();
       if (whole(l, "n") <= _mail_next && _mail_next > 0) continue;
-      _mail.push_back({whole(l, "n"), harmless(text(l, "from")), harmless(text(l, "to")), harmless(text(l, "about")), harmless(text(l, "text"), true), moment_of(text(l, "at"))});
+      _mail.push_back({whole(l, "n"), harmless(text(l, "from")), harmless(text(l, "to")), harmless(text(l, "about")), harmless(text(l, "text"), true), moment_of(text(l, "at")), harmless(text(l, "at"))});
     }
+    // Who goes to the letters next wants the news: what was chosen there stays so only while somebody is at it.
+    if (!list(*a.value, "letters").empty() && !_in.contains(over_all))
+      for (auto& [place, in] : _in)
+        if (holds(place).what(place) == "letters" && !in.settings && !in.view->has_keys()) in.chosen.clear();
     while (_mail.size() > 300) _mail.pop_front();
     if (!_mail.empty()) _mail_next = std::max(_mail_next, _mail.back().n);
     if (_mail_seen < 0) _mail_seen = _mail_next; // those from before are no news
@@ -1351,13 +1360,13 @@ Page Terminal::mail(int place) {
     fresh += is_new;
     if (page.rows.size() >= std::size_t(a.number(place, "show"))) continue;
     const std::string id = std::to_string(l->n);
-    const bool chosen = id == in.chosen && in.view && in.view->focused(), open = in.open == id || (page.rows.empty() && a.option(place, "newest") == "whole");
+    const bool chosen = id == in.chosen && in.view && in.view->focused(), open = page.rows.empty() && a.option(place, "newest") == "whole";
     PageRow r;
     r.id = id, r.sign = is_new ? "\xe2\x97\x8f" : "", r.sign_tone = Tone::Ask, r.name = (mine ? "you to " + l->to : l->from) + (l->about.empty() ? "" : ", " + l->about) + ":", r.words = l->text;
     r.dressed = true, r.theirs = !mine, r.rows = open ? 0 : a.number(place, "rows"), r.tone = is_new || chosen || open ? Tone::Strong : Tone::Faint, r.right = when(time, l->at);
     if (open && in.view && in.view->focused()) saw_letter(l->n);
     if (chosen && !mine) r.deeds.push_back({"r", "Answer", [this, to = l->from, about = l->about] { begin_line("post " + to + (about.empty() || about.find(' ') != std::string::npos ? "" : " --about " + about) + " "); }});
-    if (chosen) r.deeds.push_back({"Enter", open ? "Shut it" : "Open it", [&in, id, open] { in.open = open ? "" : id; }});
+    if (chosen) r.deeds.push_back({"Enter", "Open it", [this, n = l->n] { open_letter(n); }}), r.deeds.push_back({"c", "Copy it", [words = l->text] { copy_words(words); }});
     page.rows.push_back(std::move(r));
   }
   if (in.view && in.view->focused()) _mail_seen = _mail_next; // they stand before the person now

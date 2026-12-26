@@ -790,10 +790,7 @@ void Terminal::help_hears(const std::vector<Stroke>& strokes) {
       in.chosen = ids[std::size_t(std::clamp<std::ptrdiff_t>((at == ids.end() ? (by > 0 ? -1 : 0) : at - ids.begin()) + by, 0, std::ptrdiff_t(ids.size()) - 1))];
       if (in.chosen.starts_with("step:")) h.step = std::size_t(std::atoi(in.chosen.c_str() + 5)), h.on.clear();
     };
-    if (s.key == Key::PageUp || s.key == Key::PageDown) {
-      in.view->body().scroll_to(in.view->body().scrolled() + Vector2{0, (s.key == Key::PageUp ? -0.85 : 0.85) * in.view->body().box().height});
-      continue;
-    }
+    if ((h.writes == Writes::None || (s.key != Key::Home && s.key != Key::End)) && in.view->leaf(s)) continue; // where one writes, those two are the line's
     if (s.ctrl && !s.alt && s.key >= Key::A && s.key <= Key::Z) {
       if (!s.again) (void)among(std::string("Ctrl+") + char('A' + int(s.key) - int(Key::A)));
       continue;
@@ -857,7 +854,7 @@ void Terminal::help_hears(const std::vector<Stroke>& strokes) {
     }
     if (s.again) continue;
     if (s.key == Key::Backspace) {
-      help_back();
+      if (h.at != At::Board || !h.before.empty()) help_back(); // one step back, and it never leaves
       continue;
     }
     if (enter) {

@@ -324,6 +324,7 @@ private:
   void ask_otherwise();
   void keep_otherwise(const struct AsItWas& was, const std::string& words);
   void choose_row(int place, const std::string& id);
+  void open_row(int place, const std::string& id); ///< a letter on a page of its own, all else in its place
   // ---- help, over all of them (help_place.cpp) ----
   static constexpr int over_all = 1000000; ///< its number, which no place of an arrangement has
   std::string what_in(int place) const { return place == over_all ? _shown.open ? "shown" : "help" : holds(place).what(place); }
@@ -370,6 +371,7 @@ private:
   Mailbox _box;
   void show(const std::string& words); ///< the command
   void show_it(ToShow t);
+  void open_letter(std::int64_t n); ///< one that the widget has: also where the session is not there
   void open_shown();
   void shown_is(ToShow t);
   void close_shown();
@@ -412,6 +414,8 @@ private:
   Page shown_page();
   void shown_back();
   void shown_chosen(const std::string& id, bool by_mouse);
+  void step_in_letter(int by);
+  void take_in_letter();
   void shown_hears(const std::vector<Stroke>& strokes);
   std::string over_name() const;
   // ---- what a running application keeps (live_place.cpp) ----
@@ -829,6 +833,7 @@ private:
     std::int64_t n = 0;
     std::string from, to, about, text;
     std::int64_t at = 0;
+    std::string when;
   };
   std::deque<Letter> _mail;
   std::int64_t _mail_next = 0, _mail_seen = -1;

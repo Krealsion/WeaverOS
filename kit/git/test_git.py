@@ -468,6 +468,14 @@ def window(c):
                 if h.hub.over:
                     break
         c.that("%s can be drawn at every size" % name, True)
+    for name in ("push", "commits", "commit"):
+        h = Hands(name, t.top)
+        h.press("enter")
+        went = len(h.hub.pages)
+        h.press("back"), h.press("back"), h.press("back")
+        c.that("in %s Backspace is one step back, and never leaves" % name, went > 1 and len(h.hub.pages) == 1 and not h.hub.over, (went, len(h.hub.pages), h.hub.over))
+        h.press("escape")
+        c.that("which Escape does", h.hub.over)
     # a folder that is named is kept
     # as the program itself, where nothing is a repository
     out = subprocess.run([sys.executable, "-B", os.path.join(HERE, "repos.py"), "commits", "--since", "2 days ago", "--plain", "--in", t.top], cwd=os.path.dirname(t.top), capture_output=True, text=True, encoding="utf-8", **toys.system.NO_WINDOW)

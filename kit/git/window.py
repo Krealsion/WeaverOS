@@ -377,7 +377,7 @@ class Window:
         top = self.pages[-1]
         if top.press(key) or top.moves(key):
             return None
-        if key in ("escape", "back"):
+        if key == "escape" or key == "back" and len(self.pages) > 1:      # both are one step back, and Backspace never leaves
             self.back()
         elif key == "q":
             self.leave()

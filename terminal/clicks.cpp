@@ -344,11 +344,12 @@ void Terminal::block_hears(const std::vector<Stroke>& strokes) {
     if (!_block) return;
     ScrollView& body = _block->view->body();
     const auto scroll = [&](double by) { body.scroll_to(body.scrolled() + Vector2{0, by}); };
-    if (s.key == Key::PageUp || s.key == Key::PageDown) scroll((s.key == Key::PageUp ? -0.85 : 0.85) * body.box().height);
-    else if (s.key == Key::Up || s.key == Key::Down) scroll((s.key == Key::Up ? -3 : 3) * theme.text_size);
+    if (s.key != Key::End && _block->view->leaf(s)) continue; // End would pass over what is to be read
+    if (s.key == Key::Up || s.key == Key::Down) scroll((s.key == Key::Up ? -3 : 3) * theme.text_size);
     else if (s.again) continue;
     else if (s.key == Key::Escape) return leave_block();
     else if (s.key == Key::Enter || s.key == Key::PadEnter) return run_block();
+    else if (s.typed == " ") scroll(0.85 * body.box().height);
     else if (s.ctrl || s.alt || Clock::now() - _block->since < unread) continue;
     else if (s.typed.size() == 1 && s.typed[0] >= '1' && s.typed[0] <= '9') return take_step(std::size_t(s.typed[0] - '1'));
     else {

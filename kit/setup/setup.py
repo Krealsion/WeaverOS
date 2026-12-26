@@ -194,6 +194,8 @@ def close(p, page, rows, to_end):
     page.say(page.in_colour("1", "All is there.") + " What to try first:")
     page.say("  1. Open the terminal: %s" % p.terminal())
     page.say("     It is where you type to WeaverOS. %s. Escape puts it away. Type `status`." % system.back)
+    if os.name == "nt" and p.cloned:  # an installer puts it there itself
+        page.say("     In Explorer a right click on that file has `Pin to Start`: then you find it in your Start menu from now on.")
     n = 2
     if p.tutorial() and "first-steps" not in look.loaded(p):
         page.say('  %d. Type this in it, for a tutorial that you grow a plant in:\n     take "%s"\n     `close first-steps` closes it then, `launch first-steps` opens it, and `drop first-steps` takes it out.' % (n, p.tutorial()))

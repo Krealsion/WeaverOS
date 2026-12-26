@@ -26,5 +26,7 @@ bool Layers::is_down(Window) const { return false; }
 Layers::Window Layers::with_keys() { return 0; }
 void Layers::forward(Window) {}
 void Layers::front_is(Window) {}
+zen::Rectangle Layers::box_of(Window) const { return {}; }
+void Layers::stand(Window, const zen::Rectangle&) {}
 
 } // namespace terminal

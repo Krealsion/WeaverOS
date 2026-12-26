@@ -382,4 +382,27 @@ void Layers::forward(Window w) {
 }
 void Layers::front_is(Window w) { _->given = reinterpret_cast<HWND>(w); }
 
+namespace {
+/// Its box as Windows has it, and as it is seen: a frame has some pixels around it that are only to be taken hold of.
+bool boxes_of(HWND w, RECT* all, RECT* seen) {
+  if (!::IsWindow(w) || !::GetWindowRect(w, all)) return false;
+  if (FAILED(::DwmGetWindowAttribute(w, DWMWA_EXTENDED_FRAME_BOUNDS, seen, sizeof *seen)) || seen->right <= seen->left) *seen = *all;
+  return true;
+}
+} // namespace
+
+zen::Rectangle Layers::box_of(Window w) const {
+  RECT all{}, seen{};
+  if (!boxes_of(reinterpret_cast<HWND>(w), &all, &seen) || ::IsIconic(reinterpret_cast<HWND>(w))) return {};
+  return {double(seen.left), double(seen.top), double(seen.right - seen.left), double(seen.bottom - seen.top)};
+}
+void Layers::stand(Window w, const zen::Rectangle& at) {
+  const HWND it = reinterpret_cast<HWND>(w);
+  RECT all{}, seen{};
+  if (!boxes_of(it, &all, &seen) || ::IsIconic(it)) return;
+  if (::IsZoomed(it)) ::ShowWindowAsync(it, SW_RESTORE);
+  const int l = seen.left - all.left, t = seen.top - all.top, r = all.right - seen.right, b = all.bottom - seen.bottom;
+  ::SetWindowPos(it, nullptr, int(at.x) - l, int(at.y) - t, int(at.width) + l + r, int(at.height) + t + b, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_ASYNCWINDOWPOS);
+}
+
 } // namespace terminal

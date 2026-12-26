@@ -53,6 +53,10 @@ public:
   void forward(Window w); ///< over all others, with the keys
   bool is_down(Window w) const; ///< it is minimised or put away by itself, and not with all the others
   void front_is(Window w); ///< a check says it
+  /// Where one of them is seen to stand on the desktop, without the rim of its frame that nobody sees; and that it is to stand there
+  /// from now on, which it does when it gets to it. Nothing of it on Linux, where that is for no other program to say.
+  zen::Rectangle box_of(Window w) const;
+  void stand(Window w, const zen::Rectangle& at);
 
   /// While there is one of these the terminal itself gives the keys from one window to another, or closes one: nobody asked
   /// for the desk.

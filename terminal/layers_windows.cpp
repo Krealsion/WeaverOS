@@ -13,6 +13,7 @@
 #include <ranges>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace terminal {
@@ -123,26 +124,31 @@ struct Layers::Impl {
 
   void fetch() {
     same.clear(), before_click = nullptr;
-    std::vector<HWND> all = ours(), below, late;
+    std::vector<HWND> all = ours(), below;
+    std::vector<std::pair<HWND, HWND>> late; // which, and below which
     for (const HWND w : std::exchange(with_it, {}))
       if (::IsWindow(w) && !::IsWindowVisible(w)) all.push_back(w), shown.insert(w);
     ++lifts;
-    std::set<DWORD> busy; // asked once, and not for each of its windows
-    const auto hears = [&](HWND w) { return !busy.contains(process_of(w)) && (answers(w) || (busy.insert(process_of(w)), false)); };
+    std::map<DWORD, bool> hear; // asked once of each process: were it at once of one window and later of the next, their order would be lost
+    const auto hears = [&](HWND w) {
+      const auto [at, fresh] = hear.try_emplace(process_of(w), false);
+      return fresh ? at->second = answers(w) : at->second;
+    };
     // From the top down, each below the one before it and the desk last: it covers none of them on its way.
-    HWND after = HWND_TOP;
+    HWND after = HWND_TOP, last = HWND_TOP;
+    const auto lay = [&](HWND w) {
+      if (!hears(w)) late.emplace_back(w, last), last = w;
+      else if (put(w, after, SWP_SHOWWINDOW)) after = last = w;
+    };
     for (const HWND w : all)
       if (covers(w)) below.push_back(w);
-      else if (!hears(w)) late.push_back(w);
-      else if (put(w, after, SWP_SHOWWINDOW)) after = w;
+      else lay(w);
     if (!put(desk, after)) put(desk, HWND_TOP);
-    after = desk;
-    for (const HWND w : below)
-      if (!hears(w)) late.push_back(w);
-      else if (put(w, after, SWP_SHOWWINDOW)) after = w;
-    for (const HWND w : late | std::views::reverse) { // when it gets to it, and by the way that nobody is denied, as nothing here sees what came of it
-      const auto asks = [&](HWND after) { ::SetWindowPos(w, after, 0, 0, 0, 0, stays | SWP_SHOWWINDOW | SWP_ASYNCWINDOWPOS); };
-      covers(w) ? asks(desk) : (asks(HWND_TOPMOST), asks(HWND_NOTOPMOST));
+    after = last = desk;
+    for (const HWND w : below) lay(w);
+    for (const auto& [w, over] : late) { // done when its program gets to it, one after the other. Up by the way that nobody is denied, as nothing here sees what came of it
+      const auto asks = [&](HWND to) { ::SetWindowPos(w, to, 0, 0, 0, 0, stays | SWP_SHOWWINDOW | SWP_ASYNCWINDOWPOS); };
+      over == HWND_TOP ? (asks(HWND_TOPMOST), asks(HWND_NOTOPMOST)) : asks(over);
     }
     --lifts;
   }

@@ -683,15 +683,19 @@ PlaceView::PlaceView() {
 
 std::vector<std::pair<std::string, Rectangle>> PlaceView::spots() const {
   std::vector<std::pair<std::string, Rectangle>> out;
-  const auto walk = [&](auto& self, const Layout& l) -> void {
+  // What is scrolled away lies behind the title, or behind what stands at the foot: a click there would be for that.
+  const auto add = [&](const std::string& words, const Rectangle& b, const Rectangle* seen) {
+    if (!seen || seen->height <= 0 || b.height <= 0 || (b.center().y >= seen->y && b.center().y <= seen->bottom())) out.emplace_back(words, b);
+  };
+  const auto walk = [&](auto& self, const Layout& l, const Rectangle* seen) -> void {
     for (std::size_t i = 0; i < l.count(); ++i)
-      if (const auto* inner = dynamic_cast<const Layout*>(&l.child(i))) self(self, *inner);
+      if (const auto* inner = dynamic_cast<const Layout*>(&l.child(i))) self(self, *inner, inner == _body || inner == _side ? &inner->box() : seen);
       else if (const std::string words = l.child(i).words(); !words.empty()) {
-        out.emplace_back(words, l.child(i).box());
-        if (const auto* row = dynamic_cast<const RowLine*>(&l.child(i)); row && row->taken_at().width > 0) out.emplace_back("[" + words + "]", row->taken_at());
+        add(words, l.child(i).box(), seen);
+        if (const auto* row = dynamic_cast<const RowLine*>(&l.child(i)); row && row->taken_at().width > 0) add("[" + words + "]", row->taken_at(), seen);
       }
   };
-  walk(walk, *this);
+  walk(walk, *this, nullptr);
   return out;
 }
 

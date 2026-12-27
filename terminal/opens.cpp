@@ -110,9 +110,9 @@ bool Terminal::opened_heard(const Arrival& a, const Asked& asked) {
   if (asked.why == Asked::Why::Changes) {
     _change_ask = 0;
     const bool back = std::exchange(_change_back, false);
-    if (a.kind == Arrival::Kind::Answer) {
+    if (a.kind == Arrival::Kind::Answer && a.value) {
       _change_said.clear();
-      if (back) say(Said::By::Terminal, "", name + " has the text again that it had when you opened it. What it has counted stays.");
+      if (back) say(Said::By::Terminal, "", "As it was when you opened it: " + text(*a.value, "value") + ".");
       else if (Clock::now() - _change_told > std::chrono::seconds(4)) notice(name + " has what you wrote");
       _change_told = Clock::now();
     } else if (words != std::exchange(_change_said, words)) say(Said::By::Trouble, "", words + (words.empty() || words.ends_with('.') ? "" : ".")); // once, and not at each letter

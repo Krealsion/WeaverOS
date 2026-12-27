@@ -1494,7 +1494,7 @@ Page Terminal::how_it_is(int place) {
       page.rows.push_back({.id = id, .sign = wrong.empty() ? "\xc2\xb7" : "\xc3\x97", .words = one_line_of(name), .right = how + making + (a.option(place, "steps") == "yes" ? std::format(", step {}", whole(p, "step")) : ""), .rows = 1, .sign_tone = wrong.empty() ? Tone::Faint : Tone::Bad, .more = wrong});
       if (id == in.chosen && in.view && (in.view->focused() || a.buttons)) {
         page.rows.back().deeds.push_back({"Enter", "Bring it to the front", [this, place, id] { open_row(place, id); }});
-        if (is_a_text(name)) page.rows.back().deeds.push_back({"o", "Open it, and change it", [this, name] { open_app(name, ""); }});
+        if (is_a_text(name)) page.rows.back().deeds.push_back({"e", "Open it, and change it", [this, name] { open_app(name, ""); }});
       }
     }
     if (!_live_all.empty()) {

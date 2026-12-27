@@ -235,6 +235,7 @@ struct Piece {
   std::optional<TextBefore> text_before;
   double text_noted = -1e9; ///< when it was last written down that somebody changes it
   double text_aside = -1e9; ///< and when what it keeps was last set aside for that
+  double text_missed = -1e9; ///< and when it was last said that something went with its text
   std::deque<std::vector<zen::msg::InputEvent>> later; ///< what a guest did, one step's worth each
   bool paused = false, fresh = true;
   bool ended = false; ///< it asked to quit, and is installed: it is closed in the next turn
@@ -893,6 +894,7 @@ private:
     std::optional<std::string> made_out_of; ///< as its player says it, for the file beside the text
   };
   std::optional<TextThatRuns> text_that_runs(const Piece& p) const;
+  apps::Build build_with(const Piece& p, const std::string& text) const; ///< whose text is another than the one among its files
   void look_what_stands(const Piece& p);
   std::int64_t _live_n = 0, _live_asks = 0;
   std::vector<std::pair<std::string, std::function<void(std::string*, bool*)>>> _live_asked;
@@ -911,6 +913,7 @@ private:
   msg::LiveChanged change_as_said(const LiveChange& c, bool person) const;
   bool well(const Piece& p); ///< it neither fell in its box just now nor broke down
   bool told_and_well(loom::WeaveId id, const std::string& whole, const zen::Kept& value);
+  bool has_again(loom::WeaveId id, zen::Kept all);
   void back_to(loom::WeaveId id, const std::string& whole, const zen::Kept& was);
   bool alter(const std::string& name, const std::string& path, const std::string& words, const zen::Kept* exactly, bool sure, const std::string& by, LiveChange* done, std::string* said);
   void live_turn();

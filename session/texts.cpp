@@ -14,6 +14,8 @@
 #include "session.hpp"
 #include "small.hpp"
 
+#include <missing.hpp>
+
 #include <algorithm>
 #include <format>
 
@@ -53,6 +55,16 @@ std::optional<Session::TextThatRuns> Session::text_that_runs(const Piece& p) con
   return out;
 }
 
+/// What it counts goes by the names in its text, so each text is a build of its own to whatever is set aside.
+apps::Build Session::build_with(const Piece& p, const std::string& text) const {
+  apps::Build out = kept_by(p.name);
+  if (out.id.empty() || same_text(read_file(p.assets_folder / "application.txt").value_or(""), text)) return out;
+  std::string as_one = text;
+  std::erase(as_one, '\r');
+  while (as_one.ends_with('\n')) as_one.pop_back();
+  return {std::format("{}+{:016x}", out.id.substr(0, out.id.find('+')), fingerprint(as_one)), out.called + " with a changed text"};
+}
+
 msg::Text Session::look_text(const std::string& asked) {
   msg::Text out;
   const std::string name = as_written(asked);
@@ -90,12 +102,34 @@ void Session::change_text(const msg::ChangeText& m, const std::string& by, loom:
   if (same_text(runs->text, m.text)) return *said = "that is the text of " + p->name + " already", void(*ok = true);
 
   // What it has counted goes by names that stand in the text, and what the next one does not name is gone. So it is another build, as far as
-  // that goes (aside.cpp). Not at each letter: what was there before somebody began, and then once a minute while they go on.
-  if (now_ms() - p->text_aside > aside_again) {
+  // that goes (aside.cpp), and what is kept is put down before each change. It is set aside as somebody begins, once a minute while they go on,
+  // and whenever something went with the text. And a text that comes again, as `open garden back` brings one, has what was missing meanwhile.
+  const apps::Copies copies = copies_of(name);
+  const apps::Build was = build_with(*p, runs->text), is = build_with(*p, m.text);
+  const auto had = kept_of(*p);
+  const auto set_aside_now = [&](std::string* why) {
     std::optional<apps::Copy> made;
     bool is_new = false;
-    if (std::string why; !is_down(*p, &why) || !copies_of(name).make(kept_by(name), "its text was changed", &made, &is_new, &why)) return no("what '" + name + "' keeps could not be set aside, and its text stays as it is until it can be: " + why);
+    if (!copies.make(was, "its text was changed", &made, &is_new, why)) return false;
     if (is_new) thin_copies(name, kept_by(name).id);
+    return true;
+  };
+  const auto stays_as_it_is = [&](const std::string& why) { no("what '" + name + "' keeps could not be set aside, and its text stays as it is until it can be: " + why); };
+  std::optional<zen::Kept> own;
+  std::string again;
+  if (const auto copy = is.id.empty() || !had ? std::nullopt : copies.newest_of(is.id))
+    if (const auto then = apps::tree_in(copies.state_in(*copy)))
+      if (const auto lacks = apps::missing(*then, *had, apps::Between::use); !lacks.empty())
+        for (const apps::Copy& each : copies.all()) { // the newest that has all of it: with a text in between it was counted further
+          auto tree = apps::tree_in(copies.state_in(each));
+          if (!tree || (each.name != copy->name && !apps::missing(*then, *tree, apps::Between::use).empty())) continue;
+          if (zen::Kept* const text = tree->at(runs->whole)) *text = zen::Kept(m.text), own = std::move(tree);
+          again = std::format("It has {} again, as at {}. What it kept until now is set aside", apps::in_a_row(lacks), each.at.substr(0, 16));
+          break;
+        }
+  if (std::string why; !is_down(*p, &why)) return stays_as_it_is(why);
+  if (own || now_ms() - p->text_aside > aside_again) {
+    if (std::string why; !set_aside_now(&why)) return stays_as_it_is(why);
     p->text_aside = now_ms();
   }
 
@@ -104,7 +138,7 @@ void Session::change_text(const msg::ChangeText& m, const std::string& by, loom:
   p->text_before->since = now_ms(), p->text_before->steps = p->steps_taken, p->text_before->asker = asker;
   const loom::WeaveId id = p->id;
   const std::string before = p->text_before->text;
-  const bool paused = p->paused, bears = told_and_well(id, runs->whole, zen::Kept(m.text));
+  const bool paused = p->paused, bears = told_and_well(id, runs->whole, zen::Kept(m.text)) && (!own || has_again(id, *own));
   if (!(p = piece_of(id))) return no("'" + name + "' closed by it, and is not open any more");
   if (!bears) {
     back_to(id, runs->whole, zen::Kept(before));
@@ -114,7 +148,21 @@ void Session::change_text(const msg::ChangeText& m, const std::string& by, loom:
   if (const auto now = text_that_runs(*p); !now || now->text == runs->text) return no("'" + name + "' did not take that text");
   if (now_ms() - p->text_noted > said_again) note(name, by + " changes its text while it runs", false);
   p->text_noted = now_ms();
-  *said = "that is the text of " + name + " now. Its files are as they were: `open " + name + " keep` makes its next version of it", *ok = true;
+  // What the text of before named and this one does not: whoever typed a row away hears of it, and that it is not lost.
+  std::string counted = own ? again : "What it has counted stays";
+  if (const auto now = own || !had ? std::nullopt : kept_of(*p))
+    if (const auto gone = apps::missing(*had, *now, apps::Between::nothing); !gone.empty()) {
+      if (std::string why; !set_aside_now(&why)) { // what lies there is from before this change
+        const bool as_before = told_and_well(id, runs->whole, zen::Kept(runs->text)) && has_again(id, *had);
+        return stays_as_it_is(why + (as_before ? "" : ". It does not run well with that any more"));
+      }
+      counted = "It has nothing of " + apps::in_a_row(gone) + " any more. That is set aside, and the text of before has it again";
+      if (now_ms() - p->text_missed > aside_again) p->text_missed = now_ms(), tell(asker, msg::OnItsWay{name, name + " has that text now. " + counted});
+    }
+  const apps::App* const a = _apps.named(name);
+  const bool as_it_came = same_text(read_file(p->assets_folder / "application.txt").value_or(""), m.text);
+  *said = as_it_came ? name + " has the text of " + (a && a->now ? a->now.called() : "its files") + " again. " + counted : name + " has that text now. " + counted + ". Its files are as they were: `open " + name + " keep` makes its next version of it";
+  *ok = true;
 }
 
 bool Session::keep_text(const std::string& asked, const std::string& by, const who::Standing& as, std::string* key, std::string* words) {

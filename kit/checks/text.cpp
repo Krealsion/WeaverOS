@@ -1,5 +1,5 @@
 // check-text: an application that is a text, for kit/checks/texts.py. It plays `application.txt` out of its files: the first row is what
-// it is called, `step 3` is how much a press of Space adds, `falls` has it fall as it is given the text, `falls laid out` when
+// it is called, `step 3` is how much a press of Space adds, `counts apples` by which name it keeps what it counted (another name is another number, and begins at none), `falls` has it fall as it is given the text, `falls laid out` when
 // its words are looked up for the window, and `falls later` a moment after. A last row without an end gets one. Where the text was made out of
 // is what came with it. It keeps the text that it plays as `the text`, which is what makes it such an application.
 
@@ -8,6 +8,7 @@
 #include <cstdlib>
 #include <sstream>
 #include <string>
+#include <utility>
 using namespace zen;
 
 class Played : public GameState {
@@ -27,12 +28,13 @@ public:
   }
   void zen_keep(Keeper& k) {
     std::string now = text;
-    k("the text", now), k("the text it came with", came), k("count", count);
+    k("the text", now), k("the text it came with", came);
+    if (!k.is_saving() && now != text) take(now); // first: by which name it counts stands in it
+    k(by.c_str(), count);
     if (Kept from(Kept::Map{}); !came.empty()) from["made out of"] = "out of: " + came, k("where it is from", from);
-    if (!k.is_saving() && now != text) take(now);
   }
 
-  std::string called = "nothing yet", text, came;
+  std::string called = "nothing yet", by = "count", text, came;
   int count = 0, step = 1;
 
 private:
@@ -40,6 +42,7 @@ private:
     std::optional<std::string> read(const std::string& name) const { return ui() && ui()->assets() ? ui()->assets()->read(name) : std::nullopt; }
   };
   void take(const std::string& now) {
+    const std::string was = std::exchange(by, "count");
     text = now.ends_with('\n') ? now : now + "\n", step = 1, _falls = _looks_beside = false;
     std::istringstream rows(now);
     std::getline(rows, called);
@@ -47,8 +50,10 @@ private:
       if (row == "falls") std::abort();
       if (row == "falls laid out") _looks_beside = true;
       if (row == "falls later") _falls = true;
+      if (row.starts_with("counts ")) by = row.substr(7);
       if (row.starts_with("step ")) step = std::atoi(row.c_str() + 5);
     }
+    if (by != was) count = 0;
   }
   Files* _files = nullptr;
   bool _falls = false, _looks_beside = false;

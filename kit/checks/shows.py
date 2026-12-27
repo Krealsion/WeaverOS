@@ -15,7 +15,7 @@ from clicks import Clicks, ESC, Z  # noqa: E402
 from trial import own, system  # noqa: E402
 
 LONG = "Here is all of it.\n\nLook with `who ada`, and\n```\nstatus\n```\n" + "\n".join("%d. A row of a letter that is too long for the widget, which cuts it off." % (i + 1) for i in range(60)) + "\nThe very end."
-PAGE_DOWN, HOME, LEFT, RIGHT, BACKSPACE = 78, 74, 80, 79, 42
+PAGE_DOWN, HOME, END, LEFT, RIGHT, BACKSPACE = 78, 74, 77, 80, 79, 42
 
 
 class Shows(Clicks):
@@ -251,9 +251,11 @@ def keys(p):
         time.sleep(0.2)
         seen.append((p.page()["on"], p.sees("And `apps` at its end") or p.page()["on"] != "apps"))
     p.that("Tab goes from one to the next, and round again", [x[0].split("\n")[0] for x in seen] == ["who ada", "status", "apps", "who ada"], seen)
-    for _ in range(9):  # as fast as they come: none is lost while the page is built anew
-        t.key(apart.TAB)
-    p.that("however fast they come", t.until(lambda: p.page()["on"] == "who ada") and own.stays(lambda: p.page()["on"] == "who ada", 0.4), p.page()["on"])
+    # As fast as they come: none is lost while the page is built anew. Each has a picture of its own, and they go round three times: only
+    # the key behind them says that all are through.
+    both = lambda key: [(2, "%d 1 0 0" % key), (2, "%d 0 0 0" % key)]  # noqa: E731
+    t.at_once(*both(apart.TAB) * 9, *both(END))
+    p.that("however fast they come", t.until(lambda: p.page()["on"] == "who ada" and p.sees("And `apps` at its end")), p.page()["on"])
     t.key(apart.TAB, apart.SHIFT)
     p.that("Shift+Tab goes back", t.until(lambda: p.page()["on"] == "apps"), p.page()["on"])
     here = lambda: next((x for x in p.named(True) if x[1] == "apps" and x[4] == ""), [0, 0, 0, -1])  # noqa: E731

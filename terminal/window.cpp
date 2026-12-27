@@ -20,6 +20,7 @@ namespace terminal {
 
 namespace {
 bool closing_hides = false;
+bool step_by_step = false; ///< the terminal lets go on what waits, at the end of each step; the window of one program has nobody who would
 Panel* the_panel = nullptr;
 } // namespace
 
@@ -135,9 +136,9 @@ bool SDLCALL change_event(void*, SDL_Event* e) {
     if (e->key.scancode == SDL_SCANCODE_F11) e->key.scancode = SDL_Scancode(f11_as);
     if (e->key.scancode == SDL_SCANCODE_F12) e->key.scancode = SDL_Scancode(f12_as);
   }
-  if (the_panel && key_has_to_wait(*e)) return the_panel->news(), false; // at rest no step would come for it
+  if (the_panel && step_by_step && key_has_to_wait(*e)) return the_panel->news(), false; // at rest no step would come for it
   if (Beside::takes(*e)) return false; // it is of another window of ours, and SDL would give it to the first
-  if (the_panel && mouse_has_to_wait(*e)) return the_panel->news(), false; // at rest no step would come for it
+  if (the_panel && step_by_step && mouse_has_to_wait(*e)) return the_panel->news(), false; // at rest no step would come for it
   count_clicks(*e);
   // A window that rests has to draw itself anew in another size.
   if (the_panel && (e->type == SDL_EVENT_WINDOW_RESIZED || e->type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED || e->type == SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED || e->type == SDL_EVENT_WINDOW_EXPOSED)) the_panel->news();
@@ -151,7 +152,7 @@ bool SDLCALL change_event(void*, SDL_Event* e) {
 } // namespace
 
 void take_all_keys(bool panel) {
-  closing_hides = panel;
+  closing_hides = step_by_step = panel;
   before_windows(panel);
   SDL_SetHint(SDL_HINT_VIDEO_ALLOW_SCREENSAVER, "1"); // SDL thinks of games: it would keep the screen on for as long as this is open
   SDL_SetEventFilter(change_event, nullptr);

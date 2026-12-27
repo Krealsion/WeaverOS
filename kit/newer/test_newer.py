@@ -211,6 +211,10 @@ def harm(c):
     new = c.goes_on("Nice\x1b]0;x\x07 `rm -rf` \u202eevil", page="## Not released yet\n### New\n- **`update back`\x07 " + "long " * 200 + "**\n" + "".join("- **One more %d**\n" % i for i in range(500)))
     it = c.look()["agent"]
     c.that("its words are rows, and no more than one can look at", all(len(w) <= 241 and w.isprintable() and "`" not in w for _, *all_ in it["new"] for w in all_) and len(it["new"]) <= 40, it["new"][:3])
+    c.that("and the last of them says how many more there are", it["new"][-1][1] == "and 463 more", it["new"][-2:])
+    import newer
+    rows = [("head", "New")] + [("", "a")] * 37 + [("head", "Mended"), ("", "b"), ("", "c")]
+    c.that("a heading never stands there with nothing under it", newer.so_many(rows) == rows[:38] + [("", "and 2 more")] and newer.so_many(rows[:40]) == rows[:40], newer.so_many(rows)[-3:])
     c.that("a page that is written otherwise says nothing, and holds nothing up", c.look()["agent"]["state"] == "newer" and not c.goes_on("Nice\x1b]0;x\x07 `rm -rf` \u202eevil", page="## Head\x1b[2J `x`\n- half **") == new)
     words = c.look()["agent"]["new"]
     c.that("and so is what a commit is called", all(w.isprintable() and "`" not in w for _, w in words), words)

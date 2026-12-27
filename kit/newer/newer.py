@@ -84,6 +84,16 @@ class Clone:
         return [l[3:] for l in self.git("status", "--porcelain", "--untracked-files=no", whole=True).splitlines() if l.strip()]
 
 
+def so_many(rows, most=MOST):
+    """As many of these as are shown; and where that is not all, how many more there are, instead of a list that only ends."""
+    if len(rows) <= most:
+        return rows
+    rows, more = rows[:most - 1], rows[most - 1:]
+    while rows and rows[-1][0] == "head":  # a heading with nothing under it says that there is nothing
+        more.insert(0, rows.pop())
+    return rows + [("", "and %d more" % sum(r[0] != "head" for r in more))]
+
+
 def said_of(clone, new):
     """What is new in it: the rows of its changelog that the one here does not have, or what its commits are called."""
     def page(commit):
@@ -92,7 +102,7 @@ def said_of(clone, new):
         except Not:
             return ""      # one from before there was such a page
     out = [(r[0], *(one_row(w, most) for w, most in zip(r[1:], (140, 240)))) for r in changes.since(page(clone.sha), page(new))]
-    return out or [("", one_row(t)) for t in clone.git("log", "--no-merges", "--format=%s", "-n", str(MOST + 1), "%s..%s" % (clone.sha, new)).splitlines()]
+    return out or [("", one_row(t)) for t in clone.git("log", "--no-merges", "--format=%s", "-n", "1000", "%s..%s" % (clone.sha, new)).splitlines()]
 
 
 def pins(clone, new):
@@ -147,7 +157,7 @@ def offered(clone, place, name, new):
     new_in_it = said_of(clone, new)
     commits = int(clone.git("rev-list", "--count", "--no-merges", "%s..%s" % (clone.sha, new)))
     was, is_ = version(clone, clone.sha), version(clone, new)
-    return {**row, "state": "newer", "version": is_ if is_ != was else "", "new": new_in_it[:MOST], "commits": commits, "why_not": not_onto(clone, new)}
+    return {**row, "state": "newer", "version": is_ if is_ != was else "", "new": so_many(new_in_it), "commits": commits, "why_not": not_onto(clone, new)}
 
 
 # ---- the places ----
@@ -338,7 +348,7 @@ def take(place, commit, agent=""):
         if not row or row["state"] != "newer":
             raise Not("There is nothing newer: " + (row["words"] if row else "no such place is known here"))
         commit = row["commit"]
-        for kind, words, *_ in row["new"][:12]:
+        for kind, words, *_ in row["new"]:
             print(("  " if kind == "head" else "  - ") + words, flush=True)
     if not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", commit) or not clone.there(commit) or not clone.there(FROM + place) or not clone.in_it(commit, clone.there(FROM + place)):
         raise Not("Nothing was changed: what lies there is another than you saw. `update` looks again")

@@ -277,6 +277,8 @@ class WindowsScreen:
         self.k = C.WinDLL("kernel32", use_last_error=True)
         u.SetProcessDpiAwarenessContext.argtypes = [C.c_void_p]
         u.SetProcessDpiAwarenessContext(C.c_void_p(-4))  # its places are the screen's own pixels, on each of several screens
+        u.SetThreadDpiAwarenessContext.argtypes = [C.c_void_p]
+        u.SetThreadDpiAwarenessContext(C.c_void_p(-4))  # where Python has said already how it is, this counts
 
         class Mouse(C.Structure):
             _fields_ = [("x", W.LONG), ("y", W.LONG), ("data", W.DWORD), ("flags", W.DWORD), ("time", W.DWORD), ("extra", C.c_size_t)]
@@ -459,7 +461,10 @@ class Guard:
         if time.monotonic() > self.since:
             with self.lock:
                 self.ended = True
-                self.lets_go()
+                try:
+                    self.lets_go()
+                except Stopped:  # the screen is locked in this very moment: it is tried again until it can be (gives_back)
+                    pass
 
     def moved(self):
         return next((why for at, why in self.screen.touches if at > self.since), "")
@@ -529,6 +534,21 @@ class Guard:
                 self.down.discard(("down", more[0]) if what == "up" else ("key", more[0]))
         if what == "key" and more[1] and (why := self.screen.front()):  # it went in the very moment
             raise Stopped("%s came to the front as '%s' was pressed" % (why, more[0]))
+
+    def gives_back(self, was):
+        """All up, and the pointer where it was. While the screen is locked nothing can be sent: it waits for that, however long."""
+        said = False
+        while True:
+            try:
+                self.lets_go()
+                if self.put:
+                    self.screen.does("to", *was["pointer"])
+                return
+            except Stopped as e:
+                if not said:
+                    print("What it held down could not be let go yet: %s. It tries until it can." % e, flush=True)
+                said = True
+                time.sleep(0.5)
 
     def lets_go(self):
         """No key and no button is left down. That is sent whatever is in front: what goes up does nothing by itself."""
@@ -612,7 +632,8 @@ class Trial:
 
 def says(steps):
     print("""
-TAKEOVER. For at most %d minutes a hand of WeaverOS's own checks would use YOUR mouse and YOUR keyboard on YOUR screen.
+TAKEOVER. For about one minute, and never for more than %d, a hand of WeaverOS's own checks would use YOUR mouse and YOUR keyboard on
+YOUR screen.
 
 It opens a WeaverOS of its own, with nothing of yours in it, and works in that window alone. In it, it would:
 """ % round(LONGEST / 60))
@@ -721,14 +742,15 @@ def goes(screen, folder, who="steady", seed=1, steps=None):
     except Exception as e:  # noqa: BLE001 - whatever it is, what follows has to be done
         end = "It stopped: something in it broke, %s: %s" % (type(e).__name__, e)
     finally:
+        for each in (signal.SIGINT, *[getattr(signal, n) for n in ("SIGTERM", "SIGHUP", "SIGBREAK") if hasattr(signal, n)]):
+            signal.signal(each, signal.SIG_IGN)  # what follows is done to its end
         screen.at_once = None
-        guard.lets_go()
-        if guard.put:
-            screen.does("to", *was["pointer"])
-        if trial:
-            trial.closes()
-            screen.gives_front(was)
-            trial.end()
+        guard.gives_back(was)
+        for last in (trial.closes, lambda: screen.gives_front(was), trial.end) if trial else ():
+            try:
+                last()
+            except Exception as e:  # noqa: BLE001 - one of them that fails does not keep the others from it
+                print("One thing could not be put right: %s" % e, flush=True)
     now = screen.before()
     screen.going = False
     print(end, flush=True)

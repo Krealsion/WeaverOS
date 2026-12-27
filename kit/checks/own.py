@@ -87,15 +87,16 @@ class Lease:
         self.guard.close()
 
 
-_ports = None
+_ports = _lease = None
 
 
 def port():
     """The next port of this check's own."""
-    global _ports
+    global _ports, _lease
     if _ports is None:
         said = os.environ.get("WEAVEROS_CHECK_PORTS")
-        _ports = list(map(int, said.split(","))) if said else Lease().ports  # by hand in Python: until it ends
+        _lease = None if said else Lease()  # by hand in Python: until it ends, and held here, or it would end with this line and give another the same
+        _ports = list(map(int, said.split(","))) if said else _lease.ports
     if not _ports:
         raise RuntimeError("a check has %d ports, and this one asks for more" % (EACH - 1))
     return _ports.pop(0)

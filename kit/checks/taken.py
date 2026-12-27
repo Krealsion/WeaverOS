@@ -18,6 +18,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import apart_linux  # noqa: E402
 import own  # noqa: E402
+import takeover  # noqa: E402
 import unseen  # noqa: E402
 
 LETTERS = {**apart_linux.CODES, " ": 57, "0": 11}
@@ -222,18 +223,37 @@ def whole(p):
     p.that("it says when it is through", p.sees("What it did, with pictures", 240), p.says()[-1500:])
     p.ended()
     said = p.says()
-    steps = re.findall(r"^  \d+\. (.*)\n     (.*)$", said[said.index("It goes."):], re.M)
+    steps = re.findall(r"^  \d+\. (.*)\n     (.*)$", (said.split("It goes.") + [""])[1], re.M)
     for words, came in steps:
         p.that("it did: %s" % words, came.startswith("as it should be"), came)
     p.that("and that was all of it", "All 8 steps were done, and 8 came out as they should." in said, said[-600:])
     p.as_it_was("afterwards", was)
     page = p.page()
     p.that("its page has a picture for each step, and says that the clipboard is as it was", page.count("<img") == 8 and "Clipboard: as it was" in page and "Pointer: back where it was" in page, page[:600])
-    print("        " + re.findall(r"with pictures: (\S+)", said)[-1])
+    print("        " + (re.findall(r"with pictures: (\S+)", said) or ["no page"])[-1])
+
+
+class Locked:
+    """A screen that takes nothing for a while, as one that is locked. Here none can be locked, so this stands in for it."""
+
+    def __init__(self, times):
+        self.times, self.got, self.touches = times, [], []
+
+    def does(self, *what):
+        self.times -= 1
+        if self.times >= 0:
+            raise takeover.Stopped("it is locked")
+        self.got.append(what)
 
 
 def stopped(p):
     """The person's own mouse and keyboard, at moments in which most could go wrong."""
+    s = Locked(3)
+    guard = takeover.Guard(s)
+    guard.down, guard.put, guard.since = {("down", 1)}, (5, 5), 0
+    guard.touched()
+    guard.gives_back({"pointer": (7, 7)})
+    p.that("a screen that is locked while a button is down: it comes up as soon as anything can be sent, and then the pointer goes back", s.got == [("up", 1), ("to", 7, 7)], s.got)
     for what, step, when, does in (
             ("a movement while it pulls a place, with the button down", "  5. pull", lambda: p.down() and not time.sleep(0.4), lambda: p.moves(800, 500)),
             ("a movement while it stands and reads, with the button down", "  5. pull", p.stands, lambda: p.moves(800, 500)),

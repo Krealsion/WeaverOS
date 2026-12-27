@@ -333,10 +333,10 @@ bool Session::go_back(const std::string& asked, bool as_it_was, const std::strin
   if (as_it_was && !then) return *words = "there is no copy of what '" + name + "' kept then", false;
   std::string why;
   if (as_it_was && is_back) {
-    if (Piece* const p = piece_named(name)) (void)put_down(*p);
     std::optional<apps::Copy> now;
     bool is_new = false;
-    if (!copies_of(name).make(kept_by(name), "it was to be as it was", &now, &is_new, &why)) return *words = "what it keeps now could not be set aside first, so nothing is done: " + why, false;
+    const Piece* const p = piece_named(name);
+    if ((p && !is_down(*p, &why)) || !copies_of(name).make(kept_by(name), "it was to be as it was", &now, &is_new, &why)) return *words = "what it keeps now could not be set aside first, so nothing is done: " + why, false;
     a->as_it_was = true, a->copy = *then;
     return _apps.write(*a, &why) ? puts_back(*a, words) : (*words = why, false);
   }

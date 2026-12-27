@@ -92,10 +92,9 @@ void Session::change_text(const msg::ChangeText& m, const std::string& by, loom:
   // What it has counted goes by names that stand in the text, and what the next one does not name is gone. So it is another build, as far as
   // that goes (aside.cpp). Not at each letter: what was there before somebody began, and then once a minute while they go on.
   if (now_ms() - p->text_aside > aside_again) {
-    (void)put_down(*p);
     std::optional<apps::Copy> made;
     bool is_new = false;
-    if (std::string why; !copies_of(name).make(kept_by(name), "its text was changed", &made, &is_new, &why)) return no("what '" + name + "' keeps could not be set aside, and its text stays as it is until it can be: " + why);
+    if (std::string why; !is_down(*p, &why) || !copies_of(name).make(kept_by(name), "its text was changed", &made, &is_new, &why)) return no("what '" + name + "' keeps could not be set aside, and its text stays as it is until it can be: " + why);
     if (is_new) thin_copies(name, kept_by(name).id);
     p->text_aside = now_ms();
   }

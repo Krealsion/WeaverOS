@@ -53,6 +53,13 @@ apps::Build Session::kept_by(const std::string& name) const {
   return a && a->now ? build_of(*a, a->now) : apps::Build{};
 }
 
+bool Session::is_down(loom::WeaveId id, const std::string& name, std::string* why) {
+  const Held::PutDown done = _held.put_down(_bus, id, name);
+  if (done.was != Held::PutDown::Was::Failed || done.bytes == 0) return true;
+  return *why = std::format("what '{}' keeps could not be set aside, and it is given to no other build before that: {}", name, done.words), false;
+}
+bool Session::is_down(const Piece& p, std::string* why) { return !p.id.valid() || p.to_pick_up || is_down(p.id, p.name, why); }
+
 bool Session::sets_aside(const std::string& name, const apps::Build& is, Aside* out, std::string* why) {
   *out = {};
   out->is = is, out->was = kept_by(name);
@@ -135,11 +142,10 @@ bool Session::has_as_it_was(const std::string& name, std::string* words) {
   if (fits == row.end()) fits = newest(false);
   if (row.empty()) return *words = "nothing that '" + name + "' kept was ever set aside", false;
   if (fits == row.end()) return *words = std::format("what runs now can read none of the {} that were set aside of '{}' whole. They lie in {}", row.size(), name, utf8(copies.in(row.front().name).parent_path().parent_path())), false;
-  (void)put_down(*p);
   std::optional<apps::Copy> made;
   bool is_new = false;
   std::string why;
-  if (!copies.make(build_of(name, p->file, p->running, p->assets_folder), "it was to be as it was", &made, &is_new, &why)) return *words = "what it keeps now could not be set aside first, so nothing is done: " + why, false;
+  if (!is_down(*p, &why) || !copies.make(build_of(name, p->file, p->running, p->assets_folder), "it was to be as it was", &made, &is_new, &why)) return *words = "what it keeps now could not be set aside first, so nothing is done: " + why, false;
   *words = std::format("'{}' has what it kept at {}. What it kept until now is set aside, and the same line brings that back", name, fits->at.substr(0, 16));
   const bool ok = opens_with(name, fits->name, words);
   if (ok && fits->missed) copies.missed(*fits, false);

@@ -277,9 +277,8 @@ bool Session::reload(const std::string& name, const std::string& path, loom::Mai
   }
   const bool coming = is_next(name, file); // of what is installed, and with files of its own beside it
   const bool another = loom::file_content_id_or_empty(utf8(fresh)) != loom::file_content_id_or_empty(utf8(before));
-  if (coming || another) (void)put_down(*p);
   Aside aside; // before it runs: what the one before kept is handed to it as it comes
-  if (!sets_aside(name, build_of(name, file, fresh, coming ? file.parent_path() / "assets" : p->assets_folder), &aside, words)) {
+  if (((coming || another) && !is_down(*p, words)) || !sets_aside(name, build_of(name, file, fresh, coming ? file.parent_path() / "assets" : p->assets_folder), &aside, words)) {
     fs::remove(fresh, bad);
     note(name, "its new code is not taken: " + *words, true);
     return false;
@@ -576,9 +575,8 @@ bool Session::reload_weave(Service& w, const std::string& path, std::string* wor
     w.size = fs::file_size(file, bad);
   }
   const std::string kernel_name = "weave." + w.name;
-  (void)_held.put_down(_bus, w.id, w.name);
   Aside aside;
-  if (!sets_aside(w.name, build_of(w.name, file, fresh, {}), &aside, words)) {
+  if (!is_down(w.id, w.name, words) || !sets_aside(w.name, build_of(w.name, file, fresh, {}), &aside, words)) {
     fs::remove(fresh, bad);
     note(w.name, "its new code is not taken: " + *words, true);
     return false;

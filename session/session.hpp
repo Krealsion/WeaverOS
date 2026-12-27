@@ -488,6 +488,10 @@ public:
   apps::Build build_of(const std::string& name, const fs::path& file, const fs::path& running, const fs::path& assets) const;
   apps::Build build_of(const apps::App& a, const apps::Version& v) const;
   apps::Build kept_by(const std::string& name) const;
+  /// What it holds is on the disk as it is now, so that a copy of that is one of now. True as well for one that cannot say it any more, as after a
+  /// fall: there is no newer one of it then. False, and why, when it could not be written.
+  bool is_down(loom::WeaveId id, const std::string& name, std::string* why);
+  bool is_down(const Piece& p, std::string* why);
   /// Before this build is given what is kept by that name. False, and why, when it is not to have it, as that could not be set aside.
   bool sets_aside(const std::string& name, const apps::Build& is, Aside* out, std::string* why);
   void not_after_all(const std::string& name, const Aside& aside); ///< the build that came is not there

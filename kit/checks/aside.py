@@ -222,6 +222,21 @@ def code_of_lively():
 
 # ---- where it cannot be set aside ----
 
+def not_written_over(path):
+    """What is at `path` can be read, and nothing takes its place until what this gives is called: on Windows somebody reads it. Linux knows no
+    such hold, and there the folder's mode says so."""
+    if not trial.system.WINDOWS:
+        folder = os.path.dirname(path)
+        mode = os.stat(folder).st_mode & 0o777
+        os.chmod(folder, 0o500)
+        return lambda: os.chmod(folder, mode)
+    import ctypes
+    k = ctypes.WinDLL("kernel32", use_last_error=True)
+    k.CreateFileW.restype = ctypes.c_void_p
+    file = ctypes.c_void_p(k.CreateFileW(path, 0x80000000, 1, None, 3, 0, None))
+    return lambda: k.CloseHandle(file)
+
+
 def held(p):
     p.take("1.0", "jar")
     p.two_stones()
@@ -236,6 +251,18 @@ def held(p):
     let_go()
     p.s.guest("take", p.zip("2.0", "names"))
     p.that("once it can be, it is", p.has("0 in the jar") and p.aside("stone 1"), (p.says(), [r[0] for r in p.row()]))
+    # What it did last is not on the disk yet, and cannot get there: a copy of the file would be one of a moment before.
+    p.s.guest("back", "jar")
+    p.has(TWO)
+    p.s.guest("keep")
+    let_go = not_written_over(os.path.join(p.s.home, "held", "jar.held"))
+    p.s.guest("do", "jar", "click:Put one in")
+    p.has("3 in the jar")
+    said = p.s.guest("take", p.zip("3.0", "poems"))
+    p.that("nor is it given to another where what it did last cannot be written down", "could not be set aside" in said and p.has("3 in the jar"), (said, p.says()))
+    let_go()
+    p.s.guest("take", p.zip("3.0", "poems"))
+    p.that("and then with that, too", p.has("0 poems") and p.aside("stone 3"), (p.says(), [r[0] for r in p.row()]))
 
 
 # ---- what a WeaverOS from before this left behind ----

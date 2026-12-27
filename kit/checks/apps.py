@@ -361,9 +361,9 @@ def harm(p):
     said = taken(make(zips, "1.0", name="mine"))
     p.that("a folder that stands in its place is said to, and is left alone", "stands there already, and is no application" in said and os.listdir(os.path.join(p.home, "apps", "mine")) == ["words.txt"], said)
 
-    # ---- what the person would not be asked about ----
+    # ---- other files with the same code ----
     said = taken(make(zips, "1.3", code=another("boxed", "1.0")))
-    p.that("an agent cannot change its files alone, about which nobody is asked", "its code is the one 'garden' has, and only its files are others" in said, said)
+    p.that("an agent's .zip does not change its files alone", "its code is the one 'garden' has, and only its files are others" in said, said)
     said = taken(os.path.join(zips, "garden-1.3.zip"), "joshua")
     p.that("the person can", "goes from 1.0 to 1.3" in said, said)
     said = taken(make(zips, "1.2"), "joshua")

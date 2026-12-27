@@ -510,6 +510,33 @@ def hands(c, there, s):
     c.that("and so it is in another account's hands", "somebody else's now" in first and known("cards")["version"] == "1.1" and colour(s, "cards") == COLOURS["1.1"] and s.rules()["cards"]["may_run"], (said, first, known("cards")))
     said, first, _ = gets("cards", "allow")
     c.that("with a yes it is there, asked once", first != "" and is_now("cards", "1.2") and until(lambda: colour(s, "cards") == COLOURS["1.2"], 6), (said, known("cards")))
+    # What an agent gets goes by the same rule.
+    there.release(zips, "1.3", name="cards", repo="mirela/cards", zipped=make(zips, "1.3", name="cards", code=code))
+    said, first, _ = gets("cards", who="ada")
+    c.that("an agent's `get` of a newer one from the same account goes in as a person's does", is_now("cards", "1.3") and first == "" and until(lambda: colour(s, "cards") not in (None, COLOURS["1.2"]), 6), (said, first))
+    there.release(zips, "2.0", name="cards", repo="mirela/cards", zipped=make(zips, "2.0", name="cards", code=code))
+    there.faults = {"/api.github.com/": broken["it has trouble"][0]}
+    said, first, _ = gets("cards", "no", who="ada")
+    c.that("and is asked about where the number cannot be had", "ada asks for this, and not you." in first and "could not find out whose page that is now" in first and known("cards")["version"] == "1.3", (said, first))
+    there.faults = {}
+    said, first, _ = gets("cards", who="ada")
+    c.that("their no was to that version, and an agent does not ask for it again", "the person said no to" in said and first == "" and known("cards")["version"] == "1.3" and s.runs("cards"), said)
+    there.release(zips, "2.1", name="cards", repo="mirela/cards", zipped=make(zips, "2.1", name="cards", code=code))
+    said, first, _ = gets("cards", who="ada")
+    c.that("and not to the next", is_now("cards", "2.1") and first == "", (said, first))
+    said = s.guest("take", make(zips, "2.2", name="cards", code=code))
+    c.that("a file that an agent hands in with the same code is a person's to take, as ever", "only its files are others" in said and known("cards")["version"] == "2.1", said)
+    before = n()
+    said = s.guest("back", "cards")
+    c.that("an agent that goes back is asked about here as well", until(lambda: n() == before + 1, 6) and known("cards")["version"] == "2.1", (said, known("cards")))
+    s.answer("cards", "no"), until(lambda: "waits" not in s.guest("apps", "cards"), 6)
+    before = n()
+    said = me("back", "cards")
+    c.that("and the person is not", is_now("cards", "1.3") and n() == before, said)
+    there.rename("mirela", "mirela-m")
+    there.release(zips, "2.3", name="cards", repo="mirela/cards", zipped=make(zips, "2.3", name="cards", code=code))
+    said, first, _ = gets("cards", "no", who="ada")
+    c.that("an agent's from another account is asked about", "somebody else's now" in first and known("cards")["version"] == "1.3" and s.rules()["cards"]["may_run"], (said, first))
 
     # ---- by hand, and a day's rebuilds ----
     by_hand = there.release(zips, "1.0")

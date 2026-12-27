@@ -177,7 +177,7 @@ def main():
         s.answer("garden", "allow")
         until(lambda: s.runs("garden"), 10)
         said = take("ada", "1.1", code)
-        c.that("an agent does not put in the same code with other files, about which nobody would be asked", "only its files are others" in said and "a person of this session has to" in said, said)
+        c.that("an agent's .zip does not put other files beside the same code", "only its files are others" in said and "a person of this session has to" in said, said)
         said = take("joshua", "1.1", code)
         c.that("the person does", "goes from 1.0 to 1.1" in said, said)
         library = os.path.join(s.home, "apps", "garden", "2", system.library("garden"))

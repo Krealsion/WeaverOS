@@ -91,6 +91,8 @@ whose newer version waits for your answer. What runs from the folder it was buil
 - It is boxed, as the one you have is.
 - It wants nothing that the one you have may not. That it says of itself; one that keeps it to itself does not get it either, as the box holds.
 
+It is the same where only its files are others, as with an application that is a text.
+
 Otherwise the window comes, names both versions, and says why, as when it is from elsewhere or has no box any more. Until you answer, the one you have goes on. Say no, and it stays.
 
 **Whose page it is goes by a number.** A name on GitHub can be given up, and be somebody else's afterwards; the number of an account stays with it. So WeaverOS writes the number down as you get an application, and asks GitHub for it again at each newer one:

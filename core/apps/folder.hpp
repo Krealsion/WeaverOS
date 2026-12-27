@@ -51,7 +51,8 @@ struct App {
   bool as_it_was = false; ///< what it kept as it left that version is to be put back, once it runs again
   std::string copy;       ///< and which of those that were set aside that is (copies.hpp); empty: the one that WeaverOS 0.1.0 made
   std::string closed;     ///< since when it is closed; empty: it is not
-  std::string denied;     ///< the build of a newer one that its person said no to
+  std::string denied;     ///< the build of a newer one that its person said no to; the sum of its .zip, where that has the code of the one there is
+  bool refused(const Version& v) const { return !denied.empty() && (denied == v.build || denied == v.sum); }
   std::string trouble;    ///< app.json cannot be read, and why: nothing is done with it
 };
 

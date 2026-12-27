@@ -170,10 +170,10 @@ loom::AdmissionPolicy Session::approvals_policy() {
             _undecided = Undecided{req.name, p.content_id, p.pinned, rule != nullptr, is_boxed(path_of(req.path)), _asking_folder};
       }
       _store.clear_pending();
-    } else if (v.admitted && asking && comes_from_other_hands(req.name)) {
+    } else if (v.admitted && asking && is_asked_though_allowed(req.name)) {
       // Its code is allowed already, and is the same: an application that is a text has it from the player of all of them. What it is lies beside that.
       _undecided = Undecided{req.name, req.build.content_id(), req.build.content_id(), true, is_boxed(path_of(req.path)), _asking_folder};
-      return loom::AdmissionVerdict::refuse("the person has not said that it may come from whoever has its page now");
+      return loom::AdmissionVerdict::refuse("the person has not said yes to this version, whose code is the one they allowed");
     } else if (v.admitted && asking && !folder_allowed(req.name, _asking_folder, _asking_library)) {
       _undecided = Undecided{req.name, req.build.content_id(), req.build.content_id(), true, true, _asking_folder};
       return loom::AdmissionVerdict::refuse("the person has not said that it may be handed the files in " + _asking_folder);
@@ -210,12 +210,25 @@ bool Session::allowed_with_the_first(const loom::AdmissionRequest& req) const {
   const Decision* rule = _store.find(req.name);
   if (!a || !a->now || !a->next || !is_next(req.name, _asking_library) || !rule || !rule->may_run) return false;
   const std::string& build = req.build.content_id();
-  if (!a->now.boxed || !is_boxed(path_of(req.path)) || build != a->next.build || build == rule->content_id) return false;
-  if (a->denied == build || _said_no.contains(req.name)) return false; // they said no to it, and may say otherwise now
-  if (!is_person(_asking_owner) && (a->next.repo.empty() || a->next.n == a->before.n)) return false; // a file is from whoever hands it in, and going back is the person's to say
-  if (_speech.contains(req.name)) return false; // root let that one say more than others may, and who made this one may make other use of it
-  if (!from_the_same_hands(*a)) return false; // the address alone says nothing of who has it now
-  return careful_of(a->name).empty(); // from another place, or nearly somebody else's name
+  return is_boxed(path_of(req.path)) && build == a->next.build && build != rule->content_id && goes_with_the_first(*a);
+}
+
+bool Session::goes_with_the_first(const apps::App& a) const {
+  if (!a.now.boxed || !a.next.boxed) return false;
+  if (a.refused(a.next) || _said_no.contains(a.name)) return false; // they said no to it, and may say otherwise now
+  if (!is_person(_asking_owner) && (a.next.repo.empty() || a.next.n == a.before.n)) return false; // a file is from whoever hands it in, and going back is the person's to say
+  if (_speech.contains(a.name)) return false; // root let that one say more than others may, and who made this one may make other use of it
+  if (!from_the_same_hands(a)) return false; // the address alone says nothing of who has it now
+  return careful_of(a.name).empty(); // from another place, or nearly somebody else's name
+}
+
+bool Session::is_asked_though_allowed(const std::string& name) const {
+  const apps::App* a = _apps.named(name);
+  if (!a || !a->now || !is_next(name, _asking_library)) return false;
+  // What a person hands in themselves, and what they go back to, is by their own hand.
+  if (is_person(_asking_owner) && (a->next.repo.empty() || a->next.n == a->before.n)) return false;
+  const auto yes = _agreed.find(name);
+  return (yes == _agreed.end() || yes->second != a->next.sum) && !goes_with_the_first(*a);
 }
 
 std::string Session::wants_more(const loom::CapabilityAsk& ask, const loom::host::AuthorityRule& than) {
@@ -579,7 +592,7 @@ bool Session::decide(Request r, Choice choice, const std::string& how, Asked sho
   if (_said_no.erase(r.artifact)) write_rebuilds(); // and this is their word on it now
   if (rule.may_run && r.kind != Request::Kind::Core) had_a_yes(r.artifact, rule.content_id);
   if (const apps::App* a = rule.may_run ? _apps.named(r.artifact) : nullptr; a && a->next && a->next.build == rule.content_id) _agreed[r.artifact] = a->next.sum;
-  if (apps::App* a = rule.may_run ? _apps.named(r.artifact) : nullptr; a && a->denied == rule.content_id && !a->denied.empty()) {
+  if (apps::App* a = rule.may_run ? _apps.named(r.artifact) : nullptr; a && !a->denied.empty() && (a->denied == rule.content_id || a->refused(a->next))) {
     a->denied.clear(); // they had said no to this version before, and this is their word on it now
     if (!_apps.write(*a, &why)) note(r.name, why, true);
   }

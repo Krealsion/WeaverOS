@@ -1,7 +1,8 @@
-"""hands: five things that a person does with a hand, done by three that are as clumsy as real ones: a place pulled to another by its
-title, a small sign in a title, a menu, a word typed right behind the key that opens where it goes, a double click. What each hand
-is to go for it reads from the picture (hand.py); what came of it is asked from the terminal, which is for this check to know and
-not for the hand. For terminal/hands, title, editor, show_place and window. On a desktop that is not shown.
+"""hands: six things that a person does with a hand, done by three that are as clumsy as real ones: a click on a command in a letter,
+a place pulled to another by its title, a small sign in a title, a menu, a word typed right behind the key that opens where it
+goes, a double click. What each hand is to go for it reads from the picture (hand.py); what came of it is asked from the terminal,
+which is for this check to know and not for the hand. For terminal/hands, title, editor, show_place and window. On a desktop that
+is not shown.
 
 A hand that misses is no fault of WeaverOS's, and is said. One is it when the button went down and up on the thing itself, as a
 person sees it, and nothing came of it; or when what was typed is not there.
@@ -11,7 +12,7 @@ person sees it, and nothing came of it; or when what was typed is not there.
     WEAVEROS_HAND_OTHER={"slip":[0,0]}                             the same rounds by a hand that differs in that alone
     WEAVEROS_HAND_KEEP=<folder>                                    a row for each round, and of one that went wrong its tape and a picture
 """
-CHECK = {"seconds": 90, "limit": 1500, "needs": ["desk"], "parts": {"itself": {"needs": ["nothing"], "limit": 120}, "pull": {}, "sign": {}, "menu": {}, "behind": {}, "twice": {}}}
+CHECK = {"seconds": 90, "limit": 1500, "needs": ["desk"], "parts": {"itself": {"needs": ["nothing"], "limit": 120}, "word": {}, "pull": {}, "sign": {}, "menu": {}, "behind": {}, "twice": {}}}
 
 import json
 import math
@@ -152,7 +153,7 @@ def itself():
     return c.done()
 
 
-# ---- the five ----
+# ---- the six ----
 
 def rounds():
     said = os.environ.get("WEAVEROS_HAND_SEEDS") or "1-3"
@@ -170,6 +171,13 @@ def walks():
     Z = 29
 
     class Walk(Clicks):
+        def __init__(self, name):
+            super().__init__(name)
+            if not system.WINDOWS:  # as large as a screen is: where five places have little room their titles have no signs
+                self.desktop.close()
+                self.desktop = apart.Desktop(name, size="1920x1080")
+                self.t = apart.Seat(self.t.program, self.data, self.home, self.desktop)
+
         def up(self):
             panels.write_face(self, panels.FIVE, full=True)
             for who, words in (("vision", "Shall I go on with the garden?"), ("ada", "The river is up."), ("vision", "Ask who is here by `who ada`, or have a look with `status`.")):
@@ -215,12 +223,13 @@ def walks():
         def order(self):
             return [(x["what"], [round(n) for n in x.get("box", [])], x.get("minimised")) for x in self.t.shows()["places"]]
 
-    TITLES = (0, 28, 5000, 32)  # where the titles of the upper places stand
+    # Where the titles of the upper places stand, and that of Letters: what was done just now is said at the top with the same words, and nobody takes that for a title.
+    TITLES, LEFT = (0, 28, 5000, 32), (0, 560, 540, 120)
 
     def pull(p, h):
         """Agents under Letters, by its title."""
         before = p.order()
-        goal = h.eyes.place(h.sees("Letters"))
+        goal = h.eyes.place(h.sees("Letters", within=LEFT))
         title = h.sees("Agents", within=TITLES)
         did = h.pulls(title, (goal[0] + goal[2] * 0.3, goal[1] + goal[3] * 0.80, goal[2] * 0.4, goal[3] * 0.16), "under Letters", says="Agents below Letters")
         under = lambda: (a := p.place("agents")) and (b := p.place("letters")) and abs(a["box"][0] - b["box"][0]) < 3 and a["box"][1] > b["box"][1]  # noqa: E731
@@ -242,6 +251,16 @@ def walks():
         ok = p.soon(lambda: p.t.shows()["alone"] == "status")
         return ok, did, inside(box, did.down), inside(box, did.up), "nothing" if p.order() == before and not p.t.shows()["alone"] else p.t.shows()["back"] or "another"
 
+    def word(p, h):
+        """A click on a command in a letter, which puts it on the line."""
+        t = p.t
+        spot = h.sees("who ada", last=True, within=h.eyes.place(h.sees("You", within=TITLES)))
+        thing = [x for x in t.shows()["things"] if x[4] == "you" and x[1] == "who ada"][-1]
+        box = (thing[2] - 31, thing[3] - 8, 62, 16)
+        did = h.clicks(spot)
+        ok = p.soon(lambda: p.line == "who ada")
+        return ok, did, inside(box, did.down), inside(box, did.up), "line: %r" % p.line
+
     def menu(p, h):
         """The right button on a command in a letter, and `Run it` in what opens."""
         t = p.t
@@ -253,9 +272,9 @@ def walks():
         had = ran()
         first = h.clicks(spot, button=3)
         try:
-            run = h.sees("Run it", seconds=2.5, near=first.up)
+            run = h.sees("Run it", seconds=2.5, near=first.up, alone=True)
         except hand.Unseen:
-            on = any(x[4] == "you" and x[1] == "who ada" and abs(x[2] - first.down[0]) < 38 and abs(x[3] - first.down[1]) < 9 for x in t.shows()["things"])
+            on = any(x[4] == "you" and x[1] == "who ada" and abs(x[2] - first.down[0]) < 31 and abs(x[3] - first.down[1]) < 8 for x in t.shows()["things"])
             return False, first, on, on, "no menu"
         opened = first.when[0]
         row = next((r for r in t.shows()["menu"] if r[0] == "Run it"), None)
@@ -278,16 +297,18 @@ def walks():
     def twice(p, h):
         """A double click on the title of Letters, which makes it as large as the window."""
         before = p.order()
-        did = h.clicks(h.sees("Letters"), times=2)
+        did = h.clicks(h.sees("Letters", within=LEFT), times=2)
         ok = p.soon(lambda: p.t.shows()["alone"] == "letters")
         x, y, w, _ = next(b for n, b, _ in before if n == "letters")
         title, (a, b), (c, d) = (x, y, w - 120, 25), did.downs, did.ups
         # What Windows itself takes for a double click: the second press within its time (500 ms, as it is set at first) and within two pixels of the first to each side.
         # Where the pointer was as the button came up has no part in it.
-        did.windows = did.when[2] - did.when[0] <= 500 and abs(a[0] - b[0]) <= 2 and abs(a[1] - b[1]) <= 2
-        return ok, did, inside(title, a) and inside(title, b), inside(title, c) and inside(title, d), "nothing" if p.order() == before else p.t.shows()["back"]
+        soon = did.when[2] - did.when[0] <= 500
+        did.windows = soon and abs(a[0] - b[0]) <= 2 and abs(a[1] - b[1]) <= 2
+        # Slower than that it is two clicks, in any program: that is the hand's.
+        return ok, did, soon and inside(title, a) and inside(title, b), inside(title, c) and inside(title, d), "nothing" + ("" if soon else ", and it took %d ms" % (did.when[2] - did.when[0])) if p.order() == before else p.t.shows()["back"]
 
-    return Walk, {"pull": pull, "sign": sign, "menu": menu, "behind": behind, "twice": twice}
+    return Walk, {"word": word, "pull": pull, "sign": sign, "menu": menu, "behind": behind, "twice": twice}
 
 
 def tried(name):

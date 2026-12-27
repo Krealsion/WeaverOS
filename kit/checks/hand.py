@@ -557,8 +557,13 @@ class Eyes:
         return Picture(*self.body.picture())
 
     def words(self, picture, box=None):
-        """[(word, x, y, wide, tall)], row by row, of what stands in it."""
-        box = picture.within(box or (0, 0, picture.wide, picture.tall))
+        """[(word, x, y, wide, tall)] of what stands in it. Somewhat more is read than that: a reader is lost in a narrow strip."""
+        if box:
+            more = (box[0] - 40, box[1] - 40, box[2] + 80, box[3] + 80)
+            return [w for w in self._reads(picture, picture.within(more)) if inside(box, (w[1] + w[3] / 2, w[2] + w[4] / 2))]
+        return self._reads(picture, (0, 0, picture.wide, picture.tall))
+
+    def _reads(self, picture, box):
         data = picture.cut(box) if box[2:] != (picture.wide, picture.tall) else picture.data
         key = (box, hash(data))
         if key not in self.read:
@@ -580,8 +585,9 @@ class Eyes:
                 cut[-1].append(b) if b[1] - a[1] - a[3] < 30 else cut.append([b])
         return cut
 
-    def find(self, words, within=None, last=False, near=None, picture=None):
-        """The spot where these words stand, or None. Of several the first; with `last` the last; or the one nearest to `near`."""
+    def find(self, words, within=None, last=False, near=None, alone=False, picture=None):
+        """The spot where these words stand, or None. Of several the first; with `last` the last; or the one nearest to `near`. `alone`: with
+        nothing beside them, as a row of a menu stands."""
         picture = picture or self.look()
         plain = lambda s: re.sub(r"[^\w]+", " ", s.lower()).strip()  # noqa: E731 - it reads a ` as a ' or as a *
         want, found = plain(words), []
@@ -591,6 +597,8 @@ class Eyes:
                     these = row[i:i + n]
                     is_ = plain("".join((" " if k and w[1] - these[k - 1][1] - these[k - 1][3] > 3 else "") + w[0] for k, w in enumerate(these)))
                     like = difflib.SequenceMatcher(None, is_, want, False).ratio()
+                    if alone and len(these) < len(row):
+                        continue
                     if len(these) == n and (like > 0.99 or like >= 0.8 and len(want) > 3):
                         same = words in " ".join(w[0] for w in these)  # Letters is a title, and letters is not
                         found.append((round(like, 2) + 0.005 * same, these, is_))
@@ -599,14 +607,22 @@ class Eyes:
         best = [f for f in found if f[0] == max(g[0] for g in found)] if max(g[0] for g in found) > 0.99 and not last and not near else found
         # Of those that overlap the one that is most like it.
         best.sort(key=lambda f: -f[0])
-        alone = []
+        each = []
         for f in best:
-            if not any(abs(f[1][0][2] - g[1][0][2]) < 6 and f[1][0][1] < g[1][-1][1] + g[1][-1][3] and g[1][0][1] < f[1][-1][1] + f[1][-1][3] for g in alone):
-                alone.append(f)
-        alone.sort(key=lambda f: (f[1][0][2], f[1][0][1]))
-        _, these, is_ = min(alone, key=lambda f: math.dist(near, f[1][0][1:3])) if near else alone[-1 if last else 0]
-        x, y = min(w[1] for w in these), min(w[2] for w in these)
-        return Spot(words, (x, y, max(w[1] + w[3] for w in these) - x, max(w[2] + w[4] for w in these) - y), is_, picture)
+            if not any(abs(f[1][0][2] - g[1][0][2]) < 6 and f[1][0][1] < g[1][-1][1] + g[1][-1][3] and g[1][0][1] < f[1][-1][1] + f[1][-1][3] for g in each):
+                each.append(f)
+        each.sort(key=lambda f: (f[1][0][2], f[1][0][1]))
+        _, these, is_ = min(each, key=lambda f: math.dist(near, f[1][0][1:3])) if near else each[-1 if last else 0]
+        # The signs around a word are none of it: `who ada`, stands there with three more than one goes for.
+        (a, x, _, wa, _), (b, xb, _, wb, _) = these[0], these[-1]
+        x, right = x + wa * (len(a) - len(a.lstrip("`'\"*(|,.\u2018\u201c"))) / len(a), xb + wb - wb * (len(b) - len(b.rstrip("`'\"*)|,.\u2019\u201d"))) / len(b)
+        y = min(w[2] for w in these)
+        return Spot(words, (round(x), y, max(4, round(right - x)), max(w[2] + w[4] for w in these) - y), is_, picture)
+
+    def whole(self):
+        """The window itself, as something to go to: the middle of it."""
+        p = self.look()
+        return Spot("the window", (p.wide * 0.35, p.tall * 0.35, p.wide * 0.3, p.tall * 0.3), "", None)
 
     def says(self, within=None, picture=None):
         """All of it as one text, row by row."""
@@ -747,6 +763,26 @@ class Tesseract:
 
 # ---- what moves the pointer and presses the keys ----
 
+def drawn_on_windows(w, wide, tall):
+    """That window as Windows has it drawn, also what a graphics card drew: four bytes for each pixel, blue, green, red and nothing."""
+    import ctypes as C
+    import ctypes.wintypes as W
+    u, g = C.WinDLL("user32"), C.WinDLL("gdi32")
+    for name in ("CreateCompatibleDC", "CreateCompatibleBitmap", "SelectObject"):
+        getattr(g, name).restype = W.HANDLE
+    u.GetDC.restype, u.GetDC.argtypes, u.ReleaseDC.argtypes, u.PrintWindow.argtypes = W.HDC, [W.HWND], [W.HWND, W.HDC], [W.HWND, W.HDC, W.UINT]
+    g.CreateCompatibleDC.argtypes, g.CreateCompatibleBitmap.argtypes, g.SelectObject.argtypes = [W.HDC], [W.HDC, C.c_int, C.c_int], [W.HDC, W.HANDLE]
+    g.GetDIBits.argtypes, g.DeleteObject.argtypes, g.DeleteDC.argtypes = [W.HDC, W.HANDLE, W.UINT, W.UINT, C.c_void_p, C.c_void_p, W.UINT], [W.HANDLE], [W.HDC]
+    dc = u.GetDC(w)
+    m, b = g.CreateCompatibleDC(dc), g.CreateCompatibleBitmap(dc, wide, tall)
+    was = g.SelectObject(m, b)
+    u.PrintWindow(w, m, 3)  # what is in it, without a frame
+    head, out = struct.pack("<IiiHHIIiiII", 40, wide, -tall, 1, 32, 0, 0, 0, 0, 0, 0), C.create_string_buffer(wide * tall * 4)
+    g.GetDIBits(m, b, 0, tall, out, head, 0)
+    g.SelectObject(m, was), g.DeleteObject(b), g.DeleteDC(m), u.ReleaseDC(w, dc)
+    return out.raw
+
+
 class WindowsBody:
     """Over the seat of apart.py: messages to a terminal on a desktop that is not shown, and nothing of this PC's own mouse or keyboard."""
 
@@ -756,18 +792,8 @@ class WindowsBody:
         import ctypes.wintypes as W
         self.t, self.apart, self.C, self.W = seat, apart, C, W
         self.x, self.y, self.held = 0, 0, set()
-        self.sent_to = 0
-        g = self.g = C.WinDLL("gdi32")
-        u = self.u = apart.u
-        u.GetDC.restype, u.GetDC.argtypes = W.HDC, [W.HWND]
-        u.ReleaseDC.argtypes = [W.HWND, W.HDC]
-        g.CreateCompatibleDC.restype, g.CreateCompatibleDC.argtypes = W.HDC, [W.HDC]
-        g.CreateCompatibleBitmap.restype, g.CreateCompatibleBitmap.argtypes = W.HBITMAP, [W.HDC, C.c_int, C.c_int]
-        g.SelectObject.restype, g.SelectObject.argtypes = W.HGDIOBJ, [W.HDC, W.HGDIOBJ]
-        g.GetDIBits.argtypes = [W.HDC, W.HBITMAP, W.UINT, W.UINT, C.c_void_p, C.c_void_p, W.UINT]
-        g.DeleteObject.argtypes, g.DeleteDC.argtypes = [W.HGDIOBJ], [W.HDC]
-        u.PrintWindow.argtypes = [W.HWND, W.HDC, W.UINT]
-        u.GetClientRect.argtypes = [W.HWND, C.POINTER(W.RECT)]
+        self.u = apart.u
+        self.u.GetClientRect.argtypes = [W.HWND, C.POINTER(W.RECT)]
 
     def size(self):
         r = self.W.RECT()
@@ -775,19 +801,8 @@ class WindowsBody:
         return r.right, r.bottom
 
     def picture(self):
-        """(wide, tall, its bytes, four for each pixel: blue, green, red and nothing) of the window as Windows draws it."""
-        w, (wide, tall), W, g, u = self.t.window()[0], self.size(), self.W, self.g, self.u
-
-        def take():
-            dc = u.GetDC(W.HWND(w))
-            m, b = g.CreateCompatibleDC(dc), g.CreateCompatibleBitmap(dc, wide, tall)
-            was = g.SelectObject(m, b)
-            u.PrintWindow(W.HWND(w), m, 3)  # what is in it, also what a graphics card drew
-            head, out = struct.pack("<IiiHHIIiiII", 40, wide, -tall, 1, 32, 0, 0, 0, 0, 0, 0), self.C.create_string_buffer(wide * tall * 4)
-            g.GetDIBits(m, b, 0, tall, out, head, 0)
-            g.SelectObject(m, was), g.DeleteObject(b), g.DeleteDC(m), u.ReleaseDC(W.HWND(w), dc)
-            return out.raw
-        return wide, tall, self.t.desktop.there.submit(take).result()
+        w, (wide, tall) = self.t.window()[0], self.size()
+        return wide, tall, self.t.desktop.there.submit(drawn_on_windows, w, wide, tall).result()
 
     def does(self, what, *more):
         if what == "to":
@@ -812,9 +827,10 @@ class WindowsBody:
 
 
 class X11Body:
-    """The pointer and the keyboard of a display that no screen shows (unseen.py): there they are real ones."""
+    """The pointer and the keyboard of a display. `as_program`: what it sends is marked as a program's, as on a display where a person
+    sits it has to be; else it comes from the mouse and the keyboard that such a display without a screen has (unseen.py)."""
 
-    def __init__(self, seat):
+    def __init__(self, seat, as_program=False):
         import ctypes as C
         import apart_linux
         self.C, self.d, self.codes, self.names = C, seat.desktop.display if hasattr(seat, "desktop") else seat, apart_linux.CODES, apart_linux.BY_NUMBER
@@ -824,7 +840,7 @@ class X11Body:
         self.on = C.c_void_p(x.XOpenDisplay(self.d.env["DISPLAY"].encode()))
         self.root = x.XDefaultRootWindow(self.on)
         self.wide, self.tall = x.XDisplayWidth(self.on, 0), x.XDisplayHeight(self.on, 0)
-        ids = {n: int(self.d.ask("xinput", "list", "--id-only", "Xvfb " + n)) for n in ("mouse", "keyboard")}
+        ids = {n: int(self.d.ask("xinput", "list", "--id-only", "Xvfb " + n)) for n in ("mouse", "keyboard")} if not as_program else {}
         self.of = {n: C.c_void_p(i.XOpenDevice(self.on, C.c_ulong(at))) for n, at in ids.items()}
         self.x, self.y = 0, 0
 
@@ -849,12 +865,19 @@ class X11Body:
             self.x, self.y = more
             t.XTestFakeMotionEvent(self.on, -1, int(self.x), int(self.y), self.C.c_ulong(0))
         elif what in ("down", "up"):
-            t.XTestFakeDeviceButtonEvent(self.on, self.of["mouse"], self.C.c_uint(more[0]), int(what == "down"), None, 0, self.C.c_ulong(0))
+            self._gives("mouse", more[0], int(what == "down"))
         elif what == "key":
             name = self.names[NAMED[more[0]]] if NAMED[more[0]] in self.names else more[0]
             code = self.codes.get(name) or {"[": 26, "]": 27, "\\": 43, ";": 39, "'": 40, "`": 41, ",": 51, ".": 52, "/": 53, "0": 11}[name]
-            t.XTestFakeDeviceKeyEvent(self.on, self.of["keyboard"], self.C.c_uint(code + 8), int(bool(more[1])), None, 0, self.C.c_ulong(0))
+            self._gives("keyboard", code + 8, int(bool(more[1])))
         x.XSync(self.on, 0)
+
+    def _gives(self, device, which, down):
+        C, t = self.C, self.lib[2]
+        if device in self.of:
+            (t.XTestFakeDeviceButtonEvent if device == "mouse" else t.XTestFakeDeviceKeyEvent)(self.on, self.of[device], C.c_uint(which), down, None, 0, C.c_ulong(0))
+        else:
+            (t.XTestFakeButtonEvent if device == "mouse" else t.XTestFakeKeyEvent)(self.on, C.c_uint(which), down, C.c_ulong(0))
 
 
 def body_of(seat):

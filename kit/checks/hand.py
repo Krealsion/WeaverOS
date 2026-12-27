@@ -10,19 +10,21 @@ spread. What is covered, gone or too small it misses, as a person would. Nothing
 All that a hand does comes out of its name and its seed, one act after the other, so that a red run is played again by the same
 two words. What was sent, and when, is its `tape`; `play(tape)` sends just that once more, at the same moments, whatever is on the picture.
 
-THREE HANDS. Where a number is from. What has no name behind it is a guess, and says so.
+THREE HANDS. Where a number is from. What has no name behind it is a guess, and says so. What is starred was not read for this: it is
+known from elsewhere, or as another cites it.
   way         MT = a + b log2(D/W + 1); for the mouse -107 and 223 ms, while a button is held 135 and 249 (MacKenzie, Sellen,
               Buxton 1991). ISO 9241-9 studies of the mouse agree on 3.7 to 4.9 bits a second (Soukoreff, MacKenzie 2004). A touchpad
               has about six tenths of a mouse's: `Hand(..., touchpad=True)` (guess; such studies have it at 3 or a little less).
-  how         one large movement that is quickest near its middle (minimum jerk: Flash, Hogan 1985), which seldom ends in the
-              target, and small ones after it (Meyer and others 1988). Older people cover 10 to 70 percent less with the first
-              (as cited by Keates, Trewin 2005), and take 1.9 times as long for all of it (Hollinworth, Hwang 2008).
+  how         one large movement that is quickest near its middle (minimum jerk: Flash, Hogan 1985*), which seldom ends in the
+              target, and small ones after it (Meyer and others 1988*). Older people cover 10 to 70 percent less with the first
+              (Keates, Trewin 2005*), and take 1.9 times as long for all of it (Hollinworth, Hwang 2008).
   spread      3.5 percent of clicks beside the target, and 10.8 of what is dragged (MacKenzie, Sellen, Buxton 1991).
   slip        while the button is down. Older people who slip off a target do it by 12 pixels, half of them by 9 or less, one in ten by
               25 or more (Moffatt, McGrenere 2007, a pen); between the two presses of a double click that failed they moved 11
               pixels, 6 to 30, and younger ones 18, 8 to 28, less often (Hollinworth, Hwang 2008). How often: guess.
-  twice       152 ms from press to press for the younger, 233 for the older; those that failed took 610 to 875 (the same).
-  tremor      4 to 12 times a second where it is an illness, 8 to 12 in everybody. How many pixels: guess.
+  twice       152 ms from press to press for the younger, 233 for the older; those that failed took 610 to 875 (the same). `steady`
+              lies between them: guess.
+  tremor      4 to 12 times a second where it is an illness*, 8 to 12 in everybody*. How many pixels: guess.
   press       a key is down for 116 ms (SD 24), 20 less for the quickest (Dhakal, Feit, Kristensson, Oulasvirta 2018, 168,000
               people). A mouse's button: guess, from that.
   keys        239 ms from key to key; 122 for the quickest tenth and 481 for the slowest; the same letter twice 176, 145 and 231. The

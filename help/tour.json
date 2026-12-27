@@ -53,7 +53,7 @@
    "title": "The house is yours",
    "game": "aside",
    "steps": [
-    {"say": "The game waits in the row below. Take Letters by its title, and drop it somewhere else.", "done": {"moved": true}},
+    {"say": "The game waits in the row below. Take Status by its title, and drop it on another side of your line.", "done": {"moved": true}},
     {"say": "Now press *{take-back}*.", "done": {"back": true}, "so": "Nothing here can be spoiled: that key takes back whatever you moved."}]},
   {
    "id": "colours",

@@ -143,6 +143,15 @@ def gone(p):
     os.remove(copies), os.rename(copies + "-away", copies)
     said = p.says("ChangeText", name="answers", text=other)
     p.that("and where it can be again, that text counts", count("2"), (said, p.words()))
+    presses(1)
+    count("3")
+    lie = sorted(os.listdir(copies))
+    apps.again(p.s)
+    p.that("a text with other names that nobody kept is there after a restart, with what it counted", until(lambda: p.words().get("Count") == "3", 12) and p.says("LookText", name="answers").get("changed"), p.words())
+    p.that("and nothing is set aside for that, as nothing else came", sorted(os.listdir(copies)) == lie, sorted(os.listdir(copies)))
+    p.that("(it is kept as a version of its own)", until(lambda: not refused(p.says("KeepText", name="answers")), 8) and until(lambda: p.says("LookText", name="answers").get("version") == "1.0.1", 5), p.says("LookText", name="answers"))
+    said = p.s.guest("back", "answers", who="joshua")
+    p.that("and the version before has what was counted by its own names", count("10") and p.says("LookText", name="answers").get("version") == "1.0", (said, p.words()))
     p.that("each was set aside before", "what 1.0 with a changed text kept at" in p.s.guest("apps", "answers", who="joshua"), p.s.guest("apps", "answers", who="joshua"))
 
 

@@ -61,12 +61,28 @@ bool Session::is_its_file(const Piece& p, const std::string& text) const { retur
 
 /// What it counts goes by the names in its text, so each text is a build of its own to whatever is set aside.
 apps::Build Session::build_with(const Piece& p, const std::string& text) const {
-  apps::Build out = kept_by(p.name);
-  if (out.id.empty() || is_its_file(p, text)) return out;
+  return is_its_file(p, text) ? kept_by(p.name) : with_a_changed_text(kept_by(p.name), text);
+}
+
+apps::Build Session::with_a_changed_text(const apps::Build& out, const std::string& text) {
+  if (out.id.empty()) return out;
   std::string as_one = text;
   std::erase(as_one, '\r');
   while (as_one.ends_with('\n')) as_one.pop_back();
   return {std::format("{}+{:016x}", out.id.substr(0, out.id.find('+')), fingerprint(as_one)), out.called + " with a changed text"};
+}
+
+/// Which build what is kept by this name is of, as it is now: of one that is a text and was changed, that text's. It runs, or lies in the home.
+apps::Build Session::kept_now(const std::string& name) {
+  if (const Piece* const p = piece_named(name))
+    if (const auto runs = text_that_runs(*p)) return build_with(*p, runs->text);
+  const apps::App* const a = _apps.named(name);
+  const auto file = a && a->now ? read_file(_apps.folder_of(*a, a->now) / "assets" / "application.txt") : std::nullopt;
+  const auto held = file ? read_file(_options.home / "held" / (Held::file_name(name) + ".held")) : std::nullopt;
+  const auto tree = held ? apps::tree_in(*held) : std::nullopt;
+  const auto where = tree ? where_is(*tree, its_text) : std::nullopt;
+  const zen::Kept* const at = where ? tree->at(where->whole()) : nullptr;
+  return at && at->as_text() && !same_text(*at->as_text(), *file) ? with_a_changed_text(kept_by(name), *at->as_text()) : kept_by(name);
 }
 
 msg::Text Session::look_text(const std::string& asked) {

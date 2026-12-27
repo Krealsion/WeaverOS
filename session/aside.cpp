@@ -77,11 +77,14 @@ std::optional<zen::Kept> Session::remembered(const std::string& name, std::optio
 
 bool Session::sets_aside(const std::string& name, const apps::Build& is, const fs::path& assets, Aside* out, std::string* why) {
   *out = {};
-  out->is = is, out->was = kept_by(name);
-  if (out->was.id == is.id && !is.id.empty()) return true;
+  const apps::Build had = kept_by(name);
+  out->is = is, out->was = kept_now(name);
+  if (had.id == is.id && !is.id.empty()) return true; // the same as before: it goes on with what is kept, also where somebody changed its text and kept nothing
   out->another = true;
   const apps::Copies copies = copies_of(name);
-  const auto own = copies.newest_of(is.id); // before there is one more
+  // Before there is one more. A changed text that nobody kept goes on under another player too: the one among its files does not come again by that.
+  const bool same_text = apps::same_text_in(is.id, had.id);
+  const auto own = same_text && out->was.id != had.id ? std::nullopt : copies.newest_of(is.id, !same_text);
   out->was_here = own.has_value();
   if (std::string bad; !copies.make(out->was, is.called + " came", &out->copy, &out->is_new, &bad))
     return *why = std::format("what '{}' keeps could not be set aside, and it is given to no other build before that: {}", name, bad), false;

@@ -904,6 +904,8 @@ private:
   };
   std::optional<TextThatRuns> text_that_runs(const Piece& p) const;
   bool is_its_file(const Piece& p, const std::string& text) const;
+  static apps::Build with_a_changed_text(const apps::Build& of, const std::string& text);
+  apps::Build kept_now(const std::string& name);
   apps::Build build_with(const Piece& p, const std::string& text) const; ///< whose text is another than the one among its files
   void look_what_stands(const Piece& p);
   std::int64_t _live_n = 0, _live_asks = 0;

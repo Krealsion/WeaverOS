@@ -134,6 +134,9 @@ Its title says `out of its box` for as long as that is so. An application that c
 **What you set of it stays yours.** Where the newer version has no such thing any more, or it is of another kind, that row is set aside in your file with why, and `live` says so. Nothing of it is lost, and
 what the newer one brings besides is as its maker meant it.
 
+Another program that comes under the same name begins with none of it, and says so. `back` gives each its own again. A newer version is told from another program by the names that its maker gave: what its pages are called, what they keep, and what can be
+set. As long as one of the three is mostly as it was, it is the same application. Should WeaverOS be wrong there, `live garden lay 1.0` has what you set of 1.0.
+
 ## Set it as you like
 
 `live garden` shows first what its maker lets you set: how fast it grows, how large its letters are. Change one, and the garden has it at once. It is yours from then on, `b` brings back what was meant, and

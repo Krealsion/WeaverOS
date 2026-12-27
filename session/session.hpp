@@ -197,6 +197,7 @@ struct Aside {
   bool was_here = false;          ///< the one that comes has run here before: what it knows nothing of is no news of it
   std::optional<apps::Copy> own;  ///< what the one that comes last kept itself, where it goes by something that what is kept now has nothing of
   std::string own_lacks;          ///< of what
+  bool own_set = false;           ///< with what was set of it then: what is set now is another program's
 };
 
 /// One piece in the session.
@@ -280,6 +281,7 @@ struct Piece {
     bool lay = false;  ///< it is to be given what counts
     double lay_next = 0, lay_after = 0; ///< it said nothing of any yet, and is asked again then: less and less often
     std::string words; ///< what became of the file as this version came
+    bool said = true;  ///< and it stands in the notes
     struct Own { ///< one that the application sets itself, as by a slider in its own window
       bool agreed = false; ///< it had what counts, since it was last given that
       std::string words;   ///< and has this now
@@ -534,6 +536,7 @@ public:
   void has_taken_over(const std::string& name, const Aside& aside);
   void thin_copies(const std::string& name, const std::string& build); ///< `build`: what runs now
   static std::string with_its_own(const Aside& aside);
+  std::string begins_unset(Piece& p, const Aside& aside); ///< it is another program than the one before: what is said of that, where something was set of that one
   bool opens_with(const std::string& name, const std::string& copy, bool settings, std::string* words); ///< `settings`: what was set is as it was, too
   bool has_as_it_was(const std::string& name, std::string* words);
   /// What of the copy has no place in it, in words for whoever asked for it to run; nothing where all has one, or it has not begun yet.
@@ -926,6 +929,7 @@ private:
   void read_settings(Piece& p);
   void read_yours(Piece& p);
   void heal_settings(Piece& p);
+  void forget_set_changes(const std::string& name); ///< of those that are changed live, those of what can be set: they wait for nobody's yes any more
   bool lay_settings(Piece& p);
   void set_by_hand(Piece& p, const std::string& path, const zen::Kept& value);
   void write_settings(Piece& p);

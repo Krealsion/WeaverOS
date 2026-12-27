@@ -4,7 +4,7 @@ For cmake/piece_settings.cmake and LivingPiece.cmake, which make names of C++ of
 session does, and session/live.cpp, by which one is changed while it runs. kit/checks/settled is the application, with the six values of
 a garden.
 """
-CHECK = {"seconds": 40, "parts": {"header": {"needs": ["nothing"]}, "runs": {}, "boxed": {"needs": ["box"]}, "yours": {}, "opened": {}, "given": {"needs": ["box"]}, "place": {"needs": ["desk"]}, "by_hand": {}, "newer": {}, "own_hand": {}, "native": {}, "installed": {"needs": ["box"]}, "settled": {}, "falls": {"needs": ["box"]}}}
+CHECK = {"seconds": 40, "parts": {"header": {"needs": ["nothing"]}, "runs": {}, "boxed": {"needs": ["box"]}, "yours": {}, "opened": {}, "given": {"needs": ["box"]}, "place": {"needs": ["desk"]}, "by_hand": {}, "newer": {}, "own_hand": {}, "native": {}, "installed": {"needs": ["box"]}, "whose": {"needs": ["box"]}, "settled": {}, "falls": {"needs": ["box"]}}}
 
 import json
 import os
@@ -521,7 +521,78 @@ def place(p):
     p.that("and a slip is said as before", t.until(lambda: "There is no option `lettres`. `letters` perhaps?" in t.said()), t.said()[-900:])
 
 
-PARTS = {"header": (header, {}), "runs": (runs, {}), "boxed": (runs, {"library": BOXED}), "yours": (yours, {}), "opened": (opened, {}), "given": (given, {"library": BOXED}), "place": (place, {}), "by_hand": (by_hand, {}), "newer": (newer, {}), "own_hand": (own_hand, {}), "native": (native, {}), "installed": (installed, {}), "settled": (settled, {"library": FIRM}), "falls": (falls, {"library": BOXED})}
+def whose(p):
+    """What was set is of a program. Another one that is put in under the name begins with none of it, and `back` gives each its own again. A newer
+    version is no other program, also where its maker called the class of its state otherwise, or wrote it anew: there it stays as it is."""
+    import apps
+    zips = own.folder("whose-zips")
+
+    def takes(version, which, assets, *first):
+        with open(BOXED.replace("check-settled", "check-settled" + which), "rb") as f, open(os.path.join(HERE, "settled", assets, "options.json"), encoding="utf-8") as g:
+            code = f.read() + b"\0" + bytes([len(version) + 2, 1]) + b"v" + version.encode()  # so that each version is a build of its own
+            zip_ = apps.make(zips, version, name="settled", code=code, files={"settled/assets/options.json": g.read()})
+        for words in first:
+            p.s.guest(*words, who="joshua")
+        said = p.s.guest("take", zip_, who="joshua")
+        until(lambda: "settled %s," % version in p.s.guest("apps", "settled"), 8)
+        return said
+
+    def sets(name, to):
+        p.set(name, to)
+        p.ask("living.EndLive", name="settled", n=0, keep=True, sure=False, all=True)
+        return until(lambda: "%s = %s" % (name, to) in p.rows(), 9)
+    back = lambda *more: p.s.guest("back", "settled", *more, who="joshua")  # noqa: E731
+    has = lambda words, seconds=8: until(lambda: words in p.says(), seconds)  # noqa: E731
+    p.s.guest("drop", "settled", "--delete-kept", who="joshua")
+
+    takes("1.0", "", "assets")
+    has("letters 14")
+    p.s.guest("do", "settled", "click:One more", who="joshua")
+    sets("evening", "16"), p.set("letters", "20")
+    p.that("somebody set the letters, and the evening, of which the one waits for a yes", until(lambda: p.rows() == ["evening = 16", "letters = 20" + MARK], 9) and has("evening at 16, letters 20"), (p.says(), p.rows()))
+    # ---- another program ----
+    said = takes("7", "-hears", "pots")  # which does not come in place, as it hears something else
+    p.that("another program under the name goes by what its own maker meant, also where one is called the same", has("0 pots, letters 12") and own.stays(lambda: "letters 12" in p.says(), 1.5), p.says())
+    p.that("and nothing is set of it", p.rows() == [] and p.yours() == {} and p.changed() == [], (p.rows(), p.yours(), p.changed()))
+    p.that("which is said, with the line that has it here as well", all("What you set of 1.0 is not set of 7, which is another program: `live settled lay 1.0`" in w for w in (p.s.guest("apps", "settled"), p.look()["words"])), (said, p.s.guest("apps", "settled"), p.look()["words"]))
+    p.that("and nobody is told that a setting of the other is set aside in this one's file", "than your file knew" not in p.s.guest("notes", "settled"), p.s.guest("notes", "settled")[-900:])
+    p.that("it can be set for itself", sets("letters", "26") and has("letters 26"), (p.says(), p.rows()))
+    said = back()
+    p.that("`back` has the first one's again, and none of the other's", has("evening at 16, letters 20") and p.rows() == ["evening = 16", "letters = 20"] and p.fields()["count"] == "1", (said, p.says(), p.rows()))
+    p.that("and says so", "what was set of it" in said, said)
+    back()
+    p.that("and once more the other's", has("0 pots, letters 26") and p.rows() == ["letters = 26"], (p.says(), p.rows()))
+    back()
+    p.s.stop(), p.s.start()
+    p.that("also after a restart", has("evening at 16, letters 20") and p.rows() == ["evening = 16", "letters = 20"], (p.says(), p.rows()))
+    takes("8", "-pots", "pots", ("drop", "settled", "--keep"))
+    p.that("another build of that one, once the first was taken out, begins with none of it either", has("0 pots, letters 12") and p.rows() == [], (p.says(), p.rows()))
+    takes("1.0", "", "assets", ("drop", "settled", "--keep"))
+    p.that("put in again, the first has its own", has("evening at 16, letters 20") and p.fields()["count"] == "1", (p.says(), p.rows()))
+    # ---- no other program: what was set stays, and is of no version ----
+    takes("1.1", "-renamed", "assets")
+    p.that("a newer version, in which only the class of its state is called otherwise, begins with what was set", has("evening at 16, letters 20") and p.fields()["count"] == "0" and p.rows() == ["evening = 16", "letters = 20"], (p.says(), p.rows()))
+    sets("letters", "22")
+    back()
+    p.that("and what was set in it stays, though how far it had come is as the older one left it", has("evening at 16, letters 22") and p.fields()["count"] == "1", (p.says(), p.fields(), p.rows()))
+    p.s.guest("drop", "settled", "--delete-kept", who="joshua")
+    takes("1.0", "", "assets")
+    p.that("(another one is there, in which nobody has done anything but set the letters)", has("letters 14") and sets("letters", "22") and p.fields()["count"] == "0", p.says())
+    takes("1.2", "-anew", "anew")
+    p.that("one that was written anew, and can be set as before and in eight things more, begins with what was set too", has("0 pots, letters 22") and p.rows() == ["letters = 22"], (p.says(), p.rows()))
+    sets("letters", "24")
+    back()
+    p.that("and what is set in that stays with the older one, though that knows the less of it", has("evening at 18, letters 24") and own.stays(lambda: p.rows() == ["letters = 24"], 1.5), (p.says(), p.rows()))
+    # ---- and should that be wrong once, one line has it ----
+    takes("9", "-pots", "pots")
+    has("0 pots, letters 12")
+    sets("wheel", "4")
+    line = next((w for w in p.look()["words"].split("`") if w.startswith("live settled lay ")), "")
+    said = p.s.guest("live", "settled", "lay", line[len("live settled lay "):].strip('"'), who="joshua")
+    p.that("the line that is said with it lays on it what was set of the other, as far as it means something here", line != "" and has("letters 24") and until(lambda: p.rows() == ["wheel = 4", "letters = 24" + MARK], 9) and "what was set of 1.0 is laid on settled" in said, (line, said, p.says()))
+
+
+PARTS = {"header": (header, {}), "runs": (runs, {}), "boxed": (runs, {"library": BOXED}), "yours": (yours, {}), "opened": (opened, {}), "given": (given, {"library": BOXED}), "place": (place, {}), "by_hand": (by_hand, {}), "newer": (newer, {}), "own_hand": (own_hand, {}), "native": (native, {}), "installed": (installed, {}), "whose": (whose, {}), "settled": (settled, {"library": FIRM}), "falls": (falls, {"library": BOXED})}
 
 
 def made_for(name, **how):

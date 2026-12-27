@@ -93,7 +93,37 @@ std::vector<std::pair<std::string, const Kept*>> states_of(const Kept& all) {
   return out;
 }
 
+bool is_what_can_be_set(const std::string& name, const Kept& value) { return name == "settings" && value.is_map(); }
+
+/// The names in its states: of what can be set, or of all else.
+std::vector<std::string> names_in(const Kept& all, bool can_be_set) {
+  std::vector<std::string> out;
+  for (const auto& [_, kept] : states_of(all))
+    if (kept->map())
+      for (const auto& [name, value] : *kept->map())
+        if (!is_what_can_be_set(name, value)) can_be_set ? void() : out.push_back(name);
+        else if (can_be_set)
+          for (const auto& each : *value.map()) out.push_back(each.first);
+  return out;
+}
+
+bool half_is_there(const std::vector<std::string>& was, const std::vector<std::string>& is) {
+  return 2 * std::ranges::count_if(was, [&](const std::string& name) { return std::ranges::find(is, name) != is.end(); }) >= std::ptrdiff_t(was.size());
+}
+
 } // namespace
+
+bool one_state_is_the_same(const Kept& was, const Kept& is) {
+  const auto before = states_of(was), now = states_of(is);
+  return std::ranges::any_of(before, [&](const auto& each) { return std::ranges::any_of(now, [&](const auto& n) { return n.first == each.first; }); });
+}
+
+bool another_program(const Kept& was, const Kept& is, const std::vector<std::string>& can_be_set) {
+  if (states_of(is).empty() || one_state_is_the_same(was, is)) return false;
+  const std::vector<std::string> kept = names_in(was, false), set = names_in(was, true);
+  if (!kept.empty() && half_is_there(kept, names_in(is, false))) return false;
+  return !set.empty() && !half_is_there(set, can_be_set);
+}
 
 std::optional<Kept> tree_in(std::string_view held) {
   try {
@@ -110,10 +140,9 @@ std::vector<std::string> missing(const Kept& was, const Kept& is, Between betwee
   Search s{between, {}, {}};
   const auto before = states_of(was), now = states_of(is);
   if (now.empty()) return {}; // it has not begun, and says nothing yet
-  // One that somebody left since is not missing, and which of them the other build knows cannot be told: only where not one is the same is it
-  // another program.
-  const bool another = std::ranges::none_of(before, [&](const auto& each) { return std::ranges::any_of(now, [&](const auto& n) { return n.first == each.first; }); });
-  if (another) return std::ranges::any_of(before, [](const auto& each) { return says_something(*each.second); }) ? std::vector<std::string>{all_of_it} : std::vector<std::string>{};
+  // One that somebody left since is not missing, and which of them the other build knows cannot be told: only where not one is the same is all of
+  // it missing.
+  if (!one_state_is_the_same(was, is)) return std::ranges::any_of(before, [](const auto& each) { return says_something(*each.second); }) ? std::vector<std::string>{all_of_it} : std::vector<std::string>{};
   std::set<std::size_t> had;
   for (const auto& [name, kept] : before) {
     std::size_t at = 0;

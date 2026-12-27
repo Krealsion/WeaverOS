@@ -36,6 +36,7 @@ struct Copy {
   std::int64_t when = 0;  ///< the same in seconds since 1970
   std::uintmax_t bytes = 0;
   bool missed = false;    ///< something in it had no place in the build that came
+  std::string set_since;  ///< as in Now, when it was made
 };
 
 class Copies {
@@ -48,9 +49,14 @@ public:
     std::string lacks;      ///< what it knows nothing of, in words, and what brings that back; or empty
     std::int64_t since = 0; ///< when that was found
     std::string unkept;     ///< what its person is to read as it begins the next time: of what was done in it something could not be kept
+    /// The copy that was made as another program came, which began with nothing set; empty: there was none. Where two have the same here, what was
+    /// set in the one went on in the other, and is of no version; where not, each has its own.
+    std::string set_since;
   };
   std::optional<Now> now() const;
   bool now_is(const Now& now, std::string* why) const;
+  /// This build goes on with what is kept now, and nothing is missing in it. `set_as_in`: a copy, out of which what was set was put back.
+  bool taken_by(const Build& is, std::string* why, const std::string& set_as_in = {}) const;
 
   std::vector<Copy> all() const; ///< the newest first
   std::optional<Copy> newest_of(const std::string& build) const;
@@ -66,8 +72,10 @@ public:
   /// Those that are too many go. `here`: the builds that are there to go back to.
   void thin(const std::set<std::string>& here, std::int64_t now) const;
   /// In the place of what is kept now, which is to be set aside before. `settings`: also what somebody set. That is theirs and of no version, so
-  /// it goes back only where they said themselves that all is to be as it was.
+  /// it goes back only where they said themselves that all is to be as it was, or where what is set now is another program's.
   bool put_back(const std::string& copy, std::string* why, bool settings) const;
+  /// Nothing is set of it any more: another program came, and what was set is in the copy that was made before.
+  bool unset(std::string* why) const;
   bool remove(std::string* why) const; ///< all of them
   bool any() const;
 

@@ -8,6 +8,9 @@
 //
 // The way back: a build that comes again goes on with what is kept now, as what somebody did is theirs and no version's. But where that lacks
 // something that this build goes by, and that it had when it last ran, it has what it last kept itself. What was there until then is set aside.
+//
+// What somebody set is of no version, and stays as it is with all of that. But it is of a program. Where another one comes under the name
+// (`another_program`), that begins with nothing set, and what was set goes back with the one that it was set of.
 
 #include "session.hpp"
 #include "small.hpp"
@@ -86,7 +89,11 @@ bool Session::sets_aside(const std::string& name, const apps::Build& is, const f
   if (!own || !out->copy || (a && a->as_it_was)) return true; // as it was: a person said what it has
   const auto then = remembered(name, apps::tree_in(copies.state_in(*own)), assets), now = remembered(name, apps::tree_in(copies.state_in(*out->copy)), assets);
   if (!then || !now) return true;
-  if (const auto lacks = apps::missing(*then, *now, apps::Between::use); !lacks.empty()) out->own = own, out->own_lacks = apps::in_a_row(lacks);
+  // Another program was here since, and what is set now is that one's. It has nothing of this one's state either, also where there was little to miss.
+  const bool of_another = own->set_since != out->copy->set_since;
+  auto lacks = apps::missing(*then, *now, apps::Between::use);
+  if (lacks.empty() && of_another && !apps::one_state_is_the_same(*then, *now)) lacks = {apps::all_of_it};
+  if (!lacks.empty()) out->own = own, out->own_lacks = apps::in_a_row(lacks), out->own_set = of_another;
   return true;
 }
 
@@ -98,7 +105,7 @@ void Session::has_taken_over(const std::string& name, const Aside& aside) {
   const apps::Copies copies = copies_of(name);
   if (!aside.another && copies.now()) return; // as it was, with what is still to be said of it
   std::string why;
-  if (!copies.now_is({aside.is, {}, 0}, &why)) note(name, "which build it is that keeps something here could not be written down: " + why, true);
+  if (!copies.taken_by(aside.is, &why, aside.own && aside.own_set ? aside.own->name : "")) note(name, "which build it is that keeps something here could not be written down: " + why, true);
   if (aside.is_new) thin_copies(name, aside.is.id);
 }
 
@@ -112,7 +119,7 @@ void Session::thin_copies(const std::string& name, const std::string& build) {
 
 std::string Session::with_its_own(const Aside& aside) {
   const std::string other = aside.was.called.empty() ? "the other one" : aside.was.called;
-  return "with what it last kept itself, as " + (aside.own_lacks == apps::all_of_it ? "it can read nothing of what " + other + " keeps" : "what " + other + " keeps has nothing of " + aside.own_lacks) + ". That is set aside";
+  return std::string("with what it last kept itself") + (aside.own_set ? ", and what was set of it then" : "") + ", as " + (aside.own_lacks == apps::all_of_it ? "it can read nothing of what " + other + " keeps" : "what " + other + " keeps has nothing of " + aside.own_lacks) + ". That is set aside";
 }
 
 /// The piece that runs is closed and opened again with one of those that were set aside. What is kept now has been set aside itself.
@@ -127,12 +134,13 @@ bool Session::opens_with(const std::string& name, const std::string& copy, bool 
   (void)unload(name, &ignored);
   const bool ok = copies.put_back(copy, &why, settings);
   _held.forget(name);
+  if (ok && settings) forget_set_changes(name);
   if (!ok) note(name, why, true);
-  else if (!copies.now_is({is, {}, 0}, &why)) note(name, why, true);
+  else if (!copies.taken_by(is, &why, settings ? copy : "")) note(name, why, true);
   thin_copies(name, is.id);
   std::string opened;
   if (!load(again, owner, nullptr, &opened)) return *words += "; it is closed: " + opened, false;
-  if (Piece* const now = piece_named(name); now && !settings && now->set.words.empty()) now->set.words = of_settings;
+  if (Piece* const now = piece_named(name); now && !settings && now->set.words.empty() && !of_settings.empty()) now->set.words = of_settings, now->set.said = false;
   if (!ok) *words += "; but " + why;
   return ok;
 }
@@ -167,6 +175,29 @@ bool Session::has_as_it_was(const std::string& name, std::string* words) {
   return ok;
 }
 
+// ---- another program ----
+
+std::string Session::begins_unset(Piece& p, const Aside& aside) {
+  const apps::Copies copies = copies_of(p.name);
+  std::string why;
+  auto now = copies.now().value_or(apps::Copies::Now{.is = aside.is});
+  now.set_since = aside.copy->name; // before anything is taken away: from now on each has its own again
+  if (!copies.now_is(now, &why) || !copies.unset(&why)) return note(p.name, "it is another program, and begins with what was set of the one before: " + why, true), "";
+  forget_set_changes(p.name);
+  p.set.waits.clear(), p.set.own.clear(), p.set.words.clear();
+  if (p.set.list) read_yours(p), p.set.lay = true, p.set.lay_next = 0;
+  const std::string text = read_file(copies.in(aside.copy->name) / "settings" / settings_file(p.name).filename()).value_or("");
+  const auto rows = living::Options::read_given("[" + p.name + "]\n" + text).rows;
+  if (rows.empty()) return {};
+  copies.missed(*aside.copy); // so that it stays as long as one in which something else is missing
+  const std::string one = aside.was.called.empty() ? "the one before" : aside.was.called;
+  std::string words = std::format("What you set of {} is not set of {}, which is another program", one, aside.is.called);
+  if (p.set.list && !aside.was.called.empty()) words += std::format(": `live {} lay {}` sets it here as well", p.name, one.contains(' ') ? '"' + one + '"' : one);
+  if (p.set.list) p.set.words = words, p.set.said = false;
+  else note(p.name, words, false);
+  return words;
+}
+
 // ---- what is missing ----
 
 std::string Session::look_what_is_missing(Piece& p) {
@@ -180,20 +211,28 @@ std::string Session::look_what_is_missing(Piece& p) {
   }
   const Aside aside = *std::exchange(p.aside, {});
   const apps::Copies copies = copies_of(p.name);
-  const auto was = remembered(p.name, apps::tree_in(copies.state_in(*aside.copy)), p.assets_folder);
+  const auto all = apps::tree_in(copies.state_in(*aside.copy)), was = remembered(p.name, all, p.assets_folder);
   const auto lacks = was ? apps::missing(*was, *remembered(p.name, *now, p.assets_folder), apps::Between::nothing) : std::vector<std::string>{};
-  if (lacks.empty()) return {};
+  std::vector<std::string> can_be_set;
+  if (p.set.list)
+    for (const Option& o : p.set.list->options) can_be_set.push_back(o.name);
+  // One that has been here goes on with what there is, or has its own again: that was settled before it came.
+  const std::string unset = !aside.was_here && all && apps::another_program(*all, *now, can_be_set) ? begins_unset(p, aside) : "";
+  if (lacks.empty()) return unset;
   const std::string one = aside.was.called.empty() ? "the one before" : aside.was.called;
   const apps::App* const a = _apps.named(p.name);
   std::string words = lacks.front() == apps::all_of_it ? std::format("{} can read nothing of what {} kept. ", aside.is.called, one) : std::format("{} knows nothing of {}, which {} kept. ", aside.is.called, apps::in_a_row(lacks), one);
   if (a && a->before && build_of(*a, a->before).id == aside.was.id) words += std::format("It is not lost: `back {}` returns to {}, with all of it", p.name, one);
   else if (a) words += std::format("It is not lost, but set aside, and there again once {} is put in again", one);
   else words += std::format("It is not lost, but set aside: `back {} --as-it-was` has it, once what runs knows these names again", p.name);
+  if (!unset.empty()) words += ". " + unset;
   if (aside.was_here) return note(p.name, words, false), words; // somebody goes back to it, and no alarm is to be made of that
   p.lacks = words, p.lacks_until = now_ms() + at_its_foot;
   copies.missed(*aside.copy);
   std::string why;
-  if (!copies.now_is({aside.is, p.lacks, std::int64_t(std::time(nullptr))}, &why)) note(p.name, why, true);
+  auto is = copies.now().value_or(apps::Copies::Now{});
+  is.is = aside.is, is.lacks = p.lacks, is.since = std::int64_t(std::time(nullptr)), is.unkept.clear();
+  if (!copies.now_is(is, &why)) note(p.name, why, true);
   note(p.name, p.lacks, true);
   if (!p.stopped) step(p, 0);
   return words;

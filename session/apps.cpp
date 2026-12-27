@@ -388,8 +388,10 @@ bool Session::puts_back(apps::App& a, std::string* words) {
   const bool ok = a.copy.empty() ? apps::Keeps(_options.home, name).put_back(_apps.kept_as(a, a.now), [&] { _apps.about_to(); }, &why) : copies.put_back(a.copy, &why, true);
   _held.forget(name);
   if (!ok) return note(name, why, true), *words = why + "; it is tried again as the session starts", false;
+  const std::string a_copy = a.copy;
   a.as_it_was = false, a.copy.clear();
-  if (!_apps.write(a, &why) || !copies.now_is({build_of(a, a.now), {}, 0}, &why)) note(name, why, true);
+  forget_set_changes(name);
+  if (!_apps.write(a, &why) || !copies.taken_by(build_of(a, a.now), &why, a_copy)) note(name, why, true);
   *words = std::format("'{}' {} has what it kept when the other version took its place", name, called);
   note(name, *words, false);
   if (std::string opened; runs && !launch(name, a.now.by, &opened)) *words += ", and is closed: " + opened;

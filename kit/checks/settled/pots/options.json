@@ -1,0 +1,8 @@
+{
+  "groups": [{"id": "look", "title": "How it looks"}],
+  "options": [
+    {"name": "clay", "group": "look", "kind": "colour", "value": "#a0522d", "says": "Which clay it is."},
+    {"name": "letters", "group": "look", "kind": "whole", "value": "12", "least": 8, "most": 40, "says": "How large the words are."},
+    {"name": "wheel", "group": "look", "kind": "number", "value": "3", "least": 1, "most": 9, "says": "How fast the wheel turns."}
+  ]
+}

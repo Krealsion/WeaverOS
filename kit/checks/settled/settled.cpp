@@ -2,7 +2,7 @@
 // now, and counts, which is how far it has come and no setting. SECOND is a newer version of it, with one more, one of another kind, one that
 // means something else by itself, and one that is gone. Two values it cannot bear, though its maker says they fit: a hedgehog at 13, and a
 // moment later one at 14. At 15 it closes. At 16 it never stands: it goes one further.
-// By its own buttons it has larger letters, and moves the hedgehog again and again.
+// By its own buttons it has larger letters, and moves the hedgehog again and again. CALLED is what its maker calls the class (renamed.cpp).
 #include <zengine.hpp>
 
 #include <cstdlib>
@@ -11,12 +11,16 @@
 #include <settings.hpp>
 using namespace zen;
 
+#ifndef CALLED
+#define CALLED Settled
+#endif
+
 /// Built firm it is a constant, of which no more can be made.
 template <class T> void more(T& value) {
   if constexpr (!std::is_const_v<T>) value += 1;
 }
 
-class Settled : public GameState {
+class CALLED : public GameState {
 public:
   int count = 0;
   Settings settings;
@@ -31,7 +35,7 @@ public:
     if (_restless && (_since += dt) > 5.2) _since = 0, more(settings.hedgehog_y);
 #endif
   }
-  Settled() {
+  CALLED() {
     root.padding(16).spacing(6);
 #if SECOND
     root.add<Text>([this] { return std::format("second: grows in {}, evening at {}, letters {}, wind {}", settings.grows_in, settings.evening, settings.letters, settings.wind); });
@@ -51,4 +55,4 @@ private:
   double _late = 0, _since = 0;
   bool _restless = false;
 };
-ZEN_GAME(Settled)
+ZEN_GAME(CALLED)

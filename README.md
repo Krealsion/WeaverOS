@@ -28,7 +28,7 @@ room, which is kept apart from your own things. You can break nothing in there. 
 
 ![The first page of help, with its quests](docs/pictures/quests.png)
 
-`F11` puts WeaverOS over the whole screen: your line in the middle, and around it what waits for you, who wrote, who works for you, and what is open.
+`F11` puts WeaverOS over the whole screen: your line in the middle, and beside it what is open; and once you have an agent, what waits for you, who wrote and who works for you.
 
 ![WeaverOS over the whole screen](docs/pictures/whole.png)
 

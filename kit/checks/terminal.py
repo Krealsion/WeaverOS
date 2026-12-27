@@ -524,6 +524,19 @@ def fresh(p):
         p.that("a session is started with no question, and lets them in", t.until(t.let_in, 30), t.said())
         p.that("`begin` shows them again", t.enter("begin", "begin") and card(p, "What you can have"), t.shows())
         t.key(apart.ESCAPE), t.until(lambda: not t.shows()["card"])
+        # The whole screen of somebody who has no agent: nothing there speaks of letters and decisions that cannot come.
+        places, full = lambda: [x["what"] for x in t.shows()["places"]], 68 if system.WINDOWS else "F11"  # noqa: E731
+        p.that("the strip has the way to the whole screen at its top", "Full screen" in t.shows()["head"], t.shows()["head"])
+        t.key(full)
+        p.that("without an agent the whole screen is one's line, and what is open", t.until(lambda: t.shows()["full"] and places() == ["you", "status"]), places())
+        t.key(full)
+        p.that("back in the strip it says how one comes to the whole screen again", t.until(lambda: not t.shows()["full"] and "This is the strip" in t.said() and "has all your places back" in " ".join(t.said().split())), t.said()[-400:])
+        t.key(full), t.until(lambda: t.shows()["full"])
+        t.enter("add grace", sees="grace may come in", seconds=30)
+        p.that("with the first agent come the places for what it writes", t.until(lambda: places() == ["decisions", "letters", "you", "agents", "status"], 15) and "Letters, Decisions and Agents stand beside your line now" in " ".join(t.said().split()), (places(), t.said()[-400:]))
+        t.enter("face plain", sees="face plain")
+        p.that("and `face plain` has it as it was", t.until(lambda: places() == ["you", "status"]), places())
+        t.key(full), t.until(lambda: not t.shows()["full"])
         with open(os.path.join(p.data, "config.txt"), "w", encoding="utf-8") as f:  # as low as it is on a laptop's screen that Windows enlarges
             f.write("height = 27\n")
         t.enter("begin", "begin")
@@ -534,7 +547,7 @@ def fresh(p):
         p.that("and all of the card is to be read in a low window too", "What you can have" in t.shows()["card"] and "cut off" not in t.shows()["card"], t.shows())
         t.key(apart.ESCAPE), t.until(lambda: not t.shows()["card"])
         os.remove(os.path.join(p.data, "config.txt"))
-        p.that("under the new name alone", list(guests_of(p)) == ["joshua"], guests_of(p))
+        p.that("under the new name, and not under the one before", set(guests_of(p)) == {"joshua", "grace"}, guests_of(p))
         t.type("Hello")
         p.that("01 with nobody chosen prose goes nowhere, and says so", t.until(lambda: "WeaverOS does not know this word" in t.row()), t.row())
         t.clear()

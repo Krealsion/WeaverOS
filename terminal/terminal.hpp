@@ -192,11 +192,15 @@ private:
     std::vector<WindowRow> windows; ///< that places of it have for themselves
     Steps steps; ///< that led to it
     std::filesystem::file_time_type stamp{};
+    bool for_agents = false; ///< nobody arranged it, and it has places for what an agent writes
   };
   Arrangement& arrangement() { return _arranged[_full].is; }
   const Arrangement& arrangement() const { return _arranged[_full].is; }
   std::filesystem::path arrangement_file(bool full) const;
   void read_arrangements(bool first = false);
+  bool somebody_writes(); ///< an agent is let in, or keeps what it asks in a folder
+  std::filesystem::file_time_type _guests_stamp{};
+  bool _has_agents = false, _strip_said = false;
   void read_answers();
   void keep_arrangement(); ///< as it is now, in its file
   void keep_arrangement(bool full);

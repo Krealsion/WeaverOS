@@ -49,7 +49,9 @@ public:
 
   Arrangement(); ///< `you`, and nothing else
   /// As a whole screen is when nobody has said otherwise.
-  static Arrangement usual();
+  /// As it stands until somebody arranges it. Where no agent can write yet there is nothing to wait for and nobody to read of: then it is
+  /// the line, and what is open.
+  static Arrangement usual(bool somebody_writes = true);
   /// Of a file's text. What cannot be understood is said by its row, and something stands in its place all the same.
   static Arrangement from_text(const std::string& text, const std::string& name, std::vector<std::string>* troubles);
   std::string to_text(const std::string& about = {}) const;

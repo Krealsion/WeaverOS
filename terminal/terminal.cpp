@@ -2221,6 +2221,9 @@ void Terminal::write_told() {
       if (const std::string words = open->child(i).words(); !words.empty()) menu.push(Kept::List{Kept(words), Kept(open->child(i).box().x + open->child(i).box().width / 2), Kept(open->child(i).box().y + open->child(i).box().height / 2), Kept(open->child(i).enabled())});
   all["menu"] = std::move(menu);
   all["comes"] = _chain ? Kept::List{Kept(_chain->now), Kept(std::int64_t(_chain->rest.size())), Kept(_chain->by_itself)} : Kept::List{};
+  std::string head = _bar_is; // what can be pressed at the top
+  std::ranges::replace(head, '\x01', ' ');
+  all["head"] = head;
   all["under_way"] = _under_way, all["newer"] = newer_word(), all["newer_at"] = Kept::List{Kept(root.find("newer")->box().center().x), Kept(root.find("newer")->box().center().y)}, all["notice"] = _notice, all["back"] = _arranged[_full].steps.next_back(), all["forth"] = _arranged[_full].steps.next_forth();
   all["standing"] = standing();
   all["waiting"] = std::int64_t(_waiting);

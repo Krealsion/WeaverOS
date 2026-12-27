@@ -56,6 +56,7 @@ const std::vector<Face>& faces() {
       {"tall", "your line has the middle from top to bottom", "split across 27\n  split down 58\n    decisions\n    letters\n  split across 63\n    you\n    split down 62\n      agents\n      status\n"},
       {"deciding", "what waits for you stands large, with your line under it", "split across 70\n  split down 64\n    decisions why=all\n    you\n  split down 50\n    agents\n    letters\n"},
       {"quiet", "your line, and beside it only what waits for you", "split across 70\n  you\n  decisions\n"},
+      {"plain", "your line, and beside it what is open and how it stands", "split across 74\n  you\n  status\n"},
       {"alone", "your line alone", "you\n"},
   };
   return all;
@@ -63,8 +64,8 @@ const std::vector<Face>& faces() {
 
 Arrangement::Arrangement() : _nodes{Node{.place = 1, .what = "you", .set = {}}}, _next(2) {}
 
-Arrangement Arrangement::usual() {
-  return from_text(faces().front().rows, "", nullptr);
+Arrangement Arrangement::usual(bool somebody_writes) {
+  return from_text(somebody_writes ? faces().front().rows : std::ranges::find(faces(), std::string_view("plain"), [](const Face& f) { return std::string_view(f.name); })->rows, "", nullptr);
 }
 
 int Arrangement::find(int place) const {

@@ -307,7 +307,7 @@ In a program's tab `F10` is the program's.
 | `F2` | buttons, or rows with the same marks on them: the same places, and nothing is lost |
 | `F1` | asks what you would have otherwise. It is kept in `terminal\otherwise` with a picture of this window alone, and your agent gets it as a letter |
 
-`face` lists five ways to split the screen, and `face quiet` takes one. What you change is written into `terminal\faces\full.txt`, and `strip.txt` for the strip, which can be split
+`face` lists six ways to split the screen, and `face quiet` takes one. Until you arrange it yourself, Letters, Decisions and Agents are there once an agent can write to you, and before that only your line and Status. What you change is written into `terminal\faces\full.txt`, and `strip.txt` for the strip, which can be split
 as well. You can write there yourself: each row is a place, what stands deeper is in it, and what is wrong is said by its row as you save.
 
 ```text

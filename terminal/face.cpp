@@ -72,7 +72,7 @@ std::string when(const std::string& how, std::int64_t moment) { return how == "n
 void Terminal::face(const std::string& name) {
   if (name.empty()) {
     std::string out = _full ? "The whole screen can stand so:\n" : "Over the whole screen (" + _keys.of("full") + ") it can stand so:\n";
-    for (const Face& f : faces()) out += std::format("  face {:<9} {}\n", f.name, f.says);
+    for (const Face& f : faces()) out += std::format("  `face {}`{} {}\n", f.name, std::string(9 - std::min<std::size_t>(9, std::string_view(f.name).size()), ' '), f.says);
     return say(Said::By::Terminal, "", out + "Or as you make it: `keys` says how a place is split, sized and closed. It is kept in " + utf8(arrangement_file(true)));
   }
   const auto& all = faces();
@@ -89,6 +89,14 @@ void Terminal::face(const std::string& name) {
 
 fs::path Terminal::arrangement_file(bool full) const { return Place::here().own() / "faces" / (full ? "full.txt" : "strip.txt"); }
 
+bool Terminal::somebody_writes() {
+  std::error_code none;
+  const fs::path guests = Place::here().home / "guests.json";
+  const auto t = fs::last_write_time(guests, none);
+  if (const auto stamp = none ? fs::file_time_type{} : t; std::exchange(_guests_stamp, stamp) != stamp) _has_agents = !agents().empty();
+  return _has_agents || !_options.words("outbox").empty();
+}
+
 void Terminal::read_arrangements(bool first) {
   for (const bool full : {false, true}) {
     const fs::path file = arrangement_file(full);
@@ -96,16 +104,20 @@ void Terminal::read_arrangements(bool first) {
     const auto t = fs::last_write_time(file, none);
     const auto stamp = none ? fs::file_time_type{} : t;
     Arranged& it = _arranged[full];
-    if (!first && (stamp == it.stamp || _drag)) continue; // what a hand holds is not taken out of it
+    const bool usual = full && none, writes = usual && somebody_writes();
+    if (!first && ((stamp == it.stamp && !(usual && writes && !it.for_agents)) || _drag)) continue; // what a hand holds is not taken out of it
+    const bool come = !first && stamp == it.stamp; // the first agent, and nobody has arranged anything yet
+    it.for_agents = writes;
     it.stamp = stamp;
     std::vector<std::string> troubles;
     const std::string name = "faces/" + utf8(file.filename());
     const Arrangement was = it.is;
     it.windows.clear();
-    it.is = none ? (full ? Arrangement::usual() : Arrangement()) : Arrangement::from_text(take_windows(whole_file(file), name, &it.windows, &troubles), name, &troubles);
+    it.is = none ? (full ? Arrangement::usual(writes) : Arrangement()) : Arrangement::from_text(take_windows(whole_file(file), name, &it.windows, &troubles), name, &troubles);
     if (full) it.is.count_from(of_full);
     for (const std::string& each : troubles) say(Said::By::Trouble, "faces", each);
-    if (!first) it.steps.did("what you wrote in " + name, was, it.is);
+    if (come) say(Said::By::Terminal, "", "Letters, Decisions and Agents stand beside your line now, over the whole screen (" + _keys.of("full") + "), as somebody can write to you. `face plain` is as it was.");
+    if (!first) it.steps.did(come ? "the places for what an agent writes" : "what you wrote in " + name, was, it.is);
     _windows_old = true;
     if (full == _full) set_up_places();
   }
@@ -555,6 +567,8 @@ void Terminal::place_hears(int place, const std::vector<Stroke>& came) {
 
 void Terminal::toggle_full() {
   leave_edit();
+  if (to_be_full() && !std::exchange(_strip_said, true))
+    say(Said::By::Terminal, "", "This is the strip: your line, over whatever else is on the screen. " + _keys.of("full") + ", or Full screen at its top right, has all your places back as they stood.");
   _turns = Turns{!to_be_full(), {width(), height()}};
   _panel->opens(opening()), window_ways.on_top = on_top();
 }
@@ -563,7 +577,7 @@ void Terminal::turn_full(bool full) {
   if (std::exchange(_full, full) != full) set_up_places(), go_to(arrangement().you());
 }
 
-/// In the strip nothing stands there, unless it has buttons: it is what it was.
+/// In the strip only the way to the whole screen stands there, unless it has buttons.
 /// One row, whatever stands in it: were it two when a place has the keys and its name stands there, all below would move under the
 /// mouse, and a click would end on something else than it began on.
 void Terminal::draw_head() {
@@ -582,8 +596,8 @@ void Terminal::draw_head() {
         const int beside = at_place();
         if (const int made = arrangement().split(beside, false, "choose"); made >= 0) changed("a place beside " + called(was, beside), was), go_to(made);
       });
-    add("full", _full ? "Strip" : "Full screen", [this] { toggle_full(); });
   }
+  add("full", _full ? "Strip" : "Full screen", [this] { toggle_full(); });
   // How many letters have room, of which all are as wide; and first who has the keys, in the longest words there are for it.
   const auto letters = [](const std::string& s) { return double(std::ranges::count_if(s, [](char c) { return (std::uint8_t(c) & 0xC0) != 0x80; })); };
   double room = (width() - 28 - head_between * double(_head->count() - 1)) / _grasp->letter(), who = 0;

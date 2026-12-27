@@ -275,7 +275,7 @@ const std::vector<Command>& commands() {
       {"quit now", "the same, and what still runs in its tabs ends", "", "", {}},
       {"alias", "a line of yours under a name of yours: `alias tidy = move garden back`. `alias` alone lists them, `alias tidy` shows one", "", "", {{"name = line", What::Rest, "", false}}},
       {"alias drop", "take one out again. Its line is said, so that it can be put back", "", "", {{"alias", What::Rest}}},
-      {"face", "how the whole screen is split; `face reading` and the like: another way", "", "", {{"name", What::Word, "", false}}},
+      {"face", "how the whole screen is split: `face` lists the ways, and `face reading`, `tall`, `deciding`, `quiet`, `plain` or `alone` takes one", "", "", {{"name", What::Word, "", false}}},
       {"keys", "every key and what it does; `keys open` opens the file in which you change them", "", "", {{"what", What::Word, "", false}}},
       {"help", "the words you need first; about one of them; or `help all` of them", "", "", {{"command", What::Word, "", false}}},
   };

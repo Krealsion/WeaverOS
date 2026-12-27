@@ -570,6 +570,13 @@ bool Keeps::put_back(const fs::path& from, const std::function<void()>& step, st
   return true;
 }
 
+bool Keeps::unset(std::string* why) const {
+  std::error_code bad;
+  for (const fs::path& each : all())
+    if (*each.begin() == "settings" && (fs::remove(_home / each, bad), bad)) return *why = utf8(_home / each) + " could not be taken away: " + bad.message(), false;
+  return true;
+}
+
 bool Keeps::remove(std::string* why) const {
   std::error_code bad;
   std::vector<fs::path> those = all();

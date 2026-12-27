@@ -216,8 +216,9 @@ bool Session::load(const msg::Load& m, const std::string& owner, loom::Mail* mai
     note(m.name, "not opened: " + *words, true);
     return false;
   }
-  if (std::string why; aside.own && !copies_of(m.name).put_back(aside.own->name, &why, false)) note(m.name, why, true), aside.own.reset();
+  if (std::string why; aside.own && !copies_of(m.name).put_back(aside.own->name, &why, aside.own_set)) note(m.name, why, true), aside.own.reset();
   if (aside.own) _held.forget(m.name);
+  if (aside.own && aside.own_set) forget_set_changes(m.name);
   has_taken_over(m.name, aside);
   drop_request(m.name, Request::Kind::Piece);
   drop_absent(m.name);
@@ -392,7 +393,7 @@ bool Session::reload(const std::string& name, const std::string& path, loom::Mai
   *words = !came.empty() ? came : std::format("new code is running in '{}' ({:.0f} ms{})", name, now_ms() - from,
                        r.reloaded ? ", in place" : ", as a new weave with what it kept") + (own.empty() ? "" : ", " + own);
   note(name, *words, false);
-  if (aside.own) return opens_with(name, aside.own->name, false, words);
+  if (aside.own) return opens_with(name, aside.own->name, aside.own_set, words);
   if (aside.copy && !is_as_it_was(name)) {
     p->aside = aside, p->aside_until = now_ms() + 5000;
     if (in_place) // it has it already, and whoever asked hears of it in the answer

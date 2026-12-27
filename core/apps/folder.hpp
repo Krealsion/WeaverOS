@@ -143,6 +143,7 @@ public:
   /// cannot be done nothing is changed. It can be done twice, for one that was cut short. `step` is called
   /// before each of its two changes to the disk. `settings`: also what somebody set of it, and else that stays as it is now.
   bool put_back(const fs::path& from, const std::function<void()>& step, std::string* why, bool settings = true) const;
+  bool unset(std::string* why) const;  ///< what was set of it goes, of which there is a copy
   bool remove(std::string* why) const; ///< all of it, and the pictures of its window
   /// Every name that something is kept under.
   static std::vector<std::string> names(const fs::path& home);

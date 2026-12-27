@@ -20,7 +20,7 @@ BUILD = os.path.join(where.REPO, "build")
 MADE = os.path.join(BUILD, "made.json")
 #: What is built apart from the rest: its targets, and in words what it is.
 KINDS = {"main": ([], "the session, its keeper and the terminal"),
-         "box": (["boxed-piece-box", "check-piece-box", "check-lively-box", "check-text-box", "check-wants-box", "check-settled-box", "check-full-box", *("check-jar%s-box" % each for each in ("", "-names", "-carried", "-more", "-order", "-poems"))], "the boxed pieces of the checks"),
+         "box": (["boxed-piece-box", "check-piece-box", "check-lively-box", "check-text-box", "check-wants-box", "check-settled-box", *("check-settled-%s-box" % each for each in ("renamed", "anew", "pots", "hears")), "check-full-box", *("check-jar%s-box" % each for each in ("", "-names", "-carried", "-more", "-order", "-poems"))], "the boxed pieces of the checks"),
          "ship": (["weaveros-ship", "check-piece-zip", "boxed-piece-zip"], "the folder that is handed out")}
 #: What is there as somebody else built it.
 OTHERS = ("SDL3.dll", "wasmtime.dll")

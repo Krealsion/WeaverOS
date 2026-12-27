@@ -1,0 +1,19 @@
+{
+  "groups": [{"id": "growing", "title": "How it grows"}, {"id": "look", "title": "How it looks"}],
+  "options": [
+    {"name": "grows_in", "group": "growing", "kind": "number", "value": "20", "least": 0.5, "most": 600, "says": "How many seconds a plant that was watered takes for each step, from a seed to its flower."},
+    {"name": "evening", "group": "look", "kind": "whole", "value": "18", "least": 0, "most": 24, "says": "The hour at which evening begins, by the clock on your wall. It ends at six in the morning. With 24 it is always day."},
+    {"name": "letters", "group": "look", "kind": "whole", "value": "14", "least": 8, "most": 28, "says": "How large the names under the plants are."},
+    {"name": "hedgehog_x", "group": "look", "kind": "number", "value": "446", "least": 0, "most": 470, "says": "Where the hedgehog stands, from the left."},
+    {"name": "hedgehog_y", "group": "look", "kind": "number", "value": "252", "least": 180, "most": 282, "says": "And from the top."},
+    {"name": "grass", "group": "look", "kind": "colour", "value": "#6fae5a", "says": "The colour of the grass. In the evening it is a darker one of the same."},
+    {"name": "frost", "group": "look", "kind": "yes-no", "value": "no", "says": "Whether it freezes at night."},
+    {"name": "rain", "group": "look", "kind": "yes-no", "value": "yes", "says": "Whether it rains."},
+    {"name": "birds", "group": "look", "kind": "whole", "value": "3", "least": 0, "most": 20, "says": "How many birds come."},
+    {"name": "bees", "group": "look", "kind": "whole", "value": "7", "least": 0, "most": 20, "says": "How many bees come."},
+    {"name": "fence", "group": "look", "kind": "colour", "value": "#8a6b4a", "says": "The colour of the fence."},
+    {"name": "path", "group": "look", "kind": "colour", "value": "#b9ad98", "says": "The colour of the path."},
+    {"name": "moon", "group": "look", "kind": "yes-no", "value": "yes", "says": "Whether the moon is seen."},
+    {"name": "snails", "group": "look", "kind": "whole", "value": "0", "least": 0, "most": 20, "says": "How many snails there are."}
+  ]
+}

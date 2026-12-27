@@ -80,6 +80,23 @@ ZEN_TEST("a state that is not there any more is missing at once; after some use 
   ZEN_CHECK_SAME(in_a_row(missing(was, other, Between::use)), std::string(all_of_it));
   ZEN_CHECK_SAME(in_a_row(missing(was, other, Between::nothing)), std::string(all_of_it));
 }
+/// A jar whose letters and lid can be set, against another build: what that one is, and what can be set of it.
+bool is_another(const Kept& is, const std::vector<std::string>& can_be_set, const char* jar = R"({"count": 2, "things": [1], "label": "", "settings": {"letters": 20, "lid": "open", "wait": 3}})") { return another_program(app({{"Jar", jar}}), is, can_be_set); }
+ZEN_TEST("another program is one of which no name is what it was: that it can be set by one word that the other has too is by chance") {
+  ZEN_CHECK(is_another(app({{"Poems", R"({"written": 0, "settings": {"letters": 12, "ink": 1}})"}}), {"letters", "ink"}));
+  ZEN_CHECK(is_another(app({{"Poems", R"({"written": 0, "count": 0})"}}), {}));
+  ZEN_CHECK(is_another(app({{"Poems", R"({"written": 0})"}}), {"letters"}, R"({"settings": {"letters": 20, "lid": "open", "wait": 3}})")); // it kept nothing else
+}
+ZEN_TEST("a newer version is no other program, whichever one of the three its maker leaves as it was") {
+  ZEN_CHECK(!is_another(app({{"Jar", R"({"written": 0})"}}), {"ink"}));                                       // the state's name
+  ZEN_CHECK(!is_another(app({{"Pot", R"({"count": 0, "stones": [], "label": ""})"}}), {"ink"}));              // what it keeps, or the most of it
+  ZEN_CHECK(!is_another(app({{"Pot", R"({"tally": 0})"}}), {"letters", "lid", "ink", "paper", "wind"}));      // what can be set, or the most of that
+  ZEN_CHECK(!is_another(app({{"Title", R"({"chosen": 0})"}}), {"letters", "lid", "wait"}));                   // it begins on a page that has nothing of it
+}
+ZEN_TEST("what cannot be told is no other program, so that nobody loses what they set") {
+  ZEN_CHECK(!is_another(app({}), {"ink"}));                                              // it has not begun
+  ZEN_CHECK(!is_another(app({{"Poems", R"({"written": 0})"}}), {"ink"}, R"({"count": 2})")); // nobody knows what could be set of the first one
+}
 ZEN_TEST("one that has not begun says nothing, and so nothing is said of it") { ZEN_CHECK(missing(app({{"Jar", R"({"count": 2})"}}), app({}), Between::nothing).empty()); }
 ZEN_TEST("many are not all said, and a name is one line of words") {
   ZEN_CHECK_SAME(lacks(R"({"a": 1, "b": 1, "c": 1, "d": 1, "e": 1})", "{}"), std::string("`a`, `b`, `c` and 2 more"));
@@ -127,4 +144,22 @@ ZEN_TEST("what is set aside is whole, says of which build it is, and comes back 
   ZEN_CHECK_SAME(read_file(h.dir / "held" / "jar.held.refused-20261227-000000Z").value_or("gone"), std::string("what could not be read"));
   ZEN_CHECK(!fs::exists(h.dir / "copy.json"));
   ZEN_CHECK(row.remove(&why) && row.all().empty());
+}
+ZEN_TEST("a copy says since when that counts which was set of it, and who has that back has it from then on") {
+  Home h;
+  const Copies row(h.dir, "jar");
+  std::optional<Copy> first, second;
+  bool is_new = false;
+  std::string why;
+  const auto set = [&](const char* words) { fs::create_directories(h.dir / "settings"), write_file(h.dir / "settings" / "jar.txt", words); };
+  h.keep("two stones"), set("letters = 20");
+  ZEN_CHECK(row.taken_by({"a", "1.0"}, &why) && row.make({"a", "1.0"}, "7 came", &first, &is_new, &why) && first);
+  ZEN_CHECK(row.unset(&why) && !fs::exists(h.dir / "settings" / "jar.txt"));
+  ZEN_CHECK(row.now_is({.is = {"b", "7"}, .set_since = first->name}, &why));
+  ZEN_CHECK(row.taken_by({"c", "8"}, &why)); // a newer one of that: what is set goes on in it
+  h.keep("poems"), set("letters = 26");
+  ZEN_CHECK(row.make({"c", "8"}, "1.0 came", &second, &is_new, &why) && second);
+  ZEN_CHECK_SAME(first->set_since + "/" + second->set_since, "/" + first->name);
+  ZEN_CHECK(row.put_back(first->name, &why, true) && row.taken_by({"a", "1.0"}, &why, first->name));
+  ZEN_CHECK_SAME(row.now()->set_since + read_file(h.dir / "settings" / "jar.txt").value_or("none"), std::string("letters = 20"));
 }

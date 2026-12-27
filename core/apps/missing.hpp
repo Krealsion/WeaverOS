@@ -28,6 +28,15 @@ enum class Between {
 /// What stood in `was` and has no place in `is`, each in words: "`count`", "`title` in `things`", "the page `Rules`". The words are names that a
 /// maker gave, and never a value. Where the one has nothing at all of the other, as it is another program, there is `all_of_it` and nothing else.
 std::vector<std::string> missing(const zen::Kept& was, const zen::Kept& is, Between between);
+/// Whether one state is called the same in both, so that the one takes up what the other kept in it.
+bool one_state_is_the_same(const zen::Kept& was, const zen::Kept& is);
+/// Whether `is` is another program than `was`, and no newer version of it. What somebody set hangs on that: it is of a program, and of no version.
+/// What is held against one another are the names that a maker gave, of three sorts: what its states are called, what they keep, and what can be
+/// set of it. It is another program only where all three say so: no state is called the same, and of what it kept, and of what could be set, less than
+/// half is there. So one whose maker called the state otherwise is a newer version, and so is one that was written anew and can be set as before.
+/// It errs towards the same: two programs that call their state alike cannot be told apart, nor where `was` does not say what could be set of it.
+/// `can_be_set`: of `is`, by its options.json, as it may have begun on a page that has none of it.
+bool another_program(const zen::Kept& was, const zen::Kept& is, const std::vector<std::string>& can_be_set);
 /// "`count`, `title` in `things` and 3 more"
 std::string in_a_row(const std::vector<std::string>& names);
 

@@ -36,18 +36,29 @@ std::optional<Copies::Now> Copies::now() const {
   const auto row = row_in(_where / "now.json");
   if (!row) return {};
   const Kept* since = row->find("since");
-  return Now{{text_at(*row, "build"), text_at(*row, "called")}, text_at(*row, "lacks"), since ? since->as_whole().value_or(0) : 0, text_at(*row, "unkept")};
+  return Now{{text_at(*row, "build"), text_at(*row, "called")}, text_at(*row, "lacks"), since ? since->as_whole().value_or(0) : 0, text_at(*row, "unkept"), text_at(*row, "set_since")};
 }
 
 bool Copies::now_is(const Now& now, std::string* why) const {
-  if (const auto is = this->now(); is && is->is.id == now.is.id && is->is.called == now.is.called && is->lacks == now.lacks && is->unkept == now.unkept) return true;
+  if (const auto is = this->now(); is && is->is.id == now.is.id && is->is.called == now.is.called && is->lacks == now.lacks && is->unkept == now.unkept && is->set_since == now.set_since) return true;
   Kept row(Kept::Map{});
   row["build"] = now.is.id, row["called"] = now.is.called;
   if (!now.lacks.empty()) row["lacks"] = now.lacks, row["since"] = now.since;
   if (!now.unkept.empty()) row["unkept"] = now.unkept;
+  if (!now.set_since.empty()) row["set_since"] = now.set_since;
   std::error_code bad;
   fs::create_directories(_where, bad);
   return write_lasting(_where / "now.json", row.to_text(), why);
+}
+
+bool Copies::taken_by(const Build& is, std::string* why, const std::string& set_as_in) const {
+  Now to{.is = is};
+  if (const auto was = now()) to.set_since = was->set_since;
+  if (!set_as_in.empty()) {
+    const auto row = row_in(_where / set_as_in / "copy.json");
+    to.set_since = row ? text_at(*row, "set_since") : "";
+  }
+  return now_is(to, why);
 }
 
 std::vector<Copy> Copies::all() const {
@@ -60,7 +71,7 @@ std::vector<Copy> Copies::all() const {
     if (!row) continue; // none of ours: it is left alone
     const Kept *when = row->find("when"), *bytes = row->find("bytes"), *missed = row->find("missed");
     out.push_back({name, {text_at(*row, "build"), text_at(*row, "called")}, text_at(*row, "at"), text_at(*row, "why"), when ? when->as_whole().value_or(0) : 0,
-                   std::uintmax_t(bytes ? std::max<std::int64_t>(0, bytes->as_whole().value_or(0)) : 0), missed && missed->as_bool().value_or(false)});
+                   std::uintmax_t(bytes ? std::max<std::int64_t>(0, bytes->as_whole().value_or(0)) : 0), missed && missed->as_bool().value_or(false), text_at(*row, "set_since")});
   }
   std::ranges::sort(out, [](const Copy& a, const Copy& b) { return a.name > b.name; });
   return out;
@@ -79,6 +90,7 @@ bool Copies::say(const fs::path& to, const Copy& copy) const {
   Kept row(Kept::Map{});
   row["build"] = copy.of.id, row["called"] = copy.of.called, row["at"] = copy.at, row["when"] = copy.when, row["why"] = copy.why, row["bytes"] = std::int64_t(copy.bytes);
   if (copy.missed) row["missed"] = true;
+  if (!copy.set_since.empty()) row["set_since"] = copy.set_since;
   std::string ignored;
   return write_lasting(to / "copy.json", row.to_text(), &ignored);
 }
@@ -90,6 +102,7 @@ bool Copies::make(const Build& of, const std::string& for_what, std::optional<Co
   const std::vector<Copy> row = all();
   if (!row.empty() && row.front().of.id == of.id && keeps.same_as(in(row.front().name))) return *made = row.front(), true;
   Copy copy{.of = of, .at = local_time(), .why = for_what, .when = seconds_now(), .bytes = keeps.size()};
+  if (const auto is = now()) copy.set_since = is->set_since;
   // By when it was made, and never one that is there; nor one before the last, whatever the clock was set to.
   const std::string stamp = std::format("{:%Y%m%d-%H%M%SZ}", std::chrono::sys_seconds(std::chrono::seconds(copy.when)));
   std::error_code bad;
@@ -130,6 +143,8 @@ void Copies::thin(const std::set<std::string>& here, std::int64_t now) const {
 }
 
 bool Copies::put_back(const std::string& copy, std::string* why, bool settings) const { return Keeps(_home, _name).put_back(in(copy), _step ? _step : [] {}, why, settings); }
+
+bool Copies::unset(std::string* why) const { return Keeps(_home, _name).unset(why); }
 
 bool Copies::remove(std::string* why) const {
   std::error_code bad;

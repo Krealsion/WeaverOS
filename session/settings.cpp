@@ -60,6 +60,11 @@ std::string said_path(const zen::Kept& all, const Where& at, const std::string& 
 }
 } // namespace
 
+void Session::forget_set_changes(const std::string& name) {
+  const auto of_what_can_be_set = [](const std::string& path) { return path.starts_with(its) || (path.starts_with("under ") && path.substr(std::min(path.find('/') + 1, path.size())).starts_with(its)); };
+  if (std::erase_if(_live, [&](const LiveChange& c) { return c.piece == name && of_what_can_be_set(c.path); })) write_live();
+}
+
 /// "letters" of `settings/letters`, when that can be set of it, wherever its states have it; else nothing.
 std::string Session::setting_of(const Piece& p, const std::string& path) const {
   if (!p.set.list) return {};
@@ -203,6 +208,10 @@ void Session::heal_settings(Piece& p) {
   std::vector<std::string> again;
   now = living::Options::taken_back_in(*p.set.list, now, &again);
   if (!again.empty()) said.push_back("yours again, as this version has it: " + listed(again));
+  // What came back with this one from before may still be marked as not kept yet, and nobody is asked about it any more.
+  if (now.contains(not_kept))
+    for (const Option& o : p.set.list->options)
+      if (p.set.yours->value(o.name)->from == living::Options::From::File && !waits_for_a_yes(p, o.name)) now = living::Options::with_row(*p.set.list, now, o.name, p.set.yours->value(o.name)->words);
   if (now != was && !write_file(file, now)) return note(p.name, "its settings could not be written", true);
   if (now != was) read_yours(p);
   if (const std::vector<std::string> fresh = p.set.yours->newer(); !fresh.empty()) {
@@ -216,7 +225,7 @@ void Session::heal_settings(Piece& p) {
   if (said.empty()) return;
   p.set.words = "this version has other settings than your file knew: ";
   for (const std::string& each : said) p.set.words += (&each == &said.front() ? "" : ". ") + each;
-  note(p.name, p.set.words, false);
+  p.set.said = false; // in the notes as it is given them: before that it may turn out to be another program (aside.cpp)
   // A change of one that means nothing any more waits for nobody's yes.
   const auto gone = std::erase_if(_live, [&](const LiveChange& c) {
     if (c.piece != p.name || !c.path.contains(its)) return false;
@@ -226,9 +235,10 @@ void Session::heal_settings(Piece& p) {
   if (gone) write_live();
 }
 
-/// It is given what counts, where it has another. False: it has not said yet where it keeps them.
+/// It is given what counts, where it has another. False: not yet, as it has not said where it keeps them, or nobody knows whose that is which is set.
 bool Session::lay_settings(Piece& p) {
   if (!p.set.list) return true;
+  if (p.aside) return false; // it may be another program than the one that all of this was set of
   const auto all = kept_of(p);
   const auto at = all ? settings_in(*all) : std::nullopt;
   if (!at) return false;
@@ -243,6 +253,7 @@ bool Session::lay_settings(Piece& p) {
     if (!to) note(p.name, std::format("its setting {} is of another kind in it than in its options.json: {}", o.name, why), true);
     else if (!as_asked(*is, *to)) tell(p.id, zen::msg::Change{whole, zen::as_bytes(to->to_bytes())});
   }
+  if (!std::exchange(p.set.said, true) && !p.set.words.empty()) note(p.name, p.set.words, false);
   return true;
 }
 
@@ -454,11 +465,17 @@ void Session::lay_given(const msg::LaySettings& m, const std::string& by, loom::
   const Piece* p = piece_named(m.name);
   if (!p) return no("nothing called '" + one_line(m.name, 60) + "' is open");
   const std::string name = p->name;
-  const fs::path file = path_of(m.path);
-  const std::string called = "'" + one_line(utf8(file.filename()), 60) + "'";
+  fs::path file = path_of(m.path);
+  std::string called = "'" + one_line(utf8(file.filename()), 60) + "'";
   std::error_code none;
+  // "1.0": what was set of that version, as it was set aside. It is for one that began with nothing of it, and is no other program after all.
+  bool aside = false;
+  if (const apps::Copies copies = copies_of(name); !fs::exists(file, none))
+    for (const apps::Copy& each : copies.all())
+      if (!aside && each.of.called == utf8(file.filename())) aside = true, called = "what was set of " + one_line(each.of.called, 60), file = copies.in(each.name) / "settings" / settings_file(name).filename();
+  if (aside && !fs::is_regular_file(file, none)) return no("nothing was set of " + one_line(utf8(path_of(m.path).filename()), 60) + " as it was set aside");
   if (!fs::is_regular_file(file, none)) return no("there is no file " + one_line(m.path, 200));
-  const auto given = fs::file_size(file, none) <= 64 * 1024 ? living::Options::read_given(read_file(file).value_or("")) : living::Options::Given{};
+  const auto given = fs::file_size(file, none) <= 64 * 1024 ? living::Options::read_given((aside ? "[" + name + "]\n" : "") + read_file(file).value_or("")) : living::Options::Given{};
   if (given.of.empty()) return no(called + " holds no settings that somebody handed on");
   if (!same_name(given.of, name)) return no(called + " is for '" + one_line(given.of, 60) + "', and this is '" + name + "'");
   if (!p->set.list) return no("'" + name + "' says nothing that can be set of it");

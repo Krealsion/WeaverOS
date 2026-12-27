@@ -290,6 +290,7 @@ void Terminal::take_in_letter() {
 void Terminal::shown_hears(const std::vector<Stroke>& came) {
   std::vector<Stroke> strokes = _in.contains(over_all) ? std::exchange(_in[over_all].next, {}) : std::vector<Stroke>{};
   strokes.insert(strokes.end(), came.begin(), came.end());
+  bool others = false; // the words that are looked for became others in this step, and which letters they leave is seen in the next one
   for (const Stroke& s : strokes) {
     if (!_shown.open || !_in.contains(over_all)) return;
     InPlace& in = _in[over_all];
@@ -310,12 +311,13 @@ void Terminal::shown_hears(const std::vector<Stroke>& came) {
     if (_shown.finds && s.key != Key::Up && s.key != Key::Down && s.key != Key::Enter && s.key != Key::PadEnter) {
       if (s.key != Key::Escape) {
         const std::string was = _shown.finder.text;
-        if (_shown.finder.takes(s) && _shown.finder.text != was) in.chosen.clear(), body.scroll_to({}); // the first of those that are left
+        if (_shown.finder.takes(s) && _shown.finder.text != was) others = true, in.chosen.clear(), body.scroll_to({}); // the first of those that are left
       } else if (s.again) continue;
-      else if (!_shown.finder.text.empty()) _shown.finder.set("");
+      else if (!_shown.finder.text.empty()) others = true, _shown.finder.set("");
       else return close_shown();
       continue;
     }
+    if (others) return in.next.assign(strokes.begin() + (&s - strokes.data()), strokes.end()); // an arrow or Enter is meant for those
     if (s.key == Key::Up || s.key == Key::Down) {
       const int by = s.key == Key::Up ? -1 : 1;
       _newer.by_hand = true;

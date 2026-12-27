@@ -119,7 +119,7 @@ ZEN_TEST("what is set aside is whole, says of which build it is, and comes back 
   ZEN_CHECK_SAME(row.all().size(), std::size_t(2)); // in the same second, and neither over the other
   ZEN_CHECK_SAME(row.all().front().of.called, std::string("2.0"));
   ZEN_CHECK_SAME(row.state_in(*row.newest_of("a")), std::string("two stones"));
-  ZEN_CHECK(row.put_back(row.newest_of("a")->name, &why));
+  ZEN_CHECK(row.put_back(row.newest_of("a")->name, &why, true));
   ZEN_CHECK_SAME(h.kept(), std::string("two stones"));
   ZEN_CHECK(!fs::exists(h.dir / "copy.json"));
   ZEN_CHECK(row.remove(&why) && row.all().empty());

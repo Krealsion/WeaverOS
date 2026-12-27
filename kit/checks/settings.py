@@ -319,9 +319,12 @@ def newer(p):
     p.again()
     p.that("a second time nothing is set aside, and nothing is said", p.look()["words"] == "" and until(lambda: "letters large" in p.says(), 6), (p.look()["words"], p.says()))
     # And the version before comes back.
+    p.s.guest("do", "settled", "click:One more", who="joshua")
+    p.that("(it goes on in the newer one)", until(lambda: p.fields()["count"] == "2"), p.fields())
     p.s.guest("unload", "settled", who="joshua")
     p.s.guest("load", "settled", p.s.lib(SETTLED, "back" + os.path.splitext(SETTLED)[1]), "--assets", ASSETS)
     p.that("with the version before, what was set aside is theirs again", until(lambda: "evening at 17" in p.says() and "hedgehog at 446 200" in p.says(), 6) and "yours again, as this version has it: " in p.look()["words"] and "hedgehog_y" in p.look()["words"].split("yours again")[-1], (p.says(), p.look()["words"], open(p.file(), encoding="utf-8").read()))
+    p.that("and what was done in the newer one stays: a setting that this one has no place for is no reason to go back to how it was then", p.fields()["count"] == "2", p.fields())
     p.that("also the one that was set otherwise meanwhile, and what was set then waits for the newer one", "letters 21" in p.says() and "# set aside, it does not fit any more: letters = large" in open(p.file(), encoding="utf-8").read(), (p.says(), open(p.file(), encoding="utf-8").read()))
     # A file in which all of them are shown is made anew with the new ones, and the one before is kept.
     p.s.guest("unload", "settled", who="joshua")

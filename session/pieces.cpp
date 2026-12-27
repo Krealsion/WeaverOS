@@ -210,13 +210,13 @@ bool Session::load(const msg::Load& m, const std::string& owner, loom::Mail* mai
   }
   // It is let in, and has not begun. Another build than the one before is given nothing that was not set aside (aside.cpp).
   Aside aside;
-  if (!sets_aside(m.name, build_of(m.name, p->file, p->running, p->assets_folder), &aside, words)) {
+  if (!sets_aside(m.name, build_of(m.name, p->file, p->running, p->assets_folder), p->assets_folder, &aside, words)) {
     _kernel->unload(m.name);
     fs::remove(p->running, bad);
     note(m.name, "not opened: " + *words, true);
     return false;
   }
-  if (std::string why; aside.own && !copies_of(m.name).put_back(aside.own->name, &why)) note(m.name, why, true), aside.own.reset();
+  if (std::string why; aside.own && !copies_of(m.name).put_back(aside.own->name, &why, false)) note(m.name, why, true), aside.own.reset();
   if (aside.own) _held.forget(m.name);
   has_taken_over(m.name, aside);
   drop_request(m.name, Request::Kind::Piece);
@@ -279,7 +279,7 @@ bool Session::reload(const std::string& name, const std::string& path, loom::Mai
   const bool coming = is_next(name, file); // of what is installed, and with files of its own beside it
   const bool another = loom::file_content_id_or_empty(utf8(fresh)) != loom::file_content_id_or_empty(utf8(before));
   Aside aside; // before it runs: what the one before kept is handed to it as it comes
-  if (((coming || another) && !is_down(*p, words)) || !sets_aside(name, build_of(name, file, fresh, coming ? file.parent_path() / "assets" : p->assets_folder), &aside, words)) {
+  if (((coming || another) && !is_down(*p, words)) || !sets_aside(name, build_of(name, file, fresh, coming ? file.parent_path() / "assets" : p->assets_folder), coming ? file.parent_path() / "assets" : p->assets_folder, &aside, words)) {
     fs::remove(fresh, bad);
     note(name, "its new code is not taken: " + *words, true);
     return false;
@@ -392,7 +392,7 @@ bool Session::reload(const std::string& name, const std::string& path, loom::Mai
   *words = !came.empty() ? came : std::format("new code is running in '{}' ({:.0f} ms{})", name, now_ms() - from,
                        r.reloaded ? ", in place" : ", as a new weave with what it kept") + (own.empty() ? "" : ", " + own);
   note(name, *words, false);
-  if (aside.own) return opens_with(name, aside.own->name, words);
+  if (aside.own) return opens_with(name, aside.own->name, false, words);
   if (aside.copy && !is_as_it_was(name)) {
     p->aside = aside, p->aside_until = now_ms() + 5000;
     if (in_place) // it has it already, and whoever asked hears of it in the answer
@@ -524,7 +524,7 @@ bool Session::load_weave(const msg::LoadWeave& m, const std::string& owner, std:
   drop_request(m.name, Request::Kind::Weave);
   drop_absent(m.name);
   Aside aside;
-  if (!sets_aside(m.name, build_of(m.name, w->file, w->running, {}), &aside, words)) {
+  if (!sets_aside(m.name, build_of(m.name, w->file, w->running, {}), {}, &aside, words)) {
     _kernel->unload("weave." + m.name);
     fs::remove(w->running, bad);
     note(m.name, "not loaded: " + *words, true);
@@ -578,7 +578,7 @@ bool Session::reload_weave(Service& w, const std::string& path, std::string* wor
   }
   const std::string kernel_name = "weave." + w.name;
   Aside aside;
-  if (!is_down(w.id, w.name, words) || !sets_aside(w.name, build_of(w.name, file, fresh, {}), &aside, words)) {
+  if (!is_down(w.id, w.name, words) || !sets_aside(w.name, build_of(w.name, file, fresh, {}), {}, &aside, words)) {
     fs::remove(fresh, bad);
     note(w.name, "its new code is not taken: " + *words, true);
     return false;

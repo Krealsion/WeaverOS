@@ -128,7 +128,7 @@ void Copies::thin(const std::set<std::string>& here, std::int64_t now) const {
   for (const Copy& each : too_many(all(), here, now ? now : seconds_now())) take_away(each);
 }
 
-bool Copies::put_back(const std::string& copy, std::string* why) const { return Keeps(_home, _name).put_back(in(copy), _step ? _step : [] {}, why); }
+bool Copies::put_back(const std::string& copy, std::string* why, bool settings) const { return Keeps(_home, _name).put_back(in(copy), _step ? _step : [] {}, why, settings); }
 
 bool Copies::remove(std::string* why) const {
   std::error_code bad;

@@ -518,12 +518,14 @@ public:
   bool is_down(loom::WeaveId id, const std::string& name, std::string* why);
   bool is_down(const Piece& p, std::string* why);
   /// Before this build is given what is kept by that name. False, and why, when it is not to have it, as that could not be set aside.
-  bool sets_aside(const std::string& name, const apps::Build& is, Aside* out, std::string* why);
+  bool sets_aside(const std::string& name, const apps::Build& is, const fs::path& assets, Aside* out, std::string* why);
+  /// What was set of it has a guard of its own (heal_settings), and says nothing about what a version remembers: it is left out of what is held against another.
+  std::optional<zen::Kept> remembered(const std::string& name, std::optional<zen::Kept> all, const fs::path& assets);
   void not_after_all(const std::string& name, const Aside& aside); ///< the build that came is not there
   void has_taken_over(const std::string& name, const Aside& aside);
   void thin_copies(const std::string& name, const std::string& build); ///< `build`: what runs now
   static std::string with_its_own(const Aside& aside);
-  bool opens_with(const std::string& name, const std::string& copy, std::string* words);
+  bool opens_with(const std::string& name, const std::string& copy, bool settings, std::string* words); ///< `settings`: what was set is as it was, too
   bool has_as_it_was(const std::string& name, std::string* words);
   /// What of the copy has no place in it, in words for whoever asked for it to run; nothing where all has one, or it has not begun yet.
   std::string look_what_is_missing(Piece& p);

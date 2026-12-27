@@ -62,10 +62,15 @@ What was not run is said too, with why:
 
 - **The box**, and the folder that is handed out, take a wasi-sdk, given to the build once: `cmake -S . -B build "-DLIVING_WASI_SDK=C:\Users\ada\.weaveros\tools\wasi-sdk-34"`, which is where `needs applications` puts it.
 - **Linux' programs in the terminal** take WSL with `htop`, `vim`, `less` and `nano` in it.
-- **Windows on Linux** take displays that no screen shows: `sudo apt install xvfb openbox xdotool xinput imagemagick x11-utils x11-xserver-utils xclip` for X11, and
+- **Windows on Linux** take displays that no screen shows: `sudo apt install xvfb openbox xdotool xinput imagemagick x11-utils x11-xserver-utils xclip tesseract-ocr` for X11, and
   `sudo apt install sway grim wtype wl-clipboard` for Wayland. GNOME itself is tried where `gnome-shell` and `python3-gi` are.
 - **Other accounts on Linux** take root: `sudo python3 kit/checks/accounts.py`.
 - **Root's window behind Windows' own prompt** takes a person, and a minute, after a change to root.
+
+### On the real screen, once, before a release
+
+`python kit/checks/takeover.py` says what it would do with your mouse and your keyboard, asks for a word, and counts down; `--says` only says it. Then a hand goes through the walks in a WeaverOS of its own,
+while you watch. Any key and any movement of yours ends it at once. A person begins it, by hand: started by a program or an agent it ends there. On Windows it has not been run yet.
 
 ### Ask the source
 
@@ -112,6 +117,10 @@ if __name__ == "__main__":
 - **Take nothing by a name you chose.** `own.port()`, `own.folder(name)` and `own.hotkey()` give what nobody else has.
 - **Wait for what is to come, and never for a time.** `until(test, seconds)` goes on as soon as it is there. What must not come has `own.stays(test, seconds)`.
 - **See it red.** Write it before the mend, or break the program once where the check looks: [`kit/mutate`](kit/mutate/README.md) does that, and puts it back.
+
+- **Let a hand do it that is as clumsy as a person's**, where a person's hand will. `kit/checks/hand.py` has three: they aim at the words on the picture and miss by a little, slip while they press, and
+  type with keys that overlap. What each of them does comes out of a seed, so a red round is played again by its two words: `WEAVEROS_HANDS` and `WEAVEROS_HAND_SEEDS` in the
+  environment, `unsure` and `9` say, and then `python weaveros.py test --only hands.word --show`. When a hand misses, that is no fault. When it was on the thing and nothing came of it, that is one.
 
 The small cases that are compiled stand beside what they try, as `test_*.cpp`, and are run with the rest. When your change is about what lives how long, run them once more in a build that finds what
 reads memory that is not its own: `cmake -S . -B build-memory -DZENGINE_ASAN=ON`, `cmake --build build-memory --config Release --parallel`, `ctest --test-dir build-memory -C Release`.

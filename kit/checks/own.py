@@ -11,7 +11,7 @@ one is a word in its file, which is read and never run:
 - `heavy`: True for one that builds: it takes processors and memory by the handful, so that few of those go side by side.
 - `parts`: {name: {...}}, each run by itself and given to the check as its first word. A part says what is other for it.
 - `needs`: words of run.NEEDS, for what may not be here: "windows", "linux", "box", "ship", "wsl", "x11", "wayland", "desk", "texts",
-  "gnome", "person", "root", "git", "history"; and "nothing" for one that
+  "eyes", "gnome", "person", "root", "git", "history"; and "nothing" for one that
   needs nothing that is built.
 
 A check takes no port, folder or hotkey that it chose: two runs at once would meet on it.
@@ -87,15 +87,16 @@ class Lease:
         self.guard.close()
 
 
-_ports = None
+_ports = _lease = None
 
 
 def port():
     """The next port of this check's own."""
-    global _ports
+    global _ports, _lease
     if _ports is None:
         said = os.environ.get("WEAVEROS_CHECK_PORTS")
-        _ports = list(map(int, said.split(","))) if said else Lease().ports  # by hand in Python: until it ends
+        _lease = None if said else Lease()  # by hand in Python: until it ends, and held here, or it would end with this line and give another the same
+        _ports = list(map(int, said.split(","))) if said else _lease.ports
     if not _ports:
         raise RuntimeError("a check has %d ports, and this one asks for more" % (EACH - 1))
     return _ports.pop(0)

@@ -115,6 +115,7 @@ std::string text_of(const App& app) {
   for (const auto& [name, v] : {std::pair{"now", &app.now}, {"before", &app.before}, {"next", &app.next}})
     if (*v) all[name] = row_of(*v);
   if (app.as_it_was) all["as_it_was"] = true;
+  if (app.as_it_was && !app.copy.empty()) all["copy"] = app.copy;
   if (!app.closed.empty()) all["closed"] = app.closed;
   if (!app.denied.empty()) all["denied"] = app.denied;
   return all.to_text();
@@ -127,6 +128,8 @@ std::optional<int> number(const std::string& s) {
 }
 
 } // namespace
+
+bool moved_whole(const fs::path& from, const fs::path& to, std::string* why) { return moved(from, to, why); }
 
 bool write_lasting(const fs::path& file, const std::string& bytes, std::string* why) {
   fs::path beside = file;
@@ -210,7 +213,8 @@ void Folder::clear() {
     if (const auto all = Kept::from_text(*text); all && all->map()) {
       a.now = version_at(*all, "now"), a.before = version_at(*all, "before"), a.next = version_at(*all, "next"), a.closed = text_at(*all, "closed"), a.denied = text_at(*all, "denied");
       const Kept* as = all->find("as_it_was");
-      a.as_it_was = as && as->as_bool().value_or(false);
+      a.as_it_was = as && as->as_bool().value_or(false), a.copy = text_at(*all, "copy");
+      if (a.copy.find_first_not_of("0123456789Z-") != std::string::npos) a.copy.clear(); // it is to be a folder's name, and leads nowhere else
     }
     const auto whole = [](const Version& v) { return !v || (!v.library.empty() && utf8(path_of(v.library).filename()) == v.library && (v.other.empty() || utf8(path_of(v.other).filename()) == v.other)); };
     if ((!a.now && !a.next) || !whole(a.now) || !whole(a.before) || !whole(a.next)) a = App{.name = name, .trouble = "what " + utf8(each / "app.json") + " says of it cannot be read"};
@@ -374,7 +378,7 @@ App* Folder::add(Unpacked u, std::string* why) {
     return &_all.back();
   }
   App a = *had;
-  a.next = u.version, a.next.n = std::max({a.now.n, a.before.n, had->next.n}) + 1, a.as_it_was = false;
+  a.next = u.version, a.next.n = std::max({a.now.n, a.before.n, had->next.n}) + 1, a.as_it_was = false, a.copy.clear();
   about_to();
   const bool ok = moved(u.in / "1", folder_of(a, a.next), why) && write(a, why);
   if (ok) *had = std::move(a);
@@ -412,7 +416,7 @@ bool Folder::settle(App& app, std::string* why) {
 bool Folder::forget_next(App& app, std::string* why) {
   if (!app.now) return remove(app.name, why);
   App a = app;
-  a.next = {}, a.as_it_was = false;
+  a.next = {}, a.as_it_was = false, a.copy.clear();
   if (!write(a, why)) return false;
   app = std::move(a);
   tidy(app);
@@ -483,6 +487,22 @@ std::uintmax_t Keeps::size() const {
   return n;
 }
 
+bool Keeps::same_as(const fs::path& copy) const {
+  const auto files_in = [](const fs::path& root, const fs::path& each, std::set<fs::path>* out) {
+    std::error_code none;
+    if (fs::is_regular_file(root / each, none)) out->insert(each);
+    for (const auto& in : fs::recursive_directory_iterator(root / each, none))
+      if (in.is_regular_file(none)) out->insert(in.path().lexically_relative(root));
+  };
+  std::set<fs::path> mine, theirs;
+  for (const fs::path& each : all()) files_in(_home, each, &mine);
+  files_in(copy, "", &theirs);
+  return mine == theirs && std::ranges::all_of(mine, [&](const fs::path& each) {
+    std::error_code none;
+    return fs::file_size(_home / each, none) == fs::file_size(copy / each, none) && read_file(_home / each) == read_file(copy / each);
+  });
+}
+
 bool Keeps::copy_to(const fs::path& to, std::string* why) const {
   fs::path part = to;
   part += ".part";
@@ -548,7 +568,7 @@ std::vector<std::string> Keeps::names(const fs::path& home) {
     const std::string file = utf8(each.path().filename());
     if (const std::size_t at = file.find(".held"); at != std::string::npos) out.insert(name_of(file.substr(0, at)));
   }
-  for (const fs::path& in : {home / "saves", home / "store" / own_spaces})
+  for (const fs::path& in : {home / "saves", home / "store" / own_spaces, home / "copies"})
     for (const auto& each : fs::directory_iterator(in, none))
       if (std::error_code bad; !fs::is_empty(each.path(), bad)) out.insert(name_of(utf8(each.path().filename())));
   out.erase("");

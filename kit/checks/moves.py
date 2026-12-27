@@ -66,13 +66,14 @@ def gone(p):
 
 
 def files_that_name(old, *tops):
-    """Every file below that has the folder's path in it, however it is written; logs and what is kept of the move apart."""
+    """Every file below that has the folder's path in it, however it is written; logs and what is kept of the move apart, and what was
+    set aside as it was then: whoever is given that is told anew where its files are."""
     want = re.compile(b"(?:" + b"|".join(re.escape(w.lower().encode()) for w in (old, old.replace("\\", "/"), old.replace("\\", "\\\\"))) + rb")(?![a-z0-9_-])")
     ours = {"session.log", "session.out", "said.txt", "moves.json", "answers.txt", "answers.txt.question"}
     out = []
     for top in tops:
         for d, dirs, names in os.walk(top):
-            dirs[:] = [x for x in dirs if x not in ("core", "cores", "running")]  # programs
+            dirs[:] = [x for x in dirs if x not in ("core", "cores", "running", "copies")]  # programs, and what was then
             for n in names:
                 if n in ours or n.endswith(".log"):
                     continue

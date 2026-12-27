@@ -26,6 +26,7 @@ constexpr const char* its_text = "the text";
 constexpr const char* its_file = "assets/application.txt";
 constexpr const char* where_from = "assets/made-from.json";
 constexpr std::size_t most_of_a_text = 256 << 10;
+constexpr double aside_again = 60'000;     ///< what it keeps is set aside again so long after the last time, while its text is changed
 constexpr double tried_for = 3000;        ///< how long after a change a fall is taken for its doing, in milliseconds
 constexpr double said_again = 10 * 60'000; ///< a text is changed at each letter, and it is written down once in so long
 
@@ -87,6 +88,17 @@ void Session::change_text(const msg::ChangeText& m, const std::string& by, loom:
   if (!runs) return no("'" + p->name + "' is no application that is a text, or has only just begun");
   if (!p->boxed) return no("'" + p->name + "' is native, and falls with the whole session when it falls: its text is changed in its file");
   if (same_text(runs->text, m.text)) return *said = "that is the text of " + p->name + " already", void(*ok = true);
+
+  // What it has counted goes by names that stand in the text, and what the next one does not name is gone. So it is another build, as far as
+  // that goes (aside.cpp). Not at each letter: what was there before somebody began, and then once a minute while they go on.
+  if (now_ms() - p->text_aside > aside_again) {
+    (void)put_down(*p);
+    std::optional<apps::Copy> made;
+    bool is_new = false;
+    if (std::string why; !copies_of(name).make(kept_by(name), "its text was changed", &made, &is_new, &why)) return no("what '" + name + "' keeps could not be set aside, and its text stays as it is until it can be: " + why);
+    if (is_new) thin_copies(name, kept_by(name).id);
+    p->text_aside = now_ms();
+  }
 
   // What was seen to bear stands until the next one has borne some steps: somebody types faster than one can tell.
   if (!p->text_before || (well(*p) && p->steps_taken > p->text_before->steps + 2)) p->text_before = Piece::TextBefore{runs->text, asker};

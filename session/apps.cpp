@@ -19,7 +19,6 @@
 namespace living {
 
 namespace {
-constexpr std::uintmax_t most_copied = 64 * 1024 * 1024; ///< of what an application keeps, for going back
 
 bool same_file(const fs::path& a, const fs::path& b) { return a.lexically_normal() == b.lexically_normal(); }
 
@@ -77,21 +76,19 @@ fs::path Session::installed_library(const std::string& name, const fs::path& rem
   return _apps.library_of(*a, waited || !a->now ? a->next : a->now);
 }
 
-void Session::keep_for_back(const std::string& name) {
-  const apps::App* a = _apps.named(name);
-  if (!a || !a->now) return;
-  const apps::Keeps keeps(_options.home, a->name);
-  const fs::path to = _apps.kept_as(*a, a->now);
-  std::string why;
-  const std::uintmax_t size = keeps.size();
-  const bool much = size > most_copied;
-  if (!much && keeps.copy_to(to, &why)) return;
-  std::error_code bad;
-  fs::remove_all(to, bad); // one from another time would be put back as this one
-  note(a->name, much ? std::format("it keeps {}, of which no copy is made for going back", apps::size_words(size)) : "there is no copy for going back: " + why, !much);
+/// Which of what was set aside this version last kept: its name, or an empty one for the copy that WeaverOS 0.1.0 made. Nothing: there is none.
+std::optional<std::string> Session::last_kept_by(const apps::App& a, const apps::Version& v) const {
+  if (const auto own = copies_of(a.name).newest_of(build_of(a, v).id)) return own->name;
+  std::error_code none;
+  return fs::is_directory(_apps.kept_as(a, v), none) ? std::optional(std::string()) : std::nullopt;
 }
 
-std::string Session::came_in(const std::string& name) {
+bool Session::is_as_it_was(const std::string& name) const {
+  const apps::App* a = _apps.named(name);
+  return a && a->as_it_was;
+}
+
+std::string Session::came_in(const std::string& name, const std::string& own) {
   apps::App* a = _apps.named(name);
   if (!a || !a->next) return {};
   const apps::Version was = a->now;
@@ -105,14 +102,13 @@ std::string Session::came_in(const std::string& name) {
   const std::string is = a->now.called();
   if (!was) return std::format("'{}' {} is installed, and open", name, is);
   if (back) {
-    std::error_code none;
-    const bool copy = !a->as_it_was && fs::is_directory(_apps.kept_as(*a, a->now), none);
-    return std::format("'{}' is back at {} from {}, {}. `back {}` returns to {}{}", name, is, was.called(), a->as_it_was ? "with what it kept when that came" : "and goes on with what it keeps", name, was.called(),
+    const bool copy = !a->as_it_was && own.empty() && last_kept_by(*a, a->now);
+    return std::format("'{}' is back at {} from {}, {}. `back {}` returns to {}{}", name, is, was.called(), a->as_it_was ? "with what it kept when that came" : own.empty() ? "and goes on with what it keeps" : own, name, was.called(),
                        copy ? ", and `back " + name + " --as-it-was` gives this one what it kept when " + was.called() + " came" : "");
   }
   const int which = apps::newer(a->now.version, was.version);
-  return std::format("'{}' goes from {} to {}{}, and goes on with what it keeps. `back {}` returns to {}", name, was.called(), was.called() != is ? is : was.build == a->now.build ? is + " with other files" : "another build of " + is,
-                     which < 0 ? ", WHICH IS OLDER" : "", name, was.called());
+  return std::format("'{}' goes from {} to {}{}, {}. `back {}` returns to {}", name, was.called(), was.called() != is ? is : was.build == a->now.build ? is + " with other files" : "another build of " + is,
+                     which < 0 ? ", WHICH IS OLDER" : "", own.empty() ? "and goes on with what it keeps" : own, name, was.called());
 }
 
 void Session::forget_decision(const std::string& artifact) {
@@ -328,20 +324,26 @@ bool Session::launch(const std::string& asked, const std::string& by, std::strin
 bool Session::go_back(const std::string& asked, bool as_it_was, const std::string& by, std::string* words) {
   const std::string name = as_written(asked);
   apps::App* a = _apps.named(name);
+  if (!a && as_it_was && piece_named(name)) return has_as_it_was(name, words); // by whoever makes it, and never installed
   if (!a || !a->trouble.empty()) return *words = a ? a->trouble : "nothing called '" + name + "' is installed", false;
   if (a->next) return *words = std::format("'{}' {} waits for the person's answer; that comes first", name, a->next.called()), false;
-  std::error_code none;
   const bool is_back = a->now.n < a->before.n; // by an earlier `back`: then only what it kept is wanted as it was
-  if (as_it_was && !fs::is_directory(_apps.kept_as(*a, is_back ? a->now : a->before), none)) return *words = "there is no copy of what '" + name + "' kept then", false;
+  if (as_it_was && !a->before) return has_as_it_was(name, words);
+  const auto then = as_it_was ? last_kept_by(*a, is_back ? a->now : a->before) : std::nullopt;
+  if (as_it_was && !then) return *words = "there is no copy of what '" + name + "' kept then", false;
   std::string why;
   if (as_it_was && is_back) {
-    a->as_it_was = true;
+    if (Piece* const p = piece_named(name)) (void)put_down(*p);
+    std::optional<apps::Copy> now;
+    bool is_new = false;
+    if (!copies_of(name).make(kept_by(name), "it was to be as it was", &now, &is_new, &why)) return *words = "what it keeps now could not be set aside first, so nothing is done: " + why, false;
+    a->as_it_was = true, a->copy = *then;
     return _apps.write(*a, &why) ? puts_back(*a, words) : (*words = why, false);
   }
   if (!a->before) return *words = std::format("there is no version of '{}' before {} here", name, a->now.called()), false;
   if (!_apps.there(*a, a->before)) return *words = std::format("the files of '{}' {} are gone from {}", name, a->before.called(), utf8(_apps.folder_of(*a, a->before))), false;
   apps::App going = *a;
-  going.next = going.before, going.as_it_was = as_it_was;
+  going.next = going.before, going.as_it_was = as_it_was, going.copy = then.value_or("");
   if (!_apps.write(going, &why)) return *words = why, false;
   *a = going;
   // A person goes back to what they had allowed: that very code had their yes, and it is that code still.
@@ -368,12 +370,13 @@ bool Session::puts_back(apps::App& a, std::string* words) {
   const std::string name = a.name, called = a.now.called();
   const bool runs = piece_named(name);
   std::string why;
-  if (runs) (void)unload(name, &why);
-  const bool ok = apps::Keeps(_options.home, name).put_back(_apps.kept_as(a, a.now), [&] { _apps.about_to(); }, &why);
+  if (Piece* const p = piece_named(name)) p->to_pick_up = true, (void)unload(name, &why); // what it keeps now has been set aside
+  const apps::Copies copies = copies_of(name);
+  const bool ok = a.copy.empty() ? apps::Keeps(_options.home, name).put_back(_apps.kept_as(a, a.now), [&] { _apps.about_to(); }, &why) : copies.put_back(a.copy, &why);
   _held.forget(name);
   if (!ok) return note(name, why, true), *words = why + "; it is tried again as the session starts", false;
-  a.as_it_was = false;
-  if (!_apps.write(a, &why)) note(name, why, true);
+  a.as_it_was = false, a.copy.clear();
+  if (!_apps.write(a, &why) || !copies.now_is({build_of(a, a.now), {}, 0}, &why)) note(name, why, true);
   *words = std::format("'{}' {} has what it kept when the other version took its place", name, called);
   note(name, *words, false);
   if (std::string opened; runs && !launch(name, a.now.by, &opened)) *words += ", and is closed: " + opened;
@@ -391,7 +394,7 @@ bool Session::finish_drop(const std::string& name, bool delete_kept, std::string
   std::string why;
   if (delete_kept) {
     _apps.about_to();
-    if (!apps::Keeps(_options.home, name).remove(&why)) return *words = why, false;
+    if (!apps::Keeps(_options.home, name).remove(&why) || !copies_of(name).remove(&why)) return *words = why, false;
     _held.forget(name);
   }
   return _apps.remove(name, &why) || (*words = why, false);
@@ -406,7 +409,9 @@ bool Session::drop(const std::string& asked, bool keep, bool delete_kept, std::s
   const Absent* gone = absent_named(name);
   const Request* waits = request_named(name);
   if (p) (void)put_down(*p); // so that it is counted as it is
-  const std::uintmax_t size = Held::good_name(name) ? apps::Keeps(_options.home, name).size() : 0;
+  std::uintmax_t size = Held::good_name(name) ? apps::Keeps(_options.home, name).size() : 0;
+  if (Held::good_name(name))
+    for (const apps::Copy& each : copies_of(name).all()) size += each.bytes; // it goes with the rest, and is worth as much
   if (!a && !p && !gone && !waits && !size) return *words = "nothing here is called '" + name + "': `apps` lists what is", false;
   if (size && !keep && !delete_kept)
     return *words = std::format("nothing is done yet: '{}' keeps {}. `drop {} --keep` leaves that for when it is put in again, and `drop {} --delete-kept` deletes it for good", name, apps::size_words(size), name, name), false;
@@ -477,6 +482,7 @@ void Session::apps_turn() {
     std::string words;
     bool ok = false;
     const bool fetched = !t->repo.empty();
+    const std::string whose = t->only_looks || t->is_newest ? "" : t->got.name;
     if (t->only_looks || t->is_newest) ok = true, words = t->got.why;
     else if (!t->got.why.empty()) words = (fetched || t->own_text ? "" : t->zip + " could not be taken: ") + t->got.why;
     else ok = put_in(std::move(t->got), t->by, t->as, &words);
@@ -485,6 +491,14 @@ void Session::apps_turn() {
       const std::string name = t->release->name;
       _by_address.insert_or_assign(name, *t->release);
       if (const apps::App* a = _apps.named(name); a && a->now && !a->next) add_place(*a); // it was here already
+    }
+    // Whether something of what was kept is missing in it is known once it has begun, and belongs into the answer.
+    if (const Piece* const p = ok ? piece_named(whose) : nullptr; p && p->aside) {
+      drain(), pick_up_waiting(), drain();
+      if (Piece* const now = piece_named(whose)) {
+        std::string lacks = now->aside ? look_what_is_missing(*now) : now->lacks_said;
+        if (!lacks.empty()) words += ". " + lacks;
+      }
     }
     if (ok && fetched && who::is(who::Who::person, t->as) && request_named(t->release->name)) words = is_here(*t);
     if (!ok) note("", t->by + (fetched ? " asked for " : t->own_text ? " asked for the next version of " : " asked to put in ") + log::as_said(short_of(t->zip, 80)) + ": " + words, false);
@@ -533,6 +547,7 @@ msg::App Session::look_at(const std::string& name) {
   if (const Piece* p = piece_named(name)) {
     out.state = p->stopped ? "stopped" : p->screen->hidden() ? "put away" : p->paused ? "paused" : "open";
     out.since = p->since;
+    if (out.trouble.empty()) out.trouble = p->lacks.empty() ? "" : lacks_words(name);
     if (!p->trouble.empty() && out.trouble.empty()) out.trouble = p->trouble + or_back;
     if (!is_installed(name, p->file)) {
       if (a && a->trouble.empty()) out.trouble = "what runs is not what is installed, but " + p->owner + "'s " + utf8(p->file);
@@ -553,6 +568,7 @@ msg::App Session::look_at(const std::string& name) {
     if (!a) out.by = gone->owner, out.file = gone->load.path;
     return out;
   }
+  if (a && out.trouble.empty()) out.trouble = lacks_words(name);
   out.state = a ? a->trouble.empty() ? "closed" : "not running" : "gone";
   if (a) out.since = a->closed;
   return out;
@@ -591,7 +607,7 @@ msg::Apps Session::look_apps(const std::string& asked) {
     if (Held::good_name(name) && !weave) {
       msg::App a = look_at(name);
       const std::string offer = a.installed ? "" : offer_words(name);
-      if (a.state != "gone" || a.keeps) out.words = all_of(a) + (trust_words(name).empty() ? "" : "\n  " + trust_words(name)) + (offer.empty() ? "" : "\n" + offer), out.all.push_back(std::move(a));
+      if (a.state != "gone" || a.keeps) out.words = all_of(a) + (trust_words(name).empty() ? "" : "\n  " + trust_words(name)) + (aside_words(name).empty() ? "" : "\n  " + aside_words(name)) + (offer.empty() ? "" : "\n" + offer), out.all.push_back(std::move(a));
       else if (!offer.empty()) return out.words = offer, (void)offered(&out.to_be_had), std::erase_if(out.to_be_had, [&](const msg::Offer& o) { return !same_name(o.name, name); }), out;
     }
     if (out.all.empty()) out.words = weave ? "'" + name + "' is a weave, and no application: `who " + name + "` tells of it" : "nothing here is called '" + name + "'";

@@ -91,7 +91,7 @@ const std::map<std::string, std::function<Row(Saying&)>>& sentences() {
       {"unload", closes},
       {"back", [](Saying& s) {
          const std::string name = s.of("name"), goes = "goes back to the version of " + name + " before this one";
-         return s.is("as_it_was") ? Row{goes + ", and to what it kept then: what was done in it since is gone", "nobody brings that back"}
+         return s.is("as_it_was") ? Row{goes + ", and to what it kept then", "what was done in it since is set aside; the same line once more brings that back"}
                                   : Row{goes + ", with what it keeps now", "nobody asks you about one that you had allowed; `back " + name + "` once more returns to this one"};
        }},
       {"trust", [](Saying& s) {

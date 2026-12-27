@@ -93,9 +93,16 @@ whose newer version waits for your answer. What runs from the folder it was buil
 
 Otherwise the window comes, names both versions, and says why, as when it is from elsewhere or has no box any more. Until you answer, the one you have goes on. Say no, and it stays.
 
-Was the other better? `back garden` returns to it, with what is kept now, and `back garden` once more brings the newer one again. If
-the newer one has spoiled what was kept, `back garden --as-it-was` gives back what there was when it came. What you did
-since then is gone with that, but for the pictures of its window. `back` asks you nothing, as you had that very one; when an agent says it, you are asked. The version before is there until the next newer one comes.
+Was the other better? `back garden` returns to it, with what is kept now, and `back garden` once more brings the newer one again. `back garden --as-it-was` gives it what it kept when the
+newer one came; what there was until then is set aside, and the same line brings that back. `back` asks you nothing, as you had that very one; when an agent says it, you are asked. The version before is there until the next newer one comes.
+
+**Nothing that you made is lost by a newer version, or by any other.** Before another build is given what was kept, that is set aside, whole, in `copies` in the session's home. A newer one that knows nothing of
+something the one before kept says so: in the answer, in `apps`, and for a minute at the foot of its window, with the line that brings it back.
+
+- **`back` sees to it by itself.** Where what is kept now lacks something that the older one goes by, it has what it last kept itself, and what was there until then is set aside.
+- **`apps garden` says what was set aside**, of which version and when. The last five stay, and of those before one for each hour of a day, and one for each day of a month.
+- **What nobody can tell** is that a number means something else in the newer one. It is set aside all the same, so when something looks odd, `back garden --as-it-was` has it as it was.
+- **Where it cannot be set aside**, as when the disk is full, the newer one is not put in, and the one you have goes on.
 
 ## Out of its box
 
@@ -123,8 +130,8 @@ the application stands still, and `launch garden` shows it again.
 `drop garden` takes it out: its files, the version before, and that you had allowed it. When it keeps something, `drop` first says
 how much, and does nothing until you say one of these:
 
-- `drop garden --keep` leaves what it kept. Whatever is put in as `garden` later goes on with that.
-- `drop garden --delete-kept` deletes it. There is no way back.
+- `drop garden --keep` leaves what it kept. Whatever is put in as `garden` later goes on with that. Where that is something else, which cannot read it, what the garden kept is set aside, and is there again with the garden.
+- `drop garden --delete-kept` deletes it, with all that was set aside of it. There is no way back.
 
 What you **denied**, under "More about it" or when an agent asked, stays denied. You take that back [as root](terminal.md#root).
 

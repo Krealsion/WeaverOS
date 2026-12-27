@@ -9,7 +9,7 @@ them by its target's name.
 | `store` | `living-store` | a private space on disk for each guest and each piece, each value whole or not there (`space.hpp`), and a piece's way to its own (`store.hpp`) |
 | `mail` | `living-mail` | the letters: their shapes (`mail.hpp`) and the post office that keeps them |
 | `log` | `living-log` | the logs: their shapes (`log.hpp`) and the file each is kept in |
-| `apps` | `living-apps` | the applications that are installed, each version whole or not there though the power go (`folder.hpp`), and a .zip read with nothing of the system's (`zip.hpp`) |
+| `apps` | `living-apps` | the applications that are installed, each version whole or not there though the power go (`folder.hpp`), what each kept before another build came (`copies.hpp`) and what of it that one knows nothing of (`missing.hpp`), and a .zip read with nothing of the system's (`zip.hpp`) |
 | `fetch` | `living-fetch` | one question to one https address, by what the system has for it: WinHTTP on Windows, libcurl on Linux (`fetch.hpp`) |
 | `places` | `living-places` | where applications are to be had: the list, a repository on GitHub, and what its newest release says and has (`places.hpp`) |
 | `options` | `living-options` | what the person set in their `config.txt`, and what counts where they said nothing (`options.hpp`; [the page](../docs/options.md)) |
@@ -30,4 +30,6 @@ LIVING_UPGRADE(bytes) {
 }
 ```
 
-A Zengine piece needs none of this: what `ZEN_KEEP` names is found again by its member's name.
+A Zengine piece needs none of this: what `ZEN_KEEP` names is found again by its member's name. A name that is another one now is
+not found, and no gate refuses it: [what a maker does then](../docs/start.md#when-you-rename-what-is-kept). Whatever it is, the session
+sets aside what was kept before another build has it (`apps/copies.hpp`).

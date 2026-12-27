@@ -20,6 +20,8 @@ How a row is written stands in [Contributing](CONTRIBUTING.md#say-what-is-new).
 
 ### Mended
 
+- **A newer version of an application no longer loses what you made in it.** What was kept is set aside before any other version has it, and stays there. When something has no place in the newer one, you are told, with the line that brings it back.
+- **`back` twice, or something else put in after `drop --keep`, no longer costs what was there.** Each version has again what it kept itself.
 - **What you type right behind a key that opens a place goes where you meant it.** On a busy PC its first letters were lost.
 - **A list stands still when you let go of the key.** It ran on for as long as the PC was behind.
 

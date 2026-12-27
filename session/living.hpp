@@ -364,8 +364,8 @@ struct Move {
   ZENGINE_SHAPE(Move, "living.Move", 1, ZEN_FIELDS(name, to, now));
 };
 
-/// The version before runs again, with what is kept now. `as_it_was`, which is a person's to say: with what was kept
-/// when the newer one took its place.
+/// The version before runs again, with what is kept now, or with what it last kept itself where that lacks something that it goes by. `as_it_was`,
+/// which is a person's to say: with what was kept when the newer one took its place. What was there until then is set aside (aside.cpp).
 struct Back {
   std::string name;
   bool as_it_was = false;

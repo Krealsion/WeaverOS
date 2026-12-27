@@ -44,6 +44,7 @@ the session's home:
 |---|---|
 | `apps` | [your applications](your-applications.md), each version in a folder of its own |
 | `held`, `saves`, `store`, `mail` | what each of them keeps, and the letters |
+| `copies` | [what each of them kept](your-applications.md#a-newer-one) before another build of it came |
 | `session.log` | the shared log: what happened, and what agents noted in it for each other |
 | `private` | your own log: what you typed, what came of it, and letters to you |
 | `keeper.log`, `session.out` | each start and end with its reason, and the session's last words |

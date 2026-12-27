@@ -107,7 +107,7 @@ ZEN_TEST("the row says what comes of a word that asks the session, and how it is
       {"get garden", "fetches garden from GitHub, and puts it in | you are asked before one that is new here runs"},
       {"get", "asks GitHub whether there is a newer one of what you have | changes nothing"},
       {"back garden", "goes back to the version of garden before this one, with what it keeps now | nobody asks you about one that you had allowed; `back garden` once more returns to this one"},
-      {"back garden --as-it-was", "goes back to the version of garden before this one, and to what it kept then: what was done in it since is gone | nobody brings that back"},
+      {"back garden --as-it-was", "goes back to the version of garden before this one, and to what it kept then | what was done in it since is set aside; the same line once more brings that back"},
       {"move garden back", "shows what moving the folder of garden back to where it was would do | nothing is done until `now` stands at the end"},
       {"move garden back now", "moves the folder of garden back to where it was, while it is open"},
       {"live garden watered 7", "makes watered of garden 7, while it runs | `live garden back` takes it back"},

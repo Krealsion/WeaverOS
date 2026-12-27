@@ -87,7 +87,7 @@ inline constexpr Row rows[] = {
      "only a person makes the next version of an application out of its text"},
     {Rule::back_as_it_was, "living.Back", When::as_it_was, Who::person, Asked::first,
      "go back to an older version with what was kept back then",
-     "--as-it-was takes what was done since then away, so a person of this session says it. Ask them, with `post`; without it, `back` is anybody's"},
+     "--as-it-was puts what was done since then aside, so a person of this session says it. Ask them, with `post`; without it, `back` is anybody's"},
     {Rule::get_an_address, "living.Get", When::an_address, Who::person, Asked::first,
      "fetch an application by an address, and not by a name of the list",
      "a person of this session names an address that is not in the list, since one can carry words out. `apps` has what `get` takes by name; ask them for others, with `post`"},

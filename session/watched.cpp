@@ -31,10 +31,15 @@ void Session::look_at_making(Piece& p) {
 
 std::vector<zen::Mark> Session::making_mark(const Piece& p) const {
   if ((p.making.wrong.empty() && p.making.builds.empty()) || !p.screen->wished()) return {};
-  const zen::Vector2 size = p.screen->size() / p.screen->density();
-  const double wide = std::max(60.0, size.x - 24);
   const std::string& wrong = p.making.wrong;
   const std::string head = wrong.empty() ? "What was saved at " + p.making.builds + " is being built. What runs is from before." : "What was saved last does not build, and what runs is from before.";
+  return at_the_foot(p, head, wrong);
+}
+
+/// Over its picture, at the foot: what it is about, small, and under that what matters, where there is more.
+std::vector<zen::Mark> Session::at_the_foot(const Piece& p, const std::string& head, const std::string& wrong) const {
+  const zen::Vector2 size = p.screen->size() / p.screen->density();
+  const double wide = std::max(60.0, size.x - 24);
   const auto font = zen::Font::basic();
   const double first = font->measure(head, 12, wide).y, second = wrong.empty() ? 0 : font->measure(wrong, 14, wide).y + 4;
   const double high = std::min(first + second + 18, size.y), top = size.y - high;

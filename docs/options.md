@@ -227,6 +227,10 @@ You never need these. They are here so that nobody has to wonder.
 | `WEAVEROS_CHECK` | A check knows by it that it was started by the runner. |
 | `WEAVEROS_CHECK_ON` | Which display a check of the terminal takes on Linux: `x11` or `wayland`. |
 | `WEAVEROS_CHECK_PATIENCE` | How many times as long as usual a check waits for what is to come. |
+| `WEAVEROS_HANDS` | Which hands do the checks of `hands`: perfect, steady, hurried, unsure. |
+| `WEAVEROS_HAND_SEEDS` | Which rounds each of these hands does, as 1-20. The same number is the same round again. |
+| `WEAVEROS_HAND_OTHER` | What is different in a hand for once, to find out what went wrong. |
+| `WEAVEROS_HAND_KEEP` | The folder in which each round of a hand leaves what it did, with its picture. |
 | `WEAVEROS_CHECK_KEYS` | `each`: also longer words come to the terminal letter by letter in a check, each with its key, as somebody types them. It takes longer. |
 | `WEAVEROS_MAY_END_WITH_ME` | Who starts a session where all that is started is held, as in an agent's shell, knows that it ends with that. |
 | `WEAVEROS_NEEDS_LIST` | Another list than `needs.json` for `needs`. |

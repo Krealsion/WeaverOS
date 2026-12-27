@@ -78,7 +78,7 @@ def moves(c):
     c.that("the way goes over a message to whoever sends that, and says so", any(r["name"] == "zen::StageCore::begin" and "WindowWish" in r["border"] for r in over), over)
     m = data("message", "WindowWays")
     c.that("who hears that message is found, and who sends it", {"zen::Screen", "living::Windows"} <= {h["name"] for h in m["hears"]} and "zen::StageCore::draw" in {s["name"] for s in m["sends"]}, m["answer"])
-    m = data("message", "living.Load")
+    m = data("message", "living.LoadWeave")
     c.that("a message that others send by its name in words is found in the terminal, and in Python", {"terminal/commands.cpp", "kit/guest/guest.py"} <= {n["file"] for n in m.get("by name", ())} and "I do not see" in m["answer"], m["answer"])
 
 

@@ -47,7 +47,7 @@ void one_key_a_step(KeysAre now);
 void keys_go_on(); ///< when a step is through: only then it is known whether the menu is still there
 /// How far a hand may slip while it holds the button down, and it is a click all the same: in the window's own measure, where it
 /// is drawn as large as usual. No hand stands still, and one that trembles does so least.
-inline constexpr double may_slip = 10;
+inline constexpr double may_slip = 16;
 /// Whether the click that is worked at now is the second of two, quickly after one another, in one place, and with no drag in
 /// either. By the clock of whoever clicked: how long a step takes, and how late it comes, has no part in it. Once for each pair.
 bool clicked_twice();

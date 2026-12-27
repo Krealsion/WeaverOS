@@ -93,6 +93,8 @@ Kept row_of(const Version& v) {
   row["n"] = v.n, row["version"] = v.version, row["about"] = v.about, row["source"] = v.source, row["library"] = v.library, row["build"] = v.build, row["boxed"] = v.boxed;
   row["from"] = v.from, row["sum"] = v.sum, row["by"] = v.by, row["at"] = v.at;
   if (!v.repo.empty()) row["repo"] = v.repo, row["release"] = v.release;
+  if (v.account) row["account"] = v.account, row["repository"] = v.repository;
+  if (!v.unsaid.empty()) row["unsaid"] = v.unsaid;
   if (v.own) row["own"] = true;
   if (!v.other.empty()) row["other"] = v.other, row["other_build"] = v.other_build;
   return row;
@@ -105,7 +107,12 @@ Version version_at(const Kept& all, const char* name) {
   v.n = int(n->as_whole().value_or(0)), v.boxed = boxed && boxed->as_bool().value_or(false), v.own = own && own->as_bool().value_or(false);
   v.version = text_at(*row, "version"), v.about = text_at(*row, "about"), v.source = text_at(*row, "source"), v.library = text_at(*row, "library"), v.build = text_at(*row, "build");
   v.from = text_at(*row, "from"), v.sum = text_at(*row, "sum"), v.by = text_at(*row, "by"), v.at = text_at(*row, "at"), v.repo = text_at(*row, "repo"), v.release = text_at(*row, "release");
-  v.other = text_at(*row, "other"), v.other_build = text_at(*row, "other_build");
+  v.other = text_at(*row, "other"), v.other_build = text_at(*row, "other_build"), v.unsaid = text_at(*row, "unsaid");
+  const auto number_at = [&](const char* key) {
+    const Kept* k = row->find(key);
+    return k ? std::max<std::int64_t>(0, k->as_whole().value_or(0)) : 0;
+  };
+  v.account = number_at("account"), v.repository = number_at("repository");
   return v;
 }
 

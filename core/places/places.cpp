@@ -215,14 +215,15 @@ std::string moved_words(const std::string& repo, const std::string& to) {
 }
 } // namespace
 
-std::optional<GitHub::Got> GitHub::in_newest(const std::string& repo, const char* file, const std::string& none, std::stop_token stop, std::string* why) const {
+std::optional<GitHub::Got> GitHub::in_newest(const std::string& repo, const char* file, const std::string& none, std::stop_token stop, std::string* why, std::string* moved) const {
   const auto no = [&](std::string words) { return *why = std::move(words), std::nullopt; };
+  const auto elsewhere = [&](const std::string& to) { return moved ? void(*moved = to) : void(), no(moved_words(repo, to)); };
   Got got = follow(repo, address_of(repo) + "/releases/latest/download/" + file, {.most = 256 << 10, .stop = stop});
-  if (!got.moved.empty()) return no(moved_words(repo, got.moved));
+  if (!got.moved.empty()) return elsewhere(got.moved);
   if (const std::string trouble = trouble_of(got.answer); !trouble.empty()) return no(trouble);
   if (got.answer.status == 404) { // no repository, no release, or none of ours
     const Got page = follow(repo, address_of(repo) + "/releases/latest", {.only_whether = true, .stop = stop});
-    if (!page.moved.empty()) return no(moved_words(repo, page.moved));
+    if (!page.moved.empty()) return elsewhere(page.moved);
     if (const std::string trouble = trouble_of(page.answer); !trouble.empty()) return no(trouble);
     if (page.answer.status == 404)
       return no(shown(repo) + " is not to be had yet, or not for you: GitHub says the same of what is not there and of what is private");
@@ -242,9 +243,32 @@ bool GitHub::of_that(Release& r, const std::string& repo, const std::string& at,
   return true;
 }
 
-std::optional<Release> GitHub::newest(const std::string& repo, std::stop_token stop, std::string* why) const {
+std::optional<Whose> whose_in(const std::string& text, const std::string& repo) {
+  const auto all = Kept::from_text(text);
+  if (!all || !all->map() || !same_repo(text_at(*all, "full_name"), repo)) return {};
+  const auto number = [](const Kept& of) {
+    const Kept* id = of.find("id");
+    return id ? id->as_whole().value_or(0) : 0;
+  };
+  const Kept* owner = all->find("owner");
+  const Whose out{.account = owner && owner->map() ? number(*owner) : 0, .repository = number(*all)};
+  return out.account > 0 && out.repository > 0 ? std::optional(out) : std::nullopt;
+}
+
+std::optional<Whose> GitHub::whose(const std::string& repo, std::stop_token stop, std::string* why) const {
+  std::string body;
+  fetch::Question q{.address = (_stand_in.empty() ? std::string("https:/") : _stand_in) + "/api.github.com/repos/" + repo, .most = 1 << 20, .take = [&](std::string_view more) { return body += more, true; }, .stop = stop, .on_this_pc = !_stand_in.empty()};
+  const Answer a = fetch::ask(q);
+  if (*why = trouble_of(a); !why->empty()) return std::nullopt;
+  // One that sends elsewhere is not followed: whoever asks has just been at this address, and found something there.
+  const auto out = a.status == 200 ? whose_in(body, repo) : std::nullopt;
+  if (!out) *why = a.status == 200 ? "What GitHub answered says nothing that can be used" : std::format("GitHub answered {}, which says nothing that can be used", a.status);
+  return out;
+}
+
+std::optional<Release> GitHub::newest(const std::string& repo, std::stop_token stop, std::string* why, std::string* moved) const {
   const auto no = [&](std::string words) { return *why = std::move(words), std::nullopt; };
-  const auto found = in_newest(repo, "release.json", "no release.json says what there is", stop, why);
+  const auto found = in_newest(repo, "release.json", "no release.json says what there is", stop, why, moved);
   if (!found) return std::nullopt;
   const Got& got = *found;
   std::string bad;

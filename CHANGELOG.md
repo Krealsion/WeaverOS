@@ -14,7 +14,8 @@ How a row is written stands in [Contributing](CONTRIBUTING.md#say-what-is-new).
 
 ### Better
 
-- **A newer version of an application that you allowed comes in without a question.** It has to be from the same place, stay in its box, and want nothing more than before.
+- **A newer version of an application that you allowed comes in without a question.** It has to be from the same account on GitHub, stay in its box, and want nothing more than before.
+- **`get` knows whose page an application is from.** When its maker is called otherwise by now, it says so and goes on. When the address is somebody else's by now, you are asked. About what you got with 0.1.0 you are asked once, at its next version.
 - **A theme that you put on stays.** Also when the window opens again.
 - **Building WeaverOS takes about a third less of your processor.**
 

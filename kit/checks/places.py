@@ -4,7 +4,7 @@ something is in the way, and what somebody gets who means harm. A small server o
 
 For core/places, core/fetch, session/get.cpp and the terminal's words.
 """
-CHECK = {"seconds": 40, "needs": ["box"], "parts": {"friend": {}, "look": {}, "typed": {"needs": ["box", "desk"]}, "wrong": {}, "harm": {}, "asked": {"seconds": 15}}}
+CHECK = {"seconds": 40, "needs": ["box"], "parts": {"friend": {}, "look": {}, "hands": {"seconds": 60}, "typed": {"needs": ["box", "desk"]}, "wrong": {}, "harm": {}, "asked": {"seconds": 15}}}
 
 import base64
 import hashlib
@@ -39,10 +39,11 @@ class Quiet(ThreadingHTTPServer):
 
 class GitHub:
     """What answers in its place. `repos`: by "who/what" in small letters, {"releases": [(tag, {file: bytes})]}, the newest first, and
-    what is wrong with it; one that is not there is not there."""
+    what is wrong with it; one that is not there is not there. `accounts`: whose number each name is, as GitHub gives them: a number stays with
+    its account when that is called otherwise, and whoever takes the name that became free has another."""
 
     def __init__(self):
-        self.repos, self.heard, self.faults = {}, [], {}
+        self.repos, self.heard, self.faults, self.accounts, self.next = {}, [], {}, {}, 1001
         there = self
 
         class Answers(BaseHTTPRequestHandler):
@@ -71,6 +72,15 @@ class GitHub:
                 if host == "release-assets.githubusercontent.com":
                     repo, tag, file = path.split("?")[0].split("~")
                     return self.says(200, dict(there.repos[repo]["releases"])[tag][file], Content_Type="application/octet-stream")
+                if host == "api.github.com":  # https://docs.github.com/en/rest/repos/repos#get-a-repository, as it answers who has not signed in
+                    of = path.removeprefix("repos/").lower()
+                    repo = there.repos.get(of) if path.startswith("repos/") and path.count("/") == 2 else None
+                    if repo is None:
+                        return self.says(404, b'{"message": "Not Found", "status": "404"}', Content_Type="application/json; charset=utf-8")
+                    if "moved" in repo:
+                        return self.says(301, b'{"message": "Moved Permanently"}', Location="https://api.github.com/repositories/%d" % there.repos[repo["moved"].lower()]["id"])
+                    return self.says(200, json.dumps({"id": repo["id"], "name": of.split("/")[1], "full_name": of, "private": False, "owner": {"login": of.split("/")[0], "id": there.number(of.split("/")[0]), "type": "User"},
+                                                      "description": None, "size": 12, "score": 1.5}).encode(), Content_Type="application/json; charset=utf-8")
                 who, what, *rest = path.split("/")
                 repo = there.repos.get((who + "/" + what).lower())
                 if host != "github.com" or repo is None:
@@ -102,8 +112,34 @@ class GitHub:
         row = {"form": 1, "name": name, "title": "The " + name.capitalize(), "is": "It counts, and shows a ship.", "version": made, "kind": "boxed", "weaveros": "0.1.0", "file": name + ".zip",
                "bytes": len(code), "sha256": hashlib.sha256(code).hexdigest(), "commit": "0" * 40, "source": "https://github.com/" + repo, **says}
         files = {"release.json": json.dumps({k: v for k, v in row.items() if v is not None}).encode(), name + ".zip": code}
-        self.repos[repo] = {"releases": [(tag or "v" + made, files)] + list(keep)}
+        self.number(repo.split("/")[0])
+        had = self.repos.get(repo, {})
+        self.repos[repo] = {"releases": [(tag or "v" + made, files)] + list(keep), "id": had["id"] if "id" in had else self.new()}
         return file
+
+    def new(self):
+        self.next += 1
+        return self.next - 1
+
+    def number(self, who):
+        """That of the account which has this name now; who takes a free one is new."""
+        return self.accounts.setdefault(who.lower(), self.new())
+
+    def rename(self, old, new):
+        """An account is called otherwise. Its old addresses send one on, until somebody has made one there again, and the name is anybody's."""
+        self.accounts[new] = self.accounts.pop(old)
+        for key in [k for k, r in self.repos.items() if k.startswith(old + "/") and "moved" not in r]:
+            self.give(key, new + "/" + key.split("/")[1])
+
+    def give(self, old, new):
+        """A repository goes to another address, also to another account's."""
+        self.number(new.split("/")[0])
+        self.repos[new] = self.repos.pop(old)
+        self.repos[old] = {"moved": new}
+
+    def asked_whose(self):
+        """How often it was asked for a number since `heard` was cleared, of which it answers sixty an hour to somebody who has not signed in."""
+        return len([p for _, p, _ in self.heard if p.startswith("/api.github.com/")])
 
     def close(self):
         self.server.shutdown(), self.server.server_close()
@@ -154,7 +190,7 @@ def friend(c, there, s):
     said = me("get", NAME)
     c.that("one that is there is fetched, and the person asked", re.match(r"The %s 1\.0 is here, from github\.com/%s/%s\. A window asks you now whether it may run: say yes, and it opens\." % (NAME.capitalize(), WHO.lower(), NAME), said) and until(lambda: s.asked() == [NAME], 5), (said, s.asked()))
     c.that("nothing of it runs until then", not s.runs(NAME), s.guest("status"))
-    c.that("what was asked of GitHub is that, and says nothing of who asks", len(there.heard) == 5 and all({k.lower() for k in h} <= {"connection", "user-agent", "host", "accept"} and h.get("User-Agent") == "WeaverOS" for _, _, h in there.heard), there.heard)
+    c.that("what was asked of GitHub is that, and says nothing of who asks", len(there.heard) == 6 and there.asked_whose() == 1 and all({k.lower() for k in h} <= {"connection", "user-agent", "host", "accept"} and h.get("User-Agent") == "WeaverOS" for _, _, h in there.heard), there.heard)
     s.answer(NAME, "allow")
     c.that("with their yes it is there, and open", until(lambda: count(s, NAME) == "Count: 0", 8) and colour(s, NAME) == COLOURS["1.0"], s.guest("apps"))
     said = me("apps", NAME)
@@ -173,7 +209,7 @@ def friend(c, there, s):
     c.that("and when there is a newer one, which", "%s 1.0: 1.1 is there. `get %s` puts it in\nNothing was changed" % (NAME, NAME) in said and "1.0" in s.guest("apps", NAME) and len(s.asked()) == 1, said)
     said = me("get", NAME)
     c.that("a newer one from the same page is put in, and nobody is asked again", "'%s' goes from 1.0 to 1.1" % NAME in said + s.guest("notes", NAME) and len(s.asked()) == 1, (said, s.asked()))
-    c.that("and the log has why", "a newer version of what was allowed, from the same place, boxed as that was" in s.read("session.log"), s.read("session.log")[-400:])
+    c.that("and the log has why", "a newer version of what was allowed, from the same account, boxed as that was" in s.read("session.log"), s.read("session.log")[-400:])
     c.that("it goes on with what the other kept", until(lambda: colour(s, NAME) == COLOURS["1.1"], 8) and count(s, NAME) == "Count: 2", (colour(s, NAME), count(s, NAME)))
     again(s)
     c.that("after a restart it is known still where it came from, and nobody was asked as it started", until(lambda: count(s, NAME) == "Count: 2", 8) and "github.com" in me("apps", NAME), me("apps", NAME))
@@ -302,6 +338,172 @@ def look(c, there, s):
 
 
 # ---- the same, typed ----
+
+# ---- whose hands it is in ----
+
+def hands(c, there, s):
+    """A newer version comes without a question from the account that the one before is from, and by the address alone it does not: a name can be
+    another's by now. GitHub's number of the account says which it is."""
+    zips = own.folder("zips")
+    me = lambda *a: s.guest(*a, who="joshua").strip()  # noqa: E731
+    page = lambda: s.read("answers.txt.question").partition("\n\nMore about it:\n\n")  # noqa: E731
+    n = lambda: len(s.asked())  # noqa: E731
+    is_now = lambda name, version: until(lambda: "%s %s," % (name, version) in s.guest("apps", name) and s.runs(name), 8)  # noqa: E731
+    known = lambda name: json.loads(s.read(os.path.join("apps", name, "app.json")))["now"]  # noqa: E731
+
+    def gets(name, answer=None, who="joshua"):
+        """What `get` says, and what the person was asked, on both pages; answered so."""
+        before = n()
+        said = s.guest("get", name, who=who).strip()
+        asked = "A window asks you now" in said or "waits for the person's answer" in said
+        if asked:
+            until(lambda: n() == before + 1, 6)
+        first, _, whole = page() if asked else ("", "", "")
+        if asked and answer:
+            s.answer(name.split("/")[-1], answer)
+            until(lambda: "waits" not in s.guest("apps", name.split("/")[-1]), 8)
+        return said, first, whole
+
+    # ---- the same account: nobody is asked ----
+    there.release(zips, "1.0", name="garden", repo="ada/garden")
+    there.heard.clear()
+    gets("https://github.com/ada/garden", "allow")
+    c.that("whose page it is is written down with where it is from, by one question to GitHub", is_now("garden", "1.0") and known("garden").get("account") == there.number("ada") and there.asked_whose() == 1, (known("garden"), there.asked_whose()))
+    s.guest("do", "garden", "click:Count one more")
+    there.heard.clear()
+    me("get"), me("get", "garden")
+    c.that("who only looks, and who has the newest, asks for no number", there.asked_whose() == 0, there.heard)
+    there.release(zips, "1.1", name="garden", repo="ada/garden")
+    said, first, _ = gets("garden")
+    c.that("a newer one from the same account comes without a question, and costs one question to GitHub", is_now("garden", "1.1") and first == "" and there.asked_whose() == 1 and count(s, "garden") == "Count: 1", (said, first, there.asked_whose()))
+
+    # ---- the same account under another name ----
+    there.rename("ada", "ada-lee")
+    said = me("get")
+    c.that("one that is called otherwise is told of where one only looks, and how to find out who that is", "github.com/ada/garden is github.com/ada-lee/garden now" in said and "`get garden` finds out whether that is the same account" in said, said)
+    said = me("get", "garden")
+    c.that("who has the newest hears that it is the same account, and from then on has its page by the new name", "On GitHub ada is called ada-lee now, and is the same account. You have the newest there is" in said and known("garden")["repo"] == "ada-lee/garden" and
+           "github.com/ada-lee/garden" in s.read("places.json") and "github.com/ada/" not in s.read("places.json"), (said, known("garden"), s.read("places.json")))
+    there.rename("ada-lee", "ada-l")
+    there.release(zips, "1.2", name="garden", repo="ada-l/garden")
+    said, first, _ = gets("garden")
+    c.that("the same account under another name is said to be that, and goes on without a question", is_now("garden", "1.2") and first == "" and "On GitHub ada-lee is called ada-l now, and is the same account" in said and count(s, "garden") == "Count: 1", (said, first))
+    c.that("from then on it is known by that name", known("garden")["repo"] == "ada-l/garden" and "github.com/ada-l/garden" in me("apps", "garden") and "github.com/ada-l/garden" in s.read("places.json") and "github.com/ada-lee/" not in s.read("places.json"), (known("garden"), s.read("places.json")))
+
+    # ---- the same address, and another account ----
+    there.rename("ada-l", "ada-lovelace")
+    there.release(zips, "1.3", name="garden", repo="ada-l/garden")
+    said, first, whole = gets("garden", who="ada")
+    c.that("the same address in another account's hands is asked about", first != "" and "garden 1.2," in s.guest("apps", "garden"), (said, s.guest("apps", "garden")))
+    c.that("in plain words, on both pages", "CAREFUL: It is at the same address as the one you have, and that address is somebody else's now: another account on GitHub has it. It is given all that the one you have remembers." in first and
+           "ANOTHER ACCOUNT" in whole and "[Yes, put it in, all the same]" in first, (first, whole))
+    s.answer("garden", "deny")
+    until(lambda: "waits" not in s.guest("apps", "garden"), 6)
+    c.that("without a yes nothing is other than it was", known("garden")["version"] == "1.2" and count(s, "garden") == "Count: 1" and s.rules()["garden"]["may_run"], known("garden"))
+    there.release(zips, "1.4", name="garden", repo="ada-l/garden")
+    _, first, _ = gets("garden", "allow")
+    c.that("with one it is there, and whose it is now is written down", first != "" and is_now("garden", "1.4") and known("garden").get("account") == there.number("ada-l"), known("garden"))
+    there.release(zips, "1.5", name="garden", repo="ada-l/garden")
+    said, first, _ = gets("garden")
+    c.that("and the next one from there comes without a question", is_now("garden", "1.5") and first == "", (said, first))
+    there.give("ada-l/garden", "bob/garden")
+    there.release(zips, "1.6", name="garden", repo="bob/garden")
+    said, first, _ = gets("garden")
+    c.that("one that was given to another account is not followed by itself", "github.com/ada-l/garden is github.com/bob/garden now, and that is another account's" in said and "Nothing was changed" in said and "garden 1.5," in s.guest("apps", "garden"), said)
+
+    # ---- one that was put in before the number was written down ----
+    there.release(zips, "1.0", name="pond", repo="grace/pond")
+    gets("https://github.com/grace/pond", "allow")
+    s.stop()
+    file = os.path.join(s.home, "apps", "pond", "app.json")
+    with open(file, encoding="utf-8") as f:
+        says = json.load(f)
+    says["now"].pop("account", None), says["now"].pop("repository", None)
+    with open(file, "w", encoding="utf-8") as f:
+        json.dump(says, f)
+    os.remove(s.answers) if os.path.exists(s.answers) else None
+    s.start(asking=True)
+    until(lambda: s.runs("pond"), 8)
+    there.release(zips, "1.1", name="pond", repo="grace/pond")
+    there.faults = {"/api.github.com/": lambda h: h.says(502, b"<html>")}
+    said, first, _ = gets("pond", "no")
+    c.that("two numbers that are not known are not the same one", "WeaverOS could not find out whose page that is now. " in first and known("pond")["version"] == "1.0", (said, first))
+    there.faults = {}
+    there.release(zips, "1.1", name="pond", repo="grace/pond")
+    said, first, _ = gets("pond", "allow")
+    c.that("where it was not written down it is asked, and says why", "Whose page that was when you got the one you have was not written down, so WeaverOS cannot say whether it is the same people's still. You are asked this once." in first and "CAREFUL" not in first, (said, first))
+    there.release(zips, "1.2", name="pond", repo="grace/pond")
+    said, first, _ = gets("pond")
+    c.that("once, and not again", is_now("pond", "1.2") and first == "" and known("pond").get("account") == there.number("grace"), (said, first))
+
+    # ---- the number cannot be had ----
+    whole_other = json.dumps({"id": 5, "full_name": "grace/other", "owner": {"login": "grace", "id": there.number("grace")}}).encode()
+    broken = {
+        "it answers no more for now": (lambda h: h.says(403, b'{"message": "API rate limit exceeded"}', x_ratelimit_remaining="0", Retry_After="1800"), "answers no more for now"),
+        "it has trouble": (lambda h: h.says(502, b"<html>"), "has trouble of its own"),
+        "what comes is no answer": (lambda h: h.says(200, b"<html>Sign in to this hotel</html>"), "nothing that can be used"),
+        "it speaks of another one": (lambda h: h.says(200, whole_other), "nothing that can be used"),
+        "it says no number": (lambda h: h.says(200, b'{"id": 7, "full_name": "grace/pond", "owner": {"login": "grace", "id": "1"}}'), "nothing that can be used"),
+        "it breaks off": (lambda h: (h.wfile.flush(), h.connection.close()), ""),
+    }
+    for k, (what, (fault, says)) in enumerate(broken.items()):
+        there.faults = {"/api.github.com/": fault}
+        there.release(zips, "2.%d" % k, name="pond", repo="grace/pond")
+        said, first, _ = gets("pond", "no")
+        c.that("where the number cannot be had, as %s, it is asked, and says so" % what, "WeaverOS could not find out whose page that is now. " in first and says in first and known("pond")["version"] == "1.2", (said, first, known("pond")))
+    there.release(zips, "3.0", name="pond", repo="grace/pond")
+    gets("pond", "allow"), is_now("pond", "3.0")
+    there.faults = {}
+    there.release(zips, "3.1", name="pond", repo="grace/pond")
+    said, first, _ = gets("pond")
+    c.that("after a yes to one of those, the next one from the account that was known comes without a question", is_now("pond", "3.1") and first == "", (said, first))
+    there.faults = {"/api.github.com/": broken["it has trouble"][0]}
+    there.release(zips, "3.2", name="pond", repo="grace/pond")
+    gets("pond", "allow"), is_now("pond", "3.2")
+    there.faults = {}
+    there.rename("grace", "grace-h")
+    there.release(zips, "3.3", name="pond", repo="grace/pond")
+    said, first, _ = gets("pond", "no")
+    c.that("and one from another account is said to be from another", "somebody else's now" in first and known("pond")["version"] == "3.2", (said, first))
+
+    # ---- the same code, with other files: an application that is a text has its maker's words there, and all of them have one code ----
+    code = apps.another("boxed", "the player of all of them")
+    there.release(zips, "1.0", name="cards", repo="mirela/cards", zipped=make(zips, "1.0", name="cards", code=code))
+    gets("https://github.com/mirela/cards", "allow"), is_now("cards", "1.0")
+    there.release(zips, "1.1", name="cards", repo="mirela/cards", zipped=make(zips, "1.1", name="cards", code=code))
+    said, first, _ = gets("cards")
+    c.that("with the same code, from the same account, it comes without a question", is_now("cards", "1.1") and first == "" and until(lambda: colour(s, "cards") == COLOURS["1.1"], 6), (said, first))
+    there.faults = {"/api.github.com/": broken["it has trouble"][0]}
+    there.release(zips, "1.2", name="cards", repo="mirela/cards", zipped=make(zips, "1.2", name="cards", code=code))
+    said, first, _ = gets("cards", "no")
+    c.that("where the number cannot be had it is asked about too, though its code is allowed", "could not find out whose page that is now" in first and known("cards")["version"] == "1.1" and colour(s, "cards") == COLOURS["1.1"], (said, first, known("cards")))
+    there.faults = {}
+    there.rename("mirela", "mirela-k")
+    there.release(zips, "1.2", name="cards", repo="mirela/cards", zipped=make(zips, "1.2", name="cards", code=code))
+    said, first, _ = gets("cards", "no")
+    c.that("and so it is in another account's hands", "somebody else's now" in first and known("cards")["version"] == "1.1" and colour(s, "cards") == COLOURS["1.1"] and s.rules()["cards"]["may_run"], (said, first, known("cards")))
+    said, first, _ = gets("cards", "allow")
+    c.that("with a yes it is there, asked once", first != "" and is_now("cards", "1.2") and until(lambda: colour(s, "cards") == COLOURS["1.2"], 6), (said, known("cards")))
+
+    # ---- by hand, and a day's rebuilds ----
+    by_hand = there.release(zips, "1.0")
+    asks(s, lambda: me("take", by_hand))
+    s.answer(NAME, "allow"), is_now(NAME, "1.0")
+    c.that("one that was handed in is known by its bytes to be the one that a page has", "You have the newest there is" in me("get", NAME) and known(NAME)["repo"] == WHO + "/" + NAME, known(NAME))
+    there.release(zips, "1.1")
+    said, first, _ = gets(NAME, "allow")
+    c.that("and is asked about the first time that a newer one comes from there", "was not written down" in first, (said, first))
+    there.release(zips, "1.2")
+    c.that("and then no more", gets(NAME)[1] == "" and is_now(NAME, "1.2"), known(NAME))
+    there.release(zips, "1.0", name="hut", repo="linus/hut")
+    gets("https://github.com/linus/hut", "rebuilds")
+    c.that("a yes for a day puts it in as any other", is_now("hut", "1.0") and "hut, any build" in s.guest("approvals", "list"), s.guest("approvals", "list"))
+    there.rename("linus", "linus-t")
+    there.release(zips, "1.1", name="hut", repo="linus/hut")
+    said, first, _ = gets("hut", "no")
+    c.that("and is not about another account", "somebody else's now" in first and known("hut")["version"] == "1.0", (said, first, known("hut")))
+    c.that("nothing is left lying about", left(s) == [], left(s))
+
 
 def slowly(h):
     """Its .zip as a slow network brings it: all of it in some seconds."""
@@ -607,7 +809,7 @@ def main():
             there.close()
     there, s = begin(name)
     try:
-        {"friend": friend, "look": look, "wrong": wrong, "harm": harm}[name](c, there, s)
+        {"friend": friend, "look": look, "hands": hands, "wrong": wrong, "harm": harm}[name](c, there, s)
     finally:
         s.stop()
         there.close()

@@ -37,7 +37,7 @@ To be had, by `get <name>`; each asks you before it runs:
 which page and which release it is. Say yes, and it opens. You need no account there.
 
 - **`get realm` once more** looks whether there is a newer one, and puts that in the place of the one you have. You are not asked again
-  while it comes from the same page and stays in its box. `get` alone looks for all that you have, and changes nothing.
+  while it is from the same account and stays in its box. `get` alone looks for all that you have, and changes nothing.
 - **Nobody on the network is asked before you type `get`.** What is asked then is GitHub, which hears which page is wanted and the
   address that your network has. The name of the program goes along, `WeaverOS`, and nothing that says who you are.
 - **From a page that is not in the list**: `get https://github.com/ada/garden`, with the address as your browser shows it. Once you said yes to it,
@@ -47,7 +47,7 @@ which page and which release it is. Say yes, and it opens. You need no account t
 |---|---|
 | `not to be had yet, or not for you` | nobody has put anything there yet, or its maker keeps it private. GitHub says the same of both |
 | `no release yet: there is only its source` | it is not finished. Who [builds](start.md) can have it all the same |
-| `is ... now` | the page has another name, or somebody else has it. Take it from there only when you know who that is |
+| `is ... now` | the page has another name, or is another account's. Take it from there only when you know who that is |
 | `could not show that it is GitHub` | somebody stands between you and GitHub, as the network of a hotel or an office may |
 | `answers no more for now` | many have asked from your network. It says when to try again |
 | `its sum (sha256) is another` | what came is not what its maker put there. It was thrown away |
@@ -87,11 +87,18 @@ whose newer version waits for your answer. What runs from the folder it was buil
 
 `get garden` fetches it, or `take` the newer .zip. It runs in the place of the one you have, with what that kept. **Your yes to the first was about the application, so you are not asked again**, when all of this is so:
 
-- It comes from the same page as the one you have, whoever says `get`; or you put the .zip in yourself.
+- It is from the same account on GitHub as the one you have, whoever says `get`; or you put the .zip in yourself.
 - It is boxed, as the one you have is.
 - It wants nothing that the one you have may not. That it says of itself; one that keeps it to itself does not get it either, as the box holds.
 
 Otherwise the window comes, names both versions, and says why, as when it is from elsewhere or has no box any more. Until you answer, the one you have goes on. Say no, and it stays.
+
+**Whose page it is goes by a number.** A name on GitHub can be given up, and be somebody else's afterwards; the number of an account stays with it. So WeaverOS writes the number down as you get an application, and asks GitHub for it again at each newer one:
+
+- **It is the same number**: nobody asks you. If the account is called otherwise by now, `get` says so and goes on from its new address.
+- **It is another one**: the window says that this address is somebody else's now.
+- **It cannot be found out**, as GitHub is in trouble or has answered too many from your network: you are asked, and are told why.
+- **It was not written down**, as for all that you got with WeaverOS 0.1.0: you are asked once.
 
 Was the other better? `back garden` returns to it, with what is kept now, and `back garden` once more brings the newer one again. `back garden --as-it-was` gives it what it kept when the
 newer one came; what there was until then is set aside, and the same line brings that back. `back` asks you nothing, as you had that very one; when an agent says it, you are asked. The version before is there until the next newer one comes.
@@ -149,7 +156,7 @@ the next start finishes that or undoes it.
 
 ## What `get` guards you from, and what not
 
-- **It refuses** an address that is not GitHub's or not `https`, a page that sends it on to anybody else, a page that is under another name now, a file that is not what its release says (its
+- **It refuses** an address that is not GitHub's or not `https`, a page that sends it on to anybody else, a page that another account has now, a file that is not what its release says (its
   sum, size, name, version, or whether it is boxed), and a .zip that unpacks to more than 2 GB. Nothing of these is left on your PC.
 - **The window tells you**, and leaves it to you: which page and release it is from; that it comes from elsewhere than the one you have, or is not the one that WeaverOS's list means; that its name is nearly another's, as `rea1m` is; and that it is
   native.

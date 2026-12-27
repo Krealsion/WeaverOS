@@ -347,6 +347,23 @@ def stands(p):
     p.up()
     p.that("and after a restart of the session", t.until(lambda: p.order().count("check-piece") == 2, 15) and (61, 73, 61 + size[0], 73 + size[1]) in [w[2] for w in p.lie()], p.lie())
     p.that("over the desk, though nobody opened it from there", t.until(lambda: p.order()[-1:] == ["desk"] and len(p.order()) == 3), p.order())
+    # By the cross at its corner it is put away, and that is so until somebody wants it.
+    at = lambda name: next((w["number"] for n, w in p.windows().items() if n == name), 0)  # noqa: E731
+    t.until(lambda: t.let_in() and at("one"))
+    p.there(lambda: u.PostMessageW(W.HWND(at("one")), 0x10, 0, 0))
+    p.that("what was put away is written down as well", until(lambda: kept().get("one", {}).get("away") is True, 5), kept())
+    p.down()
+    p.up()
+    t.until(lambda: t.let_in() and "one" in p.windows(), 15)
+    p.that("and stays away over a restart, while the others are there", t.until(lambda: p.order().count("check-piece") == 1, 15) and own.stays(lambda: p.order().count("check-piece") == 1, 1.5), (p.order(), p.windows()))
+    p.that("the bar has it, as one that is put away", t.until(lambda: p.over().get("one", (False,))[0]), p.over())
+    t.enter("launch one", sees="is open again")
+    p.that("until it is wanted: then it is where it stood", t.until(lambda: (61, 73, 61 + size[0], 73 + size[1]) in [w[2] for w in p.lie()]) and until(lambda: "away" not in kept().get("one", {}), 5), (p.lie(), kept()))
+    p.there(lambda: u.PostMessageW(W.HWND(at("one")), 0x10, 0, 0)), until(lambda: kept().get("one", {}).get("away"), 5)
+    t.enter("unload one", sees="is unloaded")
+    p.opens("one")
+    p.that("one that was closed is seen when it is opened anew", p.box("one") is not None, (p.lie(), kept()))
+    t.until(lambda: p.order()[-1:] == ["desk"] and len(p.order()) == 3)
     # As by `restart`: the new terminal comes up in the place of the one before, over the session's windows that are there already. It
     # asks for the session once the other is gone, and learns only then whose they are.
     was, before = [w[1] for w in p.lie()][:-1], t.process

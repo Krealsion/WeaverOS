@@ -123,13 +123,18 @@ void Windows::on(const zen::msg::WindowWish& m, loom::Mail& mail) {
   // Whose window it is stands before what it calls itself, where nothing it says can hide it.
   if (p->boxed) wish.title = same_name(m.title, p->name) ? m.title + ", boxed" : p->name + ", boxed: " + short_of(as_said(m.title), 120);
   try {
-    p->screen->on(wish, mail);
+    if (!p->screen->wished() && _s->was_put_away(p->name)) p->screen->on(zen::msg::WindowWays{.hide = true}, mail); // it is made, and not shown
+    p->screen->on(wish, mail), p->title = wish.title;
   } catch (const std::exception& e) {
     _s->note(p->name, std::string("its window could not be made: ") + e.what(), true);
   }
 }
 void Windows::on(const zen::msg::WindowWays& m, loom::Mail& mail) {
-  if (Piece* p = _s->heard(mail.sender())) p->screen->on(m, mail);
+  Piece* p = _s->heard(mail.sender());
+  if (!p) return;
+  zen::msg::WindowWays ways = m;
+  ways.hide = ways.hide || (!p->screen->wished() && _s->was_put_away(p->name));
+  p->screen->on(ways, mail);
 }
 void Windows::on(const zen::msg::Copy& m, loom::Mail& mail) {
   if (Piece* p = _s->heard(mail.sender())) p->screen->on(m, mail), _s->refused(*p, p->screen->refused());
@@ -1008,6 +1013,7 @@ bool Session::unload(const std::string& name, std::string* words) {
   drop_request(name, Request::Kind::Reload);
   unmount(*p);
   std::erase_if(_pieces, [&](const auto& each) { return each.get() == p; });
+  if (_windows_away.erase(name)) _windows_anew = true; // whoever opens it again wants to see it
   const std::string closed = was_closed(name);
   remember_pieces();
   *words = closed.empty() ? "'" + name + "' is unloaded; what it kept is put down, and comes back when a piece of that name is loaded" : closed;

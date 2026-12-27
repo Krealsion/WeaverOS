@@ -34,7 +34,10 @@ void Session::look_for_windows() {
   if (const auto text = read_file(_options.home / "windows.json"))
     if (const auto all = zen::Kept::from_text(*text); all && all->map())
       for (const auto& [name, at] : *all->map())
-        if (at.map()) _windows_stood[name] = {int(whole_at(at, "x")), int(whole_at(at, "y")), int(whole_at(at, "width")), int(whole_at(at, "height"))};
+        if (at.map()) {
+          if (whole_at(at, "width") > 0) _windows_stood[name] = {int(whole_at(at, "x")), int(whole_at(at, "y")), int(whole_at(at, "width")), int(whole_at(at, "height"))};
+          if (const zen::Kept* away = at.find("away"); away && away->as_bool().value_or(false)) _windows_away.insert(name);
+        }
   SDL_AddEventWatch(comes_up, this);
 }
 void Session::look_no_more() {
@@ -103,6 +106,8 @@ void Session::place(Piece& p) {
 void Session::look_at_windows() {
   bool other = false;
   for (const auto& p : _pieces) {
+    // Before it asked for a window nobody can have put that away: it is still as it was the last time.
+    if (p->screen->wished() && p->screen->hidden() != _windows_away.contains(p->name)) p->screen->hidden() ? void(_windows_away.insert(p->name)) : void(_windows_away.erase(p->name)), other = true;
     SDL_Window* const w = p->window ? SDL_GetWindowFromID(p->window) : nullptr;
     if (!w || (SDL_GetWindowFlags(w) & (SDL_WINDOW_HIDDEN | SDL_WINDOW_MINIMIZED | SDL_WINDOW_MAXIMIZED | SDL_WINDOW_FULLSCREEN))) continue;
     Stood is;
@@ -118,8 +123,11 @@ void Session::remember_windows() {
   for (const auto& [name, at] : _windows_stood) {
     zen::Kept row(zen::Kept::Map{});
     row["x"] = at.x, row["y"] = at.y, row["width"] = at.w, row["height"] = at.h;
+    if (_windows_away.contains(name)) row["away"] = true;
     all[name] = std::move(row);
   }
+  for (const std::string& name : _windows_away)
+    if (!_windows_stood.contains(name)) all[name] = zen::Kept::Map{{"away", zen::Kept(true)}}; // put away before it stood still anywhere
   (void)write_file(_options.home / "windows.json", all.to_text());
 }
 
@@ -128,7 +136,7 @@ msg::Windows Session::windows() const {
   for (const auto& p : _pieces) {
     SDL_Window* const w = p->window ? SDL_GetWindowFromID(p->window) : nullptr;
     const auto number = w ? reinterpret_cast<std::intptr_t>(SDL_GetPointerProperty(SDL_GetWindowProperties(w), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr)) : 0;
-    out.all.push_back({p->name, w ? SDL_GetWindowTitle(w) : "", number, p->screen->hidden()});
+    out.all.push_back({p->name, w ? SDL_GetWindowTitle(w) : p->screen->hidden() ? p->title : "", number, p->screen->hidden()});
   }
   return out;
 }

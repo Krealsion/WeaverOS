@@ -187,6 +187,7 @@ struct Piece {
   std::unique_ptr<zen::Assets> assets;
   std::unique_ptr<zen::Screen> screen;
   SDL_WindowID window = 0; ///< the screen's, once it was shown (standing.cpp)
+  std::string title;         ///< of its window, also while that was never shown
   Stood stood;             ///< when that was last looked at
   zen::Vector2 told_size;  ///< of the window, as it was last told
   bool out_of_sight() const; ///< it was put away, alone or with all others: it takes no step and is not drawn
@@ -538,6 +539,7 @@ public:
   /// What a piece misses of its files, and where that was looked for when the whole folder is not there: whoever loads it names it.
   std::string with_its_folder(const Piece& p, const std::string& words) const;
   Piece* piece_named(const std::string& name);
+  bool was_put_away(const std::string& name) const { return _windows_away.contains(name); } ///< its window, by its person
   /// Why nothing can be done to a piece of this name, in words: what it is, or who is here.
   std::string no_piece(const std::string& name) const;
   /// Write it down: in the session's log, and, when `heard`, in the notes a guest reads.
@@ -885,6 +887,7 @@ private:
   loom::WeaveId _conductor_id, _desk_id, _weaves_id, _warden_id;
   std::vector<std::unique_ptr<Piece>> _pieces;
   std::map<std::string, Stood> _windows_stood; ///< by a piece's name, also of those that are closed: windows.json
+  std::set<std::string> _windows_away; ///< those that their person put away, also over a restart: until they are opened again, or closed
   bool _windows_anew = false;
   void look_for_windows(), look_no_more(), look_at_windows(), remember_windows();
   static bool SDLCALL comes_up(void* me, SDL_Event* e);

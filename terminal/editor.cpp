@@ -2,6 +2,7 @@
 #include "cells.hpp"
 #include "keys.hpp"
 #include "look.hpp"
+#include "window.hpp"
 
 #include <zengine/font.hpp>
 #include <zengine/words.hpp>
@@ -344,7 +345,7 @@ Scrollback::Scrollback() {
   });
 }
 
-bool Scrollback::clicked_only() const { return _from == _to || (ui()->mouse() - _pressed).length() < 4; }
+bool Scrollback::clicked_only() const { return _from == _to || (ui()->mouse() - _pressed).length() <= may_slip * theme().text_size / 16; } // larger letters, a larger way
 
 template <class F> void Scrollback::each_thing(F what) const {
   if (!hands || _rows.empty()) return;

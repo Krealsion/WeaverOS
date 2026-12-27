@@ -22,6 +22,7 @@ How a row is written stands in [Contributing](CONTRIBUTING.md#say-what-is-new).
 
 - **What you type right behind a key that opens a place goes where you meant it.** On a busy PC its first letters were lost.
 - **A list stands still when you let go of the key.** It ran on for as long as the PC was behind.
+- **A click counts when your hand slips a little.** A double click on a title, or a click on a command in a letter, did nothing if the mouse moved by four points meanwhile. How fast a double click has to be is what you set in Windows.
 
 ## 0.1.0, 26 December 2026
 

@@ -76,19 +76,25 @@ bool key_has_to_wait(const SDL_Event& e) {
 struct Click {
   Uint64 at = 0; ///< when the button went down
   float x = 0, y = 0;
-  bool still = false; ///< and the mouse has not moved since
+  bool still = false; ///< and the mouse has not gone further since than a hand slips
 };
 Click last, before;
+/// How much larger than usual that window is drawn, in the measure that the mouse is told in.
+double drawn_in(SDL_WindowID id) {
+  SDL_Window* w = SDL_GetWindowFromID(id);
+  const float scale = w ? SDL_GetWindowDisplayScale(w) : 0, density = w ? SDL_GetWindowPixelDensity(w) : 0;
+  return scale > 0 && density > 0 ? std::max(1.0, double(scale / density)) : 1;
+}
 /// Of what goes on to the window now, as its steps see it: one button at a time.
 void count_clicks(const SDL_Event& e) {
-  const auto near = [](const Click& c, float x, float y, float most) { return std::abs(c.x - x) + std::abs(c.y - y) < most; };
+  const auto near = [](const Click& c, float x, float y, SDL_WindowID in) { return std::hypot(c.x - x, c.y - y) <= may_slip * drawn_in(in); };
   if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN) before = last, last = {e.button.timestamp, e.button.x, e.button.y, e.button.button == SDL_BUTTON_LEFT};
-  else if (e.type == SDL_EVENT_MOUSE_MOTION && e.motion.state) last.still = last.still && near(last, e.motion.x, e.motion.y, 4);
-  else if (e.type == SDL_EVENT_MOUSE_BUTTON_UP) last.still = last.still && near(last, e.button.x, e.button.y, 4);
+  else if (e.type == SDL_EVENT_MOUSE_MOTION && e.motion.state) last.still = last.still && near(last, e.motion.x, e.motion.y, e.motion.windowID);
+  else if (e.type == SDL_EVENT_MOUSE_BUTTON_UP) last.still = last.still && near(last, e.button.x, e.button.y, e.button.windowID);
 }
 } // namespace
 bool clicked_twice() {
-  const bool yes = before.still && last.still && last.at - before.at < 500'000'000 && std::abs(last.x - before.x) + std::abs(last.y - before.y) < 8;
+  const bool yes = before.still && last.still && double(last.at - before.at) <= twice_within() * 1e6 && std::hypot(last.x - before.x, last.y - before.y) <= may_slip * larger();
   if (yes) last.still = false; // a third begins anew
   return yes;
 }

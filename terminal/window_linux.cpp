@@ -400,6 +400,7 @@ void Panel::look() {
 bool Panel::enter_counts() {
   return SDL_GetTicks() - _->came_up >= 300 && !_->enter_was_down;
 }
+double twice_within() { return 500; } // each desktop keeps it elsewhere, and this is what most of them begin with
 double larger() {
   int n = 0;
   SDL_Window** all = SDL_GetWindows(&n);

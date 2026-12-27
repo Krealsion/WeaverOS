@@ -516,6 +516,7 @@ zen::Sides unseen_of(void* sdl) {
 }
 
 /// Letters are as large to the eye on a screen of 150 % as on one of 100 %. The one that the window is on.
+double twice_within() { return GetDoubleClickTime(); }
 double larger() {
   static double was = 1;
   static ULONGLONG looked = 0;

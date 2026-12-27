@@ -13,6 +13,7 @@
 #include <deque>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <sstream>
 #include <utility>
 
@@ -101,11 +102,27 @@ bool clicked_twice() {
 }
 bool clicked_still() { return last.still; }
 void one_key_a_step(KeysAre now) { keys_are = now; }
+namespace {
+/// Whose a key is that waited: of whichever of our windows has the keyboard now. The key before it may have handed that on, as Escape does
+/// in a further window, and the one that it was pressed in would do nothing with it any more. 0 is the first one, where nobody sees it.
+SDL_WindowID of_now(SDL_WindowID was) {
+  const SDL_WindowID has = Beside::id_with_keys();
+  if (has ? was == has : !Beside::is(was)) return was;
+  if (has) return has;
+  SDL_Window* const first = SDL_GetKeyboardFocus();
+  return first && !Beside::is(SDL_GetWindowID(first)) ? SDL_GetWindowID(first) : 0;
+}
+} // namespace
 void keys_go_on() {
   if (SDL_HasEvent(SDL_EVENT_KEY_DOWN)) return; // nobody has looked at the one before them: after a slow picture several steps are taken at once
   key_went = false;
+  static std::map<SDL_Scancode, SDL_WindowID> went_to; // where a key was pressed for, there it is let go
   for (Waiting& w : std::exchange(keys_wait, {})) {
+    if (w.e.type == SDL_EVENT_KEY_DOWN) w.e.key.windowID = went_to[w.e.key.scancode] = of_now(w.e.key.windowID);
+    if (w.e.type == SDL_EVENT_KEY_UP)
+      if (const auto it = went_to.extract(w.e.key.scancode)) w.e.key.windowID = it.mapped();
     if (w.e.type == SDL_EVENT_TEXT_INPUT) {
+      w.e.text.windowID = of_now(w.e.text.windowID);
       words_given.push_back(std::move(w.words)), w.e.text.text = words_given.back().c_str();
       if (words_given.size() > 1000) words_given.pop_front();
     }

@@ -200,6 +200,23 @@ def keys(p):
     p.that("one that is brought back then stands in the whole screen's file, and is there with F11", t.until(lambda: not window(t)) and "decisions\n" in file(p) and (t.key(F11), t.until(lambda: where(t).get("decisions") == 0))[1], (file(p), where(t)))
 
 
+def behind(p):
+    """A key right behind one that hands the keyboard to another window is for that window. Both come in one go, as on a PC that is behind."""
+    t = begin(p)
+    take_out(t)
+    p.that("the keys are in a window of its own", t.until(lambda: t.shows()["keys_in"] != 0), t.shows()["keys_in"])
+    both = lambda *keys: t.at_once(*[(2, "%d %d 0 0" % (k, down)) for k in keys for down in (1, 0)])  # noqa: E731
+    both(apart.ESCAPE, F11)
+    p.that("Escape hands them to the first window, and F11 behind it is done there", t.until(lambda: t.shows()["keys_in"] == 0 and not t.shows()["full"]), (t.shows()["keys_in"], t.shows()["full"]))
+    p.that("and only once", own.stays(lambda: not t.shows()["full"], 0.6))
+    t.key(F11)
+    t.until(lambda: t.shows()["full"])
+    t.key(face.digit(2), apart.ALT)
+    p.that("(back in the other one)", t.until(lambda: t.shows()["keys_in"] != 0), t.shows()["keys_in"])
+    t.at_once((2, "%d 1 0 0" % apart.ESCAPE), (2, "%d 0 0 0" % apart.ESCAPE), (1, "status"))
+    p.that("what is written behind it stands on the line", t.until(lambda: t.shows()["line"] == "status"), (t.shows()["line"], face.words(t, "decisions")[-200:]))
+
+
 Z, Y, X = 29, 28, "x"
 
 
@@ -644,7 +661,7 @@ def called(p):
         apart.k.TerminateProcess(apart.W.HANDLE(cover), 0)
 
 
-PARTS = {"called": (called, {}), "here": (here, {}), "back": (back, {}), "out": (out, {}), "screens": (screens_, {}), "keys": (keys, {}), "hand": (hand, {}), "again": (again, {"up": False}), "themed": (themed, {}), "alone": (alone, {}), "fetched": (fetched, {}), "read": (read, {}), "costs": (costs, {}), "rest": (rest, {})}
+PARTS = {"called": (called, {}), "here": (here, {}), "back": (back, {}), "out": (out, {}), "screens": (screens_, {}), "keys": (keys, {}), "behind": (behind, {}), "hand": (hand, {}), "again": (again, {"up": False}), "themed": (themed, {}), "alone": (alone, {}), "fetched": (fetched, {}), "read": (read, {}), "costs": (costs, {}), "rest": (rest, {})}
 
 if __name__ == "__main__":
     sys.exit(own.tried(Part, PARTS))

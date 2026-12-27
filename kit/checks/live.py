@@ -498,11 +498,15 @@ def hand(p):
     p.choose("lies"), time.sleep(0.3)  # so that it is in sight
     face.click(t, "live", "lies  ")
     p.that("a click on a group opens it", t.until(lambda: p.row("a/b")), p.words())
-    p.that("and what is fixed has no box to take hold of", p.box("a/b", 0) is None and p.box("plain"), t.shows()["places"][-1]["spots"])
+    p.that("and what is fixed has no box to take hold of", p.choose("plain") and p.box("plain") and any(s[0].startswith("  a/b") for x in t.shows()["places"] if x["what"] == "live" for s in x["spots"]) and p.box("a/b", 0) is None, t.shows()["places"][-1]["spots"])
     t.key(F2)
     p.choose("count")
     p.that("with buttons the same can be clicked", t.until(lambda: p.under("take it back")) and face.click(t, "live", "take it back") and t.until(lambda: "was" not in p.row("count")), p.words())
     p.that("a value beside its word is of the same row", face.click(t, "live", "more") and t.until(lambda: "was" in p.row("count")), p.words())
+    told = lambda: next(x for x in t.shows()["places"] if x["what"] == "live")["spots"]  # noqa: E731
+    foot = lambda: min(s[2] for s in told() if s[0].startswith("[w] "))  # noqa: E731
+    p.that("a row that is scrolled away is not told as one that can be clicked: what stands at the foot is there", "There is more than is shown here" in p.words() and len(told()) > 9 and all(s[2] < foot() for s in told() if re.match(r"\[ *\w+  ", s[0])),
+           (foot(), [s[:3] for s in told()]))
 
 
 def changed_there(p):

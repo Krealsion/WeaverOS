@@ -2,7 +2,7 @@
 without that; how far it is stands in one row, and the newer terminal opens by itself. The clone, the agent and the web are made for it
 (kit/newer/test_newer.py), and what builds there is a stand-in. For terminal/newer and newer_place. On a desktop that is not shown.
 """
-CHECK = {"seconds": 60, "needs": ["desk", "git"], "parts": {"had": {}, "by_itself": {}, "nothing": {}, "not_yet": {}, "typed": {}, "installed": {"needs": ["desk", "windows"]}}}
+CHECK = {"seconds": 60, "needs": ["desk", "git"], "parts": {"had": {}, "by_itself": {}, "nothing": {}, "not_yet": {}, "typed": {}, "installed": {"needs": ["desk", "windows"], "seconds": 100}}}
 
 import hashlib
 import json
@@ -20,6 +20,7 @@ import places  # noqa: E402
 import test_newer  # noqa: E402
 
 DOWN = 81
+WHO = "krealsion"        # whose page WeaverOS's own is; the stand-in has the number of that account from WeaverOS's list
 # What the newer one builds with: it says how far it is, waits until it may go on, and puts another terminal in the place of this one.
 BUILDS = '''import os, shutil, sys, time
 here = os.path.dirname(os.path.abspath(__file__))
@@ -234,7 +235,11 @@ class Installed(Part):
     def release(self, version, code=None, changes="## 9.0.0, 1 January 2030\n\n### Mended\n\n- **Mends.** Three of them.\n\n## 0.0.1, 1 January 2020\n\n### New\n\n- **Long there.**\n", sums=None):
         name = "weaveros-%s-windows-x64-setup.exe" % version
         rows = "%s  %s\n" % (sums or hashlib.sha256(code or self.code).hexdigest(), name) + "".join("%s  weaveros-%s-%s\n" % ("0" * 64, version, each) for each in ("windows-x64-builder-setup.exe", "windows-x64.zip", "source.zip"))
-        self.hub.repos["krealsion/weaveros"] = {"releases": [("v" + version, {"SHA256SUMS": rows.encode(), "CHANGELOG.md": changes.encode(), name: code or self.code})]}
+        self.hub.number(WHO)
+        self.hub.repos[WHO + "/weaveros"] = {"releases": [("v" + version, {"SHA256SUMS": rows.encode(), "CHANGELOG.md": changes.encode(), name: code or self.code})]}
+
+    def fetched(self):
+        return [x[1] for x in self.hub.heard if "setup.exe" in x[1]]
 
     def called(self):
         try:
@@ -244,6 +249,54 @@ class Installed(Part):
             return []
 
     page, opens = Update.page, Update.opens
+
+
+def whose_page(p):
+    """It comes from the account that WeaverOS is from, by whatever name that goes, and from no other."""
+    t, hub = p.t, p.hub
+    leaves = lambda: (t.key(ESC), t.until(lambda: not p.page()))  # noqa: E731
+    hub.heard.clear()
+    p.release("9.0.1")
+    hub.faults = {"/api.github.com/": lambda h: h.says(502, b"<html>")}
+    said = p.opens()
+    p.that("where it cannot be found out whose page that is, it says so and why, and asks", "WeaverOS could not find out whose page that is now. GitHub has trouble of its own now" in said and "own page at GitHub, and goes" not in said and "Have it all the same" in said, said)
+    t.key(apart.ENTER)
+    p.that("Enter is no yes to that: it looks again", t.until(lambda: hub.asked_whose() == 2) and t.until(lambda: "could not find out" in p.page()) and not p.fetched() and not p.called(), (hub.asked_whose(), p.page()))
+    leaves()
+    t.gives("update from github")
+    p.that("who types the place without having seen it is told where it is asked", t.until(lambda: "Nothing was changed: WeaverOS could not find out whose page that is now." in t.said() and "`update` shows what lies there, and asks you" in t.said(), 20) and not p.fetched(), t.said()[-500:])
+    p.opens()
+    hub.rename(WHO, "weaver"), p.release("9.0.1")
+    hub.faults = {}
+    t.send(1, "y")
+    p.that("a yes to that is none to another account", t.until(lambda: "Nothing was changed: github.com/krealsion/weaveros is another account's now" in t.said(), 20) and not p.fetched(), t.said()[-500:])
+    said = p.opens()
+    p.that("what lies there in another account's hands is not to be had, and nothing of its words is shown", "is another account's now, and not the one's that WeaverOS is from" in said and "Mends" not in said and "Have it" not in said, said)
+    t.key(apart.ENTER), t.until(lambda: "ooking" not in p.page().replace("looked", "")), leaves()
+    p.that("nor by an Enter", not p.fetched() and not p.called(), p.fetched())
+    n = t.said().count("another account's now")
+    t.gives("update from github")
+    p.that("nor by the place's name", t.until(lambda: t.said().count("another account's now") > n, 20) and not p.fetched() and not p.called(), t.said()[-400:])
+    hub.give(WHO + "/weaveros", "weaver/weaveros")  # its own account under that name, to which the old address leads on
+    p.put("wrong", ""), p.put("go", "")
+    said = p.opens()
+    n = t.said().count("(it says 5)")
+    p.that("the account that WeaverOS is from may be called otherwise by now", "> from GitHub" in said and "Mends" in said and "could not find out" not in said, said)
+    t.key(apart.ENTER)
+    p.that("and it is had from there", t.until(lambda: t.said().count("(it says 5)") > n, 30) and any("/weaver/weaveros" in x for x in p.fetched()), t.said()[-400:])
+    os.remove(os.path.join(p.at, "wrong")), os.remove(os.path.join(p.at, "called.txt"))
+    hub.repos.clear(), hub.accounts.update({WHO: hub.accounts.pop("weaver")})
+    p.release("9.0.1")
+    hub.faults = {"/api.github.com/": lambda h: h.says(403, b"{}", Retry_After="600")}
+    p.put("wrong", ""), p.put("go", "")
+    said = p.opens()
+    p.that("so it is when GitHub has answered too many", "could not find out whose page that is now. GitHub has had many questions from this network" in said, said)
+    n = t.said().count("(it says 5)")
+    t.send(1, "y")
+    p.that("with a yes to just that, it is had", t.until(lambda: t.said().count("(it says 5)") > n, 30) and len(p.fetched()) >= 2, t.said()[-400:])
+    os.remove(os.path.join(p.at, "wrong")), os.remove(os.path.join(p.at, "called.txt"))
+    hub.faults = {}
+    leaves() if p.page() else None
 
 
 def installed(p):
@@ -259,7 +312,7 @@ def installed(p):
     p.release("9.0.0")
     said = p.opens()
     p.that("a newer one stands there with its version and what is new", "A newer WeaverOS" in said and "> from GitHub" in said and "Mended" in said and "Mends" in said and "Long there" not in said and "9.0.0" in said, said)
-    p.that("and nothing was fetched for that but what it says of itself", not any("setup.exe" in x[1] for x in p.hub.heard), [x[1] for x in p.hub.heard])
+    p.that("and nothing was fetched for that but what it says of itself, and by one question whose page it is", not p.fetched() and p.hub.asked_whose() == 1, [x[1] for x in p.hub.heard])
     os.rename(os.path.join(p.at, "unins000.exe"), os.path.join(p.at, "aside.exe"))
     t.key(ESC), t.until(lambda: not p.page())
     said = p.opens()
@@ -278,6 +331,7 @@ def installed(p):
     p.opens(), t.key(apart.ENTER)
     p.that("where the installer does not come to its end, what one has goes on", t.until(lambda: "The installer did not come to its end (it says 5)" in t.said(), 30) and t.enter("status", "Here now"), t.said()[-400:])
     os.remove(os.path.join(p.at, "wrong")), os.remove(os.path.join(p.at, "called.txt"))
+    whose_page(p)
     t.gives("run cmd /k prompt $G"), t.until(lambda: t.shows()["front"], 20), t.key(apart.TAB, apart.CTRL), t.until(lambda: not t.shows()["front"])
     p.put("go", ""), p.opens(), t.key(apart.ENTER)
     p.that("while something runs in a tab the newer one is put in, and nothing is ended for it", t.until(lambda: "opens when nothing runs in tabs any more: prompt" in t.said(), 30) and "restart: began" not in t.said() and t.running(), t.said()[-400:])

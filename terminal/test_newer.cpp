@@ -12,6 +12,7 @@ ZEN_TEST("a row is read, and what is none is nothing") {
   ZEN_CHECK(n && n->state == State::Newer && n->place == "agent" && n->name == "Ada" && n->commit == "0123456789abcdef" && n->at == 1766600000 && n->commits == 3 && n->version == "0.1.1");
   ZEN_CHECK(n && n->all.size() == 3 && n->all[0].head && !n->all[1].head && n->all[2].words == "Two" && n->all[1].whole == "One of two." && n->all[2].whole.empty());
   for (const char* none : {"", "Traceback (most recent call last):", "[]", "{}", R"({"place": "agent"})", R"({"place": "agent", "state": "grand"})", R"({"state": "newer"})", R"({"place": 3, "state": "newer"})"}) ZEN_CHECK(!newer_of(none));
+  ZEN_CHECK_SAME(newer_of(R"({"place": "web", "state": "newer", "whose": "Not known."})")->whose, std::string("Not known."));
   ZEN_CHECK(newer_of(R"({"place": "here", "commit": "01", "branch": "main"})")->state == State::Here);
 }
 

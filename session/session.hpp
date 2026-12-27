@@ -700,6 +700,11 @@ private:
   /// Whether what is loaded now is a newer version that was fetched, and cannot be said to be from the same hands. Then it is asked about, also where its code
   /// is allowed already, until they said yes to that very .zip.
   bool comes_from_other_hands(const std::string& name) const;
+  /// Whether their yes to the first was about this newer version of it, too: whoever brings it, whatever its code is.
+  bool goes_with_the_first(const apps::App& a) const;
+  /// An application that is a text has its code from the player of all of them, and that is allowed. What it is lies beside it, so a newer version is asked
+  /// about as one with other code would be, until they said yes to that very .zip.
+  bool is_asked_though_allowed(const std::string& name) const;
   /// Why that cannot be said, where it cannot; or nothing.
   static std::string hands_not_known(const apps::App& a);
   // What a friend reads first, and their no for now (first_look.cpp).

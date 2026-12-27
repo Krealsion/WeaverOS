@@ -490,6 +490,7 @@ private:
   void look_for_newer();
   void look_at_newer();
   const Newer* chosen_newer() const;
+  bool first_asks(const Newer& n) const;
   Page newer_page();
   void enter_newer();
   void have_newer(const std::string& place, const std::string& commit, const std::string& why);

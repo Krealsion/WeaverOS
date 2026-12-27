@@ -27,6 +27,8 @@ import re
 import subprocess
 import sys
 import time
+import urllib.error
+import urllib.request
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import changes  # noqa: E402
@@ -219,6 +221,26 @@ def the_web(clone):
     return None
 
 
+def whose(clone, remote):
+    """What there is to say of who has WeaverOS's own page by now, where that is what the remote names; else nothing, as any other is one that somebody chose
+    themselves. One question to GitHub, and nothing is held by it: https://docs.github.com/en/rest/repos/repos#get-a-repository"""
+    page = r"(?i)(?:https://|ssh://git@|git@)github\.com[/:]([\w.-]+/[\w.-]+?)(?:\.git)?/?$"
+    named = re.match(page, clone.git("config", "--get", "remote.%s.url" % remote, ok=(0, 1)))
+    if not named or named[1].lower() != re.match(page, HOME)[1].lower():
+        return ""
+    there = (os.environ.get("WEAVEROS_CHECK") and os.environ.get("WEAVEROS_CHECK_GITHUB") or "https:/") + "/api.github.com/repos/" + re.match(page, HOME)[1]
+    try:
+        with open(os.path.join(where.REPO, "core", "places", "places.hpp"), encoding="utf-8") as f:
+            ours = int(re.search(r"weaveros_account = (\d+);", f.read())[1])
+        with urllib.request.urlopen(urllib.request.Request(there, headers={"User-Agent": "WeaverOS"}), timeout=10) as r:
+            now = json.loads(r.read(1 << 20))["owner"]["id"]
+        if type(now) is not int or now <= 0:
+            raise ValueError("no number of an account in what GitHub answered")
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        return "It could not be found out whose page that is now: %s." % (one_row(e, 100) or type(e).__name__).rstrip(".")
+    return "" if now == ours else "That page is another account's now, and not the one's that WeaverOS is from. What lies there is theirs."
+
+
 def from_web(clone, _=""):
     there = the_web(clone)
     if not there:
@@ -231,7 +253,8 @@ def from_web(clone, _=""):
     if not head:
         return {**row, "state": "none", "words": "there is nothing yet"}
     clone.git("-c", "fetch.fsckObjects=true", "fetch", "-q", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head", remote, "+refs/heads/%s:%sweb" % (head[1], FROM), seconds=120)
-    return offered(clone, "web", row["name"], clone.there(FROM + "web"))
+    row = offered(clone, "web", row["name"], clone.there(FROM + "web"))
+    return {**row, "whose": whose(clone, remote)} if row["state"] == "newer" else row
 
 
 def _program():
@@ -348,6 +371,8 @@ def take(place, commit, agent=""):
         if not row or row["state"] != "newer":
             raise Not("There is nothing newer: " + (row["words"] if row else "no such place is known here"))
         commit = row["commit"]
+        if row.get("whose"):
+            print(row["whose"], flush=True)
         for kind, words, *_ in row["new"]:
             print(("  " if kind == "head" else "  - ") + words, flush=True)
     if not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", commit) or not clone.there(commit) or not clone.there(FROM + place) or not clone.in_it(commit, clone.there(FROM + place)):

@@ -52,6 +52,8 @@ ZEN_TEST("a list gives what is right in it, and says what is not") {
     {"name": "plain", "kind": "strange", "repo": "https://github.com/ada/plain"}]})", false);
   ZEN_CHECK(all.all.size() == 2 && all.troubles.size() == 4);
   ZEN_CHECK_SAME(all.all[0].is, std::string("Build a realm. Or two."));
+  ZEN_CHECK(read(R"({"form": 1, "all": [{"name": "realm", "repo": "https://github.com/Krealsion/realm", "account": 7}]})", false).all.at(0).account == 7 && all.all[0].account == 0);
+  ZEN_CHECK(read(R"({"form": 1, "all": [{"name": "realm", "repo": "https://github.com/Krealsion/realm", "account": 7}]})", true).all.at(0).account == 0); // a list of one's own says nothing of that
   ZEN_CHECK(all.named("REALM") && all.named("realm")->repo == "Krealsion/realm" && !all.named("field"));
   ZEN_CHECK(all.all[1].title == "plain" && all.all[1].kind.empty());
   ZEN_CHECK(all.troubles[0].find("that name is in it twice") != std::string::npos && all.troubles[1].find("example.org") != std::string::npos);
@@ -64,7 +66,7 @@ ZEN_TEST("a list gives what is right in it, and says what is not") {
 ZEN_TEST("the list that comes with WeaverOS is whole, and says of each what it is") {
   const List all = read(came_with(), false);
   ZEN_CHECK(!all.all.empty() && all.troubles.empty());
-  for (const Place& p : all.all) ZEN_CHECK(p.title != p.name && !p.is.empty() && p.is.size() <= 90 && p.kind == "boxed");
+  for (const Place& p : all.all) ZEN_CHECK(p.title != p.name && !p.is.empty() && p.is.size() <= 90 && p.kind == "boxed" && p.account == weaveros_account);
 }
 
 ZEN_TEST("a place that is not public yet says so, and is had by its name all the same") {

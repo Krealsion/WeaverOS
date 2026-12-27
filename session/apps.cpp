@@ -226,9 +226,10 @@ bool Session::put_in(apps::Unpacked u, const std::string& by, const who::Standin
   }
   if (had && _apps.there(*had, had->before) && had->before.sum == v.sum) return _apps.leave(u), go_back(name, false, by, words);
   if (had && had->now) {
-    if (had->denied == v.build && !who::may(who::Rule::take_what_was_refused, as)) return no(who::no(who::Rule::take_what_was_refused, name));
-    // The person is asked about code. Were only what lies beside it another, nobody would be asked.
-    if (rule && rule->may_run && rule->content_id == v.build && !who::may(who::Rule::take_other_files, as)) return no(who::no(who::Rule::take_other_files, name));
+    if (had->refused(v) && !who::may(who::Rule::take_what_was_refused, as)) return no(who::no(who::Rule::take_what_was_refused, name));
+    // A .zip that only has other files than the one there is is a person's to hand in. Of one that was fetched it is known whose it is, and that decides
+    // whether the person is asked (is_asked_though_allowed).
+    if (rule && rule->may_run && rule->content_id == v.build && v.repo.empty() && !who::may(who::Rule::take_other_files, as)) return no(who::no(who::Rule::take_other_files, name));
   }
 
   std::string why;
@@ -297,7 +298,7 @@ bool Session::said_no(const Request& r) {
   apps::App* a = _apps.named(r.name);
   if (!has_another(r.name) || !is_next(r.name, path_of(r.file))) return false;
   const Request denied = r; // it goes now
-  a->denied = denied.build;
+  a->denied = a->now && a->now.build == denied.build ? a->next.sum : denied.build; // where the code is the one there is, the no was to what lies beside it
   drop_request(denied.name, denied.kind);
   const std::string words = std::format("the person said no to '{}' {}: {} stays, and may run as before", a->name, a->next.called(), a->now ? a->now.called() : "what runs");
   note(denied.name, words, false);

@@ -36,6 +36,13 @@ constexpr const char* does_anything = "This one is a program. It can do everythi
 } // namespace
 
 namespace {
+/// Whether that is the page which WeaverOS's own list means: at its address, and from the account that the list has for it, whatever that is called now.
+/// Where it could not be found out whose page it is, the address has to do, and that is said.
+bool its_page(const places::Place& p, const apps::Version& v) {
+  if (!p.account || !v.account) return places::same_repo(p.repo, v.repo);
+  const auto what = [](const std::string& repo) { return repo.substr(repo.find('/') + 1); };
+  return p.account == v.account && places::same_repo(what(p.repo), what(v.repo));
+}
 /// The same page, though it may be called otherwise by now.
 bool same_page(const apps::Version& a, const apps::Version& b) {
   return places::same_repo(a.repo, b.repo) || (a.repository != 0 && a.repository == b.repository && a.account == b.account);
@@ -63,7 +70,10 @@ std::vector<Session::Careful> Session::careful_of(const std::string& name) const
     out.push_back({"IT COMES FROM ELSEWHERE THAN THE ONE THERE IS, which is from " + origin(a.now) + ", and it is given all that that one kept",
                    "It is from another place than the one you have, which came from " + (a.now.repo.empty() ? origin(a.now) : places::shown(a.now.repo)) + ". It is given all that that one remembers."});
   const places::List all = to_be_had();
-  if (const places::Place* p = all.named(a.name); p && !p->own && !places::same_repo(p->repo, a.next.repo))
+  if (const places::Place* p = all.named(a.name); p && !p->own && !its_page(*p, a.next) && places::same_repo(p->repo, a.next.repo))
+    out.push_back({"ITS ADDRESS, WHICH WEAVEROS'S OWN LIST HAS, IS IN THE HANDS OF ANOTHER ACCOUNT NOW: this is not the '" + p->name + "' that the list means",
+                   "Its address is on WeaverOS's own list, and is somebody else's now: another account on GitHub has it."});
+  else if (p && !p->own && !its_page(*p, a.next))
     out.push_back({"It is NOT the '" + p->name + "' that WeaverOS's own list has, which is at " + places::shown(p->repo),
                    "It is not the '" + p->name + "' of WeaverOS's own list. That one is at " + places::shown(p->repo) + "."});
   if (a.now) return out;
@@ -96,7 +106,7 @@ FirstLook Session::first_look(const Request& r) const {
   const apps::App& a = *_apps.named(r.name);
   const places::List all = to_be_had();
   const places::Place* const listed = all.named(a.name);
-  const bool of_the_list = listed && !listed->own && places::same_repo(listed->repo, a.next.repo), back = a.now && a.next.n == a.before.n, older = a.now && !back && apps::newer(a.next.version, a.now.version) < 0;
+  const bool of_the_list = listed && !listed->own && its_page(*listed, a.next), back = a.now && a.next.n == a.before.n, older = a.now && !back && apps::newer(a.next.version, a.now.version) < 0;
   // By its bytes, and not by what it is called: Loom names a file by the first half of its sum.
   const std::string tutorial = places::tutorial_sum();
   const bool is_tutorial = !tutorial.empty() && !a.next.sum.empty() && tutorial.starts_with(a.next.sum);
@@ -110,7 +120,9 @@ FirstLook Session::first_look(const Request& r) const {
 
   std::string from = is_tutorial           ? "Version " + is + ", which came with your WeaverOS."
                      : a.next.repo.empty() ? "From " + origin(a.next) + ", version " + is + ". Nobody here knows who made it."
-                                           : "From " + places::shown(a.next.repo) + ", version " + is + (of_the_list ? ". It is on WeaverOS's own list." : ". WeaverOS does not know whose page that is.");
+                                           : "From " + places::shown(a.next.repo) + ", version " + is + (!of_the_list ? ". WeaverOS does not know whose page that is."
+                                                                                                                 : listed->account && !a.next.account ? ". That address is on WeaverOS's own list, and WeaverOS could not find out whose page it is now. " + a.next.unsaid + "."
+                                                                                                                 : ". It is on WeaverOS's own list, and from the account that the list has for it.");
   if (a.now) from += "\n\nYou have " + a.now.called() + (older ? ", which is NEWER." : ".") + " What it remembers goes on in this one" + (back ? "." : ", and `back " + a.name + "` brings " + a.now.called() + " back.");
   else if (apps::Keeps(_options.home, a.name).size()) from += " It is given what was kept here under this name before.";
   if (a.now && !back && from_the_same_hands(a) && !places::same_repo(a.now.repo, a.next.repo)) from += "\n\nThe one you have is from the same account, whose page was " + places::shown(a.now.repo) + " then.";

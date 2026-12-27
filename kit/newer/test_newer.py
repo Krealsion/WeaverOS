@@ -1,7 +1,7 @@
 """test_newer: what `update` finds that is newer, and how it comes into a clone: from an agent's folder, from the web, and back; what it
 refuses, and that nothing was changed then. On repositories made for it, with nobody asked outside of their folder.
 """
-CHECK = {"seconds": 60, "needs": ["git"], "parts": {"found": {}, "peeked": {}, "taken": {}, "refused": {}, "harm": {}, "back": {}, "built": {}, "changes": {}}}
+CHECK = {"seconds": 60, "needs": ["git"], "parts": {"found": {}, "whose": {}, "peeked": {}, "taken": {}, "refused": {}, "harm": {}, "back": {}, "built": {}, "changes": {}}}
 
 import contextlib
 import datetime
@@ -12,6 +12,7 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -47,7 +48,7 @@ class Clone(own.Check):
         self.env = {**t.env, "WEAVEROS_DATA": t.path("data"), "PYTHONDONTWRITEBYTECODE": "1"}
         self.first = self.a_part("loom")
         t.git("", "init", "-q", "agent")
-        for f in ("weaveros.py", "kit/where.py", "kit/system.py", "kit/newer/newer.py", "kit/newer/changes.py", "kit/checks/built.py"):
+        for f in ("weaveros.py", "core/places/places.hpp", "kit/where.py", "kit/system.py", "kit/newer/newer.py", "kit/newer/changes.py", "kit/checks/built.py"):
             os.makedirs(os.path.dirname(t.path("agent", f)), exist_ok=True)
             shutil.copyfile(os.path.join(REPO, *f.split("/")), t.path("agent", f))
         self.start = t.commit("agent", "The one that somebody has", {"CMakeLists.txt": "project(weaveros VERSION 0.1.0)\n", "terminal/a.cpp": "1\n", ".gitignore": "/build/\n/weaveros.local.json\n", "weaveros.json": self.made_with(self.first)})
@@ -130,6 +131,48 @@ def found(c):
     c.t.git("clone", "remote", "remove", "web"), c.t.write("data/config.txt", "")
     rows = c.look()
     c.that("one that is nowhere is no row, and how the web would be one is said", set(rows) == {"here", "folder"} and "remote add origin https://github.com/" in rows["here"]["words"], c.said)
+
+
+def whose(c):
+    """Whose page that is by now, where the clone is from WeaverOS's own: said, and nothing is held by it, as the remote is theirs to choose."""
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+    ours = int(re.search(r"weaveros_account = (\d+);", open(os.path.join(REPO, "core", "places", "places.hpp"), encoding="utf-8").read())[1])
+    says, heard = {"owner": ours}, []
+
+    class Answers(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_GET(self):
+            heard.append(self.path)
+            body = json.dumps({"id": 7, "owner": {"id": says["owner"]}}).encode() if says["owner"] else b"{}"
+            self.send_response(200 if says["owner"] else 403), self.send_header("Content-Length", str(len(body))), self.end_headers(), self.wfile.write(body)
+    server = HTTPServer(("127.0.0.1", own.port()), Answers)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    c.env.update(WEAVEROS_CHECK="1", WEAVEROS_CHECK_GITHUB="http://127.0.0.1:%d" % server.server_port)
+    page = "https://github.com/Krealsion/WeaverOS.git"
+    c.t.git("clone", "config", "url.%s.insteadOf" % c.t.path("web.git").replace("\\", "/"), page)
+    c.t.git("clone", "remote", "set-url", "web", page)
+    row = lambda: c.look()["web"]  # noqa: E731
+    c.that("with nothing newer nobody is asked whose page it is", row()["state"] == "same" and not heard, (c.said, heard))
+    new = c.t.commit("agent", "On the web", {"terminal/c.cpp": "1\n"})
+    c.t.git("agent", "push", "-q", c.t.path("web.git"), "main")
+    it = row()
+    c.that("while it is the account that WeaverOS is from, nothing is said, after one question", it["state"] == "newer" and it["whose"] == "" and heard == ["/api.github.com/repos/Krealsion/WeaverOS"], (it, heard))
+    says["owner"] = 0
+    it = row()
+    c.that("where that cannot be found out, it says so", it["state"] == "newer" and it["whose"].startswith("It could not be found out whose page that is now: "), it)
+    says["owner"] = 5
+    it = row()
+    c.that("when it is another's, it says so, and one may have it all the same", it["state"] == "newer" and it["whose"].startswith("That page is another account's now, and not the one's that WeaverOS is from.") and it["why_not"] == "", it)
+    code, said = c.run("take", "web")
+    c.that("so it does to who names the place", code == 0 and c.head() == new and "That page is another account's now" in said, said)
+    c.t.commit("agent", "More", {"terminal/c.cpp": "2\n"}), c.t.git("agent", "push", "-q", c.t.path("web.git"), "main"), heard.clear()
+    c.t.git("clone", "config", "url.%s.insteadOf" % c.t.path("web.git").replace("\\", "/"), "https://github.com/ada/WeaverOS.git")
+    c.t.git("clone", "remote", "set-url", "web", "https://github.com/ada/WeaverOS.git")
+    it = row()
+    c.that("of a page that somebody chose themselves nobody is asked", it["state"] == "newer" and it["whose"] == "" and not heard, (it, heard))
+    server.shutdown(), server.server_close()
 
 
 def peeked(c):

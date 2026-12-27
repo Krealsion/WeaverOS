@@ -81,7 +81,7 @@ is not in it anybody may say.
 | ask what moving a folder would do | not for one from another account, but a person |
 | move the folder of an application, and not only ask what that would do | a person's |
 | begin the session anew with the core that runs | a person's |
-| put other files beside code that is allowed | a person's |
+| hand in a .zip with other files beside code that is allowed | a person's |
 | open an installed application with other files than its own | a person's |
 | ask once more for a build that was refused | a person's |
 | see what stands in what an application keeps | a person's |

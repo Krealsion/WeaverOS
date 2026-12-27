@@ -91,6 +91,8 @@ whose newer version waits for your answer. What runs from the folder it was buil
 - It is boxed, as the one you have is.
 - It wants nothing that the one you have may not. That it says of itself; one that keeps it to itself does not get it either, as the box holds.
 
+It is the same where only its files are others, as with an application that is a text.
+
 Otherwise the window comes, names both versions, and says why, as when it is from elsewhere or has no box any more. Until you answer, the one you have goes on. Say no, and it stays.
 
 **Whose page it is goes by a number.** A name on GitHub can be given up, and be somebody else's afterwards; the number of an account stays with it. So WeaverOS writes the number down as you get an application, and asks GitHub for it again at each newer one:
@@ -99,6 +101,8 @@ Otherwise the window comes, names both versions, and says why, as when it is fro
 - **It is another one**: the window says that this address is somebody else's now.
 - **It cannot be found out**, as GitHub is in trouble or has answered too many from your network: you are asked, and are told why.
 - **It was not written down**, as for all that you got with WeaverOS 0.1.0: you are asked once.
+
+Of what stands on WeaverOS's own list the number is there from the beginning, so that the first question says whether it is from that account.
 
 Was the other better? `back garden` returns to it, with what is kept now, and `back garden` once more brings the newer one again. `back garden --as-it-was` gives it what it kept when the
 newer one came; what there was until then is set aside, and the same line brings that back. `back` asks you nothing, as you had that very one; when an agent says it, you are asked. The version before is there until the next newer one comes.

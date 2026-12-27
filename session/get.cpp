@@ -77,6 +77,7 @@ bool Session::get(const std::string& asked, const std::string& by, const who::St
   const auto no = [&](std::string why) { return *words = std::move(why), false; };
   const bool by_address = asked.find_first_of("/:.") != std::string::npos;
   std::string name, repo;
+  std::int64_t lists = 0; // whose it is by WeaverOS's own list
   if (by_address) {
     if (asked.size() > 4 && same_name(asked.substr(asked.size() - 4), ".zip")) return no("`take` puts in a .zip that is on this PC, and `get` fetches what the list has, by its name");
     if (repo = places::repo_of(asked, words); repo.empty()) return false;
@@ -87,7 +88,7 @@ bool Session::get(const std::string& asked, const std::string& by, const who::St
     const apps::App* a = _apps.named(name);
     // Where it came from goes before what a list says now: it is that one that is wanted newer.
     if (a && a->now && !a->now.repo.empty()) repo = a->now.repo;
-    else if (place) repo = place->repo, name = place->name;
+    else if (place) repo = place->repo, name = place->name, lists = place->account;
     else if (a || piece_named(name)) return no("nobody here knows where a newer '" + name + "' would be: it was not fetched from anywhere, and no list has it. Its maker has it, and `take <file.zip>` puts it in");
     else return no("no list has anything called '" + name + "'. `apps` shows what can be had by name, and `get https://github.com/<who>/<what>` takes it from a place that you know");
   }
@@ -103,7 +104,7 @@ bool Session::get(const std::string& asked, const std::string& by, const who::St
   t->key = *key = std::format("take-{}", _next_taking++), t->by = by, t->as = as, t->zip = name.empty() ? places::shown(repo) : name, t->repo = repo, t->by_address = by_address, t->asker = asker, t->tell_at = now_ms() + 1500;
   const apps::App* a = _apps.named(name);
   // What there is now, as it is while this is asked.
-  const std::int64_t account = a && a->now && places::same_repo(a->now.repo, repo) ? a->now.account : 0;
+  const std::int64_t account = a && a->now && places::same_repo(a->now.repo, repo) ? a->now.account : lists;
   const std::string has = a && a->now ? a->now.version : "", sum = a && a->now && _apps.there(*a, a->now) ? a->now.sum : "";
   const fs::path file = _apps.where() / std::format(".fetched-{}.zip", _next_taking);
   t->thread = std::jthread([this, name, asked_for = repo, account, has, sum, file, to = t.get(), there = places::GitHub(_options.stand_in)](std::stop_token stop) {

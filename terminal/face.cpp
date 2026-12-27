@@ -1341,6 +1341,8 @@ bool Terminal::place_heard(const Arrival& a, const Asked& asked) {
     else say(Said::By::Trouble, "", "Your agent did not get it as a letter: " + one_line_of(good ? text(*a.value, "words") : a.words) + ". It is kept in the file all the same.");
     return true;
   }
+  if (asked.why == Why::LiveSet) return settings_heard(a), _pages_old = true;
+  if (asked.why == Why::Config || asked.why == Why::ConfigOpen) return config_heard(a, asked), true;
   if (asked.why == Why::Live || asked.why == Why::LiveDone || asked.why == Why::LiveAll) return live_heard(a, asked), true;
   if (asked.why != Why::Answer) return false;
   _post_ask = 0, _pages_old = true;

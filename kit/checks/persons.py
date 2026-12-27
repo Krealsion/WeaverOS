@@ -34,6 +34,8 @@ def rows(s, zips):
         "look at a text": ("LookText", dict(name="runs"), "only a person is told the text of 'runs' as it is by now"),
         "change a text": ("ChangeText", dict(name="runs", text="another"), "only a person changes the text of an application"),
         "keep a text": ("KeepText", dict(name="runs"), "only a person makes the next version of an application out of its text"),
+        "give settings": ("GiveSettings", dict(name="runs", **{"as": "spring"}, only=""), "only a person hands on what they set of an application"),
+        "lay settings": ("LaySettings", dict(name="runs", path="spring.txt"), "only a person lays a file of settings on an application"),
         "back as it was": ("Back", dict(name="nothing", as_it_was=True), "so a person of this session says it"),
         "move now": ("Move", dict(name="runs", to=os.path.join(own.folder("there"), "runs"), now=True), "that is a person's to say"),
         "get an address": ("Get", dict(name="https://example.invalid/ada/garden"), "a person of this session names an address that is not in the list"),
@@ -64,10 +66,10 @@ ANYBODYS = {"Unload": dict(name="nothing"), "Back": dict(name="nothing", as_it_w
             "Launch": dict(name="nothing"), "LookApps": dict(name=""), "Who": dict(name=""), "LookApprovals": {}, "AskStatus": {}, "ReadNotes": dict(piece="", since=0), "LookWindows": {}, "AwaitApproval": dict(name="nothing")}
 A_PERSONS = ("a person", "root is for", "is for a person")
 #: Each rule of core/who, and what it is tried by: one of those above, words that are held to further down, or another check.
-TRIED = {"trust": "trust", "drop": "drop", "change_live": "change live", "end_live": "end live", "look_text": "look at a text", "change_text": "change a text", "keep_text": "keep a text", "back_as_it_was": "back as it was", "get_an_address": "get an address", "hold": "hold", "open_root": "open root", "lift": "lift", "presses": "presses",
+TRIED = {"trust": "trust", "drop": "drop", "change_live": "change live", "end_live": "end live", "give_settings": "give settings", "lay_settings": "lay settings", "look_text": "look at a text", "change_text": "change a text", "keep_text": "keep a text", "back_as_it_was": "back as it was", "get_an_address": "get an address", "hold": "hold", "open_root": "open root", "lift": "lift", "presses": "presses",
          "load_elsewhere": "load from elsewhere", "reload_elsewhere": "reload from elsewhere", "load_weave_elsewhere": "load a weave from elsewhere", "hand_over_elsewhere": "hand over to one elsewhere", "take_elsewhere": "take from elsewhere",
          "move_now": "move now", "hand_over_to_itself": "hand over to the core that runs", "shut_down": "only a person of this session ends it", "move_from_another_account": "is not for a guest from another account to ask",
-         "take_other_files": "only its files are others", "load_other_files": "has the files that it came with", "take_what_was_refused": "the person said no to this build", "look_live": "what stands in them is for a person to see",
+         "take_other_files": "only its files are others", "load_other_files": "has the files that it came with", "take_what_was_refused": "the person said no to this build", "look_live": "what stands in them is for a person to see", "look_settings": "settings.py",
          "load_no_library": "there is no library at", "reload_no_library": "paths.py", "load_weave_no_library": "paths.py", "hand_over_no_library": "paths.py", "move_theirs": "moves.py",
          "take_last_place": "", "get_last_place": ""}  # which of two that ask at one moment is the first cannot be held to
 WHOSE = {"person": "a person's", "named": "a person's, by name", "this_account": "not for one from another account", "this_account_or_person": "not for one from another account, but a person"}

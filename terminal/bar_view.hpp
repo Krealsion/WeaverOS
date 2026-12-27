@@ -19,9 +19,10 @@ public:
   std::string words() const override; ///< "[Alt+2] Letters, minimised"
   const OpenThing& thing() const { return _t; }
   const std::string& mark() const { return _mark; }
+  zen::Rectangle wheel() const; ///< where its settings are, at its end, once the mouse is over it; nothing where there are none
 
 protected:
-  void on_press(zen::Vector2) override { _was_front = _in_front && _in_front(); }
+  void on_press(zen::Vector2 at) override { _was_front = _in_front && _in_front(), _on_wheel = wheel().contains(at); }
   bool covers() const override { return true; }
   bool takes_focus() const override { return false; }
   zen::Cursor cursor(zen::Vector2) const override { return zen::Cursor::Hand; }
@@ -34,7 +35,7 @@ private:
   OpenThing _t;
   std::string _mark;
   std::function<bool()> _in_front;
-  bool _was_front = false;
+  bool _was_front = false, _on_wheel = false;
   double _warm = 0;
 };
 

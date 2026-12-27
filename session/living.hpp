@@ -355,6 +355,41 @@ struct KeepText {
   ZENGINE_SHAPE(KeepText, "living.KeepText", 1, ZEN_FIELDS(name));
 };
 
+/// What can be set of an application, by its maker's own options.json: how it is meant to be, and not how far it has come. Each is among
+/// the LiveFields too, at `path`, where it is seen as it is now and changed as any other. Answered by Settings.
+struct LookSettings {
+  std::string name;
+  std::string what;  ///< one of them, or a group: `shown` is all about that
+  bool open = false; ///< for a person: the file is made with a row for each, so that it can be written in
+  ZENGINE_SHAPE(LookSettings, "living.LookSettings", 1, ZEN_FIELDS(name, what, open));
+};
+/// `kind`: yes-no, whole, number, choice, words or colour. `meant`: by its maker. `yours`: what counts, and `mine` where that is
+/// another; both are for a person alone.
+struct Setting {
+  std::string path, name, group, kind, meant, yours, says;
+  bool mine = false;
+  ZENGINE_SHAPE(Setting, "living.Setting", 1, ZEN_FIELDS(path, name, group, kind, meant, yours, says, mine));
+};
+struct Settings {
+  std::string name, file;    ///< `file`: where what is theirs stands
+  std::string shown;         ///< all of it to be read, as `config` says WeaverOS's own; for a person
+  std::vector<Setting> rows; ///< in the order in which its maker has them
+  std::string words;         ///< why there are none, or what became of some as another version came
+  ZENGINE_SHAPE(Settings, "living.Settings", 1, ZEN_FIELDS(name, file, shown, rows, words));
+};
+
+/// What is theirs of an application, or some of it, as a small file to be handed on: it says of what it is, and holds a row for each. `as`:
+/// what it is called. `only`: these of it, with blanks between; empty: all.
+struct GiveSettings {
+  std::string name, as, only;
+  ZENGINE_SHAPE(GiveSettings, "living.GiveSettings", 1, ZEN_FIELDS(name, as, only));
+};
+/// Such a file is laid on an application that runs: each row is a change as by a hand in `live`, held to what fits, and taken back as one.
+struct LaySettings {
+  std::string name, path;
+  ZENGINE_SHAPE(LaySettings, "living.LaySettings", 1, ZEN_FIELDS(name, path));
+};
+
 /// Take the folder of an application that is worked on elsewhere while it runs, and tell whoever has to know where it is.
 /// `to`: a whole path, a folder that is there being gone into, or "back". Without `now`, or when what would be done was not
 /// shown to the same guest just before, nothing is done, and the answer says what would be. `now` is a person's to say.

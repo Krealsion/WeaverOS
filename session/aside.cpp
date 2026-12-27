@@ -60,7 +60,18 @@ bool Session::is_down(loom::WeaveId id, const std::string& name, std::string* wh
 }
 bool Session::is_down(const Piece& p, std::string* why) { return !p.id.valid() || p.to_pick_up || is_down(p.id, p.name, why); }
 
-bool Session::sets_aside(const std::string& name, const apps::Build& is, Aside* out, std::string* why) {
+std::optional<zen::Kept> Session::remembered(const std::string& name, std::optional<zen::Kept> all, const fs::path& assets) {
+  const Piece* p = piece_named(name);
+  std::error_code none;
+  if (!all || !((p && p->set.list) || fs::exists(settings_file(name), none) || (!assets.empty() && fs::is_regular_file(assets / "options.json", none)))) return all;
+  if (zen::Kept* states = all->find("states"); states && states->list())
+    for (zen::Kept& each : *states->list())
+      if (zen::Kept* kept = each.find("kept"); kept && kept->map())
+        std::erase_if(*kept->map(), [](const auto& one) { return one.first == "settings" && one.second.map(); });
+  return all;
+}
+
+bool Session::sets_aside(const std::string& name, const apps::Build& is, const fs::path& assets, Aside* out, std::string* why) {
   *out = {};
   out->is = is, out->was = kept_by(name);
   if (out->was.id == is.id && !is.id.empty()) return true;
@@ -72,7 +83,7 @@ bool Session::sets_aside(const std::string& name, const apps::Build& is, Aside* 
     return *why = std::format("what '{}' keeps could not be set aside, and it is given to no other build before that: {}", name, bad), false;
   const apps::App* a = _apps.named(name);
   if (!own || !out->copy || (a && a->as_it_was)) return true; // as it was: a person said what it has
-  const auto then = apps::tree_in(copies.state_in(*own)), now = apps::tree_in(copies.state_in(*out->copy));
+  const auto then = remembered(name, apps::tree_in(copies.state_in(*own)), assets), now = remembered(name, apps::tree_in(copies.state_in(*out->copy)), assets);
   if (!then || !now) return true;
   if (const auto lacks = apps::missing(*then, *now, apps::Between::use); !lacks.empty()) out->own = own, out->own_lacks = apps::in_a_row(lacks);
   return true;
@@ -103,22 +114,23 @@ std::string Session::with_its_own(const Aside& aside) {
 }
 
 /// The piece that runs is closed and opened again with one of those that were set aside. What is kept now has been set aside itself.
-bool Session::opens_with(const std::string& name, const std::string& copy, std::string* words) {
+bool Session::opens_with(const std::string& name, const std::string& copy, bool settings, std::string* words) {
   Piece* const p = piece_named(name);
   const msg::Load again{name, utf8(p->file), utf8(p->assets_folder), p->watch};
-  const std::string owner = p->owner;
+  const std::string owner = p->owner, of_settings = p->set.words; // which were said as it came, and nobody has read yet
   const apps::Copies copies = copies_of(name);
   const apps::Build is = build_of(name, p->file, p->running, p->assets_folder);
   p->to_pick_up = true, p->aside.reset(); // what it made of the other's is put down nowhere
   std::string ignored, why;
   (void)unload(name, &ignored);
-  const bool ok = copies.put_back(copy, &why);
+  const bool ok = copies.put_back(copy, &why, settings);
   _held.forget(name);
   if (!ok) note(name, why, true);
   else if (!copies.now_is({is, {}, 0}, &why)) note(name, why, true);
   thin_copies(name, is.id);
   std::string opened;
   if (!load(again, owner, nullptr, &opened)) return *words += "; it is closed: " + opened, false;
+  if (Piece* const now = piece_named(name); now && !settings && now->set.words.empty()) now->set.words = of_settings;
   if (!ok) *words += "; but " + why;
   return ok;
 }
@@ -134,8 +146,8 @@ bool Session::has_as_it_was(const std::string& name, std::string* words) {
   const auto row = copies.all();
   const auto newest = [&](bool missed) {
     return std::ranges::find_if(row, [&](const apps::Copy& each) {
-      const auto then = each.missed || !missed ? apps::tree_in(copies.state_in(each)) : std::nullopt;
-      return then && apps::missing(*then, *now, apps::Between::use).empty();
+      const auto then = each.missed || !missed ? remembered(name, apps::tree_in(copies.state_in(each)), p->assets_folder) : std::nullopt;
+      return then && apps::missing(*then, *remembered(name, *now, p->assets_folder), apps::Between::use).empty();
     });
   };
   auto fits = newest(true);
@@ -147,7 +159,7 @@ bool Session::has_as_it_was(const std::string& name, std::string* words) {
   std::string why;
   if (!is_down(*p, &why) || !copies.make(build_of(name, p->file, p->running, p->assets_folder), "it was to be as it was", &made, &is_new, &why)) return *words = "what it keeps now could not be set aside first, so nothing is done: " + why, false;
   *words = std::format("'{}' has what it kept at {}. What it kept until now is set aside, and the same line brings that back", name, fits->at.substr(0, 16));
-  const bool ok = opens_with(name, fits->name, words);
+  const bool ok = opens_with(name, fits->name, true, words);
   if (ok && fits->missed) copies.missed(*fits, false);
   note(name, *words, !ok);
   return ok;
@@ -166,8 +178,8 @@ std::string Session::look_what_is_missing(Piece& p) {
   }
   const Aside aside = *std::exchange(p.aside, {});
   const apps::Copies copies = copies_of(p.name);
-  const auto was = apps::tree_in(copies.state_in(*aside.copy));
-  const auto lacks = was ? apps::missing(*was, *now, apps::Between::nothing) : std::vector<std::string>{};
+  const auto was = remembered(p.name, apps::tree_in(copies.state_in(*aside.copy)), p.assets_folder);
+  const auto lacks = was ? apps::missing(*was, *remembered(p.name, *now, p.assets_folder), apps::Between::nothing) : std::vector<std::string>{};
   if (lacks.empty()) return {};
   const std::string one = aside.was.called.empty() ? "the one before" : aside.was.called;
   const apps::App* const a = _apps.named(p.name);

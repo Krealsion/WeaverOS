@@ -379,10 +379,15 @@ void Session::pick_up_waiting() {
     if (got.was != Held::PickUp::Was::PickedUp) p->aside.reset(); // that was said by itself, and what it kept lies beside
     p->lacks_said = look_what_is_missing(*p);
   }
+  // And what is meant, or set, counts before what it remembers of that: before its first picture, where it says so soon.
+  for (auto& p : _pieces)
+    if (p->set.lay && p->id.valid() && p->steps_taken < 3) p->set.lay = !lay_settings(*p);
 }
 
 int Session::keep_all(bool by_the_clock) {
   int n = 0;
+  if (!by_the_clock)
+    for (auto& p : _pieces) own_settings(*p, true), write_settings(*p);
   for (auto& p : _pieces) // what one kept before it was changed live stands until it has borne that, or ends in good order
     if (!by_the_clock || now_ms() >= p->tried_until) n += put_down(*p) ? 1 : 0;
   for (auto& w : _weaves) {
@@ -663,7 +668,7 @@ void Session::drive(Piece& p, const std::string& what) {
     tell_files(p);
     tell(p.id, zen::msg::Recall{zen::as_bytes(zen::Kept(zen::Kept::Map{}).to_bytes())});
     p.paused = p.quits = false;
-    p.fresh = true;
+    p.fresh = p.set.lay = true;
   }
 }
 
@@ -853,6 +858,9 @@ int Session::run() {
   // Connections not yet admitted, by number: since when, and whether it has been said.
   std::map<std::uint64_t, std::pair<double, bool>> unadmitted;
   const auto hears = [this](const SDL_Event& e) {
+    if (e.type == SDL_EVENT_DROP_FILE && e.drop.data)
+      for (auto& p : _pieces)
+        if (p->window == e.drop.windowID) return dropped_on(*p, e.drop.data);
     for (auto& p : _pieces)
       if (p->screen->take(e)) break;
   };
@@ -875,6 +883,7 @@ int Session::run() {
     apps_turn();
     looked_turn();
     live_turn();
+    settings_turn();
     texts_turn();
     aside_turn();
     root_turn();

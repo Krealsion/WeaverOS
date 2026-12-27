@@ -56,6 +56,7 @@
     {"name": ".weaveros/config.txt", "says": "Yours: the options above."},
     {"name": ".weaveros/terminal/aliases.txt", "says": "Yours: words of your own for the terminal, and keys for them. [The terminal](terminal.md#aliases) says how a row is written."},
     {"name": ".weaveros/terminal/settings.json", "says": "The terminal's own notes: your name, which agent gets what you write, and where the desk is. `call-me`, `prose-to` and `desk-is` change them."},
+    {"name": ".weaveros/session/settings/<name>.txt", "says": "Yours: what you set of an application, a row for each thing. `config <name> open` opens it, and what you save counts at once."},
     {"name": ".weaveros/session/guests.json", "says": "Who may come into the session, each with a secret, and the port of its door. `add` writes it."},
     {"name": ".weaveros/session/session.args", "says": "More words for the session's program, one a row, for who builds with it: those that `living-session --help` lists."},
     {"name": "weaveros.local.json", "says": "In a clone: a Loom or a Zengine of your own to build with. It is not there in what is handed out."}

@@ -19,6 +19,7 @@
 #include <copies.hpp>
 #include <places.hpp>
 #include <held.hpp>
+#include <options.hpp>
 #include <screen.hpp>
 #include <shelf.hpp>
 #include <sounder.hpp>
@@ -260,6 +261,27 @@ struct Piece {
   double live_until = 0;
   std::string live_colour; ///< the frame's, as that person's window has it
   double tried_until = 0; ///< native, and changed live: until then it is not put down, so that a fall by it is not kept
+  struct Set { ///< what can be set of it (settings.cpp)
+    std::string json;                       ///< its options.json, as it was read
+    std::shared_ptr<const OptionList> list; ///< null: nothing can be
+    std::optional<Options> yours;           ///< its person's file
+    fs::file_time_type stamp{};
+    std::map<std::string, std::string> waits; ///< changed by hand, and not written down yet
+    double waits_since = 0;
+    bool lay = false;  ///< it is to be given what counts
+    double lay_next = 0, lay_after = 0; ///< it said nothing of any yet, and is asked again then: less and less often
+    std::string words; ///< what became of the file as this version came
+    struct Own { ///< one that the application sets itself, as by a slider in its own window
+      bool agreed = false; ///< it had what counts, since it was last given that
+      std::string words;   ///< and has this now
+      double since = 0;
+    };
+    std::map<std::string, Own> own;
+    double own_next = 0, own_wrote = -1e9, own_until = 0; ///< until then it is looked at though it takes no step
+    std::int64_t own_steps = -1;
+  } set;
+  std::string says;       ///< of WeaverOS, over its picture (settings.cpp)
+  double says_until = 0;
 };
 
 /// One weave with no window, at a role of its own: a service the pieces ask.
@@ -415,6 +437,9 @@ public:
   /// What an open application keeps, and a change of it (live.cpp). A change is done between two turns of the bus, and
   /// `live_soon` says what its answer waits for.
   msg::LiveFields look_live(const msg::LookLive& m, bool person);
+  msg::Settings look_settings(const msg::LookSettings& m, bool person);
+  void give_settings(const msg::GiveSettings& m, std::string* said, bool* ok);
+  void lay_given(const msg::LaySettings& m, const std::string& by, loom::WeaveId asker, std::string* said, bool* ok);
   std::string live_soon(std::function<void(std::string* said, bool* ok)> does);
   std::string live_waits(const msg::LookLive& m, bool person);
   void live_waits_no_more(const std::string& key);
@@ -493,12 +518,14 @@ public:
   bool is_down(loom::WeaveId id, const std::string& name, std::string* why);
   bool is_down(const Piece& p, std::string* why);
   /// Before this build is given what is kept by that name. False, and why, when it is not to have it, as that could not be set aside.
-  bool sets_aside(const std::string& name, const apps::Build& is, Aside* out, std::string* why);
+  bool sets_aside(const std::string& name, const apps::Build& is, const fs::path& assets, Aside* out, std::string* why);
+  /// What was set of it has a guard of its own (heal_settings), and says nothing about what a version remembers: it is left out of what is held against another.
+  std::optional<zen::Kept> remembered(const std::string& name, std::optional<zen::Kept> all, const fs::path& assets);
   void not_after_all(const std::string& name, const Aside& aside); ///< the build that came is not there
   void has_taken_over(const std::string& name, const Aside& aside);
   void thin_copies(const std::string& name, const std::string& build); ///< `build`: what runs now
   static std::string with_its_own(const Aside& aside);
-  bool opens_with(const std::string& name, const std::string& copy, std::string* words);
+  bool opens_with(const std::string& name, const std::string& copy, bool settings, std::string* words); ///< `settings`: what was set is as it was, too
   bool has_as_it_was(const std::string& name, std::string* words);
   /// What of the copy has no place in it, in words for whoever asked for it to run; nothing where all has one, or it has not begun yet.
   std::string look_what_is_missing(Piece& p);
@@ -820,8 +847,8 @@ private:
   struct LiveChange {
     std::int64_t n = 0;
     std::string piece, path, by, at, state;
-    zen::Kept was, now;
-    std::string was_said, now_said; ///< with the name that a number had then
+    zen::Kept was, now, before; ///< `before`: what the last of it changed, where it was changed several times
+    std::string was_said, now_said, before_said; ///< with the name that a number had then
     double since = 0;
     loom::WeaveId asker{}; ///< who changed it, to be told when it does not stand; nobody once the session began anew
     std::int64_t steps = 0;
@@ -867,8 +894,28 @@ private:
   void back_to(loom::WeaveId id, const std::string& whole, const zen::Kept& was);
   bool alter(const std::string& name, const std::string& path, const std::string& words, const zen::Kept* exactly, bool sure, const std::string& by, LiveChange* done, std::string* said);
   void live_turn();
+  bool falls_by_a_change();
   void write_live();
   void read_live();
+  // What can be set of an application (settings.cpp).
+  double _settings_looked = 0;
+  std::string setting_of(const Piece& p, const std::string& path) const;
+  fs::path settings_file(const std::string& piece) const;
+  std::string setting_now(const Piece& p, const std::string& name) const;
+  void say_limits(const Piece& p, zen::Kept& all) const;
+  void read_settings(Piece& p);
+  void read_yours(Piece& p);
+  void heal_settings(Piece& p);
+  bool lay_settings(Piece& p);
+  void set_by_hand(Piece& p, const std::string& path, const zen::Kept& value);
+  void write_settings(Piece& p);
+  void own_settings(Piece& p, bool ends);
+  bool open_settings(Piece& p, std::string* words); ///< the file, with a row for each
+  living::Options with_waits(const Piece& p) const;
+  bool waits_for_a_yes(const Piece& p, const std::string& name) const; ///< changed by hand, and neither kept nor taken back
+  void settings_turn();
+  void dropped_on(Piece& p, const std::string& path); ///< a file, on its window
+  std::vector<zen::Mark> words_over(const Piece& p) const; ///< what became of that, for some seconds
   // The folder of an application goes elsewhere (move.cpp).
   struct Moving;
   struct Holder;

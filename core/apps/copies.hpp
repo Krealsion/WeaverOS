@@ -64,8 +64,9 @@ public:
   void take_away(const Copy& copy) const;
   /// Those that are too many go. `here`: the builds that are there to go back to.
   void thin(const std::set<std::string>& here, std::int64_t now) const;
-  /// In the place of what is kept now, which is to be set aside before.
-  bool put_back(const std::string& copy, std::string* why) const;
+  /// In the place of what is kept now, which is to be set aside before. `settings`: also what somebody set. That is theirs and of no version, so
+  /// it goes back only where they said themselves that all is to be as it was.
+  bool put_back(const std::string& copy, std::string* why, bool settings) const;
   bool remove(std::string* why) const; ///< all of them
   bool any() const;
 

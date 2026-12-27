@@ -500,6 +500,11 @@ Resolved resolve(const std::string& typed, const Around& a) {
         const std::string without = trimmed(line.substr(0, words[2].begin)) + line.substr(words[2].end) + (keep ? " --keep" : "");
         return command(std::move(r), live_line(LiveLine::End), without, words_of(without), a);
       }
+      const bool give = !words[2].quoted && words[2].text == "give", lay = !words[2].quoted && words[2].text == "lay";
+      if (give || lay) { // `live garden give spring`, `live garden lay spring.txt`
+        const std::string without = trimmed(line.substr(0, words[2].begin)) + line.substr(words[2].end);
+        return command(std::move(r), live_line(give ? LiveLine::Give : LiveLine::Lay), without, words_of(without), a);
+      }
       if (words.size() == 3) return wrong(std::move(r), "what is " + words[2].text + " to be? `live " + words[1].text + "` shows what it is", whole + " <value>");
       return command(std::move(r), live_line(LiveLine::Change), whole, words_of(whole), a);
     }
@@ -636,7 +641,7 @@ std::vector<std::string> completions(const std::string& typed, const Aliases& al
       else if (w.field == "alias" || c->word == "alias") {
         for (const Aliases::Row& r : aliases.rows()) may.push_back((r.key ? "key " : "") + r.phrase);
       }
-      else if (w.field == "path" && c->word == "live") add({"back", "keep"});
+      else if (w.field == "path" && c->word == "live") add({"back", "keep", "give", "lay"});
       else if (w.field == "role") add(there.roles);
       else if (w.field == "option")
         for (const living::Option& each : living::list::options) may.push_back(each.name);

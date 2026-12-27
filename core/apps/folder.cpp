@@ -483,6 +483,8 @@ std::vector<fs::path> Keeps::all() const {
   std::error_code none;
   for (const auto& each : fs::directory_iterator(_home / "held", none)) // with those that were set aside
     if (utf8(each.path().filename()).starts_with(file + ".held")) out.push_back(fs::path("held") / each.path().filename());
+  for (const auto& each : fs::directory_iterator(_home / "settings", none)) // what was set of it, and the files before a newer version
+    if (const std::string is = utf8(each.path().filename()); is == file + ".txt" || is.starts_with(file + ".before-")) out.push_back(fs::path("settings") / each.path().filename());
   for (const fs::path& each : {fs::path("saves") / file, fs::path("store") / own_spaces / file})
     if (fs::exists(_home / each, none)) out.push_back(each);
   return out;
@@ -526,14 +528,16 @@ bool Keeps::copy_to(const fs::path& to, std::string* why) const {
   return moved(part, to, why);
 }
 
-bool Keeps::put_back(const fs::path& from, const std::function<void()>& step, std::string* why) const {
+bool Keeps::put_back(const fs::path& from, const std::function<void()>& step, std::string* why, bool settings) const {
   std::error_code bad;
   if (!fs::is_directory(from, bad)) return *why = "there is no copy of what it kept", false;
   // What is kept now goes aside first, whole, and comes back when the rest cannot be done: another program may hold one of the files.
   fs::path aside = from;
   aside += ".now";
   fs::remove_all(aside, bad);
-  const std::vector<fs::path> those = all();
+  std::vector<fs::path> those = all();
+  const auto is_set = [](const fs::path& each) { return *each.begin() == "settings"; };
+  if (!settings) std::erase_if(those, is_set);
   std::size_t gone = 0;
   const auto undo = [&](const std::string& words) {
     std::error_code none;
@@ -548,10 +552,15 @@ bool Keeps::put_back(const fs::path& from, const std::function<void()>& step, st
     ++gone;
   }
   step();
-  fs::copy(from, _home, fs::copy_options::recursive | fs::copy_options::overwrite_existing, bad);
+  for (const auto& each : fs::directory_iterator(from, bad)) {
+    const fs::path name = each.path().filename();
+    if (settings || !is_set(name)) fs::copy(each.path(), _home / name, fs::copy_options::recursive | fs::copy_options::overwrite_existing, bad);
+    if (bad) break;
+  }
   if (bad) {
     std::error_code none;
-    for (const fs::path& each : all()) fs::remove_all(_home / each, none); // what came back by then
+    for (const fs::path& each : all()) // what came back by then
+      if (settings || !is_set(each)) fs::remove_all(_home / each, none);
     return undo("what it kept could not be put back");
   }
   fs::remove_all(aside, bad); // or at the next start (`tidy`)

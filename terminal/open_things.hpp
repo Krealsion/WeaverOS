@@ -22,6 +22,7 @@ struct OpenThing {
   bool front = false; ///< of all that lie over the desk the one on top, and it has the keys. One of them at most
   std::function<void()> forward;  ///< back to where it stood, over the others, with the keys
   std::function<void()> put_down; ///< out of sight, and nothing of it is lost
+  std::function<void()> settings; ///< what can be set of it; none: nothing is
 };
 
 /// Which one is in front, and which was until a moment ago: the press on the bar itself takes the keys into the desk's window,

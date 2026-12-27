@@ -3,12 +3,13 @@ its key fetches it with all windows of WeaverOS over it and puts them away toget
 With a session whose windows are real ones, on a desktop that is not shown (apart.py). No window has the keys there: who has
 them is told to the terminal, and what Windows does at a click or Alt+Tab is done by hand. For terminal/layers, over_desk and
 session/standing."""
-CHECK = {"seconds": 60, "needs": ["desk", "windows"], "parts": {"order": {}, "whole": {}, "stands": {}, "known": {}, "bar": {}, "asked": {}, "held": {}, "over": {}, "beside": {}}}
+CHECK = {"seconds": 60, "needs": ["desk", "windows"], "parts": {"order": {}, "whole": {}, "stands": {}, "known": {}, "bar": {}, "dropped": {}, "asked": {}, "held": {}, "over": {}, "beside": {}}}
 
 import ctypes as C
 import ctypes.wintypes as W
 import json
 import os
+import struct
 import sys
 import time
 
@@ -474,6 +475,15 @@ def bar(p):
     press("ticks")
     p.that("and comes back from there", t.until(lambda: items()[named["ticks"]] == (False, True)) and p.order()[0] == "ticks", (p.order(), items()))
 
+    wheel = lambda name: next(x for x in t.shows()["desk_bar"] if x["name"] == named[name]).get("wheel")  # noqa: E731
+    at = next(x for x in t.shows()["desk_bar"] if x["name"] == named["one"])
+    t.point(at["x"], at["y"])
+    p.that("the one under the mouse has the sign of its settings, and no other", t.until(lambda: wheel("one")) and not wheel("ticks"), t.shows()["desk_bar"])
+    was = items(), p.order()
+    p.clicked(*[round(x) for x in wheel("one")])
+    p.that("which shows what can be set of it, and leaves its window where it is", t.until(lambda: any(x["what"] == "live" for x in t.shows()["places"]) and "Live: one" in t.shows()["row"] + str(t.shows()["places"])) and items()[named["one"]][0] == was[0][named["one"]][0], (items(), was, t.shows()["places"]))
+    t.key(apart.ESCAPE), t.until(lambda: t.shows()["at"] == "you")
+
     def row(name):
         """One click on its row in Status."""
         at = next(s for x in t.shows()["places"] if x["what"] == "status" for s in x["spots"] if s[0].split()[:2] == ["\u00b7", name] or s[0].split()[:1] == [name])
@@ -484,6 +494,41 @@ def bar(p):
     t.until(lambda: items()[named["one"]] == (True, False))
     row("one")
     p.that("and back, where it was put down", p.lies("one", "ticks", "desk") and t.until(lambda: items()[named["one"]] == (False, True)), (p.order(), items()))
+
+
+def drops(h, path):
+    """A file is let go of over this window, as Windows itself tells it."""
+    words = path.encode("utf-16-le") + b"\0\0\0\0"
+    k.GlobalAlloc.restype, k.GlobalAlloc.argtypes = C.c_void_p, [W.UINT, C.c_size_t]
+    k.GlobalLock.restype, k.GlobalLock.argtypes, k.GlobalUnlock.argtypes = C.c_void_p, [C.c_void_p], [C.c_void_p]
+    held = k.GlobalAlloc(0x2042, 20 + len(words))
+    at = k.GlobalLock(held)
+    C.memmove(at, struct.pack("<IiiII", 20, 40, 40, 0, 1) + words, 20 + len(words))
+    k.GlobalUnlock(held)
+    return u.PostMessageW(W.HWND(h), 0x233, held, 0)
+
+
+def dropped(p):
+    """A file of settings on the window of an application: they are laid on it."""
+    import settings
+    t = begin(p)
+    lib = p.s.lib(settings.SETTLED, "settled.dll")
+    t.enter('load settled %s --assets "%s"' % (lib, settings.ASSETS), sees="'settled' is loaded")
+    t.until(lambda: p.windows().get("settled", {}).get("number"))
+    h = p.windows()["settled"]["number"]
+    says = lambda: " ".join(p.s.guest("read", "settled", who="joshua").split())  # noqa: E731
+    until(lambda: "letters 14" in says())
+    folder = own.folder("dropped here")
+    spring, other = os.path.join(folder, "spring \u2013 mine.txt"), os.path.join(folder, "a letter.txt")
+    with open(spring, "w", encoding="utf-8") as f:
+        f.write("# as somebody set it\n[settled]\nletters = 20\ngrass = #c08a3a\n")
+    with open(other, "w", encoding="utf-8") as f:
+        f.write("Dear Ada,\nletters = 9\n")
+    p.there(lambda: drops(h, spring))
+    p.that("what it sets is so at once", until(lambda: "letters 20" in says() and "grass c08a3a" in says(), 8), (says(), p.s.guest("notes", "settled")[-600:]))
+    p.that("and is said, with what file it was", until(lambda: "a file was dropped on its window: 'spring \u2013 mine.txt' is laid on settled: letters is 20; grass is #c08a3a" in p.s.guest("notes", "settled"), 4), p.s.guest("notes", "settled")[-600:])
+    p.there(lambda: drops(h, other))
+    p.that("any other file does nothing, and that is said too", until(lambda: "'a letter.txt' holds no settings that somebody handed on" in p.s.guest("notes", "settled"), 6) and "letters 20" in says(), p.s.guest("notes", "settled")[-600:])
 
 
 def at_title(h):
@@ -677,7 +722,7 @@ def beside(p):
     p.that("a game that comes to lie over it has it go where one sees it", t.until(lambda: p.box("one")[1] == int(y0 + y - 40)) and t.until(clear), (p.box("one"), p.box("desk"), rows()))
 
 
-PARTS = {"order": (order, {}), "whole": (whole, {}), "stands": (stands, {}), "known": (known, {}), "bar": (bar, {}), "asked": (asked, {"asking": True}), "held": (held, {"also": AS_BEFORE_A_SCREEN}), "over": (over, {}), "beside": (beside, {})}
+PARTS = {"order": (order, {}), "whole": (whole, {}), "stands": (stands, {}), "known": (known, {}), "bar": (bar, {}), "dropped": (dropped, {}), "asked": (asked, {"asking": True}), "held": (held, {"also": AS_BEFORE_A_SCREEN}), "over": (over, {}), "beside": (beside, {})}
 
 if __name__ == "__main__":
     sys.exit(own.tried(Desk, PARTS))

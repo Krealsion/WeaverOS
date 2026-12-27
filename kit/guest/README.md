@@ -27,7 +27,7 @@ python kit/guest/guest.py --as ada read garden
 | `launch`, `close` | open one that is installed, or show its window again; close it. `close` is `unload` by another name |
 | `back <name>` | the version before runs again, with what is kept now; or with what it last kept itself, where what is kept now lacks something that it goes by. What was there until then is set aside. The person is asked, as about any other build, unless they say it themselves and had allowed that one |
 | `drop <name>`, `back <name> --as-it-was` | a person's word alone, as both are about what they made: take an application out, or give it back what it kept when the newer one came. In one that was only loaded, that is of what was set aside the newest that was missed since, and that it can read whole |
-| `live <name>`, `live` | which fields an open application keeps, and of which kind; or what was changed live in any of them. What stands in them, and to change it (`live garden watered 7`, `back`, `keep`), is for a person alone |
+| `live <name>`, `live` | which fields an open application keeps, and of which kind; or what was changed live in any of them. What stands in them, and to change it (`live garden watered 7`, `back`, `keep`), or to hand on and lay what somebody set (`give`, `lay`), is for a person alone |
 | `load-weave`, `unload-weave` | a weave with no window, at a role the pieces can ask |
 | `do` | what a player does: `press:`, `hold:`, `release:`, `type:`, `click:` (words or a place), `move:`, `down:` and `up:` (a place), `wheel:` (where the mouse is) |
 | `read`, `picture`, `notes` | the words on its window, a picture of it, what it said and what went wrong |
@@ -67,6 +67,8 @@ is not in it anybody may say.
 | be told the text that an application is made of, as it is by now | a person's |
 | change the text that an application is made of, while it runs | a person's |
 | make the next version of an application out of its text | a person's |
+| hand on what somebody set of an application | a person's |
+| lay such a file on an application | a person's |
 | go back to an older version with what was kept back then | a person's |
 | fetch an application by an address, and not by a name of the list | a person's |
 | hold an agent | a person's, by name |
@@ -83,6 +85,7 @@ is not in it anybody may say.
 | open an installed application with other files than its own | a person's |
 | ask once more for a build that was refused | a person's |
 | see what stands in what an application keeps | a person's |
+| see what somebody set of an application | a person's |
 | see which rows of their own files name a folder | a person's |
 | put something in while three others are being put in | a person's |
 

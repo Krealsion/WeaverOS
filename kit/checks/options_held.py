@@ -181,12 +181,24 @@ ROWS = ["letters = 20", "Letters=18  # larger", "LETTERS = +0021", "letters = 20
         "letters = \x01\x1b[2J", "typed_lines = 0", "width = 30", "width = 29"]
 
 
+GARDEN = os.path.join(REPO, "kit", "checks", "settled", "assets", "options.json")
+GARDENS = ["grows_in = 2", "grows_in = 2.50", "Grows-In=.75", "grows_in = +3.", "grows_in = 0.4", "grows_in = -1", "grows_in = 2,5", "grows_in = 1,000.5", "grows_in = ,", "grows_in = 1e3", "grows_in = nan", "grows_in = 1.2.3", "grows_in = .", "grows_in = -", "grows_in = +", "grows_in = 99999999999999999", "grows_in = 600",
+           "grows_in = 600.0000001", "grows_in = 0.1234567", "grows_in", "grows_in =", "grows_in = 2 # so", "grows_in = #2", "evening = 16", "evening = 16.5", "evening = 25", "grass = #F80", "grass = 6FAE5B", "grass = #6fae5b# so", "grass = #6fae5b # so", "grass = #abc\t# so", "grass = # abc", "grass = #", "grass = #12345",
+           "grass = #1234567", "grass = green", 'grass = "#6FAE5B"', "grass = '#abc", "grass = #abc#abc", "grass = ##abc", "#grass = #6fae5a", "#grass = #000000", "leters = 20", "gras = #fff", "x = 1", "letters = 20", "hedgehog_x = 0", "hedgehog_y = 180.5", "[look]", "# How it looks", "hello there"]
+
+
 def both(c):
+    """WeaverOS's own options, and those of an application, each read by the two."""
+    held(c, ROWS, options.Those(), [])
+    held(c, GARDENS, options.Those("garden", GARDEN), ["--of", "garden", GARDEN])
+
+
+def held(c, ROWS, those, of):  # noqa: N803
     folder, rng = own.folder("files"), random.Random(5)
-    bodies = [r.encode("utf-8") for r in ROWS] + ["\n".join(ROWS).encode("utf-8"), "\r\n".join(ROWS).encode("utf-8"), b"", b"\n", b"\n\n#", options.made().encode("utf-8"), b"\xef\xbb\xbfletters = 20\n",
+    bodies = [r.encode("utf-8") for r in ROWS] + ["\n".join(ROWS).encode("utf-8"), "\r\n".join(ROWS).encode("utf-8"), b"", b"\n", b"\n\n#", options.made(those=those).encode("utf-8"), b"\xef\xbb\xbfletters = 20\n",
               b"\xff\xfe" + "letters = 20\r\ncolors = light\r\nh\u00f6he = \U0001f600".encode("utf-16-le"), b"\xfe\xff" + "letters = 20\nsound = yes".encode("utf-16-be"), b"\xff\xfel", b"letters = 20\n\xe4\xf6 = 1\n# \xe4\ncolors = light", b"\x00\x00\x00", b"letters\x00 = 20",
               b"sound = \xed\xa0\x80\nletters = \xc0\xaf\ncolors = \xf4\x90\x80\x80\nwidth = 50", b"#" * 3000]
-    lines = [r.encode("utf-8") for r in ROWS] + options.made().encode("utf-8").split(b"\n")
+    lines = [r.encode("utf-8") for r in ROWS] + options.made(those=those).encode("utf-8").split(b"\n")
     for _ in range(300):
         some = [rng.choice(lines) for _ in range(rng.randint(1, 12))]
         for _ in range(rng.randint(0, 3)):  # as a hand slips
@@ -207,24 +219,26 @@ def both(c):
     files.append(os.path.join(folder, "none.txt"))
     files.append(folder)  # a folder in its place
     program = next(p for p in (os.path.join(REPO, "build", "core", "options", *at, "say-options" + (".exe" if WINDOWS else "")) for at in (("Release",), ())) if os.path.isfile(p))
-    for switches, word in (([], {}), (["letters=30", "sound=yes", "colors=purple", "nothing", "letters=x", "leters=2"], {"WEAVEROS_SET_WIDTH": "60", "WEAVEROS_SET_COLORS": "bright", "WEAVEROS_SET_HOTKEY": "alt+f4"})):
+    for switches, word in (([], {}), *(() if of else [(["letters=30", "sound=yes", "colors=purple", "nothing", "letters=x", "leters=2"], {"WEAVEROS_SET_WIDTH": "60", "WEAVEROS_SET_COLORS": "bright", "WEAVEROS_SET_HOTKEY": "alt+f4"})])):
         env = {**{k: v for k, v in os.environ.items() if not k.startswith("WEAVEROS_SET_")}, **word}
-        shows = ["letters", "Colors", "how it looks", "place", "nothing", "leters", "opne", "letters = 20", "sound"]
-        args = [w for s in switches for w in ("--set", s)] + [w for s in shows for w in ("--show", s)]
+        shows = ["letters", "Colors", "how it looks", "place", "nothing", "leters", "opne", "letters = 20", "sound", "grass", "grows-in", "how it grows"]
+        args = of + [w for s in switches for w in ("--set", s)] + [w for s in shows for w in ("--show", s)]
         said = []
         for at in range(0, len(files), 100):  # a command line has an end
             said += subprocess.run([program, *args, *files[at:at + 100]], capture_output=True, env=env, check=True).stdout.decode("utf-8", "replace").replace("\r\n", "\n").split("\x01== ")[1:]
         other = []
         for f, cpp in zip(files, said):
-            o = options.Options(f, switches, word)
+            o = options.Options(f, switches, word, those)
             py = "\n".join([f] + ["%s\t%s\t%d\t%d" % (n, *v) for n, v in o.values.items()] + ["trouble " + o.sentence(t) for t in o.troubles] + ["hint " + o.sentence(t) for t in o.hints] +
                            ["newer " + n for n in o.newer()] + [o.shown(s) for s in [""] + shows] + [o.made_anew()]) + "\n"
             if py != cpp:
                 a, b = py.split("\n"), cpp.split("\n")
                 other.append("%s: %r" % (os.path.basename(f), next(((x, y) for x, y in zip(a, b) if x != y), (len(a), len(b)))))
-        c.that("C++ and Python make the same of %d files%s" % (len(files), ", with switches and the environment before them" if switches else ""), len(said) == len(files) and not other, (len(other), other[:3]))
+        c.that("C++ and Python make the same of %d files%s%s" % (len(files), " of the garden's" if of else "", ", with switches and the environment before them" if switches else ""), len(said) == len(files) and not other, (len(other), other[:3]))
     fine = all("Traceback" not in t and t for t in said)
     c.that("whatever stands in them, something counts", fine and len(said) == len(files))
+    if of:
+        return
     big = os.path.join(folder, "big.txt")
     with open(big, "wb") as f:
         f.write(b"letters = 20\n" * 100000)

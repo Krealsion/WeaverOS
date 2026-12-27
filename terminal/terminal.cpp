@@ -533,6 +533,7 @@ void Terminal::config(const Resolved& r) {
   const Place& place = Place::here();
   const std::string& word = r.command->word;
   std::error_code none;
+  if (word == "config" && config_of(r.given.front())) return;
   if (word == "config") {
     const living::Options now = read_options();
     say(Said::By::Terminal, "", now.shown(r.given.front(), false));
@@ -555,6 +556,27 @@ void Terminal::config(const Resolved& r) {
     return say(Said::By::Trouble, "", wrong + ". The file is " + utf8(place.options()));
   say(Said::By::Terminal, "", "Your file is open: " + utf8(place.options()) + ". Take the # in front of a row away, write your value, and save. What it does is seen here at once, or it is said when.");
   window_ways.hide = would_cover(); // it would lie over the editor
+}
+
+/// `config garden`: how that is set, as `config` says it of the terminal itself. WeaverOS's own names come first.
+bool Terminal::config_of(const std::string& what) {
+  const std::string all = trimmed(what), name = all.substr(0, all.find(' '));
+  if (name.empty() || name.contains('=') || trimmed(all.substr(name.size())).starts_with('=') || _options.knows(name) || _options.knows(all)) return false;
+  if (!_link || !_stood.connected || _link->no_such_shape("living.LookSettings", 1)) return false;
+  _config_of = all, ask_config();
+  return true;
+}
+/// What the session is to be asked looks like is known a moment after it is first wanted.
+void Terminal::ask_config() {
+  if (_config_of.empty()) return;
+  const auto shape = _link ? _link->shape("living.LookSettings", 1) : nullptr;
+  if (!shape && _link && _stood.connected && !_link->no_such_shape("living.LookSettings", 1)) return;
+  const std::string all = std::exchange(_config_of, {}), name = all.substr(0, all.find(' ')), rest = trimmed(all.substr(name.size()));
+  if (!shape) return say(Said::By::Terminal, "", read_options().shown(all, false));
+  loom::Value v(shape);
+  const bool open = small(rest) == "open";
+  v.set("name", loom::Cell::text(name)).set("what", loom::Cell::text(open ? "" : rest)).set("open", loom::Cell::boolean(open));
+  _asked[_link->ask({"living.desk"}, v, 20)] = {all, nullptr, open ? Asked::Why::ConfigOpen : Asked::Why::Config, {}};
 }
 
 void Terminal::begin_link() {
@@ -1884,6 +1906,7 @@ void Terminal::look_at_arrivals() {
       say(Said::By::Other, a.as_role.empty() ? "#" + std::to_string(a.sender) : a.as_role, words);
     }
   }
+  ask_config();
   if (const auto shape = _awaited.empty() || !now.connected ? nullptr : _link->shape("living.AwaitApproval", 1)) { // known a moment after it is first asked for
     const Command* wait = command_named("approvals wait");
     for (const auto& [label, name] : std::exchange(_awaited, {})) {
@@ -2210,6 +2233,7 @@ void Terminal::write_told() {
       Kept one(Kept::Map{});
       one["id"] = item->thing().id, one["name"] = item->thing().name, one["count"] = item->thing().count, one["mark"] = item->mark(), one["down"] = item->thing().down, one["front"] = item->thing().front;
       one["x"] = b.center().x, one["y"] = b.center().y, one["wide"] = b.width, one["tall"] = b.height;
+      if (const Rectangle w = item->wheel(); w.width > 0) one["wheel"] = Kept::List{Kept(w.center().x), Kept(w.center().y)};
       desk.push(std::move(one));
     }
   // All that can be clicked but where one types, and whether Tab would end at it: none of it may (head_word.hpp).

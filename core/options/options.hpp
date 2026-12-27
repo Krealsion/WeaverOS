@@ -11,23 +11,43 @@
 // notes for itself is kept elsewhere. Nothing that decides who may do what is an option (docs/options.md).
 
 #include <cstdint>
+#include <deque>
 #include <filesystem>
 #include <map>
+#include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace living {
 
-/// A row of kit/options.json.
+/// A row of kit/options.json, or of an application's own options.json.
 struct Option {
   const char *name, *group, *kind, *value, *counts, *says, *on;
-  std::int64_t least, most;
+  double least, most;
   const char* one_of; ///< with `|` between them
 };
 struct Group {
   const char *id, *title;
 };
+
+/// The options that there are, of WeaverOS or of one application: what each is called and what it is for, what counts by itself,
+/// and what may stand there.
+struct OptionList {
+  std::string of; ///< whose they are: an application's name, or nothing for WeaverOS's own
+  std::vector<Group> groups;
+  std::vector<Option> options;
+  static const std::shared_ptr<const OptionList>& ours();
+  std::size_t place_of(const std::string& name) const; ///< past the end: there is none
+  /// "What you can set in garden." and "`config garden`", as its texts say them.
+  std::string title() const { return of.empty() ? "WeaverOS" : of; }
+  std::string word() const { return of.empty() ? "config" : "config " + of; }
+  std::deque<std::string> words; ///< what the rows above point at, where they were read and not compiled
+};
+/// Why this value cannot be that option's, or nothing with `taken`: as it is written in the file.
+std::string misfit(const Option& o, const std::string& value, std::string* taken);
 
 } // namespace living
 
@@ -63,6 +83,11 @@ public:
 
   /// `switches`: "letters=20" each, as `--set` was given them. A file that is not there, or cannot be read, sets nothing.
   static Options read(const std::filesystem::path& file, const std::vector<std::string>& switches = {});
+  /// The same for an application, by its own list: nothing in the environment and no switch goes before its file.
+  static Options read(std::shared_ptr<const OptionList> list, const std::filesystem::path& file);
+  const OptionList& list() const { return *_list; }
+  /// By its name, where that is known only as it runs: null when there is none.
+  const Value* value(const std::string& name) const;
 
   bool yes(Named<'y'> o) const { return _values[o.at].words == "yes"; }
   std::int64_t whole(Named<'n'> o) const;
@@ -88,14 +113,48 @@ public:
 
   /// The file as it is made: every option with its sentence, behind a #, but for those in `set`.
   static std::string made(const std::map<std::string, std::string>& set = {}, const std::vector<std::string>& not_understood = {});
+  static std::string made(const OptionList& list, const std::map<std::string, std::string>& set = {}, const std::vector<std::string>& not_understood = {});
   /// The same with all that this one sets, for a file that was made before there were some of them.
   std::string made_anew() const;
 
   const Value& value(std::size_t at) const { return _values[at]; }
+  std::size_t place(const Value& v) const { return std::size_t(&v - _values.data()); } ///< of which option it is
+  /// Whether that is one of them, or a group, as somebody types it.
+  bool knows(const std::string& what) const;
+  /// It has rows of a list that shows all of them, behind a #, and not only what somebody set.
+  bool shows_all() const { return _shows_all; }
+  /// The rows that say nothing here: an option that there is not, or a value that does not fit. By their number in the file.
+  const std::vector<int>& strange() const { return _strange; }
+
+  /// One is this from elsewhere, before the file has it.
+  void settle(const std::string& name, std::string words, std::string where) {
+    if (const std::size_t at = _list->place_of(name); at < _values.size()) _values[at] = {std::move(words), From::Switch, 0, std::move(where)};
+  }
+
+  // ---- an application's file, in which what is changed by hand is written down (session/settings.cpp) ----
+  /// The file with one row otherwise, and all else in it as it was, also who wrote what beside it. No value: the row goes, or stands
+  /// behind a # where all of them do, and what its maker meant counts. `remark` is said behind it, in place of the one before.
+  static std::string with_row(const OptionList& list, const std::string& text, const std::string& name, const std::optional<std::string>& value, const std::string& remark = {});
+  /// The same with these rows set aside, each with why: they are not lost, and count no more.
+  static std::string set_aside(const std::string& text, const std::vector<std::pair<int, std::string>>& rows);
+  /// Those that were set aside and mean something again, as when the version before came back: each is a row of its own once more,
+  /// where none sets it meanwhile. `again`: their names.
+  static std::string taken_back_in(const OptionList& list, const std::string& text, std::vector<std::string>* again);
+  /// What is theirs of an application, to be handed on: a file of its own, that says of what it is. `these`: which of it; empty: all.
+  std::string given(const std::string& as, const std::vector<std::string>& these) const;
+  struct Given {
+    std::string of; ///< the application; empty: it is no such file
+    std::vector<std::pair<std::string, std::string>> rows;
+  };
+  static Given read_given(const std::string& text);
+  /// How such a file begins that has only what was set.
+  static std::string begun(const OptionList& list);
 
 private:
+  void take_file();
   void take(const std::string& bytes);
   void take_row(int row, const std::string& words);
+  std::shared_ptr<const OptionList> _list = OptionList::ours();
   std::filesystem::path _file;
   bool _there = false;
   std::vector<Value> _values, _in; ///< what counts; and what the file says, also where something else goes before it
@@ -103,6 +162,8 @@ private:
   std::vector<bool> _in_file;
   std::vector<Said> _behind; ///< a # with another value than it has by itself, by the option's place
   std::vector<std::string> _not_understood;
+  std::vector<int> _strange;
+  bool _shows_all = false;
 };
 
 /// The file for a session at this home: beside it, when it is the `session` of a data folder. A home elsewhere, as one that

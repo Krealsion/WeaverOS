@@ -47,7 +47,7 @@ const std::vector<Command>& commands();
 const Command* command_named(const std::string& word);
 /// What `live` comes to with more than a name after it: all that was changed, a value that is to be another, and a change that is
 /// taken back or kept.
-enum class LiveLine { All, Change, End };
+enum class LiveLine { All, Change, End, Give, Lay };
 const Command& live_line(LiveLine what);
 /// "load <name> <path> [--assets <folder>] [--watch]"
 std::string usage(const Command& c);

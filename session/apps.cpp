@@ -385,7 +385,7 @@ bool Session::puts_back(apps::App& a, std::string* words) {
   std::string why;
   if (Piece* const p = piece_named(name)) p->to_pick_up = true, (void)unload(name, &why); // what it keeps now has been set aside
   const apps::Copies copies = copies_of(name);
-  const bool ok = a.copy.empty() ? apps::Keeps(_options.home, name).put_back(_apps.kept_as(a, a.now), [&] { _apps.about_to(); }, &why) : copies.put_back(a.copy, &why);
+  const bool ok = a.copy.empty() ? apps::Keeps(_options.home, name).put_back(_apps.kept_as(a, a.now), [&] { _apps.about_to(); }, &why) : copies.put_back(a.copy, &why, true);
   _held.forget(name);
   if (!ok) return note(name, why, true), *words = why + "; it is tried again as the session starts", false;
   a.as_it_was = false, a.copy.clear();

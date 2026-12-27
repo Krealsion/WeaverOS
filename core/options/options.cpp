@@ -1,6 +1,7 @@
 #include "options.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cstdlib>
 #include <format>
 #include <fstream>
@@ -16,7 +17,7 @@ namespace {
 namespace fs = std::filesystem;
 using std::string;
 
-constexpr std::size_t count = std::size(list::options), most_bytes = 1024 * 1024, most_words = 1000;
+constexpr std::size_t most_bytes = 1024 * 1024, most_words = 1000;
 
 string text(const fs::path& p) {
   const std::u8string s = p.u8string();
@@ -102,15 +103,17 @@ string nearest(const string& said, const std::vector<string>& among) {
   }
   return best;
 }
-std::vector<string> names() {
+std::vector<string> names(const OptionList& list) {
   std::vector<string> out;
-  for (const Option& o : list::options) out.push_back(o.name);
+  for (const Option& o : list.options) out.push_back(o.name);
   return out;
 }
-std::size_t place_of(const string& name) {
-  std::size_t at = 0;
-  while (at < count && name != list::options[at].name) ++at;
-  return at;
+/// "0.5", "10", and never "1e-07" or "10.0".
+string plain(double n) {
+  string out = std::format("{:.6f}", n);
+  out.erase(out.find_last_not_of('0') + 1);
+  if (out.ends_with('.')) out.pop_back();
+  return out == "-0" ? "0" : out;
 }
 /// A name as it was typed: `Letters`, `stays-above`.
 string name_in(const string& typed) {
@@ -174,10 +177,27 @@ Taken fits(const Option& o, const string& said, const fs::path& folder) {
   }
   if (kind == "whole") {
     const string digits = said[0] == '+' || said[0] == '-' ? said.substr(1) : said;
-    if (digits.empty() || digits.find_first_not_of("0123456789") != string::npos) return {{}, std::format("it wants a whole number from {} to {}", o.least, o.most)};
-    const std::int64_t n = digits.size() > 15 ? o.most + 1 : std::stoll(digits) * (said[0] == '-' ? -1 : 1);
-    if (n < o.least || n > o.most) return {{}, std::format("it goes from {} to {}", o.least, o.most)};
+    if (digits.empty() || digits.find_first_not_of("0123456789") != string::npos) return {{}, "it wants a whole number from " + plain(o.least) + " to " + plain(o.most)};
+    const std::int64_t n = digits.size() > 15 ? std::int64_t(o.most) + 1 : std::stoll(digits) * (said[0] == '-' ? -1 : 1);
+    if (double(n) < o.least || double(n) > o.most) return {{}, "it goes from " + plain(o.least) + " to " + plain(o.most)};
     return {std::to_string(n), {}};
+  }
+  if (kind == "number") {
+    const string wants = "it wants a number from " + plain(o.least) + " to " + plain(o.most);
+    const string digits = said[0] == '+' || said[0] == '-' ? said.substr(1) : said;
+    const std::size_t dot = digits.find('.');
+    if (dot == string::npos && digits.find(',') != string::npos) return {{}, wants + ", with a point in it and no comma"};
+    if (digits.empty() || digits.size() > 15 || digits == "." || digits.find_first_not_of("0123456789.") != string::npos || (dot != string::npos && digits.find('.', dot + 1) != string::npos)) return {{}, wants};
+    const double n = std::stod(digits) * (said[0] == '-' ? -1 : 1);
+    if (n < o.least || n > o.most) return {{}, "it goes from " + plain(o.least) + " to " + plain(o.most)};
+    return {plain(n), {}};
+  }
+  if (kind == "colour") {
+    string s = small(said);
+    if (s.starts_with('#')) s.erase(0, 1);
+    if (s.size() == 3) s = {s[0], s[0], s[1], s[1], s[2], s[2]};
+    if (s.size() != 6 || s.find_first_not_of("0123456789abcdef") != string::npos) return {{}, "it wants a colour, as #f2b84b: two digits each for red, green and blue"};
+    return {"#" + s, {}};
   }
   if (kind == "choice" || kind == "theme") {
     const std::vector<string> all = kind == "theme" ? themes(o, folder) : parts(o.one_of, '|');
@@ -218,13 +238,17 @@ bool value_in(const string& after, string* out) {
     *out = rest.empty() || rest[0] == '#' ? s.substr(1, end - 1) : s;
     return true;
   }
+  // "#f2b84b" is a colour; "# as before" is a remark.
   std::size_t end = 0;
+  if (s.starts_with('#') && s.size() > 1 && std::isxdigit(std::uint8_t(s[1])))
+    if (const std::size_t to = std::min(s.find_first_of(" \t"), s.size()); (to == 4 || to == 7) && std::all_of(s.begin() + 1, s.begin() + std::ptrdiff_t(to), [](char c) { return std::isxdigit(std::uint8_t(c)) != 0; })) end = to;
   while (end < s.size() && !(s[end] == '#' && (end == 0 || s[end - 1] == ' ' || s[end - 1] == '\t'))) ++end;
   return *out = trimmed(s.substr(0, end)), true;
 }
 /// A value as it is written into the file.
 string written(const string& value) {
-  const bool plain = value == trimmed(value) && value.find('#') == string::npos && !value.starts_with('"') && !value.starts_with('\'');
+  const bool colour = value.size() == 7 && value[0] == '#' && value.find_first_not_of("0123456789abcdef", 1) == string::npos;
+  const bool plain = value == trimmed(value) && (colour || value.find('#') == string::npos) && !value.starts_with('"') && !value.starts_with('\'');
   return value.empty() || plain ? value : value.find('"') == string::npos ? "\"" + value + "\"" : "'" + value + "'";
 }
 string row_of(const string& name, const string& value) { return trimmed(name + " = " + written(value)); }
@@ -232,7 +256,7 @@ string row_of(const string& name, const string& value) { return trimmed(name + "
 /// What may stand there, and when it counts: "From 10 to 40. Counts at once."
 string about(const Option& o) {
   const string kind = o.kind, on = o.on;
-  string out = kind == "whole" ? std::format("From {} to {}. ", o.least, o.most) : kind == "yes-no" ? "yes or no. " : kind == "folder" ? "The whole path of a folder. " : "";
+  string out = kind == "whole" || kind == "number" ? "From " + plain(o.least) + " to " + plain(o.most) + ". " : kind == "colour" ? "A colour, as #f2b84b. " : kind == "yes-no" ? "yes or no. " : kind == "folder" ? "The whole path of a folder. " : "";
   if (kind == "choice" || kind == "theme") {
     const std::vector<string> all = parts(o.one_of, '|');
     for (std::size_t i = 0; i < all.size(); ++i) out += (i == 0 ? "" : kind == "choice" && i + 1 == all.size() ? " or " : ", ") + all[i];
@@ -269,39 +293,65 @@ constexpr const char* here =
 
 } // namespace
 
+const std::shared_ptr<const OptionList>& OptionList::ours() {
+  static const std::shared_ptr<const OptionList> one = std::make_shared<const OptionList>(OptionList{{}, {std::begin(list::groups), std::end(list::groups)}, {std::begin(list::options), std::end(list::options)}, {}});
+  return one;
+}
+std::size_t OptionList::place_of(const string& name) const {
+  return std::size_t(std::ranges::find_if(options, [&](const Option& o) { return name == o.name; }) - options.begin());
+}
+string misfit(const Option& o, const string& value, string* taken) {
+  const Taken t = fits(o, trimmed(value), {});
+  if (t.value && taken) *taken = *t.value;
+  return t.value ? string{} : t.wrong;
+}
+
+const Options::Value* Options::value(const string& name) const {
+  const std::size_t at = _list->place_of(name_in(name));
+  return at < _values.size() ? &_values[at] : nullptr;
+}
 std::int64_t Options::whole(Named<'n'> o) const { return std::stoll(_values[o.at].words); }
 
+void Options::take_file() {
+  for (const Option& o : _list->options) _values.push_back({o.value, From::Itself, 0, {}});
+  _in_file.assign(_list->options.size(), false);
+  std::error_code none;
+  if (!_file.empty() && fs::exists(_file, none)) {
+    _there = true;
+    std::ifstream in(_file, std::ios::binary);
+    if (!fs::is_regular_file(_file, none) || !in) _troubles.push_back({0, "it cannot be read, so nothing in it counts"});
+    else if (fs::file_size(_file, none) > most_bytes) _troubles.push_back({0, "it is larger than 1 MB, which no file of options is, so nothing in it counts"});
+    else take(string(std::istreambuf_iterator<char>(in), {}));
+  }
+  _in = _values;
+}
+
+Options Options::read(std::shared_ptr<const OptionList> list, const fs::path& file) {
+  Options out;
+  out._list = std::move(list), out._file = file, out.take_file();
+  return out;
+}
 Options Options::read(const fs::path& file, const std::vector<string>& switches) {
   Options out;
-  out._file = file;
-  for (const Option& o : list::options) out._values.push_back({o.value, From::Itself, 0, {}});
-  out._in_file.assign(count, false);
-  std::error_code none;
-  if (!file.empty() && fs::exists(file, none)) {
-    out._there = true;
-    std::ifstream in(file, std::ios::binary);
-    if (!fs::is_regular_file(file, none) || !in) out._troubles.push_back({0, "it cannot be read, so nothing in it counts"});
-    else if (fs::file_size(file, none) > most_bytes) out._troubles.push_back({0, "it is larger than 1 MB, which no file of options is, so nothing in it counts"});
-    else out.take(string(std::istreambuf_iterator<char>(in), {}));
-  }
-  out._in = out._values;
+  out._file = file, out.take_file();
+  const std::vector<Option>& all = out._list->options;
   const auto set = [&](std::size_t at, const string& said, From from, const string& by) {
-    const Option& o = list::options[at];
+    const Option& o = all[at];
     const Taken t = fits(o, trimmed(said), out._file.parent_path() / "themes");
     if (t.value) out._values[at] = {*t.value, from, 0, {}};
     else out._troubles.push_back({0, by + ": " + wrong_value(o.name, said, t.wrong, out._values[at].words)});
   };
-  for (std::size_t at = 0; at < count; ++at) {
-    const string word = "WEAVEROS_SET_" + upper(list::options[at].name);
+  for (std::size_t at = 0; at < all.size(); ++at) {
+    const string word = "WEAVEROS_SET_" + upper(all[at].name);
     if (const char* said = std::getenv(word.c_str()); said && *said) set(at, said, From::Environment, word + " in the environment");
   }
   for (const string& each : switches) {
     const std::size_t eq = each.find('=');
     const string name = name_in(each.substr(0, eq));
-    const std::size_t at = place_of(name);
+    const std::size_t at = out._list->place_of(name);
     if (eq == string::npos) out._troubles.push_back({0, "--set " + each + ": it wants `--set name=value`"});
-    else if (at == count) {
-      const string near = nearest(name, names());
+    else if (at == all.size()) {
+      const string near = nearest(name, names(*out._list));
       out._troubles.push_back({0, "--set " + each + ": there is no option `" + name + "`" + (near.empty() ? ". `config` lists them" : ". `" + near + "` perhaps?")});
     } else set(at, each.substr(eq + 1), From::Switch, "--set " + each);
   }
@@ -309,6 +359,7 @@ Options Options::read(const fs::path& file, const std::vector<string>& switches)
 }
 
 void Options::take(const string& bytes) {
+  const std::size_t count = _list->options.size();
   string all = bytes;
   if (all.starts_with("\xef\xbb\xbf")) all.erase(0, 3);
   else if (all.starts_with("\xff\xfe") || all.starts_with("\xfe\xff")) all = from_utf16(all, all[0] == '\xfe');
@@ -321,26 +372,28 @@ void Options::take(const string& bytes) {
   }
   for (std::size_t i = 0; i < count; ++i) {
     if (_behind[i].row != 0 && _values[i].from == From::Itself) _hints.push_back(_behind[i]);
-    if (const string on = list::options[i].on; _values[i].from == From::File && !on.empty() && on != here)
-      _hints.push_back({_values[i].row, string("`") + list::options[i].name + "` does nothing on this system: it is " + (on == "windows" ? "Windows'" : "Linux'") + " alone"});
+    if (const string on = _list->options[i].on; _values[i].from == From::File && !on.empty() && on != here)
+      _hints.push_back({_values[i].row, string("`") + _list->options[i].name + "` does nothing on this system: it is " + (on == "windows" ? "Windows'" : "Linux'") + " alone"});
   }
   std::ranges::stable_sort(_hints, {}, &Said::row);
 }
 
 void Options::take_row(int row, const string& words) {
   if (words.empty() || words[0] == '[') return; // a heading, as other such files have them
-  const auto wrong = [&](const string& why) { _troubles.push_back({row, why}), _not_understood.push_back(words); };
+  const std::vector<Option>& all = _list->options;
+  const std::size_t count = all.size();
+  const auto wrong = [&](const string& why) { _troubles.push_back({row, why}), _not_understood.push_back(words), _strange.push_back(row); };
   const bool off = words[0] == '#';
   if (!whole_text(words)) return off ? void() : wrong("there are letters in it that cannot be read. Save the file as UTF-8");
   const string s = off ? trimmed(words.substr(std::min(words.find_first_not_of("# \t"), words.size()))) : words;
   const std::size_t eq = s.find('=');
   const string name = name_in(s.substr(0, eq == string::npos ? s.find_first_of(" \t:") : eq));
-  const std::size_t at = place_of(name);
+  const std::size_t at = _list->place_of(name);
   if (off) { // most of these are sentences
     if (at == count || eq == string::npos) return;
-    _in_file[at] = true;
+    _in_file[at] = _shows_all = true;
     string value;
-    const Option& o = list::options[at];
+    const Option& o = all[at];
     if (value_in(s.substr(eq + 1), &value) && fits(o, value, _file.parent_path() / "themes").value.value_or(value) != o.value)
       _behind[at] = {row, quoted(name + " = " + value) + " stands behind a #, so it does nothing. Take the # away if you mean it"};
     return;
@@ -350,14 +403,14 @@ void Options::take_row(int row, const string& words) {
     const std::size_t after = s.find_first_of(" \t:");
     string value = after == string::npos ? "" : trimmed(s.substr(after));
     while (value.starts_with(':')) value = trimmed(value.substr(1));
-    return _in_file[at] = true, wrong("there is no = in it: " + quoted(name + " = " + (value.empty() ? list::options[at].value : value)) + " perhaps? " + _values[at].words + " counts meanwhile");
+    return _in_file[at] = true, wrong("there is no = in it: " + quoted(name + " = " + (value.empty() ? all[at].value : value)) + " perhaps? " + _values[at].words + " counts meanwhile");
   }
   if (at == count) {
-    const string near = nearest(name, names());
-    return wrong("there is no option " + quoted(name) + (near.empty() ? ". `config` lists them" : ". `" + near + "` perhaps?"));
+    const string near = nearest(name, names(*_list));
+    return wrong("there is no option " + quoted(name) + (near.empty() ? ". `" + _list->word() + "` lists them" : ". `" + near + "` perhaps?"));
   }
   _in_file[at] = true;
-  const Option& o = list::options[at];
+  const Option& o = all[at];
   string value;
   if (!value_in(s.substr(eq + 1), &value)) return wrong(wrong_value(name, value, "the quote at its beginning has none at its end", _values[at].words));
   const Taken t = fits(o, value, _file.parent_path() / "themes");
@@ -374,12 +427,21 @@ string Options::sentence(const Said& said) const {
 
 std::vector<string> Options::newer() const {
   std::vector<string> out;
-  for (std::size_t i = 0; i < count && _there; ++i)
-    if (!_in_file[i]) out.push_back(list::options[i].name);
+  if (!_list->of.empty() && !_shows_all) return out; // an application's may have what was set alone
+  for (std::size_t i = 0; i < _in_file.size() && _there; ++i)
+    if (!_in_file[i]) out.push_back(_list->options[i].name);
   return out;
 }
 
+bool Options::knows(const string& what) const {
+  const string wanted = name_in(what);
+  return _list->place_of(wanted) < _list->options.size() || std::ranges::any_of(_list->groups, [&](const Group& g) { return wanted == g.id || wanted == name_in(g.title); });
+}
+
 string Options::shown(const string& what, bool wrong) const {
+  const std::vector<Option>& all = _list->options;
+  const std::size_t count = all.size();
+  const string word = _list->word();
   const auto source = [&](std::size_t i) -> string {
     const Value& v = _values[i];
     if (v.from == From::File) return std::format("your file, row {}", v.row);
@@ -389,31 +451,34 @@ string Options::shown(const string& what, bool wrong) const {
   const string wanted = name_in(what);
   string group;
   if (!wanted.empty()) {
-    if (const std::size_t eq = what.find('='); eq != string::npos)
-      return "No program writes into your file. `config open` opens it: write " + quoted(trimmed(what)) + " there, with no # in front of it, and save.";
-    if (const std::size_t i = place_of(wanted); i < count) {
-      const Option& o = list::options[i];
-      const string from = source(i), at_first = *o.value ? o.value : "nothing", word = upper(o.name);
+    if (const std::size_t eq = what.find('='); eq != string::npos && !_list->of.empty())
+      return "`live " + _list->of + "` changes it while it runs. Or `" + word + " open` opens your file: write " + quoted(trimmed(what)) + " there, with no # in front of it, and save.";
+    else if (eq != string::npos)
+      return "No program writes into your file. `" + word + " open` opens it: write " + quoted(trimmed(what)) + " there, with no # in front of it, and save.";
+    if (const std::size_t i = _list->place_of(wanted); i < count) {
+      const Option& o = all[i];
+      const string from = source(i), at_first = *o.value ? o.value : "nothing";
       return row_of(o.name, _values[i].words) + (from.empty() ? ", as it is by itself.\n" : ", by " + from + ". By itself it is " + at_first + ".\n") + broken(o.says, "  ") + "  " + about(o) +
-             "\n  It is set in your file, " + text(_file) + ", by a row such as `" + row_of(o.name, *o.value ? o.value : "...") + "`.\n  WEAVEROS_SET_" + word +
-             " in the environment goes before the file, and `weaveros --set " + o.name + "=...` before both.";
+             "\n  It is set in your file, " + text(_file) + ", by a row such as `" + row_of(o.name, *o.value ? o.value : "...") + "`." +
+             (_list->of.empty() ? "\n  WEAVEROS_SET_" + upper(o.name) + " in the environment goes before the file, and `weaveros --set " + o.name + "=...` before both." : "");
     }
-    for (const Group& g : list::groups)
+    for (const Group& g : _list->groups)
       if (wanted == g.id || wanted == name_in(g.title)) group = g.id;
     if (group.empty()) {
-      std::vector<string> words = names();
-      words.insert(words.end(), {"open", "renew"});
+      std::vector<string> words = names(*_list);
+      words.push_back("open");
+      if (_list->of.empty()) words.push_back("renew"); // an application's is made anew by itself
       string near = nearest(wanted, words);
-      if (near == "open" || near == "renew") near = "config " + near;
-      return "There is no option " + quoted(trimmed(what)) + "." + (near.empty() ? " `config` lists them." : " `" + near + "` perhaps?");
+      if (near == "open" || near == "renew") near = word + " " + near;
+      return "There is no option " + quoted(trimmed(what)) + "." + (near.empty() ? " `" + word + "` lists them." : " `" + near + "` perhaps?");
     }
   }
-  string out = "What you can set in WeaverOS. Your file is " + text(_file) + (_there ? "; `config open` opens it, and `config letters` says more of one." : ", which is not there yet: `config open` makes it.") + "\n";
-  for (const Group& g : list::groups) {
+  string out = "What you can set in " + _list->title() + ". Your file is " + text(_file) + (_there ? "; `" + word + " open` opens it, and `" + word + " " + (count ? all[0].name : "...") + "` says more of one." : ", which is not there yet: `" + word + " open` makes it.") + "\n";
+  for (const Group& g : _list->groups) {
     if (!group.empty() && group != g.id) continue;
     out += string("\n") + g.title + "\n";
     for (std::size_t i = 0; i < count; ++i) {
-      const Option& o = list::options[i];
+      const Option& o = all[i];
       if (string(o.group) == g.id) out += "  " + padded(row_of(o.name, _values[i].words), 30) + " " + padded(source(i), 20) + " " + first_sentence(o.says) + "\n";
     }
   }
@@ -424,7 +489,7 @@ string Options::shown(const string& what, bool wrong) const {
   if (const std::vector<string> fresh = newer(); !fresh.empty()) {
     out += "\nNot in your file yet, as they are newer than it: ";
     for (const string& each : fresh) out += (&each == &fresh.front() ? "" : ", ") + each;
-    out += ". `config renew` makes it anew with everything that you set in it, and keeps the old one beside it.\n";
+    out += ". `" + word + " renew` makes it anew with everything that you set in it, and keeps the old one beside it.\n";
   }
   out.pop_back();
   return out;
@@ -432,8 +497,8 @@ string Options::shown(const string& what, bool wrong) const {
 
 std::vector<string> Options::since(const Options& before) const {
   std::vector<string> out;
-  for (std::size_t i = 0; i < count; ++i) {
-    const Option& o = list::options[i];
+  for (std::size_t i = 0; i < _values.size() && i < before._values.size(); ++i) {
+    const Option& o = _list->options[i];
     if (_values[i].words == before._values[i].words) continue;
     const string counts = o.counts;
     out.push_back(row_of(o.name, _values[i].words) + (counts == "at once" ? "" : ". It counts " + counts));
@@ -441,17 +506,18 @@ std::vector<string> Options::since(const Options& before) const {
   return out;
 }
 
-string Options::made(const std::map<string, string>& set, const std::vector<string>& not_understood) {
-  string out = "# What you can set in WeaverOS.\n"
+string Options::made(const std::map<string, string>& set, const std::vector<string>& not_understood) { return made(*OptionList::ours(), set, not_understood); }
+string Options::made(const OptionList& list, const std::map<string, string>& set, const std::vector<string>& not_understood) {
+  string out = "# What you can set in " + list.title() + ".\n"
                "#\n"
                "# A row with a # in front of it does nothing: it shows what counts as long as you say nothing else.\n"
                "# To set something, take the # in front of its row away, write your own value after the =, and save.\n"
                "# When a row is wrong, WeaverOS tells you which, and goes on as if it were not there.\n"
                "#\n"
-               "# `config` in the terminal says what counts now, and `config open` opens this file.\n";
-  for (const Group& g : list::groups) {
+               "# `" + list.word() + "` in the terminal says what counts now, and `" + list.word() + " open` opens this file.\n";
+  for (const Group& g : list.groups) {
     out += string("\n\n# ======== ") + g.title + " ========\n";
-    for (const Option& o : list::options) {
+    for (const Option& o : list.options) {
       if (string(o.group) != g.id) continue;
       const auto mine = set.find(o.name);
       out += "\n" + broken(o.says, "# ") + "# " + about(o) + "\n" + (mine == set.end() ? "#" + row_of(o.name, o.value) : row_of(o.name, mine->second)) + "\n";
@@ -464,9 +530,143 @@ string Options::made(const std::map<string, string>& set, const std::vector<stri
 
 string Options::made_anew() const {
   std::map<string, string> set;
-  for (std::size_t i = 0; i < count; ++i)
-    if (_in[i].row > 0) set[list::options[i].name] = _in[i].words;
-  return made(set, _not_understood);
+  for (std::size_t i = 0; i < _in.size(); ++i)
+    if (_in[i].row > 0) set[_list->options[i].name] = _in[i].words;
+  return made(*_list, set, _not_understood);
+}
+
+// ---- one row of an application's file ----
+
+namespace {
+/// Its rows, each with the end that it has.
+std::vector<string> rows_of(const string& text) {
+  std::vector<string> out;
+  for (std::size_t at = 0; at < text.size();) {
+    const std::size_t end = std::min(text.find('\n', at), text.size() - 1);
+    out.push_back(text.substr(at, end - at + 1)), at = end + 1;
+  }
+  return out;
+}
+string as_utf8(const string& bytes) { return bytes.starts_with("\xff\xfe") || bytes.starts_with("\xfe\xff") ? from_utf16(bytes, bytes[0] == '\xfe') : bytes; }
+string end_of(const string& row) { return row.ends_with("\r\n") ? "\r\n" : row.ends_with('\n') ? "\n" : ""; }
+/// Whether this row sets that option; `off`: whether it stands there behind a #.
+bool is_of(const string& row, const string& name, bool off) {
+  string s = trimmed(row.substr(0, row.find_last_not_of("\r\n") + 1));
+  if (s.starts_with("\xef\xbb\xbf")) s = trimmed(s.substr(3));
+  if (s.starts_with('#') != off || s.empty()) return false;
+  if (off) s = trimmed(s.substr(std::min(s.find_first_not_of("# \t"), s.size())));
+  const std::size_t eq = s.find('=');
+  return eq != string::npos && name_in(s.substr(0, eq)) == name;
+}
+/// What stands behind the value of such a row, from the # on.
+string remark_of(const string& row) {
+  const string s = trimmed(row.substr(0, row.find_last_not_of("\r\n") + 1)), after = trimmed(s.substr(std::min(s.find('=') + 1, s.size())));
+  string value;
+  if (!value_in(after, &value)) return {};
+  std::size_t at = after.find(value);
+  at = at == string::npos ? 0 : at + value.size();
+  at = after.find('#', at);
+  return at == string::npos ? string{} : after.substr(at);
+}
+constexpr const char *of_ours = "# tried, not kept yet", *aside = "# set aside, ";
+} // namespace
+
+string Options::given(const string& as, const std::vector<string>& these) const {
+  string out = "# " + _list->title() + ", as somebody set it: " + as + ".\n"
+               "# Drop this file on the window of " + _list->title() + ", or type `live " + _list->of + " lay` and its path. It is no program: each row sets one thing,\n"
+               "# within what its maker allows, and each can be taken back.\n[" + _list->of + "]\n";
+  for (std::size_t i = 0; i < _values.size(); ++i)
+    if (const Option& o = _list->options[i]; _values[i].words != o.value && (these.empty() || std::ranges::find(these, o.name) != these.end())) out += row_of(o.name, _values[i].words) + "\n";
+  return out;
+}
+
+Options::Given Options::read_given(const string& text) {
+  Given out;
+  for (const string& each : rows_of(as_utf8(text))) {
+    string row = trimmed(each.substr(0, each.size() - end_of(each).size()));
+    if (row.starts_with("\xef\xbb\xbf")) row = trimmed(row.substr(3));
+    if (row.empty() || row.starts_with('#')) continue;
+    if (out.of.empty()) {
+      if (!row.starts_with('[') || !row.ends_with(']') || row.size() < 3) return {}; // any other text
+      out.of = trimmed(row.substr(1, row.size() - 2));
+      continue;
+    }
+    const std::size_t eq = row.find('=');
+    string value;
+    if (eq == string::npos || !value_in(trimmed(row.substr(eq + 1)), &value) || out.rows.size() == 200) continue;
+    out.rows.emplace_back(name_in(row.substr(0, eq)), value);
+  }
+  return out;
+}
+
+string Options::begun(const OptionList& list) {
+  return "# What is yours of " + list.title() + ": a row for each thing that you want otherwise than its maker meant it.\n"
+         "# Take a row out, and what its maker meant counts again. `" + list.word() + "` says what there is.\n";
+}
+
+string Options::with_row(const OptionList& list, const string& text, const string& name, const std::optional<string>& value, const string& remark) {
+  std::vector<string> rows = rows_of(as_utf8(text));
+  const std::size_t at = list.place_of(name);
+  const auto said = [&](const string& of, bool off, const string& remark, const string& end) { return string(off ? "#" : "") + row_of(name, of) + (remark.empty() ? "" : "   " + remark) + end; };
+  std::ptrdiff_t set = -1, off = -1; // the last that sets it, which is the one that counts; and one that shows it
+  for (std::size_t i = 0; i < rows.size(); ++i) {
+    if (is_of(rows[i], name, false)) set = std::ptrdiff_t(i);
+    if (is_of(rows[i], name, true)) off = std::ptrdiff_t(i);
+  }
+  const auto drop = [&](std::ptrdiff_t but) {
+    for (std::size_t i = rows.size(); i-- > 0;)
+      if (std::ptrdiff_t(i) != but && is_of(rows[i], name, false)) rows.erase(rows.begin() + std::ptrdiff_t(i));
+  };
+  if (!value) {
+    if (set < 0) return as_utf8(text);
+    const string end = end_of(rows[std::size_t(set)]);
+    const bool all = std::ranges::any_of(rows, [&](const string& row) { return std::ranges::any_of(list.options, [&](const Option& o) { return is_of(row, o.name, true); }); });
+    if (off < 0 && all && at < list.options.size()) rows[std::size_t(set)] = said(list.options[at].value, true, "", end.empty() ? "\n" : end);
+    drop(-1);
+  } else if (set >= 0) {
+    const string own = remark_of(rows[std::size_t(set)]), end = end_of(rows[std::size_t(set)]);
+    rows[std::size_t(set)] = said(*value, false, !remark.empty() ? remark : own == of_ours ? "" : own, end);
+    drop(set);
+  } else if (off >= 0) rows[std::size_t(off)] = said(*value, false, remark, end_of(rows[std::size_t(off)]));
+  else {
+    if (!rows.empty() && end_of(rows.back()).empty()) rows.back() += "\n";
+    rows.push_back(said(*value, false, remark, rows.empty() || end_of(rows.back()).empty() ? "\n" : end_of(rows.back())));
+  }
+  string out;
+  for (const string& row : rows) out += row;
+  return out;
+}
+
+string Options::taken_back_in(const OptionList& list, const string& text, std::vector<string>* again) {
+  string out = as_utf8(text);
+  for (const string& row : rows_of(out)) {
+    const std::size_t at = row.starts_with(aside) ? row.find(": ") : string::npos;
+    if (at == string::npos) continue;
+    const string was = row.substr(at + 2, row.size() - end_of(row).size() - at - 2), name = name_in(was.substr(0, was.find('=')));
+    const std::size_t place = list.place_of(name);
+    string value, taken;
+    if (place == list.options.size() || !was.contains('=') || !value_in(trimmed(was.substr(was.find('=') + 1)), &value) || !misfit(list.options[place], value, &taken).empty()) continue;
+    std::vector<string> all = rows_of(out);
+    if (std::ranges::any_of(all, [&](const string& each) { return is_of(each, name, false); })) continue;
+    *std::ranges::find(all, row) = row_of(name, taken) + end_of(row);
+    out.clear();
+    for (const string& each : all) out += each;
+    again->push_back(name);
+  }
+  return out;
+}
+
+string Options::set_aside(const string& text, const std::vector<std::pair<int, string>>& these) {
+  std::vector<string> rows = rows_of(as_utf8(text));
+  for (const auto& [n, why] : these)
+    if (n > 0 && std::size_t(n) <= rows.size()) {
+      string& row = rows[std::size_t(n) - 1];
+      const string end = end_of(row);
+      row = aside + why + ": " + trimmed(row.substr(0, row.size() - end.size())) + end;
+    }
+  string out;
+  for (const string& row : rows) out += row;
+  return out;
 }
 
 fs::path options_of_home(const fs::path& home) { return home.filename() == "session" ? home.parent_path() / "config.txt" : fs::path{}; }

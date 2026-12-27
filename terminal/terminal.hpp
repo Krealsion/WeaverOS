@@ -109,7 +109,7 @@ private:
   struct Asked {
     std::string label;
     const Command* command = nullptr;
-    enum class Why { Person, Letters, Approvals, Own, Follow, Reader, Fell, Status, People, Mail, Answer, Otherwise, Listens, Live, LiveDone, LiveAll, Shown, Windows, Alerts, AlertSeen, TourLive } why = Why::Person;
+    enum class Why { Person, Letters, Approvals, Own, Follow, Reader, Fell, Status, People, Mail, Answer, Otherwise, Listens, Live, LiveDone, LiveAll, LiveSet, Config, ConfigOpen, Shown, Windows, Alerts, AlertSeen, TourLive } why = Why::Person;
     std::vector<std::string> wake; ///< whom a letter is for
     bool prose = false;
   };
@@ -503,8 +503,16 @@ private:
     std::int64_t n = 0;
     std::string path, was, now, by, at, state;
   };
+  struct LiveSetting { ///< how it is meant to be: one that its maker gave a name
+    std::string path, name, group, meant, yours, says;
+    bool mine = false; ///< and it is otherwise, by the person's own file
+  };
   struct LiveHere {
     std::string of; ///< which one is looked into
+    std::vector<LiveSetting> settings;
+    std::string settings_words, settings_of; ///< what became of the file; and by what they were asked for
+    std::uint64_t settings_ask = 0;
+    bool settings_old = false; ///< what they were asked for by may be another
     std::vector<LiveValue> fields;
     std::vector<LiveChange> changed;
     std::string seen, words;
@@ -548,11 +556,21 @@ private:
   void set_live(const std::string& path, const std::string& to);
   void end_live(std::int64_t n, bool keep, bool all);
   void live_heard(const Arrival& a, const Asked& asked);
+  void ask_settings();
+  void settings_heard(const Arrival& a);
+  const LiveSetting* live_setting(const std::string& path) const;
+  PageRow live_row(int place, const LiveValue& v, int column, const std::string& name); ///< one value, and under the chosen one what can be done with it
+  /// `config garden`, `config garden letters`, `config garden open`: whether that is about an application, and is asked.
+  bool config_of(const std::string& what);
+  std::string _config_of; ///< that, until it is known how the session is asked
+  void ask_config();
+  void config_heard(const Arrival& a, const Asked& asked);
   const LiveValue* live_value(const std::string& path) const;
   const LiveValue* live_over(const LiveValue& v) const;
   std::string live_now(const LiveValue& v) const;
   Page living_data(int place);
   bool leave_live(int place, std::function<void()> then);
+  bool live_to_settle() const; ///< something stands changed that is no setting: that is the person's own already
   void look_into(const std::string& name);
   void live_places_changed();
   void step_live(const std::string& path, long long by);

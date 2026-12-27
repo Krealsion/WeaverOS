@@ -150,6 +150,7 @@ decides who may do what. These are asked, typed or shown to you where they are d
 | `.weaveros/config.txt` | Yours: the options above. |
 | `.weaveros/terminal/aliases.txt` | Yours: words of your own for the terminal, and keys for them. [The terminal](terminal.md#aliases) says how a row is written. |
 | `.weaveros/terminal/settings.json` | The terminal's own notes: your name, which agent gets what you write, and where the desk is. `call-me`, `prose-to` and `desk-is` change them. |
+| `.weaveros/session/settings/<name>.txt` | Yours: what you set of an application, a row for each thing. `config <name> open` opens it, and what you save counts at once. |
 | `.weaveros/session/guests.json` | Who may come into the session, each with a secret, and the port of its door. `add` writes it. |
 | `.weaveros/session/session.args` | More words for the session's program, one a row, for who builds with it: those that `living-session --help` lists. |
 | `weaveros.local.json` | In a clone: a Loom or a Zengine of your own to build with. It is not there in what is handed out. |

@@ -1,5 +1,5 @@
 # living_add_piece(<name> <sources...> [PARTS <libraries...>] [ASSETS <folder>] [ABOUT <what it is>]
-#                  [SOURCE <where its source is>] [VERSION <x.y>] [NATIVE])
+#                  [SOURCE <where its source is>] [VERSION <x.y>] [NATIVE] [FIRM])
 #
 # A piece for the living session: a zengine game (a GameState and ZEN_GAME) built as a weave
 # library, `<name>`, that the session loads and shows in a window of its own. Its assets are
@@ -8,6 +8,10 @@
 #
 # PARTS are static and interface libraries it stands on, made before it. The native piece links them, and the boxed
 # one takes the sources of them and of what they link. The global property LIVING_PIECE_PARTS says that this is known.
+#
+# Where `options.json` lies among its assets, what can be set of it stands there, in the form of WeaverOS's own kit/options.json. Then
+# `#include <settings.hpp>` has a struct Settings with each of them by its name (piece_settings.cmake). The piece keeps one, called
+# `settings`, and its person can change it while it runs. FIRM has them as constants: for one that is settled.
 #
 # `<name>-zip` is made with it, and built only when it is asked for: the piece as it is handed to
 # somebody who builds nothing, `<build>/pieces/<name>.zip`, which `take` in the terminal puts in
@@ -35,19 +39,28 @@ function(living_add_native name)
 endfunction()
 
 function(living_add_piece name)
-  cmake_parse_arguments(PARSE_ARGV 1 piece "NATIVE" "ASSETS;ABOUT;SOURCE;VERSION" "PARTS")
+  cmake_parse_arguments(PARSE_ARGV 1 piece "NATIVE;FIRM" "ASSETS;ABOUT;SOURCE;VERSION" "PARTS")
   if(NOT piece_VERSION)
     set(piece_VERSION "${PROJECT_VERSION}") # of the project that makes it
+  endif()
+  if(NOT piece_ASSETS)
+    set(piece_ASSETS "${CMAKE_CURRENT_SOURCE_DIR}/assets")
+  endif()
+  cmake_path(ABSOLUTE_PATH piece_ASSETS NORMALIZE)
+  get_property(scripts GLOBAL PROPERTY LIVING_PIECE_SCRIPTS)
+  if(EXISTS "${piece_ASSETS}/options.json")
+    set(made "${CMAKE_BINARY_DIR}/pieces/${name}-settings")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${piece_ASSETS}/options.json" "${scripts}/piece_settings.cmake")
+    execute_process(COMMAND "${CMAKE_COMMAND}" "-DFROM=${piece_ASSETS}/options.json" "-DTO=${made}/settings.hpp" "-DFIRM=${piece_FIRM}" -P "${scripts}/piece_settings.cmake" COMMAND_ERROR_IS_FATAL ANY)
+    add_library(${name}-settings INTERFACE)
+    target_include_directories(${name}-settings INTERFACE "${made}")
+    list(APPEND piece_PARTS ${name}-settings)
   endif()
   if(LIVING_BOX_ALONE) # box.toolchain.cmake
     add_custom_target(${name}) # the boxed one, which living_box below makes: there is no compiler here for another
   else()
     living_add_native(${name} ${piece_UNPARSED_ARGUMENTS} PARTS ${piece_PARTS})
   endif()
-  if(NOT piece_ASSETS)
-    set(piece_ASSETS "${CMAKE_CURRENT_SOURCE_DIR}/assets")
-  endif()
-  get_property(scripts GLOBAL PROPERTY LIVING_PIECE_SCRIPTS)
   get_property(version GLOBAL PROPERTY LIVING_PIECE_VERSION)
   set(library "")
   if(NOT LIVING_BOX_ALONE AND (piece_NATIVE OR NOT LIVING_WASI_SDK))

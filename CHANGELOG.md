@@ -10,6 +10,7 @@ How a row is written stands in [Contributing](CONTRIBUTING.md#say-what-is-new).
 - **A tour of the house shows you around in seven rooms.** Type `tour`. It takes ten minutes, with one game all the way through.
 - **In `F4` a click on a thing lists its colours, and changes them there alone.** `e` has a colour everywhere instead. The top row and the bar at the foot have theirs, too.
 - **`trust` lets an application out of its box.** You are asked first, it is for that version alone, and `trust <name> back` puts it into its box again. It is for one that brought such a build along.
+- **An application can have settings, and what you set is yours.** `live <name>` shows first how it is meant to be, and then how far it has come. What you set outlives each new version, and you can hand it on as a small file, or lay somebody else's on yours.
 - **`make --watch` has what you save in the open window, a second or two later.** A mistake stands at the foot of that window, with its row.
 
 ### Better

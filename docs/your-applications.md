@@ -124,6 +124,16 @@ That is worth thinking about. **Out of its box it can do on this PC whatever you
 
 Its title says `out of its box` for as long as that is so. An application that came as a program alone has no box, and says so when it is put in.
 
+**What you set of it stays yours.** Where the newer version has no such thing any more, or it is of another kind, that row is set aside in your file with why, and `live` says so. Nothing of it is lost, and
+what the newer one brings besides is as its maker meant it.
+
+## Set it as you like
+
+`live garden` shows first what its maker lets you set: how fast it grows, how large its letters are. Change one, and the garden has it at once. It is yours from then on, `b` brings back what was meant, and
+`config garden open` opens the file in which all of it stands. What an application does not name there cannot be set.
+
+`live garden give spring` makes a small file of what you set, to hand on. Whoever drops it on the window of their garden has it so too. [The terminal's page](terminal.md#live) has the keys.
+
 ## Look inside while it runs
 
 `live garden` shows what it keeps, by name, as it changes: how many cans, which plants. You can take hold of a value there and make it another, and take that back with one key. [The terminal's page](terminal.md#live) has

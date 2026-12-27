@@ -46,11 +46,11 @@ enum class When : std::uint8_t {
 enum class Asked : std::uint8_t { first, on_the_way, otherwise };
 
 enum class Rule : std::uint8_t {
-  drop, shut_down, change_live, end_live, back_as_it_was, get_an_address, hold, open_root, lift, presses,
+  drop, shut_down, change_live, end_live, give_settings, lay_settings, back_as_it_was, get_an_address, hold, open_root, lift, presses,
   load_elsewhere, reload_elsewhere, load_weave_elsewhere, hand_over_elsewhere, take_elsewhere,
   load_no_library, reload_no_library, load_weave_no_library, hand_over_no_library, move_from_another_account,
   trust, move_now, hand_over_to_itself, take_other_files, load_other_files, take_what_was_refused,
-  look_live, move_theirs, take_last_place, get_last_place, look_text, change_text, keep_text
+  look_live, look_settings, move_theirs, take_last_place, get_last_place, look_text, change_text, keep_text
 };
 
 struct Row {
@@ -85,6 +85,12 @@ inline constexpr Row rows[] = {
     {Rule::keep_text, "living.KeepText", When::always, Who::person, Asked::first,
      "make the next version of an application out of its text",
      "only a person makes the next version of an application out of its text"},
+    {Rule::give_settings, "living.GiveSettings", When::always, Who::person, Asked::first,
+     "hand on what somebody set of an application",
+     "only a person hands on what they set of an application"},
+    {Rule::lay_settings, "living.LaySettings", When::always, Who::person, Asked::first,
+     "lay such a file on an application",
+     "only a person lays a file of settings on an application. Tell them where it is, with `post`"},
     {Rule::back_as_it_was, "living.Back", When::as_it_was, Who::person, Asked::first,
      "go back to an older version with what was kept back then",
      "--as-it-was puts what was done since then aside, so a person of this session says it. Ask them, with `post`; without it, `back` is anybody's"},
@@ -160,6 +166,9 @@ inline constexpr Row rows[] = {
     {Rule::look_live, "living.LookLive", When::what_it_holds, Who::person, Asked::otherwise,
      "see what stands in what an application keeps",
      "the names of what it keeps, and of which kind each is"},
+    {Rule::look_settings, "living.LookSettings", When::what_it_holds, Who::person, Asked::otherwise,
+     "see what somebody set of an application",
+     "what can be set of it, and what its maker meant"},
     {Rule::move_theirs, "living.Move", When::what_it_holds, Who::person, Asked::otherwise,
      "see which rows of their own files name a folder",
      "that there are some"},

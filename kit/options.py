@@ -30,6 +30,33 @@ from system import WINDOWS  # noqa: E402
 with open(os.path.join(HERE, "options.json"), encoding="utf-8") as _f:
     LIST = json.load(_f)
 OPTIONS = {o["name"]: o for o in LIST["options"]}
+
+
+class Those:
+    """The options of an application, from its own `options.json`, in the same form; `Those()` are WeaverOS's own."""
+
+    def __init__(self, of="", file=""):
+        self.of, list_ = of, LIST
+        if file:
+            with open(file, encoding="utf-8") as f:
+                list_ = json.load(f)
+        self.groups = list(list_.get("groups", []))
+        ids = {g["id"] for g in self.groups}
+        self.options = {}
+        for o in list_["options"]:
+            is_ = o["value"]
+            words = ("yes" if is_ else "no") if isinstance(is_, bool) else _plain(is_) if isinstance(is_, (int, float)) else is_
+            self.options[o["name"]] = dict({"says": "", "counts": "at once"}, **dict(o, value=words, group=o["group"] if o.get("group") in ids else "others"))
+        if any(o["group"] == "others" for o in self.options.values()):
+            self.groups.append({"id": "others", "title": "And besides" if self.groups else "How it is meant to be"})
+        self.title, self.word = of or "WeaverOS", "config " + of if of else "config"
+
+
+def _plain(n):
+    out = ("%.6f" % n).rstrip("0").rstrip(".")
+    return "0" if out == "-0" else out
+
+
 ITSELF, FILE, ENVIRONMENT, SWITCH = range(4)
 _BLANK = " \t\r"
 
@@ -77,8 +104,8 @@ def _nearest(said, among):
     return best
 
 
-def _perhaps(near):
-    return ". `config` lists them" if not near else ". `%s` perhaps?" % near
+def _perhaps(near, word="config"):
+    return ". `%s` lists them" % word if not near else ". `%s` perhaps?" % near
 
 
 _KEYS = {"ctrl": "Ctrl", "control": "Ctrl", "alt": "Alt", "shift": "Shift", "win": "Win", "windows": "Win"}
@@ -125,6 +152,19 @@ def _fits(o, said, folder=""):
             return None, "it wants a whole number from %d to %d" % (o["least"], o["most"])
         n = int(said) if len(said) < 17 else o["most"] + 1
         return (str(n), "") if o["least"] <= n <= o["most"] else (None, "it goes from %d to %d" % (o["least"], o["most"]))
+    if kind == "number":
+        ends = (_plain(o["least"]), _plain(o["most"]))
+        if "." not in said and "," in said.lstrip("+-") and said:
+            return None, "it wants a number from %s to %s, with a point in it and no comma" % ends
+        digits = said[1:] if said[0] in "+-" else said
+        if len(digits) > 15 or not re.fullmatch(r"[0-9]+\.?[0-9]*|\.[0-9]+", digits):
+            return None, "it wants a number from %s to %s" % ends
+        n = float(digits) * (-1 if said[0] == "-" else 1)
+        return (_plain(n), "") if o["least"] <= n <= o["most"] else (None, "it goes from %s to %s" % ends)
+    if kind == "colour":
+        s = _small(said).removeprefix("#")
+        s = "".join(c * 2 for c in s) if len(s) == 3 else s
+        return ("#" + s, "") if re.fullmatch("[0-9a-f]{6}", s) else (None, "it wants a colour, as #f2b84b: two digits each for red, green and blue")
     if kind in ("choice", "theme"):
         all_ = themes(o, folder) if kind == "theme" else o["one_of"]
         name = said[:-6] if kind == "theme" and _small(said).endswith(".theme") else said
@@ -154,11 +194,14 @@ def _value_in(after):
             return s, False
         rest = s[end + 1:].strip(_BLANK)
         return (s[1:end] if not rest or rest[0] == "#" else s), True
-    return re.split(r"(?:^|(?<=[ \t]))#", s, maxsplit=1)[0].strip(_BLANK), True
+    # "#f2b84b" is a colour; "# as before" is a remark.
+    colour = re.match(r"#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})(?=[ \t]|$)", s)
+    front = colour[0] if colour else ""
+    return (front + re.split(r"(?:^|(?<=[ \t]))#" if not front else r"(?<=[ \t])#", s[len(front):], maxsplit=1)[0]).strip(_BLANK), True
 
 
 def _written(value):
-    plain = value == value.strip(_BLANK) and "#" not in value and value[:1] not in ('"', "'")
+    plain = value == value.strip(_BLANK) and ("#" not in value or re.fullmatch("#[0-9a-f]{6}", value) is not None) and value[:1] not in ('"', "'")
     return value if not value or plain else '"%s"' % value if '"' not in value else "'%s'" % value
 
 
@@ -169,7 +212,8 @@ def _row_of(name, value):
 def about(o):
     """What may stand there, and when it counts: "From 10 to 40. Counts at once."""
     kind, on = o["kind"], o.get("on")
-    out = {"whole": "From %s to %s. " % (o.get("least"), o.get("most")), "yes-no": "yes or no. ", "folder": "The whole path of a folder. "}.get(kind, "")
+    from_to = "From %s to %s. " % (o.get("least"), o.get("most"))
+    out = {"whole": from_to, "number": from_to, "colour": "A colour, as #f2b84b. ", "yes-no": "yes or no. ", "folder": "The whole path of a folder. "}.get(kind, "")
     if kind == "choice":
         out = ", ".join(o["one_of"][:-1]) + " or " + o["one_of"][-1] + ". "
     if kind == "theme":
@@ -206,17 +250,20 @@ def _text(data):
 class Options:
     """What a file says, and what goes before it."""
 
-    def __init__(self, file=None, switches=(), environment=None):
-        environment = os.environ if environment is None else environment
+    def __init__(self, file=None, switches=(), environment=None, those=None):
+        """`those`: an application's (Those). Nothing in the environment and no switch goes before its file."""
+        self.those = those or Those()
+        environment = {} if self.those.of else os.environ if environment is None else environment
         self.file = path() if file is None else file
         self.there = bool(self.file) and os.path.exists(self.file)
-        self.values = {n: (o["value"], ITSELF, 0) for n, o in OPTIONS.items()}
+        self.values = {n: (o["value"], ITSELF, 0) for n, o in self.those.options.items()}
         self.troubles, self.hints = [], []  # (row, words); row 0: it is about no row
         self._in_file, self._behind, self.not_understood = set(), {}, []
+        self.shows_all = False  # it has rows of a list that shows all of them, behind a #
         if self.there:
             self._read()
         self.in_file = dict(self.values)  # what the file says, also where something else goes before it
-        for name in OPTIONS:
+        for name in self.those.options:
             word = "WEAVEROS_SET_" + name.upper()
             if environment.get(word):
                 self._set(name, environment[word], ENVIRONMENT, word + " in the environment")
@@ -225,8 +272,8 @@ class Options:
             name = _name_in(name)
             if not eq:
                 self.troubles.append((0, "--set %s: it wants `--set name=value`" % each))
-            elif name not in OPTIONS:
-                self.troubles.append((0, "--set %s: there is no option `%s`%s" % (each, name, _perhaps(_nearest(name, OPTIONS)))))
+            elif name not in self.those.options:
+                self.troubles.append((0, "--set %s: there is no option `%s`%s" % (each, name, _perhaps(_nearest(name, self.those.options)))))
             else:
                 self._set(name, said, SWITCH, "--set " + each)
 
@@ -234,7 +281,7 @@ class Options:
         return os.path.join(os.path.dirname(self.file), "themes") if self.file else ""
 
     def _set(self, name, said, source, by):
-        value, wrong = _fits(OPTIONS[name], said.strip(_BLANK), self._themes())
+        value, wrong = _fits(self.those.options[name], said.strip(_BLANK), self._themes())
         if value is not None:
             self.values[name] = (value, source, 0)
         else:
@@ -250,7 +297,7 @@ class Options:
             return self.troubles.append((0, "it cannot be read, so nothing in it counts"))
         for n, (raw, words) in enumerate(_text(data), 1):
             self._row(n, raw, words)
-        for name, o in OPTIONS.items():
+        for name, o in self.those.options.items():
             if name in self._behind and self.values[name][1] == ITSELF:
                 self.hints.append(self._behind[name])
             on = o.get("on")
@@ -271,10 +318,11 @@ class Options:
         s = words.lstrip("# \t").strip(_BLANK) if off else words
         left, eq, right = s.partition("=")
         name = _name_in(left if eq else re.split("[ \t:]", s, maxsplit=1)[0])
-        o = OPTIONS.get(name)
+        o = self.those.options.get(name)
         if off:  # most of these are sentences
             if o and eq:
                 self._in_file.add(name)
+                self.shows_all = True
                 value, closed = _value_in(right)
                 fits = _fits(o, value, self._themes())[0]
                 if closed and (value if fits is None else fits) != o["value"]:
@@ -287,7 +335,7 @@ class Options:
             value = re.sub("^[ \t:]+", "", s[len(re.split("[ \t:]", s, maxsplit=1)[0]):]).strip(_BLANK)
             return wrong("there is no = in it: %s perhaps? %s counts meanwhile" % (_quoted(name + " = " + (value or o["value"])), self.values[name][0]))
         if not o:
-            return wrong("there is no option " + _quoted(name) + _perhaps(_nearest(name, OPTIONS)))
+            return wrong("there is no option " + _quoted(name) + _perhaps(_nearest(name, self.those.options), self.those.word))
         self._in_file.add(name)
         value, closed = _value_in(right)
         fits, why = _fits(o, value, self._themes()) if closed else (None, "the quote at its beginning has none at its end")
@@ -300,8 +348,8 @@ class Options:
 
     def value(self, name):
         """As Python has it: True or False, a whole number, or words."""
-        said, kind = self.values[name][0], OPTIONS[name]["kind"]
-        return said == "yes" if kind == "yes-no" else int(said) if kind == "whole" else said
+        said, kind = self.values[name][0], self.those.options[name]["kind"]
+        return said == "yes" if kind == "yes-no" else int(said) if kind == "whole" else float(said) if kind == "number" else said
 
     def sentence(self, said):
         row, words = said
@@ -310,7 +358,9 @@ class Options:
 
     def newer(self):
         """The options that are not in the file, not even behind a #: they came after it was made."""
-        return [n for n in OPTIONS if self.there and n not in self._in_file]
+        if self.those.of and not self.shows_all:
+            return []  # an application's may have what was set alone
+        return [n for n in self.those.options if self.there and n not in self._in_file]
 
     def _source(self, name):
         _, source, row = self.values[name]
@@ -319,50 +369,55 @@ class Options:
     def shown(self, what=""):
         """All of it, or a group, or all about one."""
         wanted, group = _name_in(what), ""
+        those, word = self.those, self.those.word
         if wanted:
+            if "=" in what and those.of:
+                return "`live %s` changes it while it runs. Or `%s open` opens your file: write %s there, with no # in front of it, and save." % (those.of, word, _quoted(what.strip(_BLANK)))
             if "=" in what:
-                return "No program writes into your file. `config open` opens it: write %s there, with no # in front of it, and save." % _quoted(what.strip(_BLANK))
-            if wanted in OPTIONS:
-                o, said, source = OPTIONS[wanted], self.values[wanted][0], self._source(wanted)
+                return "No program writes into your file. `%s open` opens it: write %s there, with no # in front of it, and save." % (word, _quoted(what.strip(_BLANK)))
+            if wanted in those.options:
+                o, said, source = those.options[wanted], self.values[wanted][0], self._source(wanted)
                 return (_row_of(wanted, said) + (", by %s. By itself it is %s.\n" % (source, o["value"] or "nothing") if source else ", as it is by itself.\n") + _broken(o["says"], "  ") + "  " + about(o) +
-                        "\n  It is set in your file, %s, by a row such as `%s`.\n  WEAVEROS_SET_%s in the environment goes before the file, and `weaveros --set %s=...` before both." % (
-                            self.file, _row_of(wanted, o["value"] or "..."), wanted.upper(), wanted))
-            for g in LIST["groups"]:
+                        "\n  It is set in your file, %s, by a row such as `%s`." % (self.file, _row_of(wanted, o["value"] or "...")) +
+                        ("" if those.of else "\n  WEAVEROS_SET_%s in the environment goes before the file, and `weaveros --set %s=...` before both." % (wanted.upper(), wanted)))
+            for g in those.groups:
                 if wanted in (g["id"], _name_in(g["title"])):
                     group = g["id"]
             if not group:
-                near = _nearest(wanted, [*OPTIONS, "open", "renew"])
-                near = "config " + near if near in ("open", "renew") else near
-                return "There is no option %s.%s" % (_quoted(what.strip(_BLANK)), " `%s` perhaps?" % near if near else " `config` lists them.")
-        out = "What you can set in WeaverOS. Your file is " + self.file + ("; `config open` opens it, and `config letters` says more of one." if self.there else ", which is not there yet: `config open` makes it.") + "\n"
-        for g in LIST["groups"]:
+                near = _nearest(wanted, [*those.options, "open"] + ([] if those.of else ["renew"]))
+                near = word + " " + near if near in ("open", "renew") else near
+                return "There is no option %s.%s" % (_quoted(what.strip(_BLANK)), " `%s` perhaps?" % near if near else " `%s` lists them." % word)
+        out = ("What you can set in " + those.title + ". Your file is " + self.file +
+               ("; `%s open` opens it, and `%s %s` says more of one." % (word, word, next(iter(those.options), "...")) if self.there else ", which is not there yet: `%s open` makes it." % word) + "\n")
+        for g in those.groups:
             if group in ("", g["id"]):
                 out += "\n" + g["title"] + "\n"
-                for n, o in OPTIONS.items():
+                for n, o in those.options.items():
                     if o["group"] == g["id"]:
                         out += "  %-30s %-20s %s\n" % (_row_of(n, self.values[n][0]), self._source(n), re.split(r"(?<=\.) ", o["says"], maxsplit=1)[0])
         for title, said in (("Wrong", self.troubles), ("Perhaps not meant so", self.hints)):
             if said:
                 out += "\n" + title + ":\n" + "".join("  " + self.sentence(each) + "\n" for each in said)
         if self.newer():
-            out += "\nNot in your file yet, as they are newer than it: " + ", ".join(self.newer()) + ". `config renew` makes it anew with everything that you set in it, and keeps the old one beside it.\n"
+            out += "\nNot in your file yet, as they are newer than it: " + ", ".join(self.newer()) + ". `" + word + " renew` makes it anew with everything that you set in it, and keeps the old one beside it.\n"
         return out[:-1]
 
     def made_anew(self):
         """The file with all that this one sets, for one that was made before there were some of the options."""
-        return made({n: v for n, (v, _, row) in self.in_file.items() if row}, self.not_understood)
+        return made({n: v for n, (v, _, row) in self.in_file.items() if row}, self.not_understood, self.those)
 
 
-def made(said=None, not_understood=()):
+def made(said=None, not_understood=(), those=None):
     """The file as it is made: every option with its sentence, behind a #, but for those in `said`."""
-    out = ("# What you can set in WeaverOS.\n#\n"
+    those = those or Those()
+    out = ("# What you can set in " + those.title + ".\n#\n"
            "# A row with a # in front of it does nothing: it shows what counts as long as you say nothing else.\n"
            "# To set something, take the # in front of its row away, write your own value after the =, and save.\n"
            "# When a row is wrong, WeaverOS tells you which, and goes on as if it were not there.\n#\n"
-           "# `config` in the terminal says what counts now, and `config open` opens this file.\n")
-    for g in LIST["groups"]:
+           "# `%s` in the terminal says what counts now, and `%s open` opens this file.\n" % (those.word, those.word))
+    for g in those.groups:
         out += "\n\n# ======== %s ========\n" % g["title"]
-        for n, o in OPTIONS.items():
+        for n, o in those.options.items():
             if o["group"] == g["id"]:
                 out += "\n" + _broken(o["says"], "# ") + "# " + about(o) + "\n" + (_row_of(n, said[n]) if said and n in said else "#" + _row_of(n, o["value"])) + "\n"
     if not_understood:

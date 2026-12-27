@@ -11,7 +11,7 @@ one is a word in its file, which is read and never run:
 - `heavy`: True for one that builds: it takes processors and memory by the handful, so that few of those go side by side.
 - `parts`: {name: {...}}, each run by itself and given to the check as its first word. A part says what is other for it.
 - `needs`: words of run.NEEDS, for what may not be here: "windows", "linux", "box", "ship", "wsl", "x11", "wayland", "desk", "texts",
-  "gnome", "person", "root", "git", "history"; and "nothing" for one that
+  "eyes", "gnome", "person", "root", "git", "history"; and "nothing" for one that
   needs nothing that is built.
 
 A check takes no port, folder or hotkey that it chose: two runs at once would meet on it.

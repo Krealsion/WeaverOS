@@ -572,7 +572,9 @@ class Eyes:
         return self.read[key]
 
     def rows(self, picture, box=None):
-        """The words that stand side by side, as one reads them: [[(word, x, y, wide, tall)]]."""
+        """The words that stand side by side, as one reads them: [[(word, x, y, wide, tall)]]. What stands on another ground begins anew,
+        as a menu that lies over a letter."""
+        ground = lambda x, y: picture.gray(max(0, min(picture.wide - 1, x)), y)  # noqa: E731
         out = []
         for w in sorted(self.words(picture, box), key=lambda w: w[2] + w[4] / 2):
             row = next((r for r in reversed(out[-6:]) if abs(r[0][2] + r[0][4] / 2 - w[2] - w[4] / 2) < 6), None)
@@ -582,7 +584,8 @@ class Eyes:
             row.sort(key=lambda w: w[1])
             cut.append([row[0]])
             for a, b in zip(row, row[1:]):
-                cut[-1].append(b) if b[1] - a[1] - a[3] < 30 else cut.append([b])
+                y = a[2] + a[4] // 2
+                cut[-1].append(b) if b[1] - a[1] - a[3] < 30 and abs(ground(a[1] + a[3] + 2, y) - ground(b[1] - 3, y)) < 5 else cut.append([b])
         return cut
 
     def find(self, words, within=None, last=False, near=None, alone=False, picture=None):

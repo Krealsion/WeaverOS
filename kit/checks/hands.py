@@ -12,7 +12,7 @@ person sees it, and nothing came of it; or when what was typed is not there.
     WEAVEROS_HAND_OTHER={"slip":[0,0]}                             the same rounds by a hand that differs in that alone
     WEAVEROS_HAND_KEEP=<folder>                                    a row for each round, and of one that went wrong its tape and a picture
 """
-CHECK = {"seconds": 90, "limit": 1500, "needs": ["desk"], "parts": {"itself": {"needs": ["nothing"], "limit": 120}, "word": {}, "pull": {}, "sign": {}, "menu": {}, "behind": {}, "twice": {}}}
+CHECK = {"seconds": 90, "limit": 1500, "needs": ["desk", "eyes"], "parts": {"itself": {"needs": ["nothing"], "limit": 120}, "covered": {"seconds": 40, "limit": 300}, "word": {}, "pull": {}, "sign": {}, "menu": {}, "behind": {}, "twice": {}}}
 
 import json
 import math
@@ -308,7 +308,29 @@ def walks():
         # Slower than that it is two clicks, in any program: that is the hand's.
         return ok, did, soon and inside(title, a) and inside(title, b), inside(title, c) and inside(title, d), "nothing" + ("" if soon else ", and it took %d ms" % (did.when[2] - did.when[0])) if p.order() == before else p.t.shows()["back"]
 
-    return Walk, {"word": word, "pull": pull, "sign": sign, "menu": menu, "behind": behind, "twice": twice}
+    def covered(p, t):
+        """The hand knows what is on the picture, and no more: beside it, what a check knows that asks the program."""
+        p.s.guest("post", "joshua", "Far along in this row there is one more of them: `who grace`.", who="vision"), p.s.guest("post", "joshua", "Then `status`.", who="vision")
+        time.sleep(0.8)
+        h = Hand(t, "steady", 1)
+        inner = h.eyes.place(h.sees("You", within=TITLES))
+        p.that("(a command in a row is seen)", h.sees("who grace", within=inner))
+        h.clicks(h.sees("status", last=True, within=inner), button=3)
+        h.sees("Run it", alone=True)
+        knows = [x for x in t.shows()["things"] if x[1] == "who grace"]
+        p.that("under a menu it is not seen, and the program says all the same where it is", h.eyes.find("who grace", within=inner) is None and knows, (h.eyes.says(inner)[-300:], knows))
+        row, real = h.eyes.find("Copy it", alone=True), h.eyes.still
+        h.eyes.still = lambda spot: (t.key(apart.ESCAPE), time.sleep(0.3), real(spot))[-1]  # as it is on its way there
+        try:
+            did = h.clicks(row)
+            p.that("what goes away while the hand is on its way is not pressed", False, did)
+        except hand.Unseen:
+            p.that("what goes away while the hand is on its way is not pressed", not h.did[-1].downs, h.did[-1])
+        h.eyes.still = real
+        p.that("and once nothing lies over it, it is seen again", h.sees("who grace", within=inner))
+        p.that("what is nowhere is not seen", h.eyes.find("who nobody") is None)
+
+    return Walk, {"covered": covered, "word": word, "pull": pull, "sign": sign, "menu": menu, "behind": behind, "twice": twice}
 
 
 def tried(name):
@@ -318,6 +340,9 @@ def tried(name):
     p.margins = []
     try:
         t, eyes = p.up(), None
+        if name == "covered":
+            does(p, t)
+            return p.done()
         for who in (os.environ.get("WEAVEROS_HANDS") or "perfect,steady,hurried,unsure").split(","):
             rows = []
             for seed in rounds() if who != "perfect" else [1]:

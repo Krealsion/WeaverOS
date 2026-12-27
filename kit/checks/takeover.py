@@ -30,6 +30,8 @@ import json
 import os
 import random
 import secrets
+import shutil
+import signal
 import subprocess
 import sys
 import threading
@@ -74,7 +76,21 @@ def parents():
             all_[e.pid] = (e.parent, e.file)
             more = k.Process32NextW(snap, C.byref(e))
         k.CloseHandle(snap)
-        look = lambda pid: all_.get(pid)  # noqa: E731
+
+        def began(pid):
+            k.OpenProcess.restype = W.HANDLE
+            h, times = k.OpenProcess(0x1000, False, pid), [W.FILETIME() for _ in range(4)]
+            if not h:
+                return 0
+            k.GetProcessTimes(W.HANDLE(h), *map(C.byref, times)), k.CloseHandle(h)
+            return times[0].dwHighDateTime << 32 | times[0].dwLowDateTime
+
+        def look(pid):
+            """The parent that is said may have ended long ago, and its number be another's now: that one began later than its child."""
+            parent, name = all_.get(pid, (0, ""))
+            if name.lower() == "explorer.exe" or parent and began(parent) > (began(pid) or 1 << 64):
+                parent = 0  # the desktop itself, or nobody that is still there
+            return (parent, name) if name else None
     else:
         def look(pid):
             try:
@@ -84,7 +100,7 @@ def parents():
                 return None
             return int(said.rsplit(")", 1)[1].split()[1]), said.split("(", 1)[1].rsplit(")", 1)[0]
     out, at, seen = [], look(os.getpid()), set()
-    while at and at[0] not in seen and at[0] > 0:
+    while at and at[0] > 0 and at[0] not in seen:
         seen.add(at[0])
         pid, at = at[0], look(at[0])
         if at:
@@ -114,7 +130,10 @@ class X11Screen:
     def __init__(self):
         import ctypes as C
         self.C, self.env = C, dict(os.environ)
-        C.CDLL("libX11.so.6").XInitThreads()  # one of them listens
+        x = C.CDLL("libX11.so.6")
+        x.XInitThreads()  # one of them listens
+        self.calm = C.CFUNCTYPE(C.c_int, C.c_void_p, C.c_void_p)(lambda d, e: 0)
+        x.XSetErrorHandler(self.calm)  # a window that went away meanwhile is no reason to end here, with a button down
         if os.environ.get("WAYLAND_DISPLAY") or not os.environ.get("DISPLAY"):
             raise Stopped("under Wayland no program can move the pointer, and that is good: this goes on X11 alone")
         self.body = X11Body(self, as_program=True)
@@ -588,6 +607,7 @@ class Trial:
     def end(self):
         self.closes()
         self.s.stop()
+        shutil.rmtree(self.data, ignore_errors=True)
 
 
 def says(steps):
@@ -599,9 +619,11 @@ It opens a WeaverOS of its own, with nothing of yours in it, and works in that w
     for i, (words, _, _) in enumerate(steps):
         print("  %d. %s" % (i + 1, words))
     print("""
+Before you say yes: save what you are writing, and put your own WeaverOS out of the way, as it may lie over this one.
+
 It ends at once when you move the mouse, press a button or press any key. It stops by itself when another window comes to the front or
 the screen is locked. After it your pointer and your window are back where they were. Your clipboard, your files, your WeaverOS and what
-is in your other windows it never touches. Save what you are writing all the same, and leave the mouse alone while it goes.
+is in your other windows it never touches. Leave the mouse alone while it goes, and do not lean on the table.
 """)
 
 
@@ -648,6 +670,16 @@ def goes(screen, folder, who="steady", seed=1, steps=None):
     """All of it, from the count down to the page. Whatever happens, the last lines of this are done."""
     guard, trial, rows, end, was = Guard(screen), None, [], "", screen.before()
     steps = steps or walk()
+
+    def ends(*_):
+        raise Stopped("its terminal was closed, or somebody ended it")
+    for name in ("SIGTERM", "SIGHUP", "SIGBREAK"):
+        if hasattr(signal, name):
+            signal.signal(getattr(signal, name), ends)
+    if WINDOWS:  # its console is closed: Windows gives it five seconds, and what the hand holds down comes up in the first moment
+        import ctypes
+        closing = ctypes.WINFUNCTYPE(ctypes.c_int, ctypes.c_uint)(lambda what: (guard.since > time.monotonic() or guard.touched(), 0)[1])
+        ctypes.WinDLL("kernel32").SetConsoleCtrlHandler(closing, True)
     try:
         counts(guard)
         trial = Trial()
@@ -686,6 +718,8 @@ def goes(screen, folder, who="steady", seed=1, steps=None):
         end = "It stopped: %s." % e
     except KeyboardInterrupt:
         end = "It stopped: you pressed Ctrl+C."
+    except Exception as e:  # noqa: BLE001 - whatever it is, what follows has to be done
+        end = "It stopped: something in it broke, %s: %s" % (type(e).__name__, e)
     finally:
         screen.at_once = None
         guard.lets_go()

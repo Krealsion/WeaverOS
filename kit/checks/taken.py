@@ -3,7 +3,7 @@ display's own mouse and keyboard, and what a program sends is marked as a progra
 what it says, that a person's key or movement ends it at once, that it stops when something else is in front or lies over the place,
 and that all is as it was afterwards.
 """
-CHECK = {"seconds": 90, "limit": 900, "needs": ["linux", "x11"], "parts": {"begun": {}, "whole": {}, "stopped": {}, "others": {}}}
+CHECK = {"seconds": 90, "limit": 900, "needs": ["linux", "x11", "eyes"], "parts": {"begun": {}, "whole": {}, "stopped": {}, "others": {}}}
 
 import ctypes as C
 import json
@@ -72,6 +72,11 @@ class Table(own.Check):
         out = [self.d.ask("xinput", "query-state", name) for name in ("Virtual core XTEST pointer", "Virtual core XTEST keyboard", "Xvfb mouse", "Xvfb keyboard")]
         return re.findall(r"(?:button|key)\[\d+\]=down", " ".join(out))
 
+    def stands(self):
+        """The hand has the button down, and has not moved for a while."""
+        at = self.at()
+        return self.down() and not time.sleep(0.12) and self.at() == at and bool(self.down())
+
     # -- the takeover, in a terminal that nobody's program began --
 
     def begins(self, *words, as_child=False, **env):
@@ -113,7 +118,9 @@ class Table(own.Check):
 
     def sees(self, words, seconds=20, going=False):
         """`going`: since it goes. Before that it has said all of its steps once."""
-        return bool(own.until(lambda: words in (self.says() if not going else (self.says().split("It goes.") + [""])[1]), seconds, 0.02))
+        there = lambda: words in (self.says() if not going else (self.says().split("It goes.") + [""])[1])  # noqa: E731
+        own.until(lambda: there() or not self.runs(), seconds, 0.02)
+        return there()
 
     def runs(self):
         try:
@@ -228,8 +235,10 @@ def stopped(p):
     """The person's own mouse and keyboard, at moments in which most could go wrong."""
     for what, step, when, does in (
             ("a movement while it pulls a place, with the button down", "  5. pull", lambda: p.down() and not time.sleep(0.4), lambda: p.moves(800, 500)),
+            ("a movement while it stands and reads, with the button down", "  5. pull", p.stands, lambda: p.moves(800, 500)),
             ("a key while it types", "  2. press Ctrl+F", lambda: p.down(), lambda: p.presses("a")),
             ("a movement by one pixel while it goes to a title", "  7. make", lambda: p.at() != p.began, lambda: p.moves(p.at()[0] + 1, p.at()[1])),
+            ("its terminal closed while the button is down", "  5. pull", lambda: p.down(), lambda: os.kill(p.pid, signal.SIGHUP)),
             ("a button of the mouse", "  4. open", lambda: p.at() != p.began, lambda: p.d.by_hand(("mouse", 1, True), ("mouse", 1, False)))):
         p.begins()
         p.word()
@@ -245,12 +254,13 @@ def stopped(p):
         does()
         moment = time.monotonic()
         up = own.until(lambda: not p.down(), 2, 0.002) and time.monotonic() - moment
-        came = p.sees("It stopped: you stopped it", 5, going=True)
+        came = p.sees("It stopped: its terminal was closed" if "terminal" in what else "It stopped: you stopped it", 5, going=True)
         p.ended()
         p.that("%s ends it" % what, came, p.says()[-400:])
         print("        down at that moment: %s; all of it up after %.3f s" % (held, up))
         if "down" in what:
             p.that("(a button was down)", held, held)
+        p.that("%s: what was down is up at once, whatever the hand is at" % what, up < 0.1, up)
         # Where a key of the person's own went is theirs: it ends the takeover, and goes to whatever is in front.
         p.as_it_was(what, was)
 

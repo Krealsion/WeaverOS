@@ -118,7 +118,15 @@ def _programs(*names):
     return "it takes %s: sudo apt install %s" % (", ".join(missing), " ".join(PACKAGES.get(n, n) for n in missing)) if missing else ""
 
 
-PACKAGES = {"wl-copy": "wl-clipboard"}
+PACKAGES = {"wl-copy": "wl-clipboard", "tesseract": "tesseract-ocr", "convert": "imagemagick"}
+
+
+def _eyes():
+    """Something that reads the words on a picture (hand.py): Windows brings it with each language that it is set to."""
+    if not system.WINDOWS:
+        return _programs("tesseract", "convert")
+    there = os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "OCR")
+    return "" if os.path.isdir(there) and any(os.path.isdir(os.path.join(there, n)) for n in os.listdir(there)) else "Windows has no language here whose pictures it can read"
 
 
 def _history():
@@ -136,7 +144,7 @@ def _gnome():
 #: What may not be here, and how it is told: why not, or nothing.
 NEEDS = {"windows": lambda: "" if system.WINDOWS else "it is about Windows, or about what Linux has not yet",
          "linux": lambda: "" if not system.WINDOWS else "it is about Linux", "x11": lambda: _display("x11"), "wayland": lambda: _display("wayland") or _programs("wtype", "wl-copy"),  # after "linux"
-         "desk": _desk, "texts": lambda: _programs("htop", "vim", "less", "nano", "tmux"), "gnome": _gnome,
+         "desk": _desk, "eyes": lambda: _eyes(), "texts": lambda: _programs("htop", "vim", "less", "nano", "tmux"), "gnome": _gnome,
          "box": lambda: built.can("box"), "ship": lambda: built.can("ship"), "wsl": _wsl,
          "root": lambda: "root does it, by `sudo python3 kit/checks/accounts.py`, as it makes three accounts",
          "person": lambda: "a person does it, by `python kit/checks/root_by_hand.py`", "nothing": lambda: "", "git": lambda: _programs("git"), "history": _history}

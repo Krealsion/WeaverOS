@@ -3,6 +3,26 @@
 What is new in WeaverOS, for whoever uses it. `update` in the terminal shows you the rows of this page that you do not have yet.
 How a row is written stands in [Contributing](CONTRIBUTING.md#say-what-is-new).
 
+## Not released yet
+
+### New
+
+- **A tour of the house shows you around in seven rooms.** Type `tour`. It takes ten minutes, with one game all the way through.
+- **In `F4` a click on a thing lists its colours, and changes them there alone.** `e` has a colour everywhere instead. The top row and the bar at the foot have theirs, too.
+- **`trust` lets an application out of its box.** You are asked first, it is for that version alone, and `trust <name> back` puts it into its box again. It is for one that brought such a build along.
+- **`make --watch` has what you save in the open window, a second or two later.** A mistake stands at the foot of that window, with its row.
+
+### Better
+
+- **A newer version of an application that you allowed comes in without a question.** It has to be from the same place, stay in its box, and want nothing more than before.
+- **A theme that you put on stays.** Also when the window opens again.
+- **Building WeaverOS takes about a third less of your processor.**
+
+### Mended
+
+- **What you type right behind a key that opens a place goes where you meant it.** On a busy PC its first letters were lost.
+- **A list stands still when you let go of the key.** It ran on for as long as the PC was behind.
+
 ## 0.1.0, 26 December 2026
 
 ### New

@@ -136,7 +136,8 @@ public:
   bool same_as(const fs::path& copy) const;
   /// All of it, copied into this folder: whole, or not there.
   bool copy_to(const fs::path& to, std::string* why) const;
-  /// What was copied, in the place of what is kept now; the pictures of its window, of which no copy is made, stay. When it
+  /// What was copied, in the place of what is kept now; the pictures of its window, of which no copy is made, stay, and so does what was set aside
+  /// beside its state (`jar.held.refused-...`). When it
   /// cannot be done nothing is changed. It can be done twice, for one that was cut short. `step` is called
   /// before each of its two changes to the disk.
   bool put_back(const fs::path& from, const std::function<void()>& step, std::string* why) const;

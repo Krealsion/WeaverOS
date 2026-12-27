@@ -84,6 +84,7 @@ void Session::not_after_all(const std::string& name, const Aside& aside) {
 
 void Session::has_taken_over(const std::string& name, const Aside& aside) {
   const apps::Copies copies = copies_of(name);
+  if (!aside.another && copies.now()) return; // as it was, with what is still to be said of it
   std::string why;
   if (!copies.now_is({aside.is, {}, 0}, &why)) note(name, "which build it is that keeps something here could not be written down: " + why, true);
   if (aside.is_new) thin_copies(name, aside.is.id);

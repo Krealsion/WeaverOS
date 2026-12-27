@@ -39,6 +39,9 @@ struct Copy {
   std::string set_since;  ///< as in Now, when it was made
 };
 
+/// Whether two builds are one text, played by the same player or by another.
+bool same_text_in(const std::string& a, const std::string& b);
+
 class Copies {
 public:
   /// `step` is called before each change to the disk, as in Folder.
@@ -59,7 +62,8 @@ public:
   bool taken_by(const Build& is, std::string* why, const std::string& set_as_in = {}) const;
 
   std::vector<Copy> all() const; ///< the newest first
-  std::optional<Copy> newest_of(const std::string& build) const;
+  /// `any_player`: of one that is a text it may have been played by another player, as it kept the same names.
+  std::optional<Copy> newest_of(const std::string& build, bool any_player = true) const;
   fs::path in(const std::string& copy) const { return _where / copy / "kept"; } ///< what was kept, laid out as in the home
   /// The state in it, as `held` had it, or nothing.
   std::string state_in(const Copy& copy) const;

@@ -77,10 +77,16 @@ std::vector<Copy> Copies::all() const {
   return out;
 }
 
-std::optional<Copy> Copies::newest_of(const std::string& build) const {
+bool same_text_in(const std::string& a, const std::string& b) {
+  const std::size_t x = a.find('+'), y = b.find('+');
+  return x != std::string::npos && y != std::string::npos && std::string_view(a).substr(x) == std::string_view(b).substr(y);
+}
+
+std::optional<Copy> Copies::newest_of(const std::string& build, bool any_player) const {
   if (build.empty()) return {};
-  for (Copy& each : all())
-    if (each.of.id == build) return std::move(each);
+  std::vector<Copy> row = all();
+  if (const auto it = std::ranges::find(row, build, [](const Copy& each) { return each.of.id; }); it != row.end()) return std::move(*it);
+  if (const auto it = std::ranges::find_if(row, [&](const Copy& each) { return any_player && same_text_in(each.of.id, build); }); it != row.end()) return std::move(*it);
   return {};
 }
 

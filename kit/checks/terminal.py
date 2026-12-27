@@ -35,7 +35,8 @@ LIB = os.path.splitext(PIECE)[1]
 class Part(trial.Check):
     """What one part needs: a session, and a terminal at which `joshua` sits, a person, whose log vision reads."""
 
-    def __init__(self, name, asking=False, settings=None, up=True):
+    def __init__(self, name, asking=False, settings=None, up=True, screen=None):
+        """`screen`: how large it is on Linux, where each has a display of its own; on Windows it is the PC's."""
         super().__init__()
         if name.endswith("-wayland"):
             os.environ["WEAVEROS_CHECK_ON"] = "wayland"
@@ -49,7 +50,7 @@ class Part(trial.Check):
         os.makedirs(os.path.join(self.data, "terminal", "commands"))
         self.write("settings.json", json.dumps(settings if settings is not None else {
             "name": "joshua", "prose_to": "vision", "hotkey": own.hotkey()}))
-        self.desktop = apart.Desktop("weaveros-%s-%d" % (name, os.getpid()))
+        self.desktop = apart.Desktop("weaveros-%s-%d" % (name, os.getpid()), **({"size": screen} if screen and not system.WINDOWS else {}))
         self.t = apart.Seat(PROGRAM, self.data, self.home, self.desktop)
 
     def guests(self, more):

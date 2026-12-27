@@ -253,7 +253,7 @@ def keys(p):
     p.that("Tab goes from one to the next, and round again", [x[0].split("\n")[0] for x in seen] == ["who ada", "status", "apps", "who ada"], seen)
     # As fast as they come: none is lost while the page is built anew. Each has a picture of its own, and they go round three times: only
     # the key behind them says that all are through.
-    both = lambda key: [(2, "%d 1 0 0" % key), (2, "%d 0 0 0" % key)]  # noqa: E731
+    both = lambda key: [(2, "%s 1 0 0" % key), (2, "%s 0 0 0" % key)]  # noqa: E731
     t.at_once(*both(apart.TAB) * 9, *both(END))
     p.that("however fast they come", t.until(lambda: p.page()["on"] == "who ada" and p.sees("And `apps` at its end")), p.page()["on"])
     t.key(apart.TAB, apart.SHIFT)
@@ -348,6 +348,11 @@ def finds(p):
     p.that("and Backspace goes back to those that were found", t.until(lambda: "Letters (1 of 5)" in p.says() and "find > river ada|" in p.says()), p.says())
     t.key(ESC)
     p.that("Escape has all of them back", t.until(lambda: "Letters (5)" in p.says() and "find > |" in p.says()), p.says())
+    t.at_once((1, "lantern"), (2, "%s 1 0 0" % apart.ENTER), (2, "%s 0 0 0" % apart.ENTER))
+    p.that("Enter right behind the words, in the same step, opens the one that they leave", t.until(lambda: p.says().startswith("Letter ") and "lantern is lit" in p.says()), p.says()[:300])
+    time.sleep(0.45)
+    t.key(BACKSPACE), t.until(lambda: "find > lantern|" in p.says())
+    t.key(ESC), t.until(lambda: "find > |" in p.says())
     t.send(1, "lantern")
     p.that("one that has it far behind its beginning is shown from there", t.until(lambda: "Letters (1 of 5)" in p.says() and "Its lantern is lit." in p.says() and "It holds." not in p.says()), p.says())
     t.send(1, "s and more")

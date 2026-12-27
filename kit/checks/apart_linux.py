@@ -232,6 +232,22 @@ class Seat:
         else:
             self.type(words, wait=False)
 
+    def at_once(self, *all_):
+        """Several keys and letters, one right behind the other, as `send` takes each: by one program, as fast as a display bears them. On
+        Windows they come in one step of the window (apart.py). Here they are the display's own, and may come in two or three."""
+        if self.desktop.kind != "x11" or any(what == 3 for what, _ in all_):
+            for what, words in all_:
+                self.send(what, words)
+            return
+        line = []
+        for what, words in all_:
+            if what == 1:
+                line += ["type", "--delay", "3", "--args", "1", words]
+            else:
+                code, down = words.split()[:2]
+                line += ["keydown" if down == "1" else "keyup", BY_NUMBER[int(code)] if code.isdigit() else code, "sleep", "0.003"]  # as in `burst`
+        self.d.ask("xdotool", *line)
+
     def type(self, words, wait=True):
         """Words with lines in them are pasted, as nobody types those into one line."""
         if "\n" in words:

@@ -249,7 +249,7 @@ class Seat(terminal.Part):
     """A person at the terminal, with one application that is a text and one that is none."""
 
     def __init__(self, name):
-        super().__init__(name)
+        super().__init__(name, screen="1920x1080")  # on a smaller one the second row in Status is under its edge
         for called, text in (("answers", FIRST), ("plain", None)):
             self.s.guest("take", make(os.path.join(self.data, "zips"), called, text), who="joshua")
         self.that("both are here", until(lambda: self.s.runs("answers") and self.s.runs("plain"), 10), self.s.guest("status"))

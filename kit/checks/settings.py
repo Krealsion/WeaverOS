@@ -465,8 +465,7 @@ def seat(name):
 
 def place(p):
     """The two parts in the terminal: how it is meant to be, and how far it has come."""
-    import apart
-    from live import RIGHT, LEFT
+    from live import RIGHT, LEFT, apart
     t = p.open()
     all_ = p.words()
     p.that("first how it is meant to be, by its maker's groups, then how far it has come", 0 < all_.find("How it is meant to be") < all_.find("How it grows") < all_.find("grows_in") < all_.find("How it looks") < all_.find("grass") < all_.find("How far it has come") < all_.find("count  "), all_)

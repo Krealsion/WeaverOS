@@ -27,6 +27,7 @@ namespace {
 constexpr const char* its_text = "the text";
 constexpr const char* its_file = "assets/application.txt";
 constexpr const char* where_from = "assets/made-from.json";
+constexpr const char* its_options = "assets/options.json";
 constexpr std::size_t most_of_a_text = 256 << 10;
 constexpr double aside_again = 60'000;     ///< what it keeps is set aside again so long after the last time, while its text is changed
 constexpr double tried_for = 3000;        ///< how long after a change a fall is taken for its doing, in milliseconds
@@ -55,10 +56,13 @@ std::optional<Session::TextThatRuns> Session::text_that_runs(const Piece& p) con
   return out;
 }
 
+/// Whether that is the text among its files.
+bool Session::is_its_file(const Piece& p, const std::string& text) const { return same_text(read_file(p.assets_folder / "application.txt").value_or(""), text); }
+
 /// What it counts goes by the names in its text, so each text is a build of its own to whatever is set aside.
 apps::Build Session::build_with(const Piece& p, const std::string& text) const {
   apps::Build out = kept_by(p.name);
-  if (out.id.empty() || same_text(read_file(p.assets_folder / "application.txt").value_or(""), text)) return out;
+  if (out.id.empty() || is_its_file(p, text)) return out;
   std::string as_one = text;
   std::erase(as_one, '\r');
   while (as_one.ends_with('\n')) as_one.pop_back();
@@ -159,8 +163,10 @@ void Session::change_text(const msg::ChangeText& m, const std::string& by, loom:
       counted = "It has nothing of " + apps::in_a_row(gone) + " any more. That is set aside, and the text of before has it again";
       if (now_ms() - p->text_missed > aside_again) p->text_missed = now_ms(), tell(asker, msg::OnItsWay{name, name + " has that text now. " + counted});
     }
+  // What is its person's counts with that text too, and with what came again; all else is as the text means it.
+  if (p->set.list) p->set.lay = !lay_settings(*p), p->set.lay_next = p->set.lay_after = 0;
   const apps::App* const a = _apps.named(name);
-  const bool as_it_came = same_text(read_file(p->assets_folder / "application.txt").value_or(""), m.text);
+  const bool as_it_came = is_its_file(*p, m.text);
   *said = as_it_came ? name + " has the text of " + (a && a->now ? a->now.called() : "its files") + " again. " + counted : name + " has that text now. " + counted + ". Its files are as they were: `open " + name + " keep` makes its next version of it";
   *ok = true;
 }
@@ -182,9 +188,11 @@ bool Session::keep_text(const std::string& asked, const std::string& by, const w
   t->key = *key = std::format("take-{}", _next_taking++), t->by = by, t->as = as, t->zip = name, t->own_text = true;
   // Copied beside the session's turn, as what comes in a .zip is.
   // Where its text is from is as the running one says it: the file beside the text knows of no change that was made since.
-  t->thread = std::jthread([this, app = *a, now = *runs, to = t.get()] {
+  t->thread = std::jthread([this, app = *a, now = *runs, options = settings_as_meant(*p), to = t.get()] {
     try {
-      to->got = _apps.once_more(app, {{its_file, now.text}, {where_from, now.made_out_of}});
+      std::vector<apps::Folder::Another> others{{its_file, now.text}, {where_from, now.made_out_of}};
+      if (options) others.push_back({its_options, options});
+      to->got = _apps.once_more(app, others);
     } catch (const std::exception& e) {
       to->got = {.why = std::string("its next version could not be written: ") + e.what()};
     }

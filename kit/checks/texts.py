@@ -1,7 +1,7 @@
 """texts: an application that is a text is looked into, changed while it runs, and kept as its next version. For session/texts.cpp and
 Folder::once_more, and the word `open` of the terminal (terminal/opens.cpp, opened.cpp). The player here is a small one of our own
 (kit/checks/text.cpp), in the box, and so is the maker's table (a_table.cpp)."""
-CHECK = {"seconds": 40, "needs": ["box"], "parts": {"changed": {}, "gone": {}, "kept": {}, "none": {}, "word": {"needs": ["box", "desk"]}, "hand": {"needs": ["box", "desk", "eyes"]}, "table": {"needs": ["box", "desk"]}}}
+CHECK = {"seconds": 40, "needs": ["box"], "parts": {"changed": {}, "gone": {}, "set": {}, "kept": {}, "none": {}, "word": {"needs": ["box", "desk"]}, "hand": {"needs": ["box", "desk", "eyes"]}, "table": {"needs": ["box", "desk"]}}}
 
 import json
 import os
@@ -23,7 +23,7 @@ PLAYER = os.path.join(REPO, "build", "pieces", "check-text.wasm")
 FIRST = "Answers today\nstep 1\n# a row for whoever reads it\n"
 
 
-def make(folder, name, text, version="1.0"):
+def make(folder, name, text, version="1.0", options=None):
     os.makedirs(folder, exist_ok=True)
     to = os.path.join(folder, "%s-%s.zip" % (name, version))
     with zipfile.ZipFile(to, "w") as z:
@@ -32,6 +32,8 @@ def make(folder, name, text, version="1.0"):
         z.writestr(name + "/piece.json", json.dumps({"name": name, "version": version, "about": "It is a text.", "source": "https://example.org/" + name, "weaveros": "0.1.0"}))
         if text is not None:
             z.writestr(name + "/assets/application.txt", text)
+        if options is not None:
+            z.writestr(name + "/assets/options.json", json.dumps(options))
     return to
 
 
@@ -49,8 +51,8 @@ class Part(apps.Part):
     def words(self, name="answers"):
         return dict(row.split(": ", 1) for row in apps.words(self.s, name) if ": " in row)
 
-    def has(self, name, text, version="1.0"):
-        said = self.s.guest("take", make(os.path.join(self.data, "zips"), name, text, version), who="joshua")
+    def has(self, name, text, version="1.0", options=None):
+        said = self.s.guest("take", make(os.path.join(self.data, "zips"), name, text, version, options), who="joshua")
         until(lambda: name in self.s.asked(), 8)
         self.s.answer(name, "allow")
         self.that("%s %s is put in" % (name, version), until(lambda: self.s.runs(name) and (text is None or self.words(name).get("Called") == text.splitlines()[0]), 10), said)
@@ -141,7 +143,43 @@ def gone(p):
     os.remove(copies), os.rename(copies + "-away", copies)
     said = p.says("ChangeText", name="answers", text=other)
     p.that("and where it can be again, that text counts", count("2"), (said, p.words()))
-    p.that("each was set aside before", "set aside as another build came" in p.s.guest("apps", "answers", who="joshua"), p.s.guest("apps", "answers", who="joshua"))
+    p.that("each was set aside before", "what 1.0 with a changed text kept at" in p.s.guest("apps", "answers", who="joshua"), p.s.guest("apps", "answers", who="joshua"))
+
+
+def set_(p):
+    """A row of the text says what can be set of it, and `options.json` beside it says the same: whoever changes the row changes what is meant,
+    and sets nothing of their own."""
+    options = {"options": [{"name": "goal", "kind": "whole", "value": 60, "least": 0, "most": 100, "says": "How many it is to be."}]}
+    p.has("answers", FIRST + "goal 60\n", options=options)
+    goal = lambda is_, seconds=5: until(lambda: p.words().get("Goal") == is_, seconds)  # noqa: E731
+    file = os.path.join(p.home, "settings", "answers.txt")
+    theirs = lambda: open(file, encoding="utf-8").read() if os.path.exists(file) else ""  # noqa: E731
+    p.that("(it begins as its text says)", goal("60"), p.words())
+    time.sleep(1.5)
+    p.says("ChangeText", name="answers", text=FIRST + "goal 80\n")
+    p.that("the row that is changed counts", goal("80"), p.words())
+    p.says("ChangeText", name="answers", text=FIRST + "goal 60\n")
+    p.that("and so does the one of before", goal("60"), p.words())
+    p.says("ChangeText", name="answers", text=FIRST + "goal 150\n")
+    p.that("also one beyond what the text of before allowed", goal("150"), p.words())
+    time.sleep(6)  # by then it would be written down
+    p.that("and is no wish of anybody's beside the text", goal("150") and "150" not in theirs(), (p.words(), theirs()))
+    apps.again(p.s)
+    p.that("after a restart it still counts", goal("150", 10), p.words())
+    p.that("(it is kept)", until(lambda: not refused(p.says("KeepText", name="answers")), 8) and until(lambda: p.says("LookText", name="answers").get("version") == "1.0.1", 5), p.says("LookText", name="answers"))
+    p.that("its next version means what its text says", goal("150") and until(lambda: p.s.runs("answers"), 5) and (time.sleep(2), goal("150"))[1], p.words())
+    with open(os.path.join(p.home, "apps", "answers", "2", "assets", "options.json"), encoding="utf-8") as f:
+        row = json.load(f)["options"][0]
+    p.that("and so does its list of what can be set, whoever gets it, with all else as its maker wrote it", row == dict(options["options"][0], value=150, most=150), row)
+    said = p.says("ChangeLive", name="answers", path="settings/goal", to="70", sure=True)
+    p.that("what a person sets by hand is theirs", goal("70") and until(lambda: "goal = 70" in theirs(), 8), (said, theirs()))
+    p.says("ChangeText", name="answers", text=FIRST + "goal 90\n")
+    p.that("and stays, whatever the text says after that", goal("70") and (time.sleep(5), goal("70"))[1] and "goal = 70" in theirs(), (p.words(), theirs()))
+    p.that("(that is kept too)", until(lambda: not refused(p.says("KeepText", name="answers")), 8) and until(lambda: p.says("LookText", name="answers").get("version") == "1.0.2", 5), p.says("LookText", name="answers"))
+    with open(os.path.join(p.home, "apps", "answers", "3", "assets", "options.json"), encoding="utf-8") as f:
+        p.that("and goes along to nobody", json.load(f)["options"][0]["value"] == 150 and goal("70"), p.words())
+    p.s.guest("back", "answers", who="joshua")
+    p.that("in the version before it is theirs as well", goal("70", 8) and p.says("LookText", name="answers").get("version") == "1.0.1", (p.words(), theirs()))
 
 
 def kept(p):
@@ -330,7 +368,7 @@ def table(p):
     p.that("and is as it was when it is told to be", t.enter("open answers back", sees="As it was when you opened it: answers has") and until(lambda: p.words().get("Step") == "1", 5) and p.read() == FIRST, (p.words(), p.read()))
 
 
-PARTS = {"changed": (changed, {"asking": True}), "gone": (gone, {"asking": True}), "kept": (kept, {"asking": True}), "none": (none, {"asking": True}), "word": (word, {}), "hand": (hand, {}), "table": (table, {})}
+PARTS = {"changed": (changed, {"asking": True}), "gone": (gone, {"asking": True}), "set": (set_, {"asking": True}), "kept": (kept, {"asking": True}), "none": (none, {"asking": True}), "word": (word, {}), "hand": (hand, {}), "table": (table, {})}
 
 if __name__ == "__main__":
     sys.exit(own.tried(Seat if sys.argv[1:2] in (["word"], ["hand"], ["table"]) else Part, PARTS))

@@ -157,6 +157,7 @@ answers 1.0 lies on your table. What you change there counts here at once.
 
 - **What you write counts in the one that runs**, with all that it has counted, each time the file is saved. A text that it falls over is refused, and it goes on by the one from before.
 - **A row that you typed away takes with it what was counted by its name.** That is set aside before, and you are told. The text of before has it again, also when you only undo it.
+- **What a row says can be set is as the text means it now.** What you set yourself stays yours, whatever the text says.
 - **`open answers back`** has the text as it was when you opened it.
 - **`open answers keep`** makes the next version of it, which nobody asks you about, as it is yours. Out of 1.0 comes 1.0.1, so that the next one of its maker is newer still. `back answers` returns to the one before.
 

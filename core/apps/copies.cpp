@@ -36,14 +36,15 @@ std::optional<Copies::Now> Copies::now() const {
   const auto row = row_in(_where / "now.json");
   if (!row) return {};
   const Kept* since = row->find("since");
-  return Now{{text_at(*row, "build"), text_at(*row, "called")}, text_at(*row, "lacks"), since ? since->as_whole().value_or(0) : 0};
+  return Now{{text_at(*row, "build"), text_at(*row, "called")}, text_at(*row, "lacks"), since ? since->as_whole().value_or(0) : 0, text_at(*row, "unkept")};
 }
 
 bool Copies::now_is(const Now& now, std::string* why) const {
-  if (const auto is = this->now(); is && is->is.id == now.is.id && is->is.called == now.is.called && is->lacks == now.lacks) return true;
+  if (const auto is = this->now(); is && is->is.id == now.is.id && is->is.called == now.is.called && is->lacks == now.lacks && is->unkept == now.unkept) return true;
   Kept row(Kept::Map{});
   row["build"] = now.is.id, row["called"] = now.is.called;
   if (!now.lacks.empty()) row["lacks"] = now.lacks, row["since"] = now.since;
+  if (!now.unkept.empty()) row["unkept"] = now.unkept;
   std::error_code bad;
   fs::create_directories(_where, bad);
   return write_lasting(_where / "now.json", row.to_text(), why);

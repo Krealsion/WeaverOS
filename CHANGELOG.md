@@ -20,6 +20,8 @@ How a row is written stands in [Contributing](CONTRIBUTING.md#say-what-is-new).
 
 ### Mended
 
+- **An application that holds more than it could have again after a restart says so, while you can still do something about it.** Before, one in its box could begin empty the next time, and only the log knew why. Now it has the last that was seen to come back.
+- **What could not be written to the disk is said at the foot of the window,** and since when.
 - **A newer version of an application no longer loses what you made in it.** What was kept is set aside before any other version has it, and stays there. When something has no place in the newer one, you are told, with the line that brings it back.
 - **`back` twice, or something else put in after `drop --keep`, no longer costs what was there.** Each version has again what it kept itself.
 - **What you type right behind a key that opens a place goes where you meant it.** On a busy PC its first letters were lost.

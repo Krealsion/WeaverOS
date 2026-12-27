@@ -47,6 +47,7 @@ public:
     Build is;
     std::string lacks;      ///< what it knows nothing of, in words, and what brings that back; or empty
     std::int64_t since = 0; ///< when that was found
+    std::string unkept;     ///< what its person is to read as it begins the next time: of what was done in it something could not be kept
   };
   std::optional<Now> now() const;
   bool now_is(const Now& now, std::string* why) const;

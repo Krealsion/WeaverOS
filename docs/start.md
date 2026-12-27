@@ -155,6 +155,8 @@ The source is the same. This is what a boxed one has to do without:
 - **The PC's clock.** `std::chrono::system_clock::now()` is a fault there. The day and the time to the minute are in
   [`wall_clock`](https://github.com/Krealsion/Zengine/blob/main/docs/reference/game-state.md#the-clock-on-the-wall), which every state has, native
   too. For time that goes by, count `dt`.
+- **Much to keep.** What `ZEN_KEEP` names is read again in one go of 200 million instructions, and reading takes some four times what writing does: about 30,000 small things of six values each, or 8 MB of text. For more, keep it as one text, and
+  read a part of that in each update. [What its person sees](your-applications.md#how-much-one-may-keep) when it is too much.
 - **Much time or memory.** An update may take 200 million instructions, some tens of milliseconds, and all of it 64 MB. What
   takes longer, such as making a world, is done in parts. One that goes over is ended there, as by a fault; after the fifth
   it stands still until you `reload` it. So does one that holds up all the others.

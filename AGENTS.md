@@ -53,7 +53,7 @@ newer version, either. [Take it along](docs/start.md#when-you-rename-what-is-kep
 `wall_clock`, which is right to the minute, for what has to be. And **whether sound is heard is theirs to set**: `config sound` in WeaverOS's terminal says how
 it is, and `config open` has the file. Tell them, when you make something that is to be heard.
 
-**It runs in a box**, walled off from the PC: no files, no network, no other programs, no threads, and at most 64 MB. With `std::ifstream` or the like in it
+**It runs in a box**, walled off from the PC: no files, no network, no other programs, no threads, at most 64 MB, and [no more than some 30,000 small things to keep](docs/start.md#boxed-and-native). With `std::ifstream` or the like in it
 it is not loaded at all. Pictures and sounds go into its `assets` folder. If what is asked for wants more than that, say so before you build
 something else: [what the box holds](docs/start.md#boxed-and-native).
 

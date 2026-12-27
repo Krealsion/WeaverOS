@@ -104,6 +104,13 @@ something the one before kept says so: in the answer, in `apps`, and for a minut
 - **What nobody can tell** is that a number means something else in the newer one. It is set aside all the same, so when something looks odd, `back garden --as-it-was` has it as it was.
 - **Where it cannot be set aside**, as when the disk is full, the newer one is not put in, and the one you have goes on.
 
+### How much one may keep
+
+There is an end to it, and you hear of it before anything is lost. For a boxed one it lies at some 8 MB of text, or at some 30,000 small things of six values each; for a native one at 256 MB. When it holds more than it could have again, that stands in `apps` and at
+the foot of its window, with since when: whole for a minute, and then in one row. **Take something out of it, and it is kept again.** `close` asks for a second word then, as closing would lose the rest. After a restart it has the last that was seen to come back, and says where the other lies.
+
+The same is said where nothing can be written, as when the disk is full.
+
 ## Out of its box
 
 A package can bring two builds of the same version: one for the box, and one that is a program. What runs once you put it in is the one in the box. Where there is another, `apps garden` says so, and `trust garden` lets it out.

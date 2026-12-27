@@ -485,6 +485,7 @@ The newest stands first and is chosen. `Space` shows all that is new in it: the 
   `update`, unless you said yes to that at the first start. That is `newer_from_web = yes` in your file, and asks at most four times a day.
 - **Nothing comes by itself.** Before your `Enter` nothing is changed in your files, built or put in. What comes is what stood there when you pressed it, whatever lies there by then.
 - **It runs with your own rights once you have it**, whoever wrote it, an agent too.
+- **Which page on the web that is, you choose** with your clone. Where it is WeaverOS's own, and another account on GitHub has it by now, `update` says so beside what is new there.
 - **It only goes forward.** Not over what you changed and put into no commit, not when you have commits that it does not know, and not with another Loom or Zengine than it was made with. It says which of these it is.
 - **When it does not build**, or you do not allow the core, what runs goes on. `update back` takes your clone back to where it was.
 - `update from ada`, by the name of your agent, and `update from github` have what is newer there without the page. `update <words>` builds what lies in your folder, with these words as the reason.

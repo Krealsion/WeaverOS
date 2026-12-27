@@ -76,6 +76,7 @@ const char* ends(Kind k) {
 #endif
 }
 
+const std::string not_known = "WeaverOS could not find out whose page that is now. ";
 std::string by_hand() {
   const std::string page = places::shown(places::weaveros_repo) + "/releases";
 #if defined(_WIN32)
@@ -93,8 +94,8 @@ int newer_look(bool only_whether) {
     say_row(here);
   }
   const Kind k = kind();
-  std::string why, notes;
-  const auto r = github().newest_weaveros(ends(k), {}, &why, only_whether ? nullptr : &notes);
+  std::string why, unsaid, notes;
+  const auto r = github().newest_weaveros(ends(k), WEAVEROS_VERSION, {}, &why, &unsaid, only_whether ? nullptr : &notes);
   Kept row(Kept::Map{});
   row["place"] = "web", row["name"] = "GitHub";
   if (!r) {
@@ -111,6 +112,7 @@ int newer_look(bool only_whether) {
   Kept all(Kept::List{});
   for (const Newer::Said& each : changes_since(notes, [](const std::string& version) { return places::later(version, WEAVEROS_VERSION); })) all.push(Kept::List{Kept(each.head ? "head" : ""), Kept(each.words), Kept(each.whole)});
   row["state"] = "newer", row["new"] = std::move(all), row["words"] = "WeaverOS " + r->version, row["why_not"] = k == Kind::None ? by_hand() : std::string{};
+  row["whose"] = unsaid.empty() ? unsaid : not_known + unsaid + ". So it cannot say whether this is from the account that WeaverOS is from.";
   return say_row(row), 0;
 }
 
@@ -119,10 +121,12 @@ int newer_take(const std::string& version, const std::string& sum) {
   const Kind k = kind();
   if (k == Kind::None) return no(by_hand());
   const places::GitHub there = github();
-  std::string why;
+  std::string why, unsaid;
   say("::now asking GitHub for the newest WeaverOS");
-  const auto r = there.newest_weaveros(ends(k), {}, &why);
+  const auto r = there.newest_weaveros(ends(k), WEAVEROS_VERSION, {}, &why, &unsaid);
   if (!r) return no(why);
+  // One that was shown is known by its sum. Whose page that was stood there with it, or that this is not known, and then the yes was to that.
+  if (!unsaid.empty() && version.empty()) return no(not_known + unsaid + ". `update` shows what lies there, and asks you");
   if (!version.empty() && (r->version != version || r->sha256 != sum)) return no("what lies there is another than you saw. `update` looks again");
   if (!places::later(r->version, WEAVEROS_VERSION)) return no("you have the newest there is, " WEAVEROS_VERSION);
   const fs::path folder = Place::here().data / "newer", file = folder / path_of(r->file);

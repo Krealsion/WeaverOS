@@ -91,6 +91,9 @@ void Terminal::look_at_newer() {
   if (std::string& chosen = _in[over_all].chosen; chosen != first) chosen = first, _shown.since = Clock::now();
 }
 
+/// Whether an Enter alone does not have it: whose page it is from is not known. In a clone the page is one that somebody chose, and it is only said.
+bool Terminal::first_asks(const Newer& n) const { return !n.whose.empty() && n.why_not.empty() && !is_clone(); }
+
 const Newer* Terminal::chosen_newer() const {
   const auto in = _in.find(over_all);
   const auto at = in == _in.end() ? _newer.all.end() : std::ranges::find(_newer.all, in->second.chosen, &Newer::place);
@@ -125,11 +128,12 @@ Page Terminal::newer_page() {
     PageRow r{.id = n.place, .words = in_short(n, 78), .right = can ? n.version + (n.version.empty() || !n.at ? "" : "   ") + day_and_time(n.at) : "", .rows = 1, .column = int(wide) + 2};
     r.name = called(n);
     r.tone = n.state == Newer::State::Trouble ? Tone::Ask : can ? Tone::Plain : Tone::Faint;
+    if (n.state == Newer::State::Trouble) r.rows = 0; // all of why
     if (is && can) {
       r.rows = 0;
       const std::string many = n.commits == 1 ? "1 change" : std::format("{} changes", n.commits);
       r.more = n.place == "agent" ? many + ", written by an agent. It runs with your own rights, once you have it."
-               : n.place == "web" && !is_clone() ? "It comes from WeaverOS's own page at GitHub, and goes into the place of this one. What you made stays, and what is open comes back."
+               : n.place == "web" && !is_clone() ? std::string(n.whose.empty() ? "It comes from WeaverOS's own page at GitHub, and goes into" : "It lies at the address of WeaverOS's own page at GitHub, and would go into") + " the place of this one. What you made stays, and what is open comes back."
                : n.place == "web" ? many + ". It runs with your own rights, once you have it."
                : n.place == "back" ? "Your clone goes back to " + first_seven(n.commit) + ", and that one is built and put in."
                                    : n.all.empty() ? "" : n.all.front().words + ".";
@@ -137,6 +141,7 @@ Page Terminal::newer_page() {
     page.rows.push_back(std::move(r));
     if (!is) continue;
     if (!n.why_not.empty()) page.rows.push_back({.words = "Not yet: " + n.why_not + ".", .tone = Tone::Ask, .with_it = true});
+    if (!n.whose.empty()) page.rows.push_back({.words = n.whose, .tone = Tone::Ask, .with_it = true});
     if (whole)
       for (std::size_t i = n.place == "folder" ? 1 : 0; i < n.all.size(); ++i)
         page.rows.push_back({.words = n.all[i].whole.empty() ? n.all[i].words : n.all[i].whole, .tone = n.all[i].head ? Tone::Strong : Tone::Plain, .theirs = n.place == "agent" || n.place == "web", .with_it = true, .apart = n.all[i].head});
@@ -146,10 +151,11 @@ Page Terminal::newer_page() {
     page.rows.push_back({.words = "Your clone knows no place on the web. This line, in a shell, has `update` look there, too: " + here.words, .tone = Tone::Faint, .apart = true});
   const Newer* n = chosen_newer();
   if (n && (n->state == Newer::State::Newer || n->state == Newer::State::Back)) {
-    page.deeds.push_back({"Enter", n->state == Newer::State::Back ? "Go back to it" : n->place == "folder" ? "Build it, and go on in it" : "Have it", [this] { enter_newer(); }, true});
+    if (first_asks(*n)) page.deeds.push_back({"Enter", "Look again", [this] { look_for_newer(); }, true}), page.deeds.push_back({"y", "Have it all the same", [this] { enter_newer(); }});
+    else page.deeds.push_back({"Enter", n->state == Newer::State::Back ? "Go back to it" : n->place == "folder" ? "Build it, and go on in it" : "Have it", [this] { enter_newer(); }, true});
     if (!n->all.empty()) page.deeds.push_back({"Space", whole ? "Less" : n->place == "back" ? "What that takes away" : n->place == "folder" ? "Which files" : "All that is new in it", [this, whole] { _newer.whole = !whole, _pages_old = true; }});
   } else if (!_newer.look) page.deeds.push_back({"Enter", "Look again", [this] { look_for_newer(); }, true});
-  if (n && !_newer.look) page.deeds.push_back({"r", "Look again", [this] { look_for_newer(); }});
+  if (n && !_newer.look && !first_asks(*n)) page.deeds.push_back({"r", "Look again", [this] { look_for_newer(); }});
   page.deeds.push_back({"Escape", "Leave it", [this] { close_shown(); }});
   return page;
 }

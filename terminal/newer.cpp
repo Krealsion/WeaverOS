@@ -28,7 +28,7 @@ std::optional<Newer> newer_of(const std::string& row) {
   if (!k || !k->map()) return std::nullopt;
   Newer n;
   n.place = text(*k, "place"), n.name = text(*k, "name"), n.commit = text(*k, "commit"), n.version = text(*k, "version"), n.branch = text(*k, "branch");
-  n.words = text(*k, "words"), n.why_not = text(*k, "why_not"), n.at = whole(*k, "at"), n.commits = int(whole(*k, "commits"));
+  n.words = text(*k, "words"), n.why_not = text(*k, "why_not"), n.whose = text(*k, "whose"), n.at = whole(*k, "at"), n.commits = int(whole(*k, "commits"));
   const std::string state = text(*k, "state");
   if (n.place == "here") n.state = Newer::State::Here;
   else if (state == "newer") n.state = Newer::State::Newer;

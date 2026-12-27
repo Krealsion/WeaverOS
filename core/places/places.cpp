@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <format>
 #include <fstream>
+#include <utility>
 
 namespace living::places {
 
@@ -94,6 +95,7 @@ List read(const std::string& text, bool own) {
     if (p.kind != "boxed" && p.kind != "native") p.kind.clear();
     const Kept* soon = row.find("soon");
     p.soon = soon && soon->as_bool().value_or(false);
+    if (const Kept* account = own ? nullptr : row.find("account")) p.account = account->as_whole().value_or(0);
     if (p.title.empty()) p.title = p.name;
     out.all.push_back(std::move(p));
   }
@@ -302,14 +304,28 @@ std::optional<Release> weaveros_in(const std::string& sums, const std::string& e
   return out;
 }
 
-std::optional<Release> GitHub::newest_weaveros(const std::string& ends, std::stop_token stop, std::string* why, std::string* notes) const {
-  const std::string repo = weaveros_repo;
-  const auto got = in_newest(repo, "SHA256SUMS", "no SHA256SUMS says what there is", stop, why);
+std::optional<Release> GitHub::newest_weaveros(const std::string& ends, const std::string& have, std::stop_token stop, std::string* why, std::string* unsaid, std::string* notes) const {
+  std::string repo = weaveros_repo, moved;
+  bool ours = false;
+  const auto is_ours = [&] {
+    const auto now = whose(repo, stop, unsaid);
+    if (now && now->account != weaveros_account) return *why = shown(repo) + " is another account's now, and not the one's that WeaverOS is from. No newer WeaverOS is taken from there", false;
+    return ours = now.has_value(), true;
+  };
+  auto got = in_newest(repo, "SHA256SUMS", "no SHA256SUMS says what there is", stop, why, &moved);
+  if (!got && !moved.empty()) { // the account is called otherwise by now, or its page went to somebody else
+    const std::string was = std::exchange(repo, moved);
+    if (!is_ours()) return std::nullopt;
+    if (!ours) return *why = shown(was) + " is " + shown(repo) + " now, and it could not be found out whose page that is. " + *unsaid, std::nullopt;
+    got = in_newest(repo, "SHA256SUMS", "no SHA256SUMS says what there is", stop, why);
+  }
   if (!got) return std::nullopt;
   std::string bad;
   std::optional<Release> r = weaveros_in(got->body, ends, &bad);
   if (!r) return *why = "The newest release of " + shown(repo) + " cannot be used: " + bad, std::nullopt;
   if (!of_that(*r, repo, got->at, why)) return std::nullopt;
+  if (!later(r->version, have)) return r; // nobody takes that one
+  if (!ours && !is_ours()) return std::nullopt;
   if (notes) {
     Got page = follow(repo, r->files + "CHANGELOG.md", {.most = 256 << 10, .stop = stop});
     *notes = page.moved.empty() && page.answer.went == Went::Well && page.answer.status == 200 ? std::move(page.body) : std::string{};

@@ -100,6 +100,8 @@ Otherwise the window comes, names both versions, and says why, as when it is fro
 - **It cannot be found out**, as GitHub is in trouble or has answered too many from your network: you are asked, and are told why.
 - **It was not written down**, as for all that you got with WeaverOS 0.1.0: you are asked once.
 
+Of what stands on WeaverOS's own list the number is there from the beginning, so that the first question says whether it is from that account.
+
 Was the other better? `back garden` returns to it, with what is kept now, and `back garden` once more brings the newer one again. `back garden --as-it-was` gives it what it kept when the
 newer one came; what there was until then is set aside, and the same line brings that back. `back` asks you nothing, as you had that very one; when an agent says it, you are asked. The version before is there until the next newer one comes.
 

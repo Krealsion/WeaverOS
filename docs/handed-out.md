@@ -33,6 +33,8 @@ you made stays.
 
 - GitHub is asked when you type `update`. It is asked by itself, at most four times a day, only if you said yes to that at the first start; then WeaverOS says beside your name that there is a newer one.
   It hears the address of your network, and nothing else of you. `newer_from_web` in [your file](docs/options.md) changes your answer.
+- What comes is from the account on GitHub that WeaverOS is from. Its number is in the program, and stays the same when the account is called otherwise. When the page is another account's, `update` says so and takes
+  nothing from there. When GitHub does not say whose it is, as when it has answered too many from your network, `update` tells you: Enter looks again, and `y` has it all the same.
 - You can also fetch the newer installer yourself and open it, while WeaverOS runs. WeaverOS then says that a newer one is there, and `restart` goes on in it.
 
 **From the .zip:** put the newer folder beside this one, `quit`, open the newer `weaveros.exe`, and type `update a newer build`. It asks

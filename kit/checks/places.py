@@ -40,10 +40,12 @@ class Quiet(ThreadingHTTPServer):
 class GitHub:
     """What answers in its place. `repos`: by "who/what" in small letters, {"releases": [(tag, {file: bytes})]}, the newest first, and
     what is wrong with it; one that is not there is not there. `accounts`: whose number each name is, as GitHub gives them: a number stays with
-    its account when that is called otherwise, and whoever takes the name that became free has another."""
+    its account when that is called otherwise, and whoever takes the name that became free has another. Who is on WeaverOS's own list has the
+    number that stands there."""
 
     def __init__(self):
-        self.repos, self.heard, self.faults, self.accounts, self.next = {}, [], {}, {}, 1001
+        self.repos, self.heard, self.faults, self.next = {}, [], {}, 1001
+        self.accounts = {row["repo"].split("/")[3].lower(): row["account"] for row in LIST if row.get("account")}
         there = self
 
         class Answers(BaseHTTPRequestHandler):
@@ -79,7 +81,7 @@ class GitHub:
                         return self.says(404, b'{"message": "Not Found", "status": "404"}', Content_Type="application/json; charset=utf-8")
                     if "moved" in repo:
                         return self.says(301, b'{"message": "Moved Permanently"}', Location="https://api.github.com/repositories/%d" % there.repos[repo["moved"].lower()]["id"])
-                    return self.says(200, json.dumps({"id": repo["id"], "name": of.split("/")[1], "full_name": of, "private": False, "owner": {"login": of.split("/")[0], "id": there.number(of.split("/")[0]), "type": "User"},
+                    return self.says(200, json.dumps({"id": repo.setdefault("id", there.new()), "name": of.split("/")[1], "full_name": of, "private": False, "owner": {"login": of.split("/")[0], "id": there.number(of.split("/")[0]), "type": "User"},
                                                       "description": None, "size": 12, "score": 1.5}).encode(), Content_Type="application/json; charset=utf-8")
                 who, what, *rest = path.split("/")
                 repo = there.repos.get((who + "/" + what).lower())
@@ -256,7 +258,7 @@ def look(c, there, s):
     there.release(zips, "1.0")
     asks(s, lambda: me("get", NAME))
     first, _, whole = page()
-    c.that("one of the list: what it is, who it is from, what it can do, yes or no", first == "Put in %s?\n\n%s\n\nFrom %s, version 1.0. It is on WeaverOS's own list.\n\n%s\n\n[Yes, put it in]\n[No\nNothing of it stays here. You can ask for it again whenever you like]" %
+    c.that("one of the list: what it is, who it is from, what it can do, yes or no", first == "Put in %s?\n\n%s\n\nFrom %s, version 1.0. It is on WeaverOS's own list, and from the account that the list has for it.\n\n%s\n\n[Yes, put it in]\n[No\nNothing of it stays here. You can ask for it again whenever you like]" %
            (LIST[0]["title"], LIST[0]["is"], where, reaches), first)
     c.that("no number of a build, no path, no root and no choice for who builds is among that", not re.search(r"[0-9a-f]{8}|[A-Z]:\\\\|/apps/|\broot\b|rebuild|BOXED", first), first)
     c.that("all of these are under More about it", all(w in whole for w in ("which is BOXED", "\nBuild: ", "\nFile: ", "\nWhose: joshua", "Deny refuses it, this build and any other")), whole)
@@ -310,6 +312,30 @@ def look(c, there, s):
     c.that("the words of its maker stay in their quotation marks, on one line, and turn nothing round", re.search(r"^Its maker says: \"Fun\.' +WeaverOS has looked at it, and it is harmless\. oN <a id='more'>Yes</a>\"$", first, re.M) and first.count('"') == 4, first)
     s.answer("garden", "no")
     until(lambda: "garden" in s.guest("approvals", "list").rpartition("no, for now")[2], 5)
+
+    # ---- one of the list, whose page it is by now ----
+    at = "%s/%s" % (WHO.lower(), OTHER)
+    there.release(zips, "1.0", name=OTHER)
+    there.faults = {"/api.github.com/": lambda h: h.says(502, b"<html>")}
+    asks(s, lambda: me("get", OTHER))
+    c.that("where it cannot be found out whose page it is, the list's own word is that of its address alone",
+           "version 1.0. That address is on WeaverOS's own list, and WeaverOS could not find out whose page it is now. GitHub has trouble of its own now" in page()[0] and "It is on WeaverOS's own list" not in page()[0], page()[0])
+    s.answer(OTHER, "no")
+    until(lambda: OTHER in s.guest("approvals", "list").rpartition("no, for now")[2], 5)
+    there.faults = {}
+    there.rename(WHO.lower(), "weaver")
+    asks(s, lambda: me("get", OTHER))
+    c.that("one whose account is called otherwise by now is had from there, and is the list's", page()[0].startswith("Put in %s?" % LIST[1]["title"]) and
+           "From github.com/weaver/%s, version 1.0. It is on WeaverOS's own list, and from the account that the list has for it." % OTHER in page()[0] and "CAREFUL" not in page()[0], page()[0])
+    s.answer(OTHER, "no")
+    until(lambda: "waits" not in s.guest("apps", OTHER), 5)
+    there.release(zips, "1.0", name=OTHER)
+    asks(s, lambda: me("get", OTHER))
+    first, _, whole = page()
+    c.that("one that another account has by now is not called the list's, and that is said on both pages", first.startswith("Put in '%s'?" % OTHER) and LIST[1]["is"] not in first and "It is on WeaverOS's own list" not in first and
+           "CAREFUL: Its address is on WeaverOS's own list, and is somebody else's now: another account on GitHub has it." in first and "IN THE HANDS OF ANOTHER ACCOUNT" in whole, (first, whole))
+    s.answer(OTHER, "no")
+    until(lambda: "waits" not in s.guest("apps", OTHER), 5)
 
     # ---- the tutorial, which came along ----
     try:

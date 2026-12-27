@@ -30,6 +30,7 @@ struct Place {
   std::string name;            ///< by which one asks for it, and which its application has
   std::string title, is, kind; ///< for a person; "boxed" or "native", or empty when that is not said
   std::string repo;            ///< "Krealsion/realm", on GitHub
+  std::int64_t account = 0;    ///< whose that is, where WeaverOS's own list says it: GitHub's number of the account
   bool own = false;            ///< a person added it
   bool soon = false;           ///< its repository is not public yet: it is had by its name, and shown to nobody
 };
@@ -40,7 +41,7 @@ struct List {
   const Place* named(const std::string& name) const; ///< in whatever letters
 };
 
-/// `{"form": 1, "all": [{"name": "realm", "title": "The Realm", "is": "...", "kind": "boxed", "repo": "https://github.com/Krealsion/realm"}]}`
+/// `{"form": 1, "all": [{"name": "realm", "title": "The Realm", "is": "...", "kind": "boxed", "repo": "https://github.com/Krealsion/realm", "account": 1831064}]}`
 List read(const std::string& text, bool own);
 std::string text_of(const std::vector<Place>& all);
 /// The list that comes with WeaverOS: applications/places.json, as it was when this was built.
@@ -83,6 +84,9 @@ std::optional<Whose> whose_in(const std::string& text, const std::string& repo);
 
 /// WeaverOS itself is a repository there, too. Its release has no release.json: which files it has, and their sums, stands in SHA256SUMS.
 inline constexpr const char* weaveros_repo = "Krealsion/WeaverOS";
+/// GitHub's number of the account that WeaverOS is from. A newer WeaverOS is taken from this account and from no other, whatever is at that address.
+/// Should WeaverOS move to another account, a version that is still in this one has to have the new number in it first. kit/newer reads it here.
+inline constexpr std::int64_t weaveros_account = 1831064;
 /// Whether the first version comes after the second.
 bool later(const std::string& a, const std::string& b);
 /// The file of it that ends so (`windows-x64-setup.exe`), with its version and its sum. Nothing, and why, when it is not in these rows.
@@ -98,8 +102,10 @@ public:
   /// Whose it is now. Of these questions GitHub answers sixty an hour to a network from which nobody has signed in, so it is asked where something is taken
   /// in, and not where somebody only looks.
   std::optional<Whose> whose(const std::string& repo, std::stop_token stop, std::string* why) const;
-  /// WeaverOS's own; `notes`: its CHANGELOG.md, or empty.
-  std::optional<Release> newest_weaveros(const std::string& ends, std::stop_token stop, std::string* why, std::string* notes = nullptr) const;
+  /// WeaverOS's own, from the account that it is from, by whatever name that goes now. Of one that is later than `have` it is asked whose page that
+  /// is: another account's is none, and `why` says so; `unsaid`: why it could not be found out, and then whoever goes on has to have a person's yes
+  /// to just that. `notes`: its CHANGELOG.md, or empty.
+  std::optional<Release> newest_weaveros(const std::string& ends, const std::string& have, std::stop_token stop, std::string* why, std::string* unsaid, std::string* notes = nullptr) const;
   /// Its .zip into this file: whole, and the one whose sum the release names, or not there. `heard`: how much has come.
   bool fetch(const Release& r, const fs::path& to, std::stop_token stop, const std::function<void(std::uint64_t)>& heard, std::string* why) const;
 

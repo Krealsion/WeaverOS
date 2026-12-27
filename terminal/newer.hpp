@@ -29,6 +29,7 @@ struct Newer {
   std::string branch;  ///< of what is here
   std::string words;   ///< how it is, where nothing is new in it; of what is here: the line by which the web would be a place, too, where it is none
   std::string why_not; ///< it cannot go in as things are; empty: it can
+  std::string whose;   ///< what there is to say of the account that has its page now: another's than WeaverOS's own, or that this is not known
   std::int64_t at = 0;
   int commits = 0;
   struct Said {

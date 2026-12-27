@@ -31,8 +31,12 @@ def sign(t, kind, name):
 
 
 def press(t, kind, name):
+    b = box(t, kind)
+    for _ in range(50):  # one that just came back is on its way still, and a hand presses where it comes to rest
+        was, b = b, time.sleep(0.12) or box(t, kind)
+        if b == was:
+            break
     if not sign(t, kind, name):  # in a narrow title they come as the mouse does
-        b = box(t, kind)
         mouse(t, int(b[0] + b[2] // 2), int(b[1] + 9))
     at = t.until(lambda: sign(t, kind, name)) and sign(t, kind, name)
     if at:

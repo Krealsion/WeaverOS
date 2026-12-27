@@ -141,6 +141,8 @@ def dropped(p):
     p.s.guest("drop", "jar", "--keep")
     said = p.take("7", "poems")
     p.that("something else is there now", p.has("0 poems"), p.says())
+    p.s.stop(), p.s.start(), p.has("0 poems")
+    p.that("what is missing in it is still said after a restart", "can read nothing of what 1.0 kept" in p.trouble(), p.trouble())
     p.s.guest("keep")
     p.that("and has written over what was kept", b"stone 1" not in p.kept(), p.kept()[:300])
     p.that("what the jar kept is set aside, whole", p.aside("stone 1", "stone 2"), [r[0] for r in p.row()])

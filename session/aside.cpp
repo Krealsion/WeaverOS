@@ -55,6 +55,7 @@ apps::Build Session::kept_by(const std::string& name) const {
 
 bool Session::is_down(loom::WeaveId id, const std::string& name, std::string* why) {
   const Held::PutDown done = _held.put_down(_bus, id, name);
+  if (Piece* const p = piece_of(id)) see_unkept(*p, done);
   if (done.was != Held::PutDown::Was::Failed || done.bytes == 0) return true;
   return *why = std::format("what '{}' keeps could not be set aside, and it is given to no other build before that: {}", name, done.words), false;
 }
@@ -95,6 +96,7 @@ void Session::not_after_all(const std::string& name, const Aside& aside) {
 
 void Session::has_taken_over(const std::string& name, const Aside& aside) {
   const apps::Copies copies = copies_of(name);
+  if (!aside.another && copies.now()) return; // as it was, with what is still to be said of it
   std::string why;
   if (!copies.now_is({aside.is, {}, 0}, &why)) note(name, "which build it is that keeps something here could not be written down: " + why, true);
   if (aside.is_new) thin_copies(name, aside.is.id);
@@ -207,7 +209,7 @@ std::string Session::aside_words(const std::string& name) const {
   const auto row = copies_of(name).all();
   std::string out;
   for (std::size_t i = 0; i < row.size() && i < 3; ++i)
-    out += std::format("{}what {} kept at {}, {}", i ? "; " : "set aside as another build came: ", row[i].of.called.empty() ? "it" : row[i].of.called, row[i].at.substr(0, 16), apps::size_words(row[i].bytes));
+    out += std::format("{}what {} kept at {}, {}", i ? "; " : "set aside: ", row[i].of.called.empty() ? "it" : row[i].of.called, row[i].at.substr(0, 16), apps::size_words(row[i].bytes));
   if (row.size() > 3) out += std::format("; and {} older", row.size() - 3);
   return row.empty() ? out : out + ". In " + utf8(copies_of(name).in(row.front().name).parent_path().parent_path());
 }

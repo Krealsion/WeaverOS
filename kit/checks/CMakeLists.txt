@@ -6,6 +6,7 @@ living_add_piece(check-ticks ticks.cpp ABOUT "It shows its seconds." SOURCE "htt
 living_add_piece(check-text text.cpp ABOUT "It plays a text." SOURCE "https://github.com/Krealsion/WeaverOS, kit/checks/text.cpp")
 living_add_piece(check-sized sized.cpp ABOUT "It shows its size." SOURCE "https://github.com/Krealsion/WeaverOS, kit/checks/sized.cpp")
 living_add_piece(check-lively lively.cpp ABOUT "It goes on by itself." SOURCE "https://github.com/Krealsion/WeaverOS, kit/checks/lively.cpp")
+living_add_piece(check-full full/full.cpp ABOUT "It keeps more and more." SOURCE "https://github.com/Krealsion/WeaverOS, kit/checks/full")
 living_add_piece(check-jar jar/jar.cpp ABOUT "A jar." SOURCE "https://github.com/Krealsion/WeaverOS, kit/checks/jar")
 foreach(other names carried more order poems) # the same as somebody changed it
   living_add_piece(check-jar-${other} jar/${other}.cpp ABOUT "A jar, changed." SOURCE "https://github.com/Krealsion/WeaverOS, kit/checks/jar")

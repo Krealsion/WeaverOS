@@ -561,6 +561,7 @@ msg::App Session::look_at(const std::string& name) {
   if (const Piece* p = piece_named(name)) {
     out.state = p->stopped ? "stopped" : p->screen->hidden() ? "put away" : p->paused ? "paused" : "open";
     out.since = p->since;
+    if (out.trouble.empty()) out.trouble = p->unkept;
     if (out.trouble.empty()) out.trouble = p->lacks.empty() ? "" : lacks_words(name);
     if (!p->trouble.empty() && out.trouble.empty()) out.trouble = p->trouble + or_back;
     if (!is_installed(name, p->file)) {

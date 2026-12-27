@@ -144,7 +144,7 @@ void Desk::does(const msg::Reload& m, loom::Mail& mail) {
 
 void Desk::does(const msg::Unload& m, loom::Mail& mail) {
   std::string words;
-  if (_s->unload(_s->as_written(m.name), &words)) (void)mail.answer(loom::Result{words});
+  if (const std::string name = _s->as_written(m.name); _s->may_close(name, &words) && _s->unload(name, &words)) (void)mail.answer(loom::Result{words});
   else (void)mail.answer(loom::Refused{words});
 }
 

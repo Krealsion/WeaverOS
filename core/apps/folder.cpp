@@ -538,6 +538,9 @@ bool Keeps::put_back(const fs::path& from, const std::function<void()>& step, st
   std::vector<fs::path> those = all();
   const auto is_set = [](const fs::path& each) { return *each.begin() == "settings"; };
   if (!settings) std::erase_if(those, is_set);
+  // What was set aside beside its state, as it could not be read then, is no part of what it goes on with, and has no other place.
+  const fs::path state = fs::path("held") / (Held::file_name(_name) + ".held");
+  std::erase_if(those, [&](const fs::path& each) { return each.parent_path() == "held" && each != state; });
   std::size_t gone = 0;
   const auto undo = [&](const std::string& words) {
     std::error_code none;

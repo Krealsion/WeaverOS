@@ -363,7 +363,7 @@ bool Session::put_down(Piece& p) {
   // Not before it has picked up what it kept: its fresh start would be written over that.
   if (!p.id.valid() || p.to_pick_up) return false;
   const Held::PutDown done = _held.put_down(_bus, p.id, p.name);
-  if (done.was == Held::PutDown::Was::Failed) note(p.name, without_name(done.words, p.name), true);
+  see_unkept(p, done);
   return done.was == Held::PutDown::Was::Written;
 }
 
@@ -378,6 +378,8 @@ void Session::pick_up_waiting() {
     p->fresh = true;
     if (got.was != Held::PickUp::Was::PickedUp) p->aside.reset(); // that was said by itself, and what it kept lies beside
     p->lacks_said = look_what_is_missing(*p);
+    if (got.was == Held::PickUp::Was::Fell) could_not_take_up(*p, got);
+    else say_what_was_not_kept(*p);
   }
   // And what is meant, or set, counts before what it remembers of that: before its first picture, where it says so soon.
   for (auto& p : _pieces)
@@ -886,6 +888,7 @@ int Session::run() {
     settings_turn();
     texts_turn();
     aside_turn();
+    unkept_turn();
     root_turn();
     say_refusals();
     tell_traps();

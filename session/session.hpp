@@ -245,6 +245,15 @@ struct Piece {
   double aside_until = 0;
   std::string lacks;       ///< what it knows nothing of, and what brings that back (aside.cpp)
   double lacks_until = 0;  ///< until then that stands at the foot of its window
+  std::string kept_at;     ///< when what it holds was last put down, or was found to be as it was
+  std::string unkept;      ///< since then nothing of it is kept, why, and what one can do (unkept.cpp); empty: it is
+  double unkept_whole = 0; ///< until then all of that stands at the foot of its window, and then one row
+  double unkept_from = 0;  ///< since when it could not be put down; 0: it can
+  bool closing_said = false; ///< that closing it now loses something
+  std::size_t tried = 0;     ///< boxed: how large it was as it was last tried whether that comes back
+  bool tried_well = true;    ///< and it does
+  std::string tried_at;      ///< when it was last seen to, and set aside
+  std::string gives, gives_words; ///< one that was set aside is to be given back to it in the next turn, and what is said then
   std::string lacks_said;  ///< the same as it was found when it was given what was kept, for whoever still waits for an answer
   Crashes crashes;
   bool boxed = false;     ///< it runs in Loom's box, and is handed its files, as it can read none
@@ -534,6 +543,17 @@ public:
   void aside_turn();
   std::vector<zen::Mark> lacks_mark(const Piece& p) const;
   std::vector<zen::Mark> at_the_foot(const Piece& p, const std::string& head, const std::string& words) const;
+
+  // ---- what it holds and cannot be kept (unkept.cpp) ----
+  void see_unkept(Piece& p, const living::Held::PutDown& done);
+  void say_at_next_start(const Piece& p, const std::string& words);
+  void say_what_was_not_kept(Piece& p);
+  void tell_its_person(Piece& p, const std::string& words);
+  void could_not_take_up(Piece& p, const living::Held::PickUp& got);
+  bool would_come_back(Piece& p, std::size_t bytes);
+  void unkept_turn();
+  bool may_close(const std::string& name, std::string* words); ///< false: it would lose something, and that is said once
+  std::vector<zen::Mark> unkept_mark(const Piece& p) const;
 
   // ---- the storage broker (store.cpp) ----
   /// Whose space a sender's asks reach: its kind (pieces, weaves, guests) and name, and how its

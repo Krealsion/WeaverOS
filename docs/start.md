@@ -19,7 +19,7 @@ load mine C:\src\mine\build-boxed\pieces\mine.wasm --watch --assets C:\src\mine\
 
 It opens at once: what you make yourself, and the box holds, is asked about nobody. Do something in its window, change a word in `mine.cpp`, and save it: a second or
 two later the open window has it, and goes on where it was. What `ZEN_KEEP` names goes on through new code and through a
-restart of the PC; [keeping state](https://github.com/Krealsion/Zengine/blob/main/docs/keeping-state.md) says what can be kept. When something goes wrong, `notes mine` says what.
+restart of the PC, for as long as [you leave it its name](#when-you-rename-what-is-kept); [keeping state](https://github.com/Krealsion/Zengine/blob/main/docs/keeping-state.md) says what can be kept. When something goes wrong, `notes mine` says what.
 
 A [native](#boxed-and-native) one can do all that you can, so WeaverOS asks you before the first one runs, and again at each new build. While you are at it, allow its rebuilds for a day.
 
@@ -30,6 +30,21 @@ A [native](#boxed-and-native) one can do all that you can, so WeaverOS asks you 
 - **A native one** is not watched so: say its `make --native` again.
 
 `make` ends with a second line, `take`, for what is finished.
+
+### When you rename what is kept
+
+What `ZEN_KEEP` names is found again by its name, and by nothing else. Call `cans` `watered` from now on, and it begins at 0: WeaverOS says so at the foot of the window, and has set aside what was kept, but your newer
+version does not have it. Take it along with a `zen_keep` of your own, in the place of the line `ZEN_KEEP(watered, plants);`:
+
+```cpp
+  void zen_keep(Keeper& k) {
+    if (!k.is_saving()) k("cans", watered); // as it was called before, where that is still what is kept
+    k("watered", watered), k("plants", plants);
+  }
+```
+
+A `struct` in a kept list does it in the same way. For one that is of another kind now, read the old one into a variable of its old kind, and make the new one out of that. **The name of the class cannot be taken along**: leave
+it as it is. Were you too quick, write the names as they were: `back mine --as-it-was` then has what was kept, as the newest that was missed and that what runs can read whole.
 
 ## Put its folder elsewhere
 

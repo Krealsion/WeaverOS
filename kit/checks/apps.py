@@ -214,7 +214,7 @@ def life(p, kind):
     else:
         p.that("about a newer one that the box holds too, and that they put in themselves, nobody is asked", t.enter(take("1.2"), "'garden' goes from 1.1 to 1.2", 20) and len(s.asked()) == 4, (t.said()[-300:], s.asked()))
     p.that("and it opens, with its own files and what was kept", until(lambda: colour(s) == COLOURS["1.2"], 8) and count(s) == "Count: 4", (colour(s), count(s)))
-    p.that("only the one before it is still there", sorted(os.listdir(os.path.join(p.home, "apps", "garden"))) == ["2", "3", "app.json", "kept-2"], os.listdir(os.path.join(p.home, "apps", "garden")))
+    p.that("only the one before it is still there", sorted(os.listdir(os.path.join(p.home, "apps", "garden"))) == ["2", "3", "app.json"], os.listdir(os.path.join(p.home, "apps", "garden")))
     s.guest("do", "garden", "click:Count one more", "click:Count one more")
 
     # ---- back ----
@@ -251,7 +251,7 @@ def life(p, kind):
     p.that("an agent takes nothing out", "only a person of this session takes an application out" in s.guest("drop", "garden", "--delete-kept", who="ada") and s.runs("garden"), rows())
     p.that("`drop` says what it keeps, and does nothing yet", t.enter("drop garden", "nothing is done yet: 'garden' keeps") and s.runs("garden"), t.said()[-400:])
     p.that("told to keep that, it takes the application out", t.enter("drop garden --keep", "'garden' 1.1 is taken out. Whatever is put in under that name asks the person anew. What it kept,") and not s.runs("garden"), t.said()[-400:])
-    p.that("with its files and what was decided about it", [f for f in called_so(p.home) if not f.startswith("pictures")] == [os.path.join("held", "garden.held")] and "garden" not in s.rules(), (called_so(p.home), s.rules()))
+    p.that("with its files and what was decided about it", [f for f in called_so(p.home) if not f.startswith(("pictures", "copies"))] == [os.path.join("held", "garden.held")] and "garden" not in s.rules(), (called_so(p.home), s.rules()))
     p.that("and `apps` says that something is kept", "nothing by that name is here, and it keeps" in rows(), rows())
     n = len(s.asked())
     t.enter(take("1.0"), "waits for the person's answer", 20)
@@ -541,17 +541,18 @@ def kept(p):
     p.that("what an agent asked for and the person refused has not cost the copy for going back", until(lambda: count(s) == "Count: 2", 5), (said, count(s)))
     p.that("nor has going back cost the pictures of its window", os.path.exists(picture), os.listdir(os.path.join(p.home, "pictures")))
 
-    # A copy that cannot be made leaves none from another time in its place.
+    # What cannot be set aside is given to no other version.
     s.guest("do", "garden", *["click:Count one more"] * 6)
     save = os.path.join(p.home, "saves", "garden", "one.save.json")
     os.makedirs(os.path.dirname(save), exist_ok=True)
     with open(save, "w", encoding="utf-8") as f:
         f.write("{}")
     let_go = kept_from_all(save)
-    put("2.0")
+    said = put("2.0")
+    p.that("where it could not be set aside, the newer one is not put in, and the one there is goes on with it", "could not be set aside" in said and count(s) == "Count: 8" and colour(s) == COLOURS["1.0"], (said, count(s), s.guest("apps", "garden")))
     let_go()
-    said = s.guest("back", "garden", "--as-it-was", who="joshua")
-    p.that("where no copy could be made, an older one is not given for it", "there is no copy of what 'garden' kept then" in said, (said, s.guest("apps", "garden")))
+    put("2.0")
+    p.that("once it can be, it is", until(lambda: colour(s) == COLOURS["2.0"], 6) and count(s) == "Count: 8", (colour(s), count(s)))
 
     # ---- what it is written down in is held by another program ----
     n = len(s.asked())

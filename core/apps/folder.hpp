@@ -7,7 +7,8 @@
 //     <home>/apps/garden/app.json
 //                        /1/garden.wasm, assets, README.txt ...     the version before
 //                        /2/garden.wasm ...                         the one there is
-//                        /kept-1/...                                what it kept as 2 took the place of 1
+//
+// What each of them kept stands in <home>/copies (copies.hpp). WeaverOS 0.1.0 had one copy of it here, as `kept-1`, which is still gone back to.
 //
 // Nothing is changed in place. A version is unpacked beside, moved in whole, and there from the moment on that
 // app.json names it, which is written whole or not at all. So whenever the power goes, what is found is the one state or the
@@ -46,6 +47,7 @@ struct App {
   Version now, before;
   Version next;           ///< it waits for the person, or for being loaded; nothing else speaks of it
   bool as_it_was = false; ///< what it kept as it left that version is to be put back, once it runs again
+  std::string copy;       ///< and which of those that were set aside that is (copies.hpp); empty: the one that WeaverOS 0.1.0 made
   std::string closed;     ///< since when it is closed; empty: it is not
   std::string denied;     ///< the build of a newer one that its person said no to
   std::string trouble;    ///< app.json cannot be read, and why: nothing is done with it
@@ -129,6 +131,9 @@ class Keeps {
 public:
   Keeps(fs::path home, std::string name) : _home(std::move(home)), _name(std::move(name)) {}
   std::uintmax_t size() const;
+  bool nothing() const { return all().empty(); }
+  /// Whether that copy has the very same, byte for byte.
+  bool same_as(const fs::path& copy) const;
   /// All of it, copied into this folder: whole, or not there.
   bool copy_to(const fs::path& to, std::string* why) const;
   /// What was copied, in the place of what is kept now; the pictures of its window, of which no copy is made, stay. When it
@@ -145,6 +150,8 @@ private:
   std::string _name;
 };
 
+/// A folder that is whole, in one step to where it belongs. Tried for a second, as another program may look at what was just written.
+bool moved_whole(const fs::path& from, const fs::path& to, std::string* why);
 /// On the disk before this returns, whole, and in the place of what was there.
 bool write_lasting(const fs::path& file, const std::string& bytes, std::string* why);
 /// "1.2 KB"

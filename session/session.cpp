@@ -376,6 +376,8 @@ void Session::pick_up_waiting() {
     if (got.was == Held::PickUp::Was::PickedUp ? !p->boxed : got.was == Held::PickUp::Was::Fell) begin(*p, nullptr); // one that fell was made anew
     note(p->name, without_name(got.words, p->name), got.was != Held::PickUp::Was::PickedUp && got.was != Held::PickUp::Was::NothingKept);
     p->fresh = true;
+    if (got.was != Held::PickUp::Was::PickedUp) p->aside.reset(); // that was said by itself, and what it kept lies beside
+    p->lacks_said = look_what_is_missing(*p);
   }
 }
 
@@ -874,6 +876,7 @@ int Session::run() {
     looked_turn();
     live_turn();
     texts_turn();
+    aside_turn();
     root_turn();
     say_refusals();
     tell_traps();

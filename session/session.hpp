@@ -16,6 +16,7 @@
 
 #include <clock.hpp>
 #include <folder.hpp>
+#include <copies.hpp>
 #include <places.hpp>
 #include <held.hpp>
 #include <screen.hpp>
@@ -186,6 +187,17 @@ struct Making {
   fs::file_time_type stamp{};
 };
 
+/// What is done about what is kept by a name as another build comes (aside.cpp).
+struct Aside {
+  bool another = false;           ///< than the one that what is kept is of
+  apps::Build was, is;
+  std::optional<apps::Copy> copy; ///< what was kept, whole
+  bool is_new = false;            ///< it was made for this
+  bool was_here = false;          ///< the one that comes has run here before: what it knows nothing of is no news of it
+  std::optional<apps::Copy> own;  ///< what the one that comes last kept itself, where it goes by something that what is kept now has nothing of
+  std::string own_lacks;          ///< of what
+};
+
 /// One piece in the session.
 struct Piece {
   std::string name, owner; ///< `owner`: whose library it runs, who loaded or last reloaded it from there
@@ -221,12 +233,18 @@ struct Piece {
   };
   std::optional<TextBefore> text_before;
   double text_noted = -1e9; ///< when it was last written down that somebody changes it
+  double text_aside = -1e9; ///< and when what it keeps was last set aside for that
   std::deque<std::vector<zen::msg::InputEvent>> later; ///< what a guest did, one step's worth each
   bool paused = false, fresh = true;
   bool ended = false; ///< it asked to quit, and is installed: it is closed in the next turn
   std::string trouble;
   std::set<std::string> complained; ///< what went wrong, since its code and its files are as they are
   bool to_pick_up = false; ///< what it kept is given back once its Begin has been heard
+  std::optional<Aside> aside; ///< it is another build than the one that kept what it was given: once it has taken that up it is looked at what is missing
+  double aside_until = 0;
+  std::string lacks;       ///< what it knows nothing of, and what brings that back (aside.cpp)
+  double lacks_until = 0;  ///< until then that stands at the foot of its window
+  std::string lacks_said;  ///< the same as it was found when it was given what was kept, for whoever still waits for an answer
   Crashes crashes;
   bool boxed = false;     ///< it runs in Loom's box, and is handed its files, as it can read none
   bool stopped = false;   ///< it faulted there more often than the box takes, or held up the others: it moves no more until it is reloaded
@@ -464,6 +482,32 @@ public:
   /// What is called so here, as it is written: names that differ in case alone are one.
   std::string as_written(const std::string& name) const;
 
+  // ---- what is set aside as another build comes (aside.cpp) ----
+  apps::Copies copies_of(const std::string& name) const;
+  static std::string id_of(const fs::path& library, const fs::path& assets); ///< which build that is, and with one that is a text which text
+  apps::Build build_of(const std::string& name, const fs::path& file, const fs::path& running, const fs::path& assets) const;
+  apps::Build build_of(const apps::App& a, const apps::Version& v) const;
+  apps::Build kept_by(const std::string& name) const;
+  /// What it holds is on the disk as it is now, so that a copy of that is one of now. True as well for one that cannot say it any more, as after a
+  /// fall: there is no newer one of it then. False, and why, when it could not be written.
+  bool is_down(loom::WeaveId id, const std::string& name, std::string* why);
+  bool is_down(const Piece& p, std::string* why);
+  /// Before this build is given what is kept by that name. False, and why, when it is not to have it, as that could not be set aside.
+  bool sets_aside(const std::string& name, const apps::Build& is, Aside* out, std::string* why);
+  void not_after_all(const std::string& name, const Aside& aside); ///< the build that came is not there
+  void has_taken_over(const std::string& name, const Aside& aside);
+  void thin_copies(const std::string& name, const std::string& build); ///< `build`: what runs now
+  static std::string with_its_own(const Aside& aside);
+  bool opens_with(const std::string& name, const std::string& copy, std::string* words);
+  bool has_as_it_was(const std::string& name, std::string* words);
+  /// What of the copy has no place in it, in words for whoever asked for it to run; nothing where all has one, or it has not begun yet.
+  std::string look_what_is_missing(Piece& p);
+  std::string lacks_words(const std::string& name) const; ///< for `apps`
+  std::string aside_words(const std::string& name) const;
+  void aside_turn();
+  std::vector<zen::Mark> lacks_mark(const Piece& p) const;
+  std::vector<zen::Mark> at_the_foot(const Piece& p, const std::string& head, const std::string& words) const;
+
   // ---- the storage broker (store.cpp) ----
   /// Whose space a sender's asks reach: its kind (pieces, weaves, guests) and name, and how its
   /// writes are signed. False for a sender the session does not know.
@@ -580,8 +624,10 @@ private:
   bool is_next(const std::string& name, const fs::path& file) const; ///< whether that is what this library is
   bool is_installed(const std::string& name, const fs::path& file) const;
   fs::path installed_library(const std::string& name, const fs::path& remembered) const; ///< which of its versions is to be loaded
-  void keep_for_back(const std::string& name);       ///< a copy of what it has put down, before its next version, which is let in, has it
-  std::string came_in(const std::string& name);      ///< its next version runs: from now on it is the one there is
+  /// Its next version runs: from now on it is the one there is. `own`: it has what it last kept itself, and that in words.
+  std::string came_in(const std::string& name, const std::string& own = {});
+  std::optional<std::string> last_kept_by(const apps::App& a, const apps::Version& v) const;
+  bool is_as_it_was(const std::string& name) const; ///< its person said what it is to have, and that is still to come
   void came_from(const std::string& name, const places::Release& r); ///< what was put in by hand is what this release has
   void nothing_came(const std::string& name);        ///< of its next version
   void stop_asking(const std::string& name);         ///< the person: it is not wanted any more

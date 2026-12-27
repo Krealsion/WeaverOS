@@ -46,6 +46,9 @@ next goes nowhere: name the box, `auto& box = root.add<TextBox>(&name);`, and le
 kept list wants a `ZEN_KEEP` of its own. In a `Repeat`, look a thing up by its place each time, and keep no pointer to it. The class's name
 and those in `ZEN_KEEP` are how what is kept is found again: leave them as they are once somebody uses it.
 
+**When you rename what is kept**, its value stays behind: the new name begins anew. WeaverOS sets aside all that was kept before another build has it, and says which names are missing, so nobody loses it; but it is not in your
+newer version, either. [Take it along](docs/start.md#when-you-rename-what-is-kept) with a `zen_keep` that reads the old name too. `LIVING_UPGRADE` is for weaves without a window, and is never asked here. The class's name cannot be taken along by anything yet.
+
 **What nobody expects:** a window that is closed or put away stands still. No time goes by in it, and it makes no sound: say so in it, if that matters, and go by
 `wall_clock`, which is right to the minute, for what has to be. And **whether sound is heard is theirs to set**: `config sound` in WeaverOS's terminal says how
 it is, and `config open` has the file. Tell them, when you make something that is to be heard.

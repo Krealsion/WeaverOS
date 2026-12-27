@@ -207,7 +207,17 @@ bool Session::load(const msg::Load& m, const std::string& owner, loom::Mail* mai
     note(m.name, "could not be loaded: " + r.error, true);
     return *words = "it could not be loaded: " + r.error, false;
   }
-  if (coming) keep_for_back(m.name); // it is let in, and has not begun
+  // It is let in, and has not begun. Another build than the one before is given nothing that was not set aside (aside.cpp).
+  Aside aside;
+  if (!sets_aside(m.name, build_of(m.name, p->file, p->running, p->assets_folder), &aside, words)) {
+    _kernel->unload(m.name);
+    fs::remove(p->running, bad);
+    note(m.name, "not opened: " + *words, true);
+    return false;
+  }
+  if (std::string why; aside.own && !copies_of(m.name).put_back(aside.own->name, &why)) note(m.name, why, true), aside.own.reset();
+  if (aside.own) _held.forget(m.name);
+  has_taken_over(m.name, aside);
   drop_request(m.name, Request::Kind::Piece);
   drop_absent(m.name);
   p->id = r.id;
@@ -215,6 +225,8 @@ bool Session::load(const msg::Load& m, const std::string& owner, loom::Mail* mai
   hold_to_box(*p, p->running);
   // What it kept when it was last put down (core/held) comes back once its Begin is heard.
   p->to_pick_up = fs::exists(_held.file_of(m.name), bad);
+  if (aside.copy && !aside.own && !is_as_it_was(m.name)) p->aside = aside, p->aside_until = now_ms() + 5000;
+  if (!aside.another) p->lacks = lacks_words(m.name);
   if (p->watch) p->files = std::make_unique<zen::Watch>(p->assets_folder); // before it reads the first of them
   Piece& piece = *p;
   _pieces.push_back(std::move(p));
@@ -222,11 +234,12 @@ bool Session::load(const msg::Load& m, const std::string& owner, loom::Mail* mai
   begin(piece, mail);
   const std::string picked = piece.to_pick_up ? "; what it kept is given back as it begins" : "";
   piece.since = local_time();
-  const std::string came = coming ? came_in(piece.name) : "";
+  const std::string came = coming ? came_in(piece.name, aside.own ? with_its_own(aside) : "") : "";
   was_opened(piece.name);
   if (!_bringing_back) remember_pieces();
-  *words = came.empty() ? std::format("'{}' is loaded from {}{}", piece.name, utf8(piece.file), picked) : came;
-  note(piece.name, std::format("loaded for {} from {}{}", owner, utf8(piece.file), picked) + (came.empty() ? "" : ": " + came), false);
+  const std::string own = aside.own && came.empty() ? ", " + with_its_own(aside) : "";
+  *words = came.empty() ? std::format("'{}' is loaded from {}{}{}", piece.name, utf8(piece.file), picked, own) : came;
+  note(piece.name, std::format("loaded for {} from {}{}{}", owner, utf8(piece.file), picked, own) + (came.empty() ? "" : ": " + came), false);
   return true;
 }
 
@@ -263,18 +276,22 @@ bool Session::reload(const std::string& name, const std::string& path, loom::Mai
     p->size = fs::file_size(file, bad);
   }
   const bool coming = is_next(name, file); // of what is installed, and with files of its own beside it
-  if (coming) (void)put_down(*p);
+  const bool another = loom::file_content_id_or_empty(utf8(fresh)) != loom::file_content_id_or_empty(utf8(before));
+  Aside aside; // before it runs: what the one before kept is handed to it as it comes
+  if (((coming || another) && !is_down(*p, words)) || !sets_aside(name, build_of(name, file, fresh, coming ? file.parent_path() / "assets" : p->assets_folder), &aside, words)) {
+    fs::remove(fresh, bad);
+    note(name, "its new code is not taken: " + *words, true);
+    return false;
+  }
   const auto taken = [&] { // it is let in, and has not begun
     if (other) p->file = file; // beside which a boxed one's own files are, and it is handed them as it begins
     if (!coming) return;
-    keep_for_back(name);
     p->assets_folder = file.parent_path() / "assets";
     *p->assets = zen::Assets(p->assets_folder); // read anew as it begins, and drawn
     if (p->files) p->files = std::make_unique<zen::Watch>(p->assets_folder); // as it was loaded, by whoever makes it
   };
   const double from = now_ms();
   asking_for(owner, fresh, file, coming ? file.parent_path() / "assets" : p->assets_folder);
-  const bool another = loom::file_content_id_or_empty(utf8(fresh)) != loom::file_content_id_or_empty(utf8(before));
   Renewed made = renew(name, fresh);
   loom::ReloadResult& r = made.is;
   // Newer code that falls over what the one before kept does not take its place. The same code can do no better a second time: it
@@ -292,8 +309,10 @@ bool Session::reload(const std::string& name, const std::string& path, loom::Mai
     held.file = utf8(file);
     held.reload_path = other ? utf8(file) : std::string();
     held.trusts = _trusting;
+    not_after_all(name, aside);
     return hold(std::move(held), words);
   }
+  const bool in_place = r.reloaded;
   if (!r.reloaded) {
     // Loom puts new code behind a weave in place only when both hear the same messages. A piece
     // that now hears others comes back as another weave, and what it keeps goes over by hand.
@@ -313,6 +332,7 @@ bool Session::reload(const std::string& name, const std::string& path, loom::Mai
     std::string failed;
     if (!l.ok) {
       failed = l.error.empty() ? r.error : l.error;
+      not_after_all(name, aside);
       allow_again(name, before, p->boxed);
       asking_for(p->owner, before, p->file, p->assets_folder);
       l = _kernel->load(name, utf8(before), role);
@@ -361,13 +381,22 @@ bool Session::reload(const std::string& name, const std::string& path, loom::Mai
     p->stamp = fs::last_write_time(file, bad), p->size = fs::file_size(file, bad);
   }
   drop_request(name, Request::Kind::Reload);
-  const std::string came = coming ? came_in(name) : _trusting ? is_the_other(name) : "";
+  const std::string own = aside.own ? with_its_own(aside) : "";
+  const std::string came = coming ? came_in(name, own) : _trusting ? is_the_other(name) : "";
   if (told) remember_pieces(); // from now on it is loaded from there, after a restart too
   if (before != fresh) fs::remove(before, bad);
+  if (!aside.own) has_taken_over(name, aside);
+  if (aside.another) p->lacks.clear(), p->lacks_until = 0;
   if (!without.empty()) return *words = without, note(name, without, true), true;
   *words = !came.empty() ? came : std::format("new code is running in '{}' ({:.0f} ms{})", name, now_ms() - from,
-                       r.reloaded ? ", in place" : ", as a new weave with what it kept");
+                       r.reloaded ? ", in place" : ", as a new weave with what it kept") + (own.empty() ? "" : ", " + own);
   note(name, *words, false);
+  if (aside.own) return opens_with(name, aside.own->name, words);
+  if (aside.copy && !is_as_it_was(name)) {
+    p->aside = aside, p->aside_until = now_ms() + 5000;
+    if (in_place) // it has it already, and whoever asked hears of it in the answer
+      if (const std::string lacks = look_what_is_missing(*p); !lacks.empty()) *words += ". " + lacks;
+  }
   return true;
 }
 
@@ -492,6 +521,14 @@ bool Session::load_weave(const msg::LoadWeave& m, const std::string& owner, std:
   }
   drop_request(m.name, Request::Kind::Weave);
   drop_absent(m.name);
+  Aside aside;
+  if (!sets_aside(m.name, build_of(m.name, w->file, w->running, {}), &aside, words)) {
+    _kernel->unload("weave." + m.name);
+    fs::remove(w->running, bad);
+    note(m.name, "not loaded: " + *words, true);
+    return false;
+  }
+  has_taken_over(m.name, aside);
   w->id = r.id, w->boxed = is_boxed(w->running);
   const Held::PickUp up = _held.pick_up(_bus, w->id, w->name, w->running); // its library may upgrade an older shape
   note(m.name, without_name(up.words, m.name), up.was != Held::PickUp::Was::PickedUp && up.was != Held::PickUp::Was::NothingKept);
@@ -538,6 +575,12 @@ bool Session::reload_weave(Service& w, const std::string& path, std::string* wor
     w.size = fs::file_size(file, bad);
   }
   const std::string kernel_name = "weave." + w.name;
+  Aside aside;
+  if (!is_down(w.id, w.name, words) || !sets_aside(w.name, build_of(w.name, file, fresh, {}), &aside, words)) {
+    fs::remove(fresh, bad);
+    note(w.name, "its new code is not taken: " + *words, true);
+    return false;
+  }
   asking_for(owner, {}, {}, {});
   Renewed made = renew(kernel_name, fresh);
   loom::ReloadResult& r = made.is;
@@ -552,10 +595,12 @@ bool Session::reload_weave(Service& w, const std::string& path, std::string* wor
     held.asker = asker;
     held.file = utf8(file);
     held.reload_path = other ? utf8(file) : std::string();
+    not_after_all(w.name, aside);
     return hold(std::move(held), words);
   }
   if (r.reloaded) drop_request(w.name, Request::Kind::Reload);
   if (r.reloaded) {
+    has_taken_over(w.name, aside);
     w.running = fresh;
     fs::remove(before, bad);
     w.boxed = is_boxed(w.running);
@@ -577,6 +622,7 @@ bool Session::reload_weave(Service& w, const std::string& path, std::string* wor
   if (!l.ok) {
     const std::string failed = l.error.empty() ? r.error : l.error;
     fs::remove(fresh, bad);
+    not_after_all(w.name, aside);
     allow_again(kernel_name, before, w.boxed);
     asking_for(w.owner, {}, {}, {});
     l = _kernel->load(kernel_name, utf8(before), w.role);
@@ -597,6 +643,7 @@ bool Session::reload_weave(Service& w, const std::string& path, std::string* wor
     return *words = "neither the new code nor the old could be loaded: " + failed, false;
   }
   w.id = l.id, w.boxed = is_boxed(fresh);
+  has_taken_over(w.name, aside);
   regrant(w.id), regrant_guests();
   drop_request(w.name, Request::Kind::Reload);
   const Held::PickUp up = _held.pick_up(_bus, w.id, w.name, fresh); // the new library may upgrade the old shape

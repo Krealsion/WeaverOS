@@ -188,7 +188,7 @@ const std::vector<Command>& commands() {
       {"take", "put in an application that somebody built, from its .zip, or a newer one of it; one that is new here runs once you allow it", desk, "living.Take", {{"path", What::Path}}, nullptr, 300},
       {"launch", "open an application that is installed, or show its window again", desk, "living.Launch", {{"name"}}},
       {"close", "close an application or a piece, what it keeps put down first. `close` alone is `quit`", desk, "living.Unload", {{"name"}}},
-      {"back", "an application's version before runs again, with what is kept now; `--as-it-was`: with what was kept then", desk, "living.Back",
+      {"back", "an application's version before runs again, with what is kept now; `--as-it-was`: with what was kept then, and what is kept now is set aside", desk, "living.Back",
        {{"name"}, {"as_it_was", What::Flag, "", false, "--as-it-was"}}},
       {"trust", "let an application out of its box, once you say yes in the session's window: this version then runs as a program, which can do all that you can; `trust garden back` puts it into its box again", desk, "living.Trust",
        {{"name"}, {"back", What::Flag, "", false, "back"}}, nullptr, 900},

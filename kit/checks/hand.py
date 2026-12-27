@@ -250,11 +250,25 @@ class Hand:
         """A spot with these words on the picture, looked for until it is there. Then the hand has seen it, and not before."""
         end, spot = time.monotonic() + seconds, None
         while spot is None and time.monotonic() < end:
-            spot = self.eyes.find(words, **where)
+            spot = self.eyes.find(words, **where) or self.eyes.closer()
+        self.eyes.larger = 0
         if spot is None:
             raise Unseen("'%s' is not to be seen" % words)
         self.thinks(spot.picture)
         return spot
+
+    def opens(self, does, words, seconds=3.0):
+        """What it does, and then the row with these words in what comes up at the pointer by that, a menu say: one sees at once that something
+        new lies there, and reads it, and nothing beside it."""
+        before = self.eyes.look()
+        did, end = does(), time.monotonic() + seconds
+        while time.monotonic() < end:
+            box = self.eyes.came_up(before, self.pixel)
+            if box and (spot := self.eyes.find(words, within=box, only=True, alone=True)):
+                self.thinks(spot.picture)
+                return did, spot
+            self.eyes.closer()
+        raise Unseen("nothing came up with '%s' in it" % words)
 
     def thinks(self, picture=None):
         """From what one sees to what one does. The reader of pictures takes as long as eyes do, or longer: that is not waited for twice."""
@@ -550,14 +564,43 @@ class Picture:
 
 class Eyes:
     def __init__(self, body):
-        self.body, self.reader, self.read, self.looks = body, None, {}, 0
+        self.body, self.reader, self.read, self.looks, self.larger = body, None, {}, 0, 0
 
     def look(self):
         self.looks += 1
         return Picture(*self.body.picture())
 
-    def words(self, picture, box=None):
-        """[(word, x, y, wide, tall)] of what stands in it. Somewhat more is read than that: a reader is lost in a narrow strip."""
+    def closer(self):
+        """What it did not read it looks at once more, and otherwise: a reader takes one size for well that it does not take another."""
+        self.larger += 1
+
+    def came_up(self, before, at, least=200):
+        """Where another picture stands now than before, beside that place and over a breadth of at least so many pixels: the box of it, or None."""
+        now, wide = self.look(), before.wide * 4
+        if now.wide != before.wide or now.tall != before.tall:
+            return None
+        rows = []
+        for y in range(now.tall):
+            a, b = before.data[y * wide:(y + 1) * wide], now.data[y * wide:(y + 1) * wide]
+            if a == b:
+                continue
+            run, best = 0, (0, 0)
+            for x in range(0, wide, 32):  # eight pixels at a time
+                run = run + 1 if a[x:x + 32] != b[x:x + 32] else 0
+                if run and x // 4 - run * 8 - 24 < at[0] < x // 4 + 32:
+                    best = max(best, (run, x))
+            if best[0] * 8 >= least:
+                rows.append((y, (best[1] // 32 - best[0] + 1) * 8, best[1] // 4 + 8))
+        if len(rows) < 30:
+            return None
+        lefts, rights = sorted(r[1] for r in rows), sorted(r[2] for r in rows)
+        x, right = lefts[len(rows) // 2], rights[len(rows) // 2]
+        return x, rows[0][0], right - x, rows[-1][0] - rows[0][0] + 1
+
+    def words(self, picture, box=None, only=False):
+        """[(word, x, y, wide, tall)] of what stands in it. Somewhat more is read than that: a reader is lost in a narrow strip. `only`: just that."""
+        if box and only:
+            return self._reads(picture, picture.within(box))
         if box:
             more = (box[0] - 40, box[1] - 40, box[2] + 80, box[3] + 80)
             return [w for w in self._reads(picture, picture.within(more)) if inside(box, (w[1] + w[3] / 2, w[2] + w[4] / 2))]
@@ -565,18 +608,18 @@ class Eyes:
 
     def _reads(self, picture, box):
         data = picture.cut(box) if box[2:] != (picture.wide, picture.tall) else picture.data
-        key = (box, hash(data))
+        key = (box, hash(data), self.larger % 3)
         if key not in self.read:
             self.reader = self.reader or (WindowsReader if WINDOWS else Tesseract)()
-            self.read = {**dict(list(self.read.items())[-8:]), key: [(w, x + box[0], y + box[1], wide, tall) for w, x, y, wide, tall in self.reader.reads(box[2], box[3], data)]}
+            self.read = {**dict(list(self.read.items())[-8:]), key: [(w, x + box[0], y + box[1], wide, tall) for w, x, y, wide, tall in self.reader.reads(box[2], box[3], data, self.larger % 3)]}
         return self.read[key]
 
-    def rows(self, picture, box=None):
+    def rows(self, picture, box=None, only=False):
         """The words that stand side by side, as one reads them: [[(word, x, y, wide, tall)]]. What stands on another ground begins anew,
         as a menu that lies over a letter."""
         ground = lambda x, y: picture.gray(max(0, min(picture.wide - 1, x)), y)  # noqa: E731
         out = []
-        for w in sorted(self.words(picture, box), key=lambda w: w[2] + w[4] / 2):
+        for w in sorted(self.words(picture, box, only), key=lambda w: w[2] + w[4] / 2):
             row = next((r for r in reversed(out[-6:]) if abs(r[0][2] + r[0][4] / 2 - w[2] - w[4] / 2) < 6), None)
             row.append(w) if row else out.append([w])
         cut = []
@@ -588,13 +631,13 @@ class Eyes:
                 cut[-1].append(b) if b[1] - a[1] - a[3] < 30 and abs(ground(a[1] + a[3] + 2, y) - ground(b[1] - 3, y)) < 5 else cut.append([b])
         return cut
 
-    def find(self, words, within=None, last=False, near=None, alone=False, picture=None):
+    def find(self, words, within=None, last=False, near=None, alone=False, only=False, picture=None):
         """The spot where these words stand, or None. Of several the first; with `last` the last; or the one nearest to `near`. `alone`: with
-        nothing beside them, as a row of a menu stands."""
+        nothing beside them, as a row of a menu stands. `only`: nothing outside of `within` is looked at."""
         picture = picture or self.look()
         plain = lambda s: re.sub(r"[^\w]+", " ", s.lower()).strip()  # noqa: E731 - it reads a ` as a ' or as a *
         want, found = plain(words), []
-        for row in self.rows(picture, within):
+        for row in self.rows(picture, within, only):
             for i in range(len(row)):
                 for n in range(max(1, len(words.split()) - 1), len(words.split()) + 2):
                     these = row[i:i + n]
@@ -692,16 +735,17 @@ function Get-Done($op, $of) { $t = $as.MakeGenericMethod($of).Invoke($null, @($o
 $eyes = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages()
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 [Console]::Out.WriteLine("ready"); [Console]::Out.Flush()
-while ($null -ne ($path = [Console]::In.ReadLine())) {
+while ($null -ne ($line = [Console]::In.ReadLine())) {
+  $k = [int]$line.Substring(0, 1); $path = $line.Substring(2)
   $f = Get-Done ([Windows.Storage.StorageFile]::GetFileFromPathAsync($path)) ([Windows.Storage.StorageFile])
   $s = Get-Done ($f.OpenAsync([Windows.Storage.FileAccessMode]::Read)) ([Windows.Storage.Streams.IRandomAccessStream])
   $d = Get-Done ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($s)) ([Windows.Graphics.Imaging.BitmapDecoder])
   $as2 = New-Object Windows.Graphics.Imaging.BitmapTransform
-  $as2.ScaledWidth = $d.PixelWidth * 2; $as2.ScaledHeight = $d.PixelHeight * 2; $as2.InterpolationMode = 3
+  $as2.ScaledWidth = $d.PixelWidth * $k; $as2.ScaledHeight = $d.PixelHeight * $k; $as2.InterpolationMode = 3
   $b = Get-Done ($d.GetSoftwareBitmapAsync([Windows.Graphics.Imaging.BitmapPixelFormat]::Bgra8, [Windows.Graphics.Imaging.BitmapAlphaMode]::Ignore, $as2, 0, 0)) ([Windows.Graphics.Imaging.SoftwareBitmap])
   $r = Get-Done ($eyes.RecognizeAsync($b)) ([Windows.Media.Ocr.OcrResult])
   $s.Dispose(); $b.Dispose()
-  foreach ($l in $r.Lines) { foreach ($w in $l.Words) { $q = $w.BoundingRect; [Console]::Out.WriteLine(("{0} {1} {2} {3} {4}" -f [int]($q.X / 2), [int]($q.Y / 2), [int]($q.Width / 2), [int]($q.Height / 2), $w.Text)) } }
+  foreach ($l in $r.Lines) { foreach ($w in $l.Words) { $q = $w.BoundingRect; [Console]::Out.WriteLine(("{0} {1} {2} {3} {4}" -f [int]($q.X / $k), [int]($q.Y / $k), [int]($q.Width / $k), [int]($q.Height / $k), $w.Text)) } }
   [Console]::Out.WriteLine("."); [Console]::Out.Flush()
 }
 """
@@ -717,7 +761,7 @@ while ($null -ne ($path = [Console]::In.ReadLine())) {
         if self.p.stdout.readline().strip() != b"ready":
             raise RuntimeError("Windows' reader of pictures did not come up: is there an English one? Settings, Time & language, Language")
 
-    def reads(self, wide, tall, data):
+    def reads(self, wide, tall, data, closer=0):
         self.n = getattr(self, "n", 0) + 1
         path = os.path.join(self.folder, "seen-%d.bmp" % self.n)  # it may hold the one before for a while
         for old in os.listdir(self.folder):
@@ -728,7 +772,7 @@ while ($null -ne ($path = [Console]::In.ReadLine())) {
                     pass
         with open(path, "wb") as f:
             f.write(b"BM" + struct.pack("<IHHI", 54 + len(data), 0, 0, 54) + struct.pack("<IiiHHIIiiII", 40, wide, -tall, 1, 32, 0, len(data), 2835, 2835, 0, 0) + data)
-        self.p.stdin.write((path + "\n").encode("utf-8")), self.p.stdin.flush()
+        self.p.stdin.write(("%d %s\n" % ((2, 3, 1)[closer], path)).encode("utf-8")), self.p.stdin.flush()
         out = []
         while (line := self.p.stdout.readline().decode("utf-8").strip("\r\n")) != ".":
             if not line and self.p.poll() is not None:
@@ -749,18 +793,18 @@ while ($null -ne ($path = [Console]::In.ReadLine())) {
 
 class Tesseract:
     """`sudo apt install tesseract-ocr imagemagick`"""
-    larger = 3
 
-    def reads(self, wide, tall, data):
+    def reads(self, wide, tall, data, closer=0):
+        larger = (3, 2, 4)[closer]
         gray = data[1::4]
         dark = sum(gray[::97]) < 128 * len(gray[::97])
-        big = subprocess.run(["convert", "-size", "%dx%d" % (wide, tall), "-depth", "8", "gray:-", *(["-negate"] if dark else []), "-filter", "Mitchell", "-resize", "%d%%" % (100 * self.larger), "pgm:-"], input=gray, stdout=subprocess.PIPE).stdout
+        big = subprocess.run(["convert", "-size", "%dx%d" % (wide, tall), "-depth", "8", "gray:-", *(["-negate"] if dark else []), "-filter", "Mitchell", "-resize", "%d%%" % (100 * larger), "pgm:-"], input=gray, stdout=subprocess.PIPE).stdout
         said = subprocess.run(["tesseract", "stdin", "stdout", "--psm", "11", "-l", "eng", "tsv"], input=big, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env={**os.environ, "OMP_THREAD_LIMIT": "2"}).stdout.decode("utf-8", "replace")
         out = []
         for line in said.splitlines()[1:]:
             c = line.split("\t")
             if len(c) == 12 and c[0] == "5" and c[11].strip():
-                out.append((c[11].strip(), *(int(int(n) / self.larger) for n in c[6:10])))
+                out.append((c[11].strip(), *(int(int(n) / larger) for n in c[6:10])))
         return out
 
 

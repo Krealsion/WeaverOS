@@ -6,9 +6,9 @@ and that all is as it was afterwards.
 CHECK = {"seconds": 90, "limit": 900, "needs": ["linux", "x11", "eyes"], "parts": {"begun": {}, "whole": {}, "stopped": {}, "others": {}}}
 
 import ctypes as C
-import json
 import os
 import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -73,16 +73,17 @@ class Table(own.Check):
         return re.findall(r"(?:button|key)\[\d+\]=down", " ".join(out))
 
     def stands(self):
-        """The hand has the button down, and has not moved for a while."""
+        """The hand is where it goes with the place, has the button down still, and reads what is said there before it lets go: a part of a
+        second in which it sends nothing, and would not hear by itself that somebody moved."""
         at = self.at()
-        return self.down() and not time.sleep(0.12) and self.at() == at and bool(self.down())
+        return at[0] < 600 and at[1] > 700 and self.down() and not time.sleep(0.25) and self.at() == at and bool(self.down())
 
     # -- the takeover, in a terminal that nobody's program began --
 
     def begins(self, *words, as_child=False, **env):
         """A person's line in a terminal: its parent is the system. `as_child`: this check starts it itself, as a program would."""
         around = {k: v for k, v in self.d.env.items() if not k.startswith(("WEAVEROS", "CLAUDE", "CI"))}
-        around.update(PATH=os.environ["PATH"], TERM="xterm", TMPDIR=self.data, HOME=self.data, **env)
+        around.update({"PATH": os.environ["PATH"], "TERM": "xterm", "TMPDIR": self.data, "HOME": self.data, **env})
         self.master, slave = os.openpty()
         to, self.heard = os.path.join(self.data, "pid"), b""
         if os.path.exists(to):
@@ -240,7 +241,14 @@ def stopped(p):
             ("a movement by one pixel while it goes to a title", "  7. make", lambda: p.at() != p.began, lambda: p.moves(p.at()[0] + 1, p.at()[1])),
             ("its terminal closed while the button is down", "  5. pull", lambda: p.down(), lambda: os.kill(p.pid, signal.SIGHUP)),
             ("a button of the mouse", "  4. open", lambda: p.at() != p.began, lambda: p.d.by_hand(("mouse", 1, True), ("mouse", 1, False)))):
-        p.begins()
+        slow = {}
+        if "reads" in what:  # it reads for so long that this surely falls into it
+            os.makedirs(os.path.join(p.data, "slow"), exist_ok=True)
+            with open(os.path.join(p.data, "slow", "tesseract"), "w") as f:
+                f.write("#!/bin/sh\nsleep 0.6\nexec '%s' \"$@\"\n" % shutil.which("tesseract"))
+            os.chmod(f.name, 0o755)
+            slow = {"PATH": os.path.join(p.data, "slow") + os.pathsep + os.environ["PATH"]}
+        p.begins(**slow)
         p.word()
         p.sees("It goes.", 20)
         was = p.is_()
@@ -253,14 +261,14 @@ def stopped(p):
         held = p.down()
         does()
         moment = time.monotonic()
-        up = own.until(lambda: not p.down(), 2, 0.002) and time.monotonic() - moment
+        up = own.until(lambda: not p.down(), 2, 0.002) and time.monotonic() - moment or 99
         came = p.sees("It stopped: its terminal was closed" if "terminal" in what else "It stopped: you stopped it", 5, going=True)
         p.ended()
         p.that("%s ends it" % what, came, p.says()[-400:])
         print("        down at that moment: %s; all of it up after %.3f s" % (held, up))
         if "down" in what:
             p.that("(a button was down)", held, held)
-        p.that("%s: what was down is up at once, whatever the hand is at" % what, up < 0.1, up)
+        p.that("%s: what was down is up at once, whatever the hand is at" % what, up < 0.05, up)
         # Where a key of the person's own went is theirs: it ends the takeover, and goes to whatever is in front.
         p.as_it_was(what, was)
 

@@ -547,8 +547,8 @@ def walk():
     title = lambda h, words: h.eyes.find(words, within=TITLES)  # noqa: E731
 
     def runs(h):
-        h.clicks(h.sees("who ada", last=True, within=h.eyes.place(h.sees("You", within=TITLES))), button=3)
-        h.clicks(h.sees("Run it", near=h.pixel, alone=True))
+        spot = h.sees("who ada", last=True, within=h.eyes.place(h.sees("You", within=TITLES)))
+        h.clicks(h.opens(lambda: h.clicks(spot, button=3), "Run it")[1])
 
     def pulls(h):
         x, y, w, t = h.eyes.place(h.sees("Letters", within=left(h)))

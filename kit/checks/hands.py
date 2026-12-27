@@ -270,10 +270,10 @@ def walks():
         spot = h.sees("who ada", last=True, within=you)
         ran = lambda: t.said().count("joshua: who ada")  # noqa: E731
         had = ran()
-        first = h.clicks(spot, button=3)
         try:
-            run = h.sees("Run it", seconds=2.5, near=first.up, alone=True)
+            first, run = h.opens(lambda: h.clicks(spot, button=3), "Run it", 2.5)
         except hand.Unseen:
+            first = h.did[-1]
             on = any(x[4] == "you" and x[1] == "who ada" and abs(x[2] - first.down[0]) < 31 and abs(x[3] - first.down[1]) < 8 for x in t.shows()["things"])
             return False, first, on, on, "no menu"
         opened = first.when[0]
@@ -315,11 +315,10 @@ def walks():
         h = Hand(t, "steady", 1)
         inner = h.eyes.place(h.sees("You", within=TITLES))
         p.that("(a command in a row is seen)", h.sees("who grace", within=inner))
-        h.clicks(h.sees("status", last=True, within=inner), button=3)
-        h.sees("Run it", alone=True)
+        _, row = h.opens(lambda: h.clicks(h.sees("status", last=True, within=inner), button=3), "Copy it")
         knows = [x for x in t.shows()["things"] if x[1] == "who grace"]
         p.that("under a menu it is not seen, and the program says all the same where it is", h.eyes.find("who grace", within=inner) is None and knows, (h.eyes.says(inner)[-300:], knows))
-        row, real = h.eyes.find("Copy it", alone=True), h.eyes.still
+        real = h.eyes.still
         h.eyes.still = lambda spot: (t.key(apart.ESCAPE), time.sleep(0.3), real(spot))[-1]  # as it is on its way there
         try:
             did = h.clicks(row)

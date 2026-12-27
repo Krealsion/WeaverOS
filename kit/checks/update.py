@@ -29,7 +29,7 @@ while not os.path.exists(os.path.join(here, "build", "go")):
     print("::now building WeaverOS: 3 s, and the last time it took 2 min", flush=True); time.sleep(0.2)
 os.remove(os.path.join(here, "build", "go"))
 if os.path.exists(os.path.join(here, "build", "wrong")): print("a.cpp(3): error C2065: no such thing"); sys.exit(1)
-it = os.path.join(here, "build", "weaveros", "%s"); shutil.copyfile(it, it + ".new"); os.replace(it, it + ".was"); os.replace(it + ".new", it)
+it = os.path.join(here, "build", "weaveros", "%s"); shutil.copy(it, it + ".new"); os.replace(it, it + ".was"); os.replace(it + ".new", it)
 print("the new core runs", flush=True)
 ''' % system.program("weaveros")
 
@@ -41,6 +41,8 @@ class Update(Part):
         build = c.t.path("clone", "build")
         shutil.rmtree(os.path.join(build, "weaveros"))
         shutil.copytree(os.path.dirname(PROGRAM), os.path.join(build, "weaveros"))
+        if not system.WINDOWS:  # there it lies beside the program, and here beside the session, which this clone has not
+            shutil.copy(os.path.join(REPO, "build", "session", "libwasmtime.so"), os.path.join(build, "weaveros"))
         with open(os.path.join(REPO, "build", "where-Release.json"), encoding="utf-8") as f:
             where = json.load(f)
         with open(os.path.join(build, "where-Release.json"), "w", encoding="utf-8") as f:

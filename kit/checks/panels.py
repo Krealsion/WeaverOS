@@ -555,9 +555,9 @@ def arrange(p):
             time.sleep(0.2)
             mouse(t, *inside(t, "letters"), 1), mouse(t, *inside(t, "letters"), 0)
             p.that("  a click chooses one, and says what can be done with it", t.until(lambda: t.shows()["chosen"] == "letters" and bar(t, "Take it out") and bar(t, "Options")), (t.shows()["chosen"], t.shows()["edit_bar"]))
-            drag(t, inside(t, "letters", 0.5, 0.7), inside(t, "agents", 0.05, 0.5))
+            drag(t, inside(t, "letters", 0.2, 0.7), inside(t, "agents", 0.05, 0.5))  # where the list of its colours does not lie
             p.that("  it is taken anywhere, and put beside another", in_file(p, "split across 50\n        letters\n        agents") and fills(t) and t.shows()["chosen"] == "letters", (rows(p), t.shows()["chosen"]))
-            a = inside(t, "you", 0.5, 0.3)
+            a = inside(t, "you", 0.2, 0.3)
             drag(t, a, inside(t, "decisions"), let_go=False)
             p.that("  the one where one types says that it stays", t.until(lambda: "You stay here" in t.shows()["rest_at"]) and not t.shows()["goes"], (t.shows()["rest_at"], t.shows()["goes"]))
             was = rows(p)
@@ -934,7 +934,7 @@ def alone(p):
     p.that("all of it is there again when the window opens", t.until(lambda: t.let_in() and t.shows().get("grounds", {}).get("letters") == is_) and file_of(p) == kept, (t.shows().get("grounds"), file_of(p)))
 
 
-PARTS = {"undo": (undo, {}), "one_moment": (one_moment, {}), "at_once": (at_once, {}), "lines": (lines, {}), "small": (small, {}), "snap": (snap, {}), "titles": (titles, {}), "arrange": (arrange, {}), "joint": (joint, {}), "colours": (colours, {}), "alone": (alone, {}), "meanwhile": (meanwhile, {})}
+PARTS = {"undo": (undo, {}), "one_moment": (one_moment, {}), "at_once": (at_once, {}), "lines": (lines, {}), "small": (small, {}), "snap": (snap, {}), "titles": (titles, {}), "arrange": (arrange, {"screen": "1920x1080"}), "joint": (joint, {}), "colours": (colours, {}), "alone": (alone, {}), "meanwhile": (meanwhile, {})}
 
 if __name__ == "__main__":
     sys.exit(own.tried(Part, PARTS))

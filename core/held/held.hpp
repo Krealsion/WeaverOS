@@ -25,6 +25,9 @@
 
 namespace living {
 
+/// Whether two are the same, told by a number: the same one in every build and on every PC. It is no proof against somebody who wants them to be.
+std::uint64_t fingerprint(std::string_view bytes);
+
 class Held {
 public:
   explicit Held(std::filesystem::path folder);

@@ -186,6 +186,11 @@ const Command& live_line(LiveLine what) {
   }
 }
 
+const Command& keep_line() {
+  static const Command keep{"open", "the next version of an application, out of the text that it runs by", desk, "living.KeepText", {{"name"}}, nullptr, 60};
+  return keep;
+}
+
 const std::vector<Command>& commands() {
   static const std::vector<Command> all{
       {"status", "what runs, how it is, and who is here", desk, "living.AskStatus", {}, show_status},
@@ -244,7 +249,7 @@ const std::vector<Command>& commands() {
       {"commits", "what is new in your repositories since it was last sent, in a tab; `commits --since yesterday`: since then", "", "", {{"words", What::Rest, "", false}}},
       {"run", "a text program, in a tab of this window", "", "", {{"program", What::Rest}}},
       {"shell", "a line for PowerShell, or for your own shell on Linux: typed there, in a tab, and not entered. `shell` alone opens one, and a line like `git status` is one without it", "", "", {{"line", What::Rest, "", false}}},
-      {"open", "the same in a window of its own, which goes on without this one", "", "", {{"program", What::Rest}}},
+      {"open", "a text program in a window of its own, which goes on without this one. Or an application that is made of a text, to change it while it runs: `open garden`, and then `open garden keep` or `open garden back`", "", "", {{"program", What::Rest}}},
       {"desk", "your desk, in a tab of its own; Ctrl+Shift+D goes there and back. A line that is picked in it comes to the prompt here", "", "", {}},
       {"desk-is", "where the desk is: its desk.py", "", "", {{"path", What::Rest}}},
       {"hold", "turn an agent away, or `all` of them, until you lift it", desk, "living.Hold", {{"name"}, {"why", What::Rest, "", false}}},

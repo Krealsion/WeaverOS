@@ -138,6 +138,7 @@ Whose alerts you see is yours to say: `alerts = ada, grace` in [your file](optio
 | `push`, `commit`, `commits`, `pulls` | [your repositories](git.md) |
 | `needs`, `needs agents` | [what WeaverOS wants from outside](setup.md#what-it-wants-from-outside), and getting it |
 | `run <program> ...`, `open <program> ...` | [a program](#programs-in-it), in a tab or in a window of its own |
+| `open <name>`, `open <name> keep`, `open <name> back` | [the text that an application is made of](your-applications.md#open-it-and-change-it), to change it while it runs |
 | `shell <line>`, `shell` | [a line for PowerShell](#what-is-named-can-be-clicked), typed there and not entered; or only a shell |
 | `desk`, `desk-is <path>` | [your desk](#the-desk), and where it is |
 | `add <name>`, `pass <name>`, `hold <agent>`, `hold all` | [agents](agents.md): let one in, also from another Windows account; turn one away |

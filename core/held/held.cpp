@@ -24,13 +24,13 @@ namespace living {
 
 namespace fs = std::filesystem;
 
-namespace {
-
 std::uint64_t fingerprint(std::string_view bytes) { // FNV-1a
   std::uint64_t h = 0xcbf29ce484222325ull;
   for (const char c : bytes) h = (h ^ std::uint8_t(c)) * 0x100000001b3ull;
   return h;
 }
+
+namespace {
 
 std::string stamp() {
   return std::format("{:%Y%m%d-%H%M%SZ}", std::chrono::floor<std::chrono::seconds>(std::chrono::system_clock::now()));

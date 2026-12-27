@@ -80,7 +80,43 @@ fs::path Session::settings_file(const std::string& piece) const { return _option
 std::string Session::setting_now(const Piece& p, const std::string& name) const {
   if (const auto at = p.set.waits.find(name); at != p.set.waits.end()) return at->second;
   const living::Options::Value* const v = p.set.yours ? p.set.yours->value(name) : nullptr;
+  if (const auto at = p.set.meant.find(name); at != p.set.meant.end() && (!v || v->from != living::Options::From::File)) return at->second;
   return v ? v->words : std::string{};
+}
+
+/// An application that is a text says in it what can be set, and `options.json` says the same of the text among its files. Where it runs by another,
+/// what that one means is what it has now, but for what is its person's: a row that was changed is no wish of theirs beside it.
+void Session::means_by_its_text(Piece& p) {
+  p.set.meant.clear();
+  const auto runs = p.set.list ? text_that_runs(p) : std::nullopt;
+  if (!runs || is_its_file(p, runs->text)) return;
+  const auto all = kept_of(p);
+  const auto at = all ? settings_in(*all) : std::nullopt;
+  if (!at) return;
+  for (const Option& o : p.set.list->options) {
+    const living::Options::Value* const v = p.set.yours ? p.set.yours->value(o.name) : nullptr;
+    if (p.set.waits.contains(o.name) || (v && v->from == living::Options::From::File)) continue;
+    if (const zen::Kept* const is = all->at(Where{at->state, its + o.name}.whole())) p.set.meant[o.name] = written(*is);
+  }
+}
+
+std::optional<std::string> Session::settings_as_meant(const Piece& p) const {
+  auto all = p.set.meant.empty() ? std::nullopt : zen::Kept::from_text(p.set.json);
+  zen::Kept* const rows = all ? all->find("options") : nullptr;
+  if (!rows || !rows->list()) return {};
+  for (zen::Kept& row : *rows->list()) {
+    const zen::Kept* const name = row.find("name");
+    const auto meant = name && name->as_text() ? p.set.meant.find(*name->as_text()) : p.set.meant.end();
+    zen::Kept* const value = meant == p.set.meant.end() ? nullptr : row.find("value");
+    std::string why;
+    auto to = value ? read_as(*value, meant->second, {}, &why) : std::nullopt;
+    if (!to) continue;
+    // It means more than the text of before allowed: then that much is allowed.
+    for (const auto& [limit, sign] : {std::pair{"least", -1}, std::pair{"most", 1}})
+      if (zen::Kept* const is = row.find(limit); is && is->is_number() && to->is_number() && (*to->as_number() - *is->as_number()) * sign > 0) *is = *to;
+    *value = std::move(*to);
+  }
+  return all->to_text() + "\n";
 }
 
 /// The limits that its maker said stand where Zengine has those of a value (zengine/allowed.hpp), so that whoever changes one asks once.
@@ -196,6 +232,7 @@ bool Session::lay_settings(Piece& p) {
   const auto all = kept_of(p);
   const auto at = all ? settings_in(*all) : std::nullopt;
   if (!at) return false;
+  means_by_its_text(p);
   p.set.own.clear(), p.set.own_until = now_ms() + looks_at_own * 10; // what it has until it has heard this is no wish of anybody's
   for (const Option& o : p.set.list->options) {
     const std::string whole = Where{at->state, its + o.name}.whole();
@@ -229,7 +266,8 @@ void Session::write_settings(Piece& p) {
   std::string text = was.value_or(living::Options::begun(*p.set.list));
   for (const auto& [name, words] : p.set.waits) {
     const Option& o = p.set.list->options[p.set.list->place_of(name)];
-    text = living::Options::with_row(*p.set.list, text, name, words == o.value ? std::nullopt : std::optional(words), waits_for_a_yes(p, name) ? not_kept : "");
+    const auto meant = p.set.meant.find(name);
+    text = living::Options::with_row(*p.set.list, text, name, words == (meant == p.set.meant.end() ? o.value : meant->second) ? std::nullopt : std::optional(words), waits_for_a_yes(p, name) ? not_kept : "");
   }
   // Left with nothing in it but our own two rows it is as if there were none.
   if (text == living::Options::begun(*p.set.list)) fs::remove(file, none);

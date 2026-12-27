@@ -112,6 +112,17 @@ bool Session::told_and_well(loom::WeaveId id, const std::string& whole, const ze
   return p && !fell && !p->stopped && !p->quits && !broke_down(*p);
 }
 
+/// All that it kept once, in the place of what it keeps now; and whether it stands with that.
+bool Session::has_again(loom::WeaveId id, zen::Kept all) {
+  if (all.map()) std::erase_if(*all.map(), [](const auto& each) { return each.first == "trouble"; });
+  tell(id, zen::msg::Recall{zen::as_bytes(all.to_bytes())});
+  drain();
+  if (Piece* const p = piece_of(id)) step(*p, 0);
+  drain();
+  Piece* const p = piece_of(id);
+  return p && well(*p);
+}
+
 /// It has that value again, and goes on from there.
 void Session::back_to(loom::WeaveId id, const std::string& whole, const zen::Kept& was) {
   Piece* p = piece_of(id);

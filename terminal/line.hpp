@@ -70,6 +70,8 @@ struct Around {
   std::function<Found(const std::string& command)> find;             ///< the program a command names
   std::function<bool(const std::string& name)> program = {};         ///< whether one is on the PATH; none: nobody knows
   std::function<bool(const std::string& name)> installed;            ///< whether an application is called so
+  std::function<bool(const std::string& name)> is_a_text = {};       ///< and whether it is made of a text, which can be opened
+  bool table = false;                                                ///< there is a maker's table to lay one on
   std::function<bool(const std::string& name)> offered;              ///< whether the list of what can be had has it
   std::function<Found()> desk;                                       ///< what `desk` starts
   std::string desk_beware;                                           ///< who else can write where it is, in words, or nothing

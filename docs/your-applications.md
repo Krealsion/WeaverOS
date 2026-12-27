@@ -146,6 +146,23 @@ what the newer one brings besides is as its maker meant it.
 `live garden` shows what it keeps, by name, as it changes: how many cans, which plants. You can take hold of a value there and make it another, and take that back with one key. [The terminal's page](terminal.md#live) has
 all of it.
 
+## Open it, and change it
+
+Some applications are made of a text and nothing else. `open answers` opens that text in your own editor, or on [your table](options.md#the-session) when you have one, and says so when an application is made in C++ and has none. In `F11` it is `e` on its row in Status, or in the menu of the right mouse button there.
+
+```text
+open answers
+answers 1.0 lies on your table. What you change there counts here at once.
+```
+
+- **What you write counts in the one that runs**, with all that it has counted, each time the file is saved. A text that it falls over is refused, and it goes on by the one from before.
+- **A row that you typed away takes with it what was counted by its name.** That is set aside before, and you are told. The text of before has it again, also when you only undo it.
+- **What a row says can be set is as the text means it now.** What you set yourself stays yours, whatever the text says.
+- **`open answers back`** has the text as it was when you opened it.
+- **`open answers keep`** makes the next version of it, which nobody asks you about, as it is yours. Out of 1.0 comes 1.0.1, so that the next one of its maker is newer still. `back answers` returns to the one before.
+
+Only you can do this. An agent is not told the text as you have it by now, and can write to you what it would change.
+
 ## Close it, or be rid of it
 
 `close garden` puts down what it keeps, and it stays closed, after a restart too. The cross of its window only puts that away:

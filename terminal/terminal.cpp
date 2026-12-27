@@ -621,6 +621,7 @@ Around Terminal::around(const std::string& text) {
     const auto all = installed();
     return std::ranges::any_of(all, [&](const std::string& each) { return small(each) == small(name); });
   };
+  a.is_a_text = [this](const std::string& name) { return is_a_text(name); }, a.table = !table_program().empty();
   a.offered = [](const std::string& name) { return std::ranges::any_of(offers(), [&](const std::string& each) { return small(each) == small(name); }); };
   if (_link) {
     a.shape = [this](const std::string& n, std::uint32_t v) { return _link->shape(n, v); };
@@ -698,6 +699,7 @@ void Terminal::step(double dt) {
   look_at_alerts();
   look_at_errands();
   look_at_newer();
+  look_at_opened();
   ask_by_itself();
   follow_on();
   put_down_own();
@@ -917,6 +919,7 @@ void Terminal::do_it(const Resolved& r) {
   }
   const std::uint64_t ask = r.kind == Kind::Ask ? _link->ask(r.to, *r.message, r.seconds) : _link->send(r.to, *r.message);
   Asked& it = _asked[ask] = {label, r.command, Asked::Why::Person, {}, r.prose};
+  if (r.command == &keep_line() && r.message) _keeping[label] = called_here(r.message->get("name")->as_text());
   // Whom a letter is for is woken for it, as the agents' own `tell` does.
   if (r.message->schema().name() == "living.mail.Post") {
     std::stringstream names(r.message->get("to")->as_text());
@@ -945,6 +948,7 @@ void Terminal::do_here(const Resolved& r) {
     return without_desk(word.c_str(), word == "restart now", [this, open, args] { _desk_again = open, then_kit("restart", args); });
   }
   if (word == "face") return face(r.given.front());
+  if (word == "open") return open_app(r.given.front(), r.given.back());
   if (word == "live") return live(r.given.front(), false); // whoever types goes on typing
   if (word == "show") return show(r.given.front());
   if (word.starts_with("alias")) return alias(r);
@@ -1087,6 +1091,11 @@ std::vector<living::places::Place> places_known() {
 }
 
 bool Terminal::has_it(const std::string& name) const { return std::ranges::contains(installed(), name); }
+std::string Terminal::called_here(const std::string& name) const {
+  for (const std::string& each : installed())
+    if (small(each) == small(name)) return each;
+  return name;
+}
 
 void Terminal::have(const ToHave& one) {
   if (one.name == "tour") return _why_not.clear(), tour("");
@@ -1927,7 +1936,7 @@ void Terminal::wake(const std::vector<std::string>& names) {
 
 void Terminal::ended(const Arrival& a, const Asked& asked) {
   using Kind = Arrival::Kind;
-  if (place_heard(a, asked) || app_windows_heard(a, asked)) return;
+  if (place_heard(a, asked) || app_windows_heard(a, asked) || opened_heard(a, asked)) return;
   if (asked.why == Asked::Why::Alerts || asked.why == Asked::Why::AlertSeen) return alerts_heard(a, asked);
   if (asked.why == Asked::Why::TourLive) return tour_heard(a);
   if (asked.why == Asked::Why::Listens) return; // a session that knows no such thing is asked every few seconds, as before

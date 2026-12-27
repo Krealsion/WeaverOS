@@ -115,6 +115,10 @@ const std::map<std::string, std::function<Row(Saying&)>>& sentences() {
          const std::string which = s.is("all") ? "all that was changed live in " + name : s.given("n") ? "the change with the number " + s.of("n") + " in " + name : "the last live change in " + name;
          return s.is("keep") ? Row{"lets " + which + " stand" + sure, ""} : Row{"takes back " + which + sure, "`live " + name + "` shows what it keeps then"};
        }},
+      {"open", [](Saying& s) { // with `keep` behind the name: all else that begins so asks the session nothing
+         const std::string name = s.of("name");
+         return Row{"makes the next version of " + name + " out of the text that it runs by now", "`back " + name + "` returns to the one before"};
+       }},
       {"drop", [](Saying& s) {
          const std::string takes = "takes " + s.of("name") + " out";
          const bool keep = s.is("keep"), gone = s.is("delete_kept");

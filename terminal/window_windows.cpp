@@ -689,4 +689,30 @@ std::string begin_apart(const std::vector<std::string>& words) {
   return {};
 }
 
+unsigned long begin_program(const std::filesystem::path& program, const std::vector<std::pair<std::string, std::string>>& with, std::string* why) {
+  // All that this one has, but for those: each is `name=value` with a 0 behind it, and one more ends them.
+  std::wstring block;
+  wchar_t* const mine = ::GetEnvironmentStringsW();
+  for (const wchar_t* each = mine; each && *each; each += std::wcslen(each) + 1) {
+    const std::wstring one = each;
+    if (std::ranges::none_of(with, [&](const auto& w) { const std::wstring name = zen::detail::path_of(w.first).wstring() + L"="; return ::_wcsnicmp(one.c_str(), name.c_str(), name.size()) == 0; })) block += one + L'\0';
+  }
+  if (mine) ::FreeEnvironmentStringsW(mine);
+  for (const auto& [name, value] : with) block += zen::detail::path_of(name + "=" + value).wstring() + L'\0';
+  block += L'\0';
+  std::wstring line = L"\"" + program.wstring() + L"\"";
+  STARTUPINFOW how{sizeof how};
+  PROCESS_INFORMATION made{};
+  if (!::CreateProcessW(nullptr, line.data(), nullptr, nullptr, FALSE, CREATE_UNICODE_ENVIRONMENT | CREATE_NO_WINDOW, block.data(), program.parent_path().c_str(), &how, &made)) return *why = std::format("Windows' error {}", ::GetLastError()), 0;
+  ::AllowSetForegroundWindow(made.dwProcessId); // whoever typed the word wants to see it
+  ::CloseHandle(made.hThread), ::CloseHandle(made.hProcess);
+  return made.dwProcessId;
+}
+bool still_runs(unsigned long program) {
+  const HANDLE p = program ? ::OpenProcess(SYNCHRONIZE, FALSE, program) : nullptr;
+  const bool runs = p && ::WaitForSingleObject(p, 0) == WAIT_TIMEOUT;
+  if (p) ::CloseHandle(p);
+  return runs;
+}
+
 } // namespace terminal

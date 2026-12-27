@@ -22,6 +22,7 @@
 #include "look.hpp"
 #include "made_of.hpp"
 #include "palette_view.hpp"
+#include "opened.hpp"
 #include "open_things.hpp"
 #include "outbox.hpp"
 #include "outbox_watch.hpp"
@@ -97,6 +98,7 @@ public:
 
   // ---- for what one can have, on its card (shelf.hpp) ----
   bool is_new() const { return _new; } ///< the first questions were answered just now
+  std::string called_here(const std::string& name) const; ///< an application, in the letters in which it is installed
   bool has_it(const std::string& name) const;
   /// Put it in, or open it when it is in: the line for that is entered as soon as the session is there.
   void have(const struct ToHave& one);
@@ -109,7 +111,7 @@ private:
   struct Asked {
     std::string label;
     const Command* command = nullptr;
-    enum class Why { Person, Letters, Approvals, Own, Follow, Reader, Fell, Status, People, Mail, Answer, Otherwise, Listens, Live, LiveDone, LiveAll, LiveSet, Config, ConfigOpen, Shown, Windows, Alerts, AlertSeen, TourLive } why = Why::Person;
+    enum class Why { Person, Letters, Approvals, Own, Follow, Reader, Fell, Status, People, Mail, Answer, Otherwise, Listens, Live, LiveDone, LiveAll, LiveSet, Config, ConfigOpen, Shown, Windows, Alerts, AlertSeen, TourLive, Opens, Changes } why = Why::Person;
     std::vector<std::string> wake; ///< whom a letter is for
     bool prose = false;
   };
@@ -549,6 +551,23 @@ private:
   std::vector<std::string> _live_all; ///< the application of each change that stands anywhere, for the place that says how it is
   std::uint64_t _live_all_ask = 0;
   int _live_all_since = 9;
+  // An application that is made of a text (opens.cpp).
+  void open_app(const std::string& name, const std::string& what); ///< `open garden`, and `back`
+  void look_at_opened();
+  bool opened_heard(const Arrival& a, const Asked& asked);
+  bool is_a_text(const std::string& name);
+  std::filesystem::path table_program() const; ///< nothing: the person has none
+  std::unique_ptr<Opened> _opened;
+  bool _looked_for_opened = false;
+  std::vector<std::string> _to_open;                                 ///< the session is still to be asked for their texts
+  std::map<std::string, std::pair<std::string, bool>> _to_change;    ///< what was written, by the application; and whether that is the one from before
+  std::uint64_t _change_ask = 0;                                     ///< the one that is on its way
+  bool _change_back = false;
+  std::map<std::string, std::string> _keeping;                       ///< `open garden keep`, by the number of its answer
+  std::string _change_said;                                          ///< why the last was refused
+  std::chrono::steady_clock::time_point _change_told{};
+  std::map<std::string, unsigned long> _tables;                      ///< the program that has it open
+  std::map<std::string, std::pair<std::filesystem::file_time_type, bool>> _texts; ///< which are made of a text, as their files said at that time
   void live(const std::string& name, bool go = true); ///< the command; `go`: the keys go to its place
   bool live_shown() const;
   void look_at_live(double dt);

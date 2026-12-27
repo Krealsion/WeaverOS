@@ -557,7 +557,9 @@ def costs(p):
     for what, (steps, part) in (("both windows", both), ("the further one alone", one), ("none", none)):
         print("%-22s %5.1f steps a second, %.2f %% of a core" % (what, steps, part))
     p.that("the further one alone takes no more steps than both do", 0 < one[0] < both[0] * 1.25 + 2, (both, one))
-    p.that("and costs no more", one[1] < both[1] + 0.8, (both, one))
+    # The system counts a processor's time by ticks of 16 ms, and others work beside this: under 2 % of a core nothing can be told apart. What is
+    # done there is told by the steps.
+    p.that("and costs no more", one[1] < max(both[1] + 0.8, 2), (both, one))
     p.that("without one the terminal takes none, as before", none[0] == 0 and none[1] < 0.3, none)
 
 

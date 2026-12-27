@@ -180,6 +180,9 @@ that a person notices brings its row along**, under `## Not released yet`, whoev
 7. **Put it on GitHub as a draft**, which nobody else sees: `gh release create v0.2.0 (Get-ChildItem dist\* -Exclude RELEASE-NOTES.md).FullName --draft --title "WeaverOS 0.2.0" --notes-file dist\RELEASE-NOTES.md`.
    Read its page there, and press `Publish release`. Then `releases/latest` in the README leads to it, the tag `v0.2.0` is made, and `update` has it for everybody. **`CHANGELOG.md` and `SHA256SUMS` have to be among its files:** out of them `update` knows what there is, and says what is new.
 
+**Should WeaverOS ever move to another account on GitHub**, a version that is still in the old one has to carry the new account's number first (`weaveros_account` in `core/places/places.hpp`). `update` takes nothing from an account
+that it does not know, so nobody would get past the last one there.
+
 An application in `applications/places.json` is shown to nobody on their first evening while its row says `"soon": true`. Take that away once its
 repository is public. The picture beside its name is `applications/<name>.png`, 8 to 5.
 

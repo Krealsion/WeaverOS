@@ -229,6 +229,7 @@ You never need these. They are here so that nobody has to wonder.
 | `WEAVEROS_CHECK` | A check knows by it that it was started by the runner. |
 | `WEAVEROS_CHECK_ON` | Which display a check of the terminal takes on Linux: `x11` or `wayland`. |
 | `WEAVEROS_CHECK_PATIENCE` | How many times as long as usual a check waits for what is to come. |
+| `WEAVEROS_CHECK_GITHUB` | Where a stand-in for GitHub listens, so that a check asks nobody on the web. |
 | `WEAVEROS_HANDS` | Which hands do the checks of `hands`: perfect, steady, hurried, unsure. |
 | `WEAVEROS_HAND_SEEDS` | Which rounds each of these hands does, as 1-20. The same number is the same round again. |
 | `WEAVEROS_HAND_OTHER` | What is different in a hand for once, to find out what went wrong. |

@@ -102,6 +102,7 @@
     {"name": "WEAVEROS_CHECK", "says": "A check knows by it that it was started by the runner."},
     {"name": "WEAVEROS_CHECK_ON", "says": "Which display a check of the terminal takes on Linux: `x11` or `wayland`."},
     {"name": "WEAVEROS_CHECK_PATIENCE", "says": "How many times as long as usual a check waits for what is to come."},
+    {"name": "WEAVEROS_CHECK_GITHUB", "says": "Where a stand-in for GitHub listens, so that a check asks nobody on the web."},
     {"name": "WEAVEROS_HANDS", "says": "Which hands do the checks of `hands`: perfect, steady, hurried, unsure."},
     {"name": "WEAVEROS_HAND_SEEDS", "says": "Which rounds each of these hands does, as 1-20. The same number is the same round again."},
     {"name": "WEAVEROS_HAND_OTHER", "says": "What is different in a hand for once, to find out what went wrong."},

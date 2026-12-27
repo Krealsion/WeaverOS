@@ -382,9 +382,10 @@ private:
 /// part and not six, as there are many rows and each part is laid out again in each step.
 class RowLine : public Words {
 public:
-  /// Other words in the same row.
-  void say_now(const std::string& words, const std::string& right) {
+  /// Other words in the same row, and how wide it is to be at least.
+  void say_now(const std::string& words, const std::string& right, const std::string& as_wide) {
     if (all != words) all = words, _wide_for = 0, cut_anew();
+    if (_r.as_wide != as_wide) _r.as_wide = as_wide, _wide_for = 0;
     if (_r.right != right) _r.right = right, _end = 0, cut_anew();
   }
   bool was_dragged() const { return _moved; }
@@ -415,10 +416,10 @@ protected:
     if (!_taken) return;
     const double letters = (at.x - _from.x) / measured().letter;
     if (!_moved && std::abs(letters) < 0.5) return;
-    _moved = true, say_now(_r.drag(letters, false), _r.right);
+    _moved = true, say_now(_r.drag(letters, false), _r.right, _r.as_wide);
   }
   void on_release(Vector2 at) override {
-    if (_taken && _moved) say_now(_r.drag((at.x - _from.x) / measured().letter, true), _r.right);
+    if (_taken && _moved) say_now(_r.drag((at.x - _from.x) / measured().letter, true), _r.right, _r.as_wide);
     _taken = false;
   }
   Cursor cursor(Vector2 where) const override {
@@ -843,7 +844,7 @@ void PlaceView::add_row(Layout& to, const PageRow& r, bool buttons, double w, do
   // A click on what is named in somebody else's words is for that, and beside it for the row as always.
   const auto named = [&](RowLine& line) {
     if (r.goes_on && !r.id.empty()) {
-      _going[r.id] = [me = &line](const std::string& words, const std::string& right) { me->say_now(words, right); };
+      _going[r.id] = [me = &line](const PageRow& now) { me->say_now(now.words, now.right, now.as_wide); };
       return void(line.on_click([this, me = &line, id = r.id] { if (!me->was_dragged() && on_choose) on_choose(id); }));
     }
     // Of a row with more under it the first line is hit, and not the row: a click on it is one on the row.
@@ -914,7 +915,7 @@ bool PlaceView::show_worn(Page page, const std::string& chosen, const std::strin
   (void)was, (void)before;
   if (sign == _sign && _buttons == buttons) {
     for (const PageRow& r : _page.rows)
-      if (const auto line = r.goes_on ? _going.find(r.id) : _going.end(); line != _going.end()) line->second(r.words, r.right);
+      if (const auto line = r.goes_on ? _going.find(r.id) : _going.end(); line != _going.end()) line->second(r);
     return false;
   }
   _going.clear();

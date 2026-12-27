@@ -202,7 +202,7 @@ private:
   zen::ScrollView* _body = nullptr;
   zen::ScrollView* _side = nullptr;
   std::vector<class Sheet*> _sheets;
-  std::map<std::string, std::function<void(const std::string& words, const std::string& right)>> _going; ///< the rows whose words change where they stand
+  std::map<std::string, std::function<void(const PageRow&)>> _going; ///< the rows whose words change where they stand
   zen::Vector2 _side_scrolled;
   std::string _kept; ///< the sentence that is there now
   double _kept_for = 0;

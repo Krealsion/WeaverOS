@@ -33,6 +33,8 @@ places::List Session::to_be_had() const {
 
 void Session::add_place(const apps::App& a) {
   const auto known = _by_address.extract(a.name);
+  if (const places::List all = to_be_had(); const places::Place* p = a.now.repo.empty() ? nullptr : all.named(a.name))
+    if (p->own && places::same_repo(p->repo, a.before.repo) && !places::same_repo(p->repo, a.now.repo) && a.before.account && a.before.account == a.now.account) return follow_place(a.before.repo, a.now.repo);
   if (a.now.repo.empty() || to_be_had().named(a.name)) return;
   // After a restart what its release said is gone, and what it says of itself has to do.
   places::Place p{.name = a.name, .title = a.name, .is = apps::line_of(a.now.about, 120), .kind = a.now.boxed ? "boxed" : "native", .repo = a.now.repo, .own = true};
@@ -45,7 +47,21 @@ void Session::add_place(const apps::App& a) {
   if (std::string why; !apps::write_lasting(own_places(), places::text_of(own.all), &why)) note("", why, true);
 }
 
+void Session::follow_place(const std::string& from, const std::string& to) {
+  const auto text = read_file(own_places());
+  places::List own = text ? places::read(*text, true) : places::List{};
+  if (!own.troubles.empty()) return; // something in it is not understood, and is not to be lost
+  for (places::Place& p : own.all)
+    if (places::same_repo(p.repo, from)) p.repo = to;
+  if (std::string why; !apps::write_lasting(own_places(), places::text_of(own.all), &why)) note("", why, true);
+}
+
 namespace {
+/// The same account, called otherwise by now; or the same one's repository.
+std::string called_otherwise(const std::string& was, const std::string& is) {
+  const std::string who = was.substr(0, was.find('/')), now = is.substr(0, is.find('/'));
+  return places::same_repo(who, now) ? places::shown(was) + " is called " + places::shown(is) + " now, and is the same account's" : "On GitHub " + who + " is called " + now + " now, and is the same account";
+}
 /// What was fetched is what was asked for, or why it is not.
 std::string another_than_said(const apps::Unpacked& u, const places::Release& r) {
   if (u.name != r.name) return "What came calls itself '" + u.name + "', and its release calls it '" + r.name + "'";
@@ -87,19 +103,29 @@ bool Session::get(const std::string& asked, const std::string& by, const who::St
   t->key = *key = std::format("take-{}", _next_taking++), t->by = by, t->as = as, t->zip = name.empty() ? places::shown(repo) : name, t->repo = repo, t->by_address = by_address, t->asker = asker, t->tell_at = now_ms() + 1500;
   const apps::App* a = _apps.named(name);
   // What there is now, as it is while this is asked.
+  const std::int64_t account = a && a->now && places::same_repo(a->now.repo, repo) ? a->now.account : 0;
   const std::string has = a && a->now ? a->now.version : "", sum = a && a->now && _apps.there(*a, a->now) ? a->now.sum : "";
   const fs::path file = _apps.where() / std::format(".fetched-{}.zip", _next_taking);
-  t->thread = std::jthread([this, name, repo, has, sum, file, to = t.get(), there = places::GitHub(_options.stand_in)](std::stop_token stop) {
+  t->thread = std::jthread([this, name, asked_for = repo, account, has, sum, file, to = t.get(), there = places::GitHub(_options.stand_in)](std::stop_token stop) {
     const auto ends = [&](std::string why) { to->got = {.why = std::move(why)}, to->done = true; };
-    std::string why;
+    std::string why, repo = asked_for, moved;
     try {
-      const std::optional<places::Release> r = there.newest(repo, stop, &why);
+      std::optional<places::Whose> whose;
+      std::optional<places::Release> r = there.newest(repo, stop, &why, &moved);
+      if (std::string unsaid; !r && !moved.empty() && account && (whose = there.whose(moved, stop, &unsaid))) {
+        // It is known whose it was, so whose it is now can be said: the same people's under another name are followed, and nobody else.
+        if (whose->account != account) return ends(and_nothing(places::shown(repo) + " is " + places::shown(moved) + " now, and that is another account's. If you know them, `get " + places::address_of(moved) + "`"));
+        to->along = called_otherwise(repo, moved), repo = moved;
+        r = there.newest(repo, stop, &why);
+      }
       if (!r) return ends(and_nothing(why));
       to->release = *r;
       if (!name.empty() && !same_name(r->name, name)) return ends(and_nothing(places::shown(repo) + " has '" + r->name + "' now, and '" + name + "' was asked for"));
       if (apps::newer(r->weaveros, WEAVEROS_VERSION) > 0) return ends(and_nothing(std::format("{} {} wants WeaverOS {}, and this is {}: a newer WeaverOS comes first", r->title, r->version, r->weaveros, WEAVEROS_VERSION)));
       if (!sum.empty() && r->sha256.starts_with(sum)) return to->is_newest = true, ends(std::format("You have the newest there is: {} {}", r->title, r->version));
       if (!has.empty() && apps::newer(r->version, has) < 0) return ends(and_nothing(std::format("You have {} {}, and the newest release of {} is {}, which is older", r->title, has, places::shown(repo), r->version)));
+      std::string unsaid;
+      if (!whose) whose = there.whose(repo, stop, &unsaid);
       to->of = r->bytes;
       std::error_code bad;
       _apps.about_to();
@@ -109,7 +135,8 @@ bool Session::get(const std::string& asked, const std::string& by, const who::St
       fs::remove(file, bad);
       if (!u.why.empty()) return ends(and_nothing(std::format("{} {} cannot be put in: {}", r->title, r->version, u.why)));
       if (const std::string other = another_than_said(u, *r); !other.empty()) return _apps.leave(u), ends(other + ". Nothing of it was put in; its maker has to mend that");
-      u.version.version = r->version, u.version.repo = r->repo, u.version.release = r->tag;
+      u.version.version = r->version, u.version.repo = r->repo, u.version.release = r->tag, u.version.unsaid = unsaid;
+      if (whose) u.version.account = whose->account, u.version.repository = whose->repository;
       to->got = std::move(u), to->done = true;
     } catch (const std::exception& e) {
       ends(std::string("it could not be fetched: ") + e.what());
@@ -122,12 +149,13 @@ bool Session::get(const std::string& asked, const std::string& by, const who::St
 bool Session::look_for_newer(const std::string& by, const who::Standing& as, std::string* key, std::string* words) {
   struct Has {
     std::string name, version, sum, repo;
+    bool known = false; ///< whose that was
   };
   std::vector<Has> all;
   std::string by_hand, along;
   for (const apps::App& a : _apps.all()) {
     if (!a.now) continue;
-    if (!a.now.repo.empty()) all.push_back({a.name, a.now.called(), a.now.sum, a.now.repo});
+    if (!a.now.repo.empty()) all.push_back({a.name, a.now.called(), a.now.sum, a.now.repo, a.now.account != 0});
     else if (const std::string tutorial = places::tutorial_sum(); !tutorial.empty() && !a.now.sum.empty() && tutorial.starts_with(a.now.sum)) along = "\n" + a.name + ": it came with WeaverOS, and a newer one comes with a newer WeaverOS";
     else by_hand += (by_hand.empty() ? "" : ", ") + a.name;
   }
@@ -140,10 +168,11 @@ bool Session::look_for_newer(const std::string& by, const who::Standing& as, std
     std::string out;
     int newer = 0;
     for (const Has& h : all) {
-      std::string why;
-      const auto r = there.newest(h.repo, stop, &why);
+      std::string why, moved;
+      const auto r = there.newest(h.repo, stop, &why, &moved);
       out += h.name + " " + h.version + ": ";
-      if (!r) out += why;
+      if (!r && h.known && !moved.empty()) out += places::shown(h.repo) + " is " + places::shown(moved) + " now. `get " + h.name + "` finds out whether that is the same account";
+      else if (!r) out += why;
       else if (r->sha256.starts_with(h.sum)) out += "the newest there is";
       else if (apps::newer(r->version, h.version) < 0) out += "newer than its release, which is " + r->version;
       else ++newer, out += r->version + " is there. `get " + h.name + "` puts it in";

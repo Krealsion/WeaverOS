@@ -35,6 +35,8 @@ struct Version {
   std::string other, other_build;     ///< the second one that it brought, for the box or without one, and which build that is; empty where it brought one alone
   std::string from, sum;              ///< the .zip's name, and its bytes' name
   std::string repo, release;          ///< where it was fetched, "Krealsion/realm" on GitHub, and out of which release there; empty: somebody gave the .zip
+  std::int64_t account = 0, repository = 0; ///< whose that was then, by the numbers that GitHub gives, which stay when a name changes; 0: that is not known
+  std::string unsaid;                 ///< why the number could not be had, in words for a person
   std::string by, at;                 ///< who put it in, and when
   bool own = false;                   ///< made here, out of the one before it, by whoever changed its text
   explicit operator bool() const { return n != 0; }

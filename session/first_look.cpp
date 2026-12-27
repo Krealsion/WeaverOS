@@ -35,10 +35,31 @@ constexpr const char* reaches_nothing = "It has a window of its own and remember
 constexpr const char* does_anything = "This one is a program. It can do everything on this PC that you can: read and delete your files, use the internet, start other programs. Say yes only if you know who made it, and trust them.";
 } // namespace
 
+namespace {
+/// The same page, though it may be called otherwise by now.
+bool same_page(const apps::Version& a, const apps::Version& b) {
+  return places::same_repo(a.repo, b.repo) || (a.repository != 0 && a.repository == b.repository && a.account == b.account);
+}
+} // namespace
+
+bool Session::from_the_same_hands(const apps::App& a) {
+  if (a.next.repo.empty() || a.now.repo.empty()) return a.next.repo.empty() && a.now.repo.empty();
+  return same_page(a.now, a.next) && a.now.account != 0 && a.now.account == a.next.account;
+}
+
+std::string Session::hands_not_known(const apps::App& a) {
+  if (!a.now || a.next.repo.empty() || a.next.n == a.before.n || !same_page(a.now, a.next) || (a.now.account && a.next.account)) return {};
+  if (!a.next.account) return "WeaverOS could not find out whose page that is now. " + a.next.unsaid + ". So it cannot say whether it is the same people's still.";
+  return "Whose page that was when you got the one you have was not written down, so WeaverOS cannot say whether it is the same people's still. You are asked this once.";
+}
+
 std::vector<Session::Careful> Session::careful_of(const std::string& name) const {
   std::vector<Careful> out;
   const apps::App& a = *_apps.named(name);
-  if (a.now && !places::same_repo(a.now.repo, a.next.repo))
+  if (a.now && same_page(a.now, a.next) && a.next.n != a.before.n && a.now.account && a.next.account && a.now.account != a.next.account)
+    out.push_back({"THE SAME ADDRESS IS IN THE HANDS OF ANOTHER ACCOUNT NOW than when the one there is came from it, and it is given all that that one kept",
+                   "It is at the same address as the one you have, and that address is somebody else's now: another account on GitHub has it. It is given all that the one you have remembers."});
+  if (a.now && !same_page(a.now, a.next))
     out.push_back({"IT COMES FROM ELSEWHERE THAN THE ONE THERE IS, which is from " + origin(a.now) + ", and it is given all that that one kept",
                    "It is from another place than the one you have, which came from " + (a.now.repo.empty() ? origin(a.now) : places::shown(a.now.repo)) + ". It is given all that that one remembers."});
   const places::List all = to_be_had();
@@ -92,7 +113,9 @@ FirstLook Session::first_look(const Request& r) const {
                                            : "From " + places::shown(a.next.repo) + ", version " + is + (of_the_list ? ". It is on WeaverOS's own list." : ". WeaverOS does not know whose page that is.");
   if (a.now) from += "\n\nYou have " + a.now.called() + (older ? ", which is NEWER." : ".") + " What it remembers goes on in this one" + (back ? "." : ", and `back " + a.name + "` brings " + a.now.called() + " back.");
   else if (apps::Keeps(_options.home, a.name).size()) from += " It is given what was kept here under this name before.";
+  if (a.now && !back && from_the_same_hands(a) && !places::same_repo(a.now.repo, a.next.repo)) from += "\n\nThe one you have is from the same account, whose page was " + places::shown(a.now.repo) + " then.";
   say(&out.plain, from);
+  if (const std::string unknown = hands_not_known(a); !unknown.empty()) say(&out.plain, terminal::harmless(unknown));
 
   // Each is a reason to say no, so all of them are here, and before what it can do.
   std::vector<std::string> careful;

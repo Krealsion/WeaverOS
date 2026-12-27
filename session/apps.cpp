@@ -93,6 +93,9 @@ std::string Session::came_in(const std::string& name, const std::string& own) {
   if (!a || !a->next) return {};
   const apps::Version was = a->now;
   const bool back = a->next.n == a->before.n;
+  // Where the number could not be had this time, the one that was known goes on being what the next is held against.
+  if (!back && was && !a->next.account && places::same_repo(was.repo, a->next.repo)) a->next.account = was.account, a->next.repository = was.repository;
+  a->next.unsaid.clear();
   std::string why;
   if (!_apps.settle(*a, &why)) {
     if (std::exchange(_apps_trouble, why) != why) note(name, "which version runs could not be written down, and is tried again: " + why, true);
@@ -249,14 +252,17 @@ bool Session::bring_in(const std::string& name, const std::string& by, std::stri
   return ok;
 }
 
-void Session::came_from(const std::string& name, const places::Release& r) {
+void Session::came_from(const std::string& name, const places::Release& r, bool followed) {
   // Put in by hand, and the very file that its release has: from now on it is known where a newer one would be.
   apps::App* a = _apps.named(name);
-  if (!a || !a->now || !a->now.repo.empty() || !r.sha256.starts_with(a->now.sum)) return;
+  if (!a || !a->now || (!followed && !a->now.repo.empty()) || !r.sha256.starts_with(a->now.sum)) return;
+  const std::string was = a->now.repo;
   apps::App known = *a;
   known.now.repo = r.repo, known.now.release = r.tag;
-  if (std::string why; _apps.write(known, &why)) *a = known;
-  else note(name, why, true);
+  std::string why;
+  if (!_apps.write(known, &why)) return note(name, why, true);
+  *a = known;
+  if (!was.empty() && !places::same_repo(was, r.repo)) follow_place(was, r.repo); // one that they added themselves is by the new name in their own list, too
 }
 
 std::string origin(const apps::Version& v) {
@@ -269,6 +275,7 @@ std::string Session::version_words(const Request& r) const {
   const apps::App& a = *_apps.named(r.name);
   std::string from = ", from " + origin(a.next);
   for (const Careful& each : careful_of(a.name)) from += ". " + each.whole;
+  if (const std::string unknown = hands_not_known(a); !unknown.empty()) from += ". " + unknown.substr(0, unknown.size() - 1);
   const std::uintmax_t kept = a.now ? 0 : apps::Keeps(_options.home, a.name).size();
   if (r.build != a.next.build) return "\nVersion: NOT KNOWN, as its code was changed after it was put in";
   if (!a.now) return "\nVersion: " + a.next.called() + ", new here" + from + (kept ? ". It is given what was kept under this name before, " + apps::size_words(kept) : "");
@@ -486,7 +493,7 @@ void Session::apps_turn() {
     if (t->only_looks || t->is_newest) ok = true, words = t->got.why;
     else if (!t->got.why.empty()) words = (fetched || t->own_text ? "" : t->zip + " could not be taken: ") + t->got.why;
     else ok = put_in(std::move(t->got), t->by, t->as, &words);
-    if (t->is_newest) came_from(t->release->name, *t->release);
+    if (t->is_newest) came_from(t->release->name, *t->release, !t->along.empty());
     if (ok && t->by_address) {
       const std::string name = t->release->name;
       _by_address.insert_or_assign(name, *t->release);
@@ -501,6 +508,7 @@ void Session::apps_turn() {
       }
     }
     if (ok && fetched && who::is(who::Who::person, t->as) && request_named(t->release->name)) words = is_here(*t);
+    if (ok && !t->along.empty()) words = t->along + ". " + words;
     if (!ok) note("", t->by + (fetched ? " asked for " : t->own_text ? " asked for the next version of " : " asked to put in ") + log::as_said(short_of(t->zip, 80)) + ": " + words, false);
     tell(_desk_id, Answered{t->key, ok, words});
   }

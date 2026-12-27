@@ -72,6 +72,15 @@ struct Release {
 /// Nothing, and why, for one that cannot be read, or is of a form that this WeaverOS does not know.
 std::optional<Release> release_of(const std::string& text, std::string* why);
 
+/// Whose a repository is. GitHub gives each account and each repository a number that stays when it is called otherwise, and a name that
+/// became free is anybody's to take: who has it then has another number.
+/// https://docs.github.com/en/rest/users/users#get-a-user-using-their-id
+struct Whose {
+  std::int64_t account = 0, repository = 0;
+};
+/// Out of what it answers about this repository. Nothing for an answer about another, or one with no such number in it.
+std::optional<Whose> whose_in(const std::string& text, const std::string& repo);
+
 /// WeaverOS itself is a repository there, too. Its release has no release.json: which files it has, and their sums, stands in SHA256SUMS.
 inline constexpr const char* weaveros_repo = "Krealsion/WeaverOS";
 /// Whether the first version comes after the second.
@@ -84,7 +93,11 @@ public:
   /// `stand_in`: for a check, whose own server on this PC stands for every address: `<stand_in>/github.com/Krealsion/realm/...`.
   explicit GitHub(std::string stand_in = {}) : _stand_in(std::move(stand_in)) {}
   /// The newest release of it, or why there is none, in words for a person.
-  std::optional<Release> newest(const std::string& repo, std::stop_token stop, std::string* why) const;
+  /// `moved`: what stands for that address now, when it is another.
+  std::optional<Release> newest(const std::string& repo, std::stop_token stop, std::string* why, std::string* moved = nullptr) const;
+  /// Whose it is now. Of these questions GitHub answers sixty an hour to a network from which nobody has signed in, so it is asked where something is taken
+  /// in, and not where somebody only looks.
+  std::optional<Whose> whose(const std::string& repo, std::stop_token stop, std::string* why) const;
   /// WeaverOS's own; `notes`: its CHANGELOG.md, or empty.
   std::optional<Release> newest_weaveros(const std::string& ends, std::stop_token stop, std::string* why, std::string* notes = nullptr) const;
   /// Its .zip into this file: whole, and the one whose sum the release names, or not there. `heard`: how much has come.
@@ -94,7 +107,7 @@ private:
   struct Got;
   Got follow(const std::string& repo, std::string address, living::fetch::Question q) const;
   /// That file of the newest release; `none`: what is said when the release has no such file.
-  std::optional<Got> in_newest(const std::string& repo, const char* file, const std::string& none, std::stop_token stop, std::string* why) const;
+  std::optional<Got> in_newest(const std::string& repo, const char* file, const std::string& none, std::stop_token stop, std::string* why, std::string* moved = nullptr) const;
   bool of_that(Release& r, const std::string& repo, const std::string& at, std::string* why) const;
   std::string _stand_in;
 };

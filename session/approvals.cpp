@@ -71,6 +71,7 @@ std::string what_it_is(const Request& r) {
 
 std::string build_words(const Request& r) {
   if (r.moved) return std::format("build {}, allowed before, and now at another role; {}", brief(r.build), r.boxed ? "boxed" : "native");
+  if (r.rebuild && r.build == r.pinned && r.folder.empty()) return std::format("build {}, allowed before; {}", brief(r.build), r.boxed ? "boxed" : "native");
   if (r.rebuild && r.build == r.pinned) return std::format("build {}, allowed before, and now with the files in {}; boxed", brief(r.build), r.folder);
   if (r.rebuild)
     return std::format("build {}, a rebuild: the build allowed before was {}", brief(r.build),
@@ -130,7 +131,7 @@ loom::AdmissionPolicy Session::approvals_policy() {
         Decision a = rule != nullptr ? *rule : Decision{};
         a.artifact = req.name, a.may_run = true, a.trust_rebuilds = false, a.content_id = build;
         a.send = speech_for(a.artifact, true);
-        a.note = newer ? std::format("build {}, a newer version of what was allowed, {}, boxed as that was: nobody is asked about that", brief(build), _apps.named(req.name)->next.repo.empty() ? "put in by " + _asking_owner : "from the same place")
+        a.note = newer ? std::format("build {}, a newer version of what was allowed, {}, boxed as that was: nobody is asked about that", brief(build), _apps.named(req.name)->next.repo.empty() ? "put in by " + _asking_owner : "from the same account")
                        : std::format("build {}, loaded by {} themselves, and boxed: nobody is asked about that", brief(build), _asking_owner);
         std::string why;
         if (newer) _unasked = *rule; // until it is known what it wants
@@ -139,8 +140,10 @@ loom::AdmissionPolicy Session::approvals_policy() {
         if (!_asking_folder.empty()) _folders[req.name] = _asking_folder, write_rebuilds();
         rule = _store.find(req.name);
       }
+      // A yes to a day of its builds is about who makes them now, and not about another account at the same address.
+      const bool in_other_hands = comes_from_other_hands(req.name);
       const auto allowed = std::find_if(_rebuilds.begin(), _rebuilds.end(), [&](const Rebuilds& r) {
-        return r.artifact == req.name && r.owner == _asking_owner && r.until > now_seconds() && (!r.boxed || is_boxed(path_of(req.path)));
+        return !in_other_hands && r.artifact == req.name && r.owner == _asking_owner && r.until > now_seconds() && (!r.boxed || is_boxed(path_of(req.path)));
       });
       const bool changed = rule == nullptr || (rule->may_run && rule->content_id != build);
       if (allowed != _rebuilds.end() && changed) {
@@ -167,6 +170,10 @@ loom::AdmissionPolicy Session::approvals_policy() {
             _undecided = Undecided{req.name, p.content_id, p.pinned, rule != nullptr, is_boxed(path_of(req.path)), _asking_folder};
       }
       _store.clear_pending();
+    } else if (v.admitted && asking && comes_from_other_hands(req.name)) {
+      // Its code is allowed already, and is the same: an application that is a text has it from the player of all of them. What it is lies beside that.
+      _undecided = Undecided{req.name, req.build.content_id(), req.build.content_id(), true, is_boxed(path_of(req.path)), _asking_folder};
+      return loom::AdmissionVerdict::refuse("the person has not said that it may come from whoever has its page now");
     } else if (v.admitted && asking && !folder_allowed(req.name, _asking_folder, _asking_library)) {
       _undecided = Undecided{req.name, req.build.content_id(), req.build.content_id(), true, true, _asking_folder};
       return loom::AdmissionVerdict::refuse("the person has not said that it may be handed the files in " + _asking_folder);
@@ -191,6 +198,13 @@ bool Session::theirs_and_boxed(const loom::AdmissionRequest& req) const {
   return rule->may_run && (rule->content_id != req.build.content_id() || !folder_allowed(req.name, _asking_folder, _asking_library));
 }
 
+bool Session::comes_from_other_hands(const std::string& name) const {
+  const apps::App* a = _apps.named(name);
+  if (!a || !a->now || !is_next(name, _asking_library) || a->next.repo.empty() || a->next.n == a->before.n || from_the_same_hands(*a)) return false;
+  const auto yes = _agreed.find(name);
+  return yes == _agreed.end() || yes->second != a->next.sum; // unless they said yes to this very .zip
+}
+
 bool Session::allowed_with_the_first(const loom::AdmissionRequest& req) const {
   const apps::App* a = _apps.named(req.name);
   const Decision* rule = _store.find(req.name);
@@ -200,6 +214,7 @@ bool Session::allowed_with_the_first(const loom::AdmissionRequest& req) const {
   if (a->denied == build || _said_no.contains(req.name)) return false; // they said no to it, and may say otherwise now
   if (!is_person(_asking_owner) && (a->next.repo.empty() || a->next.n == a->before.n)) return false; // a file is from whoever hands it in, and going back is the person's to say
   if (_speech.contains(req.name)) return false; // root let that one say more than others may, and who made this one may make other use of it
+  if (!from_the_same_hands(*a)) return false; // the address alone says nothing of who has it now
   return careful_of(a->name).empty(); // from another place, or nearly somebody else's name
 }
 
@@ -563,6 +578,7 @@ bool Session::decide(Request r, Choice choice, const std::string& how, Asked sho
   if (rule.may_run && !shown.role.empty()) _roles[r.artifact] = shown.role, write_rebuilds();
   if (_said_no.erase(r.artifact)) write_rebuilds(); // and this is their word on it now
   if (rule.may_run && r.kind != Request::Kind::Core) had_a_yes(r.artifact, rule.content_id);
+  if (const apps::App* a = rule.may_run ? _apps.named(r.artifact) : nullptr; a && a->next && a->next.build == rule.content_id) _agreed[r.artifact] = a->next.sum;
   if (apps::App* a = rule.may_run ? _apps.named(r.artifact) : nullptr; a && a->denied == rule.content_id && !a->denied.empty()) {
     a->denied.clear(); // they had said no to this version before, and this is their word on it now
     if (!_apps.write(*a, &why)) note(r.name, why, true);

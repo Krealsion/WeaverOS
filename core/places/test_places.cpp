@@ -102,3 +102,15 @@ ZEN_TEST("a release says what there is, or nothing is taken from it") {
                                     {"file", "\"realm.exe\""}, {"file", "\"a/b.zip\""}, {"bytes", ""}, {"bytes", "-1"}, {"bytes", "99999999999"}, {"sha256", ""}, {"sha256", "\"aaaa\""}})
     ZEN_CHECK(release(name, value) != "realm 1.2.0" && !release(name, value).empty());
 }
+
+ZEN_TEST("whose a repository is comes out of an answer about that one alone, and only with both numbers") {
+  const auto says = [](const char* text) {
+    const auto w = whose_in(text, "Ada/garden");
+    return w ? std::to_string(w->account) + " " + std::to_string(w->repository) : std::string("nothing");
+  };
+  ZEN_CHECK_SAME(says(R"({"id": 7, "full_name": "ada/Garden", "private": false, "description": null, "score": 1.5, "owner": {"login": "ada", "id": 1001, "type": "User"}})"), "1001 7");
+  for (const char* text : {"", "[]", "<html>Sign in</html>", R"({"message": "Not Found"})", R"({"id": 7, "full_name": "ada/other", "owner": {"id": 1001}})", R"({"id": 7, "owner": {"id": 1001}})",
+                           R"({"id": 7, "full_name": "ada/garden"})", R"({"id": 7, "full_name": "ada/garden", "owner": 1001})", R"({"id": 7, "full_name": "ada/garden", "owner": {"id": "1001"}})",
+                           R"({"id": 7, "full_name": "ada/garden", "owner": {"id": 0}})", R"({"id": 7, "full_name": "ada/garden", "owner": {"id": -5}})", R"({"full_name": "ada/garden", "owner": {"id": 1001}})"})
+    ZEN_CHECK_SAME(std::string(text) + " -> " + says(text), std::string(text) + " -> nothing");
+}

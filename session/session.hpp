@@ -628,7 +628,7 @@ private:
   std::string came_in(const std::string& name, const std::string& own = {});
   std::optional<std::string> last_kept_by(const apps::App& a, const apps::Version& v) const;
   bool is_as_it_was(const std::string& name) const; ///< its person said what it is to have, and that is still to come
-  void came_from(const std::string& name, const places::Release& r); ///< what was put in by hand is what this release has
+  void came_from(const std::string& name, const places::Release& r, bool followed); ///< `followed`: the account that it is from is called otherwise by now ///< what was put in by hand is what this release has
   void nothing_came(const std::string& name);        ///< of its next version
   void stop_asking(const std::string& name);         ///< the person: it is not wanted any more
   void was_opened(const std::string& name);
@@ -642,6 +642,14 @@ private:
     std::string whole, plain;
   };
   std::vector<Careful> careful_of(const std::string& name) const;
+  /// Whether its newer version is from whom the one there is came from. By the address alone that cannot be said, as an address can be another's by
+  /// now; and what is not known is no yes.
+  static bool from_the_same_hands(const apps::App& a);
+  /// Whether what is loaded now is a newer version that was fetched, and cannot be said to be from the same hands. Then it is asked about, also where its code
+  /// is allowed already, until they said yes to that very .zip.
+  bool comes_from_other_hands(const std::string& name) const;
+  /// Why that cannot be said, where it cannot; or nothing.
+  static std::string hands_not_known(const apps::App& a);
   // What a friend reads first, and their no for now (first_look.cpp).
   FirstLook first_look(const Request& r) const; ///< none for what is shown whole at once
   void said_not_now(const Request& r, const std::string& hand);
@@ -783,6 +791,7 @@ private:
     apps::Unpacked got;
     std::optional<places::Release> release;
     bool is_newest = false; ///< it is here already, and there is no newer one
+    std::string along;      ///< what is said before what came of it
     std::atomic<std::uint64_t> came = 0, of = 0;
     loom::WeaveId asker;    ///< is told how far it is, when it takes its time
     double tell_at = 0;     ///< the next time
@@ -878,7 +887,8 @@ private:
   std::map<std::string, places::Release> _by_address; ///< by name, what was fetched from no list's place, until its answer: a list wants its title
   fs::path own_places() const; ///< the list that a person added to, or wrote
   places::List to_be_had() const;
-  void add_place(const apps::App& a); ///< to the person's own list, now that it is in: what they said no to is not offered to them
+  void add_place(const apps::App& a);
+  void follow_place(const std::string& from, const std::string& to); ///< in the person's own list: the same page is there now ///< to the person's own list, now that it is in: what they said no to is not offered to them
   void tell_how_far(Taking& t);
   std::string is_here(const Taking& t) const; ///< fetched, and waiting for the person who asked for it
   std::string offered(std::vector<msg::Offer>* out) const; ///< what is not here, in rows
@@ -908,6 +918,7 @@ private:
   std::string _asking_role;   ///< and where a weave is to stand; empty for a piece, and for one that stands there
   std::map<std::string, std::string> _roles; ///< where the person let each weave stand, by artifact (approvals.json)
   std::map<std::string, std::string> _said_no; ///< what a person asked for and then did not want, by artifact, and of which build (approvals.json)
+  std::map<std::string, std::string> _agreed; ///< the .zip that they said yes to last, by its sum, by artifact
   std::map<std::string, std::vector<std::string>> _had_a_yes; ///< the builds of each that they allowed, the last of them last, by artifact (approvals.json)
   std::map<std::string, std::string> _folders; ///< the one the person let each boxed piece be handed, by artifact (approvals.json)
   std::set<std::string> _let_in; ///< by developer mode, and not yet asked what they may say

@@ -369,7 +369,7 @@ if ($json) {
 if (-not $purposes -and $null -eq $only) {
   # Nothing was said of what it is for: all there is, and then the question.
   $rows = Choose $list.all
-  Say 'WeaverOS runs on Windows 11 with nothing from outside. This is what more can be done with:'
+  Say 'WeaverOS runs with nothing from outside. This is what more can be done with:'
   Say
   Look-At-All $rows
   foreach ($n in $rows) { if ($n.found.state -eq 'here') { Show-Here $n } else { Say "$ring  $($n.name): $(if ($n.found.state -eq 'old') { "$($n.found.version) is here, and $($n.at_least) is wanted" } else { 'not here' })" 2 'Yellow' } }
@@ -396,7 +396,7 @@ Say
 Look-At-All $rows
 foreach ($n in $rows | Where-Object { $_.found.state -eq 'here' }) { Show-Here $n }
 $missing = @($rows | Where-Object { $_.found.state -ne 'here' })
-if (-not $rows) { Say 'Nothing: WeaverOS runs on Windows 11 as it is.' 2 }
+if (-not $rows) { Say 'Nothing: WeaverOS runs as it is.' 2 }
 if (-not $missing) { Say; Say 'All of it is there.'; exit 0 }
 
 $left = @()

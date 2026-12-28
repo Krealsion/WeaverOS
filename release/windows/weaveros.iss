@@ -35,7 +35,8 @@ OutputBaseFilename=weaveros-{#Version}-windows-x64{#Kind}-setup
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
-MinVersion=10.0.22000
+; What nobody tried is said on the first page and the last, and is no reason to turn anybody away. Below this it cannot begin at all.
+MinVersion=10.0
 DefaultDirName={autopf}\WeaverOS
 DisableWelcomePage=no
 DisableDirPage=auto
@@ -67,8 +68,8 @@ Name: "en"; MessagesFile: "compiler:Default.isl"
 [Messages]
 SetupAppRunningError=This installer is open already. Go on in its window, and press Cancel here.
 SetupWindowTitle=WeaverOS {#Version}
-WinVersionTooLowError=WeaverOS is made for Windows 11, and this PC has an older Windows. Nothing was changed.
-OnlyOnTheseArchitectures=WeaverOS is made for PCs with a 64-bit processor of Intel or AMD, and this PC has another. Nothing was changed.
+WinVersionTooLowError=WeaverOS cannot begin on this Windows: its programs call things that came with Windows 10. Nothing was changed.
+OnlyOnTheseArchitectures=WeaverOS cannot begin here: its programs are built for 64-bit processors of Intel and AMD, and this Windows runs none of those. Windows 11 on ARM does. Nothing was changed.
 WelcomeLabel1=WeaverOS
 WizardSelectDir=Where it goes
 SelectDirDesc=A folder of your own account, so that no administrator is asked.
@@ -375,6 +376,21 @@ end;
 
 { ---- the pages ---- }
 
+{ What is not known about this Windows, in words for whoever decides; or nothing. /BUILD=19045 has it speak as on that one, for a look at the page. }
+function Untried: String;
+var
+  Version: TWindowsVersion;
+  Build: Integer;
+begin
+  GetWindowsVersionEx(Version);
+  Build := StrToIntDef(ExpandConstant('{param:BUILD|}'), Version.Build);
+  Result := '';
+  if Build < 17763 then
+    Result := 'This Windows 10 is older than version 1809. WeaverOS calls something that came with that one, so it will most likely not open here. Windows Update mends it. You can go on all the same.'
+  else if Build < 22000 then
+    Result := 'WeaverOS was made and tried on Windows 11. On Windows 10 we have not tried it: it may well run, and something may look or work otherwise. You can take it out again at any time. Please tell us how it went.';
+end;
+
 function InitializeSetup: Boolean;
 begin
   RegQueryStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#Id}_is1', 'DisplayVersion', Was);
@@ -406,6 +422,7 @@ begin
     Words := 'WeaverOS {#Version} is on this PC already. This puts each of its files there once more, for the day one is missing or broken.' + NL + NL + 'Your applications and all they keep stay as they are.' + NL + NL + 'Nothing is changed before the last page, which says all that will happen.'
   else
     Words := 'This goes back: WeaverOS ' + Was + ' is on this PC, and this puts the older {#Version} in its place.' + NL + NL + 'Your applications and what they keep stay. One that wants the newer WeaverOS does not open until you have that again, and says so.' + NL + NL + 'Nothing is changed before the last page, which says all that will happen.';
+  if Untried <> '' then Words := Untried + NL + NL + Words;
   WizardForm.WelcomeLabel2.Caption := Words;
   MakeNeedsPage;
   if not WizardSilent then BeginToLook;
@@ -425,7 +442,8 @@ var
   I: Integer;
   Outside, Runs: String;
 begin
-  Result := 'WeaverOS {#Version} goes into' + NewLine + Gap + WizardDirValue + NewLine + Gap + '({#Megabytes} MB{#Kind == "" ? "" : ", with all that applications are built with but Python"})' + NewLine + NewLine;
+  if Untried <> '' then Result := Untried + NewLine + NewLine;
+  Result := Result + 'WeaverOS {#Version} goes into' + NewLine + Gap + WizardDirValue + NewLine + Gap + '({#Megabytes} MB{#Kind == "" ? "" : ", with all that applications are built with but Python"})' + NewLine + NewLine;
   Result := Result + 'You find it in the Start menu, as WeaverOS';
   if WizardIsTaskSelected('desktop') then Result := Result + ', and on the desktop';
   Result := Result + '.' + NewLine;

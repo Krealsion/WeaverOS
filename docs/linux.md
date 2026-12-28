@@ -8,8 +8,9 @@ as the other pages say.
 
 ## Set it up
 
-It runs on 64-bit PCs with an Intel or AMD processor, and a Linux with glibc 2.38 and the C++ library of GCC 13, or newer
-ones: Ubuntu from 24.04 on, Debian from 13, Fedora from 39. Its windows are tried on GNOME 46 and 50, on sway, and under X11 with
+What is handed out is built for 64-bit PCs with an Intel or AMD processor, and a Linux with glibc 2.38 and the C++ library of GCC 13, or newer
+ones: Ubuntu from 24.04 on, Debian from 13, Fedora from 39. Elsewhere `install.sh` says what speaks against it, and puts it in for you alone if you want to try all the
+same; to build it [from a clone](#from-a-clone) is the better way there, and nobody has tried that on another processor yet. Its windows are tried on GNOME 46 and 50, on sway, and under X11 with
 openbox, on displays that no screen shows, and not at a desk yet.
 
 ### Built already

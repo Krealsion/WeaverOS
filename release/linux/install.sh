@@ -42,6 +42,10 @@ done
 
 say() { printf '%s\n' "$*"; }
 stop() { printf '\n%s\n' "$*" >&2; exit 1; }
+# What speaks against it here. Nobody is turned away for it: it is said before the question, and whoever is asked decides.
+risks=""
+risk() { risks="$risks$(printf '%s' "$*" | fold -s -w 78 | sed 's/^/  /')
+"; }
 have() { command -v "$1" >/dev/null 2>&1; }
 size_of() { du -shL "$1" 2>/dev/null | cut -f1 | sed 's/K$/ KB/; s/M$/ MB/; s/G$/ GB/'; }
 short() { case "$1" in "$HOME"/*) printf '~%s' "${1#"$HOME"}" ;; *) printf '%s' "$1" ;; esac; }
@@ -106,7 +110,8 @@ go() {
 
 called=$(. /etc/os-release 2>/dev/null && printf '%s' "${PRETTY_NAME:-Linux}") || called=Linux
 [ "$(uname -s)" = Linux ] || stop "This is for Linux, and here is $(uname -s)."
-[ "$(uname -m)" = x86_64 ] || stop "WeaverOS runs on 64-bit PCs with an Intel or AMD processor, and this one is $(uname -m)."
+mine=yes
+[ "$(uname -m)" = x86_64 ] || { mine=no; risk "These programs are built for 64-bit processors of Intel and AMD, and this one is $(uname -m). They open here only where something plays such a processor, as box64 or QEMU does. To build it from its source is the better way: docs/linux.md."; }
 in_wsl=no; case "$(uname -r)" in *[Mm]icrosoft*) in_wsl=yes ;; esac
 
 me=$(id -u)
@@ -153,17 +158,17 @@ fi
 # ---- can it run here ----
 
 glibc=$(getconf GNU_LIBC_VERSION 2>/dev/null | sed 's/glibc //')
-[ -n "$glibc" ] || stop "WeaverOS is built for a Linux with glibc, and $called has another C library. It can be built here from its source: docs/linux.md."
+[ -n "$glibc" ] || { mine=no; risk "These programs are built for a Linux with glibc, and $called has another C library. They will most likely not open. To build WeaverOS from its source is the better way: docs/linux.md."; }
 older() { [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | head -n 1)" != "$2" ]; }
-if older "$glibc" $glibc_wanted; then
-  stop "$called is older than WeaverOS can run on: it has glibc $glibc, and this takes $glibc_wanted or newer. Ubuntu has that from 24.04 on, Debian from 13, Fedora from 39."
+if [ -n "$glibc" ] && older "$glibc" $glibc_wanted; then
+  mine=no; risk "$called has glibc $glibc, and these programs ask for $glibc_wanted or newer. They will most likely not open. Ubuntu has it from 24.04 on, Debian from 13, Fedora from 39; or build WeaverOS here from its source: docs/linux.md."
 fi
 
 libraries=$( (ldconfig -p || /sbin/ldconfig -p || /usr/sbin/ldconfig -p) 2>/dev/null | grep 'x86-64' | sed 's/^[[:space:]]*\([^ ]*\) .* => \(.*\)$/\1 \2/')
 is_there() { printf '%s\n' "$libraries" | grep -q "^$1 "; }
 cxx=$(printf '%s\n' "$libraries" | sed -n 's/^libstdc++\.so\.6 //p' | head -n 1)
 if [ -n "$cxx" ] && ! grep -q "GLIBCXX_$libstdcxx_wanted" "$cxx" 2>/dev/null; then
-  stop "The C++ library of $called is older than WeaverOS can run with: this takes that of GCC 13 or newer."
+  mine=no; risk "The C++ library of $called is older than that of GCC 13, which these programs ask for. They will most likely not open. A newer one from your system's own packages mends it."
 fi
 
 # What it needs of the system, for its windows and to fetch by, and what they are better with: the library, and what brings it by apt, dnf, zypper and
@@ -203,6 +208,7 @@ once() { # each of these words, and none a second time. A bare Fedora has no awk
 # The line that gets these, by the system's own packages, and nothing that these would only like to have beside them.
 get_line() { brings "apt-get install -y --no-install-recommends $1" "dnf install -y --setopt=install_weak_deps=False $1" "zypper --non-interactive install --no-recommends $1" "pacman -S --needed --noconfirm $1"; }
 needed=$(once "$needed") better=$(once "$better")
+[ "$(uname -m)" = x86_64 ] || needed="" better="" missing="" # what this system has is for another processor
 
 # ---- where the files are ----
 
@@ -215,7 +221,8 @@ elif [ -n "$here" ] && { [ -f "$here/$deb" ] || [ -f "$here/$tgz" ]; }; then whe
 else where=$given_out far=yes
 fi
 
-if [ $for_me = no ] && have apt-get && have dpkg && may_be_root; then as_package=yes; fi
+# A package that does not fit is refused by apt, whatever one would like. For oneself alone it can be tried.
+if [ $for_me = no ] && [ $mine = yes ] && have apt-get && have dpkg && may_be_root; then as_package=yes; fi
 if [ $far = no ]; then
   if [ $as_package = yes ] && [ ! -f "$where/$deb" ]; then as_package=no; fi
   if [ $as_package = no ] && [ ! -f "$where/$tgz" ]; then
@@ -295,6 +302,7 @@ say "WeaverOS $version, on $called"
 say ""
 if [ $older_one = yes ]; then say "It is here already, and this one takes its place. What you made with it stays as it is."; say ""; fi
 if [ -n "$other" ]; then say "$other"; say ""; fi
+if [ -n "$risks" ]; then say "What speaks against it here:"; say ""; printf '%s' "$risks"; say ""; say "You can try it all the same. It goes into your own folder, and one line takes it out again."; say ""; fi
 say "This would be done:"
 say ""
 [ $far = no ] || row "Fetches $file (about @MEGABYTES@ MB), and holds it against its checksum." "from $where" get_file
@@ -348,6 +356,12 @@ go
 # ---- and what now ----
 
 say ""
+if [ -n "$risks" ] && ! wrong=$("$folder/weaveros" --help 2>&1 >/dev/null); then
+  say "WeaverOS $version is here, and does not open on this system, as was to be expected:"
+  printf '%s\n' "$wrong" | head -n 3 | sed 's/^/  /'
+  say "To take it away: sh $(short "$folder")/install.sh --remove. To build it from its source: docs/linux.md."
+  exit 1
+fi
 say "WeaverOS $version is here."
 open=weaveros
 if [ $as_package = no ]; then

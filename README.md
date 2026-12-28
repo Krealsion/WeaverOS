@@ -7,8 +7,9 @@ changed while it is open: have one that somebody made, or say what you want and 
 
 ## Get it
 
-**[Get WeaverOS for Windows 11](https://github.com/Krealsion/WeaverOS/releases/latest)**: the file whose name ends with
-`windows-x64-setup.exe`. Open it. It needs no administrator and nothing else. Your browser and Windows warn you, as they do of
+**[Get WeaverOS for Windows](https://github.com/Krealsion/WeaverOS/releases/latest)**: the file whose name ends with
+`windows-x64-setup.exe`. Open it. It needs no administrator and nothing else. It is made and tried on Windows 11. On Windows 10 it may well run,
+and nobody has tried it yet: do, and [say how it went](https://github.com/Krealsion/WeaverOS/issues). Your browser and Windows warn you, as they do of
 every program whose maker they do not know yet; the page you get it from says what you see and what to press.
 
 Then WeaverOS opens, asks your name, and shows what there is to begin with. **A tour of the house** has seven rooms, takes ten

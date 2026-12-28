@@ -89,6 +89,12 @@ def no_library(path):
     return path
 
 
+def version():
+    """Which WeaverOS this source is, as CMakeLists.txt has it. No check has that written into it: the next release would make it red."""
+    with open(os.path.join(REPO, "CMakeLists.txt"), encoding="utf-8") as f:
+        return f.read().split("project(weaveros VERSION ", 1)[1].split()[0]
+
+
 class Trial:
     def __init__(self, name, guests=("ada", "grace"), home=None, port=None):
         """`port`: that of one before it, which has ended."""

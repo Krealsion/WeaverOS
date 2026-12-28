@@ -77,10 +77,10 @@ def main():
         t.key(apart.ESCAPE), t.until(lambda: not t.shows()["card"])
         c.that("it sets the session up, starts it and is let in", t.until(t.let_in, 30), t.said())
         c.that("the keeper runs from the home, and the session too", {os.path.basename(f) for _, f in ours(home)} == {"weaveros-keeper.exe", "living-session.exe"}, ours(home))
-        c.that("`help` says which version it is", t.enter("help", "This is WeaverOS 0.1.0."), t.said()[-200:])
+        c.that("`help` says which version it is", t.enter("help", "This is WeaverOS %s." % trial.version()), t.said()[-200:])
         about = subprocess.run(["powershell", "-NoProfile", "-Command", "Get-ChildItem -LiteralPath $env:SHIPPED -Recurse -Filter *.exe | ForEach-Object { '{0}: {1} {2}' -f $_.Name, $_.VersionInfo.FileDescription, $_.VersionInfo.ProductVersion }"],
                                capture_output=True, text=True, env={**os.environ, "SHIPPED": first}).stdout
-        c.that("and so does each program to Windows", about.count("0.1.0") == 4 and "weaveros-root.exe: WeaverOS root 0.1.0" in about, about)
+        c.that("and so does each program to Windows", about.count(trial.version()) == 4 and "weaveros-root.exe: WeaverOS root %s" % trial.version() in about, about)
         c.that("`status` answers", t.enter("status", "Here now: maria"), t.said()[-300:])
         t.enter("add vision", "vision may come in", 15), t.enter("prose-to vision", "Plain words go to vision now")
         c.that("a letter goes to the agent", t.enter("Good morning, Vision", "letter 1 kept"), t.said()[-300:])
@@ -107,7 +107,7 @@ def main():
         shutil.copy(os.path.join(REPO, "build", "pieces", "check-piece.zip"), zipped)
         c.that("`take` puts a built piece in, from its .zip", t.enter('take "%s"' % zipped, "is installed, and open", 30) and "check-piece" in tool(first, "status"), t.said()[-500:])
         c.that("which draws", ".png" in tool(first, "picture", "check-piece"), tool(first, "picture", "check-piece"))
-        c.that("which is there from then on", t.enter('take "%s"' % zipped, "is installed already", 30) and t.enter("apps", "check-piece  0.1.0", 10), t.said()[-400:])
+        c.that("which is there from then on", t.enter('take "%s"' % zipped, "is installed already", 30) and t.enter("apps", "check-piece  %s" % trial.version(), 10), t.said()[-400:])
         shutil.copy(os.path.join(REPO, "build", "pieces", "boxed-piece.zip"), os.path.join(profile, "Downloads", "boxed-piece.zip"))
         c.that("and one for the box, which says that it is", t.enter('take "%s"' % os.path.join(profile, "Downloads", "boxed-piece.zip"), "is installed, and open; it is boxed", 30) and until(lambda: "piece, boxed" in tool(first, "who", "boxed-piece"), 10), t.said()[-400:])
         with open(zipped, "wb") as f:

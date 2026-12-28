@@ -645,7 +645,7 @@ def wrong(c, there, s):
         refused(what, says)
     there.faults = {}
     for what, says, more in (("a sum that is another", "its sum (sha256) is another. It was thrown away", {"sha256": "ab" * 32}),
-                             ("a newer WeaverOS", "The %s 1.0 wants WeaverOS 9.2.0, and this is 0.1.0: a newer WeaverOS comes first" % NAME.capitalize(), {"weaveros": "9.2.0"}),
+                             ("a newer WeaverOS", "The %s 1.0 wants WeaverOS 9.2.0, and this is %s: a newer WeaverOS comes first" % (NAME.capitalize(), trial.version()), {"weaveros": "9.2.0"}),
                              ("a form that is not known yet", "it was put together for a newer WeaverOS than this one", {"form": 2}),
                              ("one that does not say what it adds up to", "so nobody could tell whether the right one came", {"sha256": None}),
                              ("one that says that it is smaller than it is", "larger than it was said to be, so it was let go", {"bytes": 1000}),

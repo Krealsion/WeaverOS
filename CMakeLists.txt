@@ -11,7 +11,7 @@ cmake_minimum_required(VERSION 3.28...4.2) # what Ubuntu 24.04 has
 if(CMAKE_HOST_WIN32 AND CMAKE_VERSION VERSION_LESS 4.2)
   message(FATAL_ERROR "On Windows this takes CMake 4.2 or newer, the first that knows Visual Studio 2026, and here is ${CMAKE_VERSION}.")
 endif()
-project(weaveros VERSION 0.1.0 LANGUAGES CXX)
+project(weaveros VERSION 0.1.1 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

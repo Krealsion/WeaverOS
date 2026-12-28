@@ -5,6 +5,8 @@ How a row is written stands in [Contributing](CONTRIBUTING.md#say-what-is-new).
 
 ## Not released yet
 
+## 0.1.1, 28 December 2026
+
 ### New
 
 - **A tour of the house shows you around in seven rooms.** Type `tour`. It takes ten minutes, with one game all the way through.

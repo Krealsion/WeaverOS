@@ -26,8 +26,10 @@ def system():
     said = "Windows %s, %s" % (11 if v.build >= 22000 else v.major, wide)
     if machine.upper() != "AMD64":
         return False, said + " on %s: it was tried on 64-bit PCs with an Intel or AMD processor alone, and may not build or run here" % (machine or "an unknown processor")
+    if v.build < 17763:
+        return False, said + ": older than version 1809, which has something that WeaverOS calls. It will most likely not open"
     if v.build < 22000:
-        return False, said + (": older than version 1809, which has something that WeaverOS calls. It will most likely not open" if v.build < 17763 else ": it was tried on Windows 11 alone. It may well run here, and something may look or work otherwise")
+        said += ", lightly tested"
     return True, said
 
 

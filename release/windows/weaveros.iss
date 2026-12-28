@@ -388,7 +388,7 @@ begin
   if Build < 17763 then
     Result := 'This Windows 10 is older than version 1809. WeaverOS calls something that came with that one, so it will most likely not open here. Windows Update mends it. You can go on all the same.'
   else if Build < 22000 then
-    Result := 'WeaverOS was made and tried on Windows 11. On Windows 10 we have not tried it: it may well run, and something may look or work otherwise. You can take it out again at any time. Please tell us how it went.';
+    Result := 'WeaverOS is made on Windows 11, and lightly tested on Windows 10: it runs there. Something may still look or work otherwise. Please tell us when it does.';
 end;
 
 function InitializeSetup: Boolean;

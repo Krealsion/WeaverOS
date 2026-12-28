@@ -1,8 +1,8 @@
 # WeaverOS for Windows
 
 A place on your PC for small applications of your own. This folder is all of it, for a 64-bit PC. It needs no
-administrator, and nothing else on your PC. It is made and tried on Windows 11; on Windows 10 it may well run, and nobody has tried it yet. What
-you will see there for certain: the title bars of its windows keep Windows' own colours.
+administrator, and nothing else on your PC. It is made on Windows 11, and lightly tested on Windows 10. There the
+title bars of its windows keep Windows' own colours.
 
 ## Open it
 

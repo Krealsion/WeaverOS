@@ -14,7 +14,7 @@ I welcome the most outrageous ideas of how to use this to encourage productivity
 
 This section is for Windows. You don't need administrator rights. For Linux, see below.
 
-**On Windows 10?** Come in. We made and tested it on Windows 11, and nobody has told us yet how it runs on 10. The installer says so and lets you go on. Something may look or work differently, and you can remove it at any time. Please tell us how it went.
+**Windows 10** works too: a friend runs it there. It's lightly tested, so something may still look or work differently. Please tell us when it does.
 
 1. Download **`weaveros-{version}-windows-x64-setup.exe`** from the files at the end of this page.
 2. **Your browser will warn you**, because hardly anyone has downloaded this file yet.
@@ -115,4 +115,4 @@ Linux support is newer than Windows support. So far only test machines have run 
 
 {commits}
 
-{tried} On Windows it was tested with an NVIDIA graphics card only.
+{tried}

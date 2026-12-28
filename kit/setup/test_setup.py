@@ -90,17 +90,17 @@ def open_doors():
     check("a system that nobody tried is said, and holds nothing up", row.state == look.EXTRA and row.mend is None and "tried" in row.words, row)
     was = windows.sys.getwindowsversion if hasattr(windows.sys, "getwindowsversion") else None
     if was:
-        for build, word in ((19045, "It may well run here"), (14393, "most likely not open")):
+        for build, runs, word in ((19045, True, "lightly tested"), (14393, False, "most likely not open")):
             try:
                 windows.sys.getwindowsversion = lambda build=build: types.SimpleNamespace(build=build, major=10)
                 ok, words = windows.system()
             finally:
                 windows.sys.getwindowsversion = was
-            check("Windows 10, build %d, is told what is known of it" % build, not ok and word in words, words)
+            check("Windows 10, build %d, is told what is known of it" % build, ok == runs and word in words, words)
     repo = os.path.join(HERE, "..", "..", "release")
     with open(os.path.join(repo, "windows", "weaveros.iss"), encoding="utf-8-sig") as f:
         iss = f.read()
-    check("Windows' installer lets in whoever can begin it, and says what was not tried", "\nMinVersion=10.0\n" in iss and "On Windows 10 we have not tried it" in iss, [l for l in iss.splitlines() if "MinVersion" in l])
+    check("Windows' installer lets in whoever can begin it, and says what was not tried", "\nMinVersion=10.0\n" in iss and "lightly tested on Windows 10" in iss, [l for l in iss.splitlines() if "MinVersion" in l])
     with open(os.path.join(repo, "linux", "install.sh"), encoding="utf-8") as f:
         sh = f.read()
     refuses = [l for l in sh.splitlines() if "stop " in l and ("uname -m" in l or "glibc" in l or "C++ library" in l)]

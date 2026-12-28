@@ -79,7 +79,36 @@ def files(folder):
     return {os.path.relpath(os.path.join(d, n), folder): os.path.getmtime(os.path.join(d, n)) for d, _, names in os.walk(folder) for n in names}
 
 
+def open_doors():
+    """Nobody is turned away for what was not tried: it is said, and whoever sits there decides."""
+    class Untried:
+        class system:
+            @staticmethod
+            def system():
+                return False, "Windows 10, 64-bit: it was tried on Windows 11 alone"
+    row = look.look_system(Untried)
+    check("a system that nobody tried is said, and holds nothing up", row.state == look.EXTRA and row.mend is None and "tried" in row.words, row)
+    was = windows.sys.getwindowsversion if hasattr(windows.sys, "getwindowsversion") else None
+    if was:
+        for build, word in ((19045, "It may well run here"), (14393, "most likely not open")):
+            try:
+                windows.sys.getwindowsversion = lambda build=build: types.SimpleNamespace(build=build, major=10)
+                ok, words = windows.system()
+            finally:
+                windows.sys.getwindowsversion = was
+            check("Windows 10, build %d, is told what is known of it" % build, not ok and word in words, words)
+    repo = os.path.join(HERE, "..", "..", "release")
+    with open(os.path.join(repo, "windows", "weaveros.iss"), encoding="utf-8-sig") as f:
+        iss = f.read()
+    check("Windows' installer lets in whoever can begin it, and says what was not tried", "\nMinVersion=10.0\n" in iss and "On Windows 10 we have not tried it" in iss, [l for l in iss.splitlines() if "MinVersion" in l])
+    with open(os.path.join(repo, "linux", "install.sh"), encoding="utf-8") as f:
+        sh = f.read()
+    refuses = [l for l in sh.splitlines() if "stop " in l and ("uname -m" in l or "glibc" in l or "C++ library" in l)]
+    check("and so does the one for Linux", not refuses and sh.count("risk \"") == 4 and "You can try it all the same" in sh, refuses)
+
+
 def main():
+    open_doors()
     top = own.folder("setup")
     n = [0]
 

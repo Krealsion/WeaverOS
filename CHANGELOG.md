@@ -15,6 +15,7 @@ How a row is written stands in [Contributing](CONTRIBUTING.md#say-what-is-new).
 
 ### Better
 
+- **Nobody is turned away any more because we have not tried something.** On Windows 10, on an older Linux or on another processor, the installer says what it does not know and what may go wrong, and lets you go on.
 - **A newer version of an application that you allowed comes in without a question.** It has to be from the same account on GitHub, stay in its box, and want nothing more than before. So it is when an agent of yours gets it, and for an application that is a text.
 - **`get` knows whose page an application is from.** When its maker is called otherwise by now, it says so and goes on. When the address is somebody else's by now, you are asked. About what you got with 0.1.0 you are asked once, at its next version.
 - **`update` has a newer WeaverOS from the account that WeaverOS is from, and from no other.** When GitHub does not say whose the page is now, you are told, and asked. The games of WeaverOS's list are held to their account in the same way.

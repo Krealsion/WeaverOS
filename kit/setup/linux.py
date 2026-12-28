@@ -24,7 +24,7 @@ def system():
     except OSError:
         pass
     if os.uname().machine != "x86_64":
-        return False, "%s on %s: WeaverOS runs on 64-bit PCs with an Intel or AMD processor" % (called, os.uname().machine)
+        return False, "%s on %s: it was tried on 64-bit PCs with an Intel or AMD processor alone, and may not build or run here" % (called, os.uname().machine)
     return True, called
 
 

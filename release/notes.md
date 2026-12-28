@@ -8,7 +8,7 @@ What it cannot do yet stands further down, under "What is not there yet".
 {new}
 ## Put it onto your PC
 
-You need Windows 11. You need no administrator, and nothing else.
+You need no administrator, and nothing else. It is made and tried on Windows 11. **On Windows 10 it may well run, and nobody has tried it yet**: the installer says so, and lets you go on. Please tell us how it went.
 
 1. Take **`weaveros-{version}-windows-x64-setup.exe`**. (Do you want to build applications yourself, or have your agent do it? Then take
    `weaveros-{version}-windows-x64-builder-setup.exe`: the same, with the source and the tools that build them. It also wants Python, and
@@ -55,7 +55,7 @@ Nothing of this is needed, and all of it is there. Each is one key or one word i
 ## What is not there yet
 
 - **A signature.** That is why your browser and Windows warn you.
-- **Anything for a Mac, or for Windows 10.** On Linux it runs, with less around it.
+- **Anything for a Mac.** On Linux it runs, with less around it.
 - **Newer ones by themselves.** `update` has them, with one more Enter. On the first evening you are asked whether WeaverOS may tell you that there is one.
 - **Many hands.** It was made and tried on one PC. On another one something may go wrong that nobody has seen: please say so.
 

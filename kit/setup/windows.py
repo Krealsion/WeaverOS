@@ -19,15 +19,15 @@ folder_parts = (terminal, "SDL3.dll", os.path.join("parts", keeper), os.path.joi
 quiet = {"creationflags": 0x08000000}  # no window of its own
 
 def system():
-    """(whether WeaverOS runs here, in words)."""
+    """(whether it was tried on such a PC, in words). What was not is said, and is no reason to stop: whoever sits here decides."""
     v = sys.getwindowsversion()
     wide = "64-bit" if sys.maxsize > 2 ** 32 or os.environ.get("PROCESSOR_ARCHITEW6432") else "32-bit"
     machine = os.environ.get("PROCESSOR_ARCHITEW6432") or os.environ.get("PROCESSOR_ARCHITECTURE", "")
     said = "Windows %s, %s" % (11 if v.build >= 22000 else v.major, wide)
     if machine.upper() != "AMD64":
-        return False, said + " on %s: WeaverOS runs on 64-bit PCs with an Intel or AMD processor" % (machine or "an unknown processor")
+        return False, said + " on %s: it was tried on 64-bit PCs with an Intel or AMD processor alone, and may not build or run here" % (machine or "an unknown processor")
     if v.build < 22000:
-        return False, said + ": WeaverOS is made for Windows 11, and tried on nothing older"
+        return False, said + (": older than version 1809, which has something that WeaverOS calls. It will most likely not open" if v.build < 17763 else ": it was tried on Windows 11 alone. It may well run here, and something may look or work otherwise")
     return True, said
 
 

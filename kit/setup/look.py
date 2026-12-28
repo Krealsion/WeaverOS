@@ -166,7 +166,7 @@ class Place:
 
 def look_system(p):
     ok, words = p.system.system()
-    return Row("system", "This PC", DONE if ok else WRONG, words, None if ok else Mend("WeaverOS was made for another kind of system.", hand="there is nothing to be done about it here"))
+    return Row("system", "This PC", DONE if ok else EXTRA, words)  # nobody is kept from trying
 
 
 def tool_looks(p):

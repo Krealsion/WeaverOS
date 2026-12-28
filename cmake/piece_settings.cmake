@@ -3,6 +3,7 @@
 # `settings.grows_in` is a number then, with the value that its maker meant, and a slip in the name does not compile. While one works
 # on it each is a value that is kept, so that it is seen in `live` and can be another while it runs. FIRM has each as a constant: then it
 # costs nothing, and nobody can change it. The code that uses it is the same in both.
+cmake_minimum_required(VERSION 3.28...4.2) # it runs by itself, and an older CMake would take IN_LIST for a word like any other
 file(READ "${FROM}" all)
 set(kinds yes-no whole number choice words colour)
 set(types bool std::int64_t double std::string std::string zen::Color)
